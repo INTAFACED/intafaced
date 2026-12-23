@@ -7,16 +7,12 @@ import { ok, type Outcome } from './outcome';
 import { parseFeeHistory, type FeeHistory, type FeeVersionRow } from './fees-versions-model';
 import { parseBuilderCaps, type BuilderCaps } from './builder-fees-model';
 import {
-  parseConvertQuotes,
-  parseConvertSettings,
   parseFeeNotice,
   parseNoticeProposal,
   parseOnrampFeesNotKnown,
   parseOnrampQuotes,
   parseSnapshotRuns,
   parseVenueSellQuotes,
-  type ConvertQuote,
-  type ConvertSettings,
   type FeeNotice,
   type OnrampFeesNotKnown,
   type OnrampQuote,
@@ -40,12 +36,6 @@ export const readFeeHistory = (ctx: TradeCtx): Promise<Outcome<FeeHistory>> =>
 const readSnapshotRuns = (ctx: TradeCtx): Promise<Outcome<SnapshotRun[]>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.fees.snapshots', 'query', { limit: 20 }, parseSnapshotRuns));
 
-const readConvertSettings = (ctx: TradeCtx): Promise<Outcome<ConvertSettings>> =>
-  edgeCall(ctx, trpcSpec('trade', 'admin.convertDesk.settings', 'query', undefined, parseConvertSettings));
-
-const readSellQuotes = (ctx: TradeCtx): Promise<Outcome<ConvertQuote[]>> =>
-  edgeCall(ctx, trpcSpec('trade', 'admin.convertDesk.quotes', 'query', { side: 'sell', limit: FEES_DESK_ROWS }, parseConvertQuotes));
-
 const readVenueSellQuotes = (ctx: TradeCtx): Promise<Outcome<VenueSellQuote[]>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.convertDesk.venueSellQuotes', 'query', { limit: FEES_DESK_ROWS }, parseVenueSellQuotes));
 
@@ -58,8 +48,6 @@ const readOnrampFeesNotKnown = (ctx: TradeCtx): Promise<Outcome<OnrampFeesNotKno
 export interface FeesDeskView {
   readonly fees: Outcome<FeeHistory>;
   readonly snapshots: Outcome<SnapshotRun[]>;
-  readonly convert: Outcome<ConvertSettings>;
-  readonly sellQuotes: Outcome<ConvertQuote[]>;
   readonly venueSellQuotes: Outcome<VenueSellQuote[]>;
   readonly onrampQuotes: Outcome<OnrampQuote[]>;
   readonly onrampFeesNotKnown: Outcome<OnrampFeesNotKnown>;
@@ -67,16 +55,14 @@ export interface FeesDeskView {
 }
 
 export async function loadFeesDesk(ctx: TradeCtx): Promise<FeesDeskView> {
-  const [fees, snapshots, convert, sellQuotes, venueSellQuotes, onrampQuotes, onrampFeesNotKnown] = await Promise.all([
+  const [fees, snapshots, venueSellQuotes, onrampQuotes, onrampFeesNotKnown] = await Promise.all([
     readFeeHistory(ctx),
     readSnapshotRuns(ctx),
-    readConvertSettings(ctx),
-    readSellQuotes(ctx),
     readVenueSellQuotes(ctx),
     readOnrampQuotes(ctx),
     readOnrampFeesNotKnown(ctx),
   ]);
-  return { fees, snapshots, convert, sellQuotes, venueSellQuotes, onrampQuotes, onrampFeesNotKnown, asOf: new Date().toISOString() };
+  return { fees, snapshots, venueSellQuotes, onrampQuotes, onrampFeesNotKnown, asOf: new Date().toISOString() };
 }
 
 export function proposeFeeSchedule(ctx: TradeCtx, body: FeeScheduleSetBody): Promise<Outcome<ActionApproval>> {

@@ -89,7 +89,6 @@ describe('trade.copy placeMirror Done-bar', () => {
   it('flag off: deskStatus publishes refuse-closed (never silent on)', async () => {
     const status = await createTradeRouter(
       {} as TradeService,
-      undefined,
       new CopyService(new GateOpenLedger(), {
         ...OPEN_FOLLOW_GATE,
         store: new MemoryCopyFollowStore(),
@@ -108,7 +107,6 @@ describe('trade.copy placeMirror Done-bar', () => {
   it('flag off: planMirror is real; placeMirror refuses and never invents a fill', async () => {
     const caller = createTradeRouter(
       {} as TradeService,
-      undefined,
       new CopyService(new GateOpenLedger(), {
         ...OPEN_FOLLOW_GATE,
         store: new MemoryCopyFollowStore(),
@@ -169,7 +167,7 @@ describe('trade.copy placeMirror Done-bar', () => {
       },
       lookupLeaderFill: anyLeaderFill(),
     });
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-2',
       leaderId: LEADER,
@@ -199,7 +197,7 @@ describe('trade.copy placeMirror Done-bar', () => {
       placed.push({ clientOrderId: input.clientOrderId, qty: input.qty, side: input.side, price: input.price });
       return { orderId: 'ord-follower-1' };
     });
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
 
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-3',
@@ -260,7 +258,7 @@ describe('trade.copy placeMirror Done-bar', () => {
       expect(input.clientOrderId.length).toBeLessThanOrEqual(64);
       return { orderId: 'ord-long-fill' };
     });
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-4',
       leaderId: LEADER,

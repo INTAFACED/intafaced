@@ -170,8 +170,6 @@ function acceptingSql(prior?: { evidence_id: string; publication: unknown }) {
   return { sql: fn, calls };
 }
 
-const matching = (id: string) => ({ listMarkets: async () => ({ markets: [id] }) }) as never;
-
 describe('lifecycleLocalTestMarkerFields', () => {
   it('finds each marked field and nothing on a clean record', () => {
     expect(lifecycleLocalTestMarkerFields(publication('m', 'none'))).toEqual([]);
@@ -226,7 +224,7 @@ describe.each(ENV_MATRIX)('lifecycle local-test guard under APP_ENV=%s', (_label
   it.each(MARKERS)('order gate reading a local-test: %s', async (marker) => {
     const market = fakeMarket({ id: 'market-1' });
     const { sql } = recordingSql(publication(market.id, marker));
-    const port = new SqlMarketLifecycleAuthority(sql, matching(market.id), { spotEnabled: true, futuresEnabled: false, env });
+    const port = new SqlMarketLifecycleAuthority(sql, { spotEnabled: true, futuresEnabled: false, env });
     const snapshot = await port.snapshot(market, { now: NOW });
     if (allowed) {
       expect(snapshot.state).toBe('OPEN');
@@ -240,7 +238,7 @@ describe.each(ENV_MATRIX)('lifecycle local-test guard under APP_ENV=%s', (_label
   it('order gate reading a clean record is OPEN in every env', async () => {
     const market = fakeMarket({ id: 'market-1' });
     const { sql } = recordingSql(publication(market.id, 'none'));
-    const port = new SqlMarketLifecycleAuthority(sql, matching(market.id), { spotEnabled: true, futuresEnabled: false, env });
+    const port = new SqlMarketLifecycleAuthority(sql, { spotEnabled: true, futuresEnabled: false, env });
     await expect(port.snapshot(market, { now: NOW })).resolves.toMatchObject({ state: 'OPEN' });
   });
 

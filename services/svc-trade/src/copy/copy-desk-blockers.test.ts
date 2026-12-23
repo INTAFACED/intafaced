@@ -112,7 +112,7 @@ describe('copy.deskStatus blockers', () => {
       feeShareLaw: { published: false },
       jurisdictionLaw: { published: false },
     });
-    const status = await createTradeRouter({} as TradeService, undefined, copy)
+    const status = await createTradeRouter({} as TradeService, copy)
       .createCaller(signed())
       .copy.deskStatus();
     const lawCodes = status.blockers.map((b) => b.code).filter((code) => code.endsWith('_blank'));
@@ -134,7 +134,6 @@ describe('copy.deskStatus blockers', () => {
   it('an unmounted copy service returns the same shape and the unavailable blocker', async () => {
     const mounted = await createTradeRouter(
       {} as TradeService,
-      undefined,
       new CopyService(new GateOpenLedger(), {
         stepUp: approveStepUp,
         ...OPEN_FOLLOW_GATE,
@@ -167,7 +166,7 @@ describe('copy.deskStatus blockers', () => {
       feeShareLaw: { published: false },
       jurisdictionLaw: { published: false },
     });
-    const router = createTradeRouter({} as TradeService, undefined, copy);
+    const router = createTradeRouter({} as TradeService, copy);
     await expect(router.createCaller(signed(['trade:read', 'trade:write'])).copy.opsStatus()).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
@@ -192,7 +191,7 @@ describe('copy.deskStatus blockers', () => {
       feeShareLaw: publishedFee,
       jurisdictionLaw: { published: false },
     });
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const desk = await caller.copy.deskStatus();
     try {
       await caller.copy.follow(followInput());
@@ -213,7 +212,6 @@ describe('copy.deskStatus blockers', () => {
   it('customer desks omit residual at every depth while ops keeps the place sentence', async () => {
     const blankLaws = createTradeRouter(
       {} as TradeService,
-      undefined,
       new CopyService(new GateOpenLedger(), {
         stepUp: approveStepUp,
         ...OPEN_FOLLOW_GATE,
@@ -224,7 +222,6 @@ describe('copy.deskStatus blockers', () => {
     );
     const publishedPlaceOff = createTradeRouter(
       {} as TradeService,
-      undefined,
       new CopyService(new GateOpenLedger(), {
         stepUp: approveStepUp,
         ...OPEN_FOLLOW_GATE,
@@ -284,7 +281,7 @@ describe('copy control dispositions', () => {
       placeFollowerOrder: async () => ({ orderId: 'unused' }),
       flattenCopyPosition: async () => ({ orderIds: ['ord-flat-1'] }),
     });
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const first = await caller.copy.follow(followInput());
     expect((await caller.copy.pause({ followId: first.followId })).disposition).toBe('PAUSE_NEW');
     expect((await caller.copy.resume({ followId: first.followId })).disposition).toBe('RESUME');

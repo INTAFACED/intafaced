@@ -132,7 +132,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
                     [docs('colRoute'), docs('colName'), docs('colPermission')],
                     routes.map((route) => [
                       code(routeLine(route)),
-                      code(route.name) + (route.onlyWithFuturesMatching ? ` · ${docs('onlyWithMatching')}` : ''),
+                      code(route.name),
                       route.access === 'public'
                         ? docs('publicRoute', { scope: scopeText(route) })
                         : route.access === 'internal'

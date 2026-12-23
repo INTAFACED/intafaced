@@ -85,25 +85,9 @@ describe('the published route list matches what the services really mount', () =
     ).toEqual([]);
   });
 
-  it('registers a route twice only where the resting refusal stands in for futures matching, and marks both sets', () => {
-    const declared = tradeDeclarations();
-    const lines = declared.map((route) => `${route.method} ${route.path}`);
-    const twice = [...new Set(lines.filter((line, i) => lines.indexOf(line) !== i))].sort();
-    const inFile = (file: string) => declared.filter((route) => route.file === file).map((route) => `${route.method} ${route.path}`);
-    const matched = inFile('futures/matched-orders-rest.ts');
-    const resting = inFile('futures/conditional-orders/rest.ts').filter((line) => / \/api\/v1\/futures\/orders(\/:id)?$/.test(line));
-    expect(resting.sort()).toEqual(['DELETE /api/v1/futures/orders/:id', 'GET /api/v1/futures/orders', 'POST /api/v1/futures/orders']);
-    expect(twice).toEqual(resting);
-    expect(
-      REST_REFERENCE.filter((route) => route.signedOutWithoutMatching)
-        .map(routeLine)
-        .sort(),
-    ).toEqual(resting);
-    expect(
-      REST_REFERENCE.filter((route) => route.onlyWithFuturesMatching)
-        .map(routeLine)
-        .sort(),
-    ).toEqual(matched.filter((line) => !resting.includes(line)).sort());
+  it('registers no route twice', () => {
+    const lines = tradeDeclarations().map((route) => `${route.method} ${route.path}`);
+    expect([...new Set(lines.filter((line, i) => lines.indexOf(line) !== i))]).toEqual([]);
   });
 
   it('lists every route in svc-trade’s live inventory, the one GET /api/v1/capabilities serves', () => {
@@ -111,7 +95,7 @@ describe('the published route list matches what the services really mount', () =
     const rows = matrix.slice(matrix.indexOf('export const CCXT_CAPABILITY_MATRIX'));
     const literal = [...rows.matchAll(/method: '(\w+)',\s*path: '([^']+)'/g)].map((match) => `${match[1]} ${match[2]}`);
     const fromContract = [...rows.matchAll(/route\(\s*'(\w+)'/g)].map((match) => match[1]!);
-    expect(literal.length).toBeGreaterThan(10);
+    expect(literal.length).toBeGreaterThan(4);
     expect(fromContract.length).toBeGreaterThan(10);
     const ours = new Set(REST_REFERENCE.map(routeLine));
     for (const line of literal) expect(ours.has(line), line).toBe(true);

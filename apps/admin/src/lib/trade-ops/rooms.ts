@@ -35,7 +35,7 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     id: 'kill-switch',
     href: '/trade-ops/kill-switch',
     label: 'Kill switch',
-    job: 'Stop new orders for the whole trade module; mass cancel; venue halt.',
+    job: 'Stop new orders for the whole trade module; venue halt.',
   },
   {
     id: 'risk-limits',

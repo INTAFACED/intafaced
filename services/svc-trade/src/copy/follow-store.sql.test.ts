@@ -7,7 +7,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlCopyFollowStore, type StoredPlacedMirror } from './follow-store.js';
 import { SqlMirrorEventLog } from './mirror-events.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import type { CopyFollow } from './follows.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

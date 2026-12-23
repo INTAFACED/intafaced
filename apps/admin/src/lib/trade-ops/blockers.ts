@@ -3,12 +3,6 @@ import type { Blocker } from './outcome';
 const b = (key: string, owner: string, text: string, need: string): Blocker => ({ key, owner, text, need });
 
 export const BLOCKERS = {
-  mass_cancel_operator_missing: b(
-    'mass_cancel_operator_missing',
-    'svc-trade',
-    'Mass cancel only exists for the signed-in account. There is no operator-scoped cancel by market or by account.',
-    'TRD-0052',
-  ),
   market_rules_no_operator_api: b(
     'market_rules_no_operator_api',
     'svc-trade',
@@ -32,11 +26,5 @@ export const BLOCKERS = {
     'svc-identity / svc-trade',
     'A trading restriction is applied by one operator. There is no two-person action type for it, so this desk will not apply it from a single click here.',
     'TRD-0036, TRD-0117',
-  ),
-  reconcile_route_missing: b(
-    'reconcile_route_missing',
-    'svc-trade',
-    'Order reconcile runs as a sweep inside svc-trade; there is no route to start or read it.',
-    'TRD-0209',
   ),
 } as const satisfies Record<string, Blocker>;

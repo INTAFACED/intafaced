@@ -471,19 +471,6 @@ export function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
 
 const dbUrl = (role, secrets) => `postgres://${role}:${secrets.pgService}@${HOST}:${PORTS.postgres}/${DB_NAME}`;
 const urlOf = (name) => `http://${HOST}:${PORTS[name]}`;
-/** LOCAL TEST maintenance ladder for the TEST perpetual (TRADE_FUTURES_LADDER_POLICY). Same numbers as
- * services/svc-trade/src/futures/ladder-policy.test-harness.ts: coarse on purpose, never an owner D3 table. */
-export const TEST_FUTURES_LADDER_POLICY = Object.freeze({
-  tiers: [
-    { uptoDepthBps: 500, maintenanceBps: 50 },
-    { uptoDepthBps: 2_000, maintenanceBps: 100 },
-    { uptoDepthBps: 5_000, maintenanceBps: 250 },
-    { uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 500 },
-  ],
-  marginCallBps: 12_000,
-  targetBps: 15_000,
-  maxTrancheBps: 2_500,
-});
 
 const PLACEHOLDER_OPERATOR_IDS = '00000000-0000-4000-8000-0000000000a1,00000000-0000-4000-8000-0000000000b2';
 
@@ -1462,7 +1449,6 @@ function serviceDefs(secrets) {
     opsOutreachEnv,
     localOperatorIds,
     PLACEHOLDER_OPERATOR_IDS,
-    TEST_FUTURES_LADDER_POLICY,
     EDGE_UPSTREAMS,
     testChain,
   };

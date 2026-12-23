@@ -201,10 +201,6 @@ const schema = serviceEnvSchema
        * NO DEFAULT */
       TRADE_QUANT_LIVE_DEPLOY_PIN: z.string().default(''),
 
-      /** THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM: the futures clearing pot that realised losses fill (docs/adr/2026-10-20-futures-matched-traders.md).
-       * NO DEFAULT */
-      TRADE_FUTURES_PROFIT_SOURCE: z.string().default(''),
-
       /** Fee tier snapshot check interval in ms (fee-tier-jobs.ts). NO DEFAULT: blank → the job is not scheduled, no snapshot runs and every tier stays where the last one left it. The snapshot time itself is the owner's, in the fee schedule's `tierProgram`. */
       TRADE_FEE_TIER_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
@@ -215,7 +211,6 @@ const schema = serviceEnvSchema
 
       /** The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised. */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
-      TRADE_OTC_CONVERT_BOUNDS: z.string().default(''),
 
       /** Copy fee-share law (trade.copy / D-S-03 / D26-P0-02). JSON or empty.
        * NO DEFAULT */

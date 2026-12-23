@@ -242,7 +242,8 @@ export function presentCcxtMarket(
     zone: market.zone === 'higher_risk' ? ('higher_risk' as const) : null,
     zoneOrderCap:
       market.zone === 'higher_risk' && market.zoneOrderCap != null ? formatAmount(market.zoneOrderCap) : (null as string | null),
-    orderable: false,
+    // Screens read this as "listed and open" (the alert picker, the market list). No market of ours takes an order: POST /api/v1/orders refuses.
+    orderable: isSpot && market.status === 'active' && !isFxProduct(market),
     paper: market.paper === true,
     test: market.test === true,
     displayName: market.displayName ?? market.symbol,

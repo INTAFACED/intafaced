@@ -3,44 +3,22 @@ import { productionPostureIssues } from '@intafaced/config';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
 
 import { bootTrade, type BootRecord, type BootedTrade } from './__tests__/entry.js';
-import { LOCAL_TEST_TAPE_RETIME_PATH } from './spot/local-test-tape-routes.js';
 import { TEST_AGE_PATH } from './test-age-door.js';
 
 const BOOT_MS = 180_000;
 const SECRET = process.env.INTERNAL_SERVICE_SECRET!;
 const FEE_SCHEDULE = JSON.stringify({ published: true, version: 'boot-test', makerBps: '10', takerBps: '20' });
 
-const SPY = {
-  './spot/trade-service.js': ['TradeService'],
-  './futures/position-service.js': ['PositionService'],
-  './otc/otc-service.js': ['OtcDeskService'],
-  './spot/email-proof.js': ['createEmailProofClient'],
-  './spot/affiliate-accrue.js': ['createAffiliateAccrueClient'],
-  './spot/affiliate-payout.js': ['createAffiliatePayoutClient'],
-  './spot/order-preview-rest.js': ['registerSpotOrderPreviewRest'],
-  './algo/algo-jobs.js': ['startAlgoJobs'],
-} as const;
-
 const ON = {
   INTERNAL_SERVICE_BODY_BIND: 'accept-both',
-  TRADE_ALGO_ENABLED: 'true',
-  TRADE_ALGO_JOBS_ENABLED: 'true',
-  TRADE_OPTIONS_SETTLEMENT_FIXING: 'TEST owner fixing source',
-  TRADE_CONVERT_QUOTE_TTL_MS: '15000',
   TRADE_FEE_SCHEDULE: FEE_SCHEDULE,
   TEST_AGE_DOOR: 'on',
-  TRADE_LOCAL_TEST_TAPE_RETIME: 'on',
   APP_ENV: 'test',
 };
 const OFF = {
   INTERNAL_SERVICE_BODY_BIND: 'require',
-  TRADE_ALGO_ENABLED: 'false',
-  TRADE_ALGO_JOBS_ENABLED: 'false',
-  TRADE_OPTIONS_SETTLEMENT_FIXING: undefined,
-  TRADE_CONVERT_QUOTE_TTL_MS: undefined,
   TRADE_FEE_SCHEDULE: undefined,
   TEST_AGE_DOOR: undefined,
-  TRADE_LOCAL_TEST_TAPE_RETIME: undefined,
   APP_ENV: 'test',
 };
 
@@ -62,17 +40,9 @@ const PRODUCTION = {
 let on: BootedTrade;
 let off: BootedTrade;
 
-function stopJobs(boot: BootedTrade): void {
-  for (const name of ['startAlgoJobs']) {
-    for (const handle of (boot.results[name] ?? []) as Array<{ stop(): void }>) handle.stop();
-  }
-}
-
 beforeAll(async () => {
-  on = await bootTrade(ON, { spy: SPY });
-  stopJobs(on);
-  off = await bootTrade(OFF, { spy: SPY });
-  stopJobs(off);
+  on = await bootTrade(ON);
+  off = await bootTrade(OFF);
 }, BOOT_MS);
 
 afterAll(async () => {
@@ -91,7 +61,7 @@ function servicePost(boot: BootedTrade, path: string, body: unknown, sign: 'boun
   return boot.request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: payload });
 }
 
-describe('the TEST doors open only from the boot flag, read before the database', () => {
+describe('the TEST door opens only from the boot flag, read before the database', () => {
   it(
     'reads TEST_AGE_DOOR before opening the database, mounts the door once, and opens it only from that read',
     async () => {
@@ -105,21 +75,6 @@ describe('the TEST doors open only from the boot flag, read before the database'
 
       const record: BootRecord = { poolsOpened: 0, queries: [], calls: {}, results: {} };
       await expect(bootTrade({ ...OFF, ...PRODUCTION, TEST_AGE_DOOR: 'on' }, { record })).rejects.toThrow(/TEST_AGE_DOOR=on/);
-      expect(record.poolsOpened).toBe(0);
-    },
-    BOOT_MS,
-  );
-
-  it(
-    'checks the tape retime flag before opening the database, and registers the route only when it is on',
-    async () => {
-      expect((await servicePost(off, LOCAL_TEST_TAPE_RETIME_PATH, {}, 'bound')).status).toBe(404);
-      expect((await servicePost(on, LOCAL_TEST_TAPE_RETIME_PATH, {}, 'none')).status).toBe(401);
-
-      const record: BootRecord = { poolsOpened: 0, queries: [], calls: {}, results: {} };
-      await expect(bootTrade({ ...OFF, ...PRODUCTION, TRADE_LOCAL_TEST_TAPE_RETIME: 'on' }, { record })).rejects.toThrow(
-        /refused unless APP_ENV is dev or test/,
-      );
       expect(record.poolsOpened).toBe(0);
     },
     BOOT_MS,

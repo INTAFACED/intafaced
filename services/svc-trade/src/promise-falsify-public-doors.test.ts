@@ -1,20 +1,17 @@
-import { TradeService, CopyService } from './controls/test-admission.js';
+import { CopyService } from './controls/test-admission.js';
+import type { TradeService } from './spot/trade-service.js';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { MemoryLedger } from '@intafaced/ledger-client';
 import { createTradeRouter } from './router.js';
 import { registerPublicRest, fakeMarket } from './public-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
-import { TradeError } from './spot/types.js';
 
 import { MemoryCopyFollowStore } from './copy/follow-store.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './copy/fee-share-law.js';
-import { createTwap } from './spot/trade-service/algo.js';
-import { NO_PAUSES } from './copy/platform-pauses.js';
-import type { EngineDepth } from './spot/matching-client.js';
 import { partial } from '@intafaced/service-kit/testing';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -75,41 +72,7 @@ type WireBody = {
   };
 };
 
-function stubTrade(overrides: Partial<TradeService> = {}): TradeService {
-  return {
-    convertQuote: async () => {
-      throw new Error('convertQuote not stubbed');
-    },
-    convertExecute: async () => {
-      throw new Error('convertExecute not stubbed');
-    },
-    createTwap: async () => {
-      throw new Error('createTwap not stubbed');
-    },
-    getAlgo: async () => {
-      throw new Error('getAlgo not stubbed');
-    },
-    algoProgress: async () => {
-      throw new Error('algoProgress not stubbed');
-    },
-    pauseAlgo: async () => {
-      throw new Error('pauseAlgo not stubbed');
-    },
-    resumeAlgo: async () => {
-      throw new Error('resumeAlgo not stubbed');
-    },
-    cancelAlgo: async () => {
-      throw new Error('cancelAlgo not stubbed');
-    },
-    ...overrides,
-  } as TradeService;
-}
-
-async function mountTrpc(opts?: {
-  trade?: Partial<TradeService>;
-  copy?: CopyService | null;
-}): Promise<{ app: ReturnType<typeof Fastify>; trade: TradeService; copy: CopyService | null }> {
-  const trade = stubTrade(opts?.trade);
+async function mountTrpc(opts?: { copy?: CopyService | null }): Promise<{ app: ReturnType<typeof Fastify>; copy: CopyService | null }> {
   const copy =
     opts?.copy === null
       ? null
@@ -119,7 +82,7 @@ async function mountTrpc(opts?: {
           jurisdictionLaw: { published: false },
         }));
 
-  const router = createTradeRouter(trade, undefined, copy ?? undefined);
+  const router = createTradeRouter({} as TradeService, copy ?? undefined);
   const app = Fastify({ logger: false });
   await app.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
@@ -129,7 +92,7 @@ async function mountTrpc(opts?: {
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
   await app.ready();
-  return { app, trade, copy };
+  return { app, copy };
 }
 
 async function postTrpc(
@@ -162,103 +125,6 @@ async function getTrpc(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps {
-  return {
-    edgeSecret: EDGE_SECRET,
-    serviceName: 'svc-trade',
-    openOrders: async () => [],
-    orderHistory: async () => [],
-    getOrder: async () => {
-      throw new Error('unused');
-    },
-    placeOrder: async () => {
-      throw new Error('unused');
-    },
-    cancelOrder: async () => {
-      throw new Error('unused');
-    },
-    cancelAllOrders: async () => [],
-    massCancelOrders: async () => [],
-    myFills: async () => [],
-    marketBySymbol: async () => null,
-    marketById: async () => null,
-    markets: async () => [],
-    userBalances: async () => [],
-    listPositions: async () => [],
-    listClosedPositions: async () => [],
-    getPosition: async () => {
-      throw new Error('unused');
-    },
-    openPosition: async () => {
-      throw new Error('unused');
-    },
-    closePosition: async () => {
-      throw new Error('unused');
-    },
-    setLeverage: async () => {
-      throw new Error('unused');
-    },
-    addIsolatedMargin: async () => {
-      throw new Error('unused');
-    },
-    reduceIsolatedMargin: async () => {
-      throw new Error('unused');
-    },
-    getOpenMarginCall: async () => null,
-    getAdlDisclosure: async () => ({
-      version: 'DIRECTION-2026-07-31:34',
-      copy: 'stub',
-      acknowledged: false,
-      acknowledgedAt: null,
-    }),
-    ackAdlDisclosure: async () => ({
-      version: 'DIRECTION-2026-07-31:34',
-      copy: 'stub',
-      acknowledged: true,
-      acknowledgedAt: new Date(0).toISOString(),
-    }),
-    listAdlDisclosureEvents: async () => [],
-
-    ...overrides,
-  };
-}
-
-describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
-  it('TWAP create refuses blank two-sided mark rather than inventing a feed', async () => {
-    const market = fakeMarket({ paper: true });
-    const books: ReadonlyArray<Pick<EngineDepth, 'bids' | 'asks'>> = [
-      { bids: [['100', '1']], asks: [] },
-      { bids: [], asks: [['101', '1']] },
-      { bids: [], asks: [] },
-    ];
-    for (const depth of books) {
-      const svc = partial<Parameters<typeof createTwap>[0]>({
-        algoEnabled: true,
-        spotEnabled: true,
-        botVerification: { mode: 'off' },
-        replayStoredAlgo: async () => null,
-        requireMarket: async () => market,
-        platformPauses: async () => NO_PAUSES,
-        now: () => new Date('2026-08-24T16:00:00.000Z'),
-        matching: partial<Parameters<typeof createTwap>[0]['matching']>({ depth: async () => ({ sequence: 1, ...depth }) }),
-      });
-      await expect(
-        createTwap(svc, principal(), {
-          symbol: market.symbol,
-          side: 'buy',
-          totalQty: parseAmount('1'),
-          durationMs: 60_000,
-          sliceIntervalMs: 10_000,
-          clientAlgoId: `pf-mark-${depth.bids.length}-${depth.asks.length}`,
-        }),
-      ).rejects.toMatchObject({
-        code: 'trade.algo_mark_missing',
-        message: expect.stringMatching(/refusing algo rather than inventing a feed/),
-      });
-    }
-  });
-});
-
 describe('D26-P2-01a public doors — futures refuse invent rates / access', () => {
   it('GET /api/v1/funding-rate refuses spot with typed code — no fabricated rate', async () => {
     const spot = fakeMarket({ symbol: 'BTC/USDT', kind: 'spot' });
@@ -266,7 +132,6 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
     registerPublicRest(app, {
       markets: async () => [spot],
       marketBySymbol: async (s) => (s === spot.symbol ? spot : null),
-      depth: async () => ({ bids: [], asks: [], sequence: 0 }),
       publicTape: async () => [],
       candles: async () => [],
     });
@@ -276,99 +141,6 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
     expect(res.statusCode).toBe(501);
     expect(res.json().intafacedCode).toBe('trade.funding_rate_spot_market');
     expect(JSON.stringify(res.json())).not.toMatch(/"fundingRate"/);
-    await app.close();
-  });
-
-  it('POST /api/v1/orders maps futures_disabled to NotSupported (no invent access)', async () => {
-    const placeOrder = vi.fn(async () => {
-      throw new TradeError('BTC/USDT-PERP: futures orders are disabled (TRADE_FUTURES_ENABLED=false)', 'trade.futures_disabled');
-    });
-    const app = Fastify({ logger: false });
-    registerPrivateRest(
-      app,
-      privateDeps({
-        placeOrder,
-        marketBySymbol: async (s) => (s === 'BTC/USDT-PERP' ? fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }) : null),
-      }),
-    );
-    await app.ready();
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: { 'content-type': 'application/json', ...signedHeaders() },
-      payload: {
-        symbol: 'BTC/USDT-PERP',
-        type: 'limit',
-        side: 'buy',
-        amount: '0.01',
-        price: '50000',
-        clientOrderId: 'pf-futures-disabled-1',
-      },
-    });
-
-    expect(res.statusCode).toBe(403);
-    expect(res.json().code).toBe('NotSupported');
-    expect(res.json().intafacedCode).toBe('trade.futures_disabled');
-    expect(placeOrder).toHaveBeenCalled();
-    await app.close();
-  });
-});
-
-describe('D26-P2-01a public doors — convert refuse invent mids / depth', () => {
-  it('convert.quote refuses insufficient depth over the wire (no invent avg)', async () => {
-    const convertQuote = vi.fn(async () => {
-      throw new TradeError('insufficient book depth to convert 1 BTC — only 0 available', 'trade.convert_insufficient_depth');
-    });
-    const { app } = await mountTrpc({ trade: { convertQuote } });
-
-    const { statusCode, body } = await getTrpc(app, 'convert.quote', {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      qty: '1',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(body.error!.message).toMatch(/trade\.convert_insufficient_depth|insufficient book depth/i);
-    expect(convertQuote).toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('convert.accept refuses kill-switch over the wire (no invent convert path)', async () => {
-    const convertAccept = vi.fn(async () => {
-      throw new TradeError('convert is disabled by the operator kill-switch', 'trade.convert_disabled');
-    });
-    const { app } = await mountTrpc({ trade: { convertAccept } });
-
-    const { statusCode, body } = await postTrpc(app, 'convert.accept', {
-      quoteId: '00000000-0000-4000-8000-0000000000c1',
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      qty: '1',
-      clientConvertId: 'pf-convert-off-1',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(body.error!.message).toMatch(/trade\.convert_disabled|convert is disabled/i);
-    expect(convertAccept).toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('anonymous convert.quote never reaches the service', async () => {
-    const convertQuote = vi.fn(async () => {
-      throw new TradeError('should not run', 'trade.convert_insufficient_depth');
-    });
-    const { app } = await mountTrpc({ trade: { convertQuote } });
-
-    const { statusCode } = await getTrpc(
-      app,
-      'convert.quote',
-      { symbol: 'BTC/USDT', side: 'buy', qty: '1' },
-      { 'x-intafaced-region': 'DE' },
-    );
-
-    expect(statusCode).toBe(401);
-    expect(convertQuote).not.toHaveBeenCalled();
     await app.close();
   });
 });
@@ -521,98 +293,7 @@ describe('D30 public doors — copy.placeMirror refuse-closed on mounted tRPC', 
   });
 });
 
-describe('D26-P2-01a public doors — algo refuse invent mark feed', () => {
-  it('algo.createTwap refuses missing two-sided mark over the wire', async () => {
-    const createTwap = vi.fn(async () => {
-      throw new TradeError(
-        'BTC/USDT: no two-sided mark at creation — refusing algo rather than inventing a feed',
-        'trade.algo_mark_missing',
-      );
-    });
-    const { app } = await mountTrpc({ trade: { createTwap } });
-
-    const { statusCode, body } = await postTrpc(app, 'algo.createTwap', {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      totalQty: '1',
-      durationMs: 60_000,
-      sliceIntervalMs: 10_000,
-      clientAlgoId: 'pf-algo-mark-1',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(body.error!.message).toMatch(/trade\.algo_mark_missing|inventing a feed/i);
-    expect(createTwap).toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('algo.createTwap refuses kill-switch over the wire (no invent schedule)', async () => {
-    const createTwap = vi.fn(async () => {
-      throw new TradeError('algo execution is disabled by the operator kill-switch', 'trade.algo_disabled');
-    });
-    const { app } = await mountTrpc({ trade: { createTwap } });
-
-    const { statusCode, body } = await postTrpc(app, 'algo.createTwap', {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      totalQty: '1',
-      durationMs: 60_000,
-      sliceIntervalMs: 10_000,
-      clientAlgoId: 'pf-algo-off-1',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(body.error!.message).toMatch(/trade\.algo_disabled|algo execution is disabled/i);
-    expect(createTwap).toHaveBeenCalled();
-    await app.close();
-  });
-});
-
 describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', () => {
-  it('convert.quote rejects sub-min symbol at the schema — service never runs', async () => {
-    const convertQuote = vi.fn();
-    const { app } = await mountTrpc({ trade: { convertQuote } });
-
-    const { statusCode } = await getTrpc(app, 'convert.quote', { symbol: 'B', side: 'buy', qty: '1' });
-    expect(statusCode).toBe(400);
-    expect(convertQuote).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('convert.accept rejects missing quoteId at the schema — never invents a mid', async () => {
-    const convertAccept = vi.fn();
-    const { app } = await mountTrpc({ trade: { convertAccept } });
-
-    const { statusCode } = await postTrpc(app, 'convert.accept', {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      qty: '1',
-      clientConvertId: 'no-quote',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(convertAccept).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('algo.createTwap rejects duration below schema minimum — no invent schedule', async () => {
-    const createTwap = vi.fn();
-    const { app } = await mountTrpc({ trade: { createTwap } });
-
-    const { statusCode } = await postTrpc(app, 'algo.createTwap', {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      totalQty: '1',
-      durationMs: 500,
-      sliceIntervalMs: 10_000,
-      clientAlgoId: 'pf-algo-duration-floor',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(createTwap).not.toHaveBeenCalled();
-    await app.close();
-  });
-
   it('copy.follow rejects empty permittedMarkets over the wire — never invents a desk', async () => {
     const copy = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,
@@ -634,34 +315,31 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
     await app.close();
   });
 
-  it('POST /api/v1/orders without principal never reaches placeOrder', async () => {
-    const placeOrder = vi.fn();
+  it('POST /api/v1/orders: without a principal it is refused as anonymous, and a signed one is told our own book takes no order', async () => {
     const app = Fastify({ logger: false });
-    registerPrivateRest(
-      app,
-      privateDeps({
-        placeOrder,
-        marketBySymbol: async (s) => (s === 'BTC/USDT' ? fakeMarket({ symbol: 'BTC/USDT', kind: 'spot' }) : null),
-      }),
-    );
+    registerPrivateRest(app, partial<PrivateRestDeps>({ edgeSecret: EDGE_SECRET, serviceName: 'svc-trade' }));
     await app.ready();
+    const payload = { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '0.01', price: '50000', clientOrderId: 'pf-order-1' };
+    const json = { 'content-type': 'application/json' };
 
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders',
-      headers: { 'content-type': 'application/json' },
-      payload: {
-        symbol: 'BTC/USDT',
-        type: 'limit',
-        side: 'buy',
-        amount: '0.01',
-        price: '50000',
-        clientOrderId: 'pf-unauth-order-1',
-      },
-    });
+    const anonymous = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: json, payload });
+    expect(anonymous.statusCode).toBe(401);
+    const signed = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: { ...json, ...signedHeaders() }, payload });
+    expect(signed.statusCode).toBe(403);
+    expect(signed.json().intafacedCode).toBe('trade.spot_disabled');
+    await app.close();
+  });
 
-    expect(res.statusCode).toBe(401);
-    expect(placeOrder).not.toHaveBeenCalled();
+  it('the Convert, order-tool and quote-desk doors of our own book refuse every signed-in caller by code', async () => {
+    const { app } = await mountTrpc();
+    for (const [path, code] of [
+      ['convert.pairs', 'trade.convert_disabled'],
+      ['otc.deskStatus', 'trade.convert_disabled'],
+      ['algo.policy', 'trade.spot_disabled'],
+    ] as const) {
+      const { statusCode, body } = await getTrpc(app, path);
+      expect([path, statusCode, body.error?.data?.cause?.code]).toEqual([path, 503, code]);
+    }
     await app.close();
   });
 });

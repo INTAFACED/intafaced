@@ -18,7 +18,7 @@ import {
 import type { ActionApproval } from '@intafaced/contracts';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import { formatPercent } from '@intafaced/i18n';
-import type { PriceBandChangeRow, PriceBandView, RiskRead, RiskVersionRow } from '@/lib/trade-ops/desk-parse';
+import type { RiskRead, RiskVersionRow } from '@/lib/trade-ops/desk-parse';
 import type { MarketRow } from '@/lib/trade-ops/reads';
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import {
@@ -56,8 +56,7 @@ export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] })
     setBusy(true);
     setProposed(null);
     setHash(null);
-    const futures = markets.find((m) => m.id === marketId)?.kind === 'futures';
-    const out = await tradeOpsAction<RiskRead>('risk-limits', { action: 'read', market: marketId, band: futures });
+    const out = await tradeOpsAction<RiskRead>('risk-limits', { action: 'read', market: marketId });
     setRead(out);
     if (out.kind === 'ok') {
       const c = out.data.current;
@@ -234,10 +233,6 @@ export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] })
         </div>
       </div>
 
-      {loaded && kind === 'futures' ? (
-        <PriceBandPanel band={loaded.band} refusal={loaded.bandRefusal} limitsVersion={loaded.current.version} />
-      ) : null}
-
       {loaded ? (
         <Table<RiskVersionRow>
           label="Limit history"
@@ -251,82 +246,4 @@ export function RiskLimitsChecks({ markets }: { markets: readonly MarketRow[] })
   );
 }
 
-const REASON_TEXT: Record<PriceBandChangeRow['reason'], string> = {
-  within_trigger: 'Within the trigger: the usual band',
-  widened: 'Widened by the premium',
-  capped: 'Held at the widest',
-  inputs_missing: 'Mark or book unreadable: the usual band',
-};
-
-const pct = (fraction: string | null) => (fraction === null ? '—' : formatPercent(fraction, 'en', { maxFractionDigits: 4 }));
-
 const utc = (iso: string) => iso.replace('T', ' ').slice(0, 19);
-
-function PriceBandPanel({ band, refusal, limitsVersion }: { band: PriceBandView | null; refusal: string | null; limitsVersion: string }) {
-  const now = band?.current ?? null;
-  const columns: TableColumn<PriceBandChangeRow & { readonly n: number }>[] = [
-    { id: 'at', header: 'When (UTC)', width: 190, value: (c) => utc(c.changedAt) },
-    { id: 'band', header: 'Band', numeric: true, width: 110, value: (c) => pct(c.band) },
-    {
-      id: 'was',
-      header: 'Was',
-      numeric: true,
-      width: 110,
-      value: (c) => (c.previousBand === null ? 'first working' : pct(c.previousBand)),
-    },
-    { id: 'usual', header: 'Usual band', numeric: true, width: 110, value: (c) => pct(c.staticBand) },
-    { id: 'premium', header: 'Premium', numeric: true, width: 110, value: (c) => pct(c.premium) },
-    { id: 'why', header: 'Why', value: (c) => REASON_TEXT[c.reason] },
-    { id: 'version', header: 'Limits version', numeric: true, width: 120, value: (c) => c.riskVersion },
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium text-fg-1">Price band, as last worked out</h3>
-      <p className="text-sm text-fg-2">
-        New orders are held to this band only while it was worked for the limits in force and within the last two cadences (or two runs of
-        the futures jobs, when those are slower); otherwise, and while the price range is blank, to the usual band. Compare the last
-        worked-out time with now.
-      </p>
-      {refusal !== null ? (
-        <p className="text-sm text-fg-2">The band could not be read: {refusal}</p>
-      ) : now === null ? (
-        <p className="text-sm text-fg-2">
-          This market has not been worked out: new orders are held to the usual band. The futures jobs work it out once the price range is
-          set.
-        </p>
-      ) : (
-        <KeyValue
-          density="dense"
-          items={[
-            ...(now.riskVersion !== limitsVersion
-              ? [
-                  {
-                    label: 'In force',
-                    value: `No: worked for limits version ${now.riskVersion}, now ${limitsVersion}. The usual band applies until it is worked again.`,
-                  },
-                ]
-              : []),
-            { label: 'Band (each side of the mark)', value: pct(now.band) },
-            { label: 'Usual band', value: pct(now.staticBand) },
-            { label: 'Premium of the book over the mark', value: pct(now.premium) },
-            { label: 'Mark', value: now.mark ?? '—' },
-            { label: 'Middle of the futures book', value: now.bookMid ?? '—' },
-            { label: 'Why', value: REASON_TEXT[now.reason] },
-            { label: 'Worked for limits version', value: now.riskVersion },
-            { label: 'Last worked out (UTC)', value: utc(now.checkedAt) },
-            { label: 'Last changed (UTC)', value: utc(now.changedAt) },
-          ]}
-        />
-      )}
-      {band ? (
-        <Table<PriceBandChangeRow & { readonly n: number }>
-          label="Band changes"
-          density="dense"
-          columns={columns}
-          rows={band.changes.map((c, n) => ({ ...c, n }))}
-          getRowId={(c) => String(c.n)}
-        />
-      ) : null}
-    </div>
-  );
-}
