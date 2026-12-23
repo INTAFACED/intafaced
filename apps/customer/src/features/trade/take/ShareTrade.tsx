@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet, TextField } from '@intafaced/ui/lit/templates';
+import { usePractice } from '../../../shared/practice';
 import { sharedTradePath } from '../../../shared/shared-trade';
 import { uiCopy } from '../../../shared/ui-copy';
 import { useSummit } from '../screen/summit/summit-context';
@@ -16,6 +17,7 @@ export function ShareTrade({ owner, own, onClose }: { owner: string; own: OwnTra
   const { t } = takeCopy.useCopy();
   const ui = uiCopy.useCopy();
   const venue = useVenueApi();
+  const practice = usePractice();
   const summit = useSummit() || undefined;
   const [copied, setCopied] = useState<'yes' | 'by_hand' | null>(null);
   const read = useVenueRead((signal) => codeOf(venue, owner, own, signal), `share:${owner}:${own.symbol}:${own.closedAt}`, EVERY_MS);
@@ -49,7 +51,7 @@ export function ShareTrade({ owner, own, onClose }: { owner: string; own: OwnTra
       }
     >
       <div className="lt-stack" data-order-first={summit}>
-        <p>{t('Share warning')}</p>
+        <p>{t(practice ? 'Share practice' : 'Share warning')}</p>
         <p className="lt-hint">{t('Share shows')}</p>
         <p className="lt-note" role="status" data-testid="share-trade-says">
           {copied === 'yes'

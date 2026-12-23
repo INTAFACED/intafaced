@@ -119,6 +119,7 @@ import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
+import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
@@ -1247,6 +1248,15 @@ export const appRouter = createTradeRouter(
   ownAgentsDoor,
   venueConverts,
   userVenueRouter,
+  userVenue
+    ? new SharedTrades({
+        venue: () => userVenue.venue(),
+        account: (owner) => userVenue.account(owner),
+        ownWallets: (userId, venueId) => userVenueStore.ownerSignedAccounts(userId, venueId),
+        store: new SqlSharedTradeStore(sql),
+        now: () => new Date(),
+      })
+    : null,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
