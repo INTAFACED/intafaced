@@ -1,21 +1,64 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import prettier from 'prettier';
 import { isEntry } from '../../../tooling/scripts/is-entry.mjs';
 
 const RECORD = /^export const ([A-Z][A-Z0-9_]*) = defineProcedure\(/gm;
+const LIST = /^(?:export )?const ([A-Z][A-Z0-9_]*) = \[([^\]]*)\]/gm;
+const CONSTANT = /\b[A-Z][A-Z0-9_]+\b/g;
+
+function sourceOf(dir, ending) {
+  if (!existsSync(dir)) return '';
+  const files = readdirSync(dir, { recursive: true }).filter((file) => file.endsWith(ending) && !file.endsWith('.test.ts'));
+  return files.map((file) => readFileSync(join(dir, file), 'utf8')).join('\n');
+}
+
+// A TypeScript server names the record it mounts, or a list that holds it. A Rust server holds the record's address.
+function withoutDoor(found, texts, root) {
+  const lists = new Map();
+  for (const [, list, members] of texts.flatMap((text) => [...text.matchAll(LIST)]))
+    for (const name of members.match(CONSTANT) ?? []) lists.set(name, [...(lists.get(name) ?? []), list]);
+  const servers = new Map();
+  const serverOf = (service) => {
+    if (!servers.has(service))
+      servers.set(service, {
+        names: new Set(sourceOf(join(root, 'services', service, 'src'), '.ts').match(CONSTANT)),
+        rust: sourceOf(join(root, 'crates', service, 'src'), '.rs'),
+      });
+    return servers.get(service);
+  };
+  const isNamed = (names, name) => names.has(name) || (lists.get(name) ?? []).some((list) => isNamed(names, list));
+  return found.filter(({ name, services, path }) => {
+    const doors = services.map(serverOf);
+    return doors.length > 0 && !doors.some(({ names, rust }) => isNamed(names, name) || rust.includes(`"${path}"`));
+  });
+}
 
 export async function registrySource(packageDir, exportName, procedureModule) {
   const src = join(packageDir, 'src');
   const found = [];
+  const texts = [];
   for (const file of readdirSync(src).sort()) {
     if (!file.endsWith('.ts') || file.endsWith('.d.ts') || file.endsWith('.test.ts') || file === 'procedure-registry.ts') continue;
-    for (const match of readFileSync(join(src, file), 'utf8').matchAll(RECORD))
-      found.push({ name: match[1], module: `./${file.replace(/\.ts$/, '.js')}` });
+    const text = readFileSync(join(src, file), 'utf8');
+    texts.push(text);
+    for (const match of text.matchAll(RECORD)) {
+      const own = text.slice(match.index).split(/^\}\);/m, 1)[0];
+      const said = (pattern) => own.match(pattern) ?? text.match(pattern) ?? [];
+      found.push({
+        name: match[1],
+        module: `./${file.replace(/\.ts$/, '.js')}`,
+        services: said(/(?<=\bservice: ')svc-[a-z0-9-]+(?=')/g),
+        path: said(/(?<=\bpath: ')[^']+(?=')/)[0],
+      });
+    }
   }
   const names = found.map((f) => f.name);
   const twice = names.filter((n, i) => names.indexOf(n) !== i);
   if (twice.length > 0) throw new Error(`two records share a constant name: ${twice.join(', ')}`);
+  const dead = withoutDoor(found, texts, join(packageDir, '..', '..'));
+  if (dead.length > 0)
+    throw new Error(`no server has a door for these records; mount them or delete them: ${dead.map((f) => f.name).join(', ')}`);
   const byModule = new Map();
   for (const f of found) byModule.set(f.module, [...(byModule.get(f.module) ?? []), f.name]);
   const modKey = (module) =>

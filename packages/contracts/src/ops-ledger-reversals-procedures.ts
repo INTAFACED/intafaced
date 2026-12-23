@@ -2,7 +2,6 @@ import { defineProcedure } from './procedure.js';
 import {
   opsLedgerReversalSchema,
   opsReversalExecuteInputSchema,
-  opsReversalGetInputSchema,
   opsReversalListInputSchema,
   opsReversalListSchema,
   opsReversalRequestInputSchema,
@@ -57,21 +56,6 @@ export const OPS_LEDGER_REVERSALS_EXECUTE = defineProcedure({
     { verdict: 'accept', input: { requestNo: '1', approvalId: 'ap_1', operationId: 'op_1' } },
     { verdict: 'refuse', input: { requestNo: '0', approvalId: 'ap_1', operationId: 'op_1' } },
     { verdict: 'refuse', input: { requestNo: '1', approvalId: '', operationId: 'op_1' } },
-  ],
-});
-
-export const OPS_LEDGER_REVERSALS_GET = defineProcedure({
-  ...base,
-  name: 'ops.ledgerReversals.get',
-  kind: 'query',
-  path: 'ledgerReversals.get',
-  access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: { 'ops.reversal_storage_unconfigured': 'PRECONDITION_FAILED', 'ops.reversal_not_found': 'NOT_FOUND' },
-  input: opsReversalGetInputSchema,
-  output: opsLedgerReversalSchema,
-  samples: [
-    { verdict: 'accept', input: { requestNo: '1' } },
-    { verdict: 'refuse', input: { requestNo: 'one' } },
   ],
 });
 

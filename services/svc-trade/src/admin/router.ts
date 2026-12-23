@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TRADE_ADMIN_CUSTOMER_ORDERS } from '@intafaced/contracts/trade-admin-procedures';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { TradeOpsError } from './common.js';
@@ -192,7 +193,6 @@ const inlineSchema55 = z
   })
   .strict();
 const inlineSchema56 = z.object({ applicationId: id, reason, approvalId, operationId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema58 = z.object({ userId: id, limit }).strict();
 
 export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
   const operator = scopedProcedure('admin:read');
@@ -302,6 +302,8 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .input(inlineSchema56)
         .mutation(({ ctx, input }) => ready().vipApplications.grantTrial(ctx.principal, input).catch(fail)),
     }),
-    customerOrders: operator.input(inlineSchema58).query(({ ctx, input }) => ready().customerOrders.read(ctx.principal, input).catch(fail)),
+    customerOrders: operator
+      .input(TRADE_ADMIN_CUSTOMER_ORDERS.input)
+      .query(({ ctx, input }) => ready().customerOrders.read(ctx.principal, input).catch(fail)),
   });
 }
