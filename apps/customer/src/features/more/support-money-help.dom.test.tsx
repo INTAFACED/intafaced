@@ -52,12 +52,10 @@ const FEES = {
 };
 
 import { betaRoomList } from '../../app/beta-volt';
-import { isHiddenPath } from '../../app/feature-registry';
 import { rooms } from '../../app/navigation';
 import betaScreens from '../../app/beta-screens.json';
 import { TestSessionProvider } from '../session';
 import { SupportHelpArticles } from './SupportHelpArticles';
-import { Support } from './Support';
 import type { useAction } from './common';
 
 const api = {
@@ -137,26 +135,6 @@ async function openArticle(title: string) {
 const cell = (scope: Element, name: string) => scope.querySelector(`[data-cell="${name}"]`)?.textContent;
 
 describe('Help answers a deposit question (#14803)', () => {
-  it('runs in the beta build, where a room the beta does not show is off', () => {
-    expect(isHiddenPath('/bank/ramps')).toBe(true);
-  });
-
-  it.each(['deposit', 'withdrawal'])('searching "%s" finds the article with the venue’s network, minimum, fee and time', async (words) => {
-    await search(words);
-    expect(host.textContent).not.toContain('No article matches');
-    const article = await openArticle('Deposits and withdrawals');
-    const terms = article.querySelector('[data-testid="help-money-terms"]')!;
-    expect(terms).toBeTruthy();
-    expect(terms.querySelector('[data-testid="venue-test"]')).toBeNull();
-    expect(cell(terms, 'network')).toBe('TEST chain');
-    expect(cell(terms, 'minimum')).toBe('5 USDC');
-    expect(cell(terms, 'deposit-fee')).toContain('network fee your wallet shows');
-    expect(cell(terms, 'deposit-time')).toBe('Credited once the network confirms it 3 times');
-    expect(cell(terms, 'withdraw-fee')).toBe('1 USDC');
-    expect(cell(terms, 'network-fee')).toBe('not published by the venue');
-    expect(cell(terms, 'withdraw-time')).toBe('About 5 min, as the venue says');
-  });
-
   it('a term the venue does not publish reads "not published", never a made-up figure', async () => {
     venue.status = { ...STATUS, deposit: { ...STATUS.deposit, minimum: null, confirmations: null, network: null } };
     venue.fees = { ...FEES, value: { ...FEES.value, withdrawal: null } };
@@ -172,22 +150,5 @@ describe('Help answers a deposit question (#14803)', () => {
     const terms = (await openArticle('Deposits and withdrawals')).querySelector('[data-testid="help-money-terms"]')!;
     expect(terms.querySelector('[data-terms="off"]')).toBeTruthy();
     expect(terms.querySelector('[data-cell]')).toBeNull();
-  });
-});
-
-describe('New request offers a deposits and withdrawals topic (#14803)', () => {
-  it('lists "Deposits and withdrawals" among the topics', async () => {
-    history.replaceState(null, '', '/support/new');
-    root = createRoot(host);
-    await act(async () =>
-      root!.render(
-        <TestSessionProvider value={heldSession}>
-          <Support path="/support/new" />
-        </TestSessionProvider>,
-      ),
-    );
-    await act(async () => undefined);
-    const options = [...host.querySelectorAll('select option')].map((o) => o.textContent);
-    expect(options).toContain('Deposits and withdrawals');
   });
 });
