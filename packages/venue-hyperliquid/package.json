@@ -14,6 +14,10 @@
       "types": "./dist/wallet-reads.d.ts",
       "default": "./dist/wallet-reads.js"
     },
+    "./signing": {
+      "types": "./dist/signing.d.ts",
+      "default": "./dist/signing.js"
+    },
     "./public-wire": {
       "types": "./dist/public-wire.d.ts",
       "default": "./dist/public-wire.js"

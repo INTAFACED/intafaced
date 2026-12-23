@@ -26,6 +26,7 @@ import {
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
   type UserVenueSubAccount,
+  type UserVenueSubAccountOpening,
   type UserVenueTransfer,
   type UserVenueFunding,
   type UserVenueFundingRead,
@@ -133,6 +134,12 @@ interface AccountCredit {
   readonly amount: Amount;
   readonly at: Date;
 }
+
+/**
+ * External: "Up to 10 sub-accounts can be created after reaching $100,000 in volume" (Hyperliquid's documentation, read 23 Dec 2026).
+ * Its test network holds to it too: "Cannot create sub-accounts until enough volume traded. Required: $100000. Traded: $0."
+ */
+const SUB_ACCOUNT_VOLUME = parseAmount('100000');
 
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 
@@ -1771,6 +1778,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         return { subAccount: address, name: str(s.name, 'sub-account name') };
       }),
     );
+  }
+
+  async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
+    if (account.subAccount !== null)
+      throw refusal(this.venue.id, 'venue_rejected', 'a sub-account is opened under the main account, not under a sub-account');
+    const counted = obj(await this.info({ type: 'userRateLimit', user: this.user(account) }, { fresh: true }), 'userRateLimit');
+    return this.asOf({ volumeRule: { neededVolume: SUB_ACCOUNT_VOLUME, tradedVolume: amt(counted.cumVlm, 'traded volume') } });
   }
 
   async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
