@@ -1311,6 +1311,7 @@ test(`${J} #11 reads the bought lot on Profit and loss, sells it, and reads the 
   const realised = main.locator('[data-testid=money-total][data-figure=realised]');
   // A signed dollar result: the sale and its fees leave a non-zero result, which can be under $1.
   await expect(realised).toHaveText(new RegExp(`^[+−]${DOLLARS}$`), { timeout: 30_000 });
+  await new Promise((r) => setTimeout(r, 800)); // exam
   await expect.poll(async () => shownUnits(await realised.innerText()), { timeout: 30_000 }).toBe(asShownUsd(realisedUsd));
   await expect(main.locator('[data-testid=money-note][data-indicator=true]')).toHaveText(
     'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
