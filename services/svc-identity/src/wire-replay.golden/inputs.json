@@ -1,0 +1,1237 @@
+{
+  "inputs": {
+    "acceptOrgInvite": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "account.compromised.markReviewed": {
+      "sample": "{\"item\":\"devices\"}"
+    },
+    "account.compromised.mine": {
+      "sample": "null"
+    },
+    "account.compromised.reportStolenFunds": {
+      "sample": "{\"body\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "account.compromised.start": {
+      "sample": "{\"password\":\"placeholder\"}"
+    },
+    "account.email.begin": {
+      "sample": "{\"newEmail\":\"placeholder\",\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "account.email.confirm": {
+      "sample": "{\"code\":\"placeholder\"}"
+    },
+    "account.phone.begin": {
+      "sample": "{\"newPhone\":\"placeholder\",\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "account.phone.confirm": {
+      "sample": "{\"code\":\"placeholder\"}"
+    },
+    "account.phone.remove": {
+      "sample": "{\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "account.safety.clearExtraControls": {
+      "sample": "{\"password\":\"placeholder\"}"
+    },
+    "account.safety.read": {
+      "sample": "null"
+    },
+    "account.safety.setExtraControls": {
+      "sample": "{\"controls\":[],\"allowance\":{\"amount\":\"1.50\",\"assetId\":\"USDT\"},\"password\":\"placeholder\"}"
+    },
+    "account.safety.setLocationConsent": {
+      "sample": "{\"consent\":true}"
+    },
+    "accountAppeal.decide": {
+      "sample": "{\"appealId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"lift\",\"reasonCode\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "accountAppeal.mine": {
+      "sample": "null"
+    },
+    "accountAppeal.queue": {
+      "sample": "{\"limit\":1}"
+    },
+    "accountAppeal.submit": {
+      "sample": "{\"restriction\":\"trading_restricted\",\"text\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "accountAppeal.submitSignedOut": {
+      "sample": "{\"identifier\":\"placeholder\",\"text\":\"placeholder\",\"clientRequestId\":\"placeholder\",\"password\":\"placeholder\"}"
+    },
+    "accountClose.request": {
+      "sample": "null"
+    },
+    "accountClosure.cancel": {
+      "sample": "{\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountClosure.check": {
+      "sample": "null"
+    },
+    "accountClosure.request": {
+      "sample": "{\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountClosure.status": {
+      "sample": "null"
+    },
+    "accountClosures.list": {
+      "sample": "{}"
+    },
+    "accountControls.archive": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"reasonCode\":\"dormant\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.archiveHistory": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "accountControls.archiveProposals": {
+      "sample": "{}"
+    },
+    "accountControls.archiveState": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.change": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.changeOperatorEntitlement": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"action\":\"revoke\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.closure": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"action\":\"close\",\"reasonCode\":\"fraud\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.closureHistory": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "accountControls.closureState": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.currentAuthority": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"credential\":{\"kind\":\"session\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\"}}"
+    },
+    "accountControls.details": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.detailsDecide": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"reviewId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"pass\",\"note\":\"placeholderx\"}"
+    },
+    "accountControls.detailsEdit": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"expectedVersion\":\"1\",\"reason\":\"placeholderx\",\"changes\":{}}"
+    },
+    "accountControls.detailsHistory": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "accountControls.detailsReviews": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "accountControls.getState": {
+      "sample": "{\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"}}"
+    },
+    "accountControls.history": {
+      "sample": "{\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"limit\":1}"
+    },
+    "accountControls.limits": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.limitsClear": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"rail\":\"withdrawal\",\"assetId\":\"1\",\"reason\":\"placeholderx\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.limitsHistory": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "accountControls.limitsSet": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"rail\":\"withdrawal\",\"assetId\":\"1\",\"perTx\":\"1.50\",\"rolling24h\":\"1.50\",\"expiresAt\":\"2026-01-01T00:00:00Z\",\"reason\":\"placeholderx\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.listRestricted": {
+      "sample": "{}"
+    },
+    "accountControls.operatorEntitlement": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.operatorStatus": {
+      "sample": "{}"
+    },
+    "accountControls.serviceOperatorEntitlement": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.tierHistory": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "accountControls.tierMove": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"tierId\":\"1\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "accountControls.tierState": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "accountControls.tiers": {
+      "sample": "{}"
+    },
+    "accountDirectory.counts": {
+      "sample": "{}"
+    },
+    "accountDirectory.handles": {
+      "sample": "{\"ids\":[\"22222222-2222-4222-8222-222222222222\"]}"
+    },
+    "accountDirectory.search": {
+      "sample": "{}"
+    },
+    "accountStatus.mine": {
+      "sample": "null"
+    },
+    "accountStatus.of": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "actionApproval.approve": {
+      "sample": "{\"approvalId\":\"placeholder\",\"expectedPayloadHash\":\"placeholder\"}"
+    },
+    "actionApproval.consume": {
+      "sample": "{\"approvalId\":\"placeholder\",\"operationId\":\"placeholder\",\"payloadHash\":\"placeholder\",\"targetService\":\"placeholder\",\"targetId\":\"placeholder\",\"expectedVersion\":\"placeholder\"}"
+    },
+    "actionApproval.consumeForEdge": {
+      "sample": "{\"approvalId\":\"placeholder\",\"operationId\":\"placeholder\",\"payloadHash\":\"placeholder\",\"targetService\":\"placeholder\",\"targetId\":\"placeholder\",\"expectedVersion\":\"placeholder\"}"
+    },
+    "actionApproval.createSamePerson": {
+      "sample": "{\"actionType\":\"bank.step_up.transfers.toUser\",\"payloadHash\":\"x\"}"
+    },
+    "actionApproval.get": {
+      "sample": "{\"approvalId\":\"placeholder\"}"
+    },
+    "actionApproval.list": {
+      "sample": "{\"view\":\"pending\",\"limit\":1}"
+    },
+    "actionApproval.policies": {
+      "sample": "null"
+    },
+    "actionApproval.propose": {
+      "sample": "{\"actionType\":\"placeholder\",\"targetService\":\"placeholder\",\"targetId\":\"placeholder\",\"expectedVersion\":\"placeholder\",\"payloadHash\":\"placeholder\",\"policyVersion\":\"placeholder\"}"
+    },
+    "actionApproval.reject": {
+      "sample": "{\"approvalId\":\"placeholder\"}"
+    },
+    "actionApproval.revoke": {
+      "sample": "{\"approvalId\":\"placeholder\"}"
+    },
+    "addOrgMember": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"memberId\":\"22222222-2222-4222-8222-222222222222\",\"role\":\"admin\"}"
+    },
+    "affiliates.accrue": {
+      "sample": "{\"feeEventId\":\"placeholder\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"feeAmount\":\"1.50\",\"asset\":\"placeholder\"}"
+    },
+    "affiliates.accrueDryRun": {
+      "sample": "{\"feeEventId\":\"placeholder\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"feeAmount\":\"1.50\",\"asset\":\"placeholder\"}"
+    },
+    "affiliates.applyPartner": {
+      "sample": "{}"
+    },
+    "affiliates.attachWindow": {
+      "sample": "null"
+    },
+    "affiliates.attribute": {
+      "sample": "{\"referrerId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "affiliates.createCode": {
+      "sample": "null"
+    },
+    "affiliates.createShare": {
+      "sample": "null"
+    },
+    "affiliates.decidePartner": {
+      "sample": "{\"applicationId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"approve\",\"reason\":\"placeholder\"}"
+    },
+    "affiliates.decideRebind": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"approve\",\"reason\":\"placeholder\"}"
+    },
+    "affiliates.freeze": {
+      "sample": "{\"beneficiaryId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\"}"
+    },
+    "affiliates.freezes": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.lapseLog": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.members": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.myAccruals": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.myAncestors": {
+      "sample": "null"
+    },
+    "affiliates.myCode": {
+      "sample": "null"
+    },
+    "affiliates.myLapse": {
+      "sample": "null"
+    },
+    "affiliates.myPartnerApplication": {
+      "sample": "null"
+    },
+    "affiliates.myRebind": {
+      "sample": "null"
+    },
+    "affiliates.myReferrer": {
+      "sample": "null"
+    },
+    "affiliates.mySubTree": {
+      "sample": "null"
+    },
+    "affiliates.node": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "affiliates.partnerEligibility": {
+      "sample": "null"
+    },
+    "affiliates.partnerQueue": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.rebindQueue": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.requestRebind": {
+      "sample": "{\"token\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\"}"
+    },
+    "affiliates.revokeShare": {
+      "sample": "null"
+    },
+    "affiliates.shareHits": {
+      "sample": "{\"token\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "affiliates.shareStats": {
+      "sample": "null"
+    },
+    "affiliates.shareTag": {
+      "sample": "{\"surface\":\"promotion\"}"
+    },
+    "affiliates.shareTagHit": {
+      "sample": "{\"tag\":\"placeholder\",\"sessionKey\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "affiliates.treeStatus": {
+      "sample": "null"
+    },
+    "affiliates.unfreeze": {
+      "sample": "{\"beneficiaryId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "affiliates.unpaidCommissions": {
+      "sample": "{\"limit\":1}"
+    },
+    "affiliates.withdrawRebind": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "apiKeyOps.revoke": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "apiKeys.create": {
+      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"]}"
+    },
+    "apiKeys.exchange": {
+      "sample": "{\"key\":\"placeholder\"}"
+    },
+    "apiKeys.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "apiKeys.revoke": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "apiLimitDesk.queue": {
+      "sample": "null"
+    },
+    "apiLimitDesk.review": {
+      "sample": "{\"decision\":\"grant\",\"id\":\"22222222-2222-4222-8222-222222222222\",\"grantedPerMinute\":1,\"reason\":\"placeholder\"}"
+    },
+    "apiLimitRequests.create": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"askedPerMinute\":1,\"spikeStartsOn\":\"2026-01-01\",\"spikeEndsOn\":\"2026-01-01\",\"note\":\"placeholder\",\"requestId\":\"placeholder\"}"
+    },
+    "apiLimitRequests.listMine": {
+      "sample": "null"
+    },
+    "apiRateTiers": {
+      "sample": "null"
+    },
+    "approvalPolicy.rows": {
+      "sample": "null"
+    },
+    "approvalPolicy.set": {
+      "sample": "{\"actionType\":\"identity.staff.invite\",\"requiredApprovals\":\"placeholder\",\"approverAudience\":\"placeholder\",\"applier\":\"placeholder\",\"maxAgeSeconds\":\"placeholder\",\"expectedVersion\":\"1\",\"approvalId\":\"placeholder\",\"operationId\":\"placeholder\"}"
+    },
+    "assertApiKeyAccount": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "assertOrgActor": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "assertOrgPlace": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "assertOrgRisk": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "attribution.assert": {
+      "sample": "{}"
+    },
+    "attribution.exchange": {
+      "sample": "{\"key\":\"placeholder\"}"
+    },
+    "attribution.mint": {
+      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"]}"
+    },
+    "attribution.stamp": {
+      "sample": "{}"
+    },
+    "auth.challenge": {
+      "sample": "null"
+    },
+    "auth.changePassword": {
+      "sample": "{\"currentPassword\":\"placeholder\",\"newPassword\":\"placeholder\"}"
+    },
+    "auth.completePasswordReset": {
+      "sample": "{\"code\":\"placeholder\",\"newPassword\":\"placeholder\"}"
+    },
+    "auth.confirmEmail": {
+      "sample": "{\"token\":\"placeholder\"}"
+    },
+    "auth.confirmEmailCode": {
+      "sample": "{\"code\":\"x\"}"
+    },
+    "auth.deadLink": {
+      "sample": "{\"kind\":\"email\",\"token\":\"placeholder\"}"
+    },
+    "auth.deviceApprove": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\",\"secret\":\"placeholderxxxxx\",\"code\":\"placeholder\"}"
+    },
+    "auth.deviceComplete": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\",\"secret\":\"placeholderxxxxx\"}"
+    },
+    "auth.founderEnrolmentStatus": {
+      "sample": "null"
+    },
+    "auth.login": {
+      "sample": "{\"identifier\":\"placeholder\",\"password\":\"placeholder\"}"
+    },
+    "auth.loginCodeRequest": {
+      "sample": "{\"identifier\":\"placeholder\"}"
+    },
+    "auth.loginCodeResend": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "auth.loginSecondStepPasskey": {
+      "sample": "{\"credential\":{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"authenticatorData\":\"placeholder\",\"signature\":\"placeholder\"}}}"
+    },
+    "auth.loginWithCode": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\",\"code\":\"placeholder\"}"
+    },
+    "auth.logout": {
+      "sample": "{}"
+    },
+    "auth.logoutAll": {
+      "sample": "null"
+    },
+    "auth.oauthComplete": {
+      "sample": "{\"provider\":\"1\",\"state\":\"placeholder\",\"code\":\"placeholder\"}"
+    },
+    "auth.oauthStart": {
+      "sample": "{\"provider\":\"1\"}"
+    },
+    "auth.ownerProofOptions": {
+      "sample": "null"
+    },
+    "auth.passwordResetChannel": {
+      "sample": "null"
+    },
+    "auth.passwordResetLimits": {
+      "sample": "null"
+    },
+    "auth.refresh": {
+      "sample": "{}"
+    },
+    "auth.register": {
+      "sample": "{\"handle\":\"BTC\",\"email\":\"a@example.com\",\"password\":\"placeholderx\"}"
+    },
+    "auth.registerFounder": {
+      "sample": "{\"invite\":\"placeholder\",\"handle\":\"BTC\",\"email\":\"a@example.com\",\"password\":\"placeholderx\"}"
+    },
+    "auth.requestEmailConfirmation": {
+      "sample": "null"
+    },
+    "auth.requestHandleRecovery": {
+      "sample": "{\"email\":\"a@example.com\"}"
+    },
+    "auth.requestPasswordReset": {
+      "sample": "{\"email\":\"a@example.com\"}"
+    },
+    "auth.selfFreeze": {
+      "sample": "{\"reason\":\"compromise\",\"password\":\"placeholder\"}"
+    },
+    "auth.selfFreezeStatus": {
+      "sample": "null"
+    },
+    "auth.signUpFinish": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\",\"ticket\":\"placeholderxxxxx\",\"email\":\"a@example.com\",\"legalName\":\"placeholder\",\"password\":\"placeholder\",\"country\":\"xx\",\"dateOfBirth\":\"2026-01-01\",\"accountType\":\"individual\"}"
+    },
+    "auth.signUpPasswordScreening": {
+      "sample": "null"
+    },
+    "auth.stepUp": {
+      "sample": "{}"
+    },
+    "auth.stepUpOptions": {
+      "sample": "null"
+    },
+    "auth.stepUpPay": {
+      "sample": "{\"merchantId\":\"22222222-2222-4222-8222-222222222222\",\"scopes\":[\"pay:refund\"],\"factorProof\":{\"totpCode\":\"x\"}}"
+    },
+    "auth.subAccountSession": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "auth.visitorFront": {
+      "sample": "null"
+    },
+    "auth.walletChallenge": {
+      "sample": "{\"address\":\"placeholder\",\"chainId\":1}"
+    },
+    "auth.walletSignIn": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\",\"message\":\"placeholder\",\"signature\":\"placeholder\"}"
+    },
+    "authKeys.removeOld": {
+      "sample": "{\"approvalId\":\"placeholder\",\"operationId\":\"placeholder\"}"
+    },
+    "authKeys.rotate": {
+      "sample": "{\"keyId\":\"placeholder\",\"approvalId\":\"placeholder\",\"operationId\":\"placeholder\"}"
+    },
+    "authKeys.state": {
+      "sample": "null"
+    },
+    "beginEnrollPasskey": {
+      "sample": "{}"
+    },
+    "beginVerifyPasskey": {
+      "sample": "null"
+    },
+    "bindApiKeyAccount": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "bindApiKeyIpAllowlist": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"ips\":[]}"
+    },
+    "bindApiKeyOriginAllowlist": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"origins\":[]}"
+    },
+    "bindApiKeyProductScope": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"products\":[]}"
+    },
+    "changeFeeTier": {
+      "sample": "{\"rank\":0,\"feeDiscountBps\":0}"
+    },
+    "changeLimit": {
+      "sample": "{\"rank\":0,\"p2pLimitMultiplier\":1}"
+    },
+    "compliance.freezeIdentity": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "compliance.unfreezeIdentity": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "createDmaHierarchyProduct": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"kind\":\"dma-broker\"}"
+    },
+    "createOrg": {
+      "sample": "{\"name\":\"placeholder\"}"
+    },
+    "deathNotice.confirm": {
+      "sample": "{\"noticeId\":\"22222222-2222-4222-8222-222222222222\",\"approvalId\":\"placeholder\"}"
+    },
+    "deathNotice.forAccount": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "deathNotice.record": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"caseRef\":\"1.50\",\"reporterKind\":\"executor\",\"evidenceDocumentIds\":[],\"receivedAt\":\"2026-01-01T00:00:00Z\"}"
+    },
+    "deathNotice.reject": {
+      "sample": "{\"noticeId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "declineOrgInvite": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "developerKeys.approvals": {
+      "sample": "{\"limit\":1}"
+    },
+    "developerKeys.approveRotation": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "developerKeys.calls": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "developerKeys.create": {
+      "sample": "{\"requestId\":\"1.50\",\"name\":\"placeholder\",\"scopes\":[]}"
+    },
+    "developerKeys.get": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "developerKeys.holdAgentAction": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"action\":\"pay.payout\",\"method\":\"placeholder\",\"path\":\"placeholder\",\"bodyHash\":\"x\"}"
+    },
+    "developerKeys.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "developerKeys.operatorAudit": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "developerKeys.recordCall": {
+      "sample": "{\"keyHash\":\"x\",\"requestId\":\"placeholder\",\"method\":\"placeholder\",\"path\":\"placeholder\",\"status\":100,\"clientIp\":\"placeholder\",\"at\":\"placeholder\"}"
+    },
+    "developerKeys.reportLeaked": {
+      "sample": "{\"key\":\"placeholder\"}"
+    },
+    "developerKeys.revoke": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "developerKeys.rotate": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"overlapSeconds\":0}"
+    },
+    "developerKeys.rotationRequest": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "developerKeys.scopes": {
+      "sample": "null"
+    },
+    "developerKeys.setExpiry": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"expiresAt\":\"placeholder\"}"
+    },
+    "developerKeys.setTeamRole": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"role\":\"keys_admin\",\"requestId\":\"placeholder\"}"
+    },
+    "developerKeys.team": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "deviceKey.add": {
+      "sample": "{\"publicKey\":{\"alg\":\"mldsa65+p256.v1\",\"mldsa\":\"x\",\"p256\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"x\",\"y\":\"x\"}},\"proof\":{\"alg\":\"mldsa65+p256.v1\",\"mldsa\":\"x\",\"p256\":\"x\"},\"clientRequestId\":\"placeholder\"}"
+    },
+    "deviceKey.challenge": {
+      "sample": "{}"
+    },
+    "deviceKey.view": {
+      "sample": "{}"
+    },
+    "disableUser": {
+      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}"
+    },
+    "enrollPasskey": {
+      "sample": "{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"attestationObject\":\"placeholder\"}}"
+    },
+    "exchangeApiKeyForAccount": {
+      "sample": "{\"key\":\"placeholder\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "exchangeApiKeyForProduct": {
+      "sample": "{\"key\":\"placeholder\",\"product\":\"placeholder\"}"
+    },
+    "expireApiKey": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"expiresAt\":\"placeholder\"}"
+    },
+    "factorStatus": {
+      "sample": "null"
+    },
+    "freezeLink.redeem": {
+      "sample": "{\"token\":\"placeholder\"}"
+    },
+    "frozenRead.fillsForOrder": {
+      "sample": "{\"orderId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "frozenRead.open": {
+      "sample": "{\"revokedSessionId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "frozenRead.place": {
+      "sample": "null"
+    },
+    "getOrg": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "grantOrgRole": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"memberId\":\"22222222-2222-4222-8222-222222222222\",\"role\":\"admin\"}"
+    },
+    "grants.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "grants.revoke": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "handle.change": {
+      "sample": "{\"handle\":\"placeholder\",\"fromHandle\":\"placeholder\"}"
+    },
+    "handle.get": {
+      "sample": "null"
+    },
+    "handle.setDiscoverable": {
+      "sample": "{\"discoverable\":true}"
+    },
+    "health": {
+      "sample": "null"
+    },
+    "kyc.approve": {
+      "sample": "{\"recordId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "kyc.attempts.read": {
+      "sample": "null"
+    },
+    "kyc.bindDocument": {
+      "sample": "{\"recordId\":\"22222222-2222-4222-8222-222222222222\",\"documentId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "kyc.capabilities.get": {
+      "sample": "null"
+    },
+    "kyc.capabilities.getFor": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "kyc.capabilities.set": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"capability\":\"custody_crypto\",\"state\":\"inactive\",\"reasonCode\":\"placeholder\"}"
+    },
+    "kyc.documentTypes.read": {
+      "sample": "{\"country\":\"DE\"}"
+    },
+    "kyc.gates.read": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "kyc.getDocument": {
+      "sample": "{\"documentId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "kyc.history": {
+      "sample": "{\"limit\":1}"
+    },
+    "kyc.historyFor": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "kyc.levels.describe": {
+      "sample": "{}"
+    },
+    "kyc.listDocuments": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "kyc.pending": {
+      "sample": "{\"limit\":1}"
+    },
+    "kyc.profile.get": {
+      "sample": "{\"recordId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "kyc.profile.read": {
+      "sample": "null"
+    },
+    "kyc.profile.saveStep": {
+      "sample": "{\"step\":\"residence\",\"version\":1,\"fields\":{}}"
+    },
+    "kyc.profile.start": {
+      "sample": "{\"tier\":\"basic\"}"
+    },
+    "kyc.profile.submit": {
+      "sample": "{\"version\":1}"
+    },
+    "kyc.profile.upload": {
+      "sample": "{\"version\":1,\"contentType\":\"placeholder\",\"bytesBase64\":\"placeholder\"}"
+    },
+    "kyc.proofOfAddress.listFor": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "kyc.proofOfAddress.read": {
+      "sample": "{}"
+    },
+    "kyc.proofOfAddress.submit": {
+      "sample": "{\"type\":\"placeholder\",\"country\":\"DE\",\"issuedOn\":\"2026-01-01\",\"contentType\":\"placeholder\",\"bytesBase64\":\"placeholder\"}"
+    },
+    "kyc.reject": {
+      "sample": "{\"recordId\":\"22222222-2222-4222-8222-222222222222\",\"reasonCode\":\"placeholder\"}"
+    },
+    "kyc.selfie.decide": {
+      "sample": "{\"selfieId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"accepted\"}"
+    },
+    "kyc.selfie.handoff.check": {
+      "sample": "{\"token\":\"x\"}"
+    },
+    "kyc.selfie.handoff.start": {
+      "sample": "null"
+    },
+    "kyc.selfie.listFor": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "kyc.selfie.read": {
+      "sample": "null"
+    },
+    "kyc.selfie.submit": {
+      "sample": "{\"contentType\":\"placeholder\",\"bytesBase64\":\"placeholder\"}"
+    },
+    "kyc.status": {
+      "sample": "{\"limit\":1}"
+    },
+    "kyc.storeDocument": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"contentType\":\"placeholder\",\"bytesBase64\":\"placeholder\"}"
+    },
+    "kyc.submit": {
+      "sample": "{\"tier\":\"basic\",\"jurisdiction\":\"xx\"}"
+    },
+    "kyc.tradingChecks.read": {
+      "sample": "null"
+    },
+    "kyc.tradingChecks.run": {
+      "sample": "{\"legalName\":\"placeholder\",\"country\":\"DE\",\"confirmed\":true}"
+    },
+    "linkProviderComplete": {
+      "sample": "{\"provider\":\"1\",\"state\":\"placeholder\",\"code\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "linkProviderStart": {
+      "sample": "{\"provider\":\"1\"}"
+    },
+    "linkSigninMethod": {
+      "sample": "{\"method\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "listOrgInvites": {
+      "sample": "null"
+    },
+    "listOrgs": {
+      "sample": "null"
+    },
+    "listPasskeys": {
+      "sample": "{\"limit\":1}"
+    },
+    "listSessions": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"limit\":1}"
+    },
+    "me": {
+      "sample": "null"
+    },
+    "membership.offer": {
+      "sample": "null"
+    },
+    "mfaReset.cancel": {
+      "sample": "{}"
+    },
+    "mfaReset.confirm": {
+      "sample": "{\"resetId\":\"22222222-2222-4222-8222-222222222222\",\"code\":\"placeholder\"}"
+    },
+    "mfaReset.start": {
+      "sample": "{\"identifier\":\"placeholder\",\"password\":\"placeholder\"}"
+    },
+    "mfaReset.status": {
+      "sample": "null"
+    },
+    "mintApiKeyBoundToAccount": {
+      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"accountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "mintApiKeyWithIpAllowlist": {
+      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"ips\":[]}"
+    },
+    "mintApiKeyWithOriginAllowlist": {
+      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"origins\":[]}"
+    },
+    "mintApiKeyWithProductScope": {
+      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"products\":[]}"
+    },
+    "oauth.apps.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "oauth.apps.queue": {
+      "sample": "{\"status\":\"pending\",\"limit\":1}"
+    },
+    "oauth.apps.register": {
+      "sample": "{\"name\":\"placeholder\",\"redirectUrls\":[\"placeholder\"],\"scopes\":[\"x\"],\"confidential\":true,\"requestId\":\"placeholder\"}"
+    },
+    "oauth.apps.review": {
+      "sample": "{\"appId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"approve\"}"
+    },
+    "oauth.apps.rollSecret": {
+      "sample": "{\"appId\":\"22222222-2222-4222-8222-222222222222\",\"requestId\":\"placeholder\"}"
+    },
+    "oauth.authorize.decide": {
+      "sample": "{\"responseType\":\"code\",\"clientId\":\"placeholder\",\"redirectUri\":\"placeholder\",\"scope\":[\"x\"],\"state\":\"placeholder\",\"codeChallenge\":\"x\",\"codeChallengeMethod\":\"S256\",\"decision\":\"allow\"}"
+    },
+    "oauth.authorize.preview": {
+      "sample": "{\"responseType\":\"code\",\"clientId\":\"placeholder\",\"redirectUri\":\"placeholder\",\"scope\":[\"x\"],\"state\":\"placeholder\",\"codeChallenge\":\"x\",\"codeChallengeMethod\":\"S256\"}"
+    },
+    "oauth.lifetimes": {
+      "sample": "null"
+    },
+    "oauth.token": {
+      "sample": "{\"grantType\":\"authorization_code\",\"code\":\"placeholder\",\"redirectUri\":\"placeholder\",\"clientId\":\"placeholder\",\"codeVerifier\":\"placeholder\"}"
+    },
+    "operationAdmission.decide": {
+      "sample": "{\"mode\":\"grant\",\"intent\":{\"operation\":{\"service\":\"svc-trade\",\"kind\":\"order.place\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"businessId\":\"placeholder\",\"payloadHash\":\"x\",\"authority\":{\"kind\":\"credential\",\"subject\":{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"credential\":{\"kind\":\"session\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\"}}}}}"
+    },
+    "panicRevoke": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "preferences.get": {
+      "sample": "{\"namespace\":\"placeholder\"}"
+    },
+    "preferences.options": {
+      "sample": "null"
+    },
+    "preferences.set": {
+      "sample": "{\"namespace\":\"placeholder\",\"value\":null,\"ifVersion\":1,\"clientRequestId\":\"placeholder\"}"
+    },
+    "preferences.watchlistsFor": {
+      "sample": "{\"userId\":\"placeholder\"}"
+    },
+    "profile.antiPhishing.get": {
+      "sample": "null"
+    },
+    "profile.antiPhishing.set": {
+      "sample": "{\"code\":\"placeholder\",\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "profile.get": {
+      "sample": "null"
+    },
+    "profile.update": {
+      "sample": "{\"ifVersion\":0}"
+    },
+    "qr.mine": {
+      "sample": "null"
+    },
+    "qr.resolve": {
+      "sample": "{\"payload\":\"placeholder\"}"
+    },
+    "rank.awardXp": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"sourceModule\":\"placeholder\",\"action\":\"placeholder\",\"xpDelta\":-9007199254740991,\"idempotencyKey\":\"placeholder\"}"
+    },
+    "rank.get": {
+      "sample": "{}"
+    },
+    "rank.perks": {
+      "sample": "{}"
+    },
+    "receiveContacts.add": {
+      "sample": "{\"channel\":\"email\",\"target\":\"placeholder\"}"
+    },
+    "receiveContacts.list": {
+      "sample": "null"
+    },
+    "receiveContacts.remove": {
+      "sample": "{\"id\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "receiveContacts.verify": {
+      "sample": "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"code\":\"placeholder\"}"
+    },
+    "recipients.add": {
+      "sample": "{\"handle\":\"placeholder\",\"label\":\"placeholder\",\"idempotencyKey\":\"placeholder\"}"
+    },
+    "recipients.list": {
+      "sample": "{}"
+    },
+    "recipients.remove": {
+      "sample": "{\"handle\":\"placeholder\",\"idempotencyKey\":\"placeholder\"}"
+    },
+    "recovery.keys.add": {
+      "sample": "{\"kind\":\"key\",\"label\":\"1.50\",\"publicKey\":{\"alg\":\"mldsa65+p256.v1\",\"mldsa\":\"x\",\"p256\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"x\",\"y\":\"x\"}},\"clientRequestId\":\"placeholder\"}"
+    },
+    "recovery.keys.list": {
+      "sample": "{}"
+    },
+    "recovery.keys.revoke": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "recovery.plan.set": {
+      "sample": "{\"heirHandle\":\"placeholder\",\"threshold\":1,\"clientRequestId\":\"placeholder\"}"
+    },
+    "removeOrgMember": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"memberId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "renameOrg": {
+      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"name\":\"placeholder\"}"
+    },
+    "renamePasskey": {
+      "sample": "{\"credentialId\":\"placeholder\",\"label\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "requestSigningPolicy": {
+      "sample": "null"
+    },
+    "POST /internal/affiliates/accrue": {
+      "sample": "{}"
+    },
+    "POST /internal/agent-keys/calls": {
+      "sample": "{}"
+    },
+    "POST /internal/agent-keys/read": {
+      "sample": "{}"
+    },
+    "POST /internal/agents/navigator-session/publish": {
+      "sample": "{}"
+    },
+    "POST /internal/agents/navigator-session/refresh": {
+      "sample": "{}"
+    },
+    "POST /internal/api-key-rotation/approve-by-key": {
+      "sample": "{}"
+    },
+    "POST /internal/api-key-rotation/request": {
+      "sample": "{}"
+    },
+    "POST /internal/business-directory/handles": {
+      "sample": "{}"
+    },
+    "POST /internal/business-directory/recipient": {
+      "sample": "{}"
+    },
+    "POST /internal/holder-name-check": {
+      "sample": "{}"
+    },
+    "POST /internal/jobs/finalize-account-closures": {
+      "sample": "{}"
+    },
+    "POST /internal/jobs/finalize-grace-closures": {
+      "sample": "{}"
+    },
+    "POST /internal/linked-wallets": {
+      "sample": "{}"
+    },
+    "POST /internal/mail": {
+      "sample": "{}"
+    },
+    "POST /internal/recovery-claims/verify": {
+      "sample": "{}"
+    },
+    "POST /internal/support/withdrawal-freeze": {
+      "sample": "{}"
+    },
+    "POST /internal/support/withdrawal-freeze/records": {
+      "sample": "{}"
+    },
+    "POST /internal/wallet-signatures/verify": {
+      "sample": "{}"
+    },
+    "revokeAllApiKeys": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "revokeAllSessions": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "revokeOtherSessions": {
+      "sample": "{}"
+    },
+    "revokeSession": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "revokeSessionFamily": {
+      "sample": "{\"familyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "rotateApiKey": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "rotateSigningSecret": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "securityLock.read": {
+      "sample": "null"
+    },
+    "securityLock.requestUnlock": {
+      "sample": "{\"clientRequestId\":\"placeholder\"}"
+    },
+    "securityLock.set": {
+      "sample": "{}"
+    },
+    "securityLog": {
+      "sample": "{\"limit\":1}"
+    },
+    "selfFreezeManage.ask": {
+      "sample": "{}"
+    },
+    "selfFreezeManage.lift": {
+      "sample": "{\"clientRequestId\":\"placeholder\"}"
+    },
+    "selfFreezeManage.wait": {
+      "sample": "null"
+    },
+    "serverTime": {
+      "sample": "null"
+    },
+    "sessionSettings": {
+      "sample": "{}"
+    },
+    "sessions.listForUser": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "sessions.revokeForUser": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"approvalId\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "setApiKeyRequestSigning": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "setIdleSignout": {
+      "sample": "{\"seconds\":-9007199254740991}"
+    },
+    "setPasskeyPurposes": {
+      "sample": "{\"credentialId\":\"placeholder\",\"purposes\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "setPasskeySecondStep": {
+      "sample": "{\"on\":true,\"clientRequestId\":\"placeholder\"}"
+    },
+    "signinMethods": {
+      "sample": "{}"
+    },
+    "staff.acceptInvite": {
+      "sample": "{\"token\":\"22222222-2222-4222-8222-222222222222\",\"password\":\"placeholder\"}"
+    },
+    "staff.invitation": {
+      "sample": "{\"token\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "staff.invite": {
+      "sample": "null"
+    },
+    "staff.list": {
+      "sample": "null"
+    },
+    "staffTestStatus": {
+      "sample": "null"
+    },
+    "stepUp.begin": {
+      "sample": "{\"scope\":\"bank.step_up.transfers.toUser\",\"purpose\":\"placeholder\",\"fields\":{}}"
+    },
+    "stepUp.complete": {
+      "sample": "{\"challengeId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "subAccountFrozen.set": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\",\"frozen\":0}"
+    },
+    "subAccounts.assertOwned": {
+      "sample": "{}"
+    },
+    "subAccounts.assertTransferDoor": {
+      "sample": "{}"
+    },
+    "subAccounts.assets": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "subAccounts.create": {
+      "sample": "{\"label\":\"placeholder\"}"
+    },
+    "subAccounts.delete": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\",\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "subAccounts.deleteCheck": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "subAccounts.getFeatures": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "subAccounts.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "subAccounts.setFeatures": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\",\"feature\":\"spot\",\"enabled\":true}"
+    },
+    "subAccounts.update": {
+      "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\",\"label\":\"placeholder\",\"purpose\":\"placeholder\",\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "supportRecovery.cancel": {
+      "sample": "{\"caseId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "supportRecovery.case": {
+      "sample": "{\"caseId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "supportRecovery.open": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\",\"requestId\":\"placeholder\"}"
+    },
+    "supportRecovery.redeem": {
+      "sample": "{\"token\":\"placeholder\"}"
+    },
+    "supportRecovery.sendLink": {
+      "sample": "{\"caseId\":\"22222222-2222-4222-8222-222222222222\",\"approvalId\":\"placeholder\"}"
+    },
+    "totp.confirm": {
+      "sample": "{\"secret\":\"placeholderxxxxx\",\"code\":\"x\"}"
+    },
+    "totp.enrol": {
+      "sample": "{}"
+    },
+    "totpManage.disable": {
+      "sample": "{\"code\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "totpManage.rename": {
+      "sample": "{\"label\":\"placeholder\"}"
+    },
+    "totpManage.replaceConfirm": {
+      "sample": "{\"secret\":\"placeholderxxxxx\",\"newCode\":\"x\",\"currentCode\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "totpManage.replaceStart": {
+      "sample": "{\"clientRequestId\":\"placeholder\"}"
+    },
+    "totpManage.status": {
+      "sample": "null"
+    },
+    "trustedDevices.approve": {
+      "sample": "{\"flowId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "trustedDevices.confirmSignIn": {
+      "sample": "{\"deviceId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "trustedDevices.list": {
+      "sample": "null"
+    },
+    "trustedDevices.remove": {
+      "sample": "{\"deviceId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "unbindApiKeyIpAllowlist": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"ip\":\"placeholder\"}"
+    },
+    "unbindApiKeyOriginAllowlist": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"origin\":\"placeholder\"}"
+    },
+    "unbindApiKeyProductScope": {
+      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"product\":\"placeholder\"}"
+    },
+    "unenrollPasskey": {
+      "sample": "{\"credentialId\":\"placeholder\"}"
+    },
+    "unlinkSigninMethod": {
+      "sample": "{\"method\":\"placeholder\",\"clientRequestId\":\"placeholder\"}"
+    },
+    "users.payeeCard": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}"
+    },
+    "users.resolveHandle": {
+      "sample": "{\"handle\":\"placeholder\"}"
+    },
+    "users.searchPayees": {
+      "sample": "{}"
+    },
+    "users.setPayeeSearchConsent": {
+      "sample": "{}"
+    },
+    "verifyPasskey": {
+      "sample": "{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"authenticatorData\":\"placeholder\",\"signature\":\"placeholder\"}}"
+    },
+    "waitlist.enroll": {
+      "sample": "{\"email\":\"a@example.com\"}"
+    },
+    "waitlist.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "waitlist.mine": {
+      "sample": "null"
+    },
+    "waitlist.position": {
+      "sample": "{\"referralCode\":\"x\"}"
+    },
+    "waitlist.waves.list": {
+      "sample": "null"
+    },
+    "waitlist.waves.release": {
+      "sample": "{\"waveNumber\":1}"
+    },
+    "walletLinkChallenge": {
+      "sample": "{\"address\":\"placeholder\",\"chainId\":1}"
+    },
+    "webauthn.authOptions": {
+      "sample": "{\"identifier\":\"placeholder\"}"
+    },
+    "webauthn.authVerify": {
+      "sample": "{\"identifier\":\"placeholder\",\"credential\":{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"authenticatorData\":\"placeholder\",\"signature\":\"placeholder\"}}}"
+    },
+    "webauthn.list": {
+      "sample": "{\"limit\":1}"
+    },
+    "webauthn.registerOptions": {
+      "sample": "{}"
+    },
+    "webauthn.registerVerify": {
+      "sample": "{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"attestationObject\":\"placeholder\"}}"
+    },
+    "webauthn.remove": {
+      "sample": "{\"credentialId\":\"placeholder\"}"
+    },
+    "workItems.list": {
+      "sample": "null"
+    }
+  }
+}

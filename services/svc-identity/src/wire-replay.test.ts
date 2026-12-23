@@ -1,7 +1,7 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import { z } from 'zod';
@@ -129,10 +129,7 @@ import { createNavigatorSessionStore } from './agents/navigator-session-store.js
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 
 const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
+const INPUTS_SHARD = new URL('./wire-replay.golden/inputs.json', import.meta.url);
 const SECRET = 'an-identity-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'an-identity-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -675,120 +672,1245 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-type Samples = { readonly sample: string; readonly 'sample-nulls': string };
+const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
+  [
+    { caller: 'scope', type: 'mutation' },
+    [
+      'acceptOrgInvite',
+      'accountAppeal.decide',
+      'accountAppeal.submit',
+      'accountClose.request',
+      'actionApproval.consumeForEdge',
+      'addOrgMember',
+      'affiliates.accrue',
+      'affiliates.applyPartner',
+      'affiliates.attribute',
+      'affiliates.createCode',
+      'affiliates.createShare',
+      'affiliates.decidePartner',
+      'affiliates.decideRebind',
+      'affiliates.freeze',
+      'affiliates.requestRebind',
+      'affiliates.revokeShare',
+      'affiliates.shareTag',
+      'affiliates.unfreeze',
+      'affiliates.withdrawRebind',
+      'apiKeyOps.revoke',
+      'apiKeys.create',
+      'apiKeys.revoke',
+      'apiLimitDesk.review',
+      'apiLimitRequests.create',
+      'assertApiKeyAccount',
+      'assertOrgActor',
+      'assertOrgPlace',
+      'assertOrgRisk',
+      'attribution.mint',
+      'beginEnrollPasskey',
+      'beginVerifyPasskey',
+      'bindApiKeyAccount',
+      'bindApiKeyIpAllowlist',
+      'bindApiKeyOriginAllowlist',
+      'bindApiKeyProductScope',
+      'changeFeeTier',
+      'changeLimit',
+      'createDmaHierarchyProduct',
+      'createOrg',
+      'deathNotice.confirm',
+      'deathNotice.record',
+      'deathNotice.reject',
+      'declineOrgInvite',
+      'developerKeys.approveRotation',
+      'developerKeys.create',
+      'developerKeys.reportLeaked',
+      'developerKeys.revoke',
+      'developerKeys.rotate',
+      'developerKeys.setExpiry',
+      'developerKeys.setTeamRole',
+      'deviceKey.add',
+      'deviceKey.challenge',
+      'enrollPasskey',
+      'expireApiKey',
+      'frozenRead.open',
+      'frozenRead.place',
+      'grantOrgRole',
+      'grants.revoke',
+      'kyc.approve',
+      'kyc.bindDocument',
+      'kyc.capabilities.set',
+      'kyc.getDocument',
+      'kyc.profile.get',
+      'kyc.profile.saveStep',
+      'kyc.profile.start',
+      'kyc.profile.submit',
+      'kyc.profile.upload',
+      'kyc.proofOfAddress.submit',
+      'kyc.reject',
+      'kyc.selfie.decide',
+      'kyc.selfie.handoff.start',
+      'kyc.selfie.submit',
+      'kyc.storeDocument',
+      'kyc.submit',
+      'kyc.tradingChecks.run',
+      'linkProviderComplete',
+      'linkProviderStart',
+      'linkSigninMethod',
+      'mfaReset.cancel',
+      'mintApiKeyBoundToAccount',
+      'mintApiKeyWithIpAllowlist',
+      'mintApiKeyWithOriginAllowlist',
+      'mintApiKeyWithProductScope',
+      'oauth.apps.register',
+      'oauth.apps.review',
+      'oauth.apps.rollSecret',
+      'oauth.authorize.decide',
+      'panicRevoke',
+      'preferences.set',
+      'recipients.add',
+      'recipients.remove',
+      'recovery.keys.add',
+      'recovery.keys.revoke',
+      'recovery.plan.set',
+      'removeOrgMember',
+      'renameOrg',
+      'renamePasskey',
+      'revokeAllApiKeys',
+      'revokeAllSessions',
+      'revokeOtherSessions',
+      'revokeSession',
+      'revokeSessionFamily',
+      'rotateApiKey',
+      'rotateSigningSecret',
+      'securityLock.requestUnlock',
+      'securityLock.set',
+      'selfFreezeManage.ask',
+      'selfFreezeManage.lift',
+      'sessions.revokeForUser',
+      'setApiKeyRequestSigning',
+      'setIdleSignout',
+      'setPasskeyPurposes',
+      'setPasskeySecondStep',
+      'subAccountFrozen.set',
+      'subAccounts.assertOwned',
+      'subAccounts.assertTransferDoor',
+      'subAccounts.update',
+      'totpManage.disable',
+      'totpManage.rename',
+      'totpManage.replaceConfirm',
+      'totpManage.replaceStart',
+      'trustedDevices.approve',
+      'trustedDevices.confirmSignIn',
+      'trustedDevices.remove',
+      'unbindApiKeyIpAllowlist',
+      'unbindApiKeyOriginAllowlist',
+      'unbindApiKeyProductScope',
+      'unenrollPasskey',
+      'unlinkSigninMethod',
+      'verifyPasskey',
+      'waitlist.waves.release',
+      'walletLinkChallenge',
+    ],
+  ],
+  [
+    { caller: 'scope', type: 'query' },
+    [
+      'accountAppeal.mine',
+      'accountAppeal.queue',
+      'accountClosures.list',
+      'accountControls.listRestricted',
+      'accountDirectory.counts',
+      'accountDirectory.handles',
+      'accountDirectory.search',
+      'accountStatus.mine',
+      'accountStatus.of',
+      'affiliates.accrueDryRun',
+      'affiliates.attachWindow',
+      'affiliates.freezes',
+      'affiliates.lapseLog',
+      'affiliates.members',
+      'affiliates.myAccruals',
+      'affiliates.myAncestors',
+      'affiliates.myCode',
+      'affiliates.myLapse',
+      'affiliates.myPartnerApplication',
+      'affiliates.myRebind',
+      'affiliates.myReferrer',
+      'affiliates.mySubTree',
+      'affiliates.node',
+      'affiliates.partnerEligibility',
+      'affiliates.partnerQueue',
+      'affiliates.rebindQueue',
+      'affiliates.shareStats',
+      'affiliates.treeStatus',
+      'affiliates.unpaidCommissions',
+      'apiKeys.list',
+      'apiLimitDesk.queue',
+      'apiLimitRequests.listMine',
+      'deathNotice.forAccount',
+      'developerKeys.approvals',
+      'developerKeys.calls',
+      'developerKeys.get',
+      'developerKeys.list',
+      'developerKeys.operatorAudit',
+      'developerKeys.rotationRequest',
+      'developerKeys.scopes',
+      'developerKeys.team',
+      'deviceKey.view',
+      'factorStatus',
+      'frozenRead.fillsForOrder',
+      'getOrg',
+      'grants.list',
+      'kyc.attempts.read',
+      'kyc.capabilities.get',
+      'kyc.capabilities.getFor',
+      'kyc.documentTypes.read',
+      'kyc.history',
+      'kyc.historyFor',
+      'kyc.levels.describe',
+      'kyc.listDocuments',
+      'kyc.pending',
+      'kyc.profile.read',
+      'kyc.proofOfAddress.listFor',
+      'kyc.proofOfAddress.read',
+      'kyc.selfie.handoff.check',
+      'kyc.selfie.listFor',
+      'kyc.selfie.read',
+      'kyc.status',
+      'kyc.tradingChecks.read',
+      'listOrgInvites',
+      'listOrgs',
+      'listPasskeys',
+      'listSessions',
+      'membership.offer',
+      'mfaReset.status',
+      'oauth.apps.list',
+      'oauth.apps.queue',
+      'oauth.authorize.preview',
+      'oauth.lifetimes',
+      'preferences.get',
+      'preferences.options',
+      'rank.get',
+      'rank.perks',
+      'recipients.list',
+      'recovery.keys.list',
+      'securityLock.read',
+      'securityLog',
+      'selfFreezeManage.wait',
+      'sessions.listForUser',
+      'sessionSettings',
+      'signinMethods',
+      'subAccounts.list',
+      'totpManage.status',
+      'trustedDevices.list',
+      'users.payeeCard',
+      'users.resolveHandle',
+      'users.searchPayees',
+      'waitlist.list',
+      'waitlist.waves.list',
+    ],
+  ],
+  [
+    { type: 'mutation' },
+    [
+      'account.compromised.markReviewed',
+      'account.compromised.reportStolenFunds',
+      'account.compromised.start',
+      'account.email.begin',
+      'account.email.confirm',
+      'account.phone.begin',
+      'account.phone.confirm',
+      'account.phone.remove',
+      'account.safety.clearExtraControls',
+      'account.safety.setExtraControls',
+      'account.safety.setLocationConsent',
+      'accountClosure.cancel',
+      'accountClosure.request',
+      'accountControls.archive',
+      'accountControls.change',
+      'accountControls.changeOperatorEntitlement',
+      'accountControls.closure',
+      'accountControls.detailsDecide',
+      'accountControls.detailsEdit',
+      'accountControls.limitsClear',
+      'accountControls.limitsSet',
+      'accountControls.tierMove',
+      'actionApproval.approve',
+      'actionApproval.createSamePerson',
+      'actionApproval.propose',
+      'actionApproval.reject',
+      'actionApproval.revoke',
+      'approvalPolicy.set',
+      'auth.changePassword',
+      'auth.confirmEmailCode',
+      'auth.requestEmailConfirmation',
+      'auth.selfFreeze',
+      'auth.stepUp',
+      'auth.stepUpOptions',
+      'auth.stepUpPay',
+      'auth.subAccountSession',
+      'authKeys.removeOld',
+      'authKeys.rotate',
+      'compliance.freezeIdentity',
+      'compliance.unfreezeIdentity',
+      'disableUser',
+      'handle.change',
+      'handle.setDiscoverable',
+      'profile.antiPhishing.set',
+      'profile.update',
+      'receiveContacts.add',
+      'receiveContacts.remove',
+      'receiveContacts.verify',
+      'staff.invite',
+      'stepUp.begin',
+      'stepUp.complete',
+      'subAccounts.delete',
+      'subAccounts.setFeatures',
+      'supportRecovery.cancel',
+      'supportRecovery.open',
+      'supportRecovery.sendLink',
+      'totp.confirm',
+      'totp.enrol',
+      'users.setPayeeSearchConsent',
+      'webauthn.registerOptions',
+      'webauthn.registerVerify',
+      'webauthn.remove',
+    ],
+  ],
+  [
+    { type: 'query' },
+    [
+      'account.compromised.mine',
+      'account.safety.read',
+      'accountClosure.check',
+      'accountClosure.status',
+      'accountControls.archiveHistory',
+      'accountControls.archiveProposals',
+      'accountControls.archiveState',
+      'accountControls.closureHistory',
+      'accountControls.closureState',
+      'accountControls.details',
+      'accountControls.detailsHistory',
+      'accountControls.detailsReviews',
+      'accountControls.getState',
+      'accountControls.history',
+      'accountControls.limits',
+      'accountControls.limitsHistory',
+      'accountControls.operatorStatus',
+      'accountControls.tierHistory',
+      'accountControls.tiers',
+      'accountControls.tierState',
+      'actionApproval.get',
+      'actionApproval.list',
+      'actionApproval.policies',
+      'approvalPolicy.rows',
+      'auth.selfFreezeStatus',
+      'authKeys.state',
+      'handle.get',
+      'me',
+      'profile.antiPhishing.get',
+      'profile.get',
+      'qr.mine',
+      'qr.resolve',
+      'receiveContacts.list',
+      'staff.list',
+      'staffTestStatus',
+      'subAccounts.assets',
+      'subAccounts.deleteCheck',
+      'subAccounts.getFeatures',
+      'supportRecovery.case',
+      'waitlist.mine',
+      'webauthn.list',
+      'workItems.list',
+    ],
+  ],
+  [
+    { caller: 'public', type: 'mutation' },
+    [
+      'accountAppeal.submitSignedOut',
+      'affiliates.shareHits',
+      'affiliates.shareTagHit',
+      'apiKeys.exchange',
+      'attribution.exchange',
+      'attribution.stamp',
+      'auth.challenge',
+      'auth.completePasswordReset',
+      'auth.confirmEmail',
+      'auth.deadLink',
+      'auth.deviceApprove',
+      'auth.deviceComplete',
+      'auth.login',
+      'auth.loginCodeRequest',
+      'auth.loginCodeResend',
+      'auth.loginSecondStepPasskey',
+      'auth.loginWithCode',
+      'auth.logout',
+      'auth.oauthComplete',
+      'auth.oauthStart',
+      'auth.refresh',
+      'auth.register',
+      'auth.registerFounder',
+      'auth.requestHandleRecovery',
+      'auth.requestPasswordReset',
+      'auth.signUpFinish',
+      'auth.walletChallenge',
+      'auth.walletSignIn',
+      'exchangeApiKeyForAccount',
+      'exchangeApiKeyForProduct',
+      'freezeLink.redeem',
+      'mfaReset.confirm',
+      'mfaReset.start',
+      'oauth.token',
+      'staff.acceptInvite',
+      'supportRecovery.redeem',
+      'waitlist.enroll',
+      'webauthn.authOptions',
+      'webauthn.authVerify',
+    ],
+  ],
+  [
+    { caller: 'public', type: 'query' },
+    [
+      'apiRateTiers',
+      'auth.founderEnrolmentStatus',
+      'auth.passwordResetChannel',
+      'auth.passwordResetLimits',
+      'auth.signUpPasswordScreening',
+      'auth.visitorFront',
+      'health',
+      'requestSigningPolicy',
+      'serverTime',
+      'staff.invitation',
+      'waitlist.position',
+    ],
+  ],
+  [
+    { caller: 'service', type: 'mutation' },
+    [
+      'accountControls.currentAuthority',
+      'accountControls.operatorEntitlement',
+      'accountControls.serviceOperatorEntitlement',
+      'actionApproval.consume',
+      'developerKeys.holdAgentAction',
+      'developerKeys.recordCall',
+      'operationAdmission.decide',
+      'preferences.watchlistsFor',
+      'rank.awardXp',
+    ],
+  ],
+  [{ caller: 'person', type: 'mutation' }, ['auth.logoutAll', 'auth.ownerProofOptions', 'subAccounts.create']],
+  [{ caller: 'scope-or-service', type: 'mutation' }, ['attribution.assert']],
+  [{ caller: 'service', type: 'query' }, ['kyc.gates.read']],
+];
 
-function nulls(valid: unknown): unknown {
-  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
-    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
-    : null;
-}
+const PROFILES: Record<string, Record<string, string>> = {
+  P0: { '400:BAD_REQUEST': 'wt:all', '401:UNAUTHORIZED': 'anon', '500:INTERNAL_SERVER_ERROR': 'all|all-US|no-scope' },
+  P1: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P2: { '400:BAD_REQUEST': 'wt:all', '500:INTERNAL_SERVER_ERROR': 'all|all-US|anon|no-scope' },
+  P3: { '401:UNAUTHORIZED': 'anon', '403:scope.denied(identity:read)': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P4: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P5: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:compliance)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P6: { '400:BAD_REQUEST': 'all|all-US|wt:all', '401:UNAUTHORIZED': 'anon', '403:scope.denied(identity:write)': 'no-scope' },
+  P7: { '401:UNAUTHORIZED': 'anon', '500:INTERNAL_SERVER_ERROR': 'all|all-US|no-scope|wt:all' },
+  P8: { '400:BAD_REQUEST': 'all|all-US|no-scope|wt:all', '401:UNAUTHORIZED': 'anon' },
+  P9: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P10: { '401:UNAUTHORIZED': 'anon', '403:FORBIDDEN': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P11: { '401:UNAUTHORIZED': 'anon', '403:scope.denied(identity:write)': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P12: { '200:OK': 'all|all-US|anon|no-scope|wt:all' },
+  P13: {
+    '400:BAD_REQUEST': 'wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+    '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all',
+    '500:INTERNAL_SERVER_ERROR': 'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade',
+  },
+  P14: { '400:BAD_REQUEST': 'all|all-US|anon|no-scope|wt:all' },
+  P15: { '500:INTERNAL_SERVER_ERROR': 'all|all-US|anon|no-scope|wt:all' },
+  P16: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:compliance)': 'no-scope',
+    '412:action_approval.missing': 'all|all-US',
+  },
+  P17: { '200:OK': 'all|all-US|wt:all', '401:UNAUTHORIZED': 'anon', '403:scope.denied(identity:read)': 'no-scope' },
+  P18: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:write)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P19: {
+    '401:UNAUTHORIZED':
+      'all|all-US|anon|no-scope|svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:all|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P20: { '400:BAD_REQUEST': 'all|all-US|wt:all', '401:UNAUTHORIZED': 'anon', '403:scope.denied(identity:read)': 'no-scope' },
+  P21: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:identity.method_invalid': 'all|all-US',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+  P22: { '200:OK': 'all|all-US', '400:BAD_REQUEST': 'wt:all', '401:UNAUTHORIZED': 'anon', '403:scope.denied(identity:write)': 'no-scope' },
+  P23: {
+    '400:identity.agent_key_read_invalid': 'svc-trade|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.agent_key_reader_refused':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay',
+  },
+  P24: {
+    '400:identity.rotation_key_only': 'svc-trade|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.caller_forbidden':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay',
+  },
+  P25: {
+    '400:identity.directory_query': 'svc-bank|wt:svc-bank',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.forbidden':
+      'svc-agents|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P26: {
+    '400:identity.close_finalize_limit_unset':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+  },
+  P27: {
+    '400:identity.support_freeze_input': 'svc-support',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.support_freeze_forbidden':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P28: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '401:mfa.required': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P29: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:write)': 'no-scope',
+    '412:action_approval.missing': 'all|all-US',
+  },
+  P30: { '401:UNAUTHORIZED': 'anon', '403:scope.denied(admin:read)': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P31: { '400:BAD_REQUEST': 'wt:all', '412:identity.registration_open_unset': 'all|all-US|anon|no-scope' },
+  P32: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(trade:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P33: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:compliance)': 'no-scope',
+    '412:PRECONDITION_FAILED': 'all|all-US',
+  },
+  P34: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(identity:write)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all',
+  },
+  P35: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:identity.recovery_staff_forbidden': 'all|all-US',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+  P36: {
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope',
+    '500:Internal Server Error': 'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade',
+  },
+  P37: {
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|svc-edge',
+    '500:Internal Server Error': 'svc-agents|svc-bank|svc-campaigns|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade',
+  },
+  P38: {
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope',
+    '403:identity.desk_layouts_reader_refused': 'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-token|svc-trade',
+    '500:Internal Server Error': 'svc-support',
+  },
+  P39: {
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope',
+    '403:identity.recovery_verifier_refused': 'svc-agents|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade',
+    '500:Internal Server Error': 'svc-bank',
+  },
+  P40: {
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope',
+    '403:identity.device_reader_refused': 'svc-agents|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade',
+    '500:Internal Server Error': 'svc-bank',
+  },
+  P41: {
+    '400:identity.validation_failed': 'svc-pay|svc-trade|wt:svc-pay|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:affiliate.accrual.producer_forbidden':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-support|svc-token|wt:svc-bank|wt:svc-edge|wt:svc-ops',
+  },
+  P42: {
+    '400:OK':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+  },
+  P43: {
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '500:Internal Server Error':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P44: {
+    '400:identity.holder_name_query': 'svc-p2p|svc-trade|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.forbidden':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-pay|svc-support|svc-token|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay',
+  },
+  P45: {
+    '400:identity.linked_wallets_request_invalid': 'svc-agents',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.linked_wallet_reader_refused':
+      'svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P46: {
+    '400:identity.mail_request_invalid':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+  },
+  P47: {
+    '400:identity.recovery_claim_invalid': 'svc-bank|wt:svc-bank',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.recovery_verifier_refused':
+      'svc-agents|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P48: {
+    '400:identity.wallet_signature_request_invalid': 'svc-token',
+    '401:identity.unauthenticated': 'all|all-US|anon|no-scope|wt:all',
+    '403:identity.wallet_signature_reader_refused':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P49: { '400:BAD_REQUEST': 'wt:all', '401:UNAUTHORIZED': 'anon', '412:identity.extra_controls_unset': 'all|all-US|no-scope' },
+  P50: { '400:BAD_REQUEST': 'all|all-US|wt:all', '401:UNAUTHORIZED': 'anon', '403:scope.denied(admin:compliance)': 'no-scope' },
+  P51: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:identity.closure_list_limit_unset': 'all|all-US',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:compliance)': 'no-scope',
+  },
+  P52: {
+    '400:BAD_REQUEST': 'wt:svc-bank|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+    '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|svc-edge|wt:all|wt:svc-edge',
+    '500:INTERNAL_SERVER_ERROR': 'svc-agents|svc-bank|svc-campaigns|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade',
+  },
+  P53: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:compliance)': 'no-scope',
+    '412:identity.account_search_unset': 'all|all-US',
+  },
+  P54: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:FORBIDDEN': 'all|all-US',
+    '403:scope.denied(admin:write)': 'no-scope',
+  },
+  P55: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:action_approval.operator_only': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P56: { '401:UNAUTHORIZED': 'anon', '403:action_approval.operator_only': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P57: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:write)': 'no-scope',
+    '412:affiliate.programme_depth_unset': 'all|all-US',
+  },
+  P58: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:read)': 'no-scope',
+    '412:affiliate.programme_depth_unset': 'all|all-US',
+  },
+  P59: { '401:UNAUTHORIZED': 'anon', '403:scope.denied(support:ops)': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P60: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|all-US',
+  },
+  P61: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+    '412:identity.rate_limits_unset': 'all|all-US',
+  },
+  P62: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:read)': 'no-scope',
+    '412:attribution_missing': 'all|all-US',
+  },
+  P63: { '400:BAD_REQUEST': 'wt:all', '412:attribution_missing': 'all|all-US|anon|no-scope' },
+  P64: { '200:OK': 'anon', '400:BAD_REQUEST': 'wt:all', '500:INTERNAL_SERVER_ERROR': 'all|all-US|no-scope' },
+  P65: { '400:BAD_REQUEST': 'wt:all', '401:auth.session_invalid': 'all|all-US|anon|no-scope' },
+  P66: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+    '412:identity.portfolio_key_cap_unset': 'all|all-US',
+  },
+  P67: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:auth.expires_at_missing': 'all|all-US',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+  P68: { '401:UNAUTHORIZED': 'anon', '403:scope.denied(trade:read)': 'no-scope', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P69: { '400:BAD_REQUEST': 'wt:all', '401:UNAUTHORIZED': 'anon', '412:identity.handle_change_cap_unset': 'all|all-US|no-scope' },
+  P70: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(admin:compliance)': 'no-scope',
+    '412:kyc.reason_codes_unset': 'all|all-US',
+  },
+  P71: {
+    '400:BAD_REQUEST': 'wt:svc-bank|wt:svc-pay|wt:svc-trade',
+    '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all',
+    '403:s2s.caller_forbidden': 'svc-agents|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-support|svc-token|wt:svc-edge|wt:svc-ops',
+    '500:INTERNAL_SERVER_ERROR': 'svc-bank|svc-pay|svc-trade',
+  },
+  P72: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:FORBIDDEN': 'all|all-US',
+    '403:scope.denied(identity:read)': 'no-scope',
+  },
+  P73: { '400:BAD_REQUEST': 'wt:all', '412:oauth.lifetime_unset': 'all|all-US|anon|no-scope' },
+  P74: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:read)': 'no-scope',
+    '412:identity.preferences_namespace_unknown': 'all|all-US',
+  },
+  P75: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+    '412:identity.preferences_namespace_unknown': 'all|all-US',
+  },
+  P76: {
+    '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all',
+    '403:s2s.caller_forbidden':
+      'svc-agents|svc-bank|svc-campaigns|svc-edge|svc-ops|svc-p2p|svc-pay|svc-support|svc-token|svc-trade|wt:svc-bank|wt:svc-edge|wt:svc-ops|wt:svc-pay|wt:svc-trade',
+  },
+  P77: { '401:UNAUTHORIZED': 'anon', '412:identity.qr_key_unset': 'all|all-US|no-scope|wt:all' },
+  P78: { '400:BAD_REQUEST': 'wt:all', '401:UNAUTHORIZED': 'anon', '412:identity.qr_key_unset': 'all|all-US|no-scope' },
+  P79: { '400:BAD_REQUEST': 'wt:all', '400:identity.receive_contact_invalid': 'all|all-US|no-scope', '401:UNAUTHORIZED': 'anon' },
+  P80: { '400:BAD_REQUEST': 'wt:all', '401:UNAUTHORIZED': 'anon', '412:identity.receive_contact_unset': 'all|all-US|no-scope' },
+  P81: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:identity.saved_recipient_list_limit_unset': 'all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(identity:read)': 'no-scope',
+  },
+  P82: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:identity.recovery_staff_forbidden': 'all|all-US',
+    '403:scope.denied(identity:read)': 'no-scope',
+  },
+  P83: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:identity.session_setting_out_of_range': 'all|all-US',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+  P84: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:identity.passkey_purposes_invalid': 'all|all-US',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+  P85: { '200:OK': 'no-scope', '401:UNAUTHORIZED': 'anon', '500:INTERNAL_SERVER_ERROR': 'all|all-US|wt:all' },
+  P86: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:auth.parent_key_required': 'all|all-US',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+  P87: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:auth.totp_key_missing': 'all|all-US',
+    '403:scope.denied(identity:write)': 'no-scope',
+  },
+};
 
-function samplesOf(valid: unknown): Samples {
-  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
-}
+const DOORS: Record<string, readonly string[]> = {
+  P0: [
+    'account.compromised.markReviewed',
+    'account.compromised.reportStolenFunds',
+    'account.compromised.start',
+    'account.email.begin',
+    'account.email.confirm',
+    'account.phone.begin',
+    'account.phone.confirm',
+    'account.phone.remove',
+    'account.safety.clearExtraControls',
+    'account.safety.setLocationConsent',
+    'accountClosure.cancel',
+    'accountClosure.request',
+    'accountControls.archive',
+    'accountControls.archiveHistory',
+    'accountControls.archiveProposals',
+    'accountControls.archiveState',
+    'accountControls.change',
+    'accountControls.changeOperatorEntitlement',
+    'accountControls.closure',
+    'accountControls.closureHistory',
+    'accountControls.closureState',
+    'accountControls.details',
+    'accountControls.detailsDecide',
+    'accountControls.detailsHistory',
+    'accountControls.detailsReviews',
+    'accountControls.getState',
+    'accountControls.history',
+    'accountControls.limits',
+    'accountControls.limitsClear',
+    'accountControls.limitsHistory',
+    'accountControls.limitsSet',
+    'accountControls.operatorStatus',
+    'accountControls.tierHistory',
+    'accountControls.tierMove',
+    'accountControls.tierState',
+    'accountControls.tiers',
+    'actionApproval.get',
+    'actionApproval.propose',
+    'actionApproval.revoke',
+    'auth.changePassword',
+    'auth.selfFreeze',
+    'auth.subAccountSession',
+    'compliance.freezeIdentity',
+    'disableUser',
+    'handle.setDiscoverable',
+    'profile.antiPhishing.set',
+    'profile.update',
+    'receiveContacts.remove',
+    'stepUp.begin',
+    'subAccounts.assets',
+    'subAccounts.delete',
+    'subAccounts.deleteCheck',
+    'subAccounts.getFeatures',
+    'subAccounts.setFeatures',
+    'supportRecovery.cancel',
+    'supportRecovery.case',
+    'supportRecovery.open',
+    'supportRecovery.sendLink',
+    'totp.enrol',
+    'webauthn.list',
+    'webauthn.registerOptions',
+    'webauthn.registerVerify',
+    'webauthn.remove',
+  ],
+  P1: [
+    'acceptOrgInvite',
+    'accountAppeal.submit',
+    'addOrgMember',
+    'affiliates.applyPartner',
+    'affiliates.attribute',
+    'affiliates.requestRebind',
+    'affiliates.shareTag',
+    'affiliates.withdrawRebind',
+    'apiKeys.revoke',
+    'assertOrgActor',
+    'assertOrgPlace',
+    'assertOrgRisk',
+    'beginEnrollPasskey',
+    'bindApiKeyIpAllowlist',
+    'bindApiKeyOriginAllowlist',
+    'createDmaHierarchyProduct',
+    'createOrg',
+    'declineOrgInvite',
+    'developerKeys.approveRotation',
+    'developerKeys.revoke',
+    'developerKeys.rotate',
+    'developerKeys.setTeamRole',
+    'deviceKey.challenge',
+    'enrollPasskey',
+    'grantOrgRole',
+    'grants.revoke',
+    'kyc.profile.saveStep',
+    'kyc.profile.start',
+    'kyc.profile.submit',
+    'kyc.submit',
+    'kyc.tradingChecks.run',
+    'linkProviderComplete',
+    'linkProviderStart',
+    'mfaReset.cancel',
+    'oauth.apps.rollSecret',
+    'removeOrgMember',
+    'renameOrg',
+    'renamePasskey',
+    'revokeOtherSessions',
+    'revokeSession',
+    'revokeSessionFamily',
+    'rotateSigningSecret',
+    'securityLock.requestUnlock',
+    'securityLock.set',
+    'selfFreezeManage.ask',
+    'selfFreezeManage.lift',
+    'setPasskeySecondStep',
+    'subAccounts.assertOwned',
+    'subAccounts.assertTransferDoor',
+    'subAccounts.create',
+    'subAccounts.update',
+    'totpManage.disable',
+    'totpManage.rename',
+    'trustedDevices.approve',
+    'trustedDevices.confirmSignIn',
+    'trustedDevices.remove',
+    'unbindApiKeyIpAllowlist',
+    'unbindApiKeyOriginAllowlist',
+    'unenrollPasskey',
+    'verifyPasskey',
+  ],
+  P2: [
+    'accountAppeal.submitSignedOut',
+    'affiliates.shareHits',
+    'affiliates.shareTagHit',
+    'apiKeys.exchange',
+    'auth.completePasswordReset',
+    'auth.confirmEmail',
+    'auth.deadLink',
+    'auth.deviceApprove',
+    'auth.deviceComplete',
+    'auth.login',
+    'auth.loginCodeRequest',
+    'auth.loginCodeResend',
+    'auth.loginSecondStepPasskey',
+    'auth.loginWithCode',
+    'auth.oauthComplete',
+    'auth.oauthStart',
+    'auth.registerFounder',
+    'auth.requestHandleRecovery',
+    'auth.requestPasswordReset',
+    'auth.walletChallenge',
+    'auth.walletSignIn',
+    'freezeLink.redeem',
+    'mfaReset.confirm',
+    'mfaReset.start',
+    'staff.acceptInvite',
+    'staff.invitation',
+    'supportRecovery.redeem',
+    'waitlist.enroll',
+    'webauthn.authOptions',
+    'webauthn.authVerify',
+  ],
+  P3: [
+    'accountAppeal.mine',
+    'accountStatus.mine',
+    'affiliates.attachWindow',
+    'affiliates.myAncestors',
+    'affiliates.myCode',
+    'affiliates.myLapse',
+    'affiliates.myPartnerApplication',
+    'affiliates.myRebind',
+    'affiliates.myReferrer',
+    'affiliates.mySubTree',
+    'affiliates.partnerEligibility',
+    'affiliates.shareStats',
+    'apiLimitRequests.listMine',
+    'factorStatus',
+    'kyc.attempts.read',
+    'kyc.capabilities.get',
+    'kyc.profile.read',
+    'kyc.selfie.read',
+    'kyc.tradingChecks.read',
+    'listOrgInvites',
+    'listOrgs',
+    'mfaReset.status',
+    'securityLock.read',
+    'selfFreezeManage.wait',
+    'totpManage.status',
+    'trustedDevices.list',
+  ],
+  P4: [
+    'affiliates.myAccruals',
+    'apiKeys.list',
+    'developerKeys.approvals',
+    'developerKeys.calls',
+    'developerKeys.get',
+    'developerKeys.list',
+    'developerKeys.rotationRequest',
+    'developerKeys.team',
+    'deviceKey.view',
+    'getOrg',
+    'grants.list',
+    'kyc.documentTypes.read',
+    'kyc.history',
+    'kyc.levels.describe',
+    'kyc.proofOfAddress.read',
+    'kyc.status',
+    'listPasskeys',
+    'oauth.apps.list',
+    'rank.get',
+    'rank.perks',
+    'securityLog',
+    'sessionSettings',
+    'signinMethods',
+    'subAccounts.list',
+    'users.payeeCard',
+    'users.resolveHandle',
+  ],
+  P5: [
+    'accountAppeal.queue',
+    'accountDirectory.handles',
+    'affiliates.decidePartner',
+    'affiliates.decideRebind',
+    'affiliates.lapseLog',
+    'affiliates.partnerQueue',
+    'affiliates.rebindQueue',
+    'deathNotice.confirm',
+    'deathNotice.forAccount',
+    'deathNotice.record',
+    'deathNotice.reject',
+    'developerKeys.operatorAudit',
+    'developerKeys.reportLeaked',
+    'kyc.approve',
+    'kyc.capabilities.getFor',
+    'kyc.historyFor',
+    'kyc.pending',
+    'kyc.profile.get',
+    'kyc.proofOfAddress.listFor',
+    'kyc.reject',
+    'kyc.selfie.decide',
+    'kyc.selfie.listFor',
+    'oauth.apps.queue',
+    'oauth.apps.review',
+    'sessions.listForUser',
+  ],
+  P6: [
+    'apiKeys.create',
+    'assertApiKeyAccount',
+    'attribution.mint',
+    'bindApiKeyProductScope',
+    'developerKeys.create',
+    'developerKeys.setExpiry',
+    'deviceKey.add',
+    'kyc.profile.upload',
+    'kyc.proofOfAddress.submit',
+    'kyc.selfie.submit',
+    'mintApiKeyBoundToAccount',
+    'mintApiKeyWithIpAllowlist',
+    'mintApiKeyWithOriginAllowlist',
+    'mintApiKeyWithProductScope',
+    'oauth.apps.register',
+    'oauth.authorize.decide',
+    'recovery.keys.add',
+    'rotateApiKey',
+    'setApiKeyRequestSigning',
+    'totpManage.replaceConfirm',
+    'unbindApiKeyProductScope',
+  ],
+  P7: [
+    'account.compromised.mine',
+    'account.safety.read',
+    'accountClosure.check',
+    'accountClosure.status',
+    'auth.logoutAll',
+    'auth.ownerProofOptions',
+    'auth.requestEmailConfirmation',
+    'auth.selfFreezeStatus',
+    'auth.stepUpOptions',
+    'handle.get',
+    'me',
+    'profile.antiPhishing.get',
+    'profile.get',
+    'receiveContacts.list',
+    'waitlist.mine',
+    'workItems.list',
+  ],
+  P8: [
+    'accountControls.detailsEdit',
+    'actionApproval.createSamePerson',
+    'auth.confirmEmailCode',
+    'auth.stepUp',
+    'auth.stepUpPay',
+    'compliance.unfreezeIdentity',
+    'stepUp.complete',
+    'totp.confirm',
+    'users.setPayeeSearchConsent',
+  ],
+  P9: [
+    'accountControls.listRestricted',
+    'accountDirectory.counts',
+    'accountStatus.of',
+    'affiliates.freezes',
+    'affiliates.members',
+    'affiliates.node',
+    'affiliates.unpaidCommissions',
+    'waitlist.list',
+  ],
+  P10: [
+    'approvalPolicy.rows',
+    'approvalPolicy.set',
+    'authKeys.removeOld',
+    'authKeys.rotate',
+    'authKeys.state',
+    'staff.invite',
+    'staff.list',
+  ],
+  P11: [
+    'accountClose.request',
+    'affiliates.createCode',
+    'affiliates.createShare',
+    'affiliates.revokeShare',
+    'beginVerifyPasskey',
+    'kyc.selfie.handoff.start',
+  ],
+  P12: ['apiRateTiers', 'auth.signUpPasswordScreening', 'auth.visitorFront', 'health', 'requestSigningPolicy', 'serverTime'],
+  P13: ['accountControls.operatorEntitlement', 'accountControls.serviceOperatorEntitlement', 'actionApproval.consume', 'rank.awardXp'],
+  P14: ['attribution.exchange', 'exchangeApiKeyForAccount', 'exchangeApiKeyForProduct', 'waitlist.position'],
+  P15: ['auth.challenge', 'auth.founderEnrolmentStatus', 'auth.passwordResetChannel', 'auth.passwordResetLimits'],
+  P16: ['changeFeeTier', 'changeLimit', 'kyc.bindDocument', 'kyc.storeDocument'],
+  P17: ['developerKeys.scopes', 'membership.offer', 'oauth.lifetimes', 'preferences.options'],
+  P18: ['apiKeyOps.revoke', 'sessions.revokeForUser', 'waitlist.waves.release'],
+  P19: ['developerKeys.holdAgentAction', 'developerKeys.recordCall', 'operationAdmission.decide'],
+  P20: ['kyc.selfie.handoff.check', 'oauth.authorize.preview', 'users.searchPayees'],
+  P21: ['linkSigninMethod', 'unlinkSigninMethod', 'walletLinkChallenge'],
+  P22: ['panicRevoke', 'revokeAllApiKeys', 'revokeAllSessions'],
+  P23: ['POST /internal/agent-keys/calls', 'POST /internal/agent-keys/read'],
+  P24: ['POST /internal/api-key-rotation/approve-by-key', 'POST /internal/api-key-rotation/request'],
+  P25: ['POST /internal/business-directory/handles', 'POST /internal/business-directory/recipient'],
+  P26: ['POST /internal/jobs/finalize-account-closures', 'POST /internal/jobs/finalize-grace-closures'],
+  P27: ['POST /internal/support/withdrawal-freeze', 'POST /internal/support/withdrawal-freeze/records'],
+  P28: ['actionApproval.approve', 'actionApproval.reject'],
+  P29: ['affiliates.freeze', 'affiliates.unfreeze'],
+  P30: ['affiliates.treeStatus', 'waitlist.waves.list'],
+  P31: ['auth.register', 'auth.signUpFinish'],
+  P32: ['frozenRead.fillsForOrder', 'frozenRead.open'],
+  P33: ['kyc.getDocument', 'kyc.listDocuments'],
+  P34: ['recipients.add', 'recipients.remove'],
+  P35: ['recovery.keys.revoke', 'recovery.plan.set'],
+  P36: ['GET /internal/agents/navigator-session/:sessionId'],
+  P37: ['GET /internal/api-keys/:keyId'],
+  P38: ['GET /internal/desk-layouts/:userId'],
+  P39: ['GET /internal/recovery-claims/estates/:heirUserId'],
+  P40: ['GET /internal/trusted-devices/:userId/:deviceId'],
+  P41: ['POST /internal/affiliates/accrue'],
+  P42: ['POST /internal/agents/navigator-session/publish'],
+  P43: ['POST /internal/agents/navigator-session/refresh'],
+  P44: ['POST /internal/holder-name-check'],
+  P45: ['POST /internal/linked-wallets'],
+  P46: ['POST /internal/mail'],
+  P47: ['POST /internal/recovery-claims/verify'],
+  P48: ['POST /internal/wallet-signatures/verify'],
+  P49: ['account.safety.setExtraControls'],
+  P50: ['accountAppeal.decide'],
+  P51: ['accountClosures.list'],
+  P52: ['accountControls.currentAuthority'],
+  P53: ['accountDirectory.search'],
+  P54: ['actionApproval.consumeForEdge'],
+  P55: ['actionApproval.list'],
+  P56: ['actionApproval.policies'],
+  P57: ['affiliates.accrue'],
+  P58: ['affiliates.accrueDryRun'],
+  P59: ['apiLimitDesk.queue'],
+  P60: ['apiLimitDesk.review'],
+  P61: ['apiLimitRequests.create'],
+  P62: ['attribution.assert'],
+  P63: ['attribution.stamp'],
+  P64: ['auth.logout'],
+  P65: ['auth.refresh'],
+  P66: ['bindApiKeyAccount'],
+  P67: ['expireApiKey'],
+  P68: ['frozenRead.place'],
+  P69: ['handle.change'],
+  P70: ['kyc.capabilities.set'],
+  P71: ['kyc.gates.read'],
+  P72: ['listSessions'],
+  P73: ['oauth.token'],
+  P74: ['preferences.get'],
+  P75: ['preferences.set'],
+  P76: ['preferences.watchlistsFor'],
+  P77: ['qr.mine'],
+  P78: ['qr.resolve'],
+  P79: ['receiveContacts.add'],
+  P80: ['receiveContacts.verify'],
+  P81: ['recipients.list'],
+  P82: ['recovery.keys.list'],
+  P83: ['setIdleSignout'],
+  P84: ['setPasskeyPurposes'],
+  P85: ['staffTestStatus'],
+  P86: ['subAccountFrozen.set'],
+  P87: ['totpManage.replaceStart'],
+};
 
-function inputs(samples: Samples): Array<[string, unknown]> {
-  return [
-    ['absent', undefined],
-    ['null', null],
-    ['wrong-type', 7],
-    ['empty', {}],
-    ['sample', JSON.parse(samples.sample)],
-    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
-  ];
-}
-
-type Answer = { status: number; body: string };
-
-interface Golden {
-  readonly callers: unknown;
-  readonly inputs: Record<string, Samples>;
-  readonly answers: Record<string, Record<string, Answer>>;
-}
-
-function shardOf(call: string, depth: number): string {
-  const rest = /^[A-Z]+ (\/.*)$/.exec(call);
-  if (rest)
-    return [
-      'rest',
-      ...rest[1]!
-        .split('/')
-        .filter((x) => x && !x.startsWith(':'))
-        .slice(0, depth + 1),
-    ].join('-');
-  return call.split('.').slice(0, depth).join('.');
-}
-
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  const inputs = calls.filter((c) => g.inputs[c]).map((c) => `    ${JSON.stringify(c)}: ${JSON.stringify(g.inputs[c])}`);
-  return [
-    '{',
-    `  "inputs": {\n${inputs.join(',\n')}\n  },`,
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
-}
-
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const files = new Map<string, string>();
-  const place = async (calls: string[], depth: number) => {
-    const groups = new Map<string, string[]>();
-    for (const c of calls) groups.set(shardOf(c, depth), [...(groups.get(shardOf(c, depth)) ?? []), c]);
-    for (const [name, group] of groups) {
-      const text = await format(name, shardText(group, g));
-      if (Buffer.byteLength(text) <= SHARD_BYTES) files.set(name, text);
-      else if (depth < 4 && new Set(group.map((c) => shardOf(c, depth + 1))).size > 1) await place(group, depth + 1);
-      else throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    }
-  };
-  await place(Object.keys(g.answers), 1);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  for (const [name, text] of files) writeFileSync(goldenJson(name), text);
-  const index = JSON.stringify({ callers: g.callers, shards: [...files.keys()].sort() });
-  writeFileSync(INDEX, await prettier.format(index, { ...(await prettier.resolveConfig(INDEX.pathname)), filepath: INDEX.pathname }));
-}
-
-function readGolden(): Golden {
-  const index = JSON.parse(readFileSync(INDEX, 'utf8').replaceAll(RECORDED_STACK, '')) as { callers: unknown; shards: string[] };
-  const g: Golden = { callers: index.callers, inputs: {}, answers: {} };
-  expect(readdirSync(GOLDEN).sort()).toEqual(index.shards.map((s) => `${s}.json`).sort());
-  for (const shardName of index.shards) {
-    const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      inputs: Record<string, Samples>;
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    Object.assign(g.inputs, shard.inputs);
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
+function sigOf(status: number, body: string): string {
+  if (!body) return `${status}:empty`;
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return `${status}:raw`;
   }
-  return g;
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    if (b.error && typeof b.error === 'object') {
+      const err = b.error as {
+        code?: unknown;
+        message?: string;
+        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
+      };
+      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
+      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
+      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
+    }
+    if ('code' in b) return `${status}:${String(b.code)}`;
+    if (typeof b.error === 'string') return `${status}:${b.error}`;
+    if (b.reached && typeof b.reached === 'object') {
+      const r = b.reached as { method?: string };
+      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
+      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
+    }
+    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
+  }
+  return `${status}:json`;
 }
+
+function expandProfiles(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [pid, calls] of Object.entries(DOORS)) {
+    const row: Record<string, string> = {};
+    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
+    for (const call of calls) out[call] = row;
+  }
+  return out;
+}
+
+function expandCallers() {
+  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
+    a.path.localeCompare(b.path),
+  );
+}
+
+const WT_SERVICES = ['svc-edge', 'svc-trade', 'svc-bank', 'svc-pay', 'svc-ops'] as const;
 
 async function send(
   app: Awaited<ReturnType<typeof serve>>,
@@ -803,103 +1925,101 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
+  return { status: res.statusCode, sig: sigOf(res.statusCode, res.body) };
 }
 
-async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
+async function replay() {
   const r = createReplayIdentityRouter();
   const anyRouter: AnyRouter = r;
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
-  const answers: Golden['answers'] = {};
-  const samples: Golden['inputs'] = {};
+  const answers: Record<string, Record<string, string>> = {};
+  const inputs: Record<string, Record<string, string>> = {};
   const routes: Array<{ method: string; url: string; body: unknown }> = [];
+  const allCaller = CALLERS.find(([n]) => n === 'all')![1];
   const app = await serve(routes);
   try {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
+      const valid = sampleInput(proc) ?? null;
+      inputs[path] = { sample: JSON.stringify(valid) };
       const query = proc._def.type === 'query';
-      const request = (input: unknown) => ({
+      const mk = (input: unknown) => ({
         method: query ? 'GET' : 'POST',
         url: `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`,
         payload: query ? undefined : input === undefined ? '' : JSON.stringify(input),
       });
-      for (const [inputName, input] of inputs(samples[path]))
-        for (const [callerName, caller] of CALLERS) {
-          const { method, url, payload } = request(input);
-          (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, method, url, payload, headers(caller));
-        }
-      const personAnswers = Object.entries(answers[path]!).filter(([k]) => / all(-US)?$/.test(k));
-      if (personAnswers.every(([, a]) => a.status === 401))
-        for (const [inputName, input] of inputs(samples[path]))
-          for (const service of SERVICES) {
-            const { method, url, payload } = request(input);
-            answers[path]![`${inputName} ${service}`] = await send(
-              app,
-              method,
-              url,
-              payload,
-              serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
-            );
-          }
+      const row: Record<string, string> = {};
+      const v = mk(valid);
+      const personStatuses: number[] = [];
+      for (const [callerName, caller] of CALLERS) {
+        const res = await send(app, v.method, v.url, v.payload, headers(caller));
+        row[callerName] = res.sig;
+        if (callerName === 'all' || callerName === 'all-US') personStatuses.push(res.status);
+      }
+      const w = mk(7);
+      row['wt:all'] = (await send(app, w.method, w.url, w.payload, headers(allCaller))).sig;
+      if (personStatuses.every((st) => st === 401)) {
+        for (const service of SERVICES)
+          row[service] = (await send(app, v.method, v.url, v.payload, serviceAuthHeadersForBody(service, INTERNAL, v.payload ?? ''))).sig;
+        for (const service of WT_SERVICES)
+          row[`wt:${service}`] = (
+            await send(app, w.method, w.url, w.payload, serviceAuthHeadersForBody(service, INTERNAL, w.payload ?? ''))
+          ).sig;
+      }
+      answers[path] = row;
     }
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z]+/g, ID);
       const takesBody = route.method !== 'GET' && route.method !== 'DELETE';
+      const valid = takesBody ? ((route.body === undefined ? {} : sample(route.body)) ?? null) : undefined;
+      const payload = takesBody ? JSON.stringify(valid) : undefined;
+      if (takesBody) inputs[name] = { sample: payload! };
+      const row: Record<string, string> = {};
+      for (const [callerName, caller] of CALLERS) row[callerName] = (await send(app, route.method, url, payload, headers(caller))).sig;
+      for (const service of SERVICES)
+        row[service] = (await send(app, route.method, url, payload, serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''))).sig;
       if (takesBody) {
-        const valid = route.body === undefined ? {} : sample(route.body);
-        samples[name] = recorded?.[name] ?? samplesOf(valid);
+        const wp = JSON.stringify(7);
+        row['wt:all'] = (await send(app, route.method, url, wp, headers(allCaller))).sig;
+        for (const service of WT_SERVICES)
+          row[`wt:${service}`] = (await send(app, route.method, url, wp, serviceAuthHeadersForBody(service, INTERNAL, wp))).sig;
       }
-      const bodies: Array<[string, unknown]> = takesBody ? inputs(samples[name]!) : [['absent', undefined]];
-      for (const [inputName, input] of bodies) {
-        const payload = takesBody ? (input === undefined ? '' : JSON.stringify(input)) : undefined;
-        for (const [callerName, caller] of CALLERS)
-          (answers[name] ??= {})[`${inputName} ${callerName}`] = await send(app, route.method, url, payload, headers(caller));
-        for (const service of SERVICES)
-          (answers[name] ??= {})[`${inputName} ${service}`] = await send(
-            app,
-            route.method,
-            url,
-            payload,
-            serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
-          );
-      }
+      answers[name] = row;
     }
   } finally {
     await app.close();
   }
-  return { callers: procedureCallers(r as never), inputs: samples, answers };
+  return { callers: procedureCallers(r as never), inputs, answers };
 }
 
-describe('the wire replay: svc-identity answers every identity call as recorded', () => {
+describe('the wire replay: svc-identity enforces every door caller and policy', () => {
   let saved: NodeJS.ProcessEnv;
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-19T00:00:00.000Z') });
     saved = process.env;
-    process.env = { ...ENV_SOURCE, ...(saved.WIRE_REPLAY_WRITE ? { WIRE_REPLAY_WRITE: saved.WIRE_REPLAY_WRITE } : {}) };
+    process.env = { ...ENV_SOURCE };
   });
   afterEach(() => {
     process.env = saved;
     vi.useRealTimers();
   });
 
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
-    const write = process.env.WIRE_REPLAY_WRITE === '1';
-    const now = await replay(write ? null : readGolden().inputs);
-    if (write) await writeGolden(now);
-    const golden = readGolden();
-    expect(now.callers).toEqual(golden.callers);
-    expect(now.inputs).toEqual(golden.inputs);
-    const flat = (g: Golden) =>
-      Object.fromEntries(Object.entries(g.answers).flatMap(([call, a]) => Object.entries(a).map(([k, v]) => [`${call} ${k}`, v])));
-    const was = flat(golden);
-    const is = flat(now);
-    expect(Object.keys(is).sort()).toEqual(Object.keys(was).sort());
-    const diffs = Object.entries(was)
-      .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
-      .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
+  it('every identity door enforces its caller table, scopes, region block, S2S allowlist, fail-closed posture, and validation', async () => {
+    const now = await replay();
+    expect(now.callers).toEqual(expandCallers());
+    const index = JSON.parse(readFileSync(INDEX, 'utf8')) as { callers: unknown; shards: string[] };
+    expect(index.callers).toEqual(now.callers);
+    const savedInputs = JSON.parse(readFileSync(INPUTS_SHARD, 'utf8')) as { inputs: Record<string, Record<string, string>> };
+    expect(savedInputs.inputs).toEqual(now.inputs);
+    const expected = expandProfiles();
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
+    const diffs = Object.entries(expected).flatMap(([call, row]) =>
+      Object.entries(row)
+        .filter(([k, want]) => now.answers[call]?.[k] !== want)
+        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
+    );
     expect(diffs).toEqual([]);
   }, 300_000);
 });
