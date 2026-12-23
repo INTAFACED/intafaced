@@ -21,7 +21,8 @@ export { type HomeHolding, type HomePortfolio, moneyUnitOf, useDisplayRate, useH
 export { noPartner, partlyRead, someUnread } from './screen/partner-read';
 export { type PartnerRead, usePartnerStanding, useStanding } from './screen/standing-data';
 export { type SourceLine, isClosingPerpFill, sameMove, venueLines, venueWithdrawalLines } from './screen/activity-sources';
-export { useWalletTransfers } from './screen/wallet-transfers';
+export { dayOf } from './screen/activity-time';
+export { coveredOn, useWalletTransfers, type Covered } from './screen/wallet-transfers';
 export { useLotBook, useValueOverTime } from './screen/pnl-source';
 export { withdrawStepUpCopy } from './withdraw-step-up-copy';
 export { MoveMoneySheet, type MoveStart } from './move/MoveMoneySheet';

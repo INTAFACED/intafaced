@@ -37,7 +37,7 @@ import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
 import type { WalletAddress } from './use-wallet-address';
 import { isZero, totalOf, type Held, type HeldRow, type ReceiveOn, type WalletMove, type WalletMoves } from './wallet-home-data';
-import { AddressCode, RECEIVE_ID, ReceiveLines, useLinks, usePqStatus, type Wallet, type WalletT } from './wallet-home-parts';
+import { AddressCode, movesGap, RECEIVE_ID, ReceiveLines, useLinks, usePqStatus, type Wallet, type WalletT } from './wallet-home-parts';
 import { NO_FIGURE } from '../../../shared/money';
 
 export const DESK_MOVES = 40;
@@ -671,7 +671,7 @@ function History({ moves, coin, network, t }: { moves: WalletMoves; coin: string
         ? `${t(line.direction === 'in' ? 'desk_from' : 'desk_to', { address: shortAddress(line.counterparty) })} · ${line.sourceName}`
         : line.sourceName;
   const lines = moves.state === 'read' ? moves.lines : [];
-  const partly = moves.state === 'read' && moves.unread.length > 0 ? t('recentPartly', { networks: moves.unread.join(', ') }) : null;
+  const partly = movesGap(moves, t, timeZone);
   return (
     <Pane
       title={t('desk_historyTitle')}
