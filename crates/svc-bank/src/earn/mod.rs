@@ -172,6 +172,3 @@ pub fn rate_unset(asset_id: Option<&str>) -> Refusal {
         ),
     )
 }
-
-#[cfg(test)]
-mod tests {}

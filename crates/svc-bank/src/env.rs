@@ -443,6 +443,33 @@ mod tests {
     }
 
     #[test]
+    fn step_up_money_out_required_boots_in_every_environment() {
+        for (app_env, node_env) in [
+            (None, None),
+            (Some("prod"), Some("production")),
+            (Some("staging"), Some("production")),
+            (Some("dev"), None),
+            (Some("test"), Some("test")),
+            (Some("dev"), Some("production")),
+        ] {
+            let mut env = prod_source(&[("BANK_STEP_UP_MONEY_OUT", "required")]);
+            if let Some(a) = app_env {
+                env.insert("APP_ENV".to_owned(), a.to_owned());
+            }
+            if let Some(n) = node_env {
+                env.insert("NODE_ENV".to_owned(), n.to_owned());
+            }
+            let loaded = load(&env).unwrap_or_else(|e| {
+                panic!(
+                    "expected boot for APP_ENV={app_env:?}, NODE_ENV={node_env:?}: {}",
+                    e.message
+                )
+            });
+            assert_eq!(loaded.str("BANK_STEP_UP_MONEY_OUT"), Some("required"));
+        }
+    }
+
+    #[test]
     fn step_up_money_out_refuses_invalid_values_everywhere() {
         for app_env in [None, Some("production"), Some("dev"), Some("test")] {
             for bad in ["", "on", "Required", "OFF", " off"] {
@@ -480,6 +507,25 @@ mod tests {
             for off in ["false", "FALSE", "0", "Off", "no"] {
                 assert_eq!(flag(key, Some(off)), Some(Json::Bool(false)), "{key} {off}");
             }
+        }
+    }
+
+    #[test]
+    fn a_partner_word_the_bank_does_not_know_refuses_the_start() {
+        let refused = |key: &str, word: &str| {
+            load(&prod_source(&[
+                ("BANK_STEP_UP_MONEY_OUT", "required"),
+                (key, word),
+            ]))
+            .unwrap_err()
+            .message
+        };
+        for key in [
+            "BANK_CARD_ISSUER",
+            "BANK_ONRAMP_PARTNER",
+            "BANK_TEST_PARTNER",
+        ] {
+            assert!(refused(key, "true").contains(key), "{key}");
         }
     }
 

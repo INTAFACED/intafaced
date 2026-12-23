@@ -182,6 +182,3 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
         },
     )
 }
-
-#[cfg(test)]
-mod tests {}

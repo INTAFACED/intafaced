@@ -148,6 +148,3 @@ fn unavailable() -> Response {
         "bank.team_membership_unavailable",
     )
 }
-
-#[cfg(test)]
-mod tests {}
