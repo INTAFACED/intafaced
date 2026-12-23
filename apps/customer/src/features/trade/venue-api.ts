@@ -420,6 +420,11 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
 type Refused = Extract<ApiResult<never>, { ok: false }>;
 const named = <T>(answer: ApiResult<T>): ApiResult<T> =>
   answer.ok ? answer : { ...answer, message: serviceWords(answer.message, answer.code) };
+/** The answer to a call that only checks an order or prepares what gets signed. When it is lost, there is no order to look for. */
+export const sentNothing = <T>(answer: ApiResult<T>): ApiResult<T> =>
+  !answer.ok && answer.reason === 'uncertain' && answer.messageCopy !== undefined
+    ? { ...answer, ...authoredRefusal(answer.reason, { key: 'checkUnanswered' }, answer.status) }
+    : answer;
 const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, { answer: Refused; at: number }>; status: string | null }>();
 const ASKED_AGAIN_AFTER_MS = 5 * 60_000;
 const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
@@ -458,6 +463,8 @@ export function venueApi(api: ApiClient) {
   };
   const write = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     named(await api.rest(`/venue${path}`, schema, { method: 'POST', body }));
+  const check = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
+    sentNothing(await write(path, schema, body));
   const ownRead = async <T>(
     which: WalletRead,
     path: string,
@@ -636,13 +643,13 @@ export function venueApi(api: ApiClient) {
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     marketVenues: (symbol: string, owner: string, side: 'buy' | 'sell', signal?: AbortSignal) =>
       api.rest(`/venue/markets/${encodeURIComponent(symbol)}/venues`, marketVenuesSchema, { query: { owner, side }, signal }),
-    routePreview: (owner: string, intent: OrderIntent) => write('/route-preview', routePreviewSchema, { owner, intent }),
+    routePreview: (owner: string, intent: OrderIntent) => check('/route-preview', routePreviewSchema, { owner, intent }),
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
     preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
-      throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
+      throughHeldReads(() => check('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
     prepare: (input: {
       owner: string;
       subAccount?: string | null;
@@ -691,11 +698,11 @@ export function venueApi(api: ApiClient) {
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),
     prepareProtectionAgent: (owner: string) => write('/protection-agent/prepare', preparedAnswerSchema, { owner }),
     revokeProtectionAgent: (owner: string) => write('/protection-agent/revoke', agentRevokeAnswerSchema, { owner }),
-    breakeven: (input: BreakevenRequest) => write('/protections/breakeven', breakevenAnswerSchema, input),
-    moveTrigger: (input: TriggerMoveRequest) => write('/protections/move', triggerMoveAnswerSchema, input),
+    breakeven: (input: BreakevenRequest) => check('/protections/breakeven', breakevenAnswerSchema, input),
+    moveTrigger: (input: TriggerMoveRequest) => check('/protections/move', triggerMoveAnswerSchema, input),
     spotOrders: (owner: string, signal?: AbortSignal) => read('/spot-orders', spotConditionalListSchema, { owner }, signal),
     createSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders', spotConditionalCreatedSchema, input),
-    reviewSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders/review', spotFeeReviewSchema, input),
+    reviewSpotOrder: (input: SpotConditionalRequest) => check('/spot-orders/review', spotFeeReviewSchema, input),
     modifySpotOrder: (id: string, body: { triggerPrice: string; limitPrice?: string }) =>
       api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'PATCH', body }),
     cancelSpotOrder: (id: string) => api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'DELETE' }),

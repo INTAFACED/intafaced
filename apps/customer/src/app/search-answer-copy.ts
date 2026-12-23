@@ -32,6 +32,13 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   'Close hint buy': 'buys back {amount} {symbol} at market, can only shrink it',
   'Stop open': 'Protect your {coin} {side} with a stop',
   'Stop at': 'Put a stop on your {coin} {side} at {price}',
+  'Stop moves': 'Move the stop on your {coin} {side} to {price}',
+  'Stop goes': { one: 'your stop at {prices} goes', other: 'your stops at {prices} go' },
+  'Stop elsewhere': {
+    one: 'Your stop at {prices} was not placed here, so it can’t be moved from here. Cancel it where you placed it, then type this again.',
+    other:
+      'Your stops at {prices} were not placed here, so they can’t be moved from here. Cancel them where you placed them, then type this again.',
+  },
   'Stop form': 'price in the stop form',
   'Stop sells': 'sells {amount} {symbol} at market if the price falls to it',
   'Stop buys': 'buys back {amount} {symbol} at market if the price rises to it',

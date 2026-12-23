@@ -295,6 +295,20 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(open(review)?.textContent ?? '').not.toContain('Review changed');
   });
 
+  // Catches: the refusal of a typed stop closed unread by one more Enter, because the keyboard went to the close button.
+  it('a typed stop that is refused says so, and one more Enter leaves the answer there', async () => {
+    createProtection.mockResolvedValue({ ok: false, message: 'TEST no' });
+    await ask({ ...STOP, byKey: true });
+    await pass(700);
+    await enter();
+    expect(createProtection).toHaveBeenCalledTimes(1);
+    expect(open('protection-refusal')?.textContent).toContain('TEST no');
+    expect(document.activeElement).toBe(open('protect-dialog'));
+    await enter();
+    expect(open('protection-refusal')?.textContent).toContain('TEST no');
+    expect(createProtection).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a field left from an earlier order, such as reduce-only or a stop, riding along with the one that was typed in ⌘K.
   it('fills the whole ticket from the sentence and keeps nothing typed before it', async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

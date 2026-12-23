@@ -29,6 +29,25 @@ export const isEngineStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>,
   p.symbol === position.symbol &&
   p.side === closingSide(position.side);
 
+const idOf = ({ venueClientOrderId }: Pick<VenueOrder, 'venueClientOrderId'>) => venueClientOrderId?.toLowerCase() ?? '';
+
+/** The stops that rest on a position now: those we can cancel, and the prices of those that were placed somewhere else. */
+export function stopsResting(
+  position: Pick<VenuePosition, 'symbol' | 'side'>,
+  orders: readonly VenueOrder[],
+  protections: readonly ProtectionView[],
+): { readonly ours: readonly ProtectionView[]; readonly elsewhere: readonly string[] } {
+  const known = new Map(protections.filter((p) => p.actionKey && p.venueClientOrderId).map((p) => [idOf(p), p]));
+  const resting = orders.filter((o) => isStopOf(position, o)).map((o) => ({ o, p: known.get(idOf(o)) }));
+  return {
+    ours: [
+      ...resting.flatMap(({ o, p }) => (p ? [{ ...p, quantity: o.remaining, triggerPrice: o.trigger!.price }] : [])),
+      ...protections.filter((p) => isEngineStopOf(position, p)),
+    ],
+    elsewhere: resting.flatMap(({ o, p }) => (p ? [] : [o.trigger!.price])),
+  };
+}
+
 interface Cover {
   readonly openOrders: readonly VenueOrder[];
   readonly protections?: readonly ProtectionView[];

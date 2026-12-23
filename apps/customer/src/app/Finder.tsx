@@ -521,7 +521,7 @@ function SearchData({
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, helpCap === undefined ? ownerCap : helpCap);
-  const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
+  const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null), ask?.verb === 'stop' || ask?.verb === 'wait');
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
   const tradeFacts = useTradeFacts(planned && !second && signedIn ? planned.symbol : null, own.owner, own.positions);

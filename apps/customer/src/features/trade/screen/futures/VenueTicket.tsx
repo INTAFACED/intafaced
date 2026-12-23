@@ -736,8 +736,9 @@ export function Ticket({
     clearChecks();
   }
 
+  /** A size typed over the one worked out from the risk is the person's own from there on. */
   function typeSize(as: SizeUnit, text: string) {
-    edit({ typedIn: as, [TYPED_AS[as]]: text });
+    edit({ ...(fromRisk ? { fromRisk: false, unit: as } : {}), typedIn: as, [TYPED_AS[as]]: text });
     clearChecks();
   }
 
@@ -2570,7 +2571,7 @@ export function Ticket({
                 standing={defaultSize !== null}
                 sharesReady={largest !== null}
                 reduceOnly={reduceOnly}
-                readOnly={fromRisk}
+                worked={fromRisk}
                 errorId={errorAt('size')}
                 saysId={saysId}
                 onUnit={chooseUnit}
@@ -2596,7 +2597,6 @@ export function Ticket({
                   id={sizeId}
                   label={t('Size', { asset: value === null ? deskName(market.baseAsset) : market.quoteAsset })}
                   value={value ?? size}
-                  readOnly={fromRisk}
                   precision={OFF_STEP_STILL_REFUSED_PRECISION}
                   tick={value === null ? market.lotSize : '1'}
                   min={value === null ? market.lotSize : undefined}

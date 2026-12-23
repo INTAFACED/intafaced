@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { VenueOrder, VenuePosition } from '../features/trade/venue-api';
+import type { ProtectionView, VenueOrder, VenuePosition } from '../features/trade/venue-api';
 import { searchAnswerCopy } from './search-answer-copy';
 import type { DeskAsk } from '../shared/desk-ask';
 import { answerAsk, type AnswerWorld, type OwnAccount, type SpotDraft } from './search-answers';
@@ -70,7 +70,7 @@ const ACCOUNT: OwnAccount = {
 };
 
 function ask(typed: string, over: Partial<AnswerWorld> = {}) {
-  const read = readAsk(typed, COINS);
+  const read = readAsk(typed, COINS, over.saved);
   if (!read || read.verb === 'risk') throw new Error(`"${typed}" was read as a plain search`);
   return answerAsk(read, {
     markets: MARKETS,
@@ -244,6 +244,46 @@ describe('an order that waits', () => {
   ])('%s: %s', (typed, words) => {
     expect(waiting(typed)).toEqual([]);
     expect(ask(typed).note).toContain(words);
+  });
+
+  const stopAt = (id: string, price: string) =>
+    order(id, 'BTC-PERP', 'sell', {
+      reduceOnly: true,
+      trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+    });
+  const placedHere = (id: string) => ({ venueClientOrderId: `c${id}`, actionKey: `key-${id}` }) as ProtectionView;
+
+  // Catches: a stop offered as a new one while another rests, and "move my stop" suggested, or taken, when the old one can't be cancelled from here.
+  it('moves the stops it can cancel and names them, and says so when it can’t', () => {
+    const orders = [stopAt('7', '42000'), stopAt('8', '41000')];
+    const account = { ...ACCOUNT, orders, exits: [placedHere('7'), placedHere('8')] };
+    const typed = 'if btc hits 55k move my stop to 54k';
+    const [row] = ask('stop btc 0.5', { account }).rows;
+    expect(row!.label).toBe('Move the stop on your Bitcoin long to 0.5000');
+    expect(row!.hint).toContain('your stops at 42,000.00, 41,000.00 go');
+    // The same whether it waits, is typed as it is, or stands behind a word of one's own.
+    expect(ask(typed, { account }).rows[0]!.label).toContain('Move the stop on your Bitcoin long to 54,000.00');
+    const direct = ask('move my btc stop to 0.5', { account });
+    expect(direct.rows.map(({ label }) => label)).toEqual(['Move the stop on your Bitcoin long to 0.5000']);
+    expect(ask('guard', { account, saved: new Map([['guard', 'move my btc stop to 0.5']]) }).rows).toMatchObject(
+      direct.rows.map(({ label, act }) => ({ label, act })),
+    );
+    const suggested = (over: OwnAccount) =>
+      ask('if btc hits 55k', { account: over })
+        .rows.map((one) => one.label)
+        .join();
+    expect(suggested(account)).toContain('move my stop to');
+
+    const elsewhere = { ...account, exits: [placedHere('7')] };
+    expect(waiting(typed, { account: elsewhere })).toEqual([]);
+    for (const line of [typed, 'if btc hits 55k move my stop', 'stop btc 0.5'])
+      expect(ask(line, { account: elsewhere })).toMatchObject({
+        rows: [],
+        note: expect.stringContaining('Your stop at 41,000.00 was not placed here'),
+      });
+    expect(suggested(elsewhere)).toContain('close half');
+    expect(suggested(elsewhere)).not.toContain('move my stop');
+    expect(ask(typed, { account: { ...account, exits: null } }).rows).toHaveLength(1);
   });
 
   // Catches: a price read off the last trade while the server watches the mark, so that the order asks the moment it is set.

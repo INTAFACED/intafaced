@@ -1,6 +1,15 @@
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../data/figures';
-import { partOf, type EntryStopFacts, type TradeFacts, type VenueOrder, type VenuePosition } from '../features/trade/plain';
+import {
+  isStopOf,
+  partOf,
+  stopsResting,
+  type EntryStopFacts,
+  type ProtectionView,
+  type TradeFacts,
+  type VenueOrder,
+  type VenuePosition,
+} from '../features/trade/plain';
 import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
@@ -45,6 +54,8 @@ export interface OwnAccount {
   owner: string | null;
   positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[] | null;
+  /** The stops and targets placed here. Null until they are read. */
+  exits?: readonly ProtectionView[] | null;
   spotFree: ((coin: string) => string | null) | null;
   hidden: boolean;
 }
@@ -459,16 +470,25 @@ export function closeRow(position: VenuePosition, percent: number, { markets, ac
   };
 }
 
+/** Prices of the stops on a position that were placed somewhere else, so that they can't be moved from here. */
+export const stopsElsewhere = (position: VenuePosition, { orders, exits }: OwnAccount): readonly string[] =>
+  orders && exits ? stopsResting(position, orders, exits).elsewhere : [];
+
 function stopRow(position: VenuePosition, price: string | null, { markets, account, t }: AnswerWorld): AnswerRow | null {
   const market = coinOfMarket(markets, position.symbol);
   if (!market) return null;
   const long = position.side === 'long';
   const words = { coin: market.coinName, side: t(position.side) };
   const size = { amount: account.hidden ? HIDDEN : num.exact(position.size), symbol: market.coin };
+  const old = price === null ? [] : (account.orders ?? []).filter((o) => isStopOf(position, o)).map((o) => num.price(o.trigger!.price));
+  const moves = old.length > 0;
   return {
     key: `stop:${position.symbol}`,
-    label: price === null ? t('Stop open', words) : t('Stop at', { ...words, price: num.price(price) }),
-    hint: price === null ? t('Stop form') : t(long ? 'Stop sells' : 'Stop buys', size),
+    label: price === null ? t('Stop open', words) : t(moves ? 'Stop moves' : 'Stop at', { ...words, price: num.price(price) }),
+    hint:
+      price === null
+        ? t('Stop form')
+        : line(t(long ? 'Stop sells' : 'Stop buys', size), moves ? t('Stop goes', { count: old.length, prices: old.join(', ') }) : null),
     tag: t('Position'),
     icon: 'shield',
     act: {
@@ -478,6 +498,9 @@ function stopRow(position: VenuePosition, price: string | null, { markets, accou
     },
   };
 }
+
+export const stopElsewhere = (prices: readonly string[], t: AnswerCopy) =>
+  t('Stop elsewhere', { count: prices.length, prices: prices.map(num.price).join(', ') });
 
 function stops(ask: Extract<SearchAsk, { verb: 'stop' }>, coinName: string | null, world: AnswerWorld): Answer {
   const { t, here, markets } = world;
@@ -506,7 +529,10 @@ function stops(ask: Extract<SearchAsk, { verb: 'stop' }>, coinName: string | nul
         },
       ),
     );
-  const rows = able.flatMap((p) => stopRow(p, price, world) ?? []);
+  const elsewhere = price === null ? [] : able.flatMap((p) => stopsElsewhere(p, world.account));
+  const movable = elsewhere.length ? able.filter((p) => !stopsElsewhere(p, world.account).length) : able;
+  if (!movable.length) return answer([], stopElsewhere(elsewhere, t));
+  const rows = movable.flatMap((p) => stopRow(p, price, world) ?? []);
   return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
 }
 
