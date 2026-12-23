@@ -74,6 +74,8 @@ const SAVED = new Map([
   ['scalp', 'long btc risk $200 stop 2% target 2r'],
   ['dip', 'long btc risk $200 stop 44200'],
   ['half', 'btc half off'],
+  ['swing', 'btc long 44900, sl 44100, tp 47100'],
+  ['plain', 'long btc 500 stop 44200'],
 ]);
 function ask(typed: string, positions: readonly VenuePosition[] = [], over: Partial<AnswerWorld> = {}) {
   const read = readAsk(typed, COINS, SAVED);
@@ -298,6 +300,15 @@ describe('a line under a name of one’s own', () => {
     expect(ask('dip eth')).toMatchObject({ rows: [], note: expect.stringContaining('holds prices of another coin') });
     expect(handed('half 25%', [LONG_BTC])).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 25 }]);
     expect(ask('forget scalp').rows.map((row) => row.act)).toEqual([{ do: 'forget', name: 'scalp' }]);
+  });
+
+  // Catches: a saved line that waits at a price and, with another amount behind its name, buys at the market instead.
+  it('keeps the price a saved line enters at, and asks when a number in it could be the price or the amount', () => {
+    const line = { price: '44900', stop: price('44100'), target: price('47100') };
+    expect(handed('swing')).toEqual([order(line)]);
+    expect(handed('swing $500')).toEqual([order({ ...line, value: '500' })]);
+    for (const unsure of ['swing 500', 'swing 25%', 'swing eth', 'plain $300', 'plain 300'])
+      expect([unsure, ask(unsure).rows, ask(unsure).note]).toEqual([unsure, [], expect.any(String)]);
   });
 });
 

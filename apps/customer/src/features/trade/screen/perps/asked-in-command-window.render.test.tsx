@@ -326,7 +326,7 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
   });
 });
 
-describe('a whole trade typed in ⌘K reaches the review whole (project-state decision PR #5318)', () => {
+describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => {
   const LONG_TRADE: DeskAsk = {
     kind: 'order',
     symbol: 'BTC-PERP',

@@ -213,11 +213,11 @@ function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (li
       if (!figure) return { ...ask, coin: on };
       if (ask.risk !== null) return { ...ask, coin: on, risk: figure.amount };
       const to = figure.dollars ? 'dollars' : ask.amount?.in;
+      // A bare number behind the coin's name is the entry, and it stays. Anywhere else it may be the entry or the amount.
+      if (ask.amount === null && ask.bare !== null && !(to && ask.bare.behindName)) return no('figure');
       return to
-        ? { ...ask, coin: on, bare: ask.amount ? ask.bare : null, amount: { in: to, amount: figure.amount } }
-        : ask.bare
-          ? no('figure')
-          : { ...ask, coin: on, bare: { amount: figure.amount, behindName: false } };
+        ? { ...ask, coin: on, amount: { in: to, amount: figure.amount } }
+        : { ...ask, coin: on, bare: { amount: figure.amount, behindName: false } };
     }
     case 'buy':
     case 'sell':
