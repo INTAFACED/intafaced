@@ -32,6 +32,14 @@ const POOL = {
   aprBps: 450,
   termDays: null,
   minDeposit: '10',
+  payoutEvery: 'day',
+  compounding: 'simple',
+  rewardAssetId: 'USDC',
+  yieldSource: 'pool_reserve',
+  rateBands: null,
+  commissionBps: null,
+  capacity: null,
+  unbondingDays: null,
 };
 
 describe('a desk read of a call with a record parses by that record', () => {
