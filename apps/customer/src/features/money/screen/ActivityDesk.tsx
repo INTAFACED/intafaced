@@ -57,7 +57,7 @@ export function DeskSummary({
   now,
   zone,
   connect,
-  partial,
+  unread,
   older,
 }: {
   title: string;
@@ -74,7 +74,8 @@ export function DeskSummary({
   now: number;
   zone: Parameters<typeof dayIn>[1];
   connect: boolean;
-  partial: boolean;
+  /** Names the accounts that couldn't be read in full, if any. */
+  unread: string | null;
   older: boolean;
 }) {
   const { t } = activityPageCopy.useCopy();
@@ -114,15 +115,9 @@ export function DeskSummary({
         <section className="act-month" aria-label={monthTitle} data-testid="money-month">
           <h2 className="act-cap">{monthTitle}</h2>
           <Stats items={items} label={monthTitle} />
-          {known && !partial ? null : (
+          {known && unread === null ? null : (
             <p className="act-note">
-              {connect
-                ? d('Not connected')
-                : partial
-                  ? d('Some sources unread')
-                  : figures !== null
-                    ? d('Month unreported')
-                    : d('Month words')}
+              {connect ? d('Not connected') : (unread ?? (figures !== null ? d('Month unreported') : d('Month words')))}
             </p>
           )}
         </section>
@@ -464,7 +459,7 @@ export function DeskTable({
                       {/[1-9]/.test(totals.in) ? <span data-trend="gain">{d('Day in', { amount: money(totals.in, '+') })}</span> : null}
                       {/[1-9]/.test(totals.out) ? <span>{d('Day out', { amount: money(totals.out, '−') })}</span> : null}
                       {/[1-9]/.test(totals.fees) ? <span>{d('Day fees', { amount: money(totals.fees, '−') })}</span> : null}
-                      {totals.net === null ? null : (
+                      {totals.net === null || partial ? null : (
                         <b data-trend={!/[1-9]/.test(totals.net) ? undefined : totals.net.startsWith('-') ? 'loss' : 'gain'}>
                           {d('Day net', {
                             amount: money(totals.net.replace(/^-/, ''), totals.net.startsWith('-') ? '−' : '+'),

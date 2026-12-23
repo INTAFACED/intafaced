@@ -24,6 +24,7 @@ import {
 import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
+import { classifyRefusal } from '../../../data/refusal-codes';
 import { keyOf } from '../../../shared/object-key';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -32,7 +33,7 @@ import { useReveal } from '../../../shared/reveal';
 import { useSession } from '../../session';
 import { StateNote } from './activity-app';
 import { DormancyNotice } from './DormancyNotice';
-import { EntryPanel, EntrySheet } from './ActivityEntry';
+import { EntryPanel, EntrySheet, placeWord } from './ActivityEntry';
 import { ActivityEmpty, ConnectNote, DeskEmpty, OnItsWay, useArriving } from './ActivityEmpty';
 import {
   DeskExports,
@@ -50,7 +51,7 @@ import { FilterChips, FilterRow, FiltersSheet, RangeFields, useAccountOptions, t
 import { ActivityTable, type Section } from './ActivityTable';
 import { StatementSheet } from './StatementSheet';
 import { useActivityExport, type Exporter } from './activity-export';
-import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, type Entry, type T } from './activity-entries';
+import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, type Entry, type Place, type T } from './activity-entries';
 import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './activity-filter';
 import { activityDeskCopy } from './activity-desk-copy';
 import { activityPageCopy } from './activity-page-copy';
@@ -71,6 +72,8 @@ const MONTH_PAGES = 10;
 export type BoardRead = {
   readonly entries: readonly Entry[];
   readonly state: 'reading' | 'ready' | 'unread' | { readonly refused: string };
+  /** The accounts that couldn't be read in full. One that isn't open yet is not among them. */
+  readonly unread: readonly Place[];
   readonly part: boolean;
   readonly retry: () => void;
   readonly feed: ActivityFeed | null;
@@ -119,6 +122,12 @@ function sectionsOf(rows: readonly Entry[], effects: Readonly<Record<string, str
       },
     ];
   });
+}
+
+/** With an account unread, only money that was seen is known: a zero may just be what is missing. */
+function knownPart(figures: ReturnType<typeof monthFigures>): ReturnType<typeof monthFigures> {
+  const seen = (value: string | null) => (value !== null && /[1-9]/.test(value) ? value : null);
+  return { in: seen(figures.in), out: seen(figures.out), fees: seen(figures.fees) };
 }
 
 export function ActivityBoard({
@@ -195,7 +204,9 @@ export function ActivityBoard({
   const month = monthOf(new Date(now).toISOString(), timeZone);
   const oldest = feed?.items.at(-1)?.postedAt ?? null;
   const monthOpen = feed !== null && feed.hasMore && (oldest === null || monthOf(oldest, timeZone) >= month);
-  const whole = !read.narrowed && !read.connect && !read.refused && !read.part && !monthOpen;
+  const partial = read.unread.length > 0;
+  const everything = read.state === 'ready' && !partial && !read.connect;
+  const whole = everything && !read.narrowed && !monthOpen;
   const monthPages = useRef(0);
   const lookedFor = useRef(0);
   useWhenSet(useRestart([key, rows.length, feed]), (generation) => {
@@ -235,9 +246,10 @@ export function ActivityBoard({
   const monthTitle = t('so far', { month: monthName(month) });
   const kept = useRef<ReturnType<typeof monthFigures> | null>(null);
   const thisMonth = (at: string) => monthOf(at, timeZone) === month;
-  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, thisMonth);
-  const readMonth = !whole && !read.narrowed && !read.connect && !monthOpen && read.state === 'ready';
-  const figures = kept.current ?? (wide && readMonth ? monthFigures(entries, unit, thisMonth) : null);
+  if (whole) kept.current = monthFigures(entries, unit, thisMonth);
+  const readMonth = partial && !read.narrowed && !read.connect && !monthOpen && read.state === 'ready';
+  const figures = kept.current ?? (readMonth ? knownPart(monthFigures(entries, unit, thisMonth)) : null);
+  const unreadWords = partial ? d('Some sources unread', { places: read.unread.map((place) => placeWord(place, t)).join(', ') }) : null;
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
   const clear = () => {
@@ -303,7 +315,7 @@ export function ActivityBoard({
             now={now}
             zone={timeZone}
             connect={read.connect}
-            partial={false}
+            unread={null}
             older={false}
           />
         }
@@ -409,7 +421,7 @@ export function ActivityBoard({
     <div data-testid="money-more" className="app-errline app-errline--center">
       <LinkKey onPress={loadMore}>{t('Load more')}</LinkKey>
     </div>
-  ) : rows.length > 0 && last && !read.connect && !read.refused && read.state === 'ready' && !read.part ? (
+  ) : rows.length > 0 && last && everything ? (
     <div data-testid="money-end" className="app-errline app-errline--center">
       <span className="app-label app-t2">{t('That’s everything', { day: dayOf(last, timeZone, now) })}</span>
     </div>
@@ -470,7 +482,7 @@ export function ActivityBoard({
           hidden={hidden}
           whenOf={when}
           money={money}
-          partial={read.part || read.connect || Boolean(read.refused)}
+          partial={partial || read.connect}
           more={more}
           onOpen={(id) => {
             focus.current = undefined;
@@ -526,7 +538,7 @@ export function ActivityBoard({
             now={now}
             zone={timeZone}
             connect={read.connect}
-            partial={read.part || Boolean(read.refused)}
+            unread={unreadWords}
             older={plus !== ''}
           />
           {notice}
@@ -535,7 +547,7 @@ export function ActivityBoard({
           ))}
           {chip === 'fees' ? <DormancyNotice /> : null}
           <DeskLedger
-            read={read.state === 'ready' && !read.part && !read.refused && !read.connect ? 'all' : 'some'}
+            read={everything ? 'all' : 'some'}
             keys={rows.length > 0}
             foot={foot}
             head={
@@ -591,11 +603,9 @@ export function ActivityBoard({
       {chip === 'fees' ? <DormancyNotice /> : null}
       <Col>
         <section className="app-panel" aria-label={monthTitle} data-testid="money-month">
-          <OnlyOn on="desktop">
-            <div className="app-panel__head">
-              <h2 className="app-head">{monthTitle}</h2>
-            </div>
-          </OnlyOn>
+          <div className="app-panel__head">
+            <h2 className="app-head">{monthTitle}</h2>
+          </div>
           <Figures
             big
             label={monthTitle}
@@ -612,15 +622,11 @@ export function ActivityBoard({
               { label: t('Fees, {unit}', { unit }), value: <span className="app-mask">{money(figures?.fees, '−')}</span> },
             ]}
           />
+          {unreadWords ? <PLine>{unreadWords}</PLine> : null}
         </section>
       </Col>
       <Col span={8}>
-        <section
-          className="app-panel"
-          aria-label={t('All activity')}
-          data-testid="money-card"
-          data-read={read.state === 'ready' && !read.part && !read.refused && !read.connect ? 'all' : 'some'}
-        >
+        <section className="app-panel" aria-label={t('All activity')} data-testid="money-card" data-read={everything ? 'all' : 'some'}>
           <div className="app-panel__head">
             <h2 className="app-head">
               {t('All activity')}
@@ -717,7 +723,9 @@ export function ActivityBoard({
 }
 
 function RefusedPart({ code }: { code: string }) {
+  const { t } = activityPageCopy.useCopy();
   const refusal = refusalCopy(code);
+  const waits = classifyRefusal(code) === 'verify';
   return (
     <div data-testid="money-refused-part">
       <ErrLine
@@ -730,8 +738,8 @@ function RefusedPart({ code }: { code: string }) {
           ) : undefined
         }
       >
-        {refusal.title}
-        {refusal.reference ? (
+        {waits ? t('Spending waits') : refusal.title}
+        {refusal.reference && !waits ? (
           <>
             {' '}
             <SupportRef reference={refusal.reference} />
