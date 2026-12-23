@@ -12,6 +12,7 @@ import { barSlot } from '../shared/bar-slots';
 import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
+import { useOneClickPressed } from '../shared/one-click-press';
 import { TopSearch, useHeldSearch } from './TopSearch';
 import { useLocation } from './location';
 import { VenueOwnerContext } from '../features/trade/venue/VenueKit';
@@ -784,6 +785,46 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     }
   });
   // Catches: a pasted address that finds nothing, or one that leaves the desk or stands where a server reads it.
+  // Catches: one-click trading offered where no switch stands, or its command doing something else than pressing that switch.
+  it('offers one-click trading only while its switch is on the screen, and presses that switch', async () => {
+    const pressed = vi.fn();
+    function Desk() {
+      useCommandValue('oneClick', 'off');
+      useOneClickPressed(pressed);
+      return null;
+    }
+    function DeskScreen({ desk }: { desk: boolean }) {
+      const held = useHeldSearch();
+      return (
+        <CommandSource.Provider value={held.setValues}>
+          {desk && <Desk />}
+          <TopSearch held={held} helpCap={4} />
+        </CommandSource.Provider>
+      );
+    }
+    const draw = (desk: boolean) =>
+      act(async () =>
+        root.render(
+          <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+            <DeskScreen desk={desk} />
+          </TestSessionProvider>,
+        ),
+      );
+    const names = () => [...dialog()!.querySelectorAll('[role="option"]')].map((row) => row.getAttribute('aria-label'));
+    await draw(false);
+    await openViaKey();
+    await typeInFinder('one-click');
+    expect(names()).not.toContain('Turn on one-click trading');
+    await typeInFinder('');
+    await draw(true);
+    await typeInFinder('one-click');
+    expect(names()[0]).toBe('Turn on one-click trading');
+    await act(async () => {
+      searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
   it('opens "Can I walk away?" beside the desk, by its name or for a pasted address', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const address = `0x${'aB'.repeat(20)}`;

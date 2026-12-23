@@ -58,6 +58,7 @@ import { useToastIfAny } from '@intafaced/ui/lit';
 import { createWait, settleFailure, type NewWait } from '../features/notifications';
 
 import { askDesk } from '../shared/desk-ask';
+import { pressOneClick } from '../shared/one-click-press';
 import { searchAnswerCopy } from './search-answer-copy';
 import { answerAsk, cancelRow, type ActAsk, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
 import { moveHref, type MoveAskTab } from '../shared/move-ask';
@@ -82,6 +83,8 @@ import type { Held, Kind } from './TopSearch';
 const finderCopy = defineCopy('customer.finder', {
   'Hide balances': 'Hide balances',
   'Show balances': 'Show balances',
+  'One-click on': 'Turn on one-click trading',
+  'One-click off': 'Turn off one-click trading',
   'Copy wallet': 'Copy wallet address · {address}',
   Copied: 'Wallet address copied',
   'Copy failed': 'Couldn’t copy. Check clipboard access.',
@@ -814,6 +817,21 @@ function SearchPanel({
           },
         },
       });
+      if (values.oneClick)
+        list.push({
+          command: '/one-click',
+          name: fc.t(values.oneClick === 'on' ? 'One-click off' : 'One-click on'),
+          also: 'one click instant press review',
+          icon: 'trade',
+          act: {
+            run: () => {
+              setQuery('');
+              close();
+              inputRef.current?.blur();
+              pressOneClick();
+            },
+          },
+        });
       const address = values.wallet;
       if (!hideBalances && address && ADDRESS.test(address) && !/^0x0{40}$/i.test(address))
         list.push({
