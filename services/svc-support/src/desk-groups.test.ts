@@ -65,6 +65,23 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     await expect(open.support.assertDeskVisible(AGENT_A, alone.id)).resolves.toBeUndefined();
   });
 
+  // Catches: an agent acting as a lead (appointing staff, handing out requests, sharing a view, editing groups, setting somebody else's availability); the recorded answers replay only a few of these doors.
+  it('an agent does none of the things only a lead may do', async () => {
+    const d = await twoGroups();
+    const lead = (await d.staff.list()).filter((s) => s.role === 'lead');
+    const MINE = { field: 'category', op: 'eq', value: 'trading' };
+    const acts = [
+      () => d.support.appointStaff({ actorId: AGENT_A, userId: AGENT_A, role: 'lead', idempotencyKey: 'agent-appoints-1' }),
+      () => d.support.assignTo({ operatorId: AGENT_A, assigneeId: AGENT_A, ticketId: d.inOne.id, idempotencyKey: 'agent-assigns-1' }),
+      () => d.support.setStaffAvailability({ actorId: AGENT_A, userId: AGENT_B, availability: 'offline', reason: 'TEST' }),
+      () =>
+        d.support.saveDeskView({ actorId: AGENT_A, name: 'TEST shared', expectedRevision: 0, shared: true, filter: MINE, reason: 'TEST' }),
+      () => d.support.addGroupMember({ actorId: AGENT_A, groupId: d.two.id, userId: AGENT_A }),
+    ];
+    for (const act of acts) await expect(act()).rejects.toMatchObject({ code: 'support.not_lead' });
+    expect((await d.staff.list()).filter((s) => s.role === 'lead')).toEqual(lead);
+  });
+
   it('keeps a linked chat transcript inside ticket group scope', async () => {
     const d = await twoGroups();
     const { MemoryChatBook, SupportChat } = await import('./chat.js');

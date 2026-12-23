@@ -138,10 +138,10 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     await memory.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('300'), rail: RAIL, railRef: 'seed-user' }));
   }, 30_000);
 
-  function money(guards: PayGuards = NOOP_GUARDS, purchaseHolds?: PurchaseHoldGuard): UserMoneyService {
+  function money(guards: PayGuards = NOOP_GUARDS, purchaseHolds?: PurchaseHoldGuard, settleDepth: number | null = 6): UserMoneyService {
     const sendOut = new SendOutDoor({
       signer: assertWithdrawSignerPosture({ APP_ENV: 'test', PAY_TEST_WITHDRAW_SIGNER_NETWORKS: 'ethereum' }),
-      settleDepth: 6,
+      settleDepth,
       destinations: {
         check: async (input) => {
           asked.push({ network: input.network, ref: input.ref });
@@ -248,6 +248,14 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       await nothingHappened('q-base');
       expect(asked).toEqual([]);
     });
+  });
+
+  // Catches: money held for a send that can never settle, because the owner published no confirmation depth; only a browser walk that no longer runs checked it.
+  it('refuses by name before anything is held while no confirmation depth is published (J-wallet-05 #8)', async () => {
+    await quote('q-1');
+    expect(await codeOf(send(money(NOOP_GUARDS, undefined, null), 'w-1', 'q-1'))).toBe('pay.withdraw_confirmations_unset');
+    await nothingHappened('q-1');
+    expect(asked).toEqual([]);
   });
 
   describe('the address must be saved, approved and ready on that network', () => {
