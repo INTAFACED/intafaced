@@ -1,0 +1,218 @@
+[
+  {
+    "id": "rotation: an ended or revoked key replaced",
+    "svc": "services/svc-identity",
+    "file": "src/auth/developer-key-rotate.ts",
+    "edits": [["if (own.revoked || (own.expires_at && own.expires_at.getTime() <= now.getTime())) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "rotation: the new key need not sign",
+    "svc": "services/svc-identity",
+    "file": "src/auth/rotate-api-key.ts",
+    "edits": [["SET require_signature = ${requireSignature}", "SET require_signature = false"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "rotation: the new key loses its address list",
+    "svc": "services/svc-identity",
+    "file": "src/auth/rotate-api-key.ts",
+    "edits": [["if (ips.length > 0) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "rotation: the new key never ends",
+    "svc": "services/svc-identity",
+    "file": "src/auth/rotate-api-key.ts",
+    "edits": [["expiresAt: old.expires_at ?? undefined,", "expiresAt: undefined,"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "rotation: the new key leaves its sub-account",
+    "svc": "services/svc-identity",
+    "file": "src/auth/rotate-api-key.ts",
+    "edits": [["if (old.account_id) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "rotation: an agent key becomes a personal key",
+    "svc": "services/svc-identity",
+    "file": "src/auth/rotate-api-key.ts",
+    "edits": [["${old.kind === 'agent' ? 'agent' : 'personal'}", "${'personal'}"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "rotation: product limits lost",
+    "svc": "services/svc-identity",
+    "file": "src/auth/rotate-api-key.ts",
+    "edits": [["SET product_scopes = ${old.product_scopes ?? []}", "SET product_scopes = ${[]}"]],
+    "nth": null,
+    "test": "src/auth/developer-keys.pg.test.ts",
+    "name": "keeps every limit"
+  },
+  {
+    "id": "W lock: the password still changes",
+    "svc": "services/svc-identity",
+    "file": "src/auth/auth-service.ts",
+    "edits": [
+      [
+        "await assertNotSecurityLocked(this.sql, userId);\n    await this.reserve(userId, 'password');",
+        "await this.reserve(userId, 'password');"
+      ],
+      ["      await assertNotSecurityLocked(tx, userId);\n      const live = IdRow", "      const live = IdRow"]
+    ],
+    "nth": null,
+    "test": "src/auth/factor-step-up-lock.pg.test.ts",
+    "name": "a security lock stops"
+  },
+  {
+    "id": "W lock: keeping it locked does not withdraw the request",
+    "svc": "services/svc-identity",
+    "file": "src/auth/security-lock.ts",
+    "edits": [
+      [
+        "UPDATE account_security_locks SET unlock_requested_at = NULL, unlocks_at = NULL",
+        "UPDATE account_security_locks SET unlock_requested_at = unlock_requested_at"
+      ]
+    ],
+    "nth": null,
+    "test": "src/auth/factor-step-up-lock.pg.test.ts",
+    "name": "a security lock stops"
+  },
+  {
+    "id": "W lock: asking again moves the end",
+    "svc": "services/svc-identity",
+    "file": "src/auth/security-lock.ts",
+    "edits": [["if (!open?.holds || open.unlocks_at) return", "if (!open?.holds) return"]],
+    "nth": null,
+    "test": "src/auth/factor-step-up-lock.pg.test.ts",
+    "name": "a security lock stops"
+  },
+  {
+    "id": "W lock: unlock asked without a fresh second step",
+    "svc": "services/svc-identity",
+    "file": "src/security-lock-router.ts",
+    "edits": [
+      [
+        "await stepUp.require(\n              ctx.principal,\n              'identity.step_up.security_lock_unlock',\n              { clientRequestId: input.clientRequestId },\n              input.stepUpApprovalId,\n            );",
+        ""
+      ],
+      [
+        "if (!now.locked || now.unlocksAt) return { ...now, changed: false };",
+        "if (!now.locked || now.unlocksAt) return { ...now, changed: false };\n            void input; void stepUp;"
+      ]
+    ],
+    "nth": null,
+    "test": "src/auth/factor-step-up-lock.pg.test.ts",
+    "name": "a security lock stops"
+  },
+  {
+    "id": "W limit override: longer than the longest",
+    "svc": "services/svc-identity",
+    "file": "src/controls/account-limits.ts",
+    "edits": [["return finish(refused('identity.limit_lifetime_exceeded', current));", ";"]],
+    "nth": null,
+    "test": "src/controls/account-limits.pg.test.ts",
+    "name": "above the ceiling"
+  },
+  {
+    "id": "W withdraw: blank depth lets it through",
+    "svc": "services/svc-pay",
+    "file": "src/withdrawals/send-out/door.ts",
+    "edits": [["if (this.deps.settleDepth === null) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/withdrawals/send-out/send-out.db.test.ts",
+    "name": "no confirmation depth is published"
+  },
+  {
+    "id": "code: signature ignored",
+    "svc": "services/svc-identity",
+    "file": "src/profile/pay-qr.ts",
+    "edits": [["return same(sign(key, userId, tag), signature) ? { userId, tag } : null;", "return { userId, tag };"]],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "code: works after the handle changed",
+    "svc": "services/svc-identity",
+    "file": "src/profile/pay-qr.ts",
+    "edits": [
+      ["if (!same(handleTag(key, row.handle), verified.tag)) throw new PayQrError('identity.qr_invalid', 'This code is not valid');", ""]
+    ],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "handle: cap ignored",
+    "svc": "services/svc-identity",
+    "file": "src/profile/handle-settings.ts",
+    "edits": [["if (row.handle_changes >= cap) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "handle: characters ignored",
+    "svc": "services/svc-identity",
+    "file": "src/profile/handle-settings.ts",
+    "edits": [["if (!HANDLE_CHARS.test(bare) && bare.length > 0) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "handle: length ignored",
+    "svc": "services/svc-identity",
+    "file": "src/profile/handle-settings.ts",
+    "edits": [["if (bare.length < HANDLE_MIN || bare.length > HANDLE_MAX) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "handle: changes not counted",
+    "svc": "services/svc-identity",
+    "file": "src/profile/handle-settings.ts",
+    "edits": [["handle_changes = handle_changes + 1", "handle_changes = handle_changes"]],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "handle: somebody else gets an old one",
+    "svc": "services/svc-identity",
+    "file": "src/profile/handle-settings.ts",
+    "edits": [["if (await handleRetiredByOther(tx, next, actor.userId)) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  },
+  {
+    "id": "handle: the old one is not kept back",
+    "svc": "services/svc-identity",
+    "file": "src/profile/handle-settings.ts",
+    "edits": [
+      [
+        "INSERT INTO retired_handles (handle, user_id) VALUES (${row.handle}, ${actor.userId})",
+        "INSERT INTO retired_handles (handle, user_id) SELECT ${row.handle}, ${actor.userId}::uuid WHERE false"
+      ]
+    ],
+    "nth": null,
+    "test": "src/handle-lookup.pg.test.ts",
+    "name": "always lead to the same"
+  }
+]
