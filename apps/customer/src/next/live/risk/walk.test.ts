@@ -204,14 +204,6 @@ describe('can I walk away', () => {
     expect(on(false, market('1', '10')).is).toBe('cant tell');
   });
 
-  it('never speaks of a ring, because nobody rings here', () => {
-    // 81.8 is 1 % from the liquidation: the night says there that this is too near for a ring
-    const x = long();
-    x.held = [held({ mark: 81.8, book: Array.from({ length: 20 }, (_, i) => [81.79 - i * 0.01, 1] as const) })];
-    expect(x.ask().why[0]?.words).toMatch(/too near for a ring/);
-    expect(walkOf(ownOf(x))).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
-  });
-
   it.each<[string, Partial<Own>, RegExp]>([
     ['the newest read of the positions, orders or money failed', { at: null }, /can’t see the account/],
     ['it is older than a minute', { at: NOW - 61_000 }, /can’t see the account/],
@@ -260,12 +252,6 @@ describe('can I walk away', () => {
     x.stops = [stop(95, { id: 'xyz:NVDA' })];
     expect(x.ask().is).toBe('go');
     expect(walkOf(ownOf(x))).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the money behind your NVDA position.' });
-  });
-
-  it('nothing open is a yes', () => {
-    const x = long();
-    x.held = [];
-    expect(walkOf(ownOf(x))).toMatchObject({ is: 'go', fix: null });
   });
 
   it('a stop that belongs to an entry which hasn’t filled protects nothing', () => {

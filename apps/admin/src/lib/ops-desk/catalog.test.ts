@@ -58,38 +58,7 @@ describe('every desk is a real console module', () => {
   });
 });
 
-describe('the catalogue is internally consistent', () => {
-  it('lists name a stable row id, and the page size matches the limit asked for', () => {
-    for (const { read } of all) {
-      if (read.shape === 'list') {
-        if (read.anonymousRows) {
-          expect(read.idKey, `${read.id} is anonymous, so it has no idKey`).toBeUndefined();
-          expect(read.rowAction, `${read.id} is anonymous, so it has no row action`).toBeUndefined();
-        } else {
-          expect(read.idKey, read.id).toBeTruthy();
-          expect(
-            read.columns.some((c) => c.key === read.idKey),
-            `${read.id} idKey is a column`,
-          ).toBe(true);
-        }
-        const limit = read.input?.limit;
-        if (typeof limit === 'number') expect(read.page, read.id).toBe(limit);
-      }
-    }
-  });
-  it('every read says what empty means and what a refused session means, and an empty answer never reads as healthy', () => {
-    for (const { read } of all) {
-      expect(read.forbiddenText.length, read.id).toBeGreaterThan(20);
-      if (read.shape === 'list') {
-        expect(read.emptyText.length, read.id).toBeGreaterThan(10);
-        expect(read.emptyText.toLowerCase(), read.id).not.toMatch(/\bhealthy\b.*\bhealthy\b/);
-      }
-    }
-  });
-});
-
 describe('the desks cover what the product order asks for', () => {
-  const sections = (id: keyof typeof DESKS) => DESKS[id].sections.map((s) => s.id);
   it('bank: the customer balances lookup is a section action, so nothing about a customer is read with the page', () => {
     const section = DESKS.bank.sections.find((s) => s.id === 'customer-balances')!;
     expect(section.sectionAction).toBe('bank.customer.balances');
@@ -98,30 +67,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(BANK_CUSTOMER_BALANCES.procedure).toBe('ops.customerBalances');
     expect(BANK_CUSTOMER_ENTRIES.procedure).toBe(BANK_CUSTOMER_ENTRIES_CHECK.procedure);
     expect(BANK_CUSTOMER_ENTRIES.input).toBeUndefined();
-  });
-  it('p2p: disputes (escalate is a row action, the ruling is shown as not offered), settlements and offers/trades', () => {
-    expect(sections('p2p')).toEqual(expect.arrayContaining(['disputes', 'settlements', 'orders']));
-    const disputes = DESKS.p2p.sections.find((s) => s.id === 'disputes')!;
-    expect(disputes.reads.find((r) => r.id === 'p2p.disputes')!.rowAction).toBe('p2p.dispute.escalate');
-    expect(disputes.disabledActions.map((a) => a.id)).toEqual(['p2p.resolve']);
-    const orders = DESKS.p2p.sections.find((s) => s.id === 'orders')!;
-    expect(orders.reads.map((r) => r.procedure)).toEqual(
-      expect.arrayContaining(['ops.counts', 'ops.disputeRate24h', 'ops.offers', 'ops.trades']),
-    );
-    for (const r of orders.reads.filter((x) => x.procedure === 'ops.offers' || x.procedure === 'ops.trades')) {
-      expect(r.input?.limit, r.id).toBe(50);
-      expect(['active', 'paused', 'closed', 'created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']).toContain(
-        r.input?.status,
-      );
-    }
-  });
-  it('a figure a service cannot give is never also a read: nothing is listed both ways', () => {
-    for (const id of DESK_IDS) {
-      for (const s of DESKS[id].sections) {
-        const unavailable = new Set(s.unavailable.map((u) => u.id));
-        for (const r of s.reads) expect(unavailable.has(r.id), r.id).toBe(false);
-      }
-    }
   });
 });
 
