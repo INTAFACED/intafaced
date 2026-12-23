@@ -3,6 +3,7 @@ import type { Principal } from '@intafaced/auth';
 import { EDGE_PRINCIPAL_REFUSE_CODE, EdgePostureError } from '@intafaced/config';
 import {
   createEdgeContext,
+  EdgeTrustError,
   encodePrincipal,
   signPrincipalHeader,
   verifyForwardedPrincipal,
@@ -70,6 +71,17 @@ describe('edge principal — expiry', () => {
 });
 
 describe('createEdgeContext', () => {
+  it('refuses to build without a secret, at boot rather than per request', () => {
+    expect(() => createEdgeContext({ secret: '', serviceName: 'svc-test' })).toThrow(EdgeTrustError);
+    expect(() => createEdgeContext({ secret: 'short', serviceName: 'svc-test' })).toThrow(/at least 32/);
+  });
+
+  it('refuses a present internal secret shorter than 32 characters and does not mount, including svc-ledger', () => {
+    expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'short' })).toThrow(EdgeTrustError);
+    expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'short' })).toThrow(/svc-ledger/);
+    expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'c'.repeat(31) })).toThrow(/at least 32/);
+  });
+
   it('L2-4: rejects when region header does not match the signed region', () => {
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test' });
     const { raw, sig } = forward(principal(), SECRET, 'GB');
@@ -284,5 +296,30 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
       const trust = { publicKey: edge.publicKey, limits } as never;
       expect(verifyForwardedPrincipal(raw, sig, trust, new Date(TEST_NOW_MS), 'DE')).toEqual({ principal: null, rejected: 'unconfigured' });
     }
+  });
+
+  it('reuses per-request principal verification across multiple createEdgeContext callers without serving expired or tampered headers', () => {
+    const first = createEdgeContext({ edgePublicKey: edge.publicKey, principalLimits: LIMITS, serviceName: 'svc-trade-guard' });
+    const second = createEdgeContext({ edgePublicKey: edge.publicKey, principalLimits: LIMITS, serviceName: 'svc-trade-route' });
+    const { raw, sig } = signed(principal({ scopes: ['trade:read'] }), new Date(TEST_NOW_MS), 'DE');
+    const headers: Record<string, string> = {
+      [EDGE_PRINCIPAL_HEADER]: raw,
+      [EDGE_SIGNATURE_HEADER]: sig,
+      'x-intafaced-region': 'DE',
+    };
+    const ctx1 = first({ headers });
+    ctx1.principal!.scopes.push('admin:treasury');
+    const ctx2 = second({ headers });
+    expect(ctx2.principal?.scopes).toEqual(['trade:read']);
+
+    // Mutating the signature on the same headers object must invalidate the cache hit
+    headers[EDGE_SIGNATURE_HEADER] = 'ed25519:' + 'A'.repeat(86);
+    expect(second({ headers }).principal).toBeNull();
+
+    // Advancing clock past expiry must refuse even on cached headers
+    headers[EDGE_SIGNATURE_HEADER] = sig;
+    expect(second({ headers }).principal?.userId).toBe(principal().userId);
+    vi.setSystemTime(TEST_NOW_MS + 120_000);
+    expect(second({ headers }).principal).toBeNull();
   });
 });

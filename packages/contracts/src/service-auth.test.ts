@@ -3,10 +3,12 @@ import {
   SERVICE_BODY_DIGEST_HEADER,
   SERVICE_CALL_MAX_SKEW_SECONDS,
   SERVICE_HEADER,
+  ServiceAuthError,
   serviceAuthHeaders,
   serviceAuthHeadersForBody,
   serviceBodyDigest,
   serviceCallPreimage,
+  signServiceCall,
   signServiceCallWithBody,
   verifyServiceCall,
   verifyServiceHeaders,
@@ -173,5 +175,14 @@ describe('service credentials — replay window', () => {
     });
 
     expect(verifyServiceHeaders(headers, SECRET, { rawBody: bytes(BODY), now: at }).rejected).toBe('stale');
+  });
+});
+
+describe('secret strength', () => {
+  it('refuses to sign with a weak or absent secret', () => {
+    expect(() => signServiceCall('svc-trade', '', 1)).toThrow(ServiceAuthError);
+    expect(() => signServiceCall('svc-trade', 'short', 1)).toThrow(/at least 32/);
+    expect(() => signServiceCallWithBody('svc-trade', '', 1, serviceBodyDigest(''))).toThrow(ServiceAuthError);
+    expect(() => serviceAuthHeadersForBody('svc-trade', 'short', BODY)).toThrow(/at least 32/);
   });
 });

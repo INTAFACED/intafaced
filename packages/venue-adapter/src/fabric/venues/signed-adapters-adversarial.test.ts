@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createVenueTradeAdapter } from './factory.js';
 import { mapBybitSpotOrder } from './bybit-spot-trade.js';
 import { mapOkxSpotOrder } from './okx-spot-trade.js';
@@ -68,6 +68,30 @@ describe('signed venue factories expose exactly the coherent three-venue surface
 });
 
 describe('signed adapter input refusal before transport', () => {
+  it.each(['bybit-spot', 'okx-spot'])('refuses invalid %s place input without HTTP', async (venueId) => {
+    const get = vi.fn(async () => {
+      throw new Error('unexpected fixture GET');
+    });
+    const post = vi.fn(async () => {
+      throw new Error('unexpected fixture POST');
+    });
+    const keys = { venueId, apiKey: 'fixture-key', apiSecret: 'fixture-secret', passphrase: 'fixture-pass', scopes: ['read', 'trade'] };
+    const request = {
+      symbol: 'BTC/USDT',
+      type: 'limit' as const,
+      side: 'buy' as const,
+      amount: 1n,
+      price: 1n,
+      clientOrderId: 'fixture-id',
+    };
+    for (const invalid of [{ amount: 0n }, { amount: -1n }, { price: 0n }, { price: -1n }, { clientOrderId: ' ' }, { symbol: 'BTCUSDT' }]) {
+      const adapter = createVenueTradeAdapter(venueId, keys, { http: { get, post }, snapshotLimit: 5 });
+      await expect(adapter!.placeOrder({ ...request, ...invalid })).rejects.toMatchObject({ reason: 'malformed' });
+    }
+    expect(get).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('retains outcome-unknown errors for a sized partial fill without a price', () => {
     expect(() => mapBybitSpotOrder({ ...bybitOrder(), avgPrice: '0' }, 'BTC/USDT', now)).toThrow(/outcome unknown, not a fill/);
     expect(() => mapOkxSpotOrder({ ...okxOrder(), avgPx: '0' }, 'BTC/USDT', now)).toThrow(/outcome unknown, not a fill/);

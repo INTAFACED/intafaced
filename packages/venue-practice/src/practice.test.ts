@@ -7,6 +7,7 @@ import {
   exit,
   f,
   fillsOf,
+  leverage,
   market,
   money,
   openOf,
@@ -144,6 +145,55 @@ describe('an account', () => {
     db.exec("UPDATE entries SET amount = '1' WHERE kind = 'fill'");
     db.close();
     expect(() => world({ path: w.path })).toThrow(/does not add up/);
+  });
+
+  // Catches: a position larger than the money behind it.
+  it('is refused, and changes nothing, when the free money does not cover it', async () => {
+    const w = btc();
+    expect(refusal(await send(w, ann, market('buy', { amount: '3', price: '101000' })))).toBe('insufficient_balance');
+    expect([await money(w, ann), await positionOf(w, ann), await fillsOf(w, ann)]).toEqual(['10000', null, []]);
+    const seen = await w.venue.preview(ann.account, market('buy', { amount: '3', price: '101000' }));
+    expect(seen.value.refusal?.code).toBe('insufficient_balance');
+  });
+
+  // Catches: a crash that takes more than an isolated position's own margin, or leaves a balance below zero.
+  it('costs at most its own margin when isolated, and never leaves a debt on cross', async () => {
+    const w = btc();
+    await leverage(w, ann, 20, 'isolated');
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await leverage(w, ben, 40);
+    await send(w, ben, market('buy', { amount: '1', price: '101000' }));
+    w.live('BTC', { bid: '50000', ask: '50010' });
+    expect([await positionOf(w, ann), await positionOf(w, ben)]).toEqual([null, null]);
+    expect(await money(w, ann)).toBe('9499.95');
+    expect(await money(w, ben)).toBe('0');
+  });
+
+  // Catches: funding paid twice, never, at our own rate, or lost over a restart (OPERATOR's point 4).
+  it('pays the real hourly funding exactly once, also over a restart', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    const before = await money(w, ann);
+    w.now = Date.parse('2026-12-22T11:00:05Z');
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    w.venue.tick();
+    await w.venue.settleFunding();
+    expect(await money(w, ann)).toBe(before);
+    w.restart();
+    w.now = Date.parse('2026-12-22T12:20:00Z');
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    w.rates.push({ timeMs: Date.parse('2026-12-22T11:00:00Z') + 12, rate: '0.0000125', premium: null });
+    w.rates.push({ timeMs: Date.parse('2026-12-22T12:00:00Z') + 40, rate: '-0.00002', premium: null });
+    w.opens.push({ openMs: Date.parse('2026-12-22T12:00:00Z'), open: '101000', high: '1', low: '1', close: '1', volume: '1' });
+    w.venue.tick();
+    await w.venue.settleFunding();
+    await w.venue.settleFunding();
+    const paid = (await w.venue.fundingPayments(ann.account, new Date(0))).value;
+    expect(paid.map((p) => [p.periodAt.toISOString(), f(p.amount)])).toEqual([
+      ['2026-12-22T11:00:00.000Z', '-0.125'],
+      ['2026-12-22T12:00:00.000Z', '0.202'],
+    ]);
+    expect(f(a(await money(w, ann)) - a(before))).toBe('0.077');
   });
 });
 

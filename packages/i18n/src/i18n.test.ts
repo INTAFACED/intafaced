@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
+import { countRule } from '../../../tooling/lint/count-rule.mjs';
 import { formatMoney, formatPercent } from './format.js';
 import { resetMissingReportCache } from './t.js';
 
@@ -12,6 +13,13 @@ describe('formatMoney — decimal strings, never floats', () => {
   it('preserves all 18 decimal places the ledger carries', () => {
     expect(formatMoney(LEDGER_PRECISION, 'USD', 'en', { maxFractionDigits: 18 })).toBe('$1,234.123456789012345678');
   });
+
+  it('contains no float conversion anywhere in its code, by the lint rule run strict', () => {
+    const FORMAT = 'packages/i18n/src/format.ts';
+    const { files, checked } = countRule('garden/no-number-money', [FORMAT], { strict: true });
+    expect(checked).toEqual([FORMAT]);
+    expect(files).toEqual({});
+  }, 60_000);
 
   it('rounds display precision half-up on the digit string, not through a float', () => {
     expect((2.675).toFixed(2)).toBe('2.67');
