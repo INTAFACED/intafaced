@@ -285,10 +285,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(size()).toBe('0.021');
   });
 
-  // Catches: a part close under the venue's smallest order signed and then refused, with no word of what does work; the minimum is a figure no type checks.
-
-  // Catches: a Close key left off for good by an answer that never came, or a second close under a new name that can sell twice.
-
   // Catches: 50% typed after a 40% close that may still land, sent as a second order, so 90% goes instead of what was asked.
   it('after a part close with no answer, another percentage still sends that same order', async () => {
     run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
@@ -304,8 +300,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(second![0]).toEqual(first![0]);
     expect(second![1]).toEqual({ resendLostWithSameSignature: true });
   });
-
-  // Catches: a lost 40% close that did fill, and 40% of what is left sold on top of it.
 
   // Catches: a position nobody can leave while a part close has no answer. The whole of it can only close, never sell twice.
   it('after a part close with no answer, the whole position can still be closed', async () => {
@@ -323,8 +317,19 @@ describe('what Confirm close sends is the position the venue holds then', () => 
   });
 
   // Catches: a lost 40% forgotten because its repeat was refused, so the next press sells a second part.
-
-  // Catches: a lost 40% forgotten because the trader only looked at closing everything.
+  it('after a part close with no answer, a refused repeat still leaves only that same order to send', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    await closeAgain('40');
+    await press();
+    expect(words('venue-close-outcome')).toContain('TEST');
+    expect(words('venue-close-unanswered')).toContain('0.021 ETH');
+    await closeAgain('50');
+    await press();
+    expect(run).toHaveBeenCalledTimes(3);
+    sentAgain(1);
+    sentAgain(2);
+  });
 
   // Catches: a lost 40% forgotten with the window that sent it, whether its answer was lost before or after the window went.
   it.each(['before', 'after'])('a part close whose answer is lost %s its window closes is still the only one to send', async (when) => {
@@ -343,10 +348,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(run).toHaveBeenCalledTimes(2);
     sentAgain(1);
   });
-
-  // Catches: "Not known …" left standing over the good news, which pushed it out of the panel (#16702), and a close that filled in part called filled.
-
-  // Catches: an answer that ends below the edge of its panel, because only one that was read back later came into view (#16702).
 
   // Catches: a trader held to an order the venue has already answered for.
   it('once the venue says what became of a lost part close, the next close is a new order', async () => {
@@ -402,6 +403,4 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.021', reduceOnly: true });
   });
-
-  // Catches: a close without an answer called failed, so the trader closes twice.
 });

@@ -257,9 +257,6 @@ async function openReview() {
 }
 
 describe('A limit convert on the venue opens a review before anything is sent (project-state decision PR #5078)', () => {
-  // Catches: the key on the form sends the order at once; types and lint cannot see
-  // which press reaches the venue.
-
   // Catches: one review sends two orders when Confirm is pressed twice, or sends something else than it showed.
   it('sends the reviewed order once, however often Confirm is pressed', async () => {
     await openReview();
@@ -275,10 +272,6 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     expect(submits).toHaveLength(1);
     expect(byTest('cvt-limit-result')?.textContent).toContain('Resting on the venue');
   });
-
-  // Catches: the second half of a double press on the form lands on Confirm, which takes its place.
-
-  // Catches: a review left open for minutes sends on figures the person read long ago, or calls its own age a change.
 
   // Catches: an order reviewed as one that waits fills at once, because the market crossed the rate while it was read.
   it('asks again when the market reached the rate, and says the order now fills at once', async () => {
@@ -296,6 +289,16 @@ describe('A limit convert on the venue opens a review before anything is sent (p
   });
 
   // Catches: an order goes out on a price that could not be read again at the moment of sending.
+  it('sends nothing while the venue cannot be read', async () => {
+    await openReview();
+    market.down = true;
+    await press('Place limit convert');
+    sentNothing();
+    expect(review()!.textContent).toContain('TEST the venue gave no answer');
+    market.down = false;
+    await press('Place limit convert');
+    expect(submits).toHaveLength(1);
+  });
 
   // Catches: a review that offers Confirm while nothing can sign, or that is lost on the way to starting a session.
   it('offers the trading session instead of Confirm while only a session can sign, and keeps the review', async () => {
