@@ -1,6 +1,6 @@
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
-import type { WithdrawalLimit, WithdrawalLimits } from './config.js';
+import type { WithdrawalLimit } from './config.js';
 import { listLimits } from './change-store.js';
 
 export interface LimitSource {
@@ -26,15 +26,5 @@ export function createSqlLimitSource(): LimitSource {
     async list(q) {
       return (await listLimits(q)).flatMap((r) => (r.figures ? [{ tier: r.tier, assetId: r.assetId, ...r.figures }] : []));
     },
-  };
-}
-
-export function staticLimitSource(limits: WithdrawalLimits): LimitSource {
-  return {
-    get: async (tier, assetId, _q) => limits.byTier.get(tier)?.get(assetId),
-    list: async (_q) =>
-      [...limits.byTier]
-        .flatMap(([tier, assets]) => [...assets].map(([assetId, limit]) => ({ tier, assetId, ...limit })))
-        .sort((a, b) => (a.tier === b.tier ? (a.assetId < b.assetId ? -1 : 1) : a.tier < b.tier ? -1 : 1)),
   };
 }

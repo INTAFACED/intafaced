@@ -40,7 +40,6 @@ import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
 import { normalizeIp } from './request-client-ip.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
-import { hostedCheckoutHeaders, hostedCheckoutLocation, isHostedCheckoutPath, upstreamRedirectMode } from './hosted-checkout-proxy.js';
 import { statusBadgeHeaders } from './status-badge-proxy.js';
 import { historyDownloadHeaders, isBinaryHistoryReply } from './history-download-proxy.js';
 import { idempotencyHeaders } from './idempotency-headers.js';
@@ -431,7 +430,7 @@ await app.register(async (api) => {
           const request = {
             method: req.method,
             headers: upstreamHeaders,
-            redirect: upstreamRedirectMode(url.pathname),
+            redirect: 'error' as const,
             cache: 'no-store',
             ...(body === undefined ? {} : { body }),
             signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS),
@@ -446,19 +445,10 @@ await app.register(async (api) => {
         const text = binaryHistory ? Buffer.from(await response.arrayBuffer()) : await response.text();
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
-          ...hostedCheckoutHeaders(url.pathname, response.headers),
           ...statusBadgeHeaders(url.pathname, response.headers),
           ...historyDownloadHeaders(url.pathname, response.headers),
           ...idempotencyHeaders(url.pathname, response.headers),
         };
-        if (isHostedCheckoutPath(url.pathname) && response.status >= 300 && response.status < 400) {
-          const location = hostedCheckoutLocation(response.status, response.headers);
-          if (!location) {
-            req.log.error({ upstream: target.upstream.prefix, status: response.status }, 'edge: upstream redirect refused');
-            return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
-          }
-          forwarded.location = location;
-        }
         let sent = reply.code(response.status);
         for (const [name, value] of Object.entries(forwarded)) {
           sent = sent.header(name, value);

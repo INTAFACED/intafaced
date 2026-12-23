@@ -39,7 +39,6 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/ledger-lookup', 'ledger'],
   ['/api/ledger-reconciliation', 'ledger'],
   ['/api/ledger-reversals', 'ledger'],
-  ['/api/pay-halts', 'ledger'],
   ['/api/restore', 'ledger'],
   ['/api/compliance', 'jurisdiction'],
   ['/api/support', 'support'],

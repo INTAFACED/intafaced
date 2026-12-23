@@ -66,13 +66,6 @@ const ACTIONS: readonly {
     keywords: ['customer', 'lock', 'restrict'],
   },
   {
-    id: 'pay-halt',
-    label: 'Halt or clear a pay rail',
-    href: '/ledger',
-    hint: 'Opens Ledger ops. Clearing needs a second founder.',
-    keywords: ['ledger', 'pay', 'halt', 'rail'],
-  },
-  {
     id: 'trace-ledger',
     label: 'Look up a customer balance and its ledger entries',
     href: '/bank-ops#customer-balances',

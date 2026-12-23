@@ -49,7 +49,6 @@ export const SECTIONS: readonly Section[] = [
   { id: 'connectivity', audience: 'institutional', page: true },
   { id: 'fix', audience: 'institutional', waitsFor: 'DV-fix-01' },
   { id: 'protocols', audience: 'institutional', waitsFor: 'DV-websocket-01' },
-  { id: 'webhooks', audience: 'embedded', published: { href: '/pay/developer/webhooks' } },
   { id: 'sandbox', audience: 'embedded', published: { href: '/developers/sandbox' } },
   { id: 'business-cards', audience: 'embedded', published: { href: '/bank/business/cards#card-api' } },
   { id: 'apps', audience: 'broker', published: { href: '/developers/apps' } },
