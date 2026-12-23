@@ -37,7 +37,13 @@ afterEach(() => {
 });
 
 type Product = 'desktop' | 'phone';
-async function money(product: Product, onVenue: WalletRead, onApp: WalletRead | null, pools: 'ready' | 'failed' = 'ready') {
+async function money(
+  product: Product,
+  onVenue: WalletRead,
+  onApp: WalletRead | null,
+  pools: 'ready' | 'failed' = 'ready',
+  spending: { status: number; code?: string } | null = null,
+) {
   act(() => root?.unmount());
   document.body.replaceChildren();
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: product === 'desktop' }));
@@ -66,7 +72,10 @@ async function money(product: Product, onVenue: WalletRead, onApp: WalletRead | 
                   return answer({ venueName: 'TEST venue', test: true, asOf: AS_OF, byAsset: new Map() });
                 if (key.startsWith('assets:venue:')) return answer(VENUE);
                 if (key.startsWith('assets:withdrawals:')) return answer({ asOf: AS_OF, value: [] });
-                if (key.startsWith('standing:partner:')) return answer([]);
+                if (key.startsWith('standing:partner:'))
+                  return spending
+                    ? { ...answer(null), failure: { ok: false, reason: 'forbidden', message: 'TEST', ...spending } }
+                    : answer([]);
                 if (key.startsWith(`${OWNER}:${VENUE_CHAIN}:`)) return answer(onVenue);
                 if (key.startsWith(`${OWNER}:${APP_CHAIN_ID}:`)) return answer(onApp);
                 return answer(null);
@@ -83,6 +92,7 @@ async function money(product: Product, onVenue: WalletRead, onApp: WalletRead | 
   return {
     at,
     card: document.querySelector(product === 'desktop' ? '[data-place="wallet"]' : '.app-accountcard[data-icon="wallet"]')?.textContent,
+    spending: document.querySelector(product === 'desktop' ? '[data-place="partner"]' : '.app-accountcard[data-icon="pay"]')?.textContent,
     on: (chainId: number) => at('source-wallet')?.querySelector(`[data-testid="source-wallet-on"][data-chain-id="${chainId}"]`),
     total: at('standing-figure')?.getAttribute('data-total-usd'),
   };
@@ -142,5 +152,21 @@ describe.each(['desktop', 'phone'] as const)(
       expect(page.at('source-wallet-not-asked')?.textContent).toContain('Base Sepolia');
       expect(page.at('source-wallet')?.textContent).not.toContain('did not answer');
     });
+  },
+);
+
+// Catches: the phone calling a spending account "Unavailable" to someone at Basic who never opened one, seen on the beta three
+// times on 23 Dec 2026 (#16620); a refusal for want of verification and a failed read are one state, so types pass it.
+it.each(['desktop', 'phone'] as const)(
+  'Money on the %s tells a spending account that isn’t open from one that didn’t answer',
+  async (product) => {
+    const wallet = [holds(VENUE_CHAIN, [{ symbol: 'USDC', token: '0xc1', amount: '25' }]), holds(APP_CHAIN_ID, [])] as const;
+    const basic = await money(product, ...wallet, 'ready', { status: 403, code: 'denied.kyc_required' });
+    expect(basic.total).toBe('25.00');
+    expect(basic.spending).toContain('Not opened');
+    expect(basic.spending).not.toContain('Unavailable');
+    const silent = await money(product, ...wallet, 'ready', { status: 503 });
+    expect(silent.spending).toContain('Unavailable');
+    expect(silent.spending).not.toMatch(/Not opened|\$0\.00/);
   },
 );
