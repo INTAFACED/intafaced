@@ -181,3 +181,14 @@ pub fn with_client<T>(
     let client = conn.client()?;
     f(client)
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
+    use super::*;
+
+    #[test]
+    fn a_tls_database_is_refused_rather_than_reached_in_the_clear() {
+        assert!(open("postgres://u:p@db/x", "svc-ledger", 1, true).is_err());
+    }
+}
