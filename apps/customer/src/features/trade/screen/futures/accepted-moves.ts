@@ -31,3 +31,9 @@ export function withAcceptedMoves(orders: readonly VenueOrder[]): readonly Venue
     return replacedBy ? [] : [{ ...order, trigger: { ...trigger, price: move.to } }];
   });
 }
+
+/** The stop that stands in a moved one's place, where the venue moves it by resting a new one first. */
+export function movedOrder(venueClientOrderId: string, stops: readonly VenueOrder[]): VenueOrder | null {
+  const move = acceptedMoves.get(venueClientOrderId.toLowerCase());
+  return (move && stops.find((one) => !!one.venueClientOrderId && samePrice(one.trigger?.price, move.to))) ?? null;
+}
