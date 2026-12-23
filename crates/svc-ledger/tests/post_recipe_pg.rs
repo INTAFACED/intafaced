@@ -1094,7 +1094,7 @@ fn seed_quote(k: &Kit, key: &str, to: Json, asset_id: &str, amount: &str) {
     ]));
 }
 
-/// Our own order book has left, so no service may post its recipes: these tests book them through a door without service keys.
+/// No service may post our own order book's recipes, so these tests book them through a door without service keys.
 fn quote_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(

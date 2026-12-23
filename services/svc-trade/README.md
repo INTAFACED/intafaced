@@ -31,7 +31,7 @@ Publishes the notices of a person's own venue account, wallet, bots and copying 
 
 ## Ledger
 
-Posts our own money only: the builder fee (`builderFeeEarn`, `builderFeeReceive`), our own funds (`ownFundsMove`) and copy fee shares (`feeShareBudgetFund`, `feeShareOwe`, `rewardPay`, `sweepFeesToRewards`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`.
+The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`), our own funds (`ownFundsMove`) and what a lead trader is owed from it (`feeShareBudgetFund`, `feeShareOwe`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`.
 
 ## Operations
 
