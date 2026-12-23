@@ -12,7 +12,7 @@ use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{Kit, Setup, fx, fx_list, migrated};
-use svc_ledger::errors::IDEMPOTENCY_CONFLICT;
+use svc_ledger::errors::{CALLER_FORBIDDEN, IDEMPOTENCY_CONFLICT};
 use svc_ledger::posting::bindings::{
     CAMPAIGN_LOCK_UNBOUND, REBATE_UNBOUND, WITHDRAW_FEE_UNBOUND, WITHDRAW_RETURN_UNBOUND,
 };
@@ -379,7 +379,7 @@ fn fee_is_svc_pays_alone_another_verified_service_is_refused_a_fee_carrying_hold
     funded(&k, "f6:0");
     refused(
         k.keyed("svc-bank", "/trpc/post", &wf("holdF6")),
-        WITHDRAW_FEE_UNBOUND,
+        CALLER_FORBIDDEN,
     );
     assert!(k.tx("withdraw.hold:f6:0").is_none());
 }
@@ -570,9 +570,9 @@ fn return_refuses_a_key_that_names_another_withdrawal_than_its_meta() {
 fn fee_leaves_a_fee_less_withdrawal_exactly_as_before_part_settle_and_reverse_included() {
     let Some((_db, k)) = fee_book() else { return };
     funded(&k, "f7:0");
-    let bank = |name: &str| k.keyed("svc-bank", "/trpc/post", &wf(name));
-    booked(bank("holdF7"));
-    booked(bank("settleF7Part"));
-    booked(bank("reverseF7Part"));
+    let pay = |name: &str| k.keyed("svc-pay", "/trpc/post", &wf(name));
+    booked(pay("holdF7"));
+    booked(pay("settleF7Part"));
+    booked(pay("reverseF7Part"));
     assert_eq!(hold_of(&k, "f7:0"), "0");
 }
