@@ -1212,6 +1212,7 @@
         "BANK_WALLET_PROOF_VALID_DAYS": "15",
         "BANK_ACCOUNT_DETAILS_CURRENCIES": "16",
         "BANK_ELIGIBILITY_JSON": "17",
+        "BANK_CARD_PROGRAMME_JSON": "22",
         "BANK_CARD_CASHBACK_RATES_JSON": "23"
       },
       "answer": {
@@ -1261,6 +1262,7 @@
           "BANK_WALLET_PROOF_VALID_DAYS": "15",
           "BANK_ACCOUNT_DETAILS_CURRENCIES": "16",
           "BANK_ELIGIBILITY_JSON": "17",
+          "BANK_CARD_PROGRAMME_JSON": "22",
           "BANK_CARD_CASHBACK_RATES_JSON": "23",
           "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,

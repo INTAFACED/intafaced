@@ -18,7 +18,12 @@ use crate::card_ops_kit::capture;
 use crate::card_ops_kit::op;
 use crate::card_ops_kit::resume;
 use crate::card_ops_kit::reverse;
+use crate::card_ops_kit::{amt, now, set_status};
 use service_kit::json::Json;
+use svc_bank::cards::Settings;
+use svc_bank::cards::core::{self, IssueAsk};
+use svc_bank::cards::terms::parse_virtual_card_limit;
+use svc_bank::errors::Refusal;
 
 fn said(k: &Kit, card: &str, amount: &str) -> (String, String) {
     let a = authorize(k, card, &uuid(), amount).ok();
@@ -57,6 +62,10 @@ fn a_card_with_a_live_block_a_programme_rule_a_challenge_policy_or_another_asset
                 "INSERT INTO bank.card_pay_from_orders (user_id, asset_ids) VALUES ('{HOLDER}', ARRAY['BTC','USDT'])"
             ),
             "DELETE FROM bank.card_pay_from_orders",
+        ),
+        (
+            "UPDATE bank.cards SET uses_allowed = 1".to_owned(),
+            "UPDATE bank.cards SET uses_allowed = NULL",
         ),
     ];
     for (set, lift) in rules {
@@ -189,4 +198,57 @@ fn each_other_limit_and_switch_a_person_set_declines_and_moves_nothing() {
         sql(&k, &format!("UPDATE bank.cards SET {lift}"));
     }
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "100");
+}
+
+#[test]
+fn a_person_opens_no_card_past_the_count_limit_and_a_repeat_of_an_order_is_that_same_card() {
+    let raw = r#"{"network":"TEST","limits":{"virtual":2,"physical":1}}"#;
+    let limit = parse_virtual_card_limit(Some(raw));
+    assert_eq!(limit, Some(2));
+    let Some(k) = kit(Opts {
+        settings: Settings {
+            virtual_card_limit: limit,
+            ..Settings::default()
+        },
+        ..Opts::default()
+    }) else {
+        return;
+    };
+    let order = |user: &str, card_id: &str| {
+        k.door.cards_deps(now(), |d| {
+            core::issue(
+                d,
+                &IssueAsk {
+                    card_id: card_id.to_owned(),
+                    user_id: user.to_owned(),
+                    asset_id: "USDT".to_owned(),
+                    per_authorization_limit: amt("50"),
+                },
+            )
+            .map(|card| card.id)
+            .map_err(|e| match e {
+                Refusal::Bank(b) => b.row.code,
+                other => panic!("{other:?}"),
+            })
+        })
+    };
+    let asked: Vec<String> = (0..8).map(|_| uuid()).collect();
+    let answers: Vec<_> = std::thread::scope(|s| {
+        let runs: Vec<_> = asked
+            .iter()
+            .map(|id| s.spawn(|| order(HOLDER, id)))
+            .collect();
+        runs.into_iter().map(|r| r.join().unwrap()).collect()
+    });
+    let opened: Vec<&String> = answers.iter().flatten().collect();
+    assert_eq!(opened.len(), 2, "eight orders at once open two cards");
+    for refused in answers.iter().filter_map(|a| a.as_ref().err()) {
+        assert_eq!(*refused, "bank.card_count_limit");
+    }
+    assert_eq!(order(HOLDER, opened[0]).as_ref(), Ok(opened[0]));
+    let other = uuid();
+    assert_eq!(order("somebody-else", &other), Ok(other));
+    set_status(&k, opened[0], "closed");
+    let next = uuid();
+    assert_eq!(order(HOLDER, &next), Ok(next));
 }

@@ -35,6 +35,7 @@ impl RankTier for NoRankTier {
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub module_enabled: bool,
+    pub virtual_card_limit: Option<i64>,
     pub cashback_rates: Option<CashbackRates>,
     pub spend_assets: Option<Vec<String>>,
 }
@@ -43,6 +44,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             module_enabled: true,
+            virtual_card_limit: None,
             cashback_rates: None,
             spend_assets: None,
         }

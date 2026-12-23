@@ -337,6 +337,12 @@ pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
     Some(ids)
 }
 
+/// How many open virtual cards one person may hold, from the card programme's `limits.virtual`.
+pub fn parse_virtual_card_limit(raw: Option<&str>) -> Option<i64> {
+    let v = json::parse(raw?).ok()?;
+    int_in(v.get("limits")?.get("virtual")?, "virtual", 0, 1000).ok()
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]

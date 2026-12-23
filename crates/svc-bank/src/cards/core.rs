@@ -6,8 +6,8 @@ use service_kit::schema::Value;
 
 use super::step_up as gate;
 use super::{
-    CARD_COLS, Card, Deps, StatusChange, card, note_card_status, note_status_event, own,
-    update_status,
+    CARD_COLS, Card, Deps, StatusChange, card, card_or_none, note_card_status, note_status_event,
+    own, update_status,
 };
 use crate::door::Ctx;
 use crate::errors::Refusal;
@@ -58,6 +58,31 @@ pub fn cards_page(
     .collect()
 }
 
+fn assert_under_count(
+    c: &mut impl GenericClient,
+    user_id: &str,
+    limit: Option<i64>,
+) -> Result<(), Refusal> {
+    let Some(limit) = limit else { return Ok(()) };
+    let held: i64 = c
+        .query_one(
+            "SELECT count(*)::int8 FROM bank.cards WHERE user_id = $1 AND card_type = 'virtual' AND status <> 'closed'",
+            &[&user_id],
+        )
+        .map_err(|e| pg(&e))?
+        .get(0);
+    if held >= limit {
+        return Err(refuse(
+            "bank.card_count_limit",
+            format!(
+                "You already hold {held} virtual card{}; the limit is {limit}.",
+                if held == 1 { "" } else { "s" }
+            ),
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct IssueAsk {
     pub card_id: String,
@@ -90,12 +115,25 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
             "A card needs a positive per-authorisation limit",
         ));
     }
+    let limit = d.settings().virtual_card_limit;
+    with(d.store(), |c| {
+        if card_or_none(c, &ask.card_id)?.is_none() {
+            assert_under_count(c, &ask.user_id, limit)?;
+        }
+        Ok(())
+    })?;
     let handle = d.issuer().issue(&ask.card_id)?;
     let programme = d.issuer().programme();
     let per = format_amount(ask.per_authorization_limit);
     let now = d.now().0;
-    let inserted = with(d.store(), |c| {
-        c.query(
+    let inserted = in_tx(d.store(), |tx| {
+        let lock = format!("card-count:{}", ask.user_id);
+        tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&lock])
+            .map_err(|e| pg(&e))?;
+        if card_or_none(tx, &ask.card_id)?.is_none() {
+            assert_under_count(tx, &ask.user_id, limit)?;
+        }
+        tx.query(
             &format!(
                 "INSERT INTO bank.cards (id, user_id, asset_id, settlement_asset_id, issuer, simulated, issuer_ref, pan_tail, \
                    per_authorization_limit, card_type, activated_at) \

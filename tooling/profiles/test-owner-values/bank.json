@@ -136,6 +136,11 @@
       "value": "{\"cap\": 1, \"windowSeconds\": 86400}",
       "note": "Made-up TEST reminder rule: one manual reminder per request in any 24 hours, so a second is refused with its next allowed time (J-pay-05 #4); not the owner rule."
     },
+    "BANK_CARD_PROGRAMME_JSON": {
+      "service": "bank",
+      "value": "{\"limits\": {\"virtual\": 3}}",
+      "note": "TEST card programme: one person holds at most 3 open virtual cards. Made up for the local test stack; not an owner decision."
+    },
     "BANK_CARD_CASHBACK_RATES_JSON": {
       "service": "bank",
       "value": "{\"assetId\": \"USDC\", \"rates\": {\"none\": 100, \"standard\": 150, \"metal\": 200, \"obsidian\": 300}}",
