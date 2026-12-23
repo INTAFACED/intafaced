@@ -756,10 +756,17 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: st
     );
   const at = canonical(wanted);
   const now = exitsOn(position, f.orders, role);
-  const whole = now.length === 1 && compare(dec(now[0]!.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0 ? now[0]! : null;
-  if (whole) return { ok: true, changes: canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at }] };
+  // One that is for all of it is moved, also when a part has closed since: only one for the whole position may rest at a time.
+  const all = now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0);
+  const whole = all.find((one) => canonical(one.trigger!.price) === at) ?? all[0];
+  const others = now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const);
+  if (whole)
+    return {
+      ok: true,
+      changes: [...(canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at } as const]), ...others],
+    };
   // The new one stands before an old one goes, so the position is never without.
-  return { ok: true, changes: [{ kind: 'place', role, at }, ...now.map((order) => ({ kind: 'drop', order, role }) as const)] };
+  return { ok: true, changes: [{ kind: 'place', role, at }, ...others] };
 }
 
 export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
