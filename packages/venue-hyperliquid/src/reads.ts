@@ -87,6 +87,8 @@ import {
   type HlBook,
   type HlBookLevel,
   type HlMarket,
+  type MarketIndex,
+  parseJson,
   HOUR_MS,
   NO_ACCOUNT,
   type HyperliquidTestnetOptions,
@@ -199,7 +201,34 @@ function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number
   return new Date(publishedMs + chargesSincePublished * intervalMs);
 }
 
+/** What the venue last said about its perpetuals, as it came: each DEX's own listing and the coming funding. Null: not read. */
+interface PerpTexts {
+  readonly ctxs: readonly (string | null)[];
+  readonly predicted: string | null;
+}
+
+const samePerpTexts = (a: PerpTexts, b: PerpTexts): boolean =>
+  a.predicted === b.predicted && a.ctxs.length === b.ctxs.length && a.ctxs.every((text, i) => text === b.ctxs[i]);
+
+interface PerpPrice {
+  readonly coin: string;
+  readonly mark: Amount;
+  readonly oracle: Amount | undefined;
+}
+
+/** The public list of markets and all it was made from. It is long and asked for all the time, and most of the time nothing in it has moved. */
+interface MadeList {
+  readonly list: readonly UserVenueMarket[];
+  readonly index: MarketIndex;
+  readonly texts: PerpTexts;
+  readonly prices: readonly PerpPrice[];
+  readonly fromMs: number;
+  /** A funding time that passes and a home market that opens change the list by themselves; those hours are whole minutes. */
+  readonly untilMs: number;
+}
+
 export abstract class HyperliquidReads extends HyperliquidCore {
+  private madeList: MadeList | null = null;
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
   protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
@@ -207,11 +236,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
-    const { bySymbol } = await this.loadMarkets();
+    const index = await this.loadMarkets();
+    const { bySymbol } = index;
     const own = account ? accountFeeRates(obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees')) : null;
-    const { marks, fundingOf, openInterests } = await this.perpFigures();
+    const texts = await this.perpTexts();
+    const now = this.clock();
+    const fromMs = now.getTime();
+    const made = own === null ? this.madeList : null;
+    if (made && made.index === index && fromMs >= made.fromMs && fromMs < made.untilMs && samePerpTexts(made.texts, texts)) {
+      for (const p of made.prices) this.keepPrices(p.coin, p.mark, p.oracle);
+      return this.asOf(made.list);
+    }
+    const { marks, fundingOf, openInterests, prices, nextFundingMs } = this.perpFigures(texts, now);
     const known = <T>(value: T | undefined): MaybeKnown<T> => (value === undefined ? { known: false } : { known: true, value });
-    const homeTerms = homeTermsAt(this.clock());
+    const homeTerms = homeTermsAt(now);
     const list: UserVenueMarket[] = [...bySymbol.values()].map((m) => {
       const read: ReadMarketTerms = {
         symbol: m.symbol,
@@ -247,36 +285,68 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         : { known: false };
       return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m) };
     });
+    if (own === null) {
+      const nextMinuteMs = (Math.floor(fromMs / 60_000) + 1) * 60_000;
+      this.madeList = { list: Object.freeze(list), index, texts, prices, fromMs, untilMs: Math.min(nextMinuteMs, nextFundingMs) };
+    }
     return this.asOf(list);
   }
 
-  private async perpFigures(): Promise<{
+  private async perpTexts(): Promise<PerpTexts> {
+    const [ctxs, predicted] = await Promise.all([
+      this.perDex((dex) =>
+        this.infoText({ type: 'metaAndAssetCtxs', ...dex }).catch((error: unknown) => {
+          if (dex.dex === undefined) this.warn(`venue listing: marks left not known: ${messageOf(error)}`);
+          return null;
+        }),
+      ),
+      this.infoText({ type: 'predictedFundings' }).catch((error: unknown) => {
+        this.warn(`venue listing: funding left not known: ${messageOf(error)}`);
+        return null;
+      }),
+    ]);
+    return { ctxs, predicted };
+  }
+
+  private perpFigures(
+    texts: PerpTexts,
+    now: Date,
+  ): {
     marks: Map<string, Amount>;
     fundingOf: (m: HlMarket) => UserVenueFundingRead;
     openInterests: Map<string, Amount>;
-  }> {
+    prices: readonly PerpPrice[];
+    nextFundingMs: number;
+  } {
     const marks = new Map<string, Amount>();
+    const prices: PerpPrice[] = [];
     const openInterests = new Map<string, Amount>();
     const fundings = new Map<string, UserVenueFunding>();
     const unreadable = new Set<string>();
     const publishesNone = new Set<string>();
-    const [ctxs, predicted] = await Promise.all([
-      this.perDex(async (dex) => {
-        try {
-          return arr(await this.info({ type: 'metaAndAssetCtxs', ...dex }), 'metaAndAssetCtxs');
-        } catch (error) {
-          if (dex.dex === undefined) this.warn(`venue listing: marks left not known: ${messageOf(error)}`);
-          return null;
-        }
-      }),
-      this.info({ type: 'predictedFundings' }).then(
-        (answer) => answer,
-        (error: unknown) => {
-          this.warn(`venue listing: funding left not known: ${messageOf(error)}`);
-          return null;
+    const readOut = <T extends Json>(text: string | null, read: (answer: Json) => T, unread: (error: unknown) => void): T | null => {
+      if (text === null) return null;
+      try {
+        return read(parseJson(text));
+      } catch (error) {
+        unread(error);
+        return null;
+      }
+    };
+    const ctxs = texts.ctxs.map((text, i) =>
+      readOut(
+        text,
+        (answer) => arr(answer, 'metaAndAssetCtxs'),
+        (error) => {
+          if (i === 0) this.warn(`venue listing: marks left not known: ${messageOf(error)}`);
         },
       ),
-    ]);
+    );
+    const predicted = readOut(
+      texts.predicted,
+      (answer) => answer,
+      (error) => this.warn(`venue listing: funding left not known: ${messageOf(error)}`),
+    );
     ctxs.forEach((both, dexIndex) => {
       if (!both) return;
       const meta = both[0];
@@ -291,6 +361,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           marks.set(u.name, mark);
           const oracle =
             typeof ctx.oraclePx === 'string' ? this.figure(() => amt(ctx.oraclePx, 'oraclePx'), `oracle for ${u.name}`) : undefined;
+          prices.push({ coin: u.name, mark, oracle });
           this.keepPrices(u.name, mark, oracle);
         }
         // External: predictedFundings "is only supported for the first perp dex", so a named DEX's rate is the hourly one its own
@@ -302,7 +373,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             fundings.set(u.name, {
               rate,
               intervalSeconds: HOUR_MS / 1000,
-              nextFundingAt: firstChargeAfter(this.clock().getTime(), 0, HOUR_MS),
+              nextFundingAt: firstChargeAfter(now.getTime(), 0, HOUR_MS),
             });
         }
         if (typeof ctx.openInterest !== 'string') return;
@@ -321,7 +392,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         if (f.fundingIntervalHours <= 0) continue;
         const rate = this.figure(() => amt(f.fundingRate, 'fundingRate'), `funding for ${row[0]}`);
         if (rate === undefined) continue;
-        const nextFundingAt = firstChargeAfter(this.clock().getTime(), f.nextFundingTime, f.fundingIntervalHours * HOUR_MS);
+        const nextFundingAt = firstChargeAfter(now.getTime(), f.nextFundingTime, f.fundingIntervalHours * HOUR_MS);
         fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt });
       }
     }
@@ -331,7 +402,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const answered = m.dex === null ? Array.isArray(predicted) && !unreadable.has(m.coin) : publishesNone.has(m.coin);
       return answered ? { known: false } : { known: false, unread: true };
     };
-    return { marks, fundingOf, openInterests };
+    const nextFundingMs = Math.min(...[...fundings.values()].map((f) => f.nextFundingAt.getTime()));
+    return { marks, fundingOf, openInterests, prices, nextFundingMs };
   }
 
   private figure(read: () => Amount, what: string): Amount | undefined {

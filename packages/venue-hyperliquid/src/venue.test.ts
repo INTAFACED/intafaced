@@ -13,6 +13,7 @@ import {
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenue,
+  type UserVenueMarket,
   type UserVenueAccount,
   type ScheduleCancelIntent,
   type SubAccountTransferIntent,
@@ -2426,6 +2427,30 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       });
     },
   );
+
+  // Catches: the kept list of markets going on after a price moved or a funding time passed; nothing else reads the list twice.
+  it('markets: a list nothing has moved in is the same one with a new time, and a moved mark or a passed funding time shows at once', async () => {
+    const fake = fakeVenue();
+    const clock = { now: Date.parse('2026-12-04T15:59:58Z') };
+    let mark = '62620';
+    fake.info.metaAndAssetCtxs = () => [META, [{ markPx: mark }, { markPx: '2010' }, { markPx: '1' }]];
+    fake.info.predictedFundings = () => [
+      ['BTC', [['HlPerp', { fundingRate: '0.0000125', nextFundingTime: Date.parse('2026-12-04T16:00:00Z'), fundingIntervalHours: 1 }]]],
+    ];
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(clock.now) });
+    const btcOf = (list: readonly UserVenueMarket[]) => list.find((m) => m.symbol === 'BTC-PERP')!;
+    const first = await venue.markets(null);
+    clock.now += 1_000;
+    const second = await venue.markets(null);
+    expect(second.value).toBe(first.value);
+    expect(second.asOf).toEqual(new Date(clock.now));
+    mark = '62621';
+    expect(btcOf((await venue.markets(null)).value).mark).toEqual({ known: true, value: a('62621') });
+    clock.now += 1_000;
+    expect(btcOf((await venue.markets(null)).value).funding).toMatchObject({
+      value: { nextFundingAt: new Date('2026-12-04T17:00:00Z') },
+    });
+  });
 
   describe("priceHistory: a perpetual's mark and index as the venue published them while this adapter read them", () => {
     function moving(fake: Fake) {
