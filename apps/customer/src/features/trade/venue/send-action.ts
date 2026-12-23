@@ -13,6 +13,7 @@ import {
 } from '../venue-api';
 import { freeAgain, holdMarket, type HeldMarket } from './give-back';
 import { isLeave, type LeaveToSend, type SendMemory } from './send-memory';
+import { orderSettled } from './account-moves';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 import { isExit, type Proof, type SentOrder } from './unanswered';
 
@@ -223,6 +224,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const outcome = sent.data.outcome;
     if (!outcome.definite)
       return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
+    if (outcome.accepted && owner) orderSettled(owner);
     return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
   };
 

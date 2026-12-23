@@ -2,10 +2,9 @@ import { practiceCopy } from '../../../shared/practice-copy';
 import { usePractice } from '../../../shared/practice';
 import type { VenueIntent, VenueMarket } from '../venue-api';
 import type { ActionResult } from './send-action';
+import { VENUE_IDLE_POLL_MS } from './poll';
 import { useVenueRead } from './shared-read';
 import { useVenueApi } from './venue-words';
-
-const MARKETS_MS = 5_000;
 
 /** While real prices are away; `last` is when one last came. */
 export type Away = { readonly last: string | null };
@@ -20,7 +19,7 @@ const isAway = (market: VenueMarket): boolean =>
 export function useAwayMarkets(): (symbol: string | undefined) => Away | null {
   const venue = useVenueApi();
   const practice = usePractice();
-  const listing = useVenueRead((signal) => venue.markets(signal), practice ? 'venue-markets' : null, MARKETS_MS);
+  const listing = useVenueRead((signal) => venue.markets(signal), practice ? 'venue-markets' : null, VENUE_IDLE_POLL_MS);
   const markets = practice ? listing.data?.value : undefined;
   return (symbol) => {
     const market = markets?.find((m) => m.symbol === symbol);

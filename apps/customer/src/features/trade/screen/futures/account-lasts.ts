@@ -1,11 +1,9 @@
 import type { ApiResult } from '../../../../shared/api';
 import { useResource, type Resource } from '../../../../shared/resource';
-import { useVenueRead } from '../../venue/shared-read';
+import { useLiveListing } from '../../venue/live-listing';
 import { useVenueApi, type VenueAccount } from '../../venue/VenueKit';
 import type { VenueApi } from '../../venue-api';
 import { accountKey, inTime, NOT_KNOWN, readLasts, type AccountLasts, type AccountRead, type OrderAsked } from './account-lasts-read';
-
-const MARKETS_MS = 5_000;
 
 async function lastsOf(
   venue: Pick<VenueApi, 'accountSummary' | 'candles'>,
@@ -31,8 +29,8 @@ export function useAccountLasts(
   const venue = useVenueApi();
   const positions = account.positions.data?.value;
   const openOrders = account.openOrders.data?.value;
-  const listed = useVenueRead((signal) => venue.markets(signal), 'venue-markets', MARKETS_MS);
-  const markets = listed.data?.value;
+  const listed = useLiveListing();
+  const markets = listed.listing;
   const read = positions && openOrders && markets ? { positions, openOrders, markets } : null;
   const { intent, amount, terms } = order;
   const asked = [intent.symbol, intent.side, amount, intent.reduceOnly, terms.marginMode, terms.leverageBps];
