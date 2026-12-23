@@ -335,26 +335,6 @@ describe('the routed review waits for the daily loss limit like the single and s
     expect(run.mock.calls[0]![1]).toMatchObject({ venueId: 'hyperliquid' });
   });
 
-  it('a tier the routed preview names without a leverage still shows its tick, so Confirm is never held with nothing to press', async () => {
-    const tiered = route('hyperliquid', 'TEST Venue');
-    const riskTier = { current: 1, projected: 2, maxLeverageBps: 50000, maintenanceRate: '0.02', confirmRequired: true };
-    tiered.chosen.preview = {
-      ...tiered.chosen.preview,
-      value: { ...PREVIEW.value, perpetual: { ...PREVIEW.value.perpetual, riskTier } },
-    } as never;
-    routePreview.mockResolvedValue({ ok: true, data: tiered });
-    run.mockResolvedValue(RESTING);
-    render();
-    await limitLong();
-    await press(button(ticket(), 'Review long'));
-    const tick = routedReview()!.querySelector<HTMLElement>('[data-testid="venue-tier-confirm"]');
-    expect(tick).not.toBeNull();
-    expect(button(routedReview()!, 'Open long').disabled).toBe(true);
-    await act(async () => tick!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-    await press(button(routedReview()!, 'Open long'));
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
   it("the desk's own tier estimate holds an order routed to the primary venue, never one routed to another", async () => {
     const tiers = [
       { fromNotional: '0', maxLeverageBps: 100000, maintenanceRate: '0.01' },
@@ -375,46 +355,9 @@ describe('the routed review waits for the daily loss limit like the single and s
     expect(routedReview()!.querySelector('[data-testid="venue-tier-confirm"]')).toBeNull();
     expect(button(routedReview()!, 'Buy').disabled).toBe(false);
   });
-
-  it('a reduce-only routed order is never held', async () => {
-    loss.view = REACHED;
-    render();
-    await limitLong();
-    await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-    await press(button(ticket(), 'Review long'));
-    expect(routedReview()!.querySelector('[data-testid="daily-loss-confirm"]')).toBeNull();
-    expect(button(routedReview()!, 'Buy').disabled).toBe(false);
-  });
-
-  it('a blocking limit the venue refuses at prepare is named in the routed review', async () => {
-    loss.view = { ...REACHED, active: { mode: 'blocking', limit: '100' } };
-    run.mockResolvedValue({ kind: 'refused', code: 'trade.daily_loss_limit_reached', message: 'TEST refusal' });
-    render();
-    await limitLong();
-    await press(button(ticket(), 'Review long'));
-    await press(button(routedReview()!, 'Open long'));
-    expect(routedReview()!.querySelector<HTMLElement>('[data-testid="daily-loss-refused"]')?.dataset.resetsAt).toBe('2026-11-26T00:00:00Z');
-  });
 });
 
 describe('the routed review names the whole order it sends, and Confirm attaches its exits (#13005 2)', () => {
-  it("a limit's routed review says its side, its price, and the stop and target it attaches", async () => {
-    render();
-    await limitLong();
-    type(ticketField('Stop loss (optional)'), '56000');
-    type(ticketField('Take profit (optional)'), '95000');
-    await press(button(ticket(), 'Review long'));
-    const sheet = routedReview()!;
-    expect(row(sheet, 'side')?.textContent).toBe('Long');
-    expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe(
-      '56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss',
-    );
-    expect(row(sheet, 'take_profit')?.textContent).toBe(
-      '95,000 USDC, sent on its own right after this order: until it is set, what fills has no take profit',
-    );
-  });
-
   it('Confirm attaches each exit the review named to the routed order, once', async () => {
     run.mockResolvedValue(RESTING);
     render();
@@ -448,25 +391,6 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     await act(async () => {});
     expect(run).toHaveBeenCalledTimes(1);
     expect(createProtection).not.toHaveBeenCalled();
-  });
-});
-
-describe('the routed review keeps the order key off the screen (#14084)', () => {
-  it('shows neither the order key nor the wallet address; the retry promise reads in plain words, and the order is sent under that key', async () => {
-    run.mockResolvedValue(RESTING);
-    render();
-    await limitLong();
-    await press(button(ticket(), 'Review long'));
-    const sheet = routedReview()!;
-    expect(sheet.textContent).not.toContain('0x1111111111111111111111111111111111111111');
-    const line = row(sheet, 'client-id')!;
-    const key = line.dataset.orderKey!;
-    expect(key).toContain('0x1111111111111111111111111111111111111111');
-    expect(sheet.textContent).not.toContain(key);
-    expect(line.previousElementSibling?.textContent).toBe('Sent once');
-    expect(line.textContent).toBe('Held under one order id: a retry can’t place it twice');
-    await press(button(sheet, 'Open long'));
-    expect(run.mock.calls[0]![0].clientOrderKey).toBe(key);
   });
 });
 

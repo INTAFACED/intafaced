@@ -42,6 +42,9 @@ describe('customer step-up binding', () => {
       target: agentId,
       payloadHash: 'sha256:98d57f09a3e883a6e43bffc2b690893f31c7dd3e9462b087f0688e94e8d4d536',
     });
+    const first = ownAgentLimitsStepUpFields(agentId, {}, { perCall: '1', perSession: '5', perPeriod: '50' });
+    expect(first).toMatchObject({ perCallFrom: '', perCallTo: '1', perPeriodFrom: '', perPeriodTo: '50', perSessionCapTo: '' });
+    expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields: first }).ok).toBe(true);
     const none = ownAgentLimitsStepUpFields(agentId, { hardLimit: '2' }, { hardLimit: 'none' });
     expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields: none }).ok).toBe(true);
     for (const [field, value] of [

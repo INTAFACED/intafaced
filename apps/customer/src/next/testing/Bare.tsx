@@ -55,6 +55,7 @@ export function Bare({ plug }: { plug: Plug }) {
       <Dangers plug={plug} />
       <SharedWithMe plug={plug} />
       <Orders plug={plug} />
+      <Waiting plug={plug} market={market} />
       <Fills plug={plug} />
     </main>
   );
@@ -268,6 +269,60 @@ function TypedLine({ plug, market }: { plug: Plug; market: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Orders that wait for a price or a candle: what is typed, what waits, and the one review for what asks. */
+function Waiting({ plug, market }: { plug: Plug; market: string }) {
+  const [line, setLine] = useState('');
+  const [told, setTold] = useState('');
+  const { waits } = plug;
+  const all = useLive(waits ?? NOTHING);
+  if (!waits) return null;
+  const now = line ? waits.look(line, market) : null;
+  const ask = now?.ask;
+  const say = (answer: { id: string } | { words: string }, good: string) => setTold('words' in answer ? answer.words : good);
+  return (
+    <section aria-label="Orders that wait">
+      <h2>Orders that wait</h2>
+      <p>
+        <label>
+          When <input size={60} value={line} onChange={(event) => setLine(event.target.value)} />
+        </label>{' '}
+        <button disabled={!ask} onClick={() => ask && void waits.make(ask).then((answer) => say(answer, 'It waits.'))}>
+          Ask me then
+        </button>{' '}
+        <span role="status" data-bare="wait-told">
+          {told}
+        </span>
+      </p>
+      {now ? (
+        <p data-bare="wait-look">
+          {now.problem ?? `When ${now.words}: ${now.act}. ${now.effect} ${now.warns ?? ''}`}{' '}
+          {now.next.map((one) => (
+            <button key={one} onClick={() => setLine(one)}>
+              {one}
+            </button>
+          ))}
+        </p>
+      ) : null}
+      <Shown of={all} name="What waits">
+        {(rows) => (
+          <ul data-bare="waits">
+            {rows.length === 0 ? <li>Nothing waits.</li> : null}
+            {rows.map((one) => (
+              <li key={one.id} data-state={one.state}>
+                When {one.words}: {one.act} ({one.state}, until {time(one.until)}). {one.happened?.words} {one.why}{' '}
+                {one.state === 'ready' && one.draft ? <Do plug={plug} draft={one.draft} ready words="Review what waited" /> : null}{' '}
+                <button onClick={() => void waits.drop(one.id).then((answer) => say(answer, 'It doesn’t wait any more.'))}>
+                  {one.state === 'ready' ? 'Let it pass' : 'Take it away'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
     </section>
   );
 }

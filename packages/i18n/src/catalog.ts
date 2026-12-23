@@ -392,7 +392,6 @@ export const en = {
   'agents.refused.spend_cap': 'Refused: this would pass your {scope} spend limit of {limit} {asset}.',
   'agents.refused.hard_limit_reached':
     'Refused: this run’s worst case does not fit under your hard limit of {limit} {asset} for {month}. Raise the limit, or it fits again next month.',
-  'agents.refused.spend_idempotency_conflict': 'Refused: this request key was already used for a different spend change.',
   'agents.refused.spend_reservation_conflict': 'Refused: this reservation key is already in use for a different amount or session.',
   'agents.refused.spend_reservation_missing': 'Refused: that spend reservation does not exist.',
   'agents.refused.spend_reservation_closed': 'Refused: this reservation is already finished, so it was not changed.',

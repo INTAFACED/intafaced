@@ -8,7 +8,7 @@ use crate::db::Store;
 use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
 use crate::metering::meter::{self, Settlement};
-use crate::metering::{Metering, review, settle, spend};
+use crate::metering::{Metering, review, settle};
 
 fn pool(store: &Store) -> Result<&Pool, Refusal> {
     store.pool().map_err(|e| Refusal::Other(e.message))
@@ -116,41 +116,6 @@ fn main_router(ctx: &Ctx<'_>, store: &Store, m: &Metering) -> Result<Json, Refus
     }
 }
 
-fn spend_router(ctx: &Ctx<'_>, store: &Store) -> Result<Json, TrpcError> {
-    let Ok(pool) = store.pool() else {
-        return Err(spend::to_trpc(spend::database_unset()));
-    };
-    let input = &ctx.input;
-    match ctx.call.path {
-        "spend.limits.get" => {
-            let limits = spend::get(pool, user_id(ctx)).map_err(spend::to_trpc)?;
-            Ok(Json::obj([(
-                "limits",
-                limits.map_or(Json::Null, |l| l.to_json()),
-            )]))
-        }
-        _ => {
-            let set = spend::SetInput {
-                asset_id: text(input, "assetId"),
-                per_call: text(input, "perCall"),
-                per_session: text(input, "perSession"),
-                per_period: text(input, "perPeriod"),
-                period: text(input, "period"),
-                idempotency_key: text(input, "idempotencyKey"),
-            };
-            let (limits, replayed) =
-                spend::set(pool, user_id(ctx), &set).map_err(spend::to_trpc)?;
-            Ok(Json::obj([
-                ("limits", limits.to_json()),
-                ("replayed", Json::Bool(replayed)),
-            ]))
-        }
-    }
-}
-
 pub fn handle(ctx: &Ctx<'_>, store: &Store, m: &Metering) -> Result<Option<Json>, TrpcError> {
-    if ctx.call.path.starts_with("spend.") {
-        return spend_router(ctx, store).map(Some);
-    }
     main_router(ctx, store, m).map(Some).map_err(to_trpc)
 }

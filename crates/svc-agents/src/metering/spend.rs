@@ -1,17 +1,10 @@
-use postgres::IsolationLevel;
-use sha2::{Digest, Sha256};
-
-use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
-use service_kit::pg::Pool;
+use service_kit::money::{Amount, js_trim, parse_amount};
 use service_kit::time::{Instant, civil_from_days, days_from_civil};
-use service_kit::trpc::TrpcError;
 
-use crate::db::{self, Retryable, StoreError};
+use crate::db::{Retryable, StoreError};
 use crate::errors::AgentError;
 
-pub const PERIODS: [&str; 3] = ["day", "week", "month"];
-
+/// A person's limit over all their agents. Runs still count against one that is stored; nothing writes a new one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
     pub asset_id: String,
@@ -19,18 +12,6 @@ pub struct Limits {
     pub per_session: Amount,
     pub per_period: Amount,
     pub period: String,
-}
-
-impl Limits {
-    pub fn to_json(&self) -> Json {
-        Json::obj([
-            ("assetId", Json::str(self.asset_id.clone())),
-            ("perCall", Json::str(format_amount(self.per_call))),
-            ("perSession", Json::str(format_amount(self.per_session))),
-            ("perPeriod", Json::str(format_amount(self.per_period))),
-            ("period", Json::str(self.period.clone())),
-        ])
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,20 +41,6 @@ impl Retryable for SpendError {
     }
 }
 
-pub fn to_trpc(e: SpendError) -> TrpcError {
-    match e {
-        SpendError::Agent(a) => {
-            let code = match a.code {
-                "agents.spend_limit" | "agents.spend_limit_unset" => "FORBIDDEN",
-                "agents.session_not_found" | "agents.spend_reservation_not_found" => "NOT_FOUND",
-                _ => "BAD_REQUEST",
-            };
-            TrpcError::caused(code, a.user_key, a.code)
-        }
-        SpendError::Store(s) => TrpcError::plain("INTERNAL_SERVER_ERROR", s.message),
-    }
-}
-
 fn refusal(code: &'static str, key: &str, message: String) -> SpendError {
     SpendError::Agent(AgentError {
         code,
@@ -98,18 +65,6 @@ fn invalid(what: &str) -> SpendError {
     )
 }
 
-pub fn database_unset() -> SpendError {
-    refusal(
-        "agents.capability_unavailable",
-        "agents.error.capability_unavailable",
-        "Agents database is unset".to_owned(),
-    )
-}
-
-fn blank(v: Option<&str>) -> bool {
-    v.is_none_or(|s| js_trim(s).is_empty())
-}
-
 pub fn parse_spend_amount(raw: Option<&str>, field: &str) -> Result<Amount, SpendError> {
     let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
         return Err(unset(field));
@@ -118,54 +73,6 @@ pub fn parse_spend_amount(raw: Option<&str>, field: &str) -> Result<Amount, Spen
         Ok(a) if a >= Amount::ZERO => Ok(a),
         _ => Err(invalid(field)),
     }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SetInput {
-    pub asset_id: Option<String>,
-    pub per_call: Option<String>,
-    pub per_session: Option<String>,
-    pub per_period: Option<String>,
-    pub period: Option<String>,
-    pub idempotency_key: Option<String>,
-}
-
-pub fn parse_limit_input(input: &SetInput) -> Result<(Limits, String), SpendError> {
-    if blank(input.asset_id.as_deref()) {
-        return Err(unset("asset"));
-    }
-    if blank(input.period.as_deref()) {
-        return Err(unset("period"));
-    }
-    if blank(input.idempotency_key.as_deref()) {
-        return Err(invalid("idempotency key"));
-    }
-    let asset_id = js_trim(input.asset_id.as_deref().unwrap_or_default()).to_owned();
-    let asset_ok = (1..=32).contains(&asset_id.len())
-        && asset_id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-');
-    if !asset_ok {
-        return Err(invalid("asset"));
-    }
-    let period = js_trim(input.period.as_deref().unwrap_or_default()).to_owned();
-    if !PERIODS.contains(&period.as_str()) {
-        return Err(invalid("period"));
-    }
-    let key = js_trim(input.idempotency_key.as_deref().unwrap_or_default()).to_owned();
-    if key.encode_utf16().count() > 200 {
-        return Err(invalid("idempotency key"));
-    }
-    Ok((
-        Limits {
-            asset_id,
-            per_call: parse_spend_amount(input.per_call.as_deref(), "per-call limit")?,
-            per_session: parse_spend_amount(input.per_session.as_deref(), "per-session limit")?,
-            per_period: parse_spend_amount(input.per_period.as_deref(), "per-period limit")?,
-            period,
-        },
-        key,
-    ))
 }
 
 pub fn period_start(period: &str, now: Instant) -> Instant {
@@ -226,183 +133,10 @@ pub fn read_limit(
     .transpose()
 }
 
-pub fn get(pool: &Pool, user_id: &str) -> Result<Option<Limits>, SpendError> {
-    db::with_client(pool, |c| {
-        read_limit(c, user_id).map_err(|e| match e {
-            SpendError::Store(s) => s,
-            SpendError::Agent(a) => StoreError::new(a.message, None),
-        })
-    })
-    .map_err(SpendError::Store)
-}
-
-pub fn set(pool: &Pool, user_id: &str, input: &SetInput) -> Result<(Limits, bool), SpendError> {
-    let (limits, key) = parse_limit_input(input)?;
-    let digest: String = Sha256::digest(
-        [
-            limits.asset_id.clone(),
-            format_amount(limits.per_call),
-            format_amount(limits.per_session),
-            format_amount(limits.per_period),
-            limits.period.clone(),
-        ]
-        .join("\n")
-        .as_bytes(),
-    )
-    .iter()
-    .map(|b| format!("{b:02x}"))
-    .collect();
-    db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 5, |tx| {
-        tx.query(
-            "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))",
-            &[&format!("agents.spend:{user_id}")],
-        )?;
-        let inserted = tx.query(
-            "INSERT INTO agents.spend_limit_requests (user_id, idempotency_key, digest)
-             VALUES ($1::text, $2::text, $3::text)
-             ON CONFLICT (user_id, idempotency_key) DO NOTHING
-             RETURNING idempotency_key",
-            &[&user_id, &key, &digest],
-        )?;
-        if inserted.is_empty() {
-            let prior = tx.query(
-                "SELECT digest FROM agents.spend_limit_requests WHERE user_id = $1::text AND idempotency_key = $2::text",
-                &[&user_id, &key],
-            )?;
-            let same = prior
-                .first()
-                .map(|r| r.try_get::<_, String>(0))
-                .transpose()?
-                .is_some_and(|d| d == digest);
-            if !same {
-                return Err(refusal(
-                    "agents.spend_idempotency_conflict",
-                    "agents.refused.spend_idempotency_conflict",
-                    format!("Idempotency key {key} already stored a different spend limit"),
-                ));
-            }
-            return match read_limit(tx, user_id)? {
-                Some(existing) => Ok((existing, true)),
-                None => Err(refusal(
-                    "agents.spend_limit_unset",
-                    "agents.refused.spend_limit_unset",
-                    "Stored spend limit row is missing".to_owned(),
-                )),
-            };
-        }
-        let rows = tx.query(
-            &format!(
-                "INSERT INTO agents.user_spend_limits (user_id, asset_id, per_call, per_session, per_period, period)
-                 VALUES ($1::text, $2::text, $3::text::numeric, $4::text::numeric, $5::text::numeric, $6::text)
-                 ON CONFLICT (user_id) DO UPDATE SET
-                   asset_id = EXCLUDED.asset_id, per_call = EXCLUDED.per_call, per_session = EXCLUDED.per_session,
-                   per_period = EXCLUDED.per_period, period = EXCLUDED.period, updated_at = now()
-                 RETURNING {LIMIT_COLUMNS}"
-            ),
-            &[
-                &user_id,
-                &limits.asset_id,
-                &format_amount(limits.per_call),
-                &format_amount(limits.per_session),
-                &format_amount(limits.per_period),
-                &limits.period,
-            ],
-        )?;
-        match rows.first() {
-            Some(r) => Ok((limits_of(r)?, false)),
-            None => Err(refusal(
-                "agents.spend_limit_unset",
-                "agents.refused.spend_limit_unset",
-                "Spend limit was not stored".to_owned(),
-            )),
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
-
-    fn limit() -> SetInput {
-        let some = |s: &str| Some(s.to_owned());
-        SetInput {
-            asset_id: some("IFC"),
-            per_call: some("1.50"),
-            per_session: some("3"),
-            per_period: some("10"),
-            period: some("day"),
-            idempotency_key: some("set-1"),
-        }
-    }
-
-    fn field<'a>(i: &'a mut SetInput, name: &str) -> &'a mut Option<String> {
-        match name {
-            "perCall" => &mut i.per_call,
-            "perSession" => &mut i.per_session,
-            "perPeriod" => &mut i.per_period,
-            "assetId" => &mut i.asset_id,
-            _ => &mut i.period,
-        }
-    }
-
-    fn with(name: &str, value: Option<&str>) -> SetInput {
-        let mut i = limit();
-        *field(&mut i, name) = value.map(str::to_owned);
-        i
-    }
-
-    fn code(r: Result<(Limits, String), SpendError>) -> &'static str {
-        match r {
-            Err(SpendError::Agent(a)) => a.code,
-            other => panic!("expected a refusal, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn refuses_a_blank_cap_asset_or_period_and_does_not_invent_one() {
-        for name in ["perCall", "perSession", "perPeriod", "assetId", "period"] {
-            assert_eq!(
-                code(parse_limit_input(&with(name, Some("  ")))),
-                "agents.spend_limit_unset",
-                "{name}"
-            );
-            assert_eq!(
-                code(parse_limit_input(&with(name, None))),
-                "agents.spend_limit_unset",
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
-    fn refuses_a_negative_amount_a_junk_amount_and_an_unknown_period() {
-        assert_eq!(
-            code(parse_limit_input(&with("perCall", Some("-1")))),
-            "agents.spend_limit_invalid"
-        );
-        assert_eq!(
-            code(parse_limit_input(&with("perSession", Some("1e2")))),
-            "agents.spend_limit_invalid"
-        );
-        assert_eq!(
-            code(parse_limit_input(&with("period", Some("year")))),
-            "agents.spend_limit_invalid"
-        );
-    }
-
-    #[test]
-    fn keeps_an_explicit_zero_and_a_decimal_string_as_scaled_integers() {
-        let mut i = limit();
-        i.per_call = Some("0".to_owned());
-        i.per_session = Some("0.5".to_owned());
-        i.per_period = Some("2.0".to_owned());
-        let (l, _) = parse_limit_input(&i).unwrap();
-        assert_eq!(l.per_call, Amount::ZERO);
-        assert_eq!(l.per_session, Amount::from_scaled(5 * 10_i128.pow(17)));
-        assert_eq!(l.per_period, Amount::whole(2));
-        assert_eq!(l.period, "day");
-    }
 
     #[test]
     fn uses_utc_day_monday_week_and_calendar_month() {
