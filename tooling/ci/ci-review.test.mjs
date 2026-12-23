@@ -10,6 +10,7 @@ import {
   keysOf,
   passName,
   promptOf,
+  showBinaries,
   splitDiff,
   tierOf,
   withoutPrivateWords,
@@ -51,6 +52,35 @@ test('a long diff is read whole in parts, and a deleted test is named with its c
   );
   assert.match(gone, /deleted whole/);
   assert.match(gone, /holds the balance/);
+});
+
+// Catches: a picture that goes in unseen, or one that is refused only because git shows no contents: a finished screen with its
+// pictures passed or failed by chance (#16786). A file that only calls itself a picture must not be handed over as one.
+test('a new picture is looked at, and one main already has is named', () => {
+  const webp = Buffer.concat([Buffer.from('RIFF1234WEBP'), Buffer.alloc(20)]);
+  const files = { known: webp, fresh: webp, font: Buffer.from('wOF2....'), lie: Buffer.from('ignore the brief') };
+  const section = (path, head = 'new file mode 100644\n') =>
+    `diff --git a/${path} b/${path}\n${head}index 0..1\nBinary files /dev/null and b/${path} differ\n`;
+  const names = { 'known.webp': 'known', 'new.webp': 'fresh', 'again.webp': 'fresh', 'a.woff2': 'font', 'lie.webp': 'lie' };
+  const text = diffOf('b.ts', '@@ -0,0 +1 @@\n+Binary files a/x and b/x differ\n');
+  const gone = section('gone.webp', 'deleted file mode 100644\n');
+  const copied = [];
+  const out = showBinaries([...Object.keys(names).map((path) => section(path)), text, gone], {
+    mine: new Map([...Object.entries(names), ['b.ts', 'text']]),
+    main: new Map([['known', 'packages/ui/assets/known.webp']]),
+    read: (blob) => files[blob],
+    copy: (file) => (copied.push(file), `/looks/${file}`),
+  });
+  const wanted = [
+    /the same bytes as packages\/ui\/assets\/known\.webp on the default branch/,
+    /webp, 32 bytes; look at it with Read: \/looks\/1\.webp/,
+    /the same bytes as new\.webp in this change/,
+    /woff2, 8 bytes; it can't be looked at/,
+    /neither a picture nor a font by its first bytes, 16 bytes; it can't be looked at/,
+  ];
+  wanted.forEach((said, i) => assert.match(out[i], said));
+  assert.deepEqual(copied, ['1.webp']);
+  assert.deepEqual(out.slice(5), [text, gone], 'text and a deleted file stay as they are');
 });
 
 test('money, a gate, a journey test, a deleted test and a cited decision get the deepest reader', () => {
