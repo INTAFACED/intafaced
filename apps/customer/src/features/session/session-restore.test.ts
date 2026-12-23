@@ -421,6 +421,26 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     controller.stop();
   });
 
+  it('a refusal or no answer on Use changes nothing; a second switch needs the main account first', async () => {
+    for (const reply of [refused, lost]) {
+      const a = build(
+        () => ok(session('main')),
+        async () => reply,
+      );
+      await a.controller.start();
+      expect(await a.controller.enterSubAccount(SUB)).toMatchObject({ ok: false, reason: reply.reason });
+      expect(a.controller.getState()).toMatchObject({ session: { accessToken: 'main' }, notice: null });
+      expect(a.tab.value).toBeNull();
+      a.controller.stop();
+    }
+    const b = build(() => ok(session('main')));
+    await b.controller.start();
+    await b.controller.enterSubAccount(SUB);
+    expect(await b.controller.enterSubAccount(SUB)).toMatchObject({ ok: false, code: 'auth.sub_account_denied' });
+    expect(b.ask).toHaveBeenCalledTimes(1);
+    b.controller.stop();
+  });
+
   it('a silent refresh answered for another account signs the sub-account tab out, asking nothing on it (#9745)', async () => {
     const { controller, ask, posted, tab } = build((n) =>
       ok(n === 1 ? session('main1', 60_000) : { ...session('other-account'), userId: OTHER_USER }),

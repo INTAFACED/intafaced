@@ -596,6 +596,24 @@ describe('the stop its owner asked for', () => {
     for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
   });
 
+  it.each([
+    [{ stop: '3100' }, 'trade.protection_wrong_side'],
+    [{ stop: '2900.05' }, 'trade.exit.off_step'],
+    [{ size: { in: 'base', amount: '0.505' } }, 'next.size_step'],
+    [{ size: { in: 'quote', amount: '5' } }, 'trade.below_min_notional'],
+    [{ size: { in: 'risk', amount: '2' }, stop: '2999' }, 'next.fees_eat_risk'],
+    [{ when: '3100' }, 'next.not_here'],
+    [{ closesOnly: true }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1' } }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1' }, stop: 'none' }, 'next.not_here'],
+  ] as const)('refuses %j with %s', async (over, code) => {
+    expect(
+      await world()
+        .tab()
+        .review(buy(over as never)),
+    ).toMatchObject({ refused: code, words: expect.stringMatching(/\.$/) });
+  });
+
   it('passes on what our service refuses, in its words', async () => {
     const w = world();
     w.state.preview = { code: 'identity.account_frozen', message: 'your account is frozen' };
