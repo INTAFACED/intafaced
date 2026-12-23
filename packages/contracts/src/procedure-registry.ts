@@ -309,7 +309,6 @@ import * as m_pay_founder_admin_registries_procedures from './pay-founder-admin-
 import * as m_pay_fraud_procedures from './pay-fraud-procedures.js';
 import * as m_pay_halt_procedures from './pay-halt-procedures.js';
 import * as m_pay_kyb_procedures from './pay-kyb-procedures.js';
-import * as m_pay_mandate_procedures from './pay-mandate-procedures.js';
 import * as m_pay_merchant_analytics_procedures from './pay-merchant-analytics-procedures.js';
 import * as m_pay_merchant_catalog_procedures from './pay-merchant-catalog-procedures.js';
 import * as m_pay_merchant_checkout_methods_procedures from './pay-merchant-checkout-methods-procedures.js';
@@ -322,14 +321,12 @@ import * as m_pay_merchant_receiving_wallet_procedures from './pay-merchant-rece
 import * as m_pay_merchant_stores_procedures from './pay-merchant-stores-procedures.js';
 import * as m_pay_pay_halts_procedures from './pay-pay-halts-procedures.js';
 import * as m_pay_payment_procedures from './pay-payment-procedures.js';
-import * as m_pay_provider_terms_procedures from './pay-provider-terms-procedures.js';
 import * as m_pay_rail_health_procedures from './pay-rail-health-procedures.js';
 import * as m_pay_resolve_link_procedures from './pay-resolve-link-procedures.js';
 import * as m_pay_sandbox_funds_procedures from './pay-sandbox-funds-procedures.js';
 import * as m_pay_settlement_procedures from './pay-settlement-procedures.js';
 import * as m_pay_submerchant_permission_procedures from './pay-submerchant-permission-procedures.js';
 import * as m_pay_submerchant_procedures from './pay-submerchant-procedures.js';
-import * as m_pay_subscription_procedures from './pay-subscription-procedures.js';
 import * as m_pay_withdrawal_approval_procedures from './pay-withdrawal-approval-procedures.js';
 import * as m_pay_withdrawal_procedures from './pay-withdrawal-procedures.js';
 import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
@@ -2852,12 +2849,7 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   m_pay_kyb_procedures.PAY_KYB_APPLICATION_SAVE_SECTION,
 ];
 
-const part_pay_mandate_procedures: readonly ProcedureRecord[] = [
-  m_pay_mandate_procedures.PAY_MANDATE_LIST,
-  m_pay_mandate_procedures.PAY_MANDATE_CANCEL,
-  m_pay_mandate_procedures.PAY_MANDATE_GET,
-  m_pay_mandate_procedures.PAY_MANDATE_CREATE,
-];
+const part_pay_mandate_procedures: readonly ProcedureRecord[] = [];
 
 const part_pay_merchant_analytics_procedures: readonly ProcedureRecord[] = [
   m_pay_merchant_analytics_procedures.PAY_MERCHANT_ANALYTICS_FEES,
@@ -3052,12 +3044,7 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_LIST,
 ];
 
-const part_pay_provider_terms_procedures: readonly ProcedureRecord[] = [
-  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_LIST,
-  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_HISTORY,
-  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_SET,
-  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_QUOTE,
-];
+const part_pay_provider_terms_procedures: readonly ProcedureRecord[] = [];
 
 const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [m_pay_rail_health_procedures.PAY_RAIL_HEALTH];
 
@@ -3095,17 +3082,7 @@ const part_pay_submerchant_procedures: readonly ProcedureRecord[] = [
   m_pay_submerchant_procedures.PAY_SUBMERCHANT_SUMMARY,
 ];
 
-const part_pay_subscription_procedures: readonly ProcedureRecord[] = [
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_LIST,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_PRODUCT_READY,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_GET,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_LIST_EXECUTIONS,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_PAUSE,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_RESUME,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_CANCEL,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_CREATE,
-  m_pay_subscription_procedures.PAY_SUBSCRIPTION_CYCLES,
-];
+const part_pay_subscription_procedures: readonly ProcedureRecord[] = [];
 
 const part_pay_withdrawal_approval_procedures: readonly ProcedureRecord[] = [
   m_pay_withdrawal_approval_procedures.PAY_WITHDRAWAL_APPROVAL_LIST,
