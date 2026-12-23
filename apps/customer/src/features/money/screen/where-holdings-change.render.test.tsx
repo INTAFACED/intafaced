@@ -24,7 +24,7 @@ async function card({ total, giftDaysAgo }: { total: string; giftDaysAgo: number
   const trade = { symbol: 'BTC-PERP', price: '90000', amount: '0.01', role: 'taker', venueFee: '0.5', builderFee: '0', feeAsset: 'USDC' };
   const fills = [
     { ...trade, fillId: 'open', side: 'buy', realisedPnl: null, filledAt: at(3) },
-    { ...trade, fillId: 'close', side: 'sell', realisedPnl: '-12.643261', filledAt: at(2) },
+    { ...trade, fillId: 'close', side: 'sell', price: '88735.6739', realisedPnl: '-12.643261', filledAt: at(2) },
   ];
   state.api = {
     balances: answer([{ asset: 'USDC-PERP', free: total, locked: '0', total }]),

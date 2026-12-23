@@ -1,5 +1,5 @@
 # svc-agents, the Rust service. Not the Node fleet image: one binary on a slim Debian, as non-root, like svc-ledger's,
-# svc-tax's and svc-academy's. Built from the workspace root (context `.`): the workspace manifest, its lockfile and the
+# svc-tax's. Built from the workspace root (context `.`): the workspace manifest, its lockfile and the
 # pinned toolchain decide the build, `--locked` refuses a lockfile that does not match. The binary serves
 # (`svc-agents`) and applies the `agents` schema's migrations (`svc-agents migrate`), which compose runs once before
 # the service starts.
