@@ -43,6 +43,24 @@ export {
 } from './venue/VenueKit';
 export { WalletBar } from './venue/WalletBar';
 export { useAccountHistoryOf } from './venue/account-history';
+export { useOwnRisk, type OwnRisk } from './risk/use-own-risk';
+export {
+  addingOrders,
+  coverOf,
+  exitsOf,
+  firstOut,
+  isLive,
+  kindOf,
+  moveBy,
+  percentCosts,
+  percentMove,
+  stopToOffer,
+  weekendOf,
+  type Cover,
+  type LongClose,
+  type MoveResult,
+} from './risk/hurt';
+export { liquidationDistance } from './screen/futures/position-urgency';
 export { READ_OF, cutRange, type AccountRange } from './screen/perps/account-ranges';
 export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
