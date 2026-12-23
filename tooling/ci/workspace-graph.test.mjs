@@ -52,8 +52,12 @@ test('file-exact cross-package reads skip svc-trade on customer UI edits, includ
     'apps/customer/Dockerfile',
   ]);
 
-  const payEdit = affectedPackagesForTask(['services/svc-pay/src/index.ts'], { root: ROOT, ws, task: 'test', crossReads });
-  assert.equal(payEdit.packages.includes('@intafaced/i18n'), true, 'manual test-read-edges.json entry for @intafaced/i18n stays intact');
+  const supportEdit = affectedPackagesForTask(['services/svc-support/src/index.ts'], { root: ROOT, ws, task: 'test', crossReads });
+  assert.equal(
+    supportEdit.packages.includes('@intafaced/i18n'),
+    true,
+    'manual test-read-edges.json entry for @intafaced/i18n stays intact',
+  );
 });
 
 // Catches: shardMatrix re-introducing the unconditional svc-protocol Foundry shard on unrelated customer PRs, or dropping it when svc-protocol or one of its dependencies changes.
