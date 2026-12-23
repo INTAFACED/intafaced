@@ -1311,7 +1311,10 @@ test(`${J} #11 reads the bought lot on Profit and loss, sells it, and reads the 
   const realised = main.locator('[data-testid=money-total][data-figure=realised]');
   // A signed dollar result: the sale and its fees leave a non-zero result, which can be under $1.
   await expect(realised).toHaveText(new RegExp(`^[+−]${DOLLARS}$`), { timeout: 30_000 });
-  await expect.poll(async () => shownUnits(await realised.innerText()), { timeout: 30_000 }).toBe(asShownUsd(realisedUsd));
+  // Once the wallet connects, the page reads the futures' part again and shows "Not known" for that moment: a poll would end on it.
+  await expect(async () => {
+    expect(shownUnits(await realised.innerText())).toBe(asShownUsd(realisedUsd));
+  }).toPass({ timeout: 30_000 });
   await expect(main.locator('[data-testid=money-note][data-indicator=true]')).toHaveText(
     'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
   );
