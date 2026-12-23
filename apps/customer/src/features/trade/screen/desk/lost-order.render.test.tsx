@@ -165,3 +165,21 @@ it('sending it again sends the same order under the same number, and the ticket 
   expect(place).toHaveBeenCalledTimes(1);
   expect(resent()).toEqual(Array.from({ length: 4 }, () => placeBody(sent)));
 });
+
+// Catches: an order placed at a fee or hold the person never saw, because the numbers moved between the review and Confirm and the ticket sent it anyway.
+it('numbers that changed at Confirm are shown and send nothing; only a second Confirm places, on the new numbers', async () => {
+  const dearer = { ...(await api.preview!({})).data, feeBps: 20, estimatedFee: '0.12' };
+  place.mockResolvedValueOnce({ ok: false, reason: 'changed', preview: dearer });
+  await ticketOpens();
+  await press('Buy BTC');
+  const review = () => document.body.querySelector('[role="alertdialog"]')!.textContent;
+  expect(review()).toContain('0.10%');
+  await press('Confirm buy');
+  expect(review()).toContain('0.20%');
+  expect(review()).toContain('Check the new numbers, then confirm again.');
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem(KEY)).toBeNull();
+  await press('Confirm buy');
+  expect(place).toHaveBeenCalledTimes(2);
+  expect(place.mock.calls[1]!.slice(0, 2)).toEqual([place.mock.calls[0]![0], dearer]);
+});
