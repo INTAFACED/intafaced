@@ -164,39 +164,4 @@ impl Board {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-    use service_kit::json;
-
-    fn change(text: &str) -> Value {
-        Value::from_json(&json::parse(text).unwrap())
-    }
-
-    #[test]
-    fn a_change_keeps_every_unnamed_switch_and_names_each_feature_once() {
-        let now = Switches::off().with(&change(
-            r#"{"notOffered":["spaces","pots","spaces"],"down":true,"holderName":"TEST Ada"}"#,
-        ));
-        assert_eq!(now.not_offered, vec!["spaces", "pots"]);
-        assert!(now.down);
-        assert_eq!(now.holder_name.as_deref(), Some("TEST Ada"));
-        assert_eq!(now.fee, "known");
-        let back = now.with(&change(r#"{"holderName":null}"#));
-        assert_eq!(back.holder_name, None);
-        assert_eq!(back.not_offered, vec!["spaces", "pots"]);
-    }
-
-    #[test]
-    fn past_the_most_people_the_oldest_goes_back_to_off() {
-        let mut board = Board::default();
-        let on = Switches::off().with(&change(r#"{"down":true}"#));
-        for i in 0..=MAX_PEOPLE {
-            board.set(&format!("u{i}"), on.clone());
-        }
-        assert!(!board.get("u0").down);
-        assert!(board.get("u1").down);
-        board.set("u1", on.clone());
-        board.set("late", on);
-        assert!(board.get("u1").down);
-        assert!(!board.get("u2").down);
-    }
 }

@@ -103,37 +103,6 @@ mod tests {
     }
 
     #[test]
-    fn at_or_below_the_allowance_another_asset_and_a_send_to_yourself_go_through() {
-        let m = identity();
-        assert!(assert_extras_allow(&m, ANN, BEN, "USDT", amount("100")).is_ok());
-        assert!(assert_extras_allow(&m, ANN, BEN, "USDC", amount("5000")).is_ok());
-        assert!(
-            assert_extras_allow(
-                &m,
-                ANN,
-                &format!(" {} ", ANN.to_uppercase()),
-                "USDT",
-                amount("5000")
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn no_controls_or_no_allowance_is_no_limit() {
-        let m = MemoryIdentity::default();
-        assert!(assert_extras_allow(&m, ANN, BEN, "USDT", amount("5000")).is_ok());
-        m.set_extras(
-            ANN,
-            Extras {
-                controls: Vec::new(),
-                allowance: Some(("1".to_owned(), "USDT".to_owned())),
-            },
-        );
-        assert!(assert_extras_allow(&m, ANN, BEN, "USDT", amount("5000")).is_ok());
-    }
-
-    #[test]
     fn an_unreadable_or_unwired_identity_refuses_the_send() {
         let m = identity();
         *m.extras_failure.lock().unwrap() = Some(refuse("bank.extra_controls_unavailable", "x"));

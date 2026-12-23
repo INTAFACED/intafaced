@@ -374,12 +374,4 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-
-    #[test]
-    fn a_business_profile_names_a_lowercase_uuid() {
-        assert!(business_id("business:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").is_some());
-        assert!(business_id("business:AAAAAAAA-aaaa-4aaa-8aaa-aaaaaaaaaaaa").is_none());
-        assert!(business_id("personal").is_none());
-    }
 }

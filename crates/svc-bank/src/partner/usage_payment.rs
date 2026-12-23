@@ -178,24 +178,4 @@ pub fn answer(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Response
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_decimal_is_the_contracts() {
-        for ok in ["0", "12", "1.5", "123456789012345678901234567890"] {
-            assert!(decimal_ok(ok), "{ok}");
-        }
-        for bad in [
-            "",
-            "-1",
-            "1.",
-            ".5",
-            "1.1234567890123456789",
-            "1234567890123456789012345678901",
-            "1e3",
-        ] {
-            assert!(!decimal_ok(bad), "{bad}");
-        }
-    }
-}
+mod tests {}

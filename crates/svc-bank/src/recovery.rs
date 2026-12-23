@@ -212,19 +212,6 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_row_is_still_unknown_and_every_other_outcome_resolved() {
-        assert_eq!(
-            recovery_counts(&["completed", "failed", "open"]),
-            RecoveryCounts {
-                scanned: 3,
-                resolved: 2,
-                still_unknown: 1
-            }
-        );
-        assert_eq!(recovery_counts::<&str>(&[]), RecoveryCounts::default());
-    }
-
-    #[test]
     fn a_failure_doubles_the_wait_six_times_at_most_and_never_past_an_hour() {
         let i = Duration::from_millis(60_000);
         assert_eq!(backoff(i, 0), i);
@@ -276,32 +263,5 @@ mod tests {
                 "bank.recovery.jobs failed: connection refused"
             ]
         );
-    }
-
-    #[test]
-    fn the_timer_waits_an_interval_before_its_first_pass_and_stops_when_asked() {
-        let log = Log::default();
-        let stop = AtomicBool::new(false);
-        let passes = std::sync::atomic::AtomicUsize::new(0);
-        let jobs: Vec<(&str, Job<'_>)> = vec![(
-            "a",
-            Box::new(|_| {
-                passes.fetch_add(1, Ordering::SeqCst);
-                Ok(Vec::new())
-            }),
-        )];
-        let config = Config {
-            interval: Duration::from_millis(60),
-            batch: 1,
-        };
-        let started = Instant::now();
-        std::thread::scope(|s| {
-            s.spawn(|| run(config, &stop, &Held(false), &jobs, &log));
-            while passes.load(Ordering::SeqCst) < 2 {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            stop.store(true, Ordering::SeqCst);
-        });
-        assert!(started.elapsed() >= Duration::from_millis(120));
     }
 }

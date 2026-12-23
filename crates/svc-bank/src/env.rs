@@ -344,34 +344,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
 }
 
 #[cfg(test)]
-pub(crate) fn test_env(extra: &[(&str, &str)]) -> BankEnv {
-    let mut source: BTreeMap<String, String> = [
-        (
-            "EDGE_PRINCIPAL_SECRET",
-            "placeholder-bank-env-parity-edge-secret-long",
-        ),
-        (
-            "INTERNAL_SERVICE_SECRET",
-            "placeholder-bank-env-parity-internal-secret",
-        ),
-        ("APP_ENV", "test"),
-        (
-            "DATABASE_URL",
-            "postgres://bank:bank@localhost:5432/bank_test",
-        ),
-        ("DATABASE_POOL_MAX", "4"),
-        ("TRANSFER_BATCH_SIZE", "200"),
-    ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
-    for (k, v) in extra {
-        source.insert((*k).to_owned(), (*v).to_owned());
-    }
-    load(&source).map_err(|e| e.message).unwrap()
-}
-
-#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;

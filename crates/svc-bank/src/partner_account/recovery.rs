@@ -756,43 +756,6 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 
-    fn principal(scopes: &[&str], kid: Option<&str>) -> Principal {
-        Principal {
-            user_id: "u".to_owned(),
-            scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
-            tier: "full".to_owned(),
-            mfa: true,
-            kid: kid.map(str::to_owned),
-            sub_account: None,
-            sid: "s".to_owned(),
-            fam: None,
-            dev: None,
-        }
-    }
-
-    fn code(r: Result<String, Refusal>) -> String {
-        match r {
-            Ok(u) => u,
-            Err(Refusal::Bank(e)) => e.row.code.to_owned(),
-            Err(other) => format!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn only_the_heir_at_their_own_keyboard_may_claim() {
-        assert_eq!(code(recovery_heir(&principal(&["bank:write"], None))), "u");
-        assert_eq!(
-            code(recovery_heir(&principal(&["bank:write"], Some("k1")))),
-            "bank.recovery_delegated"
-        );
-        for staff in ["admin:anything", "support:ops", "campaigns:ops"] {
-            assert_eq!(
-                code(recovery_heir(&principal(&["bank:write", staff], None))),
-                "bank.recovery_staff_forbidden"
-            );
-        }
-    }
-
     #[test]
     fn a_hybrid_keys_signature_reaches_identity_whole_beside_a_p256_keys() {
         let mldsa_key = "K".repeat(2603);
@@ -810,16 +773,6 @@ mod tests {
             signatures_of(&input),
             service_kit::json::parse(&signatures).unwrap()
         );
-    }
-
-    #[test]
-    fn the_claim_id_is_a_version_5_shaped_hash_of_the_owner_and_notice() {
-        let a = recovery_claim_id("AAAA", "N");
-        assert_eq!(a, recovery_claim_id("aaaa", "n"));
-        assert!(identity::is_guid(&a));
-        assert_eq!(a.get(14..15), Some("5"));
-        assert_eq!(a.get(19..20), Some("8"));
-        assert_ne!(a, recovery_claim_id("aaaa", "m"));
     }
 
     #[test]

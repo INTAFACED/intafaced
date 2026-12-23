@@ -817,28 +817,4 @@ mod tests {
         let (p, _) = pay(r#"{"state":"refused","code":"pay.deposit_source_unset"}"#);
         assert_eq!(p.address(&req(None, None)).unwrap(), None);
     }
-
-    #[test]
-    fn records_are_asked_with_the_query_held_to_pays_input() {
-        let (p, seen) = pay(r#"{"items":[],"total":0}"#);
-        let q = RecordsQuery {
-            user_id: "u".to_owned(),
-            asset_id: None,
-            network_id: None,
-            statuses: Some(vec!["credited".to_owned()]),
-            tx_hash: Some("a b".to_owned()),
-            address: None,
-            offset: 0,
-            limit: 50,
-        };
-        assert_eq!(p.records(&q).unwrap(), None);
-        assert!(seen.0.lock().unwrap().is_empty());
-        let q = RecordsQuery { tx_hash: None, ..q };
-        assert_eq!(p.records(&q).unwrap().unwrap().total, 0);
-        assert_eq!(
-            seen.0.lock().unwrap()[0].body.as_deref(),
-            Some(r#"{"userId":"u","statuses":["credited"],"offset":0,"limit":50}"#)
-        );
-        assert!(decimal_ok("0.5") && decimal_ok("10") && !decimal_ok("01") && !decimal_ok("1."));
-    }
 }

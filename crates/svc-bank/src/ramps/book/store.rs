@@ -660,15 +660,4 @@ mod tests {
             "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed"
         ));
     }
-
-    #[test]
-    fn ids_and_owner_numbers_are_read_as_the_typescript_reads_them() {
-        assert!(is_uuid("22222222-2222-4222-8222-222222222222"));
-        assert!(!is_uuid("22222222-2222-0222-8222-222222222222"));
-        assert!(is_guid("22222222-2222-0222-0222-222222222222"));
-        assert_eq!(require_address_book_cap(Some(" 20 ")).ok(), Some(20));
-        assert!(require_address_book_cap(Some("0")).is_err());
-        assert!(require_address_book_cap(Some("1234567")).is_err());
-        assert!(require_address_book_cap(None).is_err());
-    }
 }

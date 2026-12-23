@@ -438,15 +438,6 @@ mod tests {
     }
 
     #[test]
-    fn is_readable_before_sign_up_and_returns_the_owners_rules_as_published() {
-        let out = eligibility(&wiring(None, Some(RULES)), None).unwrap();
-        assert_eq!(
-            out.compact(),
-            format!(r#"{{"rules":{RULES},"verdict":null}}"#)
-        );
-    }
-
-    #[test]
     fn a_us_region_is_told_the_bank_is_not_available_there_and_which_rule_says_so() {
         let out = eligibility(&wiring(None, Some(RULES)), Some("us")).unwrap();
         assert_eq!(

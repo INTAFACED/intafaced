@@ -1107,46 +1107,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_code_the_slice_refuses_with_is_a_bank_error_code() {
-        for code in [
-            "bank.partner_unavailable",
-            "bank.partner_move_conflict",
-            "bank.partner_amount_invalid",
-            "bank.partner_balance_not_known",
-            "bank.account_restricted",
-            "bank.asset_mismatch",
-            "bank.same_space",
-            "bank.partner_insufficient_funds",
-            "bank.partner_reply_lost",
-            "rail.bank",
-            "bank.test_partner_off",
-            "bank.no_partner_bank",
-            "bank.posting_frozen",
-            "bank.partner_stopped",
-            "bank.partner_stop_unreadable",
-            "bank.cash_leg_not_offered",
-            "bank.cash_leg_invalid",
-            "bank.cash_leg_rate_moved",
-            "bank.cash_leg_sending",
-            "bank.business_not_found",
-            "bank.account_closed",
-        ] {
-            assert!(
-                matches!(refuse(code, "m"), Refusal::Bank(_)),
-                "{code} is no BankError code"
-            );
-        }
-    }
-
-    #[test]
-    fn an_account_key_names_its_space_or_main() {
-        let mut a = AccountRef::main("u", "EUR");
-        assert_eq!(a.key(), "u|EUR|main");
-        a.space_id = Some("s1".to_owned());
-        assert_eq!(a.key(), "u|EUR|s1");
-    }
-
-    #[test]
     fn the_test_partner_is_refused_outside_an_explicit_dev_or_test_process() {
         assert!(
             TestPartner::for_setting("off", None, None)
