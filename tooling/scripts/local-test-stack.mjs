@@ -382,7 +382,7 @@ const SECRET_NAMES = [
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
 
-export function edgePrincipalPublicKeyFromPrivate(privateKey) {
+function edgePrincipalPublicKeyFromPrivate(privateKey) {
   const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
   if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
   return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
@@ -4555,10 +4555,6 @@ async function cmdCardDispute(rawArgs) {
 
 export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
   return serviceDefs(secrets).map((service) => ({ name: service.name, env: service.env() }));
-}
-
-export function localTestAdminEnv(secrets = PLAN_SECRETS) {
-  return adminEnv(secrets);
 }
 
 function runningAsCli() {

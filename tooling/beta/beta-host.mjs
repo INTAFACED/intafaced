@@ -285,18 +285,6 @@ export const BETA_OWN_HOSTS = Object.freeze(new Set([new URL(PUBLIC_ORIGIN).host
 
 export const BETA_ROUND_HOSTS = Object.freeze(new Set([...BETA_OWN_HOSTS, new URL(HL_TESTNET_WALLET_NODE.url).host]));
 
-export const HOSTED_TEST_NETWORK_HOSTS = Object.freeze(['api.hyperliquid-testnet.xyz', 'sepolia.base.org', 'sepolia-rollup.arbitrum.io']);
-
-export function hostedAllowList(betaHost) {
-  const host = String(betaHost ?? '')
-    .trim()
-    .toLowerCase();
-  const label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-  if (!new RegExp(`^${label}(?:\\.${label})+$`).test(host))
-    throw new Error(`beta: the hosted beta's host must be one plain DNS name like beta.example.com, not "${betaHost ?? ''}"`);
-  return new Set([...HOSTED_TEST_NETWORK_HOSTS, host]);
-}
-
 export function outsideAddresses(entries, allow = NO_HOSTS) {
   const out = [];
   for (const [key, value] of entries) {
@@ -1308,7 +1296,7 @@ const INVITED_EVERY_MS = 15_000;
 
 export const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
 
-export function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-invited.mjs') } = {}) {
+function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-invited.mjs') } = {}) {
   return passLoop(paths, { script, args: ['pass', '--root', paths.root, '--checkout', paths.checkout], every: INVITED_EVERY_MS });
 }
 
@@ -1637,8 +1625,7 @@ async function main(argv) {
     const state = i >= 0 ? path.resolve(rest[i + 1]) : paths.state;
     const marker = readJson(path.join(state, 'LOCAL-TEST-STACK.json'), {});
     const link = state === paths.state || !marker.ports?.customer ? BETA_LINK : `http://127.0.0.1:${marker.ports.customer}/`;
-    const h = rest.indexOf('--hosted');
-    const allow = h >= 0 ? hostedAllowList(rest[h + 1]) : state === paths.state ? BETA_ROUND_HOSTS : NO_HOSTS;
+    const allow = state === paths.state ? BETA_ROUND_HOSTS : NO_HOSTS;
     const c = await checkStack(state, link, allow, state === paths.state ? BETA_CUSTODY : null);
     for (const l of c.lines) console.log(l);
     process.exit(c.ok ? 0 : 1);
@@ -1727,7 +1714,6 @@ async function main(argv) {
     );
     process.exit(r.status ?? 1);
   }
-  if (cmd === 'invited-test') return void (await import('./beta-invited.journey.mjs'));
   if (cmd === 'install') {
     if (process.platform !== 'linux') throw new Error('install writes a systemd user service: Linux only');
     const noCheckout = ensureCheckout(paths);
@@ -1748,7 +1734,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | fronts <folder> | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
   );
   process.exit(2);
 }
