@@ -84,7 +84,7 @@ export function ContractStrip({ market }: { market: VenueMarket }) {
                 </time>
               </>
             ) : (
-              t('Not published')
+              t(!market.funding.known && market.funding.unread ? 'Funding unread' : 'Not published')
             )}
           </dd>
         </div>

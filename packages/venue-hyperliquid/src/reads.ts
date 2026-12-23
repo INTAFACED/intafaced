@@ -28,6 +28,7 @@ import {
   type UserVenueSubAccount,
   type UserVenueTransfer,
   type UserVenueFunding,
+  type UserVenueFundingRead,
   type UserVenueMarket,
   type UserVenueMarketMargin,
   type UserVenueOrder,
@@ -207,7 +208,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     const { bySymbol } = await this.loadMarkets();
     const own = account ? accountFeeRates(obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees')) : null;
-    const { marks, fundings, openInterests } = await this.perpFigures();
+    const { marks, fundingOf, openInterests } = await this.perpFigures();
     const known = <T>(value: T | undefined): MaybeKnown<T> => (value === undefined ? { known: false } : { known: true, value });
     const homeTerms = homeTermsAt(this.clock());
     const list: UserVenueMarket[] = [...bySymbol.values()].map((m) => {
@@ -235,7 +236,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         status: 'trading',
         contractSize: m.kind === 'perpetual' ? { known: true, value: PERP_CONTRACT_SIZE } : { known: false },
         mark: known(m.kind === 'perpetual' ? marks.get(m.coin) : undefined),
-        funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
+        funding: m.kind === 'perpetual' ? fundingOf(m) : { known: false },
         openInterest: openInterestOf(m, openInterests),
         marginTiers: known(m.marginTiers ?? undefined),
         ...homeTerms(m.coin),
@@ -250,12 +251,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   private async perpFigures(): Promise<{
     marks: Map<string, Amount>;
-    fundings: Map<string, UserVenueFunding>;
+    fundingOf: (m: HlMarket) => UserVenueFundingRead;
     openInterests: Map<string, Amount>;
   }> {
     const marks = new Map<string, Amount>();
     const openInterests = new Map<string, Amount>();
     const fundings = new Map<string, UserVenueFunding>();
+    const unreadable = new Set<string>();
+    const publishesNone = new Set<string>();
     const [ctxs, predicted] = await Promise.all([
       this.perDex(async (dex) => {
         try {
@@ -291,6 +294,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         }
         // External: predictedFundings "is only supported for the first perp dex", so a named DEX's rate is the hourly one its own
         // context publishes; funding is paid every hour (Hyperliquid's perpetuals info endpoint and funding pages, read 22 Dec 2026).
+        if (dexIndex !== 0 && ctx.funding == null) publishesNone.add(u.name);
         if (dexIndex !== 0 && typeof ctx.funding === 'string') {
           const rate = this.figure(() => amt(ctx.funding, 'funding'), `funding for ${u.name}`);
           if (rate !== undefined)
@@ -310,6 +314,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         if (!Array.isArray(row) || typeof row[0] !== 'string' || !Array.isArray(row[1])) continue;
         const own = row[1].find((v) => Array.isArray(v) && v[0] === 'HlPerp');
         const f = Array.isArray(own) && own[1] && typeof own[1] === 'object' && !Array.isArray(own[1]) ? own[1] : null;
+        if (f) unreadable.add(row[0]);
         if (!f || typeof f.fundingRate !== 'string' || typeof f.nextFundingTime !== 'number' || typeof f.fundingIntervalHours !== 'number')
           continue;
         if (f.fundingIntervalHours <= 0) continue;
@@ -319,7 +324,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt });
       }
     }
-    return { marks, fundings, openInterests };
+    const fundingOf = (m: HlMarket): UserVenueFundingRead => {
+      const value = fundings.get(m.coin);
+      if (value !== undefined) return { known: true, value };
+      const answered = m.dex === null ? Array.isArray(predicted) && !unreadable.has(m.coin) : publishesNone.has(m.coin);
+      return answered ? { known: false } : { known: false, unread: true };
+    };
+    return { marks, fundingOf, openInterests };
   }
 
   private figure(read: () => Amount, what: string): Amount | undefined {
