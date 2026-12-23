@@ -113,10 +113,9 @@ apps/customer/public/developers/
 /.stack-state/
 /.jr/
 # pnpm local:stack verify (tooling/scripts/verify-app.mjs): this checkout's launch record and kept evidence, and the
-# feature map it generates from docs/roadmap/journeys.json (only the map's README is written by hand).
+# feature map it generates from docs/roadmap/journeys.json.
 /.verify/
-/.claude/skills/verify-intafaced/features/*
-!/.claude/skills/verify-intafaced/features/README.md
+/.claude/skills/verify-intafaced/features/
 
 # Rust build output (cargo), one per worktree.
 /target/

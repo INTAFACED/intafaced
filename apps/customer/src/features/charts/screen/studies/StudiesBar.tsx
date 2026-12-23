@@ -5,6 +5,7 @@ import { useWhenSet } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { createPortal } from 'react-dom';
+import { marketName } from '../../../../data/market-name';
 import type { Candle, Loadable } from '../../../../data/types';
 import { useSession } from '../../../session';
 import { useDeviceSetting } from '../../../trade';
@@ -135,7 +136,7 @@ function reasonText(r: Refusal, t: Words['t'], word: Words['word']): string {
     case 'feedRefused':
       return t('The data for this study was refused.');
     case 'notServed':
-      return t('{series} is not published for {symbol}.', { series: word(p.series ?? ''), symbol: p.symbol ?? '' });
+      return t('{series} is not published for {symbol}.', { series: word(p.series ?? ''), symbol: marketName(p.symbol ?? '') });
     case 'weightsBlank':
       return t('Enter every rating weight to see a score.');
     case 'needsDaily':

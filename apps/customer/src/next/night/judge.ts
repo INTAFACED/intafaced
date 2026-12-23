@@ -181,9 +181,11 @@ const cantName = (f: Facts, pile: readonly Row[]): boolean =>
 function weighAlone(pots: Pot[]): void {
   for (const pot of pots) {
     const over = (r: Row): Amount => pot.still - takesNow(r) + takes(r) - pot.money;
+    // Without the waiting orders all of its stops hold, also when they fire together.
+    const paying = total(pot.rows, takesAtWorst) <= pot.money + pot.spent;
     const fail = pot.rows.filter((r) => r.what === null && over(r) > 0n);
     for (const r of fail) {
-      r.paying = over(r) <= pot.spent;
+      r.paying = paying;
       if (r.outs.every(({ price }) => r.forced === null || BigInt(r.pos.dir) * (price - r.forced) > 0n)) {
         r.fell = r.outs;
         r.upTo = reachOf(r, pot);
