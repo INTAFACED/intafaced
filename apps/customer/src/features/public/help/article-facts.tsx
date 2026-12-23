@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo } from 'react';
 import { Lines, type Line } from '@intafaced/ui/app';
 import { num } from '../../../data/figures';
@@ -61,7 +62,7 @@ function WithdrawFacts({ facts }: { facts: readonly Line[] }) {
     },
     {
       label: t('venueFee'),
-      value: terms?.fee.known ? t('amount', { amount: num.exact(terms.fee.value), asset: terms.asset }) : blank,
+      value: terms?.fee.known ? t('amount', { amount: num.exact(terms.fee.value), asset: coinName(terms.asset) }) : blank,
     },
     ...facts,
   ]);

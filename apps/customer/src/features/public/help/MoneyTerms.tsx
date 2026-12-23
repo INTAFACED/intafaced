@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, type ReactNode } from 'react';
 import { Lines } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
@@ -120,7 +121,7 @@ function WithdrawTerms({ fees, t }: { fees: Resource<VenuePublicFees>; t: T }) {
     );
   const terms: Withdrawal = fees.data.value.withdrawal ?? null;
   const money = (figure: { known: true; value: string } | { known: false }, asset: string) =>
-    figure.known ? t('amount', { amount: num.exact(figure.value), asset }) : t('notPublished');
+    figure.known ? t('amount', { amount: num.exact(figure.value), asset: coinName(asset) }) : t('notPublished');
   return (
     <Terms
       name="withdraw"

@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import {
   venueBalancesSchema,
   venueDepositRoutesSchema,
@@ -85,16 +86,8 @@ export interface WithdrawalRoute {
   readonly openingFee: string;
 }
 
-/**
- * External: Hyperliquid credits a deposit of USDC to its perpetual account and names that balance `USDC-PERP`; the coin the
- * trader sends is USDC. A par coin's `-PERP` collateral name reads as the coin itself, any other asset as it is.
- */
-const SENT_AS_ITSELF: ReadonlySet<string> = new Set(['USDC', 'USDT', 'USD']);
-export function depositCoin(route: Pick<VenueDepositRoute, 'asset'>): string {
-  const code = route.asset.toUpperCase();
-  const base = code.endsWith('-PERP') ? code.slice(0, -'-PERP'.length) : null;
-  return base && SENT_AS_ITSELF.has(base) ? base : route.asset;
-}
+/** The coin a person sends: the route is named after the balance it credits. */
+export const depositCoin = (route: Pick<VenueDepositRoute, 'asset'>): string => coinName(route.asset);
 
 export function plainDecimal(value: string): string {
   if (!value.includes('.')) return value;
