@@ -89,23 +89,11 @@ test('a push that only deletes a branch runs no checks', () => {
 });
 
 const RATCHET = Object.fromEntries(
-  execFileSync(
-    'git',
-    [
-      'ls-files',
-      '--',
-      '.oxlintrc.json',
-      'tooling/lint',
-      'tooling/ci/lint-ratchet.mjs',
-      'tooling/scripts/is-entry.mjs',
-      'tooling/scripts/tool-spawn.mjs',
-    ],
-    {
-      cwd: ROOT,
-      encoding: 'utf8',
-      maxBuffer: 256 * 1024 * 1024,
-    },
-  )
+  execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/scripts/is-entry.mjs'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter(Boolean)
     .map((f) => [f, readFileSync(join(ROOT, f), 'utf8')]),
