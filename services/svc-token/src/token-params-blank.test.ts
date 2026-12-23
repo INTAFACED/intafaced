@@ -20,7 +20,6 @@ function blankParamsSql(row: Record<string, unknown>): Sql {
 function service(row: Record<string, unknown>) {
   return new TokenService(blankParamsSql(row), tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
-    loadParamsFromDb: true,
     feeScheduleTtlMs: 0,
   });
 }

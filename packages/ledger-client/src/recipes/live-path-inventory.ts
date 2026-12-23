@@ -93,6 +93,18 @@ export const RECIPE_SOCKETS = {
     reason:
       '§13 — a transfer between two sub-accounts of one person. svc-identity only asserts the transfer door (assertTransferDoor in router.ts) and moves no value; no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
   },
+  burn: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — bought-back IFC taken out of the supply. The token service's buybacks left the code until their turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  mintEmission: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — new IFC for one reward period. The token service's emissions left the code until their turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 
 interface RecipeMatrixRow {
