@@ -71,7 +71,7 @@ const ACCOUNT: OwnAccount = {
 
 function ask(typed: string, over: Partial<AnswerWorld> = {}) {
   const read = readAsk(typed, COINS);
-  if (!read) throw new Error(`"${typed}" was read as a plain search`);
+  if (!read || read.verb === 'risk') throw new Error(`"${typed}" was read as a plain search`);
   return answerAsk(read, {
     markets: MARKETS,
     account: ACCOUNT,

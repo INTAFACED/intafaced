@@ -1139,6 +1139,10 @@
     --cw-up: var(--lit-up);
     --cw-down: var(--lit-down);
   }
+  & [data-testid='perps-what-can-hurt-me'] {
+    margin-inline-end: 0.5rem;
+    white-space: nowrap;
+  }
   & [data-testid='perps-blotter-venues'] {
     min-inline-size: 0;
     overflow: hidden;

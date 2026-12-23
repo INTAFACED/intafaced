@@ -201,6 +201,35 @@ html:has(.finder-portal) {
 .finder-end {
   min-inline-size: var(--app-price-col);
 }
+.finder-portal[data-system='app'] .finder-dialog .finder-tall {
+  align-items: start;
+  min-block-size: var(--app-row-1);
+  padding-block: var(--app-sp-3);
+}
+.finder-portal[data-system='app'] .finder-dialog .finder-tall .app-row__main {
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.finder-portal[data-system='app'] .finder-dialog .finder-tall :is(.app-row__name, .app-row__sub) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.finder-portal[data-system='app'] .finder-dialog .finder-tall .app-row__sub {
+  color: var(--app-text-2);
+}
+.finder-fix {
+  flex: none;
+  max-inline-size: 45%;
+}
+.finder-fix__do {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--app-text-3);
+  text-underline-offset: 0.25em;
+}
 
 .finder-note {
   margin: 0;

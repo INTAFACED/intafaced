@@ -181,6 +181,15 @@ export const venueMarketSchema = z.object({
       reopensAt: isoTime.nullable(),
       offHoursRule: maybeKnown(z.string()),
       schedule: z.object({ publishedBy: z.string(), covers: z.enum(['stocks', 'indices', 'commodities', 'currencies']) }).optional(),
+      longClose: z
+        .object({
+          closesAt: isoTime,
+          reopensAt: isoTime.nullable(),
+          bandBps: z.number().int().positive(),
+          bandMoves: z.number().int().nonnegative(),
+        })
+        .nullable()
+        .optional(),
     }),
   ),
   marginAccount: maybeKnown(z.object({ name: z.string(), collateralAsset: z.string(), marginMode })).optional(),
@@ -537,7 +546,8 @@ export const venuePositionSchema = z.object({
   markPrice: decimalSchema,
   unrealisedPnl: signedDecimalSchema,
   marginMode,
-  margin: decimalSchema,
+  /** What was put in. Below zero on an isolated position whose winnings were taken out while it stayed open. */
+  margin: signedDecimalSchema,
   leverageBps: z.number().int().positive(),
   liquidationPrice: liquidationPriceSchema,
   maintenanceMargin: maybeKnown(decimalSchema).optional(),
