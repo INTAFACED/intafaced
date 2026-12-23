@@ -578,7 +578,7 @@ test(`${J} #2 chooses asset and network: no address until a network is picked; a
   await page.mouse.move(0, 600);
   const verify = page.getByTestId('deposit-verify');
   await expect(verify).toContainText('Needs Full verification');
-  await expect(verify).toContainText('You have Basic for trading only.');
+  await expect(verify).toContainText('Your Basic covers trading only.');
   await expect(page.getByText('Crypto deposits open with Full verification.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show my deposit address', exact: true })).toHaveCount(0);
   await verify.getByRole('link', { name: 'Verify now' }).click();

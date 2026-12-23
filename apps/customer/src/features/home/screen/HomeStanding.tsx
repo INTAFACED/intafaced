@@ -10,6 +10,7 @@ import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { HeroNumber } from '../../../shared/hero-number';
+import type { VerificationGap } from '../../../shared/verification-gap';
 import { useSession } from '../../session';
 import { lazyRoom } from '../../../shared/lazy-room';
 import { noPartner, partlyRead, usePartnerStanding, useStanding } from '../../money';
@@ -97,6 +98,8 @@ interface HomeValuation {
   partial: boolean;
   /** The spending account opens after verification, so the figures leave it out. */
   verify: boolean;
+  /** The level it opens with, when the bank's gate named one. */
+  needs?: VerificationGap['needs'];
 }
 
 const homeValuation = (read: Parameters<typeof partlyRead>[0], wallet: boolean): HomeValuation => ({
@@ -104,6 +107,7 @@ const homeValuation = (read: Parameters<typeof partlyRead>[0], wallet: boolean):
   wallet,
   partial: partlyRead(read),
   verify: read.partner.state === 'unread' && noPartner(read.partner),
+  needs: read.partner.state === 'unread' ? read.partner.gap?.needs : undefined,
 });
 
 export function useHomeValuation(): HomeValuation | null {
