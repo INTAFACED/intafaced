@@ -9,6 +9,7 @@
  *           open review, send, cancel, close position, Cmd/Ctrl+K, open wallet, open history (desk & activity).
  *   Goal 3: Cold open bytes (Home & Desk, encoded + decoded, by category) and first true price latency.
  */
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,6 +41,7 @@ const BASE_URL = args['base-url'] ?? `http://127.0.0.1:${PORTS.customer}`;
 const VENUE_URL = args['venue-url'] ?? `http://127.0.0.1:${PORTS['test-venue']}`;
 const PG_PORT = Number(args['pg-port'] ?? PORTS.postgres);
 const STATE_DIR = args['state-dir'] ?? process.env.LOCAL_STACK_STATE;
+const REPO_DIR = args['repo-dir'] ?? process.cwd();
 const SETUP_JSON = args['setup-json'];
 const OUT_JSON = args.out;
 const REST_SECONDS = Number(args['rest-seconds'] ?? 12);
@@ -380,7 +382,6 @@ async function runSetup() {
 
   const { signUpInBrowser, api } = await import('../../apps/customer/tests/real-app/stack.mjs');
   const { installTestWallet, testWalletKey } = await import('../../apps/customer/tests/real-app/test-wallet.mjs');
-  const gates = await import('../scripts/local-test-gates.mjs');
 
   // Seed candles for BTC-PERP and ETH-PERP so charts open immediately with full bars
   const nowMin = Math.floor(Date.now() / 60_000) * 60_000;
@@ -417,12 +418,15 @@ async function runSetup() {
     };
     await signUpInBrowser(page, account);
 
-    // Submit basic KYC & approve via local-test-gates so perpetual trading is unlocked
+    // Submit basic KYC & approve via local-test-gates (from the built worktree) so perpetual trading is unlocked
     const client = await api(account);
     const kycRes = await client.post('/api/identity/trpc/kyc.submit', { tier: 'basic', jurisdiction: 'DE' });
     if (kycRes.status !== 200) throw new Error(`kyc.submit failed: ${kycRes.status} ${JSON.stringify(kycRes.body)}`);
-    const ctx = await gates.makeContext({ log: () => {}, shareSessions: true });
-    await gates.verifyAll(ctx);
+    execFileSync('node', ['tooling/scripts/local-test-gates.mjs', 'verify'], {
+      cwd: REPO_DIR,
+      env: { ...process.env, LOCAL_STACK_SLOT: String(SLOT), LOCAL_STACK_STATE: STATE_DIR },
+      stdio: 'inherit',
+    });
 
     // Re-sign-in so session carries the approved basic tier
     await context.clearCookies();
@@ -893,7 +897,7 @@ async function runTurn() {
         a.click();
         a.remove();
       });
-      await page.locator('[data-route="wallet"]').waitFor({ state: 'visible', timeout: 15_000 });
+      await page.locator('[data-route="wallet"]:not([data-wallet="restoring"])').waitFor({ state: 'visible', timeout: 15_000 });
       await page.waitForFunction(
         () => !document.querySelector('[data-route="wallet"] .loading, [data-route="wallet"] [aria-busy="true"]'),
         null,

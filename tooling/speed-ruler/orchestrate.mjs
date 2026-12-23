@@ -204,7 +204,7 @@ async function main() {
       });
       startStack(wt, 0, stateDir);
       const setupJson = path.join(OUT_DIR, 'setup-old.json');
-      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', stateDir, '--setup-json', setupJson]);
+      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', stateDir, '--repo-dir', wt, '--setup-json', setupJson]);
       for (let t = 1; t <= turns; t += 1) {
         const out = path.join(turnsDir, `old-${String(t).padStart(2, '0')}.json`);
         run('node', [
@@ -241,7 +241,7 @@ async function main() {
         cwd: wtOld,
         env: { ...process.env, LOCAL_STACK_SLOT: '0', LOCAL_STACK_STATE: stateDir },
       });
-      run('pnpm', ['--filter', '@intafaced/customer', 'build'], {
+      run('pnpm', ['--filter', '@intafaced/customer...', 'build'], {
         cwd: wtNew,
         env: { ...process.env, INTAFACED_LOCAL_STACK_BUILD: '1', VITE_LOCAL_TEST: '1' },
       });
@@ -249,7 +249,7 @@ async function main() {
       const oldDist = path.join(wtOld, 'apps/customer/dist');
       const newDist = path.join(wtNew, 'apps/customer/dist');
       const setupJson = path.join(OUT_DIR, 'setup-shared.json');
-      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', stateDir, '--setup-json', setupJson]);
+      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', stateDir, '--repo-dir', wtOld, '--setup-json', setupJson]);
 
       for (let t = 1; t <= turns; t += 1) {
         // Alternate order each round? Keep strictly old then new in turns as requested ("old and new version in turns, 15 times each")
@@ -307,8 +307,8 @@ async function main() {
 
       const setup0 = path.join(OUT_DIR, 'setup-old.json');
       const setup1 = path.join(OUT_DIR, 'setup-new.json');
-      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', state0, '--setup-json', setup0]);
-      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '1', '--state-dir', state1, '--setup-json', setup1]);
+      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', state0, '--repo-dir', wtOld, '--setup-json', setup0]);
+      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '1', '--state-dir', state1, '--repo-dir', wtNew, '--setup-json', setup1]);
 
       for (let t = 1; t <= turns; t += 1) {
         for (const [tag, slot, stateDir, otherState, setupJson, bag] of [
