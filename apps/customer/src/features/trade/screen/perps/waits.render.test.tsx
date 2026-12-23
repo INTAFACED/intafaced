@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_ALERTS, NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedures';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
 import { TestSessionProvider } from '../../../session';
@@ -44,7 +44,7 @@ const row = (id: string, over: Partial<PriceAlert> = {}, wait: Partial<WaitRow['
 const fired = { price: '43900', at: at(-1), late: null };
 
 const asked: [string | undefined, unknown][] = [];
-const server = { items: [] as PriceAlert[], refuses: 0 };
+const server = { items: [] as PriceAlert[], refuses: 0, says: 'passed' };
 const api = {
   call: async (record: { path?: string }, input: unknown) => {
     if (record.path === NOTIFY_ALERTS.path) {
@@ -52,7 +52,7 @@ const api = {
       return { ok: true, data: { items: server.items } };
     }
     asked.push([record.path, input]);
-    return { ok: true, data: server.items[0] };
+    return { ok: true, data: { alert: { ...server.items[0], wait: { ...server.items[0]!.wait, answer: server.says } } } };
   },
 };
 
@@ -70,6 +70,7 @@ afterEach(() => {
   takeDeskAsk();
   asked.length = 0;
   server.refuses = 0;
+  server.says = 'passed';
   vi.useRealTimers();
 });
 
@@ -152,4 +153,42 @@ it.each([
   await act(async () => await vi.waitFor(() => expect(host.querySelector('[data-slot="toast"]')?.textContent).toContain(words)));
   expect(deskAskWaiting()).toBeNull();
   expect(asked).toEqual([]);
+});
+
+const pressIt = (name: string) => act(async () => host.querySelector<HTMLElement>(`button[aria-label="${name}: ${SENTENCE}"]`)!.click());
+const ASKING = row('w1', { status: 'fired' }, { fired });
+
+// Catches: a list half a minute old, in a second tab, that opens an order again which the first tab has sent.
+it('reads the order again before it opens, and opens none that was answered elsewhere', async () => {
+  await show([ASKING]);
+  server.items = [row('w1', { status: 'fired' }, { fired, answer: 'opened' })];
+  await pressIt('Review order');
+  await act(async () => await vi.waitFor(() => expect(toast()).toContain('This order was answered before')));
+  expect(deskAskWaiting()).toBeNull();
+  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
+  await show(server.items);
+  await act(async () => await vi.waitFor(() => expect(window.location.search).toBe('?symbol=BTC-PERP')));
+  expect(deskAskWaiting()).toBeNull();
+  expect(asked).toEqual([]);
+});
+
+it('opens nothing while our service can’t be read, and opens it at the next press', async () => {
+  await show([ASKING]);
+  server.refuses = 1;
+  await pressIt('Review order');
+  await act(async () => await vi.waitFor(() => expect(toast()).toContain('nothing was opened')));
+  expect(deskAskWaiting()).toBeNull();
+  await pressIt('Review order');
+  await act(async () => await vi.waitFor(() => expect(deskAskWaiting()?.wait).toBe('w1')));
+});
+
+it.each([
+  ['passed', 'Taken off your list. Nothing was sent'],
+  ['opened', 'This order was answered before'],
+])('a clear no says what became of the order: %s', async (says, words) => {
+  await show([ASKING]);
+  server.says = says;
+  await pressIt('Let it pass');
+  await act(async () => await vi.waitFor(() => expect(toast()).toContain(words)));
+  expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'passed' }]]);
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, useToastIfAny } from '@intafaced/ui/lit';
 import { num } from '../../../../data/figures';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
@@ -19,16 +19,23 @@ export function WaitingOrders({ owner }: { owner: string }) {
   const { api, userId } = useSession();
   const rows = shownWaits(useWaits(), useNow(CLOCK_MS));
   const open = useOpenWait(owner);
+  const toast = useToastIfAny();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   if (!rows.length || userId === null) return null;
-  const change = async (id: string, run: () => Promise<{ ok: boolean }>) => {
+  const change = async (id: string, run: () => Promise<{ ok: boolean } | void>) => {
     setBusy(id);
     setFailed(false);
-    const { ok } = await run();
+    const said = await run();
     setBusy(null);
-    setFailed(!ok);
+    setFailed(said?.ok === false);
     reloadVenueReads(`desk-alerts:${userId}`);
+  };
+  /** The one clear no. Somebody else may have sent it in the meantime, and then that is said. */
+  const pass = async ({ id, wait: { sentence } }: WaitRow) => {
+    const said = await answerWait(api, id, 'passed');
+    if (said.ok) toast?.add({ title: said.data.alert.wait?.answer === 'opened' ? t('Answered before') : t('Passed said', { sentence }) });
+    return said;
   };
   const keysOf = (row: WaitRow, state: WaitState) => {
     const { id } = row;
@@ -46,8 +53,8 @@ export function WaitingOrders({ owner }: { owner: string }) {
     const turn = (on: boolean) => void change(id, () => setPriceAlertActive(api, id, on, userId));
     if (state === 'asks')
       return [
-        key('Review', t('Review this', { sentence }), () => open(row), 'primary'),
-        key('Let it pass', t('Pass this', { sentence }), () => void change(id, () => answerWait(api, id, 'passed'))),
+        key('Review', t('Review this', { sentence }), () => void change(id, () => open(id)), 'primary'),
+        key('Let it pass', t('Pass this', { sentence }), () => void change(id, () => pass(row))),
       ];
     if (state === 'waiting') return [key('Stop', t('Stop this', { sentence }), () => turn(false))];
     return [

@@ -29,8 +29,9 @@ beforeAll(async () => {
 });
 afterAll(() => db?.drop());
 
-// Catches: the SQL losing the plan, ending an order before its last candle is judged, asking twice, or letting a later "no" undo a "yes".
-it('Postgres keeps a waiting order until it is settled once, and keeps the answer', async () => {
+// Catches: the SQL losing the plan, ending an order before its last candle is judged, asking twice, or giving one order to two devices that say yes at
+// the same moment.
+it('Postgres keeps a waiting order until it is settled once, and gives it to one try', async () => {
   const store = new PostgresAlertStore(db.sql);
   const input = {
     userId: USER,
@@ -54,7 +55,7 @@ it('Postgres keeps a waiting order until it is settled once, and keeps the answe
   await store.expireDue(at(61));
   expect((await store.get(USER, plain.id))?.status).toBe('expired');
   expect((await store.get(USER, made.id))?.status).toBe('active');
-  expect(await store.answerWait(USER, made.id, 'opened')).toMatchObject({ wait: WAIT });
+  expect(await store.answerWait(USER, made.id, { answer: 'opened', by: 'early' })).toMatchObject({ row: { wait: WAIT }, changed: false });
 
   const fired = { price: '43999.5', at: at(50).toISOString(), late: null };
   expect(await store.settleWait(made.id, { status: 'fired', fired, at: at(61), owed: true })).toMatchObject({
@@ -69,9 +70,16 @@ it('Postgres keeps a waiting order until it is settled once, and keeps the answe
     wait: { ...WAIT, fired },
   });
   expect(await store.settleWait(made.id, { status: 'expired', unread: null })).toBeNull();
-  expect((await store.answerWait(USER, made.id, 'passed'))?.wait?.answer).toBe('passed');
-  expect((await store.answerWait(USER, made.id, 'opened'))?.wait?.answer).toBe('opened');
-  expect((await store.answerWait(USER, made.id, 'passed'))?.wait?.answer).toBe('opened');
-  expect(await store.answerWait('someone-else', made.id, 'opened')).toBeNull();
-  expect(await store.answerWait(USER, plain.id, 'opened')).toBeNull();
+  const tries = ['a', 'b', 'c', 'd'];
+  const took = await Promise.all(tries.map((by) => store.answerWait(USER, made.id, { answer: 'opened', by })));
+  expect(took.filter((one) => one?.changed)).toHaveLength(1);
+  const first = tries[took.findIndex((one) => one?.changed)]!;
+  expect((await store.get(USER, made.id))?.wait).toMatchObject({ answer: 'opened', by: first });
+  expect((await store.answerWait(USER, made.id, { answer: 'passed', by: null }))?.changed).toBe(false);
+  for (const by of tries.filter((one) => one !== first)) expect((await store.giveBackWait(USER, made.id, by))?.wait?.answer).toBe('opened');
+  expect((await store.giveBackWait(USER, made.id, first))?.wait).toEqual({ ...WAIT, fired });
+  expect((await store.answerWait(USER, made.id, { answer: 'passed', by: null }))?.row.wait?.answer).toBe('passed');
+  expect((await store.answerWait(USER, made.id, { answer: 'opened', by: 'late' }))?.changed).toBe(false);
+  expect(await store.answerWait('someone-else', made.id, { answer: 'opened', by: 'a' })).toBeNull();
+  expect(await store.answerWait(USER, plain.id, { answer: 'opened', by: 'a' })).toBeNull();
 });
