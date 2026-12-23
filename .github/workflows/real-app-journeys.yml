@@ -256,6 +256,44 @@ jobs:
           path: ${{ runner.temp }}/stack-console
           key: ${{ steps.bins-key.outputs.console }}
 
+  # The beta runs these files instead of building them on its own busy machine. Nothing waits for this job, and without it
+  # the beta builds them itself.
+  fronts:
+    name: Build the beta's pages
+    needs: [build]
+    if: github.event_name != 'pull_request'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10 # healthy run: under 2 minutes
+    permissions:
+      contents: read
+      actions: read # to download the build job's build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: real-app-journeys-build
+          path: ${{ runner.temp }}/stack-build
+      - name: Build them on the beta's settings
+        run: |
+          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
+          node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beta-fronts
+          path: ${{ runner.temp }}/beta/fronts
+          retention-days: 7
+          if-no-files-found: error
+
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     needs: [touch, build]
