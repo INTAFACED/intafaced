@@ -94,7 +94,7 @@ export default function BalanceEntries({ rawAsset, search }: { rawAsset: string;
   } else if (state.status === 'error') {
     body = <StateBlock kind="error" title={t('Couldn’t load these entries')} onRetry={state.retry} retryLabel={t('Try again')} />;
   } else if (state.status === 'refused') {
-    const words = refusalCopy(state.code);
+    const words = refusalCopy(state.code, state);
     const detail = state.detail && !hideBalances ? ` ${state.detail}.` : '';
     body = <StateBlock kind="refused" title={words.title} body={`${words.body}${detail}`} code={words.reference} action={words.action} />;
   } else if (state.rows.length === 0) {

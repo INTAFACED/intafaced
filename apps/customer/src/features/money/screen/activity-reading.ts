@@ -5,6 +5,7 @@ import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, venue
 import type { VenueUp } from '../../trade';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useActivity } from './deps';
+import type { Refused } from '../../../data/types';
 import type { ActivityFilters } from './activity-filter';
 import {
   fundingLines,
@@ -33,7 +34,7 @@ type Read<D> = { data: D | null; failure: unknown };
 export type Part =
   | { state: 'reading' }
   | { state: 'unread' }
-  | { state: 'refused'; code: string }
+  | ({ state: 'refused' } & Refused)
   | { state: 'off' }
   | { state: 'read'; lines: SourceLine[]; note: string; missing?: boolean };
 
@@ -174,7 +175,7 @@ export function useActivityReading({
     bank.status === 'loading'
       ? { state: 'reading' }
       : bank.status === 'refused'
-        ? { state: 'refused', code: bank.code }
+        ? { state: 'refused', code: bank.code, gap: bank.gap }
         : bank.status === 'error'
           ? { state: 'unread' }
           : partner.length > 0

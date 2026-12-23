@@ -3,6 +3,8 @@ import { Checkbox, Select } from '@intafaced/ui/lit';
 import { Button } from '../../shared/ui';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { refusalCopy } from '../../data/refusals';
+import type { VerifyRefusal } from '../../shared/verify-first';
+import { uiMessage } from '../../shared/ui-copy';
 import { displayAmount } from '../../shared/money';
 import { useSession } from '../session';
 import { CopyButton } from '../account';
@@ -54,7 +56,9 @@ export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, r
           : catalogue.failure.code === 'bank.asset_registry_unavailable'
             ? t('registryUnavailable')
             : needsVerification(catalogue)
-              ? t('networkVerify')
+              ? catalogue.failure.messageCopy?.gap
+                ? uiMessage(catalogue.failure.messageCopy)
+                : t('networkVerify')
               : t('networkLoadFailed')
         : networks.length === 0
           ? halted.length > 0
@@ -140,7 +144,7 @@ export function DepositAddressPanel({ asset, catalogue, networkId }: Omit<Props,
         </div>
       ) : !network ? (
         needsVerification(catalogue) ? (
-          <VerifyFirst code={catalogue.status === 'failed' ? (catalogue.failure.code ?? '') : ''} />
+          <VerifyFirst failure={catalogue.status === 'failed' ? catalogue.failure : {}} />
         ) : catalogue.status === 'failed' && catalogue.failure.code === 'bank.deposit_custody_unset' ? (
           <div className="bd-address" role="status">
             <strong>{t('addressBlockedTitle')}</strong>
@@ -172,8 +176,8 @@ export function DepositAddressPanel({ asset, catalogue, networkId }: Omit<Props,
   );
 }
 
-function VerifyFirst({ code }: { code: string }) {
-  const words = refusalCopy(code);
+function VerifyFirst({ failure }: { failure: VerifyRefusal }) {
+  const words = refusalCopy('denied.kyc_required', { gap: failure.messageCopy?.gap });
   return (
     <div className="bd-address" role="status" data-testid="deposit-verify">
       <strong>{words.title}</strong>

@@ -197,7 +197,7 @@ function Chain({
     if (left === null || left < 0) return t('Expiry list', { date });
     return left === 0 ? t('Expiry list today', { date }) : t('Expiry list days left', { date, days: String(left) });
   };
-  if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
+  if (markets.status === 'refused') return <RefusedRegion refusal={markets} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
   if (markets.status === 'error')
     return <Refusal words={{ title: o('Could not load contracts'), body: o('Try again reason') }} onRetry={markets.retry} size="inline" />;

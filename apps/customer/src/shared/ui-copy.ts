@@ -1,5 +1,6 @@
 import { defineCopy, type UiLocale } from './i18n';
 import { currentPreferences } from './preferences';
+import type { HeldLevel, VerificationGap } from './verification-gap';
 
 const messages = {
   unauthorized: 'Sign in to continue',
@@ -41,6 +42,13 @@ const messages = {
   passkeyCreateFailed: 'The browser could not create this passkey.',
   verifyFirstTitle: 'Verify your identity first',
   verifyFirst: 'Verify your identity to use this.',
+  verifyNeeds: 'Verify your identity to use this. It needs {level} verification.',
+  verifyMoreTitle: 'Needs {level} verification',
+  verifyHave: 'You have {level}.',
+  verifyHaveTrading: 'You have Basic for trading only.',
+  levelBasic: 'Basic',
+  levelFull: 'Full',
+  levelInstitutional: 'Institutional',
   verifyNow: 'Verify now',
   reference: 'Reference',
 } as const;
@@ -86,6 +94,13 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     passkeyCreateFailed: 'El navegador no pudo crear esta clave de acceso.',
     verifyFirstTitle: 'Verifica primero tu identidad',
     verifyFirst: 'Verifica tu identidad para usar esto.',
+    verifyNeeds: 'Verifica tu identidad para usar esto. Hace falta el nivel {level}.',
+    verifyMoreTitle: 'Hace falta el nivel {level}',
+    verifyHave: 'Tienes el nivel {level}.',
+    verifyHaveTrading: 'Tienes el nivel Básico solo para operar.',
+    levelBasic: 'Básico',
+    levelFull: 'Completo',
+    levelInstitutional: 'Institucional',
     verifyNow: 'Verificar ahora',
     reference: 'Referencia',
   },
@@ -130,6 +145,13 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     passkeyCreateFailed: 'Le navigateur n’a pas pu créer cette clé d’accès.',
     verifyFirstTitle: 'Vérifiez d’abord votre identité',
     verifyFirst: 'Vérifiez votre identité pour utiliser ceci.',
+    verifyNeeds: 'Vérifiez votre identité pour utiliser ceci. Le niveau {level} est nécessaire.',
+    verifyMoreTitle: 'Niveau {level} nécessaire',
+    verifyHave: 'Vous avez le niveau {level}.',
+    verifyHaveTrading: 'Vous avez le niveau Basique pour le trading uniquement.',
+    levelBasic: 'Basique',
+    levelFull: 'Complet',
+    levelInstitutional: 'Institutionnel',
     verifyNow: 'Vérifier maintenant',
     reference: 'Référence',
   },
@@ -161,8 +183,30 @@ type SharedKey =
   | 'passkeyCreateStopped'
   | 'passkeyCreateFailed'
   | 'verifyFirst';
-export type UiMessage = { key: SharedKey };
+export type UiMessage = { key: SharedKey; gap?: VerificationGap };
 
 export function uiMessage(message: UiMessage, locale: UiLocale = currentPreferences().language) {
-  return uiCopy.forLocale(locale).t(message.key);
+  const { t } = uiCopy.forLocale(locale);
+  if (!message.gap) return t(message.key);
+  const words = verifyWords(t, message.gap);
+  return words.short ? words.body : `${words.title}. ${words.body}`;
+}
+
+type UiT = ReturnType<typeof uiCopy.forLocale>['t'];
+const LEVEL_KEY = { basic: 'levelBasic', full: 'levelFull', institutional: 'levelInstitutional' } as const;
+
+/** The level the person holds, in a sentence; null for someone not verified yet, or when it isn't known. */
+export function heldLevelWords(t: UiT, held: HeldLevel | null): string | null {
+  if (held === null || held === 'none') return null;
+  return held === 'trading' ? t('verifyHaveTrading') : t('verifyHave', { level: t(LEVEL_KEY[held]) });
+}
+
+/** What a verification gate says: the level it needs and the level held. `short`: the body says it all without the title. */
+export function verifyWords(t: UiT, gap: VerificationGap | undefined): { title: string; body: string; short: boolean } {
+  if (!gap) return { title: t('verifyFirstTitle'), body: t('verifyFirst'), short: true };
+  const level = t(LEVEL_KEY[gap.needs]);
+  const held = heldLevelWords(t, gap.held);
+  return held === null
+    ? { title: t('verifyFirstTitle'), body: t('verifyNeeds', { level }), short: true }
+    : { title: t('verifyMoreTitle', { level }), body: held, short: false };
 }

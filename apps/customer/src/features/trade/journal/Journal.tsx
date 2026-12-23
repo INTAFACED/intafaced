@@ -107,7 +107,7 @@ function Journal({
           {t('notSigned')}
         </p>
       ) : read.failure && isVerifyFirst(read.failure) ? (
-        <VerifyFirstNote code={read.failure.code ?? undefined} />
+        <VerifyFirstNote failure={read.failure} />
       ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">
           {t('refused', { detail: read.failure.message })}

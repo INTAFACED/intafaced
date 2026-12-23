@@ -48,6 +48,7 @@ import {
 } from './deps';
 import { payCopy } from './copy';
 import { SpacesRefused } from './SpacesRefused';
+import type { Refused } from '../../../data/types';
 import { personalCopy } from './personal-copy';
 import { copyText } from './share';
 import { stepUpAgain, stepUpProblem, type StepUpHow } from './send-step-up';
@@ -116,21 +117,21 @@ export function SendCard({
   const [revision, reload] = useReducer((n: number) => n + 1, 0);
   const [sources, setSources] = useState<{
     owner: string | null;
-    state: 'loading' | 'error' | { refused: string } | { list: Source[] };
+    state: 'loading' | 'error' | { refused: Refused } | { list: Source[] };
   }>({
     owner: null,
     state: 'loading',
   });
-  const spacesRead = useResource<Source[] | { refused: string } | null>(
+  const spacesRead = useResource<Source[] | { refused: Refused } | null>(
     (signal) =>
       pay.spaces(signal).then((result) => {
         if (result.ok) return { ok: true as const, data: sourcesFrom(result.data, Date.now()) };
         const failure = classifyFailure(result);
-        return { ok: true as const, data: failure.kind === 'refused' ? { refused: failure.code } : null };
+        return { ok: true as const, data: failure.kind === 'refused' ? { refused: failure } : null };
       }),
     `pay:send:spaces:${userId}:${revision}`,
   );
-  const [spacesSeen, setSpacesSeen] = useState<Resource<Source[] | { refused: string } | null> | null>(null);
+  const [spacesSeen, setSpacesSeen] = useState<Resource<Source[] | { refused: Refused } | null> | null>(null);
   if (spacesRead.resource.status === 'ready' && spacesRead.resource !== spacesSeen) {
     setSpacesSeen(spacesRead.resource);
     const list = spacesRead.resource.data;
@@ -168,7 +169,7 @@ export function SendCard({
         actions={<Button onClick={() => retrySources()}>{payCopy.t('Retry')}</Button>}
       />
     );
-  if ('refused' in loaded) return <SpacesRefused code={loaded.refused} />;
+  if ('refused' in loaded) return <SpacesRefused refusal={loaded.refused} />;
   return (
     <SendForm
       api={api}

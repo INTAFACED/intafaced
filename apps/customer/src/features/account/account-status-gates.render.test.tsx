@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { TestSessionProvider } from '../session';
-import { AccountStatusPanel, type LevelGate } from './AccountStatus';
+import { AccountStatusPanel } from './AccountStatus';
+import type { LevelGate } from './desk/ladder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

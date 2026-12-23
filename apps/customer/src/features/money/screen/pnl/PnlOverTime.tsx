@@ -314,7 +314,7 @@ export function PnlTimePart({
     body = <ErrorNote title={t('Pnl over time unreadable')} onRetry={result.retry} retryLabel={t('Try again')} />;
   } else if (result.status === 'refused') {
     const own = RANGE_REFUSAL[result.code];
-    const words = refusalCopy(result.code);
+    const words = refusalCopy(result.code, result);
     body = (
       <p data-testid="money-note" className="app-pline" data-refused={result.code}>
         {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
