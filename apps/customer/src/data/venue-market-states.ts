@@ -15,7 +15,7 @@ import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
 import { dayRangeOf, type DayRange } from './venue-day';
 import { dayLinesSource } from './venue-day-lines';
-import { useVenueMark, useVenueMarks, type VenueMarks } from './venue-marks';
+import { useVenueMark, useVenueMarksIf, type VenueMarks } from './venue-marks';
 import { venueMarketStatesSource, venueModeOf, venueTickersSource } from './venue-markets';
 
 export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
@@ -60,8 +60,8 @@ export function atNewestMarks(read: Loadable<VenueTickersRead>, marks: VenueMark
 
 let shared: { read: Loadable<VenueTickersRead>; marks: VenueMarks | null; marked: Loadable<VenueTickersRead> } | null = null;
 
-export function useVenueTickers(): Loadable<VenueTickersRead> {
-  return useVenueTickersIf(true);
+export function useVenueTickers(options?: { withMarks?: boolean }): Loadable<VenueTickersRead> {
+  return useVenueTickersIf(true, options?.withMarks ?? true);
 }
 
 export function useAtVenueMark(ticker: TickerRow | undefined): TickerRow | undefined {
@@ -73,17 +73,17 @@ export function useAtVenueMark(ticker: TickerRow | undefined): TickerRow | undef
   }, [ticker, mark]);
 }
 
-export function useVenueTickersIf(read: boolean): Loadable<VenueTickersRead> {
+export function useVenueTickersIf(read: boolean, withMarks = true): Loadable<VenueTickersRead> {
   const env = useDataEnv();
-  const marks = useVenueMarks();
+  const marks = useVenueMarksIf(read && withMarks);
   const found = useSource(
     useMemo(() => (read ? venueTickersSource(env) : constantSource<VenueTickersRead>({ status: 'empty' })), [env, read]),
   );
   return useMemo(() => {
-    if (!read) return found;
+    if (!read || !withMarks) return found;
     if (shared?.read !== found || shared.marks !== marks) shared = { read: found, marks, marked: atNewestMarks(found, marks) };
     return shared.marked;
-  }, [read, found, marks]);
+  }, [read, withMarks, found, marks]);
 }
 
 export function venueTickerSource(env: DataEnv, symbol: string): Source<TickerRow> {

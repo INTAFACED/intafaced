@@ -137,7 +137,7 @@ export function ExitLines({
     read();
     return observeResize(el, read);
   };
-  useChartOverlay(host, { onCrosshair: () => undefined, onContextMenu: () => undefined });
+  useChartOverlay(host, {});
 
   const onRow = usePickedStop();
   const picked = onRow?.owner === owner && onRow.symbol === market.symbol && onRow.side === position?.side ? onRow : null;

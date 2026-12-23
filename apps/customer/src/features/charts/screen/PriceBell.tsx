@@ -34,6 +34,7 @@ function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Ca
   const { t } = chartsCopy.useCopy();
   const countdown = showsCountdown(useContext(ChartLookContext));
   const element = useRef<HTMLSpanElement>(null);
+  const last = useRef<{ el: HTMLSpanElement; hidden: boolean; top: string; end: string; sized: boolean } | null>(null);
   const newest = bars[bars.length - 1];
   const place = () => {
     const el = element.current;
@@ -41,12 +42,23 @@ function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Ca
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const at = newest ? latestPlace(host, newest.c) : null;
-    el.hidden = width === 0 || at === null;
-    if (el.hidden || at === null) return;
+    const hidden = width === 0 || at === null;
+    const prev = last.current?.el === el ? last.current : null;
+    if (hidden || at === null) {
+      if (!prev || !prev.hidden) {
+        el.hidden = true;
+        last.current = { el, hidden: true, top: prev?.top ?? '', end: prev?.end ?? '', sized: prev?.sized ?? false };
+      }
+      return;
+    }
     const [row = at.y] = stackedPriceRows(host.main, at.y, pane.height, PRICE_AXIS_TYPE, countdown);
-    el.style.insetBlockStart = `${pane.top + row - LABEL_PX / 2}px`;
-    el.style.insetInlineEnd = `${width}px`;
-    el.style.blockSize = `${LABEL_PX}px`;
+    const top = `${pane.top + row - LABEL_PX / 2}px`;
+    const end = `${width}px`;
+    if (!prev || prev.hidden) el.hidden = false;
+    if (!prev || prev.top !== top) el.style.insetBlockStart = top;
+    if (!prev || prev.end !== end) el.style.insetInlineEnd = end;
+    if (!prev || !prev.sized) el.style.blockSize = `${LABEL_PX}px`;
+    last.current = { el, hidden: false, top, end, sized: true };
   };
   const latest = useRef(place);
   latest.current = place;
