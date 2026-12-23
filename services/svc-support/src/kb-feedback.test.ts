@@ -68,4 +68,13 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
     expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
   });
+
+  it('keeps a search nobody answered, and never one that names or opens an account', async () => {
+    const { support } = clocked({});
+    const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    for (const q of [`0x${'1a'.repeat(20)}`, 'ab'.repeat(32), phrase, 'someone@example.com'])
+      expect(await support.searchKb(q, { limit: 10 })).toEqual([]);
+    await support.searchKb('zebra crossing', { limit: 10 });
+    expect((await support.kbSearchMisses({ limit: 10 })).map(({ query }) => query)).toEqual(['zebra crossing']);
+  });
 });

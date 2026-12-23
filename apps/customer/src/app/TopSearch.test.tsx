@@ -113,6 +113,25 @@ describe('header search: where a page lives and the Help group', () => {
     expect(dialogRoot().textContent).not.toContain('No results for');
   });
 
+  // Catches: an address, a key or a recovery phrase pasted into the command window leaving the browser, or staying in its recent searches.
+  it.each([
+    `0x${'1a'.repeat(20)}`,
+    'ab'.repeat(32),
+    'abandon ability able about above absent absorb abstract absurd abuse access accident',
+  ])('sends nothing pasted that names or opens an account: %s', async (pasted) => {
+    vi.useFakeTimers();
+    await mount(3);
+    await type(pasted);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    await press('Enter', input());
+    const sent = fetcher.mock.calls.map(([url, init]) => `${decodeURIComponent(String(url))} ${String(init?.body ?? '')}`).join('\n');
+    expect(sent).not.toContain(pasted.slice(0, 20));
+    expect(JSON.stringify({ ...localStorage })).not.toContain(pasted.slice(0, 20));
+    await type('account access');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('searchKb'))).toBe(true);
+  });
+
   // Catches: a shortcut opening an unreachable Finder behind the native Buy or Convert dialog.
   it('leaves search shortcuts to an open dialog, then restores them on close', async () => {
     await mount();
