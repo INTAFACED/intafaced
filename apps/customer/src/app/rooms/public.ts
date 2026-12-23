@@ -409,7 +409,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
   },
   { path: '/notice', title: 'Notices', description: 'Product announcements', area: 'public' },
   { path: '/notice/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
-  { path: '/quant/share/:token', title: 'Shared backtest', description: 'A backtest result shared by link', area: 'public', hidden: true },
   { path: '/announcement', title: 'Notices', description: 'Product announcements', area: 'public', alias: '/notice', inPlace: true },
   {
     path: '/announcement/:id',
@@ -420,10 +419,9 @@ export const publicRooms = areaRooms('public', publicCopy, [
     alias: '/notice/:id',
     inPlace: true,
   },
-  { path: '/about-us', title: 'About INTAFACED', description: 'One account, connected experiences', area: 'public' },
-  { path: '/invite', title: 'Invite', description: 'Invite someone to INTAFACED', area: 'public' },
+  // A friend's link: its `?token=` is the invitation, and the sign-up form reads it from there.
+  { path: '/invite', title: 'Create account', description: 'Your personal account', area: 'public', alias: '/register', hidden: true },
   { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public', alias: '/help?at=app', inPlace: true },
-  { path: '/partner', title: 'Partners', description: 'Work with INTAFACED', area: 'public' },
   { path: '/developers', title: 'Developers', description: 'Connect to INTAFACED from your own code', area: 'public' },
   {
     path: '/developers/hosts',
@@ -491,35 +489,13 @@ export const publicRooms = areaRooms('public', publicCopy, [
     inPlace: true,
   },
   {
-    path: '/developers/sandbox/:sandboxId',
-    title: 'Sandbox',
-    description: 'One named sandbox and its keys',
-    area: 'public',
-    hidden: true,
-  },
-  {
-    path: '/developers/sandbox/:sandboxId/keys/new',
-    title: 'Create a sandbox key',
-    description: 'A key that works only in this sandbox',
-    area: 'public',
-    hidden: true,
-  },
-  {
     path: '/developers/:section',
     title: 'Developer section',
     description: 'One section of the developer portal',
     area: 'public',
     hidden: true,
   },
-  { path: '/lab', title: 'Lab', description: 'Entries the owner publishes', area: 'public' },
   { path: '/fees', title: 'Trading fees', description: 'Maker and taker rates by pair group and tier', area: 'public' },
-  { path: '/rulebook', title: 'Trading rulebook', description: 'The published trading rules, by version', area: 'public' },
-  {
-    path: '/security',
-    title: 'Security',
-    description: 'Post-quantum protections, each listed while its live check passes',
-    area: 'public',
-  },
   {
     path: '/fees/my-tier',
     title: 'My fee tier',
@@ -529,6 +505,4 @@ export const publicRooms = areaRooms('public', publicCopy, [
     inPlace: true,
     returnAfterSignIn: true,
   },
-  { path: '/lab/detail/:id', title: 'Lab entry', description: 'One Lab entry', area: 'public', hidden: true },
-  { path: '/bzb', title: 'Lab', description: 'Entries the owner publishes', area: 'public', alias: '/lab' },
 ]);

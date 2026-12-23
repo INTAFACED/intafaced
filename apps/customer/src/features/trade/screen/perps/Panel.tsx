@@ -187,6 +187,11 @@ export function Panel({
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
+  const liftFrom = (e: React.PointerEvent<HTMLElement>, handle: HTMLElement | null) => {
+    if (!(e.target instanceof Element)) return;
+    const onHandle = handle?.contains(e.target);
+    if (onHandle && !e.target.closest('button, input, a, label')) grip?.onPointerDown?.(e);
+  };
   return (
     <section
       className="pd-panel"
@@ -200,15 +205,13 @@ export function Panel({
         data-lit-keys="head"
         data-grip={grip ? '' : undefined}
         {...grip}
-        onPointerDown={(e) => {
-          if (!(e.target instanceof Element)) return;
-          const inOpenMenu = !e.currentTarget.contains(e.target);
-          if (!inOpenMenu && !e.target.closest('button, input, a, label')) grip?.onPointerDown?.(e);
-        }}
+        onPointerDown={(e) => liftFrom(e, e.currentTarget)}
       >
         <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
-        {summit && wide && type === 'watchlist' ? <div className="pd-head-title-at" data-own-search="" ref={setTitleAt} /> : null}
+        {summit && wide && (type === 'watchlist' || type === 'account') ? (
+          <div className="pd-head-title-at" data-own-search={type === 'watchlist' ? '' : undefined} ref={setTitleAt} />
+        ) : null}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
             <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
@@ -254,7 +257,8 @@ export function Panel({
         </h2>
       ) : null}
       {strip ? <div className="pd-panel-strip">{strip}</div> : null}
-      <div className="pd-panel-body">
+      {/* The body draws the name in the head through a portal, so React brings a press on the name here, not to the head. */}
+      <div className="pd-panel-body" onPointerDown={(e) => liftFrom(e, titleAt)}>
         <PanelMarketProvider value={lists}>
           <PanelRowsProvider value={rows}>
             <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>

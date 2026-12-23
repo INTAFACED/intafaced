@@ -190,9 +190,6 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       : { IDENTITY_API_KEYS_MAX_BY_TIER: 'none=3,basic=3,full=3,institutional=3' }),
     IDENTITY_PORTFOLIO_KEYS_MAX: '2',
     IDENTITY_DEVELOPER_ROLES: 'keys_admin,keys_read',
-    IDENTITY_SANDBOXES_MAX_BY_TIER: testValue('IDENTITY_SANDBOXES_MAX_BY_TIER'),
-    // The TEST address is this machine's own localhost, which nobody outside can reach: a public stack has none (#16623).
-    IDENTITY_SANDBOX_BASE_URL: PUBLIC_ORIGIN ? '' : testValue('IDENTITY_SANDBOX_BASE_URL'),
     ...(process.env.LOCAL_STACK_IDENTITY_RATE_LIMITS === 'off' ? {} : { IDENTITY_API_RATE_LIMITS: testValue('IDENTITY_API_RATE_LIMITS') }),
     IDENTITY_API_KEY_ROTATE_OVERLAP_MAX_SECONDS: testValue('IDENTITY_API_KEY_ROTATE_OVERLAP_MAX_SECONDS'),
     IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS: testValue('IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS'),

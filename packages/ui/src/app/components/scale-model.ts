@@ -27,7 +27,7 @@ const SWING_PX = 16;
 /** Swings of an eighth of the height are told apart from closer by. Nearer than this they are a barcode. */
 const SMALL_SWING_PX = 6;
 /** A price that only steps to and fro keeps its true size: the height then stands for this part of the price, or five of its ranges. */
-const STEP_SHARE = 20n;
+const STEP_SHARE = 10n;
 const STEP_RANGES = 5n;
 const STEP_SLOTS = 40;
 
@@ -77,11 +77,12 @@ function averaged(trades: readonly (Vertex & { top: number; bottom: number })[],
     if (slot === slots - 1) line.push({ x: end, y: level });
     range.push({ left, right, top, bottom });
   }
-  // The shade of a slot reaches over its neighbours, so one quiet slot is no hole in it.
-  const band = range.flatMap(({ left, right }, i) => {
-    const near = range.slice(Math.max(0, i - 1), i + 2);
-    const top = Math.min(...near.map((r) => r.top)),
-      bottom = Math.max(...near.map((r) => r.bottom));
+  // A quiet slot is shaded as far as both its neighbours reach, so it is no hole, and one wide slot spreads over no other.
+  const band = range.flatMap(({ left, right, ...own }, i) => {
+    const before = range[i - 1] ?? own,
+      after = range[i + 1] ?? own;
+    const top = Math.min(own.top, Math.max(before.top, after.top)),
+      bottom = Math.max(own.bottom, Math.min(before.bottom, after.bottom));
     return [
       { x: left, top, bottom },
       { x: right, top, bottom },

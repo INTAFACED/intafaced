@@ -61,41 +61,6 @@ fn bounded(text: &str, alternatives: &[&str]) -> bool {
     })
 }
 
-pub fn position_ask(ask: &str) -> bool {
-    bounded(
-        ask,
-        &[
-            "position",
-            "positions",
-            "holding",
-            "holdings",
-            "pnl",
-            "unrealised",
-            "unrealized",
-            "liquidation",
-        ],
-    )
-}
-
-pub fn asks_about_own_holdings(question: &str) -> bool {
-    bounded(
-        question,
-        &[
-            "my+position",
-            "my+positions",
-            "my+holding",
-            "my+holdings",
-            "my+portfolio",
-            "my+pnl",
-            "my+balance",
-            "my+balances",
-            "my+account",
-            "my+trade",
-            "my+trades",
-        ],
-    )
-}
-
 fn rate_promise(text: &str) -> bool {
     let t = lower(text);
     let spaces = |mut i: usize| {
@@ -250,17 +215,6 @@ mod tests {
         ] {
             assert!(!asks_for_advice(no), "{no}");
         }
-    }
-
-    #[test]
-    fn own_holdings_and_position_asks() {
-        assert!(asks_about_own_holdings("Explain MY  Portfolio"));
-        assert!(asks_about_own_holdings("is my trade ok"));
-        assert!(!asks_about_own_holdings("is my trader ok"));
-        assert!(!asks_about_own_holdings("mypnl"));
-        assert!(position_ask("my Positions"));
-        assert!(position_ask("unrealized pnl"));
-        assert!(!position_ask("positional play"));
     }
 
     #[test]
