@@ -89,7 +89,7 @@ test('each shared part is found directly, through a computed subcommand, and thr
   assert.deepEqual([...directWorld('tool("local-test-chain.mjs", "status")')], []);
   assert.deepEqual([...directWorld('tool("local-test-gates.mjs", "posting-freeze", "on")')], ['freeze']);
   assert.deepEqual(
-    [...directWorld("execFileSync(process.execPath, [path.join(ROOT, 'tooling/scripts/local-test-seed.mjs'), 'age-loan'])")],
+    [...directWorld("execFileSync(process.execPath, [path.join(ROOT, 'tooling/scripts/local-test-seed.mjs'), 'apply'])")],
     ['stack'],
   );
   assert.deepEqual([...directWorld("import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';")], []);

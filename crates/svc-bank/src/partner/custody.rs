@@ -262,24 +262,6 @@ impl Held<'_> {
         self.partner.lock().open_currency(user_id, asset_id, now)
     }
 
-    pub fn open_orders(&self, user_id: &str) -> Vec<super::OpenOrder> {
-        self.partner.lock().open_orders(user_id)
-    }
-
-    pub fn quote_move(
-        &self,
-        from: &AccountRef,
-        to: &AccountRef,
-        amount: service_kit::money::Amount,
-        now: Instant,
-    ) -> Result<super::MoveQuote, Refusal> {
-        self.partner.lock().quote_move(from, to, amount, now)
-    }
-
-    pub fn payment_by_key(&self, key: &str) -> Option<Payment> {
-        self.partner.lock().payment_by_key(key)
-    }
-
     pub fn move_by_key(&self, key: &str) -> Option<Move> {
         self.partner.lock().book.by_key(key).cloned()
     }
@@ -290,16 +272,6 @@ impl Held<'_> {
 
     pub fn record(&self, user_id: &str) -> Vec<Move> {
         self.partner.lock().book.person(user_id).to_vec()
-    }
-
-    pub fn statement(
-        &self,
-        account: &AccountRef,
-        from: Instant,
-        to: Instant,
-        now: Instant,
-    ) -> Result<super::Statement, Refusal> {
-        self.partner.lock().statement(account, from, to, now)
     }
 }
 

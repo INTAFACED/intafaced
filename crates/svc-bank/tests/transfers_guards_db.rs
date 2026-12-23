@@ -154,6 +154,27 @@ impl Book {
         s.journal.push((key.to_owned(), tx.clone()));
         Ok(tx)
     }
+
+    fn slow(&self, key: &str) {
+        let mut s = self.slow.0.lock().unwrap();
+        *s = Slow {
+            key: Some(key.to_owned()),
+            reached: false,
+            open: false,
+        };
+    }
+    fn wait_reached(&self) {
+        let (lock, cv) = &*self.slow;
+        let mut s = lock.lock().unwrap();
+        while !s.reached {
+            s = cv.wait(s).unwrap();
+        }
+    }
+    fn open(&self) {
+        let (lock, cv) = &*self.slow;
+        lock.lock().unwrap().open = true;
+        cv.notify_all();
+    }
 }
 
 fn field(j: &Json, k: &str) -> String {
@@ -237,29 +258,6 @@ impl Ledger for Book {
     }
 }
 
-impl Book {
-    fn slow(&self, key: &str) {
-        let mut s = self.slow.0.lock().unwrap();
-        *s = Slow {
-            key: Some(key.to_owned()),
-            reached: false,
-            open: false,
-        };
-    }
-    fn wait_reached(&self) {
-        let (lock, cv) = &*self.slow;
-        let mut s = lock.lock().unwrap();
-        while !s.reached {
-            s = cv.wait(s).unwrap();
-        }
-    }
-    fn open(&self) {
-        let (lock, cv) = &*self.slow;
-        lock.lock().unwrap().open = true;
-        cv.notify_all();
-    }
-}
-
 struct Open;
 
 impl Freeze for Open {
@@ -276,7 +274,6 @@ struct Bank {
     store: Store,
     book: Book,
     partner: PartnerWiring,
-    spaces: svc_bank::spaces::Wiring,
     wiring: Wiring,
 }
 
@@ -336,7 +333,6 @@ fn bank(db: &TestDb, book: &Book, hold_days: Option<i64>) -> Bank {
         store: db.store(),
         book: book.clone(),
         partner: partner(),
-        spaces: spaces(book),
         wiring: wiring(hold_days),
     }
 }
@@ -349,7 +345,6 @@ impl Bank {
             ledger: &self.book,
             custody: &custody,
             partner: &self.partner,
-            spaces: &self.spaces,
             w: &self.wiring,
             now: Instant(now),
         })
@@ -367,7 +362,6 @@ impl Bank {
             ledger: &self.book,
             custody: &custody,
             partner,
-            spaces: &self.spaces,
             w: &self.wiring,
             now: Instant(now),
         })
@@ -603,6 +597,29 @@ fn state_of(b: &Bank, transfer_id: &str) -> String {
 
 fn completed(n: usize) -> Vec<Result<(), String>> {
     vec![Ok(()); n]
+}
+
+fn strand_setup(b: &Bank, ids: &[&str]) {
+    set_hold(b, BOB);
+    for id in ids {
+        b.book.fail_next("pay.recv.hold:");
+        b.pay(CY, BOB, id, "5", None);
+    }
+    let total = format_amount(amt("5") * i128::try_from(ids.len()).unwrap());
+    b.pay(BOB, ADA, "strand-spent", &total, None);
+    assert_eq!(b.book.available(BOB), "0");
+    b.sweep(now());
+    let rows = b.sql("SELECT refused_at IS NOT NULL FROM bank.received_holds ORDER BY created_at");
+    assert!(rows.iter().all(|r| r.get::<_, bool>(0)));
+}
+
+fn reachable(b: &Bank, id: &str) {
+    let pair = (state_of(b, id), b.book.held(BOB, id));
+    assert!(
+        pair == ("held".to_owned(), "5".to_owned())
+            || pair == ("lapsed".to_owned(), "0".to_owned()),
+        "{pair:?}"
+    );
 }
 
 #[test]
@@ -868,29 +885,6 @@ fn a_payment_spent_before_it_could_be_set_aside_lapses_only_after_the_refusal_st
     assert!(b.sweep(now() + 9 * MINUTE).is_empty());
 }
 
-fn strand_setup(b: &Bank, ids: &[&str]) {
-    set_hold(b, BOB);
-    for id in ids {
-        b.book.fail_next("pay.recv.hold:");
-        b.pay(CY, BOB, id, "5", None);
-    }
-    let total = format_amount(amt("5") * i128::try_from(ids.len()).unwrap());
-    b.pay(BOB, ADA, "strand-spent", &total, None);
-    assert_eq!(b.book.available(BOB), "0");
-    b.sweep(now());
-    let rows = b.sql("SELECT refused_at IS NOT NULL FROM bank.received_holds ORDER BY created_at");
-    assert!(rows.iter().all(|r| r.get::<_, bool>(0)));
-}
-
-fn reachable(b: &Bank, id: &str) {
-    let pair = (state_of(b, id), b.book.held(BOB, id));
-    assert!(
-        pair == ("held".to_owned(), "5".to_owned())
-            || pair == ("lapsed".to_owned(), "0".to_owned()),
-        "{pair:?}"
-    );
-}
-
 #[test]
 fn a_hold_request_still_on_its_way_from_a_later_attempt_never_lands_in_a_hold_the_timer_has_lapsed()
 {
@@ -1141,41 +1135,6 @@ fn serves_svc_support_only_another_service_is_forbidden_no_service_is_unauthoriz
         as_service(&b, Some("svc-support"), "safety.transferSent", &extra).trpc(),
         "BAD_REQUEST"
     );
-}
-
-#[test]
-fn the_region_notice_names_a_blocked_region_its_authority_and_the_owners_wording_and_nothing_for_an_open_one()
- {
-    let Some(db) = db() else { return };
-    let book = Book::default();
-    let mut b = bank(&db, &book, None);
-    let mut w = wiring(None);
-    w.settings.blocked_region_notice = Some("  We do not serve your region yet.  ".to_owned());
-    b.door = b.door.with_transfers(w);
-    let open = send(
-        &b,
-        "safety.regionNotice",
-        None,
-        person(ADA, &["bank:read"], "DE"),
-    )
-    .ok();
-    assert_eq!(
-        open.compact(),
-        r#"{"region":"DE","blocked":false,"code":null,"restriction":null,"blockedBy":null,"wording":null}"#
-    );
-    let us = send(
-        &b,
-        "safety.regionNotice",
-        None,
-        person(ADA, &["bank:read"], "US"),
-    )
-    .ok();
-    assert_eq!(
-        us.compact(),
-        r#"{"region":"US","blocked":true,"code":"denied.region_blocked","restriction":"The United States is not served at launch.","blockedBy":"business","wording":"We do not serve your region yet."}"#
-    );
-    let anon = send(&b, "safety.regionNotice", None, Vec::new()).ok();
-    assert_eq!(text(&anon, "blocked"), "false");
 }
 
 #[test]

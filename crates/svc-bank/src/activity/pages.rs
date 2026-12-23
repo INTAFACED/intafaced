@@ -1,5 +1,5 @@
 use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, parse_amount};
 use service_kit::time::{Instant, js_date};
 
 use crate::spaces::ports::{Budget, LedgerHttp};
@@ -190,10 +190,6 @@ impl HistoryPages for LedgerPages {
     }
 }
 
-pub fn amount_text(a: Amount) -> String {
-    format_amount(a)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
@@ -216,7 +212,7 @@ mod tests {
         )
         .unwrap();
         let got = entry_of(&e).unwrap();
-        assert_eq!(amount_text(got.amount), "1.5");
+        assert_eq!(got.amount, parse_amount("1.5").unwrap());
         assert_eq!(got.entry_id.as_deref(), Some("12"));
         assert_eq!(got.rail, Some(None));
         assert_eq!(got.product, None);

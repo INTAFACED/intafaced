@@ -138,8 +138,7 @@ const schema = serviceEnvSchema
       /** Days an alert's trigger-log row is kept. NO DEFAULT. Blank / unset writes no log and the trigger log read refuses (`notify.alert_trigger_log_retention_unset`); alerts still fire. */
       NOTIFY_ALERT_TRIGGER_LOG_DAYS: blankAsAbsent(z.coerce.number().int().min(1).max(3650).optional()),
 
-      /** The owner's account plan table (BK-acct-04): the one owner value svc-bank also reads, set once for both.
-       * NO DEFAULT */
+      /** The owner's account plan table. NO DEFAULT */
       BANK_PLANS_JSON: z.string().optional(),
 
       NOTIFY_INBOX_RETENTION_DAYS: blankAsAbsent(z.coerce.number().int().min(1).max(3650).optional()),

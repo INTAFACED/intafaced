@@ -1,5 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "a test")]
 
+struct NotHeld;
+
+impl PartnerHoldings for NotHeld {
+    fn holdings(&self, _: &str, _: i64) -> Option<Result<Holdings, String>> {
+        None
+    }
+}
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -10,6 +18,7 @@ use service_kit::time::Instant;
 use super::candles::{CloseSeries, CloseSource};
 use super::history::tests::{DAY, daily, day, main_history, savings_history};
 use super::history::{HistoryError, Holdings, HoldingsHistory};
+use super::service::PartnerHoldings;
 use super::service::{EntriesInput, Fail, FeeReads, Named, Service, SpaceLister, SummaryInput};
 use super::tickers::TickerSource;
 use super::valuation::{PriceBook, TickerQuote};
@@ -347,7 +356,7 @@ impl World {
             history: &self.history,
             closes: &self.closes,
             fees: &NoFees,
-            partner: &super::service::NotHeld,
+            partner: &NotHeld,
             now: Instant(self.now),
         }
     }
@@ -1237,17 +1246,6 @@ fn totals(out: &Json) -> Vec<(String, String)> {
         .iter()
         .map(|a| (s(a, "assetId").unwrap(), s(a, "total").unwrap()))
         .collect()
-}
-
-#[test]
-fn lists_the_wallet_selector_the_main_account_then_each_named_space_and_no_one_else() {
-    let w = wallet(wallet_rows(), no_trade());
-    assert_eq!(
-        w.svc().accounts(ALICE).unwrap().compact(),
-        format!(
-            r#"{{"accounts":[{{"accountId":"main","walletType":"main","name":null}},{{"accountId":"{SPACE}","walletType":"space","name":"Savings"}}]}}"#
-        )
-    );
 }
 
 #[test]

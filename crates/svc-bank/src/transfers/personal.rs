@@ -205,27 +205,6 @@ impl TransferView {
             })
     }
 
-    pub fn receipt(&self) -> Json {
-        Json::obj([
-            ("ledgerTxId", opt(self.ledger_tx_id.as_ref())),
-            ("partnerMove", self.partner_move_json()),
-            ("transferId", Json::str(self.transfer_id.clone())),
-            ("createdAt", Json::str(self.created_at.iso())),
-            ("fromHandle", opt(self.from_handle.as_ref())),
-            ("toHandle", opt(self.to_handle.as_ref())),
-            (
-                "handlesBlocker",
-                self.handles_blocker.map_or(Json::Null, Json::str),
-            ),
-            ("fee", Json::Null),
-            ("status", Json::str("posted")),
-            ("amount", Json::str(format_amount(self.amount))),
-            ("assetId", Json::str(self.asset_id.clone())),
-            ("note", opt(self.note.as_ref())),
-            ("reference", opt(self.reference.as_ref())),
-        ])
-    }
-
     pub fn sent(&self) -> Json {
         Json::obj([
             ("ledgerTxId", opt(self.ledger_tx_id.as_ref())),
@@ -277,25 +256,6 @@ fn transfer_not_found(id: &str) -> Refusal {
         "bank.personal_transfer_not_found",
         format!("Transfer {id} not found (bank.personal_transfer_not_found)"),
     )
-}
-
-pub fn get(d: &Deps<'_>, actor: &str, ledger_tx_id: &str) -> Result<TransferView, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {COLS} FROM bank.personal_transfers \
-                 WHERE (ledger_tx_id = $1 OR partner_move_id = $1) AND status = 'posted' \
-                 AND (from_user_id = $2 OR to_user_id = $2)"
-            ),
-            &[&ledger_tx_id, &actor],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    let row = transfer_rows(&rows)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| transfer_not_found(ledger_tx_id))?;
-    transfer_view(d, &row)
 }
 
 pub fn by_id(
@@ -1483,7 +1443,6 @@ pub fn answer(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Option<Result<Json, R
         .unwrap_or_default();
     let input = &ctx.input;
     Some(match ctx.call.path {
-        "transfers.get" => get(d, user, text(input, "ledgerTxId")).map(|v| v.receipt()),
         "transfers.held" => held_send(d, user, text(input, "transferId")).map(|v| v.json()),
         "transfers.sent" => sent_status(d, user, text(input, "transferId")),
         "transfers.quote" => (|| {

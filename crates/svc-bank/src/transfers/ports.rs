@@ -139,25 +139,6 @@ impl Bus for JetStreamBus {
     }
 }
 
-#[derive(Default)]
-pub struct MemoryBus {
-    pub sent: Mutex<Vec<(String, String, Json)>>,
-    pub failing: Mutex<Option<String>>,
-}
-
-impl Bus for MemoryBus {
-    fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String> {
-        if let Some(e) = self.failing.lock().map_err(|e| e.to_string())?.clone() {
-            return Err(e);
-        }
-        let mut sent = self.sent.lock().map_err(|e| e.to_string())?;
-        if !sent.iter().any(|(_, id, _)| id == msg_id) {
-            sent.push((subject.to_owned(), msg_id.to_owned(), envelope.clone()));
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncomingCredit {
     pub transfer_id: String,

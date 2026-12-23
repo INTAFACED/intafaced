@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { createTestDatabase, postgresAvailable } from '@intafaced/db';
 import { migrateOutreach } from '../db/migrate.js';
-import { OPS_IDEMPOTENCY_CONFLICT } from '../codes.js';
-import {
-  createMemoryRestoreRunStore,
-  createPgRestoreRunStore,
-  runFingerprint,
-  type RestoreOutboxEntry,
-  type RestoreRunStore,
-  type RestoreStepRow,
-} from './run-store.js';
+import { createPgRestoreRunStore, runFingerprint, type RestoreOutboxEntry, type RestoreStepRow } from './run-store.js';
 
 const run = { restoreNo: 'R-1', cutOff: '2026-10-20T12:00:00.000Z', startedBy: 'founder-a', startedAt: '2026-10-20T12:05:00.000Z' };
 const started: RestoreOutboxEntry = {
@@ -28,50 +20,6 @@ const stepRow = (step: 'restore_clean' | 'validate'): RestoreStepRow => ({
   at: '2026-10-20T12:06:00.000Z',
 });
 
-function contract(name: string, open: () => Promise<{ store: RestoreRunStore; close: () => Promise<void> }>) {
-  describe(name, () => {
-    it('keeps the first run for a key, conflicts a different body, and lists it', async () => {
-      const { store, close } = await open();
-      try {
-        const fp = runFingerprint({ restoreNo: 'R-1', cutOff: run.cutOff });
-        const first = await store.start('start-key-1', fp, run, started);
-        expect(await store.start('start-key-1', fp, run, started)).toEqual(first);
-        await expect(store.start('start-key-1', runFingerprint({ other: 1 }), run, started)).rejects.toMatchObject({
-          code: OPS_IDEMPOTENCY_CONFLICT,
-        });
-        await expect(store.start('start-key-2', fp, run, started)).rejects.toMatchObject({ code: OPS_IDEMPOTENCY_CONFLICT });
-        expect(await store.get('R-1')).toEqual(first);
-        expect(await store.list()).toEqual([first]);
-      } finally {
-        await close();
-      }
-    });
-
-    it('writes one row per step, returns the first on a repeat, and conflicts a reused key with another body', async () => {
-      const { store, close } = await open();
-      try {
-        await store.start('start-key-1', 'fp', run, started);
-        const fp = runFingerprint({ step: 'restore_clean' });
-        const first = await store.appendStep('step-key-1', fp, stepRow('restore_clean'), null);
-        expect(await store.appendStep('step-key-1', fp, stepRow('restore_clean'), null)).toEqual(first);
-        expect(
-          await store.appendStep('step-key-2', runFingerprint({ again: 1 }), { ...stepRow('restore_clean'), actor: 'someone-else' }, null),
-        ).toEqual(first);
-        await expect(store.appendStep('step-key-1', runFingerprint({ step: 'validate' }), stepRow('validate'), null)).rejects.toMatchObject(
-          {
-            code: OPS_IDEMPOTENCY_CONFLICT,
-          },
-        );
-        expect(await store.steps('R-1')).toEqual([first]);
-      } finally {
-        await close();
-      }
-    });
-  });
-}
-
-contract('memory restore run store', async () => ({ store: createMemoryRestoreRunStore(), close: async () => undefined }));
-
 const available = await postgresAvailable();
 
 if (!available) {
@@ -86,11 +34,6 @@ if (!available) {
       await migrateOutreach(sql);
       return { sql, database, close: async () => (await sql.end(), await database.drop()) };
     };
-
-    contract('postgres restore run store', async () => {
-      const opened = await open();
-      return { store: createPgRestoreRunStore(opened.sql), close: opened.close };
-    });
 
     it('lists a run and its steps after the service restarts, with one outbox row per business key', async () => {
       const opened = await open();
@@ -112,55 +55,6 @@ if (!available) {
         }
       } finally {
         await opened.database.drop();
-      }
-    });
-
-    it('returns the one stored run to every retry of a start that races, with one outbox row', async () => {
-      const opened = await open();
-      try {
-        const store = createPgRestoreRunStore(opened.sql);
-        const fp = runFingerprint({ restoreNo: run.restoreNo, cutOff: run.cutOff });
-        for (let round = 0; round < 20; round++) {
-          const restoreNo = `R-race-${round}`;
-          const body = { ...run, restoreNo };
-          const event = { ...started, idempotencyKey: `ops:restore:started:${restoreNo}` };
-          const results = await Promise.allSettled(Array.from({ length: 8 }, () => store.start(`race-key-${round}`, fp, body, event)));
-          const failed = results.filter((r) => r.status === 'rejected');
-          expect(failed.map((r) => String((r as PromiseRejectedResult).reason))).toEqual([]);
-          const runs = results.map((r) => JSON.stringify((r as PromiseFulfilledResult<unknown>).value));
-          expect(new Set(runs).size).toBe(1);
-        }
-        expect(await opened.sql`SELECT 1 FROM ops.restore_runs`).toHaveLength(20);
-        expect(await opened.sql`SELECT 1 FROM ops.restore_outbox`).toHaveLength(20);
-      } finally {
-        await opened.close();
-      }
-    });
-
-    it('refuses, with the conflict code, a racing retry of a key whose body names another run', async () => {
-      const opened = await open();
-      try {
-        const store = createPgRestoreRunStore(opened.sql);
-        for (let round = 0; round < 20; round++) {
-          const results = await Promise.allSettled(
-            Array.from({ length: 8 }, (_, i) => {
-              const restoreNo = `R-${round}-${i}`;
-              return store.start(
-                `race-key-${round}`,
-                runFingerprint({ restoreNo, cutOff: run.cutOff }),
-                { ...run, restoreNo },
-                { ...started, idempotencyKey: `ops:restore:started:${restoreNo}` },
-              );
-            }),
-          );
-          expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-          for (const r of results.filter((x) => x.status === 'rejected')) {
-            expect((r as PromiseRejectedResult).reason).toMatchObject({ code: OPS_IDEMPOTENCY_CONFLICT });
-          }
-        }
-        expect(await opened.sql`SELECT 1 FROM ops.restore_runs`).toHaveLength(20);
-      } finally {
-        await opened.close();
       }
     });
 

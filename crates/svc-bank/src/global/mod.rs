@@ -8,7 +8,6 @@ pub mod sim;
 
 use postgres::types::{FromSql, ToSql};
 use postgres::{GenericClient, Row};
-use service_kit::json::Json;
 use service_kit::money::{Amount, js_trim, parse_amount};
 use service_kit::time::Instant;
 
@@ -72,14 +71,6 @@ pub(crate) fn get_t(r: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
 
 pub(crate) fn amount(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
-}
-
-pub(crate) fn iso(t: Option<Instant>) -> Json {
-    t.map_or(Json::Null, |t| Json::str(t.iso()))
-}
-
-pub(crate) fn opt(s: Option<&str>) -> Json {
-    s.map_or(Json::Null, Json::str)
 }
 
 pub(crate) fn is_uuid(s: &str) -> bool {

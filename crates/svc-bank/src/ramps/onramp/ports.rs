@@ -58,21 +58,3 @@ pub trait PaymentPort: Send + Sync {
     }
     fn open(&self, ask: &OpenAsk, now: Instant) -> Result<Option<Instruction>, Refusal>;
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeeAsk {
-    pub asset_id: String,
-    pub amount: String,
-    pub destination_ref: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeeTerms {
-    pub fee: String,
-    pub net_amount: String,
-    pub expires_at: Option<Instant>,
-}
-
-pub trait FeeSource: Send + Sync {
-    fn quote(&self, ask: &FeeAsk, now: Instant) -> Result<Option<FeeTerms>, Refusal>;
-}

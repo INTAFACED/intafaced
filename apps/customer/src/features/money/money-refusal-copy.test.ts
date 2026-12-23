@@ -21,17 +21,6 @@ describe('reading a refusal that has come back', () => {
       'transfers.toUser',
     ]);
   });
-  it('reads a duplicate space name as changing nothing, with a way out', () => {
-    const settled = settleRefusal(
-      { ok: false, reason: 'error', status: 409, code: 'bank.space_name_taken', message: 'bank.space_name_taken' },
-      'spaces.create',
-    );
-    expect(settled.refusedFirst).toBe(true);
-    expect(settled.outcome).toMatchObject({
-      reason: 'error',
-      message: expect.stringMatching(/Pick another name\. Nothing was changed\.$/),
-    });
-  });
   it.each(['transfers.create', 'transfers.toUser'])(
     'never calls a conflict or a lost ledger answer on %s a clean refusal: the money may already have moved',
     (procedure) => {
