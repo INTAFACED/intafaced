@@ -694,7 +694,7 @@ try {
   await stopThenMigrate({
     wanted: [{ name: 'trade' }],
     procs: {},
-    build: 'b2',
+    buildOf: () => 'b2',
     secrets: 'S',
     alive: () => false,
     stop: async () => {},

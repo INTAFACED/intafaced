@@ -283,17 +283,6 @@ export const features: readonly Feature[] = [
       'apps.render.test.tsx: registration, the one-time secret and the oauth.lifetime_unset notice; J-cex-spot-15 #1 opens it (issue 11177)',
   },
   {
-    id: 'oauth-apps',
-    label: 'App sign-in',
-    paths: ['/oauth/authorize'],
-    status: 'blocked',
-    reason:
-      'oauth.lifetime_unset: the owner has not published the authorisation code and access token lifetimes, so no app can sign a person in and no token is issued',
-    unlock:
-      'publish OAUTH_CODE_TTL_SECONDS and OAUTH_ACCESS_TOKEN_TTL_SECONDS, and add the token check to the services that will accept an app token',
-    tab: 'person',
-  },
-  {
     id: 'developer-permissions',
     label: 'API permissions reference',
     paths: ['/developers/permissions'],
@@ -334,16 +323,6 @@ export const features: readonly Feature[] = [
     unlock: 'already live',
     tab: 'pay',
     checked: '2026-11-24, Real-app journeys run 11739 (J-p2p-21 #1 to #5 passed on the real stack with proof v2 FAITHFUL reads).',
-  },
-  {
-    id: 'p2p',
-    label: 'Person-to-person',
-    paths: ['/uc/ad', '/uc/ad/*', '/p2p/access', '/p2p/methods', '/chat', '/checkuser'],
-    status: 'blocked',
-    reason: "Needs owner's instrument encryption provider",
-    unlock: 'owner',
-    waitsFor: 'a provider that encrypts your payment details',
-    tab: 'pay',
   },
   {
     id: 'business-pay',
@@ -525,15 +504,6 @@ export const features: readonly Feature[] = [
     tab: 'more',
     checked:
       '2026-10-13, local stack edge 127.0.0.1:14500 as test_friend: support.searchKb 200 with seeded articles (also 200 signed out), support.listMine 200 (empty list).',
-  },
-  {
-    id: 'promotions-dividends',
-    label: 'Promotions',
-    paths: ['/uc/promotion', '/uc/promotion/mycards', '/uc/promotion/mypromotion', '/uc/promotion/points', '/uc/promotion/perks'],
-    status: 'blocked',
-    reason: 'Not redesigned / no contract',
-    unlock: 'redesign later',
-    tab: 'person',
   },
   {
     id: 'notifications',

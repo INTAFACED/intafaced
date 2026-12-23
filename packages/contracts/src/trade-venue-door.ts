@@ -845,7 +845,7 @@ export const venueMarketStateSchema = z.object({
 export type VenueMarketState = z.infer<typeof venueMarketStateSchema>;
 export const venueMarketStatesSchema = asOf(
   z.object({
-    venue: z.object({ id: z.string(), displayName: z.string() }),
+    venue: z.object({ id: z.string(), displayName: z.string(), practice: z.literal(true).optional() }),
     markets: z.array(venueMarketStateSchema),
     test: z.boolean(),
     label: z.literal('TEST').optional(),

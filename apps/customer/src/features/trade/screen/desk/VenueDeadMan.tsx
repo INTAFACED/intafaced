@@ -10,6 +10,7 @@ import { clockSeconds } from './time';
 import { spotVenueCopy } from './venue-copy';
 import { SessionStartHere } from '../../venue/VenueSession';
 import { useAsk } from './VenueOrderChanges';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type T = ReturnType<typeof spotVenueCopy.useCopy>['t'];
 type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
@@ -100,6 +101,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
           open
           role="alertdialog"
           title={t('Dead man title')}
+          mark={<PracticeMark />}
           description={t('Dead man intro', { venue: status.venue.displayName })}
           onClose={close}
           footer={

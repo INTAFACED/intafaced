@@ -3,11 +3,10 @@ import { expect, it } from 'vitest';
 import { authoredRefusal, createApiClient } from '../../../shared/api';
 import { AppFailure } from '../p2p-app/parts';
 import type { Offer, TakeQuote, Trade } from '../schemas';
-import { createPayMutationGuard, createPersonalPayApi, type PersonalPayApi } from '../pay-api';
-import { OfferForm } from './OfferForm';
+import { createPayMutationGuard, createPersonalPayApi } from '../pay-api';
 import { EscrowPath, TakeOfferPanel } from './P2PDepth';
 import { TakeAvailable, TakeFailureNote, TakeQuoteDetails, TakeReviewDetails } from './TakeOffer';
-import { CounterpartyMetrics, CounterpartyName } from '../p2p-counterparty/CounterpartyRoom';
+import { CounterpartyName } from '../p2p-counterparty/CounterpartyName';
 import { TraderName, TraderSummary } from './Trader';
 
 const BUYER = 'b0000000-0000-4000-8000-000000000001';
@@ -218,23 +217,6 @@ it('names a trader by handle, never by account id, and says what the record retu
   expect(renderToString(<TraderSummary record={{ ok: false, reason: 'error', message: 'x' }} />)).toContain('Trader record unavailable');
 });
 
-const pending = () => new Promise<never>(() => {});
-const stubPay = {
-  fiat: pending,
-  methods: pending,
-  offer: pending,
-  advertiserTerms: pending,
-  levelLimits: pending,
-  postingEligibility: pending,
-} as unknown as PersonalPayApi;
-
-it('loads the live offer before showing the edit form', () => {
-  const out = renderToString(<OfferForm pay={stubPay} userId={SELLER} mode="edit" offerId="a0000000-0000-4000-8000-000000000009" />);
-  expect(out).toContain('data-kind="loading"');
-  expect(out).not.toContain('Editing a published offer is off');
-  expect(out).not.toContain('data-testid="offer-submit"');
-});
-
 const reputation = (over: Partial<import('../schemas').Reputation> = {}): import('../schemas').Reputation => ({
   tradesTotal: 0,
   completed: 0,
@@ -256,29 +238,6 @@ const reputation = (over: Partial<import('../schemas').Reputation> = {}): import
   rating: null,
   verification: null,
   ...over,
-});
-
-it('shows a dash and “No trades yet” for a trader with no history, never 0% or 0s', () => {
-  const out = renderToString(<CounterpartyMetrics data={reputation()} />);
-  expect(out).toContain('—');
-  expect(out).toContain('No trades yet');
-  expect(out).not.toContain('0%');
-  expect(out).not.toMatch(/>0<|0\s*s</);
-  expect(out).not.toContain('shows zero');
-});
-
-it('shows the real rate and release time once there are completed trades, and a dash for release when none completed', () => {
-  const record = renderToString(
-    <CounterpartyMetrics data={reputation({ tradesTotal: 10, completed: 8, cancelled: 2, completionRate: 0.8, avgReleaseSecs: 190 })} />,
-  );
-  expect(record).toContain('80%');
-  expect(record).toContain('190');
-  expect(record).toContain('8 of 10');
-  const cancelledOnly = renderToString(
-    <CounterpartyMetrics data={reputation({ tradesTotal: 2, completed: 0, cancelled: 2, completionRate: 0 })} />,
-  );
-  expect(cancelledOnly).toContain('0%');
-  expect(cancelledOnly).toContain('No completed trades yet');
 });
 
 it('names the counterparty by handle, or says there is none, and never by account id', () => {
@@ -329,17 +288,6 @@ it('shows the seller’s available balance, or says it could not be read', () =>
   );
   expect(renderToString(<TakeAvailable state="loading" asset="USDT" />)).toBe('');
   expect(renderToString(<TakeAvailable state={null} asset="USDT" />)).toBe('');
-});
-
-it('shows a dash, not 0%, while a trader’s only trades are still open', () => {
-  const open = renderToString(<CounterpartyMetrics data={reputation({ tradesTotal: 1, completed: 0, cancelled: 0 })} />);
-  expect(open).toContain('—');
-  expect(open).toContain('No finished trades yet');
-  expect(open).not.toContain('0%');
-  expect(open).not.toContain('0 of 1');
-  const cancelled = renderToString(<CounterpartyMetrics data={reputation({ tradesTotal: 2, completed: 0, cancelled: 2 })} />);
-  expect(cancelled).toContain('0%');
-  expect(cancelled).toContain('No completed trades yet');
 });
 
 it('says a maker has no finished orders yet instead of a 0% record on the board', () => {

@@ -8,7 +8,7 @@ import { ExportOrders, OrderHistory, YourOrders } from '../personal/OrderHistory
 import { MerchantTodos } from '../personal/p2p-console';
 import { OrderDetailRoom } from './OrderDetailRoom';
 
-export { destinationRows, OrderActions, OrderDetail, OrderPaymentDetails } from './OrderDetailRoom';
+export { destinationRows, OrderActions, OrderPaymentDetails } from './OrderDetailRoom';
 
 export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string | null; userId: string | null }) {
   const desk = useAppProduct() === 'desktop';

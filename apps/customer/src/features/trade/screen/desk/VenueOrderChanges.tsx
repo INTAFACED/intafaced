@@ -28,6 +28,7 @@ import { TriggerEdit } from '../futures/TriggerEdit';
 import { canonical } from '../futures/venue-protect-logic';
 import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { spotVenueCopy } from './venue-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
 
@@ -320,6 +321,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
       open
       role="alertdialog"
       title={t('Edit title', { side: opened.side, symbol: opened.symbol })}
+      mark={<PracticeMark />}
       description={t('Edit intro', { amount: displayAmount(opened.remaining), price: displayAmount(opened.price), id: cloid })}
       testId="venue-edit"
       onClose={() => {
@@ -625,6 +627,7 @@ export function VenueCancelMany({
           open
           role="alertdialog"
           title={cancelTitle(t, scope)}
+          mark={<PracticeMark />}
           description={
             !facts
               ? undefined

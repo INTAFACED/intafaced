@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { Icon, Key } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
 import { uiCopy } from '../../../../shared/ui-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 export function TradeDock({
   testId,
@@ -41,6 +42,7 @@ export function TradeDock({
       <header className="tk-head">
         <h2 className="app-head" id={titleId}>
           {title}
+          <PracticeMark />
         </h2>
         {onClose ? (
           <Key variant="quiet" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} disabled={busy} onClick={onClose}>

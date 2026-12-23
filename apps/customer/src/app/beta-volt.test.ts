@@ -177,10 +177,6 @@ describe("the beta's menus", () => {
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/p2p');
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/uc/order');
     expect(searchRooms('person-to-person', 'Personal').map((room) => room.path)).toContain('/p2p');
-    for (const blockedPath of ['/uc/ad', '/p2p/methods', '/p2p/access', '/chat', '/checkuser']) {
-      expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('p2p');
-      expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
-    }
   });
 
   it('shows Idempotent order placement (/developers/idempotency) on the beta (J-developer-05 #5)', () => {
@@ -216,7 +212,6 @@ describe("the beta's menus", () => {
     expect(betaHides('/developers/apps', betaList)).toBe(false);
     expect(betaOffFeatureFor('/developers/apps')).toBeUndefined();
     expect(isHiddenPath('/developers/apps')).toBe(false);
-    expect(betaOffFeatureFor('/oauth/authorize')?.id).toBe('oauth-apps');
   });
 
   it('shows Official channels (/help/official-channels) on the beta while keeping the Rulebook blocked (J-identity-13 #1)', () => {

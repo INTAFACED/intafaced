@@ -7,6 +7,7 @@ import { perpsCopy } from './copy';
 import { CloseKey, OverlayIcon } from './overlay-parts';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type Spot = { start: number; top: number };
 
@@ -112,6 +113,7 @@ export function FloatingTicket({
       <h2 className="lo-ticket-title">
         <span className="lo-ticket-sym">{market.symbol}</span>
         {price ? <span className="lt-num">{price}</span> : null}
+        <PracticeMark />
       </h2>
       <div className="lo-ticket-fields" ref={(el) => void (el && box.parentNode !== el && el.replaceChildren(box))} />
       <Button

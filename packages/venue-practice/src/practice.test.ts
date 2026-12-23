@@ -345,7 +345,10 @@ describe('when the real prices are away', () => {
     await send(w, ann, rest);
     const signedBefore = await signed(w, ann, market('buy', { amount: '0.1', price: '101000' }));
     const last = new Date(w.now);
+    const listed = async () => (await w.venue.markets(null)).value.find((m) => m.symbol === BTC)?.status;
+    expect(await listed()).toBe('trading');
     w.venue.onAway(['BTC'], 'the line dropped');
+    expect(await listed()).toBe('cancel_only');
     w.now += 30_000;
     expect(await codeOf(w.venue.prepare(ann.account, ann.signer, market('buy', { amount: '0.1', price: '101000' })))).toBe('feed_stale');
     expect(refusal(await w.venue.submit(signedBefore.prepared, signedBefore.signature))).toBe('feed_stale');

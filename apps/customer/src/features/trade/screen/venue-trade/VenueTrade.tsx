@@ -36,6 +36,7 @@ import { TradeSheet } from './TradeSheet';
 import { useDockView } from './dock-view';
 import { isFreeStep, keepsReview } from './review-lock';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 const PAIRS_POLL_MS = 15_000;
 const NO_PAIRS: readonly ConvertPair[] = [];
@@ -690,7 +691,10 @@ function Trading({
     return (
       <div className="tk tk--ticket" data-testid="portfolio-order" data-side={tab}>
         <div className="tk-head trace-direction" data-side={tab}>
-          <h2 className="app-head">{t('Preview trade')}</h2>
+          <h2 className="app-head">
+            {t('Preview trade')}
+            <PracticeMark />
+          </h2>
           <Seg
             label={t('Buy, sell or convert')}
             chosen={tab}

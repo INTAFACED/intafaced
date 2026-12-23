@@ -59,16 +59,6 @@ describe('account, security, verification and order-record rooms sit on the desk
     },
   );
 
-  it.each(['/uc/promotion', '/uc/promotion/points', '/uc/promotion/perks'])(
-    'the rewards room %s draws with no old wrapper around it',
-    async (path) => {
-      act(() => root.render(<LegacyRoom area="person" path={path} />));
-      const room = await drawn();
-      expect(room.textContent).toBe(path);
-      expect(room.closest(OLD_WRAPPER)).toBeNull();
-    },
-  );
-
   it('the money room /approveAddress draws with no old wrapper around it', async () => {
     act(() => root.render(<LegacyRoom area="money" path="/approveAddress" />));
     const room = await drawn();

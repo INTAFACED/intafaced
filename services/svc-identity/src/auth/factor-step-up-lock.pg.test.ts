@@ -337,19 +337,22 @@ if (!available) {
     const secondKey = softAuthenticator();
     const addReq1 = randomUUID();
     const addApproval1 = await mintWithPasskey(c, firstKey, 'identity.step_up.passkey_add', 'account.passkey.add', addReq1, {
-      label: '',
+      label: 'My laptop',
       clientRequestId: addReq1,
     });
-    const opts1 = await id.webauthn.registerOptions({ label: '', clientRequestId: addReq1, stepUpApprovalId: addApproval1 });
+    const opts1 = await id.webauthn.registerOptions({ label: 'My laptop', clientRequestId: addReq1, stepUpApprovalId: addApproval1 });
     const reg1 = await id.webauthn.registerVerify({
       ...secondKey.registrationResponse(opts1.challenge),
-      label: '',
+      label: 'My laptop',
       clientRequestId: addReq1,
       stepUpApprovalId: addApproval1,
     });
     expect(reg1.credentialId).toBe(secondKey.credentialId);
+    const [kept] = await db.sql<{ webauthn_creds: { credentialId: string; label?: string }[] }[]>`
+      SELECT webauthn_creds FROM users WHERE id = ${userId}`;
+    expect(kept?.webauthn_creds.find((one) => one.credentialId === reg1.credentialId)?.label).toBe('My laptop');
     await expect(
-      id.webauthn.registerOptions({ label: '', clientRequestId: addReq1, stepUpApprovalId: addApproval1 }),
+      id.webauthn.registerOptions({ label: 'My laptop', clientRequestId: addReq1, stepUpApprovalId: addApproval1 }),
     ).rejects.toMatchObject(precondition('identity.step_up_used'));
 
     const thirdKey = softAuthenticator();

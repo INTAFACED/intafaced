@@ -2,6 +2,7 @@ import type { VenueFill } from '../../trade';
 import type { ActivityItem } from './deps';
 import type { SourceLine, VenueFillRecord } from './activity-sources';
 import { utcDay } from '../../../shared/time';
+import { isPractice } from '../../../shared/practice';
 
 const RISKY = /^[=+\-@\t\r]/;
 
@@ -63,8 +64,9 @@ const TRADES_CSV_HEADER = [
 ] as const;
 
 export function tradesCsv(fills: readonly VenueFill[]): string {
+  const practice = isPractice();
   return sheet(
-    TRADES_CSV_HEADER,
+    practice ? [...TRADES_CSV_HEADER, 'Money'] : TRADES_CSV_HEADER,
     fills.map((f) => [
       [utc(f.filledAt), false],
       [f.symbol, true],
@@ -77,6 +79,7 @@ export function tradesCsv(fills: readonly VenueFill[]): string {
       [f.realisedPnl ?? '', false],
       [f.role, false],
       [f.fillId, true],
+      ...(practice ? [['Practice', false] as [string, boolean]] : []),
     ]),
   );
 }

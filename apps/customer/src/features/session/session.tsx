@@ -1,6 +1,7 @@
 import { TraceMemory, type Workspace } from '../../shared/trace';
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { createApiClient, type ApiClient, type ApiResult } from '../../shared/api';
+import type { ApiClient, ApiResult } from '../../shared/api';
+import { sessionApi } from './session-api';
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
@@ -47,18 +48,7 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
   useRunning(useMemo(() => deskArrivals(controller), [controller]));
   useRunning(useMemo(() => frontKeeper(controller), [controller]));
   useRunning(controller);
-  const api = useMemo(
-    () =>
-      createApiClient({
-        token: () => accessToken,
-        canWrite: () => {
-          const now = controller.getState();
-          return now.session?.accessToken === accessToken && !now.subAccountWaiting;
-        },
-        onUnauthorized: (requestToken) => controller.unauthorized(requestToken),
-      }),
-    [accessToken, controller],
-  );
+  const api = useMemo(() => sessionApi(controller, accessToken), [accessToken, controller]);
   const signedIn = Boolean(session);
   const memory = useMemo(() => (signedIn ? new Map<string, Workspace>() : null), [signedIn]);
   const profiles = useProfiles(api, session?.userId ?? null);

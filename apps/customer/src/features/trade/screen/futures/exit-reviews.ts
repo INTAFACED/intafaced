@@ -54,7 +54,7 @@ export async function signExitOnce(
   request: ProtectionRequest,
 ): Promise<ActionResult> {
   const { venueClientOrderId, nonce } = created.prepared;
-  const answer = await sign(created, exitSignatures).catch((): ActionResult => ({
+  const answer = await sign(created, { intent: null, signatures: exitSignatures }).catch((): ActionResult => ({
     kind: 'unknown',
     clientOrderId: venueClientOrderId,
     nonce,

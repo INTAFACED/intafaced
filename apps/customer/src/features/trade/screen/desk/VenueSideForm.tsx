@@ -81,6 +81,9 @@ import { flattenable } from './VenueAccountPanel';
 import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
+import { PracticeMark } from '../../../../shared/PracticeMark';
+import { PricesAway } from '../../venue/PricesAway';
+import { usePricesAway } from '../../venue/prices-away';
 
 export interface TicketPick {
   type: VenueOrderType;
@@ -414,7 +417,8 @@ export function VenueSideForm({
   const refusedNow = live?.state === 'refused' && live.signature === signature;
   const spotOffer = side === 'buy' && market.kind === 'spot' && (spotRows !== null || accountMode.state === 'unknown');
   const tagBad = tagProblem(tag);
-  const cancelOnly = market.status === 'cancel_only';
+  const away = usePricesAway(market.symbol);
+  const cancelOnly = away !== null || market.status === 'cancel_only';
   const stopped = newOrdersStopped(market);
   const sessionClosed = market.session.known && market.session.value.state === 'closed';
   const canSend =
@@ -692,7 +696,7 @@ export function VenueSideForm({
     setReview(null);
     setBusy(true);
     setSent(placed);
-    const answer = await sign(entry);
+    const answer = await sign(entry, { intent: placed });
     sending.current = false;
     setBusy(false);
     setResult(answer);
@@ -775,6 +779,8 @@ export function VenueSideForm({
         <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-stopped" data-stopped={stopped}>
           {t(STOPPED_WORDS[stopped], { symbol: market.symbol, venue: status.venue.displayName })}
         </p>
+      ) : away !== null ? (
+        <PricesAway away={away} />
       ) : cancelOnly ? (
         <p className="lt-note lt-note-bad" role="alert">
           {t('Mode cancel only ticket')}
@@ -874,6 +880,7 @@ export function VenueSideForm({
         open
         role="alertdialog"
         title={review.intent.side === 'buy' ? d('Review buy') : d('Review sell')}
+        mark={<PracticeMark />}
         description={t('Review intro')}
         onClose={() => {
           if (!sending.current) setReview(null);

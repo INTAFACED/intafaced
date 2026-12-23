@@ -129,7 +129,16 @@ export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
 
+/** An answer as it came and what was read out of it. */
+interface ReadOut {
+  readonly text: string;
+  readonly value: unknown;
+}
+
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
+  /** The last list of markets. It is long and asked for all the time, so the very same text is not read out twice. */
+  private lastMarkets: ReadOut | null = null;
+
   private constructor(
     readonly venue: UserVenueDescriptor,
     readonly chainId: number,
@@ -205,9 +214,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     } catch (err) {
       return { ok: false, failure: classifyFetchFailure(err) };
     }
+    let text: string;
     let parsed: unknown;
     try {
-      parsed = await res.json();
+      text = await res.text();
+      if (res.ok && path === '/markets' && this.lastMarkets?.text === text) return { ok: true, value: this.lastMarkets.value as T };
+      parsed = JSON.parse(text);
     } catch (err) {
       if (err instanceof SyntaxError) return { ok: false, failure: { kind: 'error_after_send', detail: 'the answer is not JSON' } };
       const failure = classifyFetchFailure(err);
@@ -220,7 +232,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
-      return { ok: true, value: decodeVenueWire<T>(parsed) };
+      const value = decodeVenueWire<T>(parsed);
+      if (path === '/markets') this.lastMarkets = { text, value };
+      return { ok: true, value };
     } catch (err) {
       return {
         ok: false,

@@ -14,6 +14,7 @@ import {
 } from '@intafaced/contracts/protocol-venue-account';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
+import { notePractice } from '../../../shared/practice';
 import type { Resource } from '../../../shared/resource';
 
 export * from '@intafaced/contracts/protocol-venue-account';
@@ -35,7 +36,7 @@ export function withDomainTypes(typed: VenuePrepared['prepared']['typedData']) {
 
 export function createVenueAccountApi(api: ApiClient) {
   return {
-    status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
+    status: (signal?: AbortSignal) => notePractice(api.rest('/venue/status', venueStatusSchema, { signal })),
     balances: (owner: string, signal?: AbortSignal) => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }),
     deposits: (owner: string, signal?: AbortSignal) => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }),
     withdrawals: (owner: string, signal?: AbortSignal) =>

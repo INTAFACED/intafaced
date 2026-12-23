@@ -29,6 +29,7 @@ import { CoinWords, Grey, inUnit } from './figures';
 import { cents, PAY, shownAmount, units } from './math';
 import { outlayOf } from './fill';
 import type { Trade } from './use-trade';
+import { PricesAway } from '../../venue/PricesAway';
 
 export type OpenStep = (step: 'coin' | 'pay' | 'from' | 'to' | 'desk') => void;
 
@@ -94,6 +95,7 @@ export function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDe
   const moveSaid = move?.message ?? move?.review.problem ?? (move?.review.changed ? t('Move changed') : null);
   return (
     <>
+      <PricesAway away={trade.away} />
       {trade.tooLarge && cap ? (
         <SheetNotice
           role="note"
@@ -407,7 +409,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
                     ) : (
                       <>
                         <span className="app-num">{num.price(trade.price)}</span>
-                        <StatusWord tone="live">{t('Live')}</StatusWord>
+                        {trade.away ? null : <StatusWord tone="live">{t('Live')}</StatusWord>}
                       </>
                     ),
                   line: 'price',
@@ -450,7 +452,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
     <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
       {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
     </Key>
-  ) : inline || desk ? (
+  ) : inline || desk || trade.away ? (
     <Key variant="quiet" disabled>
       {buying ? t('Review buy') : t('Review sell')}
     </Key>
@@ -659,7 +661,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
               {asking ? t('Getting a price') : t('Preview conversion')}
             </Key>
-          ) : desk && trade.amount === '' ? (
+          ) : (desk && trade.amount === '') || trade.away ? (
             <Key variant="quiet" disabled>
               {t('Preview conversion')}
             </Key>

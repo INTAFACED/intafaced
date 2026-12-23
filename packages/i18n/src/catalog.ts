@@ -132,9 +132,8 @@ export const en = {
   'notify.p2p.trade.fiat_sent.body': 'Check that the payment for trade {tradeId} arrived in your account before you release.',
   'notify.p2p.offer.paused.title': { one: 'Ad paused: payment method removed', other: 'Ads paused: payment method removed' },
   'notify.p2p.offer.paused.body': {
-    one: 'You removed the last payment method for {count} of your ads, so it is paused. Add a payment method it can be paid with, then resume it from My offers.',
-    other:
-      'You removed the last payment method for {count} of your ads, so they are paused. Add a payment method they can be paid with, then resume them from My offers.',
+    one: 'You removed the last payment method for {count} of your ads, so it is paused.',
+    other: 'You removed the last payment method for {count} of your ads, so they are paused.',
   },
   'notify.academy.discussion_post.deleted.title': {
     one: 'A moderator deleted your post',
@@ -190,23 +189,23 @@ export const en = {
   'notify.trade.risk.liquidation.body':
     'Your {symbol} margin ratio reached {ratio}%: at {level}% the venue liquidates the position. Add {asked} {asset} of margin to bring it back to {level}%.',
   'notify.trade.margin_use.title': 'Margin use at {use}%',
-  'notify.trade.margin_use.title_test': 'TEST · Margin use at {use}%',
+  'notify.trade.margin_use.title_test': 'Practice · Margin use at {use}%',
   'notify.trade.margin_use.body':
     'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
-  'notify.trade.venue_fill.title_test': 'TEST · Order filled, {symbol}',
+  'notify.trade.venue_fill.title_test': 'Practice · Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
   'notify.trade.venue_exit.stop_loss.title': 'Your stop loss filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_test': 'TEST · Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_test': 'Practice · Your stop loss filled, {symbol}',
   'notify.trade.venue_exit.take_profit.title': 'Your take profit filled, {symbol}',
-  'notify.trade.venue_exit.take_profit.title_test': 'TEST · Your take profit filled, {symbol}',
+  'notify.trade.venue_exit.take_profit.title_test': 'Practice · Your take profit filled, {symbol}',
   'notify.trade.venue_exit.liquidation.title': 'The venue liquidated your position, {symbol}',
-  'notify.trade.venue_exit.liquidation.title_test': 'TEST · The venue liquidated your position, {symbol}',
+  'notify.trade.venue_exit.liquidation.title_test': 'Practice · The venue liquidated your position, {symbol}',
   'notify.wallet.received.title': 'Money received',
-  'notify.wallet.received.title_test': 'TEST · Money received',
+  'notify.wallet.received.title_test': 'Practice · Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':

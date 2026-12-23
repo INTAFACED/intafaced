@@ -408,10 +408,7 @@ export function Invitation() {
       {!parsed.success && !tag && (
         <section data-testid="invitation__card" className="lt-stack">
           <h2>{t(capability ? 'invalid' : 'missing')}</h2>
-          <p className="lt-hint">{t(capability ? 'invalidBody' : userId ? 'missingSignedInBody' : 'missingBody')}</p>
-          <InviteAction tone="primary" testId="invitation__primary" href="/uc/promotion">
-            {t('account')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
-          </InviteAction>
+          <p className="lt-hint">{t(capability ? 'invalidBody' : 'missingBody')}</p>
         </section>
       )}
       {parsed.success && !userId && (
@@ -611,9 +608,6 @@ export function Invitation() {
                 : null
             }
           />
-          <a href="/uc/promotion" className="lt-link lt-link-alone">
-            {t('account')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
-          </a>
         </section>
       )}
     </div>

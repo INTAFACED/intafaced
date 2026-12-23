@@ -15,25 +15,8 @@ function tokenLedgerReadyHonesty(ledgerUrl: string | undefined | null): TokenLed
 export type TokenReadyHonesty = {
   readonly ready: true;
   readonly ledger: TokenLedgerReadyHonesty;
-  readonly emissionsEnabled: boolean;
-  readonly emissionsAutoTick: boolean;
-  readonly yieldJobEnabled: boolean;
-  readonly buybackJobEnabled: boolean;
 };
 
-export function tokenReadyHonesty(input: {
-  readonly ledgerUrl: string | undefined | null;
-  readonly emissionsEnabled: boolean;
-  readonly emissionsAutoTick: boolean;
-  readonly yieldJobEnabled: boolean;
-  readonly buybackJobEnabled: boolean;
-}): TokenReadyHonesty {
-  return {
-    ready: true,
-    ledger: tokenLedgerReadyHonesty(input.ledgerUrl),
-    emissionsEnabled: input.emissionsEnabled,
-    emissionsAutoTick: input.emissionsAutoTick,
-    yieldJobEnabled: input.yieldJobEnabled,
-    buybackJobEnabled: input.buybackJobEnabled,
-  };
+export function tokenReadyHonesty(ledgerUrl: string | undefined | null): TokenReadyHonesty {
+  return { ready: true, ledger: tokenLedgerReadyHonesty(ledgerUrl) };
 }

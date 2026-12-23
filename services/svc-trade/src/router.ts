@@ -31,6 +31,7 @@ import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 import { entryExitsRouter } from './venue/entry-exits-router.js';
+import { venueActionRouter, type ActionDoors } from './venue/venue-action-router.js';
 import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
@@ -612,7 +613,7 @@ export function createTradeRouter(
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
-  venues?: VenueDoors | null,
+  venues?: (VenueDoors & ActionDoors) | null,
 ) {
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
     try {
@@ -692,6 +693,7 @@ export function createTradeRouter(
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     venueConvert: venueConvertRouter(venueDoor, venueConverts),
     venueReview: venueReviewRouter(venues),
+    venueAction: venueActionRouter(venues),
     entryExits: entryExitsRouter(entryExits),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 

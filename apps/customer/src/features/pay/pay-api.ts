@@ -12,43 +12,21 @@ import {
   P2P_CONTACTS_UNFOLLOW,
   P2P_FIAT_LIST,
   P2P_HEALTH,
-  P2P_INSTRUMENTS_CREATE,
   P2P_INSTRUMENTS_LIST,
   P2P_INSTRUMENTS_METHODS_LIST,
-  P2P_INSTRUMENTS_REMOVAL_IMPACT,
-  P2P_INSTRUMENTS_REMOVE,
-  P2P_INSTRUMENTS_REVEAL_MASKED,
-  P2P_LIMITS_VERIFICATION,
-  P2P_MERCHANTS_ACCEPT_ADVERTISER_TERMS,
-  P2P_MERCHANTS_ADVERTISER_TERMS,
-  P2P_MERCHANTS_API_ACCESS,
   P2P_MERCHANTS_ME,
-  P2P_MERCHANTS_POSTING_ELIGIBILITY,
-  P2P_MERCHANTS_PRESENCE,
-  P2P_MERCHANTS_SET_PRESENCE,
-  P2P_MERCHANTS_SUBMIT_APPLICATION,
   P2P_MERCHANTS_TODOS,
-  P2P_MERCHANTS_WITHDRAW,
-  P2P_OFFERS_BULK,
   P2P_OFFERS_CLOSE,
-  P2P_OFFERS_CREATE,
-  P2P_OFFERS_EDIT_QUOTA,
   P2P_OFFERS_GET,
   P2P_OFFERS_LIST,
-  P2P_OFFERS_MINE,
   P2P_OFFERS_PAGE,
   P2P_OFFERS_PAUSE,
-  P2P_OFFERS_RELIST,
   P2P_OFFERS_RESUME,
-  P2P_OFFERS_SELL_BALANCE,
   P2P_OFFERS_SET_VISIBILITY,
   P2P_OFFERS_SHARE_LINKS_CREATE,
   P2P_OFFERS_SHARE_LINKS_LIST,
   P2P_OFFERS_SHARE_LINKS_REVOKE,
-  P2P_OFFERS_UPDATE,
-  P2P_REPUTATION_APPEAL,
   P2P_REPUTATION_GET,
-  P2P_REPUTATION_MY_APPEAL,
   P2P_REVIEWS_EDIT,
   P2P_REVIEWS_FOR_TRADE,
   P2P_REVIEWS_LEAVE,
@@ -411,7 +389,6 @@ function takeRefusal(code: string, reason: Extract<ApiResult<never>, { ok: false
   return { ok: false, reason, message: 'The order was not placed.', code };
 }
 
-export const PAUSED_OFFERS_SHOWN = 200;
 const CONTACT_CHANGES = {
   follow: P2P_CONTACTS_FOLLOW,
   unfollow: P2P_CONTACTS_UNFOLLOW,
@@ -433,7 +410,6 @@ function shareLinkRefusal<T>(result: ApiResult<T>): ApiResult<T> {
 }
 
 const TODOS_SHOWN = 100;
-export const CLOSED_OFFERS_SHOWN = 50;
 
 export function createPersonalPayApi(
   api: ApiClient,
@@ -634,18 +610,6 @@ export function createPersonalPayApi(
       const result = await api.call(P2P_REPUTATION_GET, { userId: counterparty }, { signal });
       return p2pCurrent() ? result : p2pDeparted();
     },
-    myAppeal(signal?: AbortSignal) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
-      return api.call(P2P_REPUTATION_MY_APPEAL, undefined, { signal });
-    },
-    appealCompletion(input: { tradeId: string; reason: string }) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
-      return api.call(P2P_REPUTATION_APPEAL, input);
-    },
     viewer: userId,
     chatMessages(tradeId: string, page: { cursor: string | null; limit: number }, signal?: AbortSignal) {
       const denied = signedIn();
@@ -682,57 +646,7 @@ export function createPersonalPayApi(
       if (denied) return Promise.resolve(denied);
       return api.call(P2P_ACCESS_ELIGIBILITY, undefined, { signal });
     },
-    advertiserTerms(signal?: AbortSignal) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      return api.call(P2P_MERCHANTS_ADVERTISER_TERMS, undefined, { signal });
-    },
-    acceptAdvertiserTerms(version: string) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      return api.call(P2P_MERCHANTS_ACCEPT_ADVERTISER_TERMS, { version });
-    },
-    sellBalance(asset: string, signal?: AbortSignal) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      return api.call(P2P_OFFERS_SELL_BALANCE, { asset }, { signal });
-    },
-    levelLimits(signal?: AbortSignal) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      return api.call(P2P_LIMITS_VERIFICATION, undefined, { signal });
-    },
-    postingEligibility(fiatCurrency: string, signal?: AbortSignal) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      return api.call(P2P_MERCHANTS_POSTING_ELIGIBILITY, { fiatCurrency }, { signal });
-    },
-    postOffer(input: s.PostOfferInput, idempotencyKey: string, termsVersion: string) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
-      return api.call(
-        P2P_OFFERS_CREATE,
-        { ...input, idempotencyKey, advertiserTermsVersion: termsVersion },
-        { accept: (offer) => offer.makerId === userId },
-      );
-    },
-    updateOffer(offerId: string, changes: s.OfferUpdateInput, idempotencyKey: string) {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
-      return api.call(
-        P2P_OFFERS_UPDATE,
-        { offerId, idempotencyKey, ...changes },
-        { accept: (offer) => offer.makerId === userId && offer.id === offerId.toLowerCase() },
-      );
-    },
     standing: (signal?: AbortSignal) => api.call(P2P_MERCHANTS_ME, undefined, { signal }),
-    apiAccess: (signal?: AbortSignal) => api.call(P2P_MERCHANTS_API_ACCESS, undefined, { signal }),
-    applyProgramme: () =>
-      guard.run(`${userId}:p2p-programme`, () => api.call(P2P_MERCHANTS_SUBMIT_APPLICATION, undefined), undefined, p2pCurrent),
-    withdrawProgramme: (reason: string) =>
-      guard.run(`${userId}:p2p-programme`, () => api.call(P2P_MERCHANTS_WITHDRAW, { reason }), undefined, p2pCurrent),
     dispute: (tradeId: string, signal?: AbortSignal) => api.call(P2P_DISPUTES_GET, { tradeId }, { signal }),
     async manageOffer(
       offerId: string,
@@ -1090,62 +1004,6 @@ export function createPersonalPayApi(
         undefined,
         p2pCurrent,
       ),
-    async addInstrument(input: {
-      instrumentId: string;
-      methodId: string;
-      country: string;
-      fiatCurrency: string;
-      label: string;
-      details: Record<string, string>;
-      stepUpApprovalId?: string;
-    }): Promise<ApiResult<s.Instrument>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      const result = await api.call(P2P_INSTRUMENTS_CREATE, input);
-      if (result.ok || result.reason !== 'uncertain') return result;
-      const listed = await api.call(P2P_INSTRUMENTS_LIST, { limit: 200 });
-      const stored = listed.ok ? listed.data.find((row) => row.id.toLowerCase() === input.instrumentId.toLowerCase()) : undefined;
-      return stored ? { ok: true, data: stored } : result;
-    },
-    async methodRemovalImpact(instrumentId: string, signal?: AbortSignal): Promise<ApiResult<s.MethodRemovalImpact>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(P2P_INSTRUMENTS_REMOVAL_IMPACT, { instrumentId }, { signal });
-    },
-    removeInstrument: (instrumentId: string, stepUpApprovalId?: string, pauseOfferIds: readonly string[] = []) =>
-      guard.run(
-        `${userId}:instrument:${instrumentId}`,
-        () =>
-          api.call(P2P_INSTRUMENTS_REMOVE, {
-            instrumentId,
-            ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
-            ...(pauseOfferIds.length ? { pauseOfferIds: [...pauseOfferIds] } : {}),
-          }),
-        undefined,
-        p2pCurrent,
-      ),
-    async activeOffers(signal?: AbortSignal): Promise<ApiResult<s.Offer[]>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(
-        P2P_OFFERS_MINE,
-        { status: 'active', limit: PAUSED_OFFERS_SHOWN },
-        { signal, accept: (offers) => offers.every((offer) => offer.makerId === userId) },
-      );
-    },
-    async pausedOffers(signal?: AbortSignal): Promise<ApiResult<s.Offer[]>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(
-        P2P_OFFERS_MINE,
-        { status: 'paused', limit: PAUSED_OFFERS_SHOWN },
-        { signal, accept: (offers) => offers.every((offer) => offer.makerId === userId) },
-      );
-    },
     rememberShare(offerId: string, token: string) {
       if (s.id.safeParse(offerId).success && P2P_SHARE_TOKEN.safeParse(token).success) shareTokens.set(offerId.toLowerCase(), token);
     },
@@ -1177,58 +1035,12 @@ export function createPersonalPayApi(
       if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
       return api.call(P2P_OFFERS_SHARE_LINKS_REVOKE, { linkId });
     },
-    async presence(signal?: AbortSignal): Promise<ApiResult<s.Presence>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(P2P_MERCHANTS_PRESENCE, undefined, { signal });
-    },
-    setPresence(input: { mode: s.Presence['mode']; timezone?: string; windows?: s.PresenceWindow[] }): Promise<ApiResult<s.Presence>> {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
-      return api.call(P2P_MERCHANTS_SET_PRESENCE, input);
-    },
     async todos(signal?: AbortSignal): Promise<ApiResult<s.TodoItem[]>> {
       const denied = signedIn();
       if (denied) return denied;
       if (!p2pCurrent()) return p2pDeparted();
       const result = await api.call(P2P_MERCHANTS_TODOS, { limit: TODOS_SHOWN }, { signal });
       return result.ok ? { ok: true, data: result.data.items } : result;
-    },
-    bulkOffers(input: { action: s.BulkOutcome['action']; offerIds: string[]; idempotencyKey: string }): Promise<ApiResult<s.BulkOutcome>> {
-      const denied = signedIn();
-      if (denied) return Promise.resolve(denied);
-      if (!p2pCurrent()) return Promise.resolve(p2pDeparted());
-      return api.call(P2P_OFFERS_BULK, input);
-    },
-    async closedOffers(signal?: AbortSignal): Promise<ApiResult<s.Offer[]>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(
-        P2P_OFFERS_MINE,
-        { status: 'closed', limit: CLOSED_OFFERS_SHOWN },
-        { signal, accept: (offers) => offers.every((offer) => offer.makerId === userId && offer.status === 'closed') },
-      );
-    },
-    async offerEditQuota(signal?: AbortSignal): Promise<ApiResult<s.OfferEditQuota>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(P2P_OFFERS_EDIT_QUOTA, undefined, { signal });
-    },
-    async relistOffer(offerId: string): Promise<ApiResult<s.Offer>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return guard.run(`${userId}:relist:${offerId}`, () => api.call(P2P_OFFERS_RELIST, { offerId }));
-    },
-    async maskedInstrument(instrumentId: string): Promise<ApiResult<s.RevealedInstrument>> {
-      const denied = signedIn();
-      if (denied) return denied;
-      if (!p2pCurrent()) return p2pDeparted();
-      return api.call(P2P_INSTRUMENTS_REVEAL_MASKED, { instrumentId });
     },
     guard,
   };

@@ -5,6 +5,7 @@ import { positionOf } from './coin-math';
 import type { CoinAccount } from './coin-account';
 import { Amount, dec, Money, num, ratio, str, times, useLotBook, usePreferences, type Holding } from './deps';
 import type { Resource } from '../../../shared/resource';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 const trendOf = (value: string | null) =>
   value === null ? '' : value.startsWith('-') || value.startsWith('−') ? ' app-down' : /[1-9]/.test(value) ? ' app-gain' : '';
@@ -22,6 +23,7 @@ export function YourPosition({ asset, account, holding }: { asset: string; accou
         <h2 className="app-head" id="coin-yours-title" data-testid="coin-h2">
           {t('Your position')}
           {count ? <span className="app-panel__count">{count}</span> : null}
+          <PracticeMark />
         </h2>
       </div>
       {hideBalances ? (

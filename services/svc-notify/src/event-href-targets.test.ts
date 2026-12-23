@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const LIVE_ROOMS = [
   '/support',
   '/p2p/orders/:id',
-  '/uc/ad',
+  '/p2p',
   '/verification',
   '/uc/account',
   '/uc/safe',

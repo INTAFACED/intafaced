@@ -52,7 +52,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'bank.loans.open',
   'p2p.disputes.open',
   'token.unstake',
-  'token.recordBuyback',
   'agents.session.open',
   'agents.run.complete',
 ] as const;
@@ -304,22 +303,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     method: 'POST',
     path: '/api/token/trpc/unstake',
     what: 'unstake (releases custodial lock)',
-    control: { kind: 'edge-module', module: 'token' },
-  },
-  {
-    id: 'token.mintEpoch',
-    module: 'token',
-    method: 'POST',
-    path: '/api/token/trpc/mintEpoch',
-    what: 'mint the next emission epoch',
-    control: { kind: 'edge-module', module: 'token' },
-  },
-  {
-    id: 'token.recordBuyback',
-    module: 'token',
-    method: 'POST',
-    path: '/api/token/trpc/recordBuyback',
-    what: 'record a buyback burn (treasury money path)',
     control: { kind: 'edge-module', module: 'token' },
   },
   {

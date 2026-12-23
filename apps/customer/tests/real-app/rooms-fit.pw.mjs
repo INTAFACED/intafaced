@@ -115,7 +115,7 @@ function overlapsInPage() {
   return found;
 }
 
-// The ten rooms that drew the most overlapping text on a phone, signed in, on the running stack.
+// The rooms that drew the most overlapping text on a phone, signed in, on the running stack.
 for (const path of [
   '/support',
   '/trade/spot/BTC-USDT',
@@ -123,8 +123,6 @@ for (const path of [
   '/money/pnl',
   '/trade/screener',
   '/uc/safe/compromised',
-  '/uc/ad',
-  '/uc/promotion/points',
   '/bank/cards',
 ]) {
   test(`rooms fit: ${path} draws no text over other text on a phone`, async ({ page }) => {

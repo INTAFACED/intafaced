@@ -60,6 +60,7 @@ import { CoinLink, Empty, Problem } from './parts';
 import { ChartBody, Change, coinPrice, Price, rove, TickerProblem, usePriceRange } from './PriceCard';
 import { RANGES } from './ranges';
 import { dayAndTime } from './time';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 export type DeskProps = {
   asset: string;
@@ -705,7 +706,12 @@ function HoldingPane({
   return (
     <Pane
       flush
-      title={<span data-testid="coin-h2">{t('Your position')}</span>}
+      title={
+        <span data-testid="coin-h2">
+          {t('Your position')}
+          <PracticeMark />
+        </span>
+      }
       count={hidden ? undefined : count}
       tools={
         <a className="app-link" href="/money">
@@ -1026,7 +1032,12 @@ function ReadOrders({ asset, account }: { asset: string; account: Resource<CoinA
   return (
     <Pane
       flush
-      title={t('Open orders in {asset}', { asset })}
+      title={
+        <>
+          {t('Open orders in {asset}', { asset })}
+          <PracticeMark />
+        </>
+      }
       count={read.status === 'ready' ? num.count(read.orders.length) : undefined}
       testId="coin-orders"
     >

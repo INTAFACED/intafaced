@@ -101,6 +101,9 @@ import './redesign/chart-menus.css';
 import './chart.css';
 import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
+import { practiceCopy } from '../../../../shared/practice-copy';
+import { PricesAway } from '../../venue/PricesAway';
+import { awayText, usePricesAway } from '../../venue/prices-away';
 
 const candleKeyOf = (symbol: string, interval: ListedInterval, limit: number) =>
   `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -319,7 +322,9 @@ export function PerpsChart({
   });
   const { t: ct } = chartsCopy.useCopy();
   const status = useSame(data.status);
-  const entryStop = refusalText(data.stop, ct);
+  const { t: practiceWords } = practiceCopy.useCopy();
+  const away = usePricesAway(symbol);
+  const entryStop = away ? awayText(practiceWords, away) : refusalText(data.stop, ct);
   const statusTime = (ms: number) => stamp(ms, timeZone);
   const priceSource = useDeskPriceSource(symbol, chartInterval, limit);
   const pickBasis = useSteady(priceSource.pick);
@@ -526,7 +531,8 @@ export function PerpsChart({
               reload={candles.reload}
               offersRetry={inSummit}
             />
-            {candles.failure ? null : <StatusBanner status={status} format={statusTime} />}
+            <PricesAway away={away} />
+            {candles.failure || away ? null : <StatusBanner status={status} format={statusTime} />}
             {unoffered ? (
               <p className="lt-note" role="status" data-testid="perps-chart-interval-note" data-code="trade.datafeed.interval_unsupported">
                 <b>{ct('Interval not offered title', { interval: unoffered })}</b>{' '}
