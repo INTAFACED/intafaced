@@ -139,6 +139,27 @@ if (!available) {
       expect(await relay()).toBe(0);
     });
 
+    // Catches: a person sending verification requests again right after the last allowed rejection, or one person's rejections locking another; the router tests only mock this refusal.
+    it('after the allowed rejections a new request waits for the lockout, for that person only', async () => {
+      const [userId, other, operator] = [await person(), await person(), await person()];
+      const send = (who: string) => auth.submitKyc({ userId: who, tier: 'basic', jurisdiction: 'DE' });
+      auth.useKycAttemptLimit({ maxDenials: 2, windowHours: 24, lockoutHours: 48 });
+      try {
+        await reject((await send(userId)).id, operator);
+        await reject((await send(userId)).id, operator);
+        await expect(send(userId)).rejects.toMatchObject({ code: 'kyc.attempts_exhausted' });
+        expect(await counts(userId)).toEqual({ cases: 2, events: 4 });
+        await expect(send(other)).resolves.toMatchObject({ status: 'pending' });
+        await db.sql`ALTER TABLE kyc_case_events DISABLE TRIGGER USER`;
+        await db.sql`
+          UPDATE kyc_case_events SET at = at - interval '49 hours' WHERE case_id IN (SELECT id FROM kyc_cases WHERE user_id = ${userId})`;
+        await expect(send(userId)).resolves.toMatchObject({ status: 'pending' });
+      } finally {
+        await db.sql`ALTER TABLE kyc_case_events ENABLE TRIGGER USER`;
+        auth.useKycAttemptLimit(null);
+      }
+    });
+
     it('a reject with a listed code moves the record and the case together, with one history row and one event', async () => {
       const userId = await person();
       const operator = await person();

@@ -95,6 +95,10 @@ it('a withdrawal limit above the ceiling needs the second founder’s approval o
     outcome: 'refused',
     code: 'identity.limit_approval_mismatch',
   });
+  expect(await desk.set(first, { ...change('500'), expiresAt: new Date(Date.now() + 25 * 3_600_000).toISOString() })).toMatchObject({
+    outcome: 'refused',
+    code: 'identity.limit_lifetime_exceeded',
+  });
   const approvalId = await approved('5000');
   expect(await desk.set(second, change('5000', approvalId))).toMatchObject({
     outcome: 'refused',

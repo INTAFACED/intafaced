@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,8 +6,12 @@ import { afterAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { partial } from '@intafaced/service-kit/testing';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
+import { listApiKeyCalls, recordApiKeyCall } from './api-key-calls.js';
+import { installApiKeyRequestSignExchange, requestSignAls, setApiKeyRequestSigning } from './api-key-request-sign.js';
 import { createLimitRequest, parseRatePolicy, reviewLimitRequest } from './api-rate-limits.js';
+import type { AuthService } from './auth-service.js';
 import { createDeveloperKey, parseApiKeyCapByTier, type DeveloperKeysDeps } from './developer-keys.js';
+import { hashToken } from './passwords.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '../../drizzle');
@@ -106,4 +110,55 @@ it('nobody revokes the keys of another person', async () => {
   expect(await revoked()).toBe(false);
   await expect(revokeAllApiKeys(db.sql, owner, owner)).resolves.toEqual({ userId: owner, revoked: 1 });
   expect(await revoked()).toBe(true);
+});
+
+// Catches: a key that must sign its calls working for an unsigned, changed, repeated, old or future-dated one; svc-edge's signing test runs a copy of this check that nothing calls.
+it('a key that signs its calls is refused for an unsigned, changed, repeated, stale or future call, and while no time window is set', async () => {
+  const owner = await person();
+  const keyId = await keyOf(owner);
+  const key = `TEST-${keyId}`;
+  await db.sql`UPDATE api_keys SET key_hash = ${hashToken(key)} WHERE id = ${keyId}`;
+  const seal = randomBytes(32);
+  const { signingSecret } = await setApiKeyRequestSigning(db.sql, owner, keyId, { requireSignature: true }, seal);
+  const doorWith = (windowSeconds: number | null) => {
+    const auth = partial<AuthService>({ exchangeApiKey: (async () => ({ userId: owner })) as never });
+    installApiKeyRequestSignExchange(auth, db.sql, seal, windowSeconds);
+    return auth;
+  };
+  const door = doorWith(60);
+  const now = Math.floor(Date.now() / 1000);
+  const signed = (at = now, nonce: string = randomUUID()) => {
+    const call = { method: 'POST', path: '/api/v1/trade/orders', timestamp: String(at), nonce };
+    const bodyHash = createHash('sha256').update('{"quantity":"1"}').digest('hex');
+    const text = ['INTAFACED-REQ-V1', call.method, call.path, call.timestamp, call.nonce, bodyHash].join('\n');
+    return { ...call, bodyHash, signature: createHmac('sha256', signingSecret!).update(text).digest('hex') };
+  };
+  const send = (call: ReturnType<typeof signed> | undefined, auth = door) => requestSignAls.run(call, () => auth.exchangeApiKey(key));
+
+  const good = signed();
+  await expect(send(good)).resolves.toMatchObject({ userId: owner, requireSignature: true });
+  await expect(send(good)).rejects.toMatchObject({ code: 'auth.request_replay' });
+  await expect(send(undefined)).rejects.toMatchObject({ code: 'auth.request_unsigned' });
+  const changed = { ...signed(), bodyHash: createHash('sha256').update('{"quantity":"9"}').digest('hex') };
+  await expect(send(changed)).rejects.toMatchObject({ code: 'auth.request_tampered' });
+  await expect(send(signed(now - 600))).rejects.toMatchObject({ code: 'auth.request_stale' });
+  await expect(send(signed(now + 600))).rejects.toMatchObject({ code: 'auth.request_future' });
+  await expect(send(signed(), doorWith(null))).rejects.toMatchObject({ code: 'auth.request_window_unset' });
+});
+
+// Catches: one person reading the calls another person's key made; the types know only a key id, and the replay of recorded answers holds no calls.
+it("a key's list of calls opens only for its owner", async () => {
+  const [owner, stranger] = [await person(), await person()];
+  const keyId = await keyOf(owner);
+  await recordApiKeyCall(db.sql, {
+    requestId: randomUUID(),
+    keyHash: `hash:${keyId}`,
+    method: 'GET',
+    path: '/api/v1/trade/orders',
+    status: 200,
+    clientIp: '203.0.113.7',
+    at: '2026-06-01T00:00:00.000Z',
+  });
+  await expect(listApiKeyCalls(db.sql, stranger, { keyId, limit: 10 })).rejects.toMatchObject({ code: 'identity.key_not_found' });
+  await expect(listApiKeyCalls(db.sql, owner, { keyId, limit: 10 })).resolves.toMatchObject({ total: 1 });
 });
