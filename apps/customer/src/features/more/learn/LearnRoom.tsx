@@ -17,6 +17,8 @@ import { itemTypeLabel, pathLabel } from '../academy-labels';
 import { AcademyRefusal } from '../academy-refusal';
 import { ProgressMeter } from '../academy-kit-parts';
 import { EmptyNote, Waiting } from '../volt-parts';
+import { betaHidden } from '../../../app/feature-registry';
+import { LearnDesk } from './LearnDesk';
 import { learnCopy } from './learn-copy';
 import './learn.css';
 
@@ -28,32 +30,68 @@ type Retry = () => void;
 
 const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 
-export function LearnPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+export type LearnFrame = { title: string; back: ReactNode };
+
+export function LearnPart({ headingRef, desk }: { headingRef?: Ref<HTMLHeadingElement>; desk?: LearnFrame }) {
   const { userId } = useSession();
-  return userId ? <SignedInLearn key={userId} headingRef={headingRef} /> : <LearnPage key="visitor" mine={null} headingRef={headingRef} />;
+  return userId ? (
+    <SignedInLearn key={userId} headingRef={headingRef} desk={desk} />
+  ) : (
+    <LearnPage key="visitor" mine={null} headingRef={headingRef} desk={desk} />
+  );
 }
 
-function SignedInLearn({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+function SignedInLearn({ headingRef, desk }: { headingRef?: Ref<HTMLHeadingElement>; desk?: LearnFrame }) {
   const api = useApi();
   const { userId } = useSession();
   const mine = useResource((signal) => api.call(ACADEMY_MY_LEARNING, undefined, { signal }), `learn-my-learning:${userId}`);
-  return <LearnPage mine={mine.resource} retryMine={mine.reload} headingRef={headingRef} />;
+  return <LearnPage mine={mine.resource} retryMine={mine.reload} headingRef={headingRef} desk={desk} />;
 }
 
 function LearnPage({
   mine,
   retryMine,
   headingRef,
+  desk,
 }: {
   mine: Resource<AcademyMyCourse[]> | null;
   retryMine?: Retry;
   headingRef?: Ref<HTMLHeadingElement>;
+  desk?: LearnFrame;
 }) {
   const { t } = learnCopy.useCopy();
   const heading = useId();
   const api = useApi();
   const courses = useResource((signal) => api.call(ACADEMY_PUBLIC_COURSES, undefined, { signal }), 'learn-public-courses');
   const enrolled = mine?.status === 'ready' ? mine.data : [];
+  if (desk)
+    return (
+      <LearnDesk
+        label={t('headline')}
+        sideLabel={t('yourCourses')}
+        title={desk.title}
+        back={desk.back}
+        side={
+          <>
+            {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
+            <CourseIndex resource={courses.resource} enrolled={enrolled} />
+            <AcademyLinks shownOnly />
+          </>
+        }
+      >
+        <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
+          <header className="ln-learn-head">
+            <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
+              {t('headline')}
+            </h2>
+            <p className="app-label app-t2">{t('lead')}</p>
+          </header>
+          <CourseList resource={courses.resource} retry={courses.reload}>
+            {(card) => <CourseSection key={card.slug} card={card} enrolled={enrolled.find((row) => row.slug === card.slug)} />}
+          </CourseList>
+        </section>
+      </LearnDesk>
+    );
   return (
     <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
       <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
@@ -297,15 +335,52 @@ function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry
   );
 }
 
-function AcademyLinks() {
+function CourseIndex({ resource, enrolled }: { resource: Resource<AcademyPublicCourseCard[]>; enrolled: readonly AcademyMyCourse[] }) {
+  const lms = academyLmsCopy.useCopy();
   const { t } = learnCopy.useCopy();
-  const rows = [
+  if (resource.status !== 'ready' || resource.data.length === 0) return null;
+  return (
+    <section className="learn-section" aria-labelledby="learn-course-index" data-learn-index="true">
+      <div className="learn-head">
+        <h3 id="learn-course-index" className="learn-head-title">
+          {t('allCourses')}
+        </h3>
+      </div>
+      <div className="learn-more">
+        <ol className="learn-more-list">
+          {resource.data.map((card) => {
+            const mine = enrolled.find((row) => row.slug === card.slug);
+            return (
+              <li key={card.slug}>
+                <a className="learn-more-row" href={`#learn-course-${card.slug}`}>
+                  <span>{pathLabel(lms.t, card.slug)}</span>
+                  <span className="learn-more-end">
+                    {mine
+                      ? lms.t('myProgress', { completed: mine.completed, items: mine.items })
+                      : lms.t('courseItems', { count: card.items, minutes: card.estimatedMinutes })}
+                    <span className="learn-caret" aria-hidden="true" />
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function AcademyLinks({ shownOnly = false }: { shownOnly?: boolean }) {
+  const { t } = learnCopy.useCopy();
+  const listed = [
     ['/academy/learning', t('academyLearning')],
     ['/academy/certificates', t('academyCertificates')],
     ['/academy/rooms', t('academyRooms')],
     ['/academy/videos', t('academyVideos')],
     ['/academy/programmes', t('academyProgrammes')],
   ] as const;
+  const rows = shownOnly ? listed.filter(([href]) => !betaHidden(href)) : listed;
+  if (rows.length === 0) return null;
   return (
     <section className="learn-section" aria-labelledby="learn-academy" data-learn-academy="true">
       <div className="learn-head">

@@ -4,7 +4,7 @@ export const moreCopy = areaCopy({
   en: {
     Market: 'Market',
     More: 'More',
-    'Explore the rest of Intafaced': 'Explore the rest of Intafaced',
+    'Explore the rest of INTAFACED': 'Explore the rest of INTAFACED',
     'Academy learning': 'Academy learning',
     'Academy certificates': 'Academy certificates',
     'Academy rooms': 'Academy rooms',
@@ -132,7 +132,7 @@ export const moreCopy = areaCopy({
   es: {
     Market: 'Mercado',
     More: 'Más',
-    'Explore the rest of Intafaced': 'Explora el resto de Intafaced',
+    'Explore the rest of INTAFACED': 'Explora el resto de INTAFACED',
     'Academy learning': 'Aprendizaje de Academy',
     'Academy certificates': 'Certificados de Academy',
     'Academy rooms': 'Salas de Academy',
@@ -221,7 +221,7 @@ export const moreCopy = areaCopy({
   fr: {
     Market: 'Marché',
     More: 'Plus',
-    'Explore the rest of Intafaced': 'Explorez le reste d’Intafaced',
+    'Explore the rest of INTAFACED': 'Explorez le reste d’INTAFACED',
     'Academy learning': 'Apprentissage Academy',
     'Academy certificates': 'Certificats Academy',
     'Academy rooms': 'Salles Academy',
@@ -325,7 +325,7 @@ const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set([
 ]);
 
 export const moreRooms = areaRooms('more', moreCopy, [
-  { path: '/more', title: 'More', description: 'Explore the rest of Intafaced', door: 'More', area: 'more', screen: 'more' },
+  { path: '/more', title: 'More', description: 'Explore the rest of INTAFACED', door: 'More', area: 'more', screen: 'more' },
   ...(
     [
       ['/academy/learning', 'Academy learning'],
@@ -522,6 +522,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More' as const,
     area: 'more' as const,
     ...(KIT_INDEX_ROOMS.has(slug) ? { kit: true as const } : {}),
+    ...(slug === 'support' ? { ownDesktopFrame: true as const } : {}),
   })),
   {
     path: '/predict/positions',
@@ -585,6 +586,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
     kit: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/agents/runs/:runId',
@@ -684,6 +686,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/support/tickets',
@@ -692,6 +695,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/support/tickets/:ticketId',

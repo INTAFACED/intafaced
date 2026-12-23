@@ -164,6 +164,28 @@ interface Golden {
   readonly answers: Record<string, Answer>;
 }
 
+type Recorded = Omit<Golden, 'answers'> & { readonly answers: Record<string, string | Golden['answers'][string]> };
+
+/** The recording holds each distinct answer once, as `<status> <body>`, with every request that must get it. */
+function byAnswer(answers: Golden['answers']): Record<string, string> {
+  const asked = new Map<string, string[]>();
+  for (const [key, { status, body }] of Object.entries(answers)) {
+    const answer = `${status} ${body}`;
+    asked.set(answer, [...(asked.get(answer) ?? []), key]);
+  }
+  return Object.fromEntries([...asked].map(([answer, keys]) => [answer, keys.join(' | ')]));
+}
+
+/** Reads both shapes of a recording: `<status> <body>` with every request that must get it, or one request with its answer. */
+function byRequest(recorded: Recorded['answers']): Golden['answers'] {
+  const answers: Golden['answers'] = {};
+  for (const [key, value] of Object.entries(recorded)) {
+    if (typeof value !== 'string') answers[key] = value;
+    else for (const request of value.split(' | ')) answers[request] = { status: Number(key.slice(0, 3)), body: key.slice(4) };
+  }
+  return answers;
+}
+
 async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
   const anyRouter: AnyRouter = routerFor({});
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
@@ -215,8 +237,9 @@ describe('the wire replay: svc-blueprint answers every call as recorded', () => 
   it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
     const write = process.env.WIRE_REPLAY_WRITE === '1';
     const now = await replay(write ? null : (JSON.parse(readFileSync(GOLDEN, 'utf8').replaceAll(RECORDED_STACK, '')) as Golden).inputs);
-    if (write) writeFileSync(GOLDEN, `${JSON.stringify(now, null, 2)}\n`);
-    const golden = JSON.parse(readFileSync(GOLDEN, 'utf8').replaceAll(RECORDED_STACK, '')) as Golden;
+    if (write) writeFileSync(GOLDEN, `${JSON.stringify({ ...now, answers: byAnswer(now.answers) }, null, 2)}\n`);
+    const file = JSON.parse(readFileSync(GOLDEN, 'utf8').replaceAll(RECORDED_STACK, '')) as Recorded;
+    const golden: Golden = { ...file, answers: byRequest(file.answers) };
     expect(Object.keys(golden.answers)).toHaveLength(624);
     expect(now.callers).toEqual(golden.callers);
     expect(now.inputs).toEqual(golden.inputs);

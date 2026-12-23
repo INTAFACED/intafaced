@@ -4,7 +4,7 @@ import { createContext, useContext, useId, useMemo, useState, type ReactNode } f
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
 import { UNKNOWN } from '../../../../data/format';
-import { assetName, marketsCopy } from './copy';
+import { marketsCopy, phoneAssetName } from './copy';
 import { direction, isHiddenPath, marketName, navigate, type Decimal, type MarketData } from './deps';
 import { useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
@@ -30,7 +30,8 @@ import { maintenanceWhen, type MaintenanceWindowSoon } from '../../../../shared/
 import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../../shared/preferences';
 import type { Density } from './view-state';
-import { dayDate } from '../../../../shared/time';
+import { clockTime, dayDate, dayIn } from '../../../../shared/time';
+import { OffReference } from '../../../../shared/OffReference';
 
 const PAGE_SIZE = 50;
 
@@ -78,6 +79,42 @@ export function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
     <span data-testid="mkt-maintenance" className="app-label app-t2">
       {text}
     </span>
+  );
+}
+
+/** What a person has to know beside a price: how old it is where the market takes no orders, and how far it stands from the index. */
+export function PriceNote({ entry }: { entry: Entry }) {
+  const { t } = marketsCopy.useCopy();
+  const { timeZone } = usePreferences();
+  if (entry.ticker?.last == null) return null;
+  const at = isPaused(entry) ? entry.ticker.lastAt : undefined;
+  const time = at && (dayIn(at, timeZone) === dayIn(Date.now(), timeZone) ? clockTime(at, timeZone) : dayDate(at, timeZone));
+  return (
+    <>
+      {isPaused(entry) ? (
+        <span data-testid="mkt-price-age" className="app-label app-t2">
+          {time ? t('Last trade {time}', { time }) : t('Price time unknown')}
+        </span>
+      ) : null}
+      <OffReference off={entry.ticker.offReference} />
+    </>
+  );
+}
+
+export function PriceCell({ entry, price }: { entry: Entry; price: string }) {
+  const old = isPaused(entry);
+  const figure = (
+    <span data-slot="price" className={old ? 'app-num app-t2' : 'app-num'} dir="ltr">
+      {price}
+    </span>
+  );
+  return old || entry.ticker?.offReference ? (
+    <span className="app-gridlines">
+      {figure}
+      <PriceNote entry={entry} />
+    </span>
+  ) : (
+    figure
   );
 }
 
@@ -147,6 +184,8 @@ export interface MarketsListProps {
   favorite: (market: MarketData) => FavoriteControl;
   signedIn: boolean;
   statuses?: ListingStatusMap | null;
+  /** The simple list is about perpetuals alone, so its rows carry funding and open interest. */
+  perpsOnly?: boolean;
   loading: boolean;
   empty: ReactNode;
   label: string;
@@ -169,6 +208,7 @@ export function MarketsList({
   favorite,
   signedIn,
   statuses = null,
+  perpsOnly = false,
   loading,
   empty,
   label,
@@ -261,9 +301,9 @@ export function MarketsList({
       cell: (entry) => {
         const { market } = entry;
         const target = targetOf(entry);
-        const full = assetName(marketName(market.base), copy);
+        const full = phoneAssetName(marketName(market.base), copy);
         const perp = isPerp(entry);
-        const kind = perp ? (leverageText(entry.perp) ?? (current ? null : t('Perp'))) : t('Spot');
+        const kind = perp ? leverageText(entry.perp) : current ? t('Spot') : null;
         const pair = (
           <>
             <span className="app-gridpair">
@@ -349,15 +389,15 @@ export function MarketsList({
       'last',
       quote ? t('Price') + ' (' + quote + ')' : t('Price'),
       ({ ticker }) => ticker?.last ?? null,
-      ({ market, ticker }) => (
-        <span data-slot="price" className="app-num" dir="ltr">
-          {current
-            ? quote
-              ? num.exactPrice(ticker?.last)
-              : num.historyPrice(ticker?.last, market.tickSize, market.quote)
-            : num.marketPrice(market, ticker?.last)}
-        </span>
-      ),
+      (entry) => {
+        const { market, ticker } = entry;
+        const price = !current
+          ? num.marketPrice(market, ticker?.last)
+          : quote
+            ? num.exactPrice(ticker?.last)
+            : num.historyPrice(ticker?.last, market.tickSize, market.quote);
+        return <PriceCell entry={entry} price={price} />;
+      },
     );
     const change = figure(
       'change',
@@ -510,7 +550,9 @@ export function MarketsList({
             ...(entries.some((e) => e.perp?.funding1h != null) ? [funding] : []),
             ...(entries.some((e) => e.perp?.openInterest != null) ? [interest] : []),
           ]
-        : [funding, interest];
+        : pro || perpsOnly
+          ? [funding, interest]
+          : [];
     const columns = pro
       ? [
           name,
@@ -536,7 +578,7 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-  }, [entries, current, pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
+  }, [entries, current, pro, withPerps, perpsOnly, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);

@@ -420,10 +420,10 @@ ALTER TABLE ONLY protocol.address_reports
     ADD CONSTRAINT address_reports_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY protocol.bridge_transfers
-    ADD CONSTRAINT bridge_transfers_intent_id_key UNIQUE (intent_id);
+    ADD CONSTRAINT bridge_transfers_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY protocol.bridge_transfers
-    ADD CONSTRAINT bridge_transfers_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT bridge_transfers_intent_id_key UNIQUE (intent_id);
 
 ALTER TABLE ONLY protocol.embedded_wallets
     ADD CONSTRAINT embedded_wallets_pkey PRIMARY KEY (idempotency_key);
@@ -435,10 +435,10 @@ ALTER TABLE ONLY protocol.founding_badge_list
     ADD CONSTRAINT founding_badge_list_pkey PRIMARY KEY (account_id);
 
 ALTER TABLE ONLY protocol.founding_badge_mint_clears
-    ADD CONSTRAINT founding_badge_mint_clears_approval_id_key UNIQUE (approval_id);
+    ADD CONSTRAINT founding_badge_mint_clears_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY protocol.founding_badge_mint_clears
-    ADD CONSTRAINT founding_badge_mint_clears_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT founding_badge_mint_clears_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE ONLY protocol.listing_challenges
     ADD CONSTRAINT listing_challenges_pkey PRIMARY KEY (nonce);
@@ -501,17 +501,17 @@ CREATE UNIQUE INDEX address_label_reviews_pending_idx ON protocol.address_label_
 
 CREATE UNIQUE INDEX address_labels_chain_address_kind_idx ON protocol.address_labels USING btree (chain_id, lower(address), kind);
 
-CREATE INDEX address_reports_chain_address_idx ON protocol.address_reports USING btree (chain_id, lower(address));
-
 CREATE UNIQUE INDEX address_reports_open_key_idx ON protocol.address_reports USING btree (idempotency_key) WHERE (status = 'open'::text);
+
+CREATE INDEX address_reports_chain_address_idx ON protocol.address_reports USING btree (chain_id, lower(address));
 
 CREATE UNIQUE INDEX bridge_transfers_key_idx ON protocol.bridge_transfers USING btree (wallet, client_key);
 
 CREATE INDEX bridge_transfers_wallet_idx ON protocol.bridge_transfers USING btree (wallet, created_at DESC);
 
-CREATE UNIQUE INDEX embedded_wallets_provider_wallet_idx ON protocol.embedded_wallets USING btree (provider, provider_wallet_id);
-
 CREATE UNIQUE INDEX embedded_wallets_user_idx ON protocol.embedded_wallets USING btree (user_id);
+
+CREATE UNIQUE INDEX embedded_wallets_provider_wallet_idx ON protocol.embedded_wallets USING btree (provider, provider_wallet_id);
 
 CREATE UNIQUE INDEX founding_badge_claims_account_idx ON protocol.founding_badge_claims USING btree (account_id);
 
@@ -519,9 +519,9 @@ CREATE UNIQUE INDEX founding_badge_claims_chain_address_idx ON protocol.founding
 
 CREATE INDEX founding_badge_mint_clears_key_idx ON protocol.founding_badge_mint_clears USING btree (key);
 
-CREATE INDEX listing_challenges_failed_expiry_idx ON protocol.listing_challenges USING btree (expires_at) WHERE (failed_at IS NOT NULL);
-
 CREATE INDEX listing_challenges_open_expiry_idx ON protocol.listing_challenges USING btree (expires_at) WHERE (used_at IS NULL);
+
+CREATE INDEX listing_challenges_failed_expiry_idx ON protocol.listing_challenges USING btree (expires_at) WHERE (failed_at IS NOT NULL);
 
 CREATE INDEX listing_ownership_proofs_token_idx ON protocol.listing_ownership_proofs USING btree (chain_id, token);
 
@@ -553,23 +553,23 @@ CREATE UNIQUE INDEX wallet_contacts_owner_address_idx ON protocol.wallet_contact
 
 CREATE UNIQUE INDEX wallet_groups_owner_name_idx ON protocol.wallet_groups USING btree (owner_address, lower(name));
 
+ALTER TABLE ONLY protocol.session_keys
+    ADD CONSTRAINT session_keys_account_id_fkey FOREIGN KEY (account_id) REFERENCES protocol.smart_accounts(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY protocol.wallet_group_members
+    ADD CONSTRAINT wallet_group_members_group_id_fkey FOREIGN KEY (group_id) REFERENCES protocol.wallet_groups(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY protocol.listing_ownership_proofs
+    ADD CONSTRAINT listing_ownership_proofs_nonce_fkey FOREIGN KEY (nonce) REFERENCES protocol.listing_challenges(nonce);
+
 ALTER TABLE ONLY protocol.address_label_history
     ADD CONSTRAINT address_label_history_label_id_fkey FOREIGN KEY (label_id) REFERENCES protocol.address_labels(id);
 
 ALTER TABLE ONLY protocol.address_label_reviews
     ADD CONSTRAINT address_label_reviews_report_id_fkey FOREIGN KEY (report_id) REFERENCES protocol.address_reports(id);
 
-ALTER TABLE ONLY protocol.listing_ownership_proofs
-    ADD CONSTRAINT listing_ownership_proofs_nonce_fkey FOREIGN KEY (nonce) REFERENCES protocol.listing_challenges(nonce);
-
-ALTER TABLE ONLY protocol.name_tag_requests
-    ADD CONSTRAINT name_tag_requests_proof_nonce_fkey FOREIGN KEY (proof_nonce) REFERENCES protocol.listing_ownership_proofs(nonce);
-
-ALTER TABLE ONLY protocol.session_keys
-    ADD CONSTRAINT session_keys_account_id_fkey FOREIGN KEY (account_id) REFERENCES protocol.smart_accounts(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY protocol.token_tiers
     ADD CONSTRAINT token_tiers_request_id_fkey FOREIGN KEY (request_id) REFERENCES protocol.token_tier_requests(id);
 
-ALTER TABLE ONLY protocol.wallet_group_members
-    ADD CONSTRAINT wallet_group_members_group_id_fkey FOREIGN KEY (group_id) REFERENCES protocol.wallet_groups(id) ON DELETE CASCADE;
+ALTER TABLE ONLY protocol.name_tag_requests
+    ADD CONSTRAINT name_tag_requests_proof_nonce_fkey FOREIGN KEY (proof_nonce) REFERENCES protocol.listing_ownership_proofs(nonce);

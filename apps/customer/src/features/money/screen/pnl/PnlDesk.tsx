@@ -4,11 +4,12 @@ import '@intafaced/ui/app/rooms/activity.css';
 import { AppScope } from '../../../../shared/app-system';
 import { dec, str } from '../../../../data/decimal';
 import { num } from '../deps';
+import { useVenueMode, WalletBar } from '../../../trade';
 import { viewHref } from '../activity-view';
-import { PERP_WINDOW_DAYS } from '../pnl-perps';
-import type { CoinResult, Part } from '../pnl-desk-model';
+import { PERP_WINDOW_DAYS, type PerpState } from '../pnl-perps';
+import type { CoinResult, KnownPart, Part } from '../pnl-desk-model';
 import { Amount } from './parts';
-import { pnlDeskCopy } from './pnl-desk-copy';
+import { knownWords, pnlDeskCopy } from './pnl-desk-copy';
 
 type Words = ReturnType<typeof pnlDeskCopy.useCopy>['t'];
 
@@ -26,8 +27,19 @@ const negated = (part: Part): Part => {
 
 function PartText({ part, hidden, d, quiet = 'None' }: { part: Part; hidden: boolean; d: Words; quiet?: 'None' | 'Unread' | 'Reading' }) {
   if (part.kind === 'none') return <span className="pnl-quiet">{d(quiet)}</span>;
+  if (part.kind === 'unknown' && part.known !== undefined) return <KnownText known={part.known} hidden={hidden} d={d} />;
   if (part.kind === 'unknown') return <span className="pnl-quiet">{d(quiet === 'None' ? 'Unknown' : quiet)}</span>;
   return <Amount value={num.moneyChange(part.usd)} hidden={hidden} />;
+}
+
+function KnownText({ known, hidden, d }: { known: KnownPart; hidden: boolean; d: Words }) {
+  const trend = trendOf({ kind: 'value', usd: known.usd }, hidden);
+  return (
+    <span className="pnl-sofar" data-part="known" data-trend={trend}>
+      <Amount value={num.moneyChange(known.usd)} hidden={hidden} />
+      <small>{knownWords(known, d)}</small>
+    </span>
+  );
 }
 
 function Bar({ part, top, hidden }: { part: Part; top: bigint; hidden: boolean }) {
@@ -77,19 +89,24 @@ export interface StatementParts {
   readonly unrealised: { spot: Part; perps: Part; total: Part };
   readonly realised: { spot: Part; perps: Part; total: Part };
   readonly result: ReactNode;
+  readonly resultKnown: KnownPart | null;
   readonly fees: { spot: Part; perps: Part; total: Part };
   readonly funding: Part | 'reading';
   readonly spotUnread: boolean;
-  readonly perps: 'read' | 'reading' | 'unread' | 'absent';
+  readonly perps: PerpState;
 }
 
 export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidden: boolean }) {
   const { t: d } = pnlDeskCopy.useCopy();
+  const venue = useVenueMode();
   const split = parts.perps !== 'absent';
   const funding: Part = parts.funding === 'reading' ? { kind: 'none' } : parts.funding;
   const fees = { spot: negated(parts.fees.spot), perps: negated(parts.fees.perps), total: negated(parts.fees.total) };
   const spotQuiet = parts.spotUnread ? 'Unread' : 'None';
+  const spotFee = parts.fees.spot;
+  const noSpotFees = parts.spotUnread || spotFee.kind === 'none' || (spotFee.kind === 'value' && dec(spotFee.usd) === 0n);
   const perpsQuiet = parts.perps === 'unread' ? 'Unread' : parts.perps === 'reading' ? 'Reading' : 'None';
+  const fundingQuiet = parts.funding === 'reading' ? 'Reading' : perpsQuiet;
   const line = (key: string, name: string, sub: string, row: { spot: Part; perps: Part; total: Part }) => (
     <tr key={key} data-part={key}>
       <th scope="row">
@@ -143,57 +160,69 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
           </thead>
           <tbody>
             {line('unrealised', d('Price moves'), d('Price moves sub'), parts.unrealised)}
-            {line('realised', d('Closed trades'), d('Closed trades sub'), parts.realised)}
+            {line('realised', d('Closed trades'), d(split ? 'Closed trades split sub' : 'Closed trades sub'), parts.realised)}
+            {split ? (
+              <>
+                <tr data-part="fees">
+                  <th scope="row">
+                    <span className="pnl-partname">{d('Fees')}</span>
+                    <small>{d('Fees split sub')}</small>
+                  </th>
+                  <td data-num="">
+                    <span className="pnl-quiet">
+                      {d(noSpotFees ? spotQuiet : spotFee.kind === 'unknown' ? 'Unknown' : 'Counted above')}
+                    </span>
+                  </td>
+                  <td data-num="" data-trend={trendOf(fees.perps, hidden)}>
+                    <PartText part={fees.perps} hidden={hidden} d={d} quiet={perpsQuiet} />
+                  </td>
+                  <td data-num="" data-trend={trendOf(fees.perps, hidden)}>
+                    <b>
+                      <PartText part={fees.perps} hidden={hidden} d={d} quiet={perpsQuiet} />
+                    </b>
+                  </td>
+                </tr>
+                <tr data-part="funding">
+                  <th scope="row">
+                    <span className="pnl-partname">{d('Funding', { days: String(PERP_WINDOW_DAYS) })}</span>
+                  </th>
+                  <td data-num="">
+                    <span className="pnl-quiet">{d('None')}</span>
+                  </td>
+                  <td data-num="" data-trend={trendOf(funding, hidden)}>
+                    <PartText part={funding} hidden={hidden} d={d} quiet={fundingQuiet} />
+                  </td>
+                  <td data-num="" data-trend={trendOf(funding, hidden)}>
+                    <b>
+                      <PartText part={funding} hidden={hidden} d={d} quiet={fundingQuiet} />
+                    </b>
+                  </td>
+                </tr>
+              </>
+            ) : null}
             <tr data-part="result" className="pnl-sum">
               <th scope="row">
                 <span className="pnl-partname">{d('Result')}</span>
               </th>
               <td colSpan={split ? 3 : 1} data-num="" className="pnl-wrap">
-                <b>{parts.result}</b>
+                <b>{parts.resultKnown !== null ? <KnownText known={parts.resultKnown} hidden={hidden} d={d} /> : parts.result}</b>
               </td>
             </tr>
-            {line('fees', d('Fees'), d('Fees sub'), fees)}
-            {split ? (
-              <tr data-part="funding" className="pnl-beside">
-                <th scope="row">
-                  <span className="pnl-partname">{d('Funding', { days: String(PERP_WINDOW_DAYS) })}</span>
-                  <small>{d('Funding sub')}</small>
-                </th>
-                <td data-num="">
-                  <span className="pnl-quiet">{d('None')}</span>
-                </td>
-                <td data-num="" data-trend={trendOf(funding, hidden)}>
-                  {parts.funding === 'reading' ? (
-                    <span className="pnl-quiet">{d('Reading')}</span>
-                  ) : (
-                    <PartText part={funding} hidden={hidden} d={d} quiet={perpsQuiet} />
-                  )}
-                </td>
-                <td data-num="" data-trend={trendOf(funding, hidden)}>
-                  {parts.funding === 'reading' ? null : (
-                    <b>
-                      <PartText part={funding} hidden={hidden} d={d} quiet={perpsQuiet} />
-                    </b>
-                  )}
-                </td>
-              </tr>
-            ) : null}
+            {split ? null : line('fees', d('Fees'), d('Fees sub'), fees)}
           </tbody>
         </table>
-        {split ? null : (
-          <p className="pnl-note" data-perps="absent">
-            {d('Perps absent')}{' '}
-            <a className="app-link" href="/trade/perps">
-              {d('Open the desk')}
-            </a>
-          </p>
+        {split || venue.mode !== 'on' ? null : (
+          <div className="pnl-connect" data-perps="absent">
+            <p className="pnl-note">{d('Perps absent')}</p>
+            <WalletBar />
+          </div>
         )}
       </div>
     </section>
   );
 }
 
-export function ByCoin({ coins, hidden }: { coins: readonly CoinResult[]; hidden: boolean }) {
+export function ByCoin({ coins, hidden, perps }: { coins: readonly CoinResult[]; hidden: boolean; perps: boolean }) {
   const { t: d } = pnlDeskCopy.useCopy();
   const top = coins.reduce((most, coin) => {
     if (coin.total.kind !== 'value') return most;
@@ -208,7 +237,7 @@ export function ByCoin({ coins, hidden }: { coins: readonly CoinResult[]; hidden
           {d('By coin')}
           <small>{coins.length}</small>
         </h2>
-        <span className="ws-sub">{d('By coin sub')}</span>
+        <span className="ws-sub">{d(perps ? 'By coin split sub' : 'By coin sub')}</span>
       </header>
       <div className="ws-body">
         {coins.length === 0 ? (

@@ -114,8 +114,8 @@ async function clearAccountBooks(who) {
 }
 
 /** The restore's own time, under journey.mjs's 150 s for the worldBetweenFiles fixture, and what taking orders down keeps. */
-export const RESTORE_MS = 140_000;
-export const BOOK_RESERVE_MS = 20_000;
+const RESTORE_MS = 140_000;
+const BOOK_RESERVE_MS = 20_000;
 
 /**
  * Put back what the journey file `file` declared it changes. `makerArgs` are the options the market maker was running
@@ -214,7 +214,7 @@ const VENUE_STOP_MS = 10_000;
 /** A venue id no other file has had: `test-venue-sim-` and 8 hex digits (local-test-venue.mjs testVenueId). */
 const freshVenueId = () => `test-venue-sim-${randomBytes(4).toString('hex')}`;
 
-/** Whether something listens on one of the stack's ports: a bare connect, so no file's reach records it (journey-reach.mjs). */
+/** Whether something listens on one of the stack's ports: a bare connect. */
 function listening(name) {
   const { hostname, port } = new URL(stackUrl(name));
   return new Promise((resolve) => {

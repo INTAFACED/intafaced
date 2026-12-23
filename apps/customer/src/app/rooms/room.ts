@@ -11,11 +11,13 @@ export type Room = {
   area: Area;
   business?: boolean;
   alias?: string;
+  phoneAlias?: string;
   searchable?: true;
   inPlace?: true;
   hidden?: boolean;
   screen?: ScreenId;
   kit?: true;
+  ownDesktopFrame?: true;
   returnAfterSignIn?: true;
   publicFrame?: true;
 };

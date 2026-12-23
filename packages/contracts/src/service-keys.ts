@@ -7,7 +7,6 @@ export const SERVICE_NAMES = [
   'svc-bank',
   'svc-campaigns',
   'svc-edge',
-  'svc-execution',
   'svc-identity',
   'svc-ledger',
   'svc-market',

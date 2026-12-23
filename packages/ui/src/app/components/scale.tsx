@@ -11,6 +11,7 @@ type Words = {
   next: string;
   previous: string;
   gap: string;
+  average: string;
   missing: string;
   activity: string;
   description: string;
@@ -35,6 +36,7 @@ export interface ScaleProps {
   exact: (value: string) => string;
   interval?: number;
   baseline?: string | null | 'auto';
+  candles?: boolean;
   rangeChange?: string;
   volume?: (value: string) => string;
   onScrub?: (point: ScalePoint | null) => void;
@@ -45,31 +47,66 @@ export interface ScaleProps {
 }
 const percent = (x: number) => x / 10 + '%';
 const n1 = (n: number) => Math.round(n * 10) / 10;
-const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boolean; model: Model; chart?: string; hasOpen: boolean }) {
+const Foil = memo(function Foil({
+  model,
+  chart,
+  hasOpen,
+  trace,
+  candles,
+  lit,
+}: {
+  trace: boolean;
+  model: Model;
+  chart?: string;
+  hasOpen: boolean;
+  candles: boolean;
+  /** The whole line carries the light, whichever way the value went. */
+  lit: boolean;
+}) {
   const id = useId().replace(/[^a-z0-9_-]/gi, '');
   const paint = (name: string) => 'url(#' + id + name + ')';
   const { paths, signal, activity } = model;
-  const seam = activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.top) + 'V' + n1(p.bottom))).join('');
-  const cuts = hasOpen ? activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.open) + 'h.1')).join('') : '';
-  const face = paths.map((p) => p.area).join('');
-  const line = paths.map((p) => p.crest).join('');
-  const gainLine = model.allAbove
-    ? line
-    : paths
-        .map((p) => p.gain)
-        .filter(Boolean)
-        .join('');
+  const averaged = !candles && model.average !== '';
+  const seam = averaged
+    ? ''
+    : activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.top) + 'V' + n1(p.bottom))).join('');
+  const cuts =
+    hasOpen && !candles && !averaged
+      ? activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.open) + 'h.1')).join('')
+      : '';
+  const face = candles ? '' : model.face;
+  const line = candles ? '' : model.average || paths.map((p) => p.crest).join('');
+  const held = candles ? '' : model.held;
+  const whole = model.allAbove || averaged;
+  const half = Math.max(0.6, 300 / Math.max(1, activity.length));
+  const bodies = (up: boolean) =>
+    activity
+      .filter((p) => p.close <= p.open === up)
+      .map(
+        (p) =>
+          `M${n1(p.x - half)} ${n1(Math.min(p.open, p.close))}h${n1(half * 2)}V${n1(Math.max(p.open, p.close) + 0.5)}h${n1(-half * 2)}Z`,
+      )
+      .join('');
+  const gainLine = candles
+    ? ''
+    : whole
+      ? line
+      : paths
+          .map((p) => p.gain)
+          .filter(Boolean)
+          .join('');
   const showWash = !trace && model.hasAbove && signal !== null && signal > 0;
   const exposeRuns = chart === 'value-over-time';
-  const reuseLine = Boolean(line) && (!exposeRuns || (showWash && model.allAbove));
+  const reuseLine = Boolean(line) && (!exposeRuns || (showWash && whole));
   const showRef = signal !== null && !model.flat && signal > 8 && signal < 92;
   return (
     <svg data-chart={chart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        {trace && face && (
+        {lit && face && (
           <linearGradient id={id + 'area'} x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".22" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
+            <stop stopColor="currentColor" stopOpacity=".3" />
+            <stop offset=".55" stopColor="currentColor" stopOpacity=".09" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
           </linearGradient>
         )}
         {!trace && face && (
@@ -90,7 +127,7 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
           </>
         )}
         {reuseLine && <path id={id + 'line'} data-line="" d={line} vectorEffect="non-scaling-stroke" />}
-        {gainLine && showWash && !model.allAbove && <path id={id + 'gain'} d={gainLine} vectorEffect="non-scaling-stroke" />}
+        {gainLine && showWash && !whole && <path id={id + 'gain'} d={gainLine} vectorEffect="non-scaling-stroke" />}
         {showWash && (
           <>
             <linearGradient className="app-gain" id={id + 'wash'} x1="0" y1="0" x2="0" y2="1">
@@ -120,9 +157,18 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
       )}
       {trace && face && <path d={face} fill={paint('area')} />}
       {!trace && face && <use href={'#' + id + 'face'} fill={paint('metal')} />}
+      {!trace && lit && face && <use href={'#' + id + 'face'} fill={paint('area')} />}
       {face && showWash && <use href={'#' + id + 'face'} fill={paint('wash')} clipPath={paint('above')} />}
       {!trace && face && <use href={'#' + id + 'face'} fill={paint('ribs')} />}
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+        {!candles && model.band && <path d={model.band} fill="currentColor" stroke="none" opacity=".1" />}
+        {held && <path d={held} opacity=".85" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
+        {lit && line && (
+          <>
+            <path d={line} strokeWidth="9" opacity=".08" vectorEffect="non-scaling-stroke" />
+            <path d={line} strokeWidth="4.5" opacity=".17" vectorEffect="non-scaling-stroke" />
+          </>
+        )}
         {seam && <path d={seam} opacity=".52" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
         {cuts && <path d={cuts} strokeWidth="1.5" opacity=".8" vectorEffect="non-scaling-stroke" />}
         {line &&
@@ -133,8 +179,10 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
           ))}
         {gainLine && showWash && (
           <g clipPath={paint('above')} className="app-gain" stroke="currentColor">
-            <use href={'#' + id + (model.allAbove ? 'line' : 'gain')} strokeWidth="4" opacity=".19" />
-            <use href={'#' + id + (model.allAbove ? 'line' : 'gain')} strokeWidth="2.2" />
+            {held && <path d={held} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />}
+            <use href={'#' + id + (whole ? 'line' : 'gain')} strokeWidth="9" opacity=".08" />
+            <use href={'#' + id + (whole ? 'line' : 'gain')} strokeWidth="4" opacity=".19" />
+            <use href={'#' + id + (whole ? 'line' : 'gain')} strokeWidth="2.2" />
           </g>
         )}
         {exposeRuns ? (
@@ -165,6 +213,12 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
           reuseLine && <use href={'#' + id + 'line'} strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76" />
         )}
       </g>
+      {candles && (
+        <>
+          <path className="app-gain" fill="currentColor" d={bodies(true)} />
+          <path className="app-down" fill="currentColor" d={bodies(false)} />
+        </>
+      )}
     </svg>
   );
 });
@@ -259,6 +313,7 @@ export function ScaleChart({
   words,
   interval,
   baseline,
+  candles = false,
   rangeChange,
   volume,
   onScrub,
@@ -503,7 +558,14 @@ export function ScaleChart({
         }}
         onPointerCancel={clear}
       >
-        <Foil trace={presentation === 'trace'} model={model} chart={chart} hasOpen={points.some((p) => p.open !== undefined)} />
+        <Foil
+          trace={presentation === 'trace'}
+          model={model}
+          chart={chart}
+          hasOpen={points.some((p) => p.open !== undefined)}
+          candles={candles}
+          lit={presentation === 'trace' || kind !== 'pnl'}
+        />
         {selection && <div className="app-scale__caliper" style={selection} />}
         {active && <span className="app-scale__reticle" style={{ left }} />}
         {top !== null && (
@@ -570,11 +632,18 @@ export function ScaleChart({
           </span>
         </div>
       )}
+      {model.average && !candles && (
+        <p className="app-scale__note" aria-hidden="true">
+          {words.average}
+        </p>
+      )}
       <div className="app-scale__tools">
         <div id={id}>
           {!model.timed
             ? words.order
-            : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
+            : model.average
+              ? words.average
+              : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>
         {active && (
           <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => pin(i - 1)}>

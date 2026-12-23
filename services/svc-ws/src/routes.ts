@@ -1,6 +1,5 @@
 import type { PerIpPolicyView } from './per-ip.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { sbeCodec, type SbeCodec } from '@intafaced/sbe-codec';
 import { registerHttpCompression } from './compression.js';
 import { DEPTH_ENGINE_UNAVAILABLE, snapshotHasRestingDepth, toSnapshot, type DepthHub } from './depth/hub.js';
 import type { NativeL3Hub } from './depth/l3-hub.js';
@@ -15,18 +14,14 @@ import { withWsSpan } from './tracing.js';
 import { streamInventory } from './stream-inventory.js';
 import {
   DEPTH_L3_UNAVAILABLE,
-  DEPTH_SBE_UNAVAILABLE,
   DEPTH_TRANSPORT_POLL,
   MARKET_DATA_FEED_REFUSE_HTTP,
   TRADES_TRANSPORT_PUSH,
   describeGatewayPolicy,
   isNativeL3Ask,
-  isPublicSbeL2Ask,
   marketDataFeedRefuse,
   marketDataFeedRefusePayload,
-  sbeL2EntitlementRefuse,
 } from './gateway-policy.js';
-import { concatenatePayloads, encodeL2Snapshot } from './sbe-l2-tape.js';
 import {
   isPublishedDepthLimit,
   nativeL3HasRestingDepth,
@@ -59,39 +54,11 @@ export interface RouteOptions {
   readonly privateBus: () => boolean;
   readonly privateAuthorityConfigured?: () => boolean;
   readonly dropCopyBus?: () => boolean;
-  readonly sbe?: SbeCodec;
   readonly pollMs?: number;
   readonly mux?: { readonly gateway: MuxGateway; readonly tickerHub: TickerHub; readonly candleHub: CandleHub };
   readonly timing?: { readonly heartbeatMs: number; readonly muxIdleMs: number | undefined };
   readonly perIpPolicy?: () => PerIpPolicyView;
   readonly compression?: () => boolean;
-}
-
-function sendL2Sbe(
-  reply: FastifyReply,
-  codec: SbeCodec,
-  snap: {
-    marketId: string;
-    sequence: number | string;
-    bids: readonly (readonly [string, string])[];
-    asks: readonly (readonly [string, string])[];
-  },
-) {
-  if (!codec.linked) {
-    return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(DEPTH_SBE_UNAVAILABLE));
-  }
-  const encoded = encodeL2Snapshot(codec, snap);
-  if (!encoded.ok) {
-    return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send({
-      type: 'status',
-      code: encoded.reason,
-      message: encoded.message,
-    });
-  }
-  reply.header('content-type', 'application/octet-stream');
-  reply.header('x-intafaced-book', 'L2');
-  reply.header('x-intafaced-template', 'DepthLevel');
-  return reply.code(200).send(concatenatePayloads(encoded.payloads));
 }
 
 export function registerRoutes(app: FastifyInstance, options: RouteOptions): void {
@@ -109,7 +76,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     tradesBus,
     privateBus,
     dropCopyBus = () => false,
-    sbe = sbeCodec,
     pollMs = 250,
     mux,
     compression = () => true,
@@ -261,7 +227,7 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     if (!MARKET_ID.test(marketId)) {
       return reply.code(400).send({ code: 'BadRequest', message: 'market id must be 1-64 chars of [A-Za-z0-9._:-]' });
     }
-    const feedRefuse = marketDataFeedRefuse(queryOf(req.url), { allowPublicSbeL2: true, allowNativeL3: true });
+    const feedRefuse = marketDataFeedRefuse(queryOf(req.url), { allowNativeL3: true });
     if (feedRefuse) {
       return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(feedRefuse));
     }
@@ -274,7 +240,7 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     if (!enabled()) return reply.code(503).send({ code: 'Unavailable', message: 'ws.gateway flag is off' });
 
     const query = queryOf(req.url);
-    const feedRefuse = marketDataFeedRefuse(query, { allowPublicSbeL2: true, allowNativeL3: true });
+    const feedRefuse = marketDataFeedRefuse(query, { allowNativeL3: true });
     if (feedRefuse) {
       return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(feedRefuse));
     }
@@ -284,13 +250,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
         return reply.code(400).send({ code: 'BadRequest', message: 'market id must be 1-64 chars of [A-Za-z0-9._:-]' });
       }
       return sendNativeL3(marketId, req, reply);
-    }
-    const wantSbe = isPublicSbeL2Ask(query);
-    if (wantSbe) {
-      const entitlement = sbeL2EntitlementRefuse(query);
-      if (entitlement) {
-        return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(entitlement));
-      }
     }
 
     const { marketId } = req.params as { marketId: string };
@@ -329,7 +288,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
         if (snapshotIsCrossed(windowed)) {
           return reply.code(404).send({ code: 'NoBook', message: `"${marketId}": crossed book withheld` });
         }
-        if (wantSbe) return sendL2Sbe(reply, sbe, windowed);
         return reply.code(200).send(windowed);
       }
 
@@ -364,7 +322,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
       if (snapshotIsCrossed(windowed)) {
         return reply.code(404).send({ code: 'NoBook', message: `"${marketId}": crossed book withheld` });
       }
-      if (wantSbe) return sendL2Sbe(reply, sbe, windowed);
       return reply.code(200).send(windowed);
     } catch (err) {
       if (err instanceof DepthNoBookError) {

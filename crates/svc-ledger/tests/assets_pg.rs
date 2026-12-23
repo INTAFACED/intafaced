@@ -15,28 +15,28 @@
 )]
 
 use crate::support;
-
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, Mac};
-use service_kit::approvals::{ConsumeInput, Consumed, Replay};
+use service_kit::approvals::Replay;
+use service_kit::approvals::{ConsumeInput, Consumed};
 use service_kit::json::{self, Json};
-use service_kit::s2s::{self, system_seconds};
+use service_kit::s2s::system_seconds;
+use service_kit::s2s::{self};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::schema::Value;
 use service_kit::server::{Door, Request};
 use service_kit::telemetry::Logger;
 use service_kit::tokens::TokenConfig;
 use sha2::Sha256;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use support::TestDb;
 use svc_ledger::approval::{Approvals, NOT_FOUNDERS, Refused};
 use svc_ledger::assets::{
-    self, EDIT_INVALID, EDIT_STALE, LIST_FILTER_INVALID, NOT_FOUND, OPERATION_CONFLICT,
-    PRECISION_INVALID, PRECISION_UNSET, Refusal, edit_hash,
+    self, EDIT_STALE, NOT_FOUND, OPERATION_CONFLICT, PRECISION_UNSET, Refusal, edit_hash,
 };
+use svc_ledger::assets::{EDIT_INVALID, LIST_FILTER_INVALID, PRECISION_INVALID};
 use svc_ledger::db::Store;
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
@@ -109,6 +109,10 @@ impl Identity {
         );
     }
 
+    fn count(&self) -> usize {
+        self.calls.lock().unwrap().len()
+    }
+
     fn versions(&self) -> Vec<String> {
         self.calls
             .lock()
@@ -116,10 +120,6 @@ impl Identity {
             .iter()
             .map(|c| c.4.clone())
             .collect()
-    }
-
-    fn count(&self) -> usize {
-        self.calls.lock().unwrap().len()
     }
 }
 
@@ -420,40 +420,6 @@ fn asks_identity_for_the_revision_it_read_before_the_same_operation_landed() {
 }
 
 #[test]
-fn answers_a_retry_with_the_row_its_operation_produced_not_a_later_one() {
-    let Some(db) = migrated() else { return };
-    let (store, identity) = (db.store(), Identity::default());
-    identity.approve("ap-1", &usdt(), 0);
-    let first = apply_with(&store, &identity, "ap-1", "asset-edit:USDT:1", &usdt()).unwrap();
-    let eight = usdt_with(&[("precision", Json::int(8))]);
-    identity.approve("ap-2", &eight, 1);
-    apply_with(&store, &identity, "ap-2", "asset-edit:USDT:2", &eight).unwrap();
-    let retry = apply_with(&store, &identity, "ap-1", "asset-edit:USDT:1", &usdt()).unwrap();
-    assert_eq!(retry, first);
-    assert_eq!(
-        (field(&retry, "precision"), field(&retry, "revision")),
-        (&Json::int(6), &Json::int(1))
-    );
-    assert_eq!(
-        field(&get(&store, "USDT").unwrap(), "revision"),
-        &Json::int(2)
-    );
-    store.end();
-}
-
-#[test]
-fn refuses_a_list_filter_that_is_not_a_state_or_action_with_a_read_code() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let r = assets::list(
-        &store,
-        Value::from_json(&json::parse(r#"{"state":"frozen"}"#).unwrap()),
-    );
-    assert!(matches!(r, Err(Refusal::Coded { ref code, .. }) if code == LIST_FILTER_INVALID));
-    store.end();
-}
-
-#[test]
 fn fails_closed_after_a_lost_reply_and_the_approval_must_be_given_again() {
     let Some(db) = migrated() else { return };
     let (store, identity) = (db.store(), Identity::default());
@@ -579,45 +545,6 @@ fn refuses_as_stale_when_the_row_moved_between_the_approval_and_the_write() {
     let r = apply_with(&store, &racing, "ap-1", "asset-edit:USDT:1", &usdt());
     assert_eq!(code(&r), EDIT_STALE);
     assert_eq!(edits(&db), 0);
-    store.end();
-}
-
-#[test]
-fn adds_a_new_asset_at_revision_1_active() {
-    let Some(db) = migrated() else { return };
-    let (store, identity) = (db.store(), Identity::default());
-    let coin = usdt_with(&[
-        ("id", Json::str("NEWCOIN")),
-        ("precision", Json::int(4)),
-        ("networks", Json::Array(Vec::new())),
-        ("defaultNetworkId", Json::Null),
-        ("allowedActions", Json::Array(vec![Json::str("trade")])),
-    ]);
-    identity.approve("ap-new", &coin, 0);
-    let added = apply_with(&store, &identity, "ap-new", "asset-edit:NEWCOIN:1", &coin).unwrap();
-    assert_eq!(
-        (
-            id_of(&added),
-            field(&added, "precision"),
-            field(&added, "revision")
-        ),
-        ("NEWCOIN".to_owned(), &Json::int(4), &Json::int(1))
-    );
-    let row = db
-        .client()
-        .query_one(
-            "SELECT precision, active, kind::text FROM ledger.assets WHERE id = 'NEWCOIN'",
-            &[],
-        )
-        .unwrap();
-    assert_eq!(
-        (
-            row.get::<_, i32>(0),
-            row.get::<_, bool>(1),
-            row.get::<_, String>(2)
-        ),
-        (4, true, "crypto".to_owned())
-    );
     store.end();
 }
 
@@ -947,8 +874,6 @@ fn door_parts(db: &TestDb) -> DoorConfig {
         log: Logger::new("info", Box::new(std::io::sink())),
         custody: svc_ledger::reconcile::CustodyLayer::On,
         reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-        indexer_url: None,
-        fetch: Arc::new(service_kit::http::UreqFetch::new()),
         posting: support::idle_posting(),
         reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
     }

@@ -6,7 +6,6 @@ import {
   tapeWindow as historyTimes,
   TEST_PRICES,
 } from '../../../../tooling/scripts/local-test-market.mjs';
-import { MAX_AGE_HOURS } from '../../../../tooling/scripts/local-test-snapshot.mjs';
 import { FIRST_BACKTEST_WAIT, RESAMPLE_WINDOW_MINUTES, roundTrips } from './resample-window.mjs';
 
 // J-algo-dev-16 #3's window against the TEST chart history a shard's stack holds, with no live trade at all (the market
@@ -24,9 +23,9 @@ const SEED = '1013';
 const BARS = 210;
 const STEP_MS = 15 * MINUTE;
 const PER_BAR = 2;
-// The oldest seeding a step can see: a snapshot up to MAX_AGE_HOURS old when the build job takes it, then the shard's
-// setup and its journeys (the shard's hour, JOURNEY_GLOBAL_TIMEOUT_MS in real-app-journeys.yml), with room.
-const OLDEST_MINUTES = MAX_AGE_HOURS * 60 + 120;
+// The oldest seeding a step can see: the shard's setup and its journeys (JOURNEY_GLOBAL_TIMEOUT_MS in
+// real-app-journeys.yml), with room.
+const OLDEST_MINUTES = 240;
 // The maker may walk some steps before `history` runs (the walk file carries them), so the history may start further on.
 const WALK_OFFSETS = 200;
 

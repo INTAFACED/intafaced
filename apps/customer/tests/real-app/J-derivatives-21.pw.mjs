@@ -10,6 +10,7 @@ import {
   marketTick,
   openVenueDesk,
   sameDecimal,
+  sameSigned,
   testDeposit,
   testVenue,
   venueForThisFile,
@@ -198,7 +199,9 @@ test(`${J} #2 opens a position within the cap: the venue position with entry, ma
   const signedBefore = wallet.requests.length;
   const submits = submitsOf(page);
   // Two presses in the same moment: one signature, one order sent.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
+  const openLong = sheet.getByRole('button', { name: 'Open long' });
+  await expect(openLong).toBeEnabled();
+  await openLong.evaluate((b) => {
     b.click();
     b.click();
   });
@@ -352,13 +355,12 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
   // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
-  await page
-    .getByTestId('venue-close-review')
-    .getByRole('button', { name: 'Confirm close', exact: true })
-    .evaluate((b) => {
-      b.click();
-      b.click();
-    });
+  const confirmClose = page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true });
+  await expect(confirmClose).toBeEnabled();
+  await confirmClose.evaluate((b) => {
+    b.click();
+    b.click();
+  });
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -377,7 +379,7 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
   await expect(closed).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
+  await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
 
   // Our ledger posts our builder fee once per fill, at the venue's amount (the poster's own cadence), and nothing of

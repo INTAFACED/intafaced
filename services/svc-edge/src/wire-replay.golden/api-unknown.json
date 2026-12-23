@@ -36,86 +36,20 @@
     ""
   ],
   "answers": {
-    "DELETE /api/unknown/x": {
-      "absent anon": [404, 0, 0],
-      "absent bad-token": [404, 0, 0],
-      "absent api-key": [404, 0, 0],
-      "absent no-scope": [404, 0, 0],
-      "absent all": [404, 1, 0]
-    },
-    "GET /api/unknown/x": {
-      "absent anon": [404, 0, 0],
-      "absent bad-token": [404, 0, 0],
-      "absent api-key": [404, 0, 0],
-      "absent no-scope": [404, 0, 0],
-      "absent all": [404, 1, 0]
-    },
-    "OPTIONS /api/unknown/x": { "absent anon": [204, 2, 1] },
+    "DELETE /api/unknown/x": { "404 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope", "404 1 0": "absent all" },
+    "GET /api/unknown/x": { "404 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope", "404 1 0": "absent all" },
+    "OPTIONS /api/unknown/x": { "204 2 1": "absent anon" },
     "PATCH /api/unknown/x": {
-      "absent anon": [404, 0, 0],
-      "absent bad-token": [404, 0, 0],
-      "absent api-key": [404, 0, 0],
-      "absent no-scope": [404, 0, 0],
-      "absent all": [404, 1, 0],
-      "empty anon": [404, 0, 0],
-      "empty bad-token": [404, 0, 0],
-      "empty api-key": [404, 0, 0],
-      "empty no-scope": [404, 0, 0],
-      "empty all": [404, 1, 0],
-      "wrong-type anon": [404, 0, 0],
-      "wrong-type bad-token": [404, 0, 0],
-      "wrong-type api-key": [404, 0, 0],
-      "wrong-type no-scope": [404, 0, 0],
-      "wrong-type all": [404, 1, 0],
-      "malformed anon": [404, 0, 0],
-      "malformed bad-token": [404, 0, 0],
-      "malformed api-key": [404, 0, 0],
-      "malformed no-scope": [404, 0, 0],
-      "malformed all": [404, 1, 0]
+      "404 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope | empty anon | empty bad-token | empty api-key | empty no-scope | wrong-type anon | wrong-type bad-token | wrong-type api-key | wrong-type no-scope | malformed anon | malformed bad-token | malformed api-key | malformed no-scope",
+      "404 1 0": "absent all | empty all | wrong-type all | malformed all"
     },
     "POST /api/unknown/x": {
-      "absent anon": [404, 0, 0],
-      "absent bad-token": [404, 0, 0],
-      "absent api-key": [404, 0, 0],
-      "absent no-scope": [404, 0, 0],
-      "absent all": [404, 1, 0],
-      "empty anon": [404, 0, 0],
-      "empty bad-token": [404, 0, 0],
-      "empty api-key": [404, 0, 0],
-      "empty no-scope": [404, 0, 0],
-      "empty all": [404, 1, 0],
-      "wrong-type anon": [404, 0, 0],
-      "wrong-type bad-token": [404, 0, 0],
-      "wrong-type api-key": [404, 0, 0],
-      "wrong-type no-scope": [404, 0, 0],
-      "wrong-type all": [404, 1, 0],
-      "malformed anon": [404, 0, 0],
-      "malformed bad-token": [404, 0, 0],
-      "malformed api-key": [404, 0, 0],
-      "malformed no-scope": [404, 0, 0],
-      "malformed all": [404, 1, 0]
+      "404 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope | empty anon | empty bad-token | empty api-key | empty no-scope | wrong-type anon | wrong-type bad-token | wrong-type api-key | wrong-type no-scope | malformed anon | malformed bad-token | malformed api-key | malformed no-scope",
+      "404 1 0": "absent all | empty all | wrong-type all | malformed all"
     },
     "PUT /api/unknown/x": {
-      "absent anon": [404, 0, 0],
-      "absent bad-token": [404, 0, 0],
-      "absent api-key": [404, 0, 0],
-      "absent no-scope": [404, 0, 0],
-      "absent all": [404, 1, 0],
-      "empty anon": [404, 0, 0],
-      "empty bad-token": [404, 0, 0],
-      "empty api-key": [404, 0, 0],
-      "empty no-scope": [404, 0, 0],
-      "empty all": [404, 1, 0],
-      "wrong-type anon": [404, 0, 0],
-      "wrong-type bad-token": [404, 0, 0],
-      "wrong-type api-key": [404, 0, 0],
-      "wrong-type no-scope": [404, 0, 0],
-      "wrong-type all": [404, 1, 0],
-      "malformed anon": [404, 0, 0],
-      "malformed bad-token": [404, 0, 0],
-      "malformed api-key": [404, 0, 0],
-      "malformed no-scope": [404, 0, 0],
-      "malformed all": [404, 1, 0]
+      "404 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope | empty anon | empty bad-token | empty api-key | empty no-scope | wrong-type anon | wrong-type bad-token | wrong-type api-key | wrong-type no-scope | malformed anon | malformed bad-token | malformed api-key | malformed no-scope",
+      "404 1 0": "absent all | empty all | wrong-type all | malformed all"
     }
   }
 }

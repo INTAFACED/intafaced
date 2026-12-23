@@ -7,11 +7,6 @@
       "reason": "devDependency used by a script only, not imported by service code (architecture refactor map B1)"
     },
     {
-      "rule": "B-reads",
-      "file": "packages/execution-house-tenant/src/mount-vs-tracker.ts",
-      "reason": "mount-vs-tracker honesty check over svc-execution source; reads only (map B2)"
-    },
-    {
       "rule": "M-balance",
       "file": "services/svc-trade/drizzle/20261218060000_trade_affiliate_accruals.sql",
       "detail": "hold_amount",
@@ -55,6 +50,71 @@
       "rule": "M-entries",
       "file": "services/svc-pay/src/portal-reads/statement.ts",
       "reason": "merchant statement line for display, built from ledger reads; posts nothing"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/config/src/beta-posture.ts",
+      "reason": "names it to refuse it: a beta that points at a mainnet host does not start"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/config/src/beta-posture.test.ts",
+      "reason": "proves the refusal in beta-posture.ts"
+    },
+    {
+      "rule": "R-host",
+      "file": "tooling/beta/beta-host.test.mjs",
+      "reason": "proves that the beta host refuses it"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/venue-hyperliquid/src/venue.test.ts",
+      "reason": "proves that the testnet venue refuses it"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/venue-hyperliquid/scripts/live-steps.test.ts",
+      "reason": "proves that the testnet script refuses it"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/venue-hyperliquid/scripts/testnet-send.test.ts",
+      "reason": "proves that the testnet script refuses it"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/venue-hyperliquid/scripts/faucet-activate.ts",
+      "reason": "an older script that a person runs by hand to activate the test network faucet, with its own caps; no service loads it"
+    },
+    {
+      "rule": "R-host",
+      "file": "crates/service-kit/tests/pq_tls.rs",
+      "reason": "a test of the TLS handshake only; it sends no request"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/market-reader/src/reader.test.ts",
+      "reason": "proves the one address the reader opens, with a fake socket"
+    },
+    {
+      "rule": "R-host",
+      "file": "packages/market-reader/src/only-reads.test.ts",
+      "reason": "proves the one address the reader asks, with a fake fetch"
+    },
+    {
+      "rule": "R-host",
+      "file": "tooling/ci/boundary-scan.mjs",
+      "reason": "the rule itself"
+    },
+    {
+      "rule": "R-host",
+      "file": "tooling/ci/boundary-scan.test.mjs",
+      "reason": "the planted faults of the rule itself"
+    },
+    {
+      "rule": "R-reader",
+      "file": "tooling/ci/boundary-scan.test.mjs",
+      "reason": "the planted faults of the rule itself"
     }
   ]
 }

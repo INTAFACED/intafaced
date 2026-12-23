@@ -5,7 +5,7 @@ type Fn = (...args: never[]) => unknown;
 
 export type UserVenueReadName = Exclude<
   { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
-  'submit' | 'watchBook' | 'watchTrades'
+  'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'
 >;
 
 type ArgNames<F> = F extends (...args: infer P) => unknown ? { readonly [I in keyof P]: string } : never;
@@ -26,7 +26,7 @@ export const USER_VENUE_READS = {
   priceHistory: { path: '/price-history', args: ['symbol', 'kind', 'since'] },
   trades: { path: '/trades', args: ['symbol', 'limit'] },
   candles: { path: '/candles', args: ['symbol', 'interval', 'query'] },
-  prepare: { path: '/prepare', args: ['account', 'signer', 'intent'] },
+  prepare: { path: '/prepare', args: ['account', 'signer', 'intent', 'landBy'] },
   balances: { path: '/balances', args: ['account'] },
   openOrders: { path: '/open-orders', args: ['account'] },
   orderByClientId: { path: '/order-by-client-id', args: ['account', 'venueClientOrderId'] },

@@ -1,9 +1,5 @@
 {
   "files": {
-    "services/svc-execution/src/router.ts": {
-      "sign": 0,
-      "caller": 1
-    },
     "services/svc-identity/src/action-approval-router.ts": {
       "sign": 0,
       "caller": 1

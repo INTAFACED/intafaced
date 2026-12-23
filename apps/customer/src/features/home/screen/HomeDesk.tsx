@@ -35,10 +35,9 @@ import {
   type Decimal,
   type HomePortfolio,
   type Loadable,
-  type MarketRow,
   type TickerRow,
 } from './deps';
-import { listings } from './select';
+import type { Listing } from './select';
 import type { HomePanelId } from './tiles';
 import '@intafaced/ui/app/rooms/home.css';
 
@@ -54,7 +53,7 @@ type Props = {
   portfolio: Loadable<HomePortfolio>;
   launch: ReturnType<typeof useLaunchVenue>;
   source: string;
-  markets: Loadable<MarketRow[]>;
+  listed: readonly Listing[];
   tickers: Loadable<Record<string, TickerRow>>;
   series: ReactNode;
   ranges: ReactNode;
@@ -403,7 +402,7 @@ function DeskContents({
   portfolio,
   launch,
   source,
-  markets,
+  listed,
   tickers,
   series,
   ranges,
@@ -460,7 +459,7 @@ function DeskContents({
     [launch, valuation, bank],
   );
   const positions = countedPositions(open.status === 'ready' ? open.data : null, { owner: Boolean(owner), launch: Boolean(launch) });
-  const partial = standing && (standing.reading || standing.unread.length > 0 || standing.parts.some((x) => x.missing.length > 0));
+  const partial = !!valued?.partial;
   const complete = launch ? !!valuation && !partial && !!valued?.wallet : !!bank || portfolio.status === 'empty';
   const rows = useMemo(() => deskRows(holdings, positions, complete), [holdings, positions, complete]);
   const exposure = view !== 'holdings';
@@ -468,14 +467,13 @@ function DeskContents({
     () => sortRows(view === 'holdings' ? rows.filter((r) => r.held) : rows, order, exposure),
     [rows, order, view, exposure],
   );
-  const spot = useMemo(() => listings(markets.status === 'ready' ? markets.data : []), [markets]);
-  const byAsset = new Map(spot.map((item) => [item.base, item]));
+  const byAsset = new Map(listed.map((item) => [item.base, item]));
   const rowOf = new Map(rows.map((r) => [r.asset, r]));
   const pick =
     (order.choice && (rowOf.has(order.choice) || byAsset.has(order.choice)) ? order.choice : null) ??
     sorted.find((r) => r.class !== 'cash' && byAsset.has(r.asset))?.asset ??
     (suggested && byAsset.has(suggested) ? suggested : null) ??
-    spot[0]?.base ??
+    listed[0]?.base ??
     sorted[0]?.asset ??
     null;
   const selected = pick ? (rowOf.get(pick) ?? null) : null;
@@ -522,7 +520,7 @@ function DeskContents({
 
   const ticket = setup?.refused ? null : launch && !owner ? (
     connect
-  ) : launch && owner && pick && listing && !hidden && !isHiddenPath('/trade/buy') ? (
+  ) : launch && owner && pick && listing && !listing.perp && !hidden && !isHiddenPath('/trade/buy') ? (
     <Suspense fallback={<Skel rows={3} label={t('Trade')} />}>
       <PortfolioTicket
         key={owner + ':' + pick}
@@ -538,23 +536,24 @@ function DeskContents({
         asset={pick}
         owner={owner}
         status={launch}
-        fallback={<TradeLinks asset={pick} listed={!!listing} />}
+        fallback={<TradeLinks asset={pick} listing={listing} />}
       />
     </Suspense>
   ) : pick ? (
-    <TradeLinks asset={pick} listed={!!listing} />
+    <TradeLinks asset={pick} listing={listing} />
   ) : null;
 
+  const yours = selected && !complete ? { ...selected, amount: null, usdChange24h: null } : selected;
   const pane = pick ? (
     <AssetPane
       asset={pick}
-      row={selected}
+      row={yours}
       listing={listing}
       quote={quote}
       mark={mark}
       source={source}
       hidden={hidden}
-      known={heldState(selected, {
+      known={heldState(yours, {
         wallet: Boolean(launch && !valued?.wallet),
         complete: complete && positions !== null,
         reading: reading || open.status === 'loading',
@@ -574,10 +573,10 @@ function DeskContents({
     <nav className="hd-tabs" aria-label={t('Portfolio')}>
       <div>
         <Press aria-pressed={view === 'exposure'} onClick={() => setView('exposure')}>
-          {t('Exposure')} <small>{rows.length || null}</small>
+          {t('Exposure')} <small>{complete && positions !== null ? rows.length || null : null}</small>
         </Press>
         <Press aria-pressed={view === 'holdings'} onClick={() => setView('holdings')}>
-          {t('Holdings')} <small>{rows.filter((r) => r.held).length || null}</small>
+          {t('Holdings')} <small>{complete ? rows.filter((r) => r.held).length || null : null}</small>
         </Press>
         <Press data-testid="portfolio-positions" aria-pressed={view === 'positions'} onClick={() => setView('positions')}>
           {t('Positions')} <small>{open.status === 'ready' && !hidden ? (positions ?? open.data.positions).length : null}</small>
@@ -614,7 +613,9 @@ function DeskContents({
             ? t('Holdings need wallet')
             : (launch ? standing?.prices === null : false)
               ? t('Holdings need prices')
-              : t('No priced holdings')}
+              : partial || standing?.parts.some((x) => x.elsewhere.length > 0)
+                ? t('Some balances are unavailable and excluded.')
+                : t('No priced holdings')}
         </p>
       ) : (
         <AssetTable
@@ -705,9 +706,10 @@ function DeskContents({
             <div className="hd-actions">
               {actions}
               {!hidden && exclusions.length > 0 && (
-                <p className="hd-note">{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</p>
+                <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
               {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
+              {!hidden && !partial && valued?.verify && <p className="hd-note">{t('Spending needs verification')}</p>}
             </div>
           </div>
           <div className="hd-plot">{chart}</div>
@@ -737,12 +739,15 @@ function DeskContents({
         </section>
         <Movers rows={rows} hidden={hidden} onChoose={choose} chosen={pick ?? undefined} />
       </div>
-      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={!!partial} />
+      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={partial} />
       {tabs}
       {region}
     </Workspace>
   );
 }
+
+const shortList = (assets: readonly string[]) =>
+  assets.length > 4 ? `${assets.slice(0, 3).join(', ')} +${num.count(assets.length - 3)}` : assets.join(', ');
 
 function emptyRow(asset: string): DeskRow {
   return {
@@ -757,9 +762,17 @@ function emptyRow(asset: string): DeskRow {
   };
 }
 
-function TradeLinks({ asset, listed }: { asset: string; listed: boolean }) {
+function TradeLinks({ asset, listing }: { asset: string; listing: Listing | undefined }) {
   const { t } = commandCopy.useCopy();
-  if (!listed || isHiddenPath('/trade/buy'))
+  if (listing?.perp)
+    return (
+      <p className="hd-trade-links">
+        <Key variant="lime" href={'/trade/futures/' + encodeURIComponent(listing.symbol)}>
+          {t('Trade {asset}', { asset })}
+        </Key>
+      </p>
+    );
+  if (!listing || isHiddenPath('/trade/buy'))
     return (
       <p className="hd-trade-links">
         <a href={coinHref(asset)}>{t('All markets')}</a>

@@ -2,8 +2,7 @@ import { createHmac } from 'node:crypto';
 import { loadProfile } from '../owner-settings.mjs';
 import path from 'node:path';
 import { confirmFounderEmails } from '../local-test-founders.mjs';
-import { founderTotp, makeContext } from '../local-test-gates.mjs';
-import { LOCAL_TEST_DEVICE_KEY } from '../local-test-device.mjs';
+import { founderSignIn, makeContext } from '../local-test-gates.mjs';
 import { publicWords } from '../public-words.mjs';
 
 export const TEST_MEMBERSHIP_TIERS = Object.freeze([
@@ -32,16 +31,8 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
       edgeUrl,
       log: say,
       signIn: async (f) => {
-        ctx ??= await makeContext({ log: () => {} });
-        const login = await ctx.edge.mutate('identity', 'auth.login', {
-          identifier: f.handle,
-          password: f.password,
-          totpCode: await founderTotp(ctx, f.key, f.totpSecret),
-          deviceKey: LOCAL_TEST_DEVICE_KEY,
-        });
-        const token = login.json?.result?.data?.accessToken;
-        if (typeof token !== 'string') throw new Error(`founder ${f.key} could not sign in to confirm their email (${login.status})`);
-        return token;
+        ctx ??= await makeContext({ log: () => {}, keepSignIns: true });
+        return founderSignIn(ctx, f.key, { ...f });
       },
     });
   } catch (err) {
@@ -73,6 +64,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }
       : {}),
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
+    ...(process.env.LOCAL_STACK_NEXT_FRONT ? { IDENTITY_NEXT_FRONT_USER_IDS: process.env.LOCAL_STACK_NEXT_FRONT } : {}),
     ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
     // External: a WebAuthn relying-party ID must be a hostname.
     WEBAUTHN_ENABLED: 'true',

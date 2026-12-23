@@ -36,7 +36,7 @@ function Draw({
         'USD',
       )}
       venue={{ data: { ...VENUE, rows }, failure: null }}
-      wallet={{ data: null, failure: { message: 'no answer' } }}
+      wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
       partner={partner}
       partnerAccount={account}
       deposits={{ status: 'ready', data: { value: [] } }}
@@ -82,7 +82,7 @@ describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', ()
             'USD',
           )}
           venue={{ data: { ...VENUE, rows }, failure: null }}
-          wallet={{ data: null, failure: { message: 'no answer' } }}
+          wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
           partner={{ state: 'none' }}
           partnerAccount={{ state: 'none' }}
           deposits={{ status: 'ready', data: { value: [] } }}
@@ -125,4 +125,19 @@ it('says an open order holds the lock and links to the orders', () => {
   expect(renderToString(<Draw partner={{ state: 'none' }} rows={two} />)).toContain(
     '1 USDC and 2 ETH locked; the venue does not say by what.',
   );
+});
+
+// Catches: "2.42 USDC locked; the venue does not say by what" over the margin of the customer's own open position (#16668).
+it('names the recorded position whose margin is the lock, and links to Positions', async () => {
+  const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  const [position] = venue.positions;
+  const perp = venue.balances.find((row) => row.asset === 'USDC-PERP')!;
+  expect(perp.marginFor).toEqual({
+    amount: perp.locked,
+    positions: [{ symbol: position!.symbol, side: position!.side, margin: perp.locked }],
+  });
+  const html = renderToString(<Draw partner={{ state: 'none' }} rows={venueRows([perp], [])} />);
+  expect(html).toContain(`USDC as margin for your ${position!.symbol} ${position!.side}.`);
+  expect(html).toContain('href="/trade/positions"');
+  expect(html).not.toContain('does not say');
 });

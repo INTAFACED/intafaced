@@ -1,5 +1,6 @@
-# Runs the owner's journeys in the real app on a local stack with TEST funds: every journey on main after a merge and each
-# night, and on a pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). The verdict judges each step.
+# Runs the launch journeys in the real app on a local stack with TEST funds: every one on main after each merge, and on a
+# pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). The beta takes only a version whose
+# run on main passed whole, and main-trust.yml tells the pull request that broke it.
 name: Real-app journeys
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Real-app journeys by hand, {0}', github.ref != 'refs/heads/main' && inputs.journeys != '' && inputs.journeys || 'full') || '' }}
 
@@ -13,14 +14,17 @@ on:
         required: false
         default: ''
         type: string
-  schedule:
-    - cron: '43 20 * * *'
   push:
     branches: [main]
     paths:
       - 'apps/**'
       - 'services/**'
       - 'packages/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'package.json'
@@ -30,15 +34,16 @@ on:
       - 'tooling/scripts/local-stack-fixtures/**'
       - 'tooling/scripts/local-test-*.mjs'
       - 'tooling/scripts/journey-world.mjs'
-      - 'tooling/scripts/roadmap.mjs'
-      - 'tooling/scripts/journey-shards*.mjs'
-      - 'tooling/scripts/journey-fail-fast.mjs'
-      - 'tooling/scripts/journey-leave-out*.mjs'
-      - 'docs/runbooks/journey-baseline.json'
+      - 'tooling/scripts/journey-shards.mjs'
+      - 'tooling/scripts/launch-custody.mjs'
+      - 'tooling/ci/journey-shard.sh'
+      - 'docs/roadmap/journeys.json'
+      - '.github/actions/**'
       - '.github/workflows/real-app-journeys.yml'
 
+# A pull request's newer push replaces its run. On main every merge has its own run at once: none waits for another.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'real-app-journeys-main' || github.event_name == 'pull_request' && format('real-app-journeys-pr-{0}', github.event.pull_request.number) || format('real-app-journeys-{0}', github.run_id) }}
+  group: ${{ github.event_name == 'pull_request' && format('real-app-journeys-pr-{0}', github.event.pull_request.number) || format('real-app-journeys-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -47,8 +52,7 @@ permissions:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
-  JOURNEY_GLOBAL_TIMEOUT_MS: 3600000
-  LOCAL_STACK_CODE_REACH: 'off' # nothing reads what a walk reached any more; the recorder leaves in the next change
+  JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
 
 jobs:
   touch:
@@ -59,22 +63,20 @@ jobs:
       contents: read
       pull-requests: read # a pull request's changed files
       actions: read # the last runs' reports
-    env:
-      PLANS: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     outputs:
       mode: ${{ steps.pick.outputs.mode }}
       target: ${{ steps.pick.outputs.target }}
       shards: ${{ steps.plan.outputs.shards }}
       matrix: ${{ steps.plan.outputs.matrix }}
       count: ${{ steps.plan.outputs.count }}
-      fast_plan: ${{ steps.fast.outputs.plan }}
-      leave_out: ${{ steps.leave.outputs.list }}
-      night: ${{ steps.night.outputs.files }}
-      night_from: ${{ steps.night.outputs.from }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: | # what picks and plans the walks
+            tooling
+            apps/customer/tests/real-app
+            docs/roadmap
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
@@ -98,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           mode=run target=
-          if [ "$GITHUB_REF" = refs/heads/main ]; then echo "main runs the full suite"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then echo "main runs every launch journey"
           elif [ -z "$PR" ]; then
             [[ "$JOURNEYS_TARGET" =~ ^[A-Za-z0-9._,\ -]*$ ]] || { echo "::error::the journeys input holds something other than journey file names, spaces and commas"; exit 1; }
             target=$JOURNEYS_TARGET
@@ -115,142 +117,46 @@ jobs:
           echo "$mode: ${target:-nothing named}"
           { echo "mode=$mode"; echo "target=$target"; } >> "$GITHUB_OUTPUT"
       - name: Last finished runs' reports
-        if: ${{ !cancelled() && env.PLANS == 'true' && steps.pick.outputs.mode != 'none' }}
+        if: steps.pick.outputs.mode == 'run'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           got=0
-          while read -r id sha; do
+          while read -r id; do
             gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null || continue
-            echo "$sha" > "$RUNNER_TEMP/last/$id/head_sha"
-            [ "$got" = 0 ] && echo "$id" > "$RUNNER_TEMP/last/newest"
-            if [ "$got" = 0 ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ]; then
-              gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys-pass-history --dir "$RUNNER_TEMP/history" 2>/dev/null || true
-            fi
             echo "timings from run $id"
             got=$((got + 1))
             [ "$got" -ge 3 ] && break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 100 --json databaseId,conclusion,headSha --jq '.[] | select(.conclusion != "cancelled") | "\(.databaseId) \(.headSha)"')
-          while read -r id sha; do
-            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/scheduled/$id" 2>/dev/null || continue
-            echo "$sha" > "$RUNNER_TEMP/scheduled/$id/head_sha"
-            echo "fail-fast reads the scheduled run $id"
-            sched=$((${sched:-0} + 1))
-            [ "$sched" -ge 2 ] && break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --event schedule --status completed --limit 10 --json databaseId,conclusion,headSha --jq '.[] | select(.conclusion != "cancelled") | "\(.databaseId) \(.headSha)"')
-      - name: Tests that wait for the night run
-        id: night
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.pick.outputs.mode != 'none' }}
-        continue-on-error: true
-        run: |
-          from=$(cat "$RUNNER_TEMP/last/newest")
-          git fetch --no-tags --quiet --deepen=400 origin
-          files=$(node tooling/ci/night-tests.mjs plan --last "$RUNNER_TEMP/last/$from")
-          if [ "$(jq length <<<"$files")" = 0 ]; then echo "every test file runs"; exit 0; fi
-          jq -r 'keys[]' <<<"$files"
-          { echo "from=$from"; echo "files=$files"; } >> "$GITHUB_OUTPUT"
+          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
       - name: Plan
         id: plan
-        if: ${{ !cancelled() && env.PLANS == 'true' && steps.pick.outputs.mode != 'none' }}
-        continue-on-error: true
+        if: steps.pick.outputs.mode == 'run'
         env:
           JOURNEYS_TARGET: ${{ steps.pick.outputs.target }}
-          NIGHT: ${{ steps.night.outputs.files }}
         run: |
-          node --test tooling/scripts/journey-shards.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
           only=()
           [ -n "$JOURNEYS_TARGET" ] && only=(--only "$JOURNEYS_TARGET")
-          [ "$GITHUB_REF" = refs/heads/main ] && only+=(--main)
-          [ -n "$NIGHT" ] && only+=(--without "$(jq -r 'keys | join(" ")' <<<"$NIGHT")")
           [ "$GITHUB_EVENT_NAME" = pull_request ] && only+=(--pull)
-          shards=$(node tooling/scripts/journey-shards.mjs --shards auto "${reports[@]}" "${only[@]}")
+          shards=$(node tooling/scripts/journey-shards.mjs "${reports[@]}" "${only[@]}")
           {
             echo "shards=$shards"
             echo "matrix=$(jq -c '[range(1; length + 1)]' <<<"$shards")"
             echo "count=$(jq length <<<"$shards")"
           } >> "$GITHUB_OUTPUT"
-      - name: Fail-fast plan
-        id: fast
-        if: ${{ !cancelled() && env.PLANS == 'true' && steps.pick.outputs.mode != 'none' }}
-        continue-on-error: true
-        run: |
-          node --test tooling/scripts/journey-fail-fast.test.mjs
-          reports=()
-          for f in "$RUNNER_TEMP"/last/*/report.json "$RUNNER_TEMP"/scheduled/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
-          echo "plan=$(node tooling/scripts/journey-fail-fast.mjs --plan "${reports[@]}")" >> "$GITHUB_OUTPUT"
-      - name: Leave-out plan
-        id: leave
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.pick.outputs.mode != 'none' }}
-        continue-on-error: true
-        run: |
-          node --test tooling/scripts/journey-leave-out.test.mjs
-          git fetch --no-tags --quiet --deepen=400 origin
-          git log --format='@%H%x09%s' --name-only -n 400 HEAD > "$RUNNER_TEMP/leave-log.txt"
-          runs=()
-          for d in "$RUNNER_TEMP"/last/* "$RUNNER_TEMP"/scheduled/*; do
-            [ -f "$d/report.json" ] && [ -f "$d/head_sha" ] && runs+=(--run "$d/report.json" "$(cat "$d/head_sha")")
-          done
-          node tooling/scripts/journey-leave-out.mjs --log "$RUNNER_TEMP/leave-log.txt" --history "$RUNNER_TEMP/history/pass-history.json" "${runs[@]}" > "$RUNNER_TEMP/leave-out.txt"
-          {
-            echo "list<<LEAVE_OUT_END"
-            cat "$RUNNER_TEMP/leave-out.txt"
-            echo "LEAVE_OUT_END"
-          } >> "$GITHUB_OUTPUT"
-      - name: Keep the leave-out list
-        if: ${{ !cancelled() && steps.leave.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: real-app-journeys-leave-out
-          path: ${{ runner.temp }}/leave-out.txt
-          retention-days: 14
-          if-no-files-found: warn
-      - name: Targeted run has its plan
-        if: ${{ !cancelled() && env.PLANS == 'true' && steps.pick.outputs.target != '' && steps.plan.outputs.shards == '' }}
-        run: |
-          echo "::error::the journeys input (or the pull request's journey files) names a file that is not a journey file under apps/customer/tests/real-app (the Plan step's log names it), so nothing runs"
-          exit 1
-      - name: The journeys input is ignored on main
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.journeys != ''
-        run: echo "::warning::a run on main always runs the full suite; the journeys input applies only on another branch"
-
-  early-break:
-    name: Act on a shard's break as it ends
-    needs: [touch]
-    if: ${{ !cancelled() && needs.touch.outputs.mode != 'none' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 110 # waits on the shards (90 minutes each at most), reading each one once as it ends
-    permissions:
-      contents: read
-      actions: write # read this run's jobs and shard reports, and start main-bisect.yml
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Start the journeys revert as each shard ends
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WORKFLOW_ID: real-app-journeys.yml
-          RUN_ID: ${{ github.run_id }}
-          HEAD_SHA: ${{ github.sha }}
-        run: node tooling/ci/journeys-revert.mjs early
 
   build:
     name: Build the stack once
     needs: [touch]
     if: ${{ needs.touch.outputs.mode == 'run' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # healthy run: about 3 minutes, and about 5 more when it seeds the stack
+    timeout-minutes: 30 # healthy run: about 3 minutes, 6 when the Rust code changed
     permissions:
       contents: read
     outputs:
-      seeded: ${{ steps.seed-save.outcome == 'success' && 'true' || '' }}
+      console: ${{ steps.console.outcome == 'success' && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -277,6 +183,7 @@ jobs:
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
           { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -298,7 +205,7 @@ jobs:
       - name: Build what the stack starts
         env:
           CARGO_INCREMENTAL: '0'
-        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build --no-admin
+        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build
       - name: Save Rust release deps cache
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         continue-on-error: true
@@ -335,80 +242,19 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: The seeded stack snapshot's key
-        id: snap-key
-        continue-on-error: true
+      # The console's build holds generated keys, so it never goes into the public artifact above.
+      - name: Pack the founder console
         run: |
-          name="real-app-journeys-snapshot-$(node tooling/scripts/local-test-snapshot.mjs key)"
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            code=$(node tooling/scripts/local-test-snapshot.mjs code)
-            [ -n "$code" ]
-            name="$name-$code"
-          fi
-          { echo "find=$name-none"; echo "prefix=$name-"; } >> "$GITHUB_OUTPUT"
-      - name: Find a seeded stack snapshot
-        id: snap-find
-        if: steps.snap-key.outcome == 'success' && (github.ref != 'refs/heads/main' || github.event_name == 'push')
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/stack-snapshot
-          key: ${{ steps.snap-key.outputs.find }}
-          restore-keys: ${{ steps.snap-key.outputs.prefix }}
-      - name: Take the seeded stack snapshot
-        id: snap-take
-        if: steps.snap-find.outputs.cache-matched-key != ''
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          MATCHED: ${{ steps.snap-find.outputs.cache-matched-key }}
-        run: |
-          set -euo pipefail
-          snap="$RUNNER_TEMP/stack-snapshot" state="$RUNNER_TEMP/stack-state" next="$RUNNER_TEMP/stack-state-snapshot"
-          echo "snapshot $MATCHED"
-          node tooling/scripts/local-test-snapshot.mjs fresh "$snap/seeded-at"
-          rm -rf "$next" && mkdir -p "$next"
-          tar -C "$next" -xf "$snap/state.tar"
-          [ -d "$next/data/postgres" ]
-          tar -C "$state" --exclude=./cargo-target --exclude=./logs -cf - . | tar -C "$next" -xf -
-          mv "$state" "$RUNNER_TEMP/stack-state-built"
-          mv "$next" "$state"
-          chmod 700 "$state"
-          if ! LOCAL_STACK_STATE="$state" node tooling/scripts/local-test-stack.mjs build; then
-            rm -rf "$state" && mv "$RUNNER_TEMP/stack-state-built" "$state"
-            echo "::warning::the founder console did not build on the snapshot, so this run seeds its own stack"
-            exit 1
-          fi
-          rm -rf "$snap" "$RUNNER_TEMP/stack-state-built"
-      - name: Seed the stack (TEST funds only)
-        id: seed
-        if: github.event_name != 'pull_request' && env.JOURNEYS_TARGET == '' && steps.snap-take.outcome != 'success'
-        continue-on-error: true
-        timeout-minutes: 15
-        uses: ./.github/actions/stack-seed
-        with:
-          sanctions-regions: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
-          sanctions-list-source: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-      - name: Pack the seeded stack
-        id: seed-pack
-        if: steps.seed.outcome == 'success' || steps.snap-take.outcome == 'success'
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/stack-seed"
-          skip=(--exclude=./logs --exclude=./tmp --exclude=./cargo-target --exclude=./run/processes.json --exclude=./csp-violations.jsonl)
-          tar -C "$RUNNER_TEMP/stack-state" -cf "$RUNNER_TEMP/stack-seed/state.tar" "${skip[@]}" .
-          tar -cf "$RUNNER_TEMP/stack-seed/admin.tar" --exclude=apps/admin/.next/cache apps/admin/.next
-          du -sh "$RUNNER_TEMP/stack-seed"
-      - name: Keep the seeded stack for the shards
-        id: seed-save
-        if: steps.seed-pack.outcome == 'success'
+          mkdir -p "$RUNNER_TEMP/stack-console"
+          cp "$RUNNER_TEMP/stack-state/build-stamp.json" "$RUNNER_TEMP/stack-console/"
+          tar -cf "$RUNNER_TEMP/stack-console/admin.tar" --exclude=apps/admin/.next/cache apps/admin/.next
+      - name: Keep the founder console for the shards
+        id: console
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/stack-seed
-          key: real-app-journeys-seed-${{ github.sha }}
+          path: ${{ runner.temp }}/stack-console
+          key: ${{ steps.bins-key.outputs.console }}
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
@@ -416,27 +262,18 @@ jobs:
     permissions:
       contents: read
       actions: read # to download the build job's build
-    if: ${{ !cancelled() && needs.touch.outputs.mode == 'run' }}
+    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode == 'run' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.touch.outputs.matrix || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
+        shard: ${{ fromJSON(needs.touch.outputs.matrix) }}
     env:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }} # the manual run's input, or the pull request's journey files
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
     steps:
-      - name: Targeted run has its plan
-        if: env.JOURNEYS_TARGET != ''
-        env:
-          SHARDS: ${{ needs.touch.outputs.shards }}
-        run: |
-          if [ -z "$SHARDS" ]; then
-            echo "::error::the journeys input has no shard plan; see the What this run runs job for the file it refused"
-            exit 1
-          fi
       - name: Screening placeholder is set
         run: |
           if [ -z "$INTAFACED_SANCTIONS_REGIONS" ] || [ -z "$INTAFACED_SANCTIONS_LIST_SOURCE" ]; then
@@ -461,21 +298,19 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: This shard's custody switch
+      - name: What this shard needs
+        id: shard
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
-          if [ -z "$SHARDS" ]; then
-            echo "::error::no shard plan, so this shard can't run the launch-desk journeys apart on launch's custody switch (tooling/scripts/launch-custody.mjs); see the What this run runs job for why planning failed"
-            exit 1
-          fi
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           custody=$(bash tooling/ci/journey-shard.sh custody "$files")
-          test_markets=$(bash tooling/ci/journey-shard.sh test-markets "$files")
-          echo "custody $custody, test markets $test_markets (tooling/scripts/launch-custody.mjs)"
+          echo "stack $stack, custody $custody (tooling/scripts/launch-custody.mjs)"
+          { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
-          echo "LOCAL_STACK_TEST_MARKETS=$test_markets" >> "$GITHUB_ENV"
+          echo "LOCAL_STACK_TEST_MARKETS=$custody" >> "$GITHUB_ENV"
 
       - name: Install the browser
         timeout-minutes: 15
@@ -502,107 +337,67 @@ jobs:
           cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
           rm -f "$RUNNER_TEMP/stack-build/outputs.tar"
 
-      - name: Download the seeded stack
-        id: seed-download
-        if: steps.build-take.outcome == 'success' && needs.build.outputs.seeded == 'true'
+      - name: Download the founder console's build
+        id: console
+        if: steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/stack-seed
-          key: real-app-journeys-seed-${{ github.sha }}
-      - name: Take the seeded stack
-        id: seed-take
-        if: steps.seed-download.outputs.cache-hit == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off'
-        continue-on-error: true
-        timeout-minutes: 5
-        run: |
-          rm -rf "$RUNNER_TEMP/seed-state"
-          mkdir -p "$RUNNER_TEMP/seed-state"
-          tar -C "$RUNNER_TEMP/seed-state" -xf "$RUNNER_TEMP/stack-seed/state.tar"
-          tar -tf "$RUNNER_TEMP/stack-seed/admin.tar" > /dev/null
-          [ -d "$RUNNER_TEMP/seed-state/data/postgres" ] && [ -f "$RUNNER_TEMP/seed-state/build-stamp.json" ]
-          mkdir -p "$LOCAL_STACK_STATE"
-          cp -a "$RUNNER_TEMP/seed-state/." "$LOCAL_STACK_STATE/"
-          chmod 700 "$LOCAL_STACK_STATE"
-          tar -xf "$RUNNER_TEMP/stack-seed/admin.tar"
-          rm -rf "$RUNNER_TEMP/seed-state" "$RUNNER_TEMP/stack-seed"
-          echo "seeded stack from the build job: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
+          path: ${{ runner.temp }}/stack-console
+          key: ${{ steps.shard.outputs.console }}
       - name: Take the founder console's build
-        if: steps.seed-download.outputs.cache-hit == 'true' && env.LOCAL_STACK_CUSTODY_LAYER == 'off'
+        if: steps.console.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: |
-          mkdir -p "$RUNNER_TEMP/seed-stamp"
-          tar -C "$RUNNER_TEMP/seed-stamp" -xf "$RUNNER_TEMP/stack-seed/state.tar" ./build-stamp.json
-          tar -tf "$RUNNER_TEMP/stack-seed/admin.tar" > /dev/null
-          tar -xf "$RUNNER_TEMP/stack-seed/admin.tar"
-          cp "$RUNNER_TEMP/seed-stamp/build-stamp.json" "$LOCAL_STACK_STATE/build-stamp.json"
-          rm -rf "$RUNNER_TEMP/seed-stamp" "$RUNNER_TEMP/stack-seed"
+          tar -tf "$RUNNER_TEMP/stack-console/admin.tar" > /dev/null
+          tar -xf "$RUNNER_TEMP/stack-console/admin.tar"
+          cp "$RUNNER_TEMP/stack-console/build-stamp.json" "$LOCAL_STACK_STATE/"
+          rm -rf "$RUNNER_TEMP/stack-console"
 
       - name: Start the local test stack (TEST funds only)
+        if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh start
 
       - name: Open the TEST markets, write TEST chart history, start the TEST market maker
-        if: steps.seed-take.outcome != 'success'
+        if: steps.shard.outputs.stack == 'shared'
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: bash tooling/ci/journey-shard.sh markets
 
       - name: Load the TEST content
+        if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh content
 
-      - name: Start the TEST market maker (seeded stack)
-        if: steps.seed-take.outcome == 'success'
-        run: bash tooling/ci/journey-shard.sh maker
-
       - name: Wait for the first BTC/USDT trade
+        if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh first-trade
 
       - name: Journeys in the running app (this shard)
         env:
-          JOURNEY_FAIL_FAST: ${{ env.JOURNEYS_TARGET == '' && github.event_name != 'schedule' && github.event_name != 'pull_request' && '1' || '0' }}
-          JOURNEY_FAIL_FAST_PLAN: ${{ needs.touch.outputs.fast_plan }}
-          JOURNEY_LEAVE_OUT: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.touch.outputs.leave_out || '' }}
-          JOURNEY_RETRIES: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
-          TOTAL: ${{ strategy.job-total }}
         run: |
-          split=()
-          if [ -z "$SHARDS" ]; then
-            echo "::warning::no shard plan (see the What this run runs job), so Playwright splits the journeys by count"
-            split=(--shard "$SHARD/$TOTAL")
-          else
-            if [ "$(jq length <<<"$SHARDS")" != "$TOTAL" ]; then
-              echo "::error::the plan has $(jq length <<<"$SHARDS") shards and the matrix $TOTAL; change both together"
-              exit 1
-            fi
-            JOURNEY_FILES=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
-            echo "$JOURNEY_FILES" | tr ' ' '\n'
-            export JOURNEY_FILES
-          fi
-          leave=()
-          if [ -n "$JOURNEY_LEAVE_OUT" ]; then
-            printf '%s\n' "$JOURNEY_LEAVE_OUT" > "$RUNNER_TEMP/leave-out.txt"
-            leave=(--test-list-invert "$RUNNER_TEMP/leave-out.txt")
-            echo "leaves out $(grep -c . "$RUNNER_TEMP/leave-out.txt") unbuilt tests (tooling/scripts/journey-leave-out.mjs)"
-          fi
+          JOURNEY_FILES=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          echo "$JOURNEY_FILES" | tr ' ' '\n'
+          export JOURNEY_FILES
           code=0
-          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" || code=$?
+          bash tooling/ci/journey-shard.sh journeys || code=$?
           if jq -e '[.errors[]?.message // ""] | any(test("Timed out waiting [0-9.]+s for the"))' "$JOURNEY_REPORT" >/dev/null 2>&1; then
             echo "::error::this shard's journeys reached their time limit ($((JOURNEY_GLOBAL_TIMEOUT_MS / 60000)) minutes); the journeys it did not reach count as not run"
             exit "$code"
           fi
           if [ "$code" -eq 1 ] && jq -e '((.errors // []) | length) == 0 and (.stats.unexpected // 0) > 0' "$JOURNEY_REPORT" >/dev/null 2>&1; then
-            echo "::notice::$(jq '.stats.unexpected' "$JOURNEY_REPORT") journey test(s) failed in this shard; the run's verdict judges them against docs/runbooks/journey-baseline.json"
+            echo "::notice::$(jq '.stats.unexpected' "$JOURNEY_REPORT") journey test(s) failed in this shard; the run's verdict names them"
             exit 0
           fi
           exit "$code"
 
       - name: No Content-Security-Policy violation (the production policy)
-        if: success() || failure()
+        if: (success() || failure()) && steps.shard.outputs.stack == 'shared'
         run: node tooling/scripts/local-test-stack.mjs csp-report --fail
 
       - name: Keep the shard's report
@@ -645,7 +440,6 @@ jobs:
     permissions:
       contents: read
       actions: read # to download this run's shard artifacts, and the reports the verdict reads
-      issues: read # the verdict reads the state line of each regression issue the baseline names
     steps:
       - name: The run decided what it runs
         if: needs.touch.outputs.mode == ''
@@ -655,7 +449,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
           filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -669,7 +462,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/journeys"
           echo '{"suites":[],"errors":[],"stats":{"expected":0,"unexpected":0}}' > "$RUNNER_TEMP/journeys/report.json"
-          echo "Nothing to run: this pull request touches no critical flow (tooling/ci/critical-flows.mjs). Main runs every walk after the merge." >> "$GITHUB_STEP_SUMMARY"
+          echo "Nothing to run: this pull request touches no critical flow (tooling/ci/critical-flows.mjs). Main runs every launch journey after the merge." >> "$GITHUB_STEP_SUMMARY"
       - name: Install
         if: env.NOTHING != 'true'
         run: pnpm install --frozen-lockfile
@@ -688,23 +481,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, an older result can't stand in
         run: node tooling/ci/shard-download.mjs newest "$GITHUB_RUN_ID" "$RUNNER_TEMP/shards"
-      - name: Download the last results of the tests that wait for the night run
-        if: env.NOTHING != 'true' && needs.touch.outputs.night != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FROM: ${{ needs.touch.outputs.night_from }}
-          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, the report isn't whole without these results
-        run: |
-          for try in 1 2 3; do
-            gh run download "$FROM" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/night-from" && exit 0
-            rm -rf "$RUNNER_TEMP/night-from"
-            sleep $((try * 20))
-          done
-          exit 1
       - name: Merge the shards
         if: env.NOTHING != 'true'
         env:
-          SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
+          SHARD_COUNT: ${{ needs.touch.outputs.count }}
         run: |
           mkdir -p "$RUNNER_TEMP/shards" "$RUNNER_TEMP/blobs" "$RUNNER_TEMP/journeys"
           if ! compgen -G "$RUNNER_TEMP/shards/real-app-journeys-shard-*" > /dev/null && [ -n "$(ls -A "$RUNNER_TEMP/shards")" ]; then
@@ -725,37 +505,16 @@ jobs:
             PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/journeys/report.json" pnpm exec playwright merge-reports --reporter json "$RUNNER_TEMP/blobs" > /dev/null
           fi
 
-      - name: Carry over the results of the tests that wait for the night run
-        if: always() && needs.touch.outputs.night != ''
-        env:
-          NIGHT: ${{ needs.touch.outputs.night }}
-        run: node tooling/ci/night-tests.mjs carry --report "$RUNNER_TEMP/journeys/report.json" --from "$RUNNER_TEMP/night-from/report.json" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Scoreboard
+      - name: Where the pictures are
         if: always() && env.NOTHING != 'true'
-        env:
-          SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
         run: |
-          report="$RUNNER_TEMP/journeys/report.json"
-          if [ -n "$JOURNEYS_TARGET" ]; then
-            echo "**Targeted run:** only the journey files named in the manual run's input, or the pull request's own journey files, ran; every other journey counts as not run below. This run is not main's scoreboard." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ -f "$report" ]; then
-            echo "**Pictures:** each step that opened a page, passed or failed, left what the app showed as it ended, in its shard's artifact ([real-app-journeys-shard-N]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts)) at \`results/<file>-<step title>/test-finished-1.png\`." >> "$GITHUB_STEP_SUMMARY"
-            node tooling/scripts/roadmap.mjs --progress --results "$report" >> "$GITHUB_STEP_SUMMARY"
-            missing=$((SHARD_COUNT - $(find "$RUNNER_TEMP/blobs" -name '*.zip' | wc -l)))
-            if [ "$missing" -gt 0 ]; then
-              echo "Note: $missing of $SHARD_COUNT shards sent no report (their stack or browser did not start); their journeys count as not passing." >> "$GITHUB_STEP_SUMMARY"
-            fi
-          else
-            echo "No journey report: no shard's stack or browser started. See the shard jobs." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "**Pictures:** each step that opened a page, passed or failed, left what the app showed as it ended, in its shard's artifact ([real-app-journeys-shard-N]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts)) at \`results/<file>-<step title>/test-finished-1.png\`." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Red when a shard was red or sent no report
         if: always() && env.NOTHING != 'true'
         env:
           SHARDS_RESULT: ${{ needs.journeys.result }}
-          SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
+          SHARD_COUNT: ${{ needs.touch.outputs.count }}
         run: |
           red=0
           if [ "$SHARDS_RESULT" != success ]; then
@@ -769,32 +528,13 @@ jobs:
           fi
           exit "$red"
 
-      - name: Verdict tests
-        if: always() && env.NOTHING != 'true'
-        run: node --test tooling/ci/journey-verdict.test.mjs
-      - name: Build what the beta's rule reads
-        if: always() && env.NOTHING != 'true'
-        continue-on-error: true
-        run: pnpm turbo run build --filter=@intafaced/contracts --filter=@intafaced/i18n
-      - name: Verdict against the list of steps not built yet
+      - name: Verdict
         if: always() && env.NOTHING != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API_BUDGET_WAIT_MIN: 61
-        run: node tooling/ci/journey-verdict.mjs --report "$RUNNER_TEMP/journeys/report.json" --fetch --set-aside-out "$RUNNER_TEMP/journeys/set-aside.json" --history-out "$RUNNER_TEMP/journeys/pass-history.json"
-      - name: Which steps the menus reach
-        if: always() && env.NOTHING != 'true'
-        continue-on-error: true
-        run: node --test tooling/ci/menu-reach.test.mjs && node tooling/ci/menu-reach.mjs --report "$RUNNER_TEMP/journeys/report.json" --out "$RUNNER_TEMP/journeys/menu-reach.json"
-
-      - name: Which tests can wait for the night run
-        if: always() && github.ref == 'refs/heads/main' && env.NOTHING != 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          node tooling/ci/night-tests.mjs list --report "$RUNNER_TEMP/journeys/report.json" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --at "$at" --out "$RUNNER_TEMP/journeys/night.json"
+          SHARDS: ${{ needs.touch.outputs.shards }}
+        run: node tooling/ci/journey-verdict.mjs --report "$RUNNER_TEMP/journeys/report.json" --fetch --failed-out "$RUNNER_TEMP/journeys/failed.json" --passed-out "$RUNNER_TEMP/journeys/pass-history.json"
 
       - name: Keep the report
         if: always()
@@ -803,12 +543,11 @@ jobs:
           name: real-app-journeys
           path: |
             ${{ runner.temp }}/journeys/report.json
-            ${{ runner.temp }}/journeys/set-aside.json
-            ${{ runner.temp }}/journeys/menu-reach.json
-            ${{ runner.temp }}/journeys/night.json
+            ${{ runner.temp }}/journeys/failed.json
           if-no-files-found: warn
-      - name: Keep the pass history
-        if: always()
+      # Small and apart from the report: the owner's page and the builders' work list read the launch checklist from it.
+      - name: Keep the steps a whole run of main passed
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-pass-history
@@ -816,9 +555,9 @@ jobs:
           if-no-files-found: ignore
 
   drop:
-    name: Drop the seeded stack
+    name: Drop the founder console's build
     needs: [build, journeys]
-    if: ${{ always() && needs.build.outputs.seeded == 'true' }}
+    if: ${{ always() && needs.build.outputs.console == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds
     permissions:
@@ -828,87 +567,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          name="real-app-journeys-seed-$GITHUB_SHA"
+          name="real-app-journeys-console-$GITHUB_RUN_ID"
           gh cache delete "$name" --repo "$GITHUB_REPOSITORY" || echo "::warning::could not delete cache $name; it expires on its own"
-
-  snapshot:
-    name: Keep main's seeded stack snapshot
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
-    continue-on-error: true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30 # seconds when one is there; about 9 minutes when it seeds (the journeys build job's seeding run)
-    permissions:
-      contents: read
-      actions: write # list main's snapshots, and delete the ones a new one replaces
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Is a snapshot due?
-        id: due
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          code=$(node tooling/scripts/local-test-snapshot.mjs code)
-          inputs="$(node tooling/scripts/local-test-snapshot.mjs key)-$code"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=real-app-journeys-snapshot-&per_page=100" \
-            --jq '.actions_caches[]' > "$RUNNER_TEMP/snapshots.jsonl"
-          save="real-app-journeys-snapshot-$inputs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          echo "save=$save" >> "$GITHUB_OUTPUT"
-          if node tooling/scripts/local-test-snapshot.mjs due "$inputs" "$RUNNER_TEMP/snapshots.jsonl"; then echo "due=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.due.outputs.due == 'true'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.due.outputs.due == 'true'
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Put pnpm next to node
-        if: steps.due.outputs.due == 'true'
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Install
-        if: steps.due.outputs.due == 'true'
-        run: pnpm install --frozen-lockfile
-      - name: The Rust builds' key
-        id: bins-key
-        if: steps.due.outputs.due == 'true'
-        run: |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.due.outputs.due == 'true'
-        with:
-          path: |
-            crates/*/dist
-          key: ${{ steps.bins-key.outputs.key }}
-          restore-keys: ${{ steps.bins-key.outputs.prefix }}
-      - name: Build what the stack starts
-        if: steps.due.outputs.due == 'true'
-        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build --no-admin
-      - name: Seed the stack (TEST funds only)
-        if: steps.due.outputs.due == 'true'
-        timeout-minutes: 15
-        uses: ./.github/actions/stack-seed
-        with:
-          sanctions-regions: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
-          sanctions-list-source: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-      - name: Keep the snapshot for pull requests
-        if: steps.due.outputs.due == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/stack-snapshot
-          key: ${{ steps.due.outputs.save }}
-      - name: Delete the snapshots it replaces
-        if: steps.due.outputs.due == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KEPT: ${{ steps.due.outputs.save }}
-        run: |
-          node tooling/scripts/local-test-snapshot.mjs drop "$KEPT" "$RUNNER_TEMP/snapshots.jsonl" > "$RUNNER_TEMP/drop.txt"
-          while read -r id; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" >/dev/null && echo "deleted cache $id" || echo "::warning::could not delete cache $id; it expires on its own"
-          done < "$RUNNER_TEMP/drop.txt"

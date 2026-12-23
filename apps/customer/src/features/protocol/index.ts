@@ -39,7 +39,7 @@ export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnounc
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
 export { useOwnerReader, type OwnerReader } from './embedded-wallet/use-owner-chain-read';
 export { EMBEDDED_WALLET_RDNS } from './embedded-wallet/embedded-provider';
-export { answerSessionKeyAsks, heldKey, type HeldKey, type KeyChannel } from './embedded-wallet/session-key-channel';
+export { answerSessionKeyAsks, heldKey, keepKey, type HeldKey, type KeyChannel } from './embedded-wallet/session-key-channel';
 export {
   bindLiveKey,
   createTradingSessionApi,
@@ -49,12 +49,14 @@ export {
   keyFromOtherTab,
   orderKey,
   signWithSessionKey,
+  unheldKey,
   type SessionView,
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';
 export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
+export { BetaMoney } from './BetaMoney';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
 export { createPostQuantumApi, createPqMoneyApi } from './post-quantum/post-quantum-api';
 export { PostQuantumRoom } from './post-quantum/loaders';

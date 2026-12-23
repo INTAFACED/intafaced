@@ -74,7 +74,10 @@ export interface SourceRow {
   key?: string;
 }
 
-export type PartRead = { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[] };
+export type PartRead =
+  | { state: 'reading' }
+  | { state: 'unread'; verify?: true }
+  | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[]; elsewhere?: string[]; anyMissing?: boolean };
 
 export interface PartInput {
   id: PartId;
@@ -94,9 +97,15 @@ export interface ValuedPart {
   label: string;
   test: boolean;
   state: PartRead['state'];
+  /** Unread because it opens only once the person is verified: there is nothing to count yet, so no figure waits for it. */
+  unopened?: true;
   asOf: string | null;
   rows: ValuedRow[];
   missing: string[];
+  /** Not known on a network other than the venue's. Named beside the figures; it doesn't make them unknown. */
+  elsewhere: string[];
+  /** Any coin may be missing from this part, not only the ones `missing` names. */
+  anyMissing: boolean;
   valueUsd: string | null;
 }
 
@@ -211,9 +220,13 @@ export function standing(
   const priced: Amount[] = [];
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
   const valued = parts.map((part): ValuedPart => {
-    const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state };
-    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], valueUsd: null };
+    const unopened = part.read.state === 'unread' && part.read.verify === true;
+    const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state, ...(unopened ? { unopened } : {}) };
+    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], elsewhere: [], anyMissing: false, valueUsd: null };
     const values: Amount[] = [];
+    const missing = part.read.missing ?? [];
+    const elsewhere = part.read.elsewhere ?? [];
+    const anyMissing = part.read.anyMissing ?? false;
     const rows = part.read.rows
       .filter((row) => !isZero(row.amount))
       .map((row): ValuedRow => {
@@ -236,19 +249,23 @@ export function standing(
         return { ...row, priceUsd: formatAmount(resolved.priced.price), valueUsd: formatAmount(value), share: null };
       });
     if (awaitingQuotes && rows.some((row) => row.valueUsd === null)) {
-      return { ...base, state: 'reading', asOf: part.read.asOf, rows, missing: part.read.missing ?? [], valueUsd: null };
+      return { ...base, state: 'reading', asOf: part.read.asOf, rows, missing, elsewhere, anyMissing, valueUsd: null };
     }
     priced.push(...values);
     return {
       ...base,
       asOf: part.read.asOf,
       rows,
-      missing: part.read.missing ?? [],
+      missing,
+      elsewhere,
+      anyMissing,
       valueUsd: values.length > 0 ? formatAmount(sum(values)) : null,
     };
   });
   const reading = awaitingQuotes || valued.some((part) => part.state === 'reading');
-  const empty = valued.length > 0 && valued.every((part) => part.state === 'read' && part.rows.length === 0 && part.missing.length === 0);
+  const empty =
+    valued.length > 0 &&
+    valued.every((part) => part.state === 'read' && part.rows.length === 0 && part.missing.length + part.elsewhere.length === 0);
   const total = reading ? null : empty ? 0n : priced.length > 0 ? sum(priced) : null;
   if (total !== null && total > 0n)
     for (const part of valued)

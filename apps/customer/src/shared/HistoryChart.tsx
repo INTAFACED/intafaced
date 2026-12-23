@@ -1,4 +1,5 @@
 import { ScaleChart, type ScaleProps } from '@intafaced/ui/app';
+import '@intafaced/ui/app/scale.css';
 import { num } from '../data/figures';
 import { TIMEFRAME_MS } from '../data/derive';
 import { observeResize } from './outside';
@@ -17,6 +18,8 @@ const copy = defineCopy(
     next: 'Next reading',
     previous: 'Previous reading',
     gap: 'Gaps in history',
+    quiet: 'No trades in the level parts',
+    average: 'Average, then last trade. Shade: every trade.',
     missing: 'Unavailable',
     movement: 'Bars · absolute changes including transfers',
     movementTable: 'Absolute balance movement between readings · USD',
@@ -45,6 +48,8 @@ const copy = defineCopy(
       next: 'Lectura siguiente',
       previous: 'Lectura anterior',
       gap: 'Faltan datos',
+      quiet: 'Sin operaciones en los tramos planos',
+      average: 'Media y última operación. Sombra: todas las operaciones.',
       missing: 'No disponible',
       movement: 'Las barras muestran cambios absolutos del saldo con transferencias',
       movementTable: 'Movimiento absoluto del saldo entre lecturas · USD',
@@ -72,6 +77,8 @@ const copy = defineCopy(
       next: 'Relevé suivant',
       previous: 'Relevé précédent',
       gap: 'Données manquantes',
+      quiet: 'Aucun échange sur les parties plates',
+      average: 'Moyenne, puis dernier échange. Zone ombrée : tous les échanges.',
       missing: 'Indisponible',
       movement: 'Barres de variation absolue du solde, transferts inclus',
       movementTable: 'Variation absolue du solde entre relevés · USD',
@@ -140,7 +147,8 @@ export function HistoryChart({
         done: t('done'),
         next: t('next'),
         previous: t('previous'),
-        gap: t('gap'),
+        gap: t(kind === 'market' ? 'quiet' : 'gap'),
+        average: t('average'),
         missing: t('missing'),
         order: t('order'),
         interval: t('candle'),

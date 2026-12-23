@@ -12,7 +12,7 @@ const WRAPPED_ALIASES: Readonly<Record<string, string>> = {
   UUSDT: 'USDT',
 };
 
-const SUFFIX = /(?:-PERP|\/USDC|\/USDT|\/USD|-USDC|-USDT|-USD)$/i;
+const SUFFIX = /[/-][a-z0-9]+$/i;
 
 export function normalizeCoinKey(asset: string): string {
   const raw = asset.trim();
@@ -31,7 +31,9 @@ export function normalizeCoinKey(asset: string): string {
 
 export function coinArtUrl(asset: string): string | null {
   const key = normalizeCoinKey(asset);
-  const file = Object.hasOwn(coinFiles, key) ? coinFiles[key] : undefined;
+  // A share can carry a coin's ticker: Seagate and Stacks are both STX. The venue's prefix tells them apart.
+  const share = asset.includes(':') ? coinFiles[`:${key}`] : undefined;
+  const file = share ?? (Object.hasOwn(coinFiles, key) ? coinFiles[key] : undefined);
   return file ? `/coins/${file}` : null;
 }
 

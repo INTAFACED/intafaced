@@ -10,10 +10,12 @@ import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi, type VenueConversion } from '../convert/venue-conversion';
+import { asWritten, useOwnFigures, type OwnFigure } from '../own-figures';
 import { SheetLine, SheetLines, SheetNotice, type SheetLine as Line } from '../sheet-parts';
 import { venueTradeCopy, type TradeCopy } from './copy';
 import { CoinWords, Grey, HeroAmount, inUnit, Reference, useStamp } from './figures';
 import { cutTo, freeOf, netOf, over, PAY, units } from './math';
+import { outlayOf } from './fill';
 import type { Trade } from './use-trade';
 
 export const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -49,9 +51,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   const net = netOf(q);
   const get = net === null ? t('Not known') : inUnit(net, q.to);
   const fee = fees(q, t);
-  const budget = buying && !converting && !q.cashLeg ? units(q.spend) : null;
-  const ceiling = units(q.maxCost);
-  const remainder = budget !== null && ceiling !== null && budget > ceiling ? budget - ceiling : null;
+  const remainder = outlayOf(q)?.stays ?? null;
   const slippage = vt('Slippage value', { price: num.exact(q.limitPrice), quote: quoteAsset, bps: q.slippageBps });
   const lines: (Line | null)[] = converting
     ? [
@@ -142,7 +142,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
           {t('Rounded order', {
             size: inUnit(q.size, q.to),
             budget: inUnit(q.spend, q.from),
-            remainder: inUnit(formatAmount(remainder), q.from),
+            remainder: inUnit(remainder, q.from),
           })}
         </SheetLine>
       ) : null}
@@ -190,7 +190,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   return { body, foot };
 }
 
-export function LinkedLegs({ legs, testId }: { legs: NonNullable<Conversion['legs']>; testId: string }) {
+export function LinkedLegs({ legs, testId, own = asWritten }: { legs: NonNullable<Conversion['legs']>; testId: string; own?: OwnFigure }) {
   const { t } = venueConvertCopy.useCopy();
   const cash = 'unread' in legs.cash ? null : legs.cash;
   return (
@@ -199,9 +199,9 @@ export function LinkedLegs({ legs, testId }: { legs: NonNullable<Conversion['leg
         <SheetLine>
           {cash
             ? t(cash.state === 'delivered' ? 'Leg cash done' : 'Leg cash sending', {
-                paid: num.exact(cash.paid),
+                paid: own(num.exact(cash.paid)),
                 cash: cash.cash,
-                delivered: num.exact(cash.delivered),
+                delivered: own(num.exact(cash.delivered)),
                 coin: cash.coin,
               })
             : t('Leg cash unread')}
@@ -211,9 +211,9 @@ export function LinkedLegs({ legs, testId }: { legs: NonNullable<Conversion['leg
         <SheetLine>
           {legs.venue
             ? t('Leg venue done', {
-                paid: num.exact(legs.venue.paid.amount),
+                paid: own(num.exact(legs.venue.paid.amount)),
                 paidAsset: legs.venue.paid.asset,
-                received: num.exact(legs.venue.received.amount),
+                received: own(num.exact(legs.venue.received.amount)),
                 receivedAsset: marketName(legs.venue.received.asset),
               })
             : t('Leg venue none', { coin: cash?.coin ?? '' })}
@@ -315,6 +315,7 @@ function Failed({
 
 export function useNotFilledStep(trade: Trade): StepParts {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const refused = trade.conversion.notFilled;
   if (!refused) return { body: null, foot: null };
   const q = refused.quote;
@@ -328,7 +329,7 @@ export function useNotFilledStep(trade: Trade): StepParts {
         why={refused.detail}
         order={q ? orderWords(q.side, q.from, q.to, q.spend, t) : sent ? orderWords(sent.side, sent.from, sent.to, sent.amount, t) : null}
         bound={q ? { side: q.side, price: q.limitPrice, coin: marketName(q.side === 'buy' ? q.to : q.from) } : null}
-        balance={q && free !== null ? inUnit(free, q.from) : null}
+        balance={q && free !== null ? inUnit(free, q.from, own) : null}
         cashStep={refused.coinKept ? t('Coin kept', { coin: marketName(refused.coinKept) }) : null}
       />
     ),
@@ -339,6 +340,7 @@ export function useNotFilledStep(trade: Trade): StepParts {
 export function useReceiptStep(trade: Trade, owner: string, onDone: () => void): StepParts {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const { own } = useOwnFigures();
   const { timeZone } = usePreferences();
   const time = useStamp();
   const convert = useConvertApi();
@@ -377,7 +379,7 @@ export function useReceiptStep(trade: Trade, owner: string, onDone: () => void):
           why={t('Why protection')}
           order={asked ? orderWords(c.side, c.from, c.to, asked.spend, t) : null}
           bound={{ side: c.side, price: c.limitPrice, coin }}
-          balance={free === null ? null : inUnit(free, c.from)}
+          balance={free === null ? null : inUnit(free, c.from, own)}
           cashStep={cashStep}
         />
       ),

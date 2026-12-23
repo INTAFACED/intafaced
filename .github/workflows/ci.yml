@@ -28,9 +28,6 @@ jobs:
     env:
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,9 +77,6 @@ jobs:
     env:
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,16 +120,12 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
-      actions: read # the journey baseline guard reads main's journeys runs
+      actions: read # the test-diff guard reads the runs of earlier heads
       pull-requests: read # the guards read the pull request's current body
-      issues: read # the regression issues the journeys baseline names
     env:
       API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: each guard waits for its reset (tooling/ci/api-budget.mjs)
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,15 +171,6 @@ jobs:
           echo "description: ${#PR_BODY} characters, read at $(date -u +%H:%M:%S)"
           guard=tooling/ci/test-diff-guard.mjs
           node "$GITHUB_WORKSPACE/$guard"
-      - name: Journey baseline guard (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        run: |
-          cd "$RUNNER_TEMP/pr"
-          guard=tooling/ci/journey-baseline-guard.mjs
-          node "$GITHUB_WORKSPACE/$guard" --repo "$REPO" --base-ref origin/main
       - name: Journey list guard (rules from main)
         if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         env:
@@ -219,7 +200,6 @@ jobs:
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
-      java: ${{ steps.cls.outputs.java }}
       money_screens: ${{ steps.cls.outputs.money_screens }}
       order_path: ${{ steps.cls.outputs.order_path }}
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
@@ -660,7 +640,6 @@ jobs:
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
           evm: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) && 'true' || 'false' }}
-          java: ${{ contains(fromJSON(needs.changes.outputs.java || '["changed"]'), matrix.shard) && 'true' || 'false' }}
       - name: Test environment, no services (this shard's tests use none)
         if: ${{ contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
@@ -845,15 +824,6 @@ jobs:
       - name: Every infrastructure-backed suite actually ran
         if: always()
         run: node tooling/ci/infra-verdict.mjs
-      - name: Save sbe-codec's Maven repository
-        if: success() && steps.test.outcome == 'success' && hashFiles('packages/sbe-codec/target/surefire-reports/TEST-*.xml') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            packages/sbe-codec/.tools/m2
-            !packages/sbe-codec/.tools/m2/**/*.lastUpdated
-            !packages/sbe-codec/.tools/m2/**/resolver-status.properties
-          key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
 
   look:
     name: Look

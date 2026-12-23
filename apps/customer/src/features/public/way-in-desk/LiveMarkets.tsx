@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Coin, Key, Pane, PaneEmpty, PaneTabs, Pairs, Stats, type Pair, type Stat } from '@intafaced/ui/app';
+import { coinFullName } from '../../../shared/coin-names';
+import { OffReference } from '../../../shared/OffReference';
 import {
+  offReference,
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
@@ -14,6 +17,7 @@ import { num } from '../../../data/figures';
 import { marketName } from '../../../data/market-name';
 import { NO_FIGURE } from '../../../shared/money';
 import type { Loadable } from '../../../data/types';
+import { isHiddenPath } from '../../../app/feature-registry';
 import { coinHref } from '../../../app/navigation';
 import { MarketSpark } from '../../../shared/MarketSpark';
 import { maintenanceOf } from '../../../shared/market-maintenance';
@@ -25,7 +29,6 @@ type Kind = 'all' | 'perpetual' | 'spot';
 type Line = { market: VenueMarketState; ticker: VenueTickersRead['value'][string] | undefined; mode: VenueModeKey | null };
 
 const DOLLARS = new Set(['USD', 'USDC', 'USDT']);
-const SPARKS = 18;
 const MODES: readonly VenueModeKey[] = ['OPEN', 'LIMIT_ONLY', 'REDUCE_ONLY', 'CANCEL_ONLY', 'PRELAUNCH', 'HALTED', 'DELISTING'];
 
 function byVolume(a: Line, b: Line): number {
@@ -91,13 +94,13 @@ export function MarketsTape({ live }: { live: LiveMarkets }) {
   );
 }
 
-export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number }) {
+export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; rows?: number; fill?: boolean }) {
   const { t } = wayInDeskCopy.useCopy();
   const { timeZone } = usePreferences();
   const [kind, setKind] = useState<Kind>('all');
   const { states, tickers, lines } = live;
   const shown = (kind === 'all' ? lines : lines.filter((line) => line.market.kind === kind)).slice(0, rows);
-  const symbols = shown.slice(0, SPARKS).map((line) => line.market.symbol);
+  const symbols = shown.map((line) => line.market.symbol);
   const sparks = useVenueSparklines(symbols);
   const venue = states.status === 'ready' ? states.data.value.venue.displayName : null;
   const test = states.status === 'ready' && states.data.value.test;
@@ -180,16 +183,29 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
           {shown.map(({ market, ticker, mode }) => {
             const line = sparks.status === 'ready' ? sparks.data[market.symbol] : undefined;
             const perp = market.kind === 'perpetual';
+            const price = ticker?.last ?? ticker?.mark;
+            const name = coinFullName(marketName(market.baseAsset));
             return (
               <tr key={market.symbol}>
                 <th scope="row">
-                  <a href={coinHref(market.baseAsset, false)}>
+                  <a
+                    href={
+                      perp && !isHiddenPath('/trade/futures')
+                        ? `/trade/futures/${encodeURIComponent(market.symbol)}`
+                        : coinHref(market.baseAsset, false)
+                    }
+                  >
                     <Coin asset={market.baseAsset} />
                     <b>{market.baseAsset}</b>
-                    <small>{perp ? t('perp') : `${t('spotKind')} · ${market.quoteAsset}`}</small>
+                    <small>
+                      {name ? `${name} · ` : ''}
+                      {perp ? t('perp') : `${t('spotKind')} · ${market.quoteAsset}`}
+                    </small>
                   </a>
                 </th>
-                <td className="app-num">{num.marketPrice({ tickSize: market.tickSize }, ticker?.last ?? ticker?.mark)}</td>
+                <td className="app-num">
+                  {num.marketPrice({ tickSize: market.tickSize }, price)} <OffReference off={offReference(price, ticker?.index)} />
+                </td>
                 <td className="app-num" data-trend={num.trend(ticker?.changePct)}>
                   {num.percent(ticker?.changePct)}
                 </td>
@@ -225,7 +241,13 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
       </table>
     );
   return (
-    <Pane title={t('liveMarkets')} sub={venue ? t('marketsSub', { venue }) : t('marketsSubUnnamed')} fill flush testId="live-markets">
+    <Pane
+      title={t('liveMarkets')}
+      sub={venue ? t(test ? 'marketsSubBeta' : 'marketsSub', { venue }) : t('marketsSubUnnamed')}
+      fill={fill}
+      flush
+      testId="live-markets"
+    >
       {tabs}
       {body}
     </Pane>

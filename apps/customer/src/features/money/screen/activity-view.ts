@@ -28,6 +28,12 @@ export function fillFromSearch(search: string): string | null {
   return value ? value : null;
 }
 
+export function entryFromSearch(search: string): string | null {
+  const value = new URLSearchParams(search).get('entry')?.trim();
+  return value ? value : null;
+}
+export const entryHref = (id: string): string => `/money/activity?entry=${encodeURIComponent(id)}`;
+
 export function tabHref(tab: Tab, asset: string | null = null): string {
   const query = [tab === DEFAULT_TAB ? null : `tab=${tab}`, asset ? `asset=${encodeURIComponent(asset)}` : null].filter(Boolean).join('&');
   return query ? `/money/activity?${query}` : '/money/activity';
@@ -224,7 +230,7 @@ export function titleOf(
   t: (
     key:
       | 'Deposit'
-      | 'Welcome test funds'
+      | 'Welcome funds'
       | 'Received'
       | 'Sent'
       | 'Trade'
@@ -250,7 +256,7 @@ export function titleOf(
     case 'deposit':
       return t('Deposit');
     case 'welcome_funds':
-      return t('Welcome test funds');
+      return t('Welcome funds');
     case 'transfer_in':
       return handle ? withHandle('Received from {handle}', handle) : t('Received');
     case 'transfer_out':

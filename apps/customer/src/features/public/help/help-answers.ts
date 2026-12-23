@@ -8,7 +8,7 @@ import { useSession } from '../../session';
 import { HIDDEN_FEATURE_ARTICLES } from '../../more';
 import { useTradingAddress, useVenueApi } from '../../trade';
 import { helpWindow, type HelpArticle } from '../help-guards';
-import { kbArticleText, kbMinutes } from '../kb-text';
+import { betaWords, kbArticleText, kbMinutes } from '../kb-text';
 
 const ANSWERS_MAX = 500;
 
@@ -55,9 +55,19 @@ export function usePublishedAnswers() {
   );
 }
 
+const named = <T extends { name: string }>(row: T): T => ({ ...row, name: betaWords(row.name) });
+
 export function useTopics() {
   const { api, userId } = useSession();
-  return useResource((signal) => api.call(SUPPORT_KB_LIBRARY, undefined, { signal }), `help-library:${userId ?? 'public'}`);
+  return useResource(
+    async (signal) => {
+      const read = await api.call(SUPPORT_KB_LIBRARY, undefined, { signal });
+      if (!read.ok) return read;
+      const categories = read.data.categories.map((topic) => ({ ...named(topic), sections: topic.sections.map(named) }));
+      return { ok: true as const, data: { ...read.data, categories } };
+    },
+    `help-library:${userId ?? 'public'}`,
+  );
 }
 
 export function useRankedIds(query: string, on: boolean) {

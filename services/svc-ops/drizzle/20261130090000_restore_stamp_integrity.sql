@@ -1797,67 +1797,67 @@ ALTER TABLE ONLY ops.alert_channel_attempts
     ADD CONSTRAINT alert_channel_attempts_pkey PRIMARY KEY (notification_id, attempt);
 
 ALTER TABLE ONLY ops.alert_contact_versions
-    ADD CONSTRAINT alert_contact_versions_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_contact_versions_pkey PRIMARY KEY (contact_id, version);
 
 ALTER TABLE ONLY ops.alert_contact_versions
-    ADD CONSTRAINT alert_contact_versions_pkey PRIMARY KEY (contact_id, version);
+    ADD CONSTRAINT alert_contact_versions_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_contacts
     ADD CONSTRAINT alert_contacts_pkey PRIMARY KEY (contact_id);
 
 ALTER TABLE ONLY ops.alert_heartbeats
-    ADD CONSTRAINT alert_heartbeats_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_heartbeats_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_heartbeats
-    ADD CONSTRAINT alert_heartbeats_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT alert_heartbeats_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_instances
     ADD CONSTRAINT alert_instances_pkey PRIMARY KEY (rule_id, instance);
 
 ALTER TABLE ONLY ops.alert_notifications
-    ADD CONSTRAINT alert_notifications_contact_id_integration_id_ordinal_key UNIQUE (contact_id, integration_id, ordinal);
+    ADD CONSTRAINT alert_notifications_pkey PRIMARY KEY (notification_id);
 
 ALTER TABLE ONLY ops.alert_notifications
     ADD CONSTRAINT alert_notifications_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_notifications
-    ADD CONSTRAINT alert_notifications_pkey PRIMARY KEY (notification_id);
-
-ALTER TABLE ONLY ops.alert_notify_audit
-    ADD CONSTRAINT alert_notify_audit_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_notifications_contact_id_integration_id_ordinal_key UNIQUE (contact_id, integration_id, ordinal);
 
 ALTER TABLE ONLY ops.alert_notify_audit
     ADD CONSTRAINT alert_notify_audit_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY ops.alert_outbox
-    ADD CONSTRAINT alert_outbox_idempotency_key_key UNIQUE (idempotency_key);
+ALTER TABLE ONLY ops.alert_notify_audit
+    ADD CONSTRAINT alert_notify_audit_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_outbox
     ADD CONSTRAINT alert_outbox_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY ops.alert_outbox
+    ADD CONSTRAINT alert_outbox_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_quality_policy
     ADD CONSTRAINT alert_quality_policy_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_quality_policy_versions
-    ADD CONSTRAINT alert_quality_policy_versions_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_quality_policy_versions_pkey PRIMARY KEY (version);
 
 ALTER TABLE ONLY ops.alert_quality_policy_versions
-    ADD CONSTRAINT alert_quality_policy_versions_pkey PRIMARY KEY (version);
+    ADD CONSTRAINT alert_quality_policy_versions_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_route_policy
     ADD CONSTRAINT alert_route_policy_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_route_versions
-    ADD CONSTRAINT alert_route_versions_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_route_versions
     ADD CONSTRAINT alert_route_versions_pkey PRIMARY KEY (version);
 
-ALTER TABLE ONLY ops.alert_rule_versions
-    ADD CONSTRAINT alert_rule_versions_idempotency_key UNIQUE (idempotency_key);
+ALTER TABLE ONLY ops.alert_route_versions
+    ADD CONSTRAINT alert_route_versions_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_rule_versions
     ADD CONSTRAINT alert_rule_versions_pkey PRIMARY KEY (rule_id, version);
+
+ALTER TABLE ONLY ops.alert_rule_versions
+    ADD CONSTRAINT alert_rule_versions_idempotency_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_rules
     ADD CONSTRAINT alert_rules_pkey PRIMARY KEY (id);
@@ -1866,37 +1866,37 @@ ALTER TABLE ONLY ops.alert_send_claims
     ADD CONSTRAINT alert_send_claims_pkey PRIMARY KEY (idempotency_key, attempt);
 
 ALTER TABLE ONLY ops.alert_silences
-    ADD CONSTRAINT alert_silences_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_silences_pkey PRIMARY KEY (silence_id);
 
 ALTER TABLE ONLY ops.alert_silences
-    ADD CONSTRAINT alert_silences_pkey PRIMARY KEY (silence_id);
+    ADD CONSTRAINT alert_silences_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_state_history
     ADD CONSTRAINT alert_state_history_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_template_versions
-    ADD CONSTRAINT alert_template_versions_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_template_versions_pkey PRIMARY KEY (name, version);
 
 ALTER TABLE ONLY ops.alert_template_versions
-    ADD CONSTRAINT alert_template_versions_pkey PRIMARY KEY (name, version);
+    ADD CONSTRAINT alert_template_versions_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.alert_templates
     ADD CONSTRAINT alert_templates_pkey PRIMARY KEY (name);
 
 ALTER TABLE ONLY ops.alert_test_beats
-    ADD CONSTRAINT alert_test_beats_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT alert_test_beats_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_test_beats
-    ADD CONSTRAINT alert_test_beats_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT alert_test_beats_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.capital_breach_alerts
     ADD CONSTRAINT capital_breach_alerts_pkey PRIMARY KEY (key);
 
 ALTER TABLE ONLY ops.capital_thresholds
-    ADD CONSTRAINT capital_thresholds_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT capital_thresholds_pkey PRIMARY KEY (asset_id, version);
 
 ALTER TABLE ONLY ops.capital_thresholds
-    ADD CONSTRAINT capital_thresholds_pkey PRIMARY KEY (asset_id, version);
+    ADD CONSTRAINT capital_thresholds_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.compliance_case_events
     ADD CONSTRAINT compliance_case_events_pkey PRIMARY KEY (case_id, seq);
@@ -1908,28 +1908,28 @@ ALTER TABLE ONLY ops.compliance_inbox_favourites
     ADD CONSTRAINT compliance_inbox_favourites_pkey PRIMARY KEY (operator, inbox_id);
 
 ALTER TABLE ONLY ops.compliance_inboxes
-    ADD CONSTRAINT compliance_inboxes_name_version_key UNIQUE (name, version);
-
-ALTER TABLE ONLY ops.compliance_inboxes
     ADD CONSTRAINT compliance_inboxes_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY ops.compliance_outbox
-    ADD CONSTRAINT compliance_outbox_idempotency_key_key UNIQUE (idempotency_key);
+ALTER TABLE ONLY ops.compliance_inboxes
+    ADD CONSTRAINT compliance_inboxes_name_version_key UNIQUE (name, version);
 
 ALTER TABLE ONLY ops.compliance_outbox
     ADD CONSTRAINT compliance_outbox_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY ops.compliance_outbox
+    ADD CONSTRAINT compliance_outbox_idempotency_key_key UNIQUE (idempotency_key);
+
 ALTER TABLE ONLY ops.console_announcement_log
     ADD CONSTRAINT console_announcement_log_pkey PRIMARY KEY (seq);
+
+ALTER TABLE ONLY ops.console_announcements
+    ADD CONSTRAINT console_announcements_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.console_announcements
     ADD CONSTRAINT console_announcements_key_key UNIQUE (key);
 
 ALTER TABLE ONLY ops.console_announcements
     ADD CONSTRAINT console_announcements_one_at_a_time EXCLUDE USING gist (tstzrange(starts_at, ends_at, '[)'::text) WITH &&) WHERE ((status = 'published'::text));
-
-ALTER TABLE ONLY ops.console_announcements
-    ADD CONSTRAINT console_announcements_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.console_mode_log
     ADD CONSTRAINT console_mode_log_pkey PRIMARY KEY (key);
@@ -1944,10 +1944,10 @@ ALTER TABLE ONLY ops.console_preferences
     ADD CONSTRAINT console_preferences_pkey PRIMARY KEY (level, subject);
 
 ALTER TABLE ONLY ops.crm_activities
-    ADD CONSTRAINT crm_activities_opportunity_id_sequence_key UNIQUE (opportunity_id, sequence);
+    ADD CONSTRAINT crm_activities_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.crm_activities
-    ADD CONSTRAINT crm_activities_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT crm_activities_opportunity_id_sequence_key UNIQUE (opportunity_id, sequence);
 
 ALTER TABLE ONLY ops.crm_campaigns
     ADD CONSTRAINT crm_campaigns_pkey PRIMARY KEY (id);
@@ -1998,10 +1998,10 @@ ALTER TABLE ONLY ops.crm_organisations
     ADD CONSTRAINT crm_organisations_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.crm_outbox
-    ADD CONSTRAINT crm_outbox_business_key_key UNIQUE (business_key);
+    ADD CONSTRAINT crm_outbox_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.crm_outbox
-    ADD CONSTRAINT crm_outbox_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT crm_outbox_business_key_key UNIQUE (business_key);
 
 ALTER TABLE ONLY ops.crm_privacy_requests
     ADD CONSTRAINT crm_privacy_requests_pkey PRIMARY KEY (request_id);
@@ -2013,10 +2013,10 @@ ALTER TABLE ONLY ops.crm_requests
     ADD CONSTRAINT crm_requests_pkey PRIMARY KEY (request_id);
 
 ALTER TABLE ONLY ops.crm_retention_reviews
-    ADD CONSTRAINT crm_retention_reviews_canonical_contact_id_revision_key UNIQUE (canonical_contact_id, revision);
+    ADD CONSTRAINT crm_retention_reviews_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.crm_retention_reviews
-    ADD CONSTRAINT crm_retention_reviews_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT crm_retention_reviews_canonical_contact_id_revision_key UNIQUE (canonical_contact_id, revision);
 
 ALTER TABLE ONLY ops.crm_retention_scheduler
     ADD CONSTRAINT crm_retention_scheduler_pkey PRIMARY KEY (singleton);
@@ -2043,31 +2043,31 @@ ALTER TABLE ONLY ops.incident_tasks
     ADD CONSTRAINT incident_tasks_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.incident_timeline
-    ADD CONSTRAINT incident_timeline_incident_id_request_key_key UNIQUE (incident_id, request_key);
-
-ALTER TABLE ONLY ops.incident_timeline
     ADD CONSTRAINT incident_timeline_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY ops.incident_timeline
+    ADD CONSTRAINT incident_timeline_incident_id_request_key_key UNIQUE (incident_id, request_key);
+
 ALTER TABLE ONLY ops.incidents
-    ADD CONSTRAINT incidents_declare_key_key UNIQUE (declare_key);
+    ADD CONSTRAINT incidents_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.incidents
     ADD CONSTRAINT incidents_number_key UNIQUE (number);
 
 ALTER TABLE ONLY ops.incidents
-    ADD CONSTRAINT incidents_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT incidents_declare_key_key UNIQUE (declare_key);
 
 ALTER TABLE ONLY ops.ledger_reversals
-    ADD CONSTRAINT ledger_reversals_approval_id_key UNIQUE (approval_id);
+    ADD CONSTRAINT ledger_reversals_pkey PRIMARY KEY (request_no);
 
 ALTER TABLE ONLY ops.ledger_reversals
     ADD CONSTRAINT ledger_reversals_ledger_key_key UNIQUE (ledger_key);
 
 ALTER TABLE ONLY ops.ledger_reversals
-    ADD CONSTRAINT ledger_reversals_original_tx_id_ordinal_key UNIQUE (original_tx_id, ordinal);
+    ADD CONSTRAINT ledger_reversals_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE ONLY ops.ledger_reversals
-    ADD CONSTRAINT ledger_reversals_pkey PRIMARY KEY (request_no);
+    ADD CONSTRAINT ledger_reversals_original_tx_id_ordinal_key UNIQUE (original_tx_id, ordinal);
 
 ALTER TABLE ONLY ops.protocol_listing_decisions
     ADD CONSTRAINT protocol_listing_decisions_pkey PRIMARY KEY (idempotency_key);
@@ -2088,28 +2088,27 @@ ALTER TABLE ONLY ops.public_settings
     ADD CONSTRAINT public_settings_pkey PRIMARY KEY (singleton);
 
 ALTER TABLE ONLY ops.reconciliation_alert_events
-    ADD CONSTRAINT reconciliation_alert_events_alert_id_sequence_key UNIQUE (alert_id, sequence);
+    ADD CONSTRAINT reconciliation_alert_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.reconciliation_alert_events
     ADD CONSTRAINT reconciliation_alert_events_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.reconciliation_alert_events
-    ADD CONSTRAINT reconciliation_alert_events_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT reconciliation_alert_events_alert_id_sequence_key UNIQUE (alert_id, sequence);
 
 ALTER TABLE ONLY ops.reconciliation_alert_snoozes
     ADD CONSTRAINT reconciliation_alert_snoozes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.reconciliation_alert_timeline
-    ADD CONSTRAINT reconciliation_alert_timeline_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.reconciliation_alert_timeline
     ADD CONSTRAINT reconciliation_alert_timeline_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY ops.reconciliation_alerts
-    ADD CONSTRAINT reconciliation_alerts_accepted_approval_id_key UNIQUE (accepted_approval_id);
+ALTER TABLE ONLY ops.reconciliation_alert_timeline
+    ADD CONSTRAINT reconciliation_alert_timeline_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.reconciliation_alerts
     ADD CONSTRAINT reconciliation_alerts_pkey PRIMARY KEY (id);
+
+CREATE INDEX reconciliation_alerts_seen_idx ON ops.reconciliation_alerts USING btree (last_seen DESC, id DESC);
 
 ALTER TABLE ONLY ops.reconciliation_feed
     ADD CONSTRAINT reconciliation_feed_pkey PRIMARY KEY (source);
@@ -2124,28 +2123,28 @@ ALTER TABLE ONLY ops.reconciliation_platform_incidents
     ADD CONSTRAINT reconciliation_platform_incidents_pkey PRIMARY KEY (event_key);
 
 ALTER TABLE ONLY ops.restore_outbox
-    ADD CONSTRAINT restore_outbox_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.restore_outbox
     ADD CONSTRAINT restore_outbox_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY ops.restore_runs
-    ADD CONSTRAINT restore_runs_idempotency_key_key UNIQUE (idempotency_key);
+ALTER TABLE ONLY ops.restore_outbox
+    ADD CONSTRAINT restore_outbox_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.restore_runs
     ADD CONSTRAINT restore_runs_pkey PRIMARY KEY (restore_no);
 
-ALTER TABLE ONLY ops.restore_stamps
-    ADD CONSTRAINT restore_stamps_idempotency_key_key UNIQUE (idempotency_key);
+ALTER TABLE ONLY ops.restore_runs
+    ADD CONSTRAINT restore_runs_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.restore_stamps
     ADD CONSTRAINT restore_stamps_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY ops.restore_steps
-    ADD CONSTRAINT restore_steps_idempotency_key_key UNIQUE (idempotency_key);
+ALTER TABLE ONLY ops.restore_stamps
+    ADD CONSTRAINT restore_stamps_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.restore_steps
     ADD CONSTRAINT restore_steps_pkey PRIMARY KEY (restore_no, step);
+
+ALTER TABLE ONLY ops.restore_steps
+    ADD CONSTRAINT restore_steps_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.service_record_log
     ADD CONSTRAINT service_record_log_pkey PRIMARY KEY (seq);
@@ -2154,10 +2153,10 @@ ALTER TABLE ONLY ops.service_records
     ADD CONSTRAINT service_records_pkey PRIMARY KEY (module);
 
 ALTER TABLE ONLY ops.staff_hold_movements
-    ADD CONSTRAINT staff_hold_movements_ledger_key_key UNIQUE (ledger_key);
+    ADD CONSTRAINT staff_hold_movements_pkey PRIMARY KEY (hold_no, kind, no);
 
 ALTER TABLE ONLY ops.staff_hold_movements
-    ADD CONSTRAINT staff_hold_movements_pkey PRIMARY KEY (hold_no, kind, no);
+    ADD CONSTRAINT staff_hold_movements_ledger_key_key UNIQUE (ledger_key);
 
 ALTER TABLE ONLY ops.staff_hold_movements
     ADD CONSTRAINT staff_hold_movements_request_key_key UNIQUE (request_key);
@@ -2169,13 +2168,13 @@ ALTER TABLE ONLY ops.staff_holds
     ADD CONSTRAINT staff_holds_place_key_key UNIQUE (place_key);
 
 ALTER TABLE ONLY ops.venue_cost_entries
+    ADD CONSTRAINT venue_cost_entries_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY ops.venue_cost_entries
     ADD CONSTRAINT venue_cost_entries_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.venue_cost_entries
     ADD CONSTRAINT venue_cost_entries_period_category_version_key UNIQUE (period, category, version);
-
-ALTER TABLE ONLY ops.venue_cost_entries
-    ADD CONSTRAINT venue_cost_entries_pkey PRIMARY KEY (id);
 
 CREATE INDEX alert_channel_attempts_key_idx ON ops.alert_channel_attempts USING btree (idempotency_key, attempt);
 
@@ -2185,9 +2184,9 @@ CREATE UNIQUE INDEX alert_rules_labels_live_idx ON ops.alert_rules USING btree (
 
 CREATE INDEX alert_rules_list_idx ON ops.alert_rules USING btree (folder, rule_group, name, id);
 
-CREATE INDEX alert_state_history_at_idx ON ops.alert_state_history USING btree (at DESC, id DESC);
-
 CREATE INDEX alert_state_history_rule_idx ON ops.alert_state_history USING btree (rule_id, id DESC);
+
+CREATE INDEX alert_state_history_at_idx ON ops.alert_state_history USING btree (at DESC, id DESC);
 
 CREATE INDEX capital_breach_alerts_opened_idx ON ops.capital_breach_alerts USING btree (opened_at DESC);
 
@@ -2201,13 +2200,13 @@ CREATE INDEX crm_contacts_email ON ops.crm_contacts USING btree (lower((record -
 
 CREATE UNIQUE INDEX crm_erasure_cluster ON ops.crm_erasure_intents USING btree (canonical_contact_id);
 
-CREATE UNIQUE INDEX crm_interaction_evidence ON ops.crm_interactions USING btree (opportunity_id, kind, ((record ->> 'evidenceRef'::text)));
-
 CREATE INDEX crm_interactions_opportunity ON ops.crm_interactions USING btree (opportunity_id, occurred_at, id);
 
-CREATE INDEX crm_opportunities_filters ON ops.crm_opportunities USING btree (audience, stage, owner_user_id);
+CREATE UNIQUE INDEX crm_interaction_evidence ON ops.crm_interactions USING btree (opportunity_id, kind, ((record ->> 'evidenceRef'::text)));
 
 CREATE INDEX crm_opportunities_page ON ops.crm_opportunities USING btree (created_at DESC, id DESC);
+
+CREATE INDEX crm_opportunities_filters ON ops.crm_opportunities USING btree (audience, stage, owner_user_id);
 
 CREATE INDEX crm_outbox_dispatch ON ops.crm_outbox USING btree (retry_at, created_at, id) WHERE (status = ANY (ARRAY['pending'::text, 'unconfigured'::text]));
 
@@ -2215,19 +2214,19 @@ CREATE INDEX crm_source_mappings_page ON ops.crm_source_mappings USING btree (cr
 
 CREATE INDEX crm_tasks_due ON ops.crm_tasks USING btree (due_at, id);
 
-CREATE UNIQUE INDEX crm_tasks_one_primary_pending ON ops.crm_tasks USING btree (opportunity_id) WHERE ((kind = 'next_action'::text) AND (status = 'pending'::text));
-
 CREATE INDEX crm_tasks_status_owner ON ops.crm_tasks USING btree (status, owner_user_id, due_at, id);
+
+CREATE UNIQUE INDEX crm_tasks_one_primary_pending ON ops.crm_tasks USING btree (opportunity_id) WHERE ((kind = 'next_action'::text) AND (status = 'pending'::text));
 
 CREATE INDEX crm_workflow_audit_page ON ops.crm_workflow_audit USING btree (subject_type, subject_id, occurred_at DESC, id DESC);
 
 CREATE INDEX incidents_module_status ON ops.incidents USING btree (module, status);
 
+CREATE INDEX ledger_reversals_original_idx ON ops.ledger_reversals USING btree (original_tx_id, request_no DESC);
+
 CREATE UNIQUE INDEX ledger_reversals_one_posted_idx ON ops.ledger_reversals USING btree (original_tx_id) WHERE (state = 'posted'::text);
 
 CREATE INDEX ledger_reversals_open_idx ON ops.ledger_reversals USING btree (last_attempt_at) WHERE (state = ANY (ARRAY['posting'::text, 'pending_retry'::text]));
-
-CREATE INDEX ledger_reversals_original_idx ON ops.ledger_reversals USING btree (original_tx_id, request_no DESC);
 
 CREATE INDEX protocol_listing_decisions_target_idx ON ops.protocol_listing_decisions USING btree (kind, target_id, decided_at);
 
@@ -2239,25 +2238,26 @@ CREATE UNIQUE INDEX reconciliation_alert_snoozes_live_idx ON ops.reconciliation_
 
 CREATE INDEX reconciliation_alert_timeline_alert_idx ON ops.reconciliation_alert_timeline USING btree (alert_id, id);
 
-CREATE INDEX reconciliation_alerts_fingerprint_idx ON ops.reconciliation_alerts USING btree (control_id, cause, COALESCE(asset_id, ''::text), period_start, first_seen DESC);
+CREATE INDEX reconciliation_alerts_period_idx ON ops.reconciliation_alerts USING btree (control_id, period_start);
+
+ALTER TABLE ONLY ops.reconciliation_alerts
+    ADD CONSTRAINT reconciliation_alerts_accepted_approval_id_key UNIQUE (accepted_approval_id);
 
 CREATE UNIQUE INDEX reconciliation_alerts_live_fingerprint_idx ON ops.reconciliation_alerts USING btree (kind, control_id, cause, COALESCE(asset_id, ''::text), period_start) WHERE (state = ANY (ARRAY['open'::text, 'acknowledged'::text]));
 
-CREATE INDEX reconciliation_alerts_period_idx ON ops.reconciliation_alerts USING btree (control_id, period_start);
-
-CREATE INDEX reconciliation_alerts_seen_idx ON ops.reconciliation_alerts USING btree (last_seen DESC, id DESC);
+CREATE INDEX reconciliation_alerts_fingerprint_idx ON ops.reconciliation_alerts USING btree (control_id, cause, COALESCE(asset_id, ''::text), period_start, first_seen DESC);
 
 CREATE INDEX reconciliation_platform_incidents_received_idx ON ops.reconciliation_platform_incidents USING btree (received_at DESC, event_key);
 
 CREATE INDEX restore_stamps_recorded_idx ON ops.restore_stamps USING btree (recorded_at, id);
 
-CREATE INDEX staff_hold_movements_lost_idx ON ops.staff_hold_movements USING btree (settled_at) WHERE ((status = 'refused'::text) AND (code = 'ledger.post_lost'::text) AND uncertain);
-
 CREATE INDEX staff_hold_movements_open_idx ON ops.staff_hold_movements USING btree (hold_no) WHERE (status = ANY (ARRAY['settling'::text, 'pending_retry'::text]));
 
-CREATE INDEX staff_holds_expiry_idx ON ops.staff_holds USING btree (expires_at) WHERE ((expires_at IS NOT NULL) AND (state = ANY (ARRAY['active'::text, 'partially_released'::text])));
+CREATE INDEX staff_hold_movements_lost_idx ON ops.staff_hold_movements USING btree (settled_at) WHERE ((status = 'refused'::text) AND (code = 'ledger.post_lost'::text) AND uncertain);
 
 CREATE INDEX staff_holds_user_idx ON ops.staff_holds USING btree (user_id, hold_no DESC);
+
+CREATE INDEX staff_holds_expiry_idx ON ops.staff_holds USING btree (expires_at) WHERE ((expires_at IS NOT NULL) AND (state = ANY (ARRAY['active'::text, 'partially_released'::text])));
 
 CREATE INDEX venue_cost_entries_period_idx ON ops.venue_cost_entries USING btree (period, category, version);
 
@@ -2353,62 +2353,17 @@ CREATE TRIGGER staff_hold_movements_guard BEFORE DELETE OR UPDATE ON ops.staff_h
 
 CREATE TRIGGER venue_cost_entries_append_only BEFORE DELETE OR UPDATE ON ops.venue_cost_entries FOR EACH ROW EXECUTE FUNCTION ops.venue_cost_entries_append_only();
 
-ALTER TABLE ONLY ops.alert_channel_attempts
-    ADD CONSTRAINT alert_channel_attempts_notification_id_fkey FOREIGN KEY (notification_id) REFERENCES ops.alert_notifications(notification_id);
-
-ALTER TABLE ONLY ops.alert_instances
-    ADD CONSTRAINT alert_instances_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
-
-ALTER TABLE ONLY ops.alert_rule_versions
-    ADD CONSTRAINT alert_rule_versions_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
-
-ALTER TABLE ONLY ops.alert_state_history
-    ADD CONSTRAINT alert_state_history_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
-
-ALTER TABLE ONLY ops.alert_template_versions
-    ADD CONSTRAINT alert_template_versions_name_fkey FOREIGN KEY (name) REFERENCES ops.alert_templates(name);
-
-ALTER TABLE ONLY ops.compliance_case_events
-    ADD CONSTRAINT compliance_case_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES ops.compliance_cases(id);
-
-ALTER TABLE ONLY ops.compliance_cases
-    ADD CONSTRAINT compliance_cases_inbox_id_fkey FOREIGN KEY (inbox_id) REFERENCES ops.compliance_inboxes(id);
-
-ALTER TABLE ONLY ops.compliance_inbox_favourites
-    ADD CONSTRAINT compliance_inbox_favourites_inbox_id_fkey FOREIGN KEY (inbox_id) REFERENCES ops.compliance_inboxes(id);
-
-ALTER TABLE ONLY ops.console_announcement_log
-    ADD CONSTRAINT console_announcement_log_announcement_id_fkey FOREIGN KEY (announcement_id) REFERENCES ops.console_announcements(id);
-
-ALTER TABLE ONLY ops.crm_activities
-    ADD CONSTRAINT crm_activities_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
-
-ALTER TABLE ONLY ops.crm_contact_aliases
-    ADD CONSTRAINT crm_contact_aliases_canonical_contact_id_fkey FOREIGN KEY (canonical_contact_id) REFERENCES ops.crm_contacts(id);
-
-ALTER TABLE ONLY ops.crm_contact_aliases
-    ADD CONSTRAINT crm_contact_aliases_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES ops.crm_contacts(id);
-
-ALTER TABLE ONLY ops.crm_contact_merges
-    ADD CONSTRAINT crm_contact_merges_source_contact_id_fkey FOREIGN KEY (source_contact_id) REFERENCES ops.crm_contacts(id);
-
-ALTER TABLE ONLY ops.crm_contact_merges
-    ADD CONSTRAINT crm_contact_merges_target_contact_id_fkey FOREIGN KEY (target_contact_id) REFERENCES ops.crm_contacts(id);
-
 ALTER TABLE ONLY ops.crm_contact_organisations
     ADD CONSTRAINT crm_contact_organisations_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES ops.crm_contacts(id);
 
 ALTER TABLE ONLY ops.crm_contact_organisations
     ADD CONSTRAINT crm_contact_organisations_organisation_id_fkey FOREIGN KEY (organisation_id) REFERENCES ops.crm_organisations(id);
 
-ALTER TABLE ONLY ops.crm_erasure_notifications
-    ADD CONSTRAINT crm_erasure_notifications_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
+ALTER TABLE ONLY ops.crm_submissions
+    ADD CONSTRAINT crm_submissions_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES ops.crm_contacts(id);
 
-ALTER TABLE ONLY ops.crm_erasure_publications
-    ADD CONSTRAINT crm_erasure_publications_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
-
-ALTER TABLE ONLY ops.crm_interactions
-    ADD CONSTRAINT crm_interactions_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
+ALTER TABLE ONLY ops.crm_opportunities
+    ADD CONSTRAINT crm_opportunities_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES ops.crm_submissions(id);
 
 ALTER TABLE ONLY ops.crm_opportunities
     ADD CONSTRAINT crm_opportunities_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES ops.crm_contacts(id);
@@ -2416,41 +2371,83 @@ ALTER TABLE ONLY ops.crm_opportunities
 ALTER TABLE ONLY ops.crm_opportunities
     ADD CONSTRAINT crm_opportunities_organisation_id_fkey FOREIGN KEY (organisation_id) REFERENCES ops.crm_organisations(id);
 
-ALTER TABLE ONLY ops.crm_opportunities
-    ADD CONSTRAINT crm_opportunities_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES ops.crm_submissions(id);
-
-ALTER TABLE ONLY ops.crm_outbox
-    ADD CONSTRAINT crm_outbox_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
-
-ALTER TABLE ONLY ops.crm_outbox
-    ADD CONSTRAINT crm_outbox_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES ops.crm_submissions(id);
-
-ALTER TABLE ONLY ops.crm_privacy_requests
-    ADD CONSTRAINT crm_privacy_requests_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
-
-ALTER TABLE ONLY ops.crm_requests
-    ADD CONSTRAINT crm_requests_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES ops.crm_submissions(id);
-
-ALTER TABLE ONLY ops.crm_source_mappings
-    ADD CONSTRAINT crm_source_mappings_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES ops.crm_campaigns(id);
-
-ALTER TABLE ONLY ops.crm_submissions
-    ADD CONSTRAINT crm_submissions_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES ops.crm_contacts(id);
+ALTER TABLE ONLY ops.crm_activities
+    ADD CONSTRAINT crm_activities_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
 
 ALTER TABLE ONLY ops.crm_tasks
     ADD CONSTRAINT crm_tasks_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
 
-ALTER TABLE ONLY ops.incident_participants
-    ADD CONSTRAINT incident_participants_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
+ALTER TABLE ONLY ops.crm_requests
+    ADD CONSTRAINT crm_requests_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES ops.crm_submissions(id);
 
-ALTER TABLE ONLY ops.incident_tasks
-    ADD CONSTRAINT incident_tasks_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
+ALTER TABLE ONLY ops.crm_outbox
+    ADD CONSTRAINT crm_outbox_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES ops.crm_submissions(id);
 
-ALTER TABLE ONLY ops.incident_timeline
-    ADD CONSTRAINT incident_timeline_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
+ALTER TABLE ONLY ops.crm_source_mappings
+    ADD CONSTRAINT crm_source_mappings_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES ops.crm_campaigns(id);
 
-ALTER TABLE ONLY ops.reconciliation_alert_events
-    ADD CONSTRAINT reconciliation_alert_events_alert_id_fkey FOREIGN KEY (alert_id) REFERENCES ops.reconciliation_alerts(id);
+ALTER TABLE ONLY ops.crm_contact_aliases
+    ADD CONSTRAINT crm_contact_aliases_contact_id_fkey FOREIGN KEY (contact_id) REFERENCES ops.crm_contacts(id);
+
+ALTER TABLE ONLY ops.crm_contact_aliases
+    ADD CONSTRAINT crm_contact_aliases_canonical_contact_id_fkey FOREIGN KEY (canonical_contact_id) REFERENCES ops.crm_contacts(id);
+
+ALTER TABLE ONLY ops.crm_contact_merges
+    ADD CONSTRAINT crm_contact_merges_source_contact_id_fkey FOREIGN KEY (source_contact_id) REFERENCES ops.crm_contacts(id);
+
+ALTER TABLE ONLY ops.crm_contact_merges
+    ADD CONSTRAINT crm_contact_merges_target_contact_id_fkey FOREIGN KEY (target_contact_id) REFERENCES ops.crm_contacts(id);
+
+ALTER TABLE ONLY ops.crm_interactions
+    ADD CONSTRAINT crm_interactions_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
+
+ALTER TABLE ONLY ops.crm_outbox
+    ADD CONSTRAINT crm_outbox_opportunity_id_fkey FOREIGN KEY (opportunity_id) REFERENCES ops.crm_opportunities(id);
+
+ALTER TABLE ONLY ops.crm_erasure_notifications
+    ADD CONSTRAINT crm_erasure_notifications_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
+
+ALTER TABLE ONLY ops.crm_privacy_requests
+    ADD CONSTRAINT crm_privacy_requests_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
+
+ALTER TABLE ONLY ops.crm_erasure_publications
+    ADD CONSTRAINT crm_erasure_publications_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
+
+ALTER TABLE ONLY ops.alert_rule_versions
+    ADD CONSTRAINT alert_rule_versions_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
+
+ALTER TABLE ONLY ops.alert_instances
+    ADD CONSTRAINT alert_instances_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
+
+ALTER TABLE ONLY ops.alert_state_history
+    ADD CONSTRAINT alert_state_history_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
+
+ALTER TABLE ONLY ops.venue_cost_entries
+    ADD CONSTRAINT venue_cost_entries_supersedes_id_fkey FOREIGN KEY (supersedes_id) REFERENCES ops.venue_cost_entries(id);
+
+ALTER TABLE ONLY ops.compliance_inbox_favourites
+    ADD CONSTRAINT compliance_inbox_favourites_inbox_id_fkey FOREIGN KEY (inbox_id) REFERENCES ops.compliance_inboxes(id);
+
+ALTER TABLE ONLY ops.compliance_cases
+    ADD CONSTRAINT compliance_cases_inbox_id_fkey FOREIGN KEY (inbox_id) REFERENCES ops.compliance_inboxes(id);
+
+ALTER TABLE ONLY ops.compliance_case_events
+    ADD CONSTRAINT compliance_case_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES ops.compliance_cases(id);
+
+ALTER TABLE ONLY ops.restore_steps
+    ADD CONSTRAINT restore_steps_restore_no_fkey FOREIGN KEY (restore_no) REFERENCES ops.restore_runs(restore_no);
+
+ALTER TABLE ONLY ops.alert_template_versions
+    ADD CONSTRAINT alert_template_versions_name_fkey FOREIGN KEY (name) REFERENCES ops.alert_templates(name);
+
+ALTER TABLE ONLY ops.alert_channel_attempts
+    ADD CONSTRAINT alert_channel_attempts_notification_id_fkey FOREIGN KEY (notification_id) REFERENCES ops.alert_notifications(notification_id);
+
+ALTER TABLE ONLY ops.console_announcement_log
+    ADD CONSTRAINT console_announcement_log_announcement_id_fkey FOREIGN KEY (announcement_id) REFERENCES ops.console_announcements(id);
+
+ALTER TABLE ONLY ops.staff_hold_movements
+    ADD CONSTRAINT staff_hold_movements_hold_no_fkey FOREIGN KEY (hold_no) REFERENCES ops.staff_holds(hold_no);
 
 ALTER TABLE ONLY ops.reconciliation_alert_snoozes
     ADD CONSTRAINT reconciliation_alert_snoozes_alert_id_fkey FOREIGN KEY (alert_id) REFERENCES ops.reconciliation_alerts(id);
@@ -2461,13 +2458,16 @@ ALTER TABLE ONLY ops.reconciliation_alert_timeline
 ALTER TABLE ONLY ops.reconciliation_alert_timeline
     ADD CONSTRAINT reconciliation_alert_timeline_snooze_id_fkey FOREIGN KEY (snooze_id) REFERENCES ops.reconciliation_alert_snoozes(id);
 
-ALTER TABLE ONLY ops.restore_steps
-    ADD CONSTRAINT restore_steps_restore_no_fkey FOREIGN KEY (restore_no) REFERENCES ops.restore_runs(restore_no);
+ALTER TABLE ONLY ops.reconciliation_alert_events
+    ADD CONSTRAINT reconciliation_alert_events_alert_id_fkey FOREIGN KEY (alert_id) REFERENCES ops.reconciliation_alerts(id);
 
-ALTER TABLE ONLY ops.staff_hold_movements
-    ADD CONSTRAINT staff_hold_movements_hold_no_fkey FOREIGN KEY (hold_no) REFERENCES ops.staff_holds(hold_no);
+ALTER TABLE ONLY ops.incident_participants
+    ADD CONSTRAINT incident_participants_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
 
-ALTER TABLE ONLY ops.venue_cost_entries
-    ADD CONSTRAINT venue_cost_entries_supersedes_id_fkey FOREIGN KEY (supersedes_id) REFERENCES ops.venue_cost_entries(id);
+ALTER TABLE ONLY ops.incident_tasks
+    ADD CONSTRAINT incident_tasks_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
+
+ALTER TABLE ONLY ops.incident_timeline
+    ADD CONSTRAINT incident_timeline_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
 
 REVOKE ALL ON FUNCTION ops.crm_apply_erasure(intent uuid) FROM PUBLIC;

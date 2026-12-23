@@ -20,7 +20,7 @@ export type LimitConvertReview = {
 
 export const fillsAtOnce = ({ preview }: LimitConvertReview): boolean => preview.role === 'taker';
 
-function sizeOf({ side, amount, price, pair }: LimitConvertAsk): bigint {
+export function sizeOf({ side, amount, price, pair }: LimitConvertAsk): bigint {
   if (side === 'sell') return parseAmount(amount);
   const most = over(parseAmount(amount), parseAmount(price)) ?? 0n;
   const lot = parseAmount(pair.lotSize);

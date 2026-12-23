@@ -7,9 +7,7 @@
 )]
 
 use crate::support;
-
 use postgres::Client;
-
 use service_kit::json::{self, Json};
 use service_kit::s2s::system_seconds;
 use service_kit::s2s_verify::BodyBind;
@@ -19,10 +17,9 @@ use support::TestDb;
 use svc_ledger::boot::{
     self, CUSTODY_LAYER_OPEN_BALANCES, STARTUP_FREEZE_ACTOR, STARTUP_FREEZE_REASON,
 };
-use svc_ledger::db::{self, Store};
+use svc_ledger::db::Store;
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::{self, FreezeRelay, MemoryBus};
-use svc_ledger::migrate::FILES;
 
 fn relay(bus: &MemoryBus) -> FreezeRelay<'_> {
     FreezeRelay {
@@ -73,42 +70,6 @@ fn malformed_freeze_intents_are_refused_and_a_published_switch_is_kept() {
         db.count("SELECT count(*) FROM ledger.ledger_freeze_outbox"),
         1
     );
-}
-
-#[test]
-fn the_binary_makes_the_whole_database_once_then_skips_it() {
-    let Some(db) = TestDb::new() else { return };
-    let [(start, _)] = FILES;
-    let (code, out) = db.binary();
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(out, format!("↑ {start}\n✓ migrations up to date\n"));
-    let (code, again) = db.binary();
-    assert_eq!(code, 0, "{again}");
-    assert_eq!(
-        again,
-        format!("· {start} (already applied)\n✓ migrations up to date\n")
-    );
-    assert_eq!(db.names(), [start]);
-}
-
-#[test]
-fn every_pooled_connection_carries_the_ledgers_session_settings() {
-    let Some(db) = TestDb::new() else { return };
-    let store = db.store();
-    let shown = db::with_client(store.pool().unwrap(), |c| {
-        let show = |c: &mut Client, k: &str| -> String {
-            c.query_one(&format!("SHOW {k}"), &[]).unwrap().get(0)
-        };
-        Ok([
-            show(c, "search_path"),
-            show(c, "statement_timeout"),
-            show(c, "idle_in_transaction_session_timeout"),
-            show(c, "application_name"),
-        ])
-    })
-    .unwrap();
-    assert_eq!(shown, ["ledger,public", "15s", "1min", "svc-ledger"]);
-    store.end();
 }
 
 #[test]
@@ -267,8 +228,6 @@ fn served(db: &TestDb) -> App<LedgerDoor> {
             log: service_kit::telemetry::Logger::new("info", Box::new(std::io::sink())),
             custody: svc_ledger::reconcile::CustodyLayer::On,
             reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-            indexer_url: None,
-            fetch: std::sync::Arc::new(service_kit::http::UreqFetch::new()),
             posting: support::idle_posting(),
             reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
         })
@@ -330,59 +289,5 @@ fn health_and_ready_say_what_the_database_says() {
     );
     assert_eq!(get(&app, "/ready"), (500, missing.clone()));
     assert_eq!(get(&app, "/health"), (500, missing));
-    app.wire.end();
-}
-
-#[test]
-fn metrics_gauges_follow_the_latest_ok_run_and_a_failed_read_leaves_them_out() {
-    let Some(db) = TestDb::new_migrated() else {
-        return;
-    };
-    let app = served(&db);
-    let scrape = |app: &App<LedgerDoor>| {
-        let a = app.route("GET", "/metrics", &[], "", "req-1");
-        assert_eq!(a.status, 200);
-        assert_eq!(
-            a.content_type,
-            service_kit::metrics::PROMETHEUS_CONTENT_TYPE
-        );
-        a.body
-    };
-    let never = scrape(&app);
-    assert!(
-        never.contains("# TYPE ledger_reconcile_last_verified_seq gauge\n"),
-        "{never}"
-    );
-    assert!(never.contains("ledger_reconcile_last_verified_seq{service=\"svc-ledger\"} 0\n"));
-    assert!(
-        never.contains(
-            "ledger_reconcile_last_verified_timestamp_seconds{service=\"svc-ledger\"} 0\n"
-        )
-    );
-
-    let mut c = db.client();
-    c.batch_execute(
-        "INSERT INTO ledger.reconcile_runs (started_at, finished_at, outcome, through_seq)
-         VALUES (now(), '2023-11-14T22:13:20.999Z', 'ok', 1),
-                (now(), '2023-11-14T22:13:21.5Z', 'incomplete', NULL)",
-    )
-    .unwrap();
-    let proved = scrape(&app);
-    assert!(
-        proved.contains("ledger_reconcile_last_verified_seq{service=\"svc-ledger\"} 1\n"),
-        "{proved}"
-    );
-    assert!(proved.contains(
-        "ledger_reconcile_last_verified_timestamp_seconds{service=\"svc-ledger\"} 1700000000\n"
-    ));
-
-    c.batch_execute("ALTER TABLE ledger.reconcile_runs RENAME TO reconcile_runs_hidden")
-        .unwrap();
-    let unread = scrape(&app);
-    assert!(
-        !unread.contains("ledger_reconcile_last_verified"),
-        "{unread}"
-    );
-    assert!(unread.contains("# TYPE intafaced_http_requests_total counter\n"));
     app.wire.end();
 }

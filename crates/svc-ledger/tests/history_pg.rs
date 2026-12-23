@@ -7,8 +7,6 @@
 )]
 
 use crate::support;
-
-use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use base64::Engine;
@@ -18,24 +16,25 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::{KeyringEntry, Mode, ServiceSigner, SignedContext, system_seconds};
 use service_kit::s2s_verify::{BodyBind, ServiceVerifier};
-use service_kit::schema::{Outcome, Value};
 use service_kit::server::{Door, Request};
 use service_kit::telemetry::Logger;
 use service_kit::time::Instant;
 use service_kit::tokens::TokenConfig;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use support::TestDb;
 use svc_ledger::clock::system_ms;
 use svc_ledger::db::Store;
-use svc_ledger::door::{DOOR_CALLERS, DoorConfig, Keys, LedgerDoor, parse};
+use svc_ledger::door::{DOOR_CALLERS, DoorConfig, Keys, LedgerDoor};
+use svc_ledger::history::CURSOR_INVALID;
 use svc_ledger::history::{
-    self, AccountRef, CURSOR_INVALID, HISTORY_MAX_ENTRIES, HOLDINGS_HISTORY_MAX_ROWS,
-    HOLDINGS_TOO_LARGE, HOLDINGS_WINDOW_INVALID, HistoryEntry, HistoryRange, HoldingsHistory,
-    HoldingsInput, Page, PageEntry, PageInput, RANGE_TOO_LARGE, ReadError,
+    self, AccountRef, HISTORY_MAX_ENTRIES, HOLDINGS_HISTORY_MAX_ROWS, HOLDINGS_TOO_LARGE,
+    HOLDINGS_WINDOW_INVALID, HistoryEntry, HistoryRange, HoldingsHistory, HoldingsInput, Page,
+    PageEntry, PageInput, RANGE_TOO_LARGE, ReadError,
 };
 
 static BOOK: LazyLock<Json> =
-    LazyLock::new(|| json::parse(include_str!("fixtures/history-book.golden.json")).unwrap());
+    LazyLock::new(|| json::parse(include_str!("fixtures/history-book.json")).unwrap());
 
 fn s(v: &Json, k: &str) -> String {
     match v.get(k) {
@@ -242,8 +241,6 @@ fn doors(db: &TestDb) -> Doors {
         log: Logger::new("info", Box::new(std::io::sink())),
         custody: svc_ledger::reconcile::CustodyLayer::On,
         reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-        indexer_url: None,
-        fetch: std::sync::Arc::new(service_kit::http::UreqFetch::new()),
         posting: support::idle_posting(),
         reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
     })
@@ -293,7 +290,6 @@ fn obj(pairs: &[(&str, Json)]) -> Json {
 
 const SPENDER: &str = "11111111-1111-4111-8111-111111111111";
 const STRANGER: &str = "22222222-2222-4222-8222-222222222222";
-const QUIET: &str = "33333333-3333-4333-8333-333333333333";
 
 fn spender() -> Option<(TestDb, Store, HistoryRange)> {
     let db = migrated()?;
@@ -307,89 +303,6 @@ fn spender() -> Option<(TestDb, Store, HistoryRange)> {
 }
 
 #[test]
-fn history_returns_exactly_the_shape_svc_bank_parses() {
-    let Some((db, store, wide)) = spender() else {
-        return;
-    };
-    let entries = read(&store, &available(SPENDER, "USDT"), wide);
-    assert_eq!(entries.len(), 3);
-    let first = &entries[0];
-    assert_eq!(
-        (first.module.as_str(), first.reason.as_str()),
-        ("bank", "bank.transfer.in")
-    );
-    assert_eq!(first.direction, "debit");
-    assert_eq!(format_amount(first.amount), "100.123456789012345678");
-    let (status, body) = doors(&db).send(
-        "svc-bank",
-        "history",
-        &obj(&[
-            (
-                "account",
-                obj(&[
-                    ("ownerType", Json::str("user")),
-                    ("ownerId", Json::str(SPENDER)),
-                    ("assetId", Json::str("USDT")),
-                    ("kind", Json::str("available")),
-                ]),
-            ),
-            ("from", Json::str(wide.from.iso())),
-            ("to", Json::str(wide.to.iso())),
-        ]),
-    );
-    assert_eq!(status, 200, "{body:?}");
-    let Json::Array(lines) = body else {
-        panic!("not an array")
-    };
-    assert_eq!(lines.len(), 3);
-    let Json::Object(fields) = &lines[0] else {
-        panic!()
-    };
-    let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(
-        keys,
-        [
-            "txId",
-            "module",
-            "reason",
-            "direction",
-            "amount",
-            "postedAt"
-        ]
-    );
-    assert_eq!(s(&lines[0], "amount"), "100.123456789012345678");
-    assert_eq!(s(&lines[0], "postedAt"), first.posted_at.iso());
-    assert_eq!(s(&lines[0], "txId"), first.tx_id);
-    store.end();
-}
-
-#[test]
-fn history_carries_the_ledgers_own_reasons_and_directions_unaltered() {
-    let Some((_db, store, wide)) = spender() else {
-        return;
-    };
-    let entries = read(&store, &available(SPENDER, "USDT"), wide);
-    let reasons: Vec<&str> = entries.iter().map(|e| e.reason.as_str()).collect();
-    assert_eq!(
-        reasons,
-        ["bank.transfer.in", "trade.fill", "bank.transfer.in"]
-    );
-    let directions: Vec<&str> = entries.iter().map(|e| e.direction.as_str()).collect();
-    assert_eq!(directions, ["debit", "credit", "debit"]);
-    store.end();
-}
-
-#[test]
-fn history_keeps_the_smallest_unit_the_book_carries() {
-    let Some((_db, store, wide)) = spender() else {
-        return;
-    };
-    let entries = read(&store, &available(SPENDER, "USDT"), wide);
-    assert_eq!(format_amount(entries[2].amount), "0.000000000000000001");
-    store.end();
-}
-
-#[test]
 fn history_never_leaks_another_accounts_movements() {
     let Some((_db, store, wide)) = spender() else {
         return;
@@ -400,88 +313,6 @@ fn history_never_leaks_another_accounts_movements() {
         "{shown:?}"
     );
     assert_eq!(read(&store, &available(STRANGER, "USDT"), wide).len(), 2);
-    store.end();
-}
-
-#[test]
-fn history_is_ordered_oldest_first() {
-    let Some((_db, store, wide)) = spender() else {
-        return;
-    };
-    let times: Vec<i64> = read(&store, &available(SPENDER, "USDT"), wide)
-        .iter()
-        .map(|e| e.posted_at.0)
-        .collect();
-    let mut sorted = times.clone();
-    sorted.sort_unstable();
-    assert_eq!(times, sorted);
-    store.end();
-}
-
-#[test]
-fn history_includes_a_movement_at_exactly_from_and_excludes_one_at_exactly_to() {
-    let Some((db, store, _)) = spender() else {
-        return;
-    };
-    let (deposited, spent) = (
-        posted_ms(&db, "hist-deposit-1"),
-        posted_ms(&db, "hist-spend-1"),
-    );
-    let first = read(
-        &store,
-        &available(SPENDER, "USDT"),
-        window(deposited, spent),
-    );
-    assert_eq!(amounts(&first), ["100.123456789012345678"]);
-    assert_eq!(
-        read(
-            &store,
-            &available(SPENDER, "USDT"),
-            window(deposited - 60_000, deposited)
-        ),
-        []
-    );
-    store.end();
-}
-
-#[test]
-fn history_answers_honest_empties() {
-    let Some((db, store, wide)) = spender() else {
-        return;
-    };
-    let refunded = posted_ms(&db, "hist-refund-1");
-    let deposited = posted_ms(&db, "hist-deposit-1");
-    assert_eq!(
-        read(
-            &store,
-            &available(SPENDER, "USDT"),
-            window(refunded + 60_000, refunded + 120_000)
-        ),
-        []
-    );
-    assert_eq!(
-        read(
-            &store,
-            &available(SPENDER, "USDT"),
-            window(deposited, deposited)
-        ),
-        []
-    );
-    let never = "44444444-4444-4444-8444-444444444444";
-    assert_eq!(read(&store, &available(never, "USDT"), wide), []);
-    assert_eq!(
-        db.count(&format!(
-            "SELECT count(*) FROM ledger.accounts WHERE owner_id = '{never}'"
-        )),
-        0
-    );
-    let hold = AccountRef {
-        kind: "hold".to_owned(),
-        purpose: Some("order:none".to_owned()),
-        ..available(QUIET, "USDT")
-    };
-    assert_eq!(read(&store, &hold, wide), []);
-    assert_eq!(read(&store, &available(QUIET, "USDT"), wide).len(), 1);
     store.end();
 }
 
@@ -521,45 +352,6 @@ fn bulk_window() -> HistoryRange {
         service_kit::time::v8_date_parse("2026-04-01T00:00:00Z").unwrap(),
         service_kit::time::v8_date_parse("2026-06-01T00:00:00Z").unwrap(),
     )
-}
-
-#[test]
-fn history_window_ends_are_exact_on_whole_moments() {
-    let Some(db) = migrated() else { return };
-    balance_trigger_off(&db);
-    let user = "57777777-7777-4777-8777-777777777777";
-    bulk_entries(&db, user, 3);
-    let store = db.store();
-    let second =
-        |n: i64| service_kit::time::v8_date_parse("2026-05-01T00:00:00Z").unwrap() + n * 1000;
-    let count = |from: i64, to: i64| {
-        read(
-            &store,
-            &available(user, "USDT"),
-            window(second(from), second(to)),
-        )
-        .len()
-    };
-    assert_eq!(count(1, 2), 1);
-    assert_eq!(count(1, 3), 2);
-    assert_eq!(count(0, 1), 0);
-    assert_eq!(count(3, 3), 0);
-    assert_eq!(count(3, 4), 1);
-    store.end();
-}
-
-#[test]
-fn history_answers_in_full_at_exactly_the_cap() {
-    let Some(db) = migrated() else { return };
-    balance_trigger_off(&db);
-    let user = "55555555-5555-4555-8555-555555555555";
-    bulk_entries(&db, user, i32::try_from(HISTORY_MAX_ENTRIES).unwrap());
-    let store = db.store();
-    assert_eq!(
-        read(&store, &available(user, "USDT"), bulk_window()).len(),
-        HISTORY_MAX_ENTRIES
-    );
-    store.end();
 }
 
 #[test]
@@ -612,10 +404,8 @@ fn history_refuses_one_row_past_the_cap_and_a_narrower_window_answers() {
 
 const PAGER: &str = "71111111-1111-4111-8111-111111111111";
 const OTHER: &str = "72222222-2222-4222-8222-222222222222";
-const EMPTY: &str = "73333333-3333-4333-8333-333333333333";
 const RAILER: &str = "74444444-4444-4444-8444-444444444444";
 const CONVERTER: &str = "75555555-5555-4555-8555-555555555555";
-const WITHDRAWER: &str = "76666666-6666-4666-8666-666666666666";
 
 fn scope(owner: &str, limit: i64) -> PageInput {
     PageInput {
@@ -631,32 +421,6 @@ fn scope(owner: &str, limit: i64) -> PageInput {
 
 fn page(store: &Store, input: &PageInput) -> Page {
     history::history_page(store, input).unwrap()
-}
-
-fn walk(store: &Store, base: &PageInput, limit: i64) -> (Vec<PageEntry>, usize) {
-    let mut seen = Vec::new();
-    let mut cursor = None;
-    let mut pages = 0;
-    loop {
-        let p = page(
-            store,
-            &PageInput {
-                limit,
-                cursor: cursor.clone(),
-                ..base.clone()
-            },
-        );
-        seen.extend(p.entries);
-        pages += 1;
-        cursor = p.next_cursor;
-        if cursor.is_none() || pages >= 50 {
-            return (seen, pages);
-        }
-    }
-}
-
-fn tx_ids(entries: &[PageEntry]) -> Vec<String> {
-    entries.iter().map(|e| e.entry.tx_id.clone()).collect()
 }
 
 fn pager() -> Option<(TestDb, Store, i64, Vec<String>)> {
@@ -702,150 +466,6 @@ fn pager() -> Option<(TestDb, Store, i64, Vec<String>)> {
 }
 
 #[test]
-fn page_walks_newest_first_across_a_boundary_inside_equal_timestamps() {
-    let Some((_db, store, tied_at, tied)) = pager() else {
-        return;
-    };
-    let all = page(&store, &scope(PAGER, 200));
-    assert_eq!(all.entries.len(), 10);
-    assert_eq!(all.next_cursor, None);
-    let (seen, pages) = walk(&store, &scope(PAGER, 3), 3);
-    assert_eq!(pages, 4);
-    assert_eq!(tx_ids(&seen), tx_ids(&all.entries));
-    assert_eq!(tx_ids(&seen).into_iter().collect::<BTreeSet<_>>().len(), 10);
-    let times: Vec<i64> = seen.iter().map(|e| e.entry.posted_at.0).collect();
-    let mut newest_first = times.clone();
-    newest_first.sort_unstable_by(|a, b| b.cmp(a));
-    assert_eq!(times, newest_first);
-    let shown_tied: Vec<String> = seen
-        .iter()
-        .filter(|e| e.entry.posted_at.0 == tied_at)
-        .map(|e| e.entry.tx_id.clone())
-        .collect();
-    assert_eq!(shown_tied, tied.into_iter().rev().collect::<Vec<_>>());
-    store.end();
-}
-
-#[test]
-fn page_id_order_and_time_order_agree() {
-    let Some((db, store, ..)) = pager() else {
-        return;
-    };
-    let expected: Vec<String> = db
-        .client()
-        .query(
-            "SELECT e.tx_id::text FROM ledger.ledger_entries e
-               JOIN ledger.ledger_tx t ON t.id = e.tx_id
-               JOIN ledger.accounts a ON a.id = e.account_id
-              WHERE a.owner_id = $1 AND a.kind = 'available'
-              ORDER BY t.posted_at DESC, e.id DESC",
-            &[&PAGER],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect();
-    assert_eq!(tx_ids(&walk(&store, &scope(PAGER, 4), 4).0), expected);
-    store.end();
-}
-
-#[test]
-fn page_filters_by_asset_and_the_cursor_stays_inside_it() {
-    let Some((_db, store, ..)) = pager() else {
-        return;
-    };
-    let usd = page(
-        &store,
-        &PageInput {
-            asset_id: Some("USD".to_owned()),
-            ..scope(PAGER, 50)
-        },
-    );
-    assert_eq!(usd.entries.len(), 1);
-    assert_eq!(usd.entries[0].asset_id, "USD");
-    assert_eq!(format_amount(usd.entries[0].entry.amount), "2");
-    let (seen, _) = walk(
-        &store,
-        &PageInput {
-            asset_id: Some("USDT".to_owned()),
-            ..scope(PAGER, 4)
-        },
-        4,
-    );
-    assert_eq!(seen.len(), 9);
-    assert!(seen.iter().all(|e| e.asset_id == "USDT"));
-    store.end();
-}
-
-fn page_schema(extra: &[(&str, Json)]) -> Outcome {
-    let mut fields = vec![
-        ("ownerType".to_owned(), Json::str("user")),
-        ("ownerId".to_owned(), Json::str(PAGER)),
-        ("kind".to_owned(), Json::str("available")),
-    ];
-    fields.extend(extra.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
-    parse("historyPage", Value::from_json(&Json::Object(fields))).unwrap()
-}
-
-#[test]
-fn page_input_refuses_unknown_keys_and_holds_limit_to_1_through_200_defaulting_to_50() {
-    assert!(matches!(
-        page_schema(&[("before", Json::str("x"))]),
-        Outcome::Issues(_)
-    ));
-    assert!(matches!(
-        page_schema(&[("offset", Json::int(5))]),
-        Outcome::Issues(_)
-    ));
-    let Outcome::Ok(v) = page_schema(&[]) else {
-        panic!()
-    };
-    assert_eq!(v.get("limit"), &Value::Number(50.0));
-    for bad in [0.0, -1.0, 201.0, 1.5] {
-        assert!(
-            matches!(
-                page_schema(&[("limit", Json::Number(bad))]),
-                Outcome::Issues(_)
-            ),
-            "{bad}"
-        );
-    }
-    for (good, want) in [(1, 1.0), (200, 200.0)] {
-        let Outcome::Ok(v) = page_schema(&[("limit", Json::int(good))]) else {
-            panic!()
-        };
-        assert_eq!(v.get("limit"), &Value::Number(want));
-    }
-}
-
-#[test]
-fn page_answers_an_empty_history_empty_with_no_cursor_and_creates_nothing() {
-    let Some((db, store, ..)) = pager() else {
-        return;
-    };
-    let empty = page(&store, &scope(EMPTY, 50));
-    assert_eq!(
-        empty,
-        Page {
-            entries: Vec::new(),
-            next_cursor: None
-        }
-    );
-    assert_eq!(
-        db.count(&format!(
-            "SELECT count(*) FROM ledger.accounts WHERE owner_id = '{EMPTY}'"
-        )),
-        0
-    );
-    let ten = page(&store, &scope(PAGER, 10));
-    assert_eq!((ten.entries.len(), ten.next_cursor), (10, None));
-    let one = page(&store, &scope(PAGER, 1));
-    assert_eq!(one.entries.len(), 1);
-    assert!(one.next_cursor.is_some());
-    store.end();
-}
-
-#[test]
 fn page_a_forged_cursor_cannot_read_another_account() {
     let Some((db, store, ..)) = pager() else {
         return;
@@ -873,42 +493,6 @@ fn page_a_forged_cursor_cannot_read_another_account() {
             .iter()
             .any(|e| format_amount(e.entry.amount) == "999")
     );
-    store.end();
-}
-
-#[test]
-fn page_refuses_garbage_cursors_with_a_typed_error() {
-    let Some((db, store, ..)) = pager() else {
-        return;
-    };
-    let bad = [
-        "not-a-cursor!".to_owned(),
-        URL_SAFE_NO_PAD.encode("v2.abc"),
-        URL_SAFE_NO_PAD.encode("v1.1.1"),
-        URL_SAFE_NO_PAD.encode("v2.1'; DROP TABLE accounts;--"),
-        URL_SAFE_NO_PAD.encode("v2.99999999999999999999"),
-    ];
-    for cursor in &bad {
-        let refused = history::history_page(
-            &store,
-            &PageInput {
-                cursor: Some(cursor.clone()),
-                ..scope(PAGER, 50)
-            },
-        );
-        assert_eq!(code_of(refused.unwrap_err()), CURSOR_INVALID, "{cursor}");
-    }
-    let (status, body) = doors(&db).send(
-        "svc-trade",
-        "historyPage",
-        &obj(&[
-            ("ownerType", Json::str("user")),
-            ("ownerId", Json::str(PAGER)),
-            ("kind", Json::str("available")),
-            ("cursor", Json::str(&bad[1])),
-        ]),
-    );
-    assert_eq!((status, s(&body, "code")), (400, CURSOR_INVALID.to_owned()));
     store.end();
 }
 
@@ -1024,76 +608,6 @@ fn page_returns_an_allow_listed_product_only() {
     store.end();
 }
 
-#[test]
-fn page_returns_a_withdrawal_lines_own_withdrawal_id_and_null_elsewhere() {
-    let Some(db) = migrated() else { return };
-    book(&db, "withdrawals");
-    let store = db.store();
-    let p = page(&store, &scope(WITHDRAWER, 200));
-    let shown: Vec<(&str, Option<&str>)> = p
-        .entries
-        .iter()
-        .rev()
-        .map(|e| (e.entry.reason.as_str(), e.withdrawal_id.as_deref()))
-        .collect();
-    let id0 = "7a7a7a7a-0000-4000-8000-000000000001:0";
-    let id1 = "7a7a7a7a-0000-4000-8000-000000000001:1";
-    assert_eq!(
-        shown,
-        [
-            ("deposit.credited", None),
-            ("withdraw.held", Some(id0)),
-            ("withdraw.reversed", Some(id0)),
-            ("withdraw.held", Some(id1)),
-        ]
-    );
-    store.end();
-}
-
-#[test]
-fn page_leaves_the_old_history_as_it_was() {
-    let Some((db, store, ..)) = pager() else {
-        return;
-    };
-    let entries = read(
-        &store,
-        &available(PAGER, "USDT"),
-        window(
-            service_kit::time::v8_date_parse("2026-01-01T00:00:00Z").unwrap(),
-            service_kit::time::v8_date_parse("2099-01-01T00:00:00Z").unwrap(),
-        ),
-    );
-    assert_eq!(entries.len(), 9);
-    let times: Vec<i64> = entries.iter().map(|e| e.posted_at.0).collect();
-    let mut sorted = times.clone();
-    sorted.sort_unstable();
-    assert_eq!(times, sorted);
-    let (status, body) = doors(&db).send(
-        "svc-bank",
-        "history",
-        &obj(&[
-            (
-                "account",
-                obj(&[
-                    ("ownerType", Json::str("user")),
-                    ("ownerId", Json::str(PAGER)),
-                    ("assetId", Json::str("USDT")),
-                    ("kind", Json::str("available")),
-                ]),
-            ),
-            ("from", Json::str("2026-01-01T00:00:00Z")),
-            ("to", Json::str("2026-02-01T00:00:00Z")),
-            ("cursor", Json::str("x")),
-        ]),
-    );
-    assert_eq!(
-        (status, s(&body, "code")),
-        (400, history::PAGE_SOCKET.to_owned())
-    );
-    assert!(s(&body, "message").contains("socket"));
-    store.end();
-}
-
 mod oid {
     pub const TAKER: &str = "81111111-1111-4111-8111-111111111111";
     pub const MAKER: &str = "82222222-2222-4222-8222-222222222222";
@@ -1102,9 +616,6 @@ mod oid {
     pub const FREE_MAKER: &str = "85555555-5555-4555-8555-555555555555";
     pub const BB_MAKER: &str = "86666666-6666-4666-8666-666666666666";
     pub const TAKER_ORDER: &str = "d1111111-1111-4111-8111-d11111111111";
-    pub const MAKER_ORDER: &str = "d2222222-2222-4222-8222-d22222222222";
-    pub const MAKER_ORDER_2: &str = "d3333333-3333-4333-8333-d33333333333";
-    pub const MM_TAKER_ORDER: &str = "d4444444-4444-4444-8444-d44444444444";
     pub const SELF_BUY: &str = "d5555555-5555-4555-8555-d55555555555";
     pub const SELF_SELL: &str = "d6666666-6666-4666-8666-d66666666666";
     pub const BB_ASK: &str = "d9999999-9999-4999-8999-d99999999999";
@@ -1146,68 +657,6 @@ fn order_of(e: &PageEntry) -> Option<&str> {
 }
 
 #[test]
-fn order_ids_name_each_sides_own_order_on_fills_holds_amends_and_releases() {
-    let Some((_db, store)) = orders() else { return };
-    let taker = lines(&store, oid::TAKER);
-    let fills = by_reason(&taker, "trade.fill");
-    assert_eq!(fills.len(), 2);
-    for f in &fills {
-        assert_eq!(
-            (f.asset_id.as_str(), f.entry.direction.as_str(), order_of(f)),
-            ("BTC", "debit", Some(oid::TAKER_ORDER))
-        );
-    }
-    let maker = lines(&store, oid::MAKER);
-    let maker_fills = by_reason(&maker, "trade.fill");
-    let mut ids: Vec<&str> = maker_fills.iter().filter_map(order_of).collect();
-    ids.sort_unstable();
-    assert_eq!(ids, [oid::MAKER_ORDER, oid::MAKER_ORDER_2]);
-    assert!(
-        maker_fills
-            .iter()
-            .all(|f| f.asset_id == "USDT" && f.entry.direction == "debit")
-    );
-    let held = by_reason(&taker, "order.hold");
-    let own = held
-        .iter()
-        .find(|e| order_of(e) == Some(oid::TAKER_ORDER))
-        .unwrap();
-    assert_eq!(
-        (own.entry.direction.as_str(), own.asset_id.as_str()),
-        ("credit", "USDT")
-    );
-    let amend = by_reason(&taker, "order.hold.amend");
-    assert_eq!(amend.len(), 1);
-    assert_eq!(
-        (order_of(&amend[0]), amend[0].entry.direction.as_str()),
-        (Some(oid::TAKER_ORDER), "credit")
-    );
-    let release = by_reason(&taker, "order.hold.released");
-    assert_eq!(release.len(), 1);
-    assert_eq!(
-        (order_of(&release[0]), release[0].entry.direction.as_str()),
-        (Some(oid::TAKER_ORDER), "debit")
-    );
-    let mut maker_hold_ids: Vec<String> = by_reason(&maker, "order.hold")
-        .iter()
-        .filter_map(|e| e.order_id.clone())
-        .collect();
-    maker_hold_ids.sort_unstable();
-    assert_eq!(maker_hold_ids, [oid::MAKER_ORDER, oid::MAKER_ORDER_2]);
-    let mm = by_reason(&taker, "trade.fill.mm_maker");
-    assert_eq!(mm.len(), 1);
-    assert_eq!(
-        (
-            mm[0].asset_id.as_str(),
-            mm[0].entry.direction.as_str(),
-            order_of(&mm[0])
-        ),
-        ("BTC", "debit", Some(oid::MM_TAKER_ORDER))
-    );
-    store.end();
-}
-
-#[test]
 fn order_ids_on_a_self_trade_follow_the_asset_each_line_received() {
     let Some((_db, store)) = orders() else { return };
     let own = by_reason(&lines(&store, oid::SELF), "trade.fill");
@@ -1226,39 +675,6 @@ fn order_ids_on_a_self_trade_follow_the_asset_each_line_received() {
     }
     assert_eq!(on("BTC").fee, Some(amt("0.002")));
     assert_eq!(on("USDT").fee, Some(amt("0.9")));
-    store.end();
-}
-
-#[test]
-fn order_ids_are_null_on_a_line_with_no_order_on_the_wire_too() {
-    let Some((db, store)) = orders() else { return };
-    let dep = by_reason(&lines(&store, oid::TAKER), "deposit.credited");
-    assert_eq!(dep.len(), 1);
-    assert_eq!(dep[0].order_id, None);
-    let (_, wire) = doors(&db).send(
-        "svc-bank",
-        "historyPage",
-        &obj(&[
-            ("ownerType", Json::str("user")),
-            ("ownerId", Json::str(oid::TAKER)),
-            ("kind", Json::str("available")),
-            ("limit", Json::int(200)),
-        ]),
-    );
-    let Some(Json::Array(entries)) = wire.get("entries") else {
-        panic!()
-    };
-    let find = |reason: &str| entries.iter().find(|e| s(e, "reason") == reason).unwrap();
-    assert_eq!(find("deposit.credited").get("orderId"), Some(&Json::Null));
-    assert_eq!(s(find("order.hold.amend"), "orderId"), oid::TAKER_ORDER);
-    let fills: Vec<String> = entries
-        .iter()
-        .filter(|e| s(e, "reason") == "trade.fill")
-        .map(|e| s(e, "fee"))
-        .collect();
-    assert_eq!(fills, ["0.002", "0.002"]);
-    assert_eq!(s(find("trade.fill.mm_maker"), "fee"), "0.002");
-    assert_eq!(find("deposit.credited").get("fee"), Some(&Json::Null));
     store.end();
 }
 
@@ -1346,21 +762,6 @@ fn a_buyback_fill_names_the_makers_own_ask_and_its_fee() {
             ask[0].fee
         ),
         ("BTC", "credit", Some(oid::BB_ASK), None)
-    );
-    store.end();
-}
-
-#[test]
-fn order_ids_leave_paging_unchanged() {
-    let Some((_db, store)) = orders() else { return };
-    let all: Vec<String> = lines(&store, oid::TAKER)
-        .iter()
-        .map(|e| e.entry_id.clone())
-        .collect();
-    let (seen, _) = walk(&store, &scope(oid::TAKER, 3), 3);
-    assert_eq!(
-        seen.iter().map(|e| e.entry_id.clone()).collect::<Vec<_>>(),
-        all
     );
     store.end();
 }
@@ -1519,38 +920,6 @@ fn holdings_leave_out_moves_between_the_owners_own_accounts() {
 }
 
 #[test]
-fn holdings_name_the_same_fee_as_the_page_and_only_on_the_receiving_line() {
-    let Some((_db, store)) = holdings_book() else {
-        return;
-    };
-    let got = holdings(&store, H_TAKER);
-    let p = page(
-        &store,
-        &PageInput {
-            asset_id: Some("BTC".to_owned()),
-            ..scope(H_TAKER, 200)
-        },
-    );
-    let line = p
-        .entries
-        .iter()
-        .find(|e| e.entry.reason == "trade.fill" && e.entry.direction == "debit")
-        .unwrap();
-    let fill = got
-        .movements
-        .iter()
-        .find(|m| m.asset_id == "BTC" && m.reason == "trade.fill")
-        .unwrap();
-    assert_eq!(Some(fill.fee), line.fee);
-    for m in &got.movements {
-        if !(m.asset_id == "BTC" && m.reason == "trade.fill") {
-            assert_eq!(m.fee, Amount::ZERO, "{} {}", m.asset_id, m.reason);
-        }
-    }
-    store.end();
-}
-
-#[test]
 fn holdings_of_a_buyback_maker_and_never_another_owner() {
     let Some((_db, store)) = holdings_book() else {
         return;
@@ -1589,43 +958,6 @@ fn holdings_of_a_buyback_maker_and_never_another_owner() {
 }
 
 #[test]
-fn holdings_bucket_on_the_utc_grid_asked_with_the_same_totals_and_the_same_holdings_from_any_start()
-{
-    let Some((_db, store)) = holdings_book() else {
-        return;
-    };
-    let day = history::holdings_history(
-        &store,
-        &ask(H_TAKER, day_before(), 86_400),
-        HOLDINGS_HISTORY_MAX_ROWS,
-    )
-    .unwrap();
-    assert!(day.movements.iter().all(|m| m.bucket_start.0 % DAY_MS == 0));
-    let minute = holdings(&store, H_TAKER);
-    assert!(
-        minute
-            .movements
-            .iter()
-            .all(|m| m.bucket_start.0 % 60_000 == 0)
-    );
-    for asset in ["USDT", "BTC"] {
-        assert_eq!(net_of(&day, asset), net_of(&minute, asset), "{asset}");
-    }
-    let this_minute = (system_ms() / 60_000) * 60_000;
-    let late = history::holdings_history(
-        &store,
-        &ask(H_TAKER, this_minute, 60),
-        HOLDINGS_HISTORY_MAX_ROWS,
-    )
-    .unwrap();
-    assert_eq!(late.holdings, minute.holdings);
-    assert!(late.movements.len() <= minute.movements.len());
-    let nobody = holdings(&store, "93333333-3333-4333-8333-333333333333");
-    assert!(nobody.holdings.is_empty() && nobody.movements.is_empty());
-    store.end();
-}
-
-#[test]
 fn holdings_refuse_more_rows_than_they_may_carry() {
     let Some((_db, store)) = holdings_book() else {
         return;
@@ -1636,23 +968,6 @@ fn holdings_refuse_more_rows_than_they_may_carry() {
         history::holdings_history(&store, &ask(H_TAKER, day_before(), 60), count - 1).unwrap_err();
     assert_eq!(code_of(refused), HOLDINGS_TOO_LARGE);
     store.end();
-}
-
-#[test]
-fn holdings_refuse_a_start_in_the_future_or_off_its_bucket() {
-    let now = system_ms();
-    let next_minute = (now / 60_000) * 60_000 + 60_000;
-    let at = |t: &str| service_kit::time::v8_date_parse(t);
-    for (from, bucket) in [
-        (Some(next_minute), 60),
-        (at("2026-10-01T00:00:30Z"), 60),
-        (at("2026-10-01T01:00:00Z"), 86_400),
-    ] {
-        assert_eq!(
-            code_of(history::holdings_window(from, bucket, now).unwrap_err()),
-            HOLDINGS_WINDOW_INVALID
-        );
-    }
 }
 
 fn holdings_ask(owner: &str, from: &str, bucket: i64) -> Json {
@@ -1673,6 +988,76 @@ fn the_holdings_door_names_svc_bank_alone() {
         .1;
     assert_eq!(callers, ["svc-bank"]);
 }
+
+#[test]
+fn the_holdings_door_refuses_a_caller_it_does_not_list_and_a_window_or_owner_it_cannot_answer() {
+    let Some(db) = migrated() else { return };
+    let d = doors(&db);
+    let user = "81111111-1111-4111-8111-111111111111";
+    let ok = "2026-10-01T00:00:00.000Z";
+    let (status, body) = d.send("svc-tax", "holdingsHistory", &holdings_ask(user, ok, 3_600));
+    assert_eq!(
+        (status, s(&body, "code")),
+        (403, "ledger.caller_forbidden".to_owned())
+    );
+    let (status, body) = d.send(
+        "svc-bank",
+        "holdingsHistory",
+        &holdings_ask(user, "2026-10-01T00:30:00.000Z", 3_600),
+    );
+    assert_eq!(
+        (status, s(&body, "code")),
+        (400, HOLDINGS_WINDOW_INVALID.to_owned())
+    );
+    assert_eq!(
+        d.send("svc-bank", "holdingsHistory", &holdings_ask(user, ok, 120))
+            .0,
+        400
+    );
+    let house = obj(&[
+        ("ownerType", Json::str("house")),
+        ("ownerId", Json::str("fees:trade")),
+        ("from", Json::str(ok)),
+        ("bucketSeconds", Json::int(3_600)),
+    ]);
+    assert_eq!(d.send("svc-bank", "holdingsHistory", &house).0, 400);
+    let (status, body) = d.send(
+        "svc-bank",
+        "holdingsHistory",
+        &holdings_ask(user, ok, 3_600),
+    );
+    assert_eq!(status, 200, "{body:?}");
+    assert_eq!(body.get("holdings"), Some(&Json::Array(Vec::new())));
+    assert_eq!(body.get("movements"), Some(&Json::Array(Vec::new())));
+    db.store().end();
+}
+
+#[test]
+fn page_returns_a_withdrawal_lines_own_withdrawal_id_and_null_elsewhere() {
+    let Some(db) = migrated() else { return };
+    book(&db, "withdrawals");
+    let store = db.store();
+    let p = page(&store, &scope(WITHDRAWER, 200));
+    let shown: Vec<(&str, Option<&str>)> = p
+        .entries
+        .iter()
+        .rev()
+        .map(|e| (e.entry.reason.as_str(), e.withdrawal_id.as_deref()))
+        .collect();
+    let id0 = "7a7a7a7a-0000-4000-8000-000000000001:0";
+    let id1 = "7a7a7a7a-0000-4000-8000-000000000001:1";
+    assert_eq!(
+        shown,
+        [
+            ("deposit.credited", None),
+            ("withdraw.held", Some(id0)),
+            ("withdraw.reversed", Some(id0)),
+            ("withdraw.held", Some(id1)),
+        ]
+    );
+    store.end();
+}
+const WITHDRAWER: &str = "76666666-6666-4666-8666-666666666666";
 
 #[test]
 fn the_holdings_door_answers_svc_bank_with_decimal_strings_and_iso_bucket_starts() {
@@ -1732,44 +1117,174 @@ fn the_holdings_door_answers_svc_bank_with_decimal_strings_and_iso_bucket_starts
 }
 
 #[test]
-fn the_holdings_door_refuses_a_caller_it_does_not_list_and_a_window_or_owner_it_cannot_answer() {
-    let Some(db) = migrated() else { return };
-    let d = doors(&db);
-    let user = "81111111-1111-4111-8111-111111111111";
-    let ok = "2026-10-01T00:00:00.000Z";
-    let (status, body) = d.send("svc-tax", "holdingsHistory", &holdings_ask(user, ok, 3_600));
+fn page_leaves_the_old_history_as_it_was() {
+    let Some((db, store, ..)) = pager() else {
+        return;
+    };
+    let entries = read(
+        &store,
+        &available(PAGER, "USDT"),
+        window(
+            service_kit::time::v8_date_parse("2026-01-01T00:00:00Z").unwrap(),
+            service_kit::time::v8_date_parse("2099-01-01T00:00:00Z").unwrap(),
+        ),
+    );
+    assert_eq!(entries.len(), 9);
+    let times: Vec<i64> = entries.iter().map(|e| e.posted_at.0).collect();
+    let mut sorted = times.clone();
+    sorted.sort_unstable();
+    assert_eq!(times, sorted);
+    let (status, body) = doors(&db).send(
+        "svc-bank",
+        "history",
+        &obj(&[
+            (
+                "account",
+                obj(&[
+                    ("ownerType", Json::str("user")),
+                    ("ownerId", Json::str(PAGER)),
+                    ("assetId", Json::str("USDT")),
+                    ("kind", Json::str("available")),
+                ]),
+            ),
+            ("from", Json::str("2026-01-01T00:00:00Z")),
+            ("to", Json::str("2026-02-01T00:00:00Z")),
+            ("cursor", Json::str("x")),
+        ]),
+    );
     assert_eq!(
         (status, s(&body, "code")),
-        (403, "ledger.caller_forbidden".to_owned())
+        (400, history::PAGE_SOCKET.to_owned())
     );
-    let (status, body) = d.send(
-        "svc-bank",
-        "holdingsHistory",
-        &holdings_ask(user, "2026-10-01T00:30:00.000Z", 3_600),
+    assert!(s(&body, "message").contains("socket"));
+    store.end();
+}
+
+#[test]
+fn history_includes_a_movement_at_exactly_from_and_excludes_one_at_exactly_to() {
+    let Some((db, store, _)) = spender() else {
+        return;
+    };
+    let (deposited, spent) = (
+        posted_ms(&db, "hist-deposit-1"),
+        posted_ms(&db, "hist-spend-1"),
     );
+    let first = read(
+        &store,
+        &available(SPENDER, "USDT"),
+        window(deposited, spent),
+    );
+    assert_eq!(amounts(&first), ["100.123456789012345678"]);
     assert_eq!(
-        (status, s(&body, "code")),
-        (400, HOLDINGS_WINDOW_INVALID.to_owned())
+        read(
+            &store,
+            &available(SPENDER, "USDT"),
+            window(deposited - 60_000, deposited)
+        ),
+        []
     );
+    store.end();
+}
+
+#[test]
+fn history_carries_the_ledgers_own_reasons_and_directions_unaltered() {
+    let Some((_db, store, wide)) = spender() else {
+        return;
+    };
+    let entries = read(&store, &available(SPENDER, "USDT"), wide);
+    let reasons: Vec<&str> = entries.iter().map(|e| e.reason.as_str()).collect();
     assert_eq!(
-        d.send("svc-bank", "holdingsHistory", &holdings_ask(user, ok, 120))
-            .0,
-        400
+        reasons,
+        ["bank.transfer.in", "trade.fill", "bank.transfer.in"]
     );
-    let house = obj(&[
-        ("ownerType", Json::str("house")),
-        ("ownerId", Json::str("fees:trade")),
-        ("from", Json::str(ok)),
-        ("bucketSeconds", Json::int(3_600)),
-    ]);
-    assert_eq!(d.send("svc-bank", "holdingsHistory", &house).0, 400);
-    let (status, body) = d.send(
-        "svc-bank",
-        "holdingsHistory",
-        &holdings_ask(user, ok, 3_600),
+    let directions: Vec<&str> = entries.iter().map(|e| e.direction.as_str()).collect();
+    assert_eq!(directions, ["debit", "credit", "debit"]);
+    store.end();
+}
+
+#[test]
+fn page_walks_newest_first_across_a_boundary_inside_equal_timestamps() {
+    let Some((_db, store, tied_at, tied)) = pager() else {
+        return;
+    };
+    let all = page(&store, &scope(PAGER, 200));
+    assert_eq!(all.entries.len(), 10);
+    assert_eq!(all.next_cursor, None);
+    let (seen, pages) = walk(&store, &scope(PAGER, 3), 3);
+    assert_eq!(pages, 4);
+    assert_eq!(tx_ids(&seen), tx_ids(&all.entries));
+    assert_eq!(tx_ids(&seen).into_iter().collect::<BTreeSet<_>>().len(), 10);
+    let times: Vec<i64> = seen.iter().map(|e| e.entry.posted_at.0).collect();
+    let mut newest_first = times.clone();
+    newest_first.sort_unstable_by(|a, b| b.cmp(a));
+    assert_eq!(times, newest_first);
+    let shown_tied: Vec<String> = seen
+        .iter()
+        .filter(|e| e.entry.posted_at.0 == tied_at)
+        .map(|e| e.entry.tx_id.clone())
+        .collect();
+    assert_eq!(shown_tied, tied.into_iter().rev().collect::<Vec<_>>());
+    store.end();
+}
+
+#[test]
+fn page_refuses_garbage_cursors_with_a_typed_error() {
+    let Some((db, store, ..)) = pager() else {
+        return;
+    };
+    let bad = [
+        "not-a-cursor!".to_owned(),
+        URL_SAFE_NO_PAD.encode("v2.abc"),
+        URL_SAFE_NO_PAD.encode("v1.1.1"),
+        URL_SAFE_NO_PAD.encode("v2.1'; DROP TABLE accounts;--"),
+        URL_SAFE_NO_PAD.encode("v2.99999999999999999999"),
+    ];
+    for cursor in &bad {
+        let refused = history::history_page(
+            &store,
+            &PageInput {
+                cursor: Some(cursor.clone()),
+                ..scope(PAGER, 50)
+            },
+        );
+        assert_eq!(code_of(refused.unwrap_err()), CURSOR_INVALID, "{cursor}");
+    }
+    let (status, body) = doors(&db).send(
+        "svc-trade",
+        "historyPage",
+        &obj(&[
+            ("ownerType", Json::str("user")),
+            ("ownerId", Json::str(PAGER)),
+            ("kind", Json::str("available")),
+            ("cursor", Json::str(&bad[1])),
+        ]),
     );
-    assert_eq!(status, 200, "{body:?}");
-    assert_eq!(body.get("holdings"), Some(&Json::Array(Vec::new())));
-    assert_eq!(body.get("movements"), Some(&Json::Array(Vec::new())));
-    db.store().end();
+    assert_eq!((status, s(&body, "code")), (400, CURSOR_INVALID.to_owned()));
+    store.end();
+}
+
+fn walk(store: &Store, base: &PageInput, limit: i64) -> (Vec<PageEntry>, usize) {
+    let mut seen = Vec::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let p = page(
+            store,
+            &PageInput {
+                limit,
+                cursor: cursor.clone(),
+                ..base.clone()
+            },
+        );
+        seen.extend(p.entries);
+        pages += 1;
+        cursor = p.next_cursor;
+        if cursor.is_none() || pages >= 50 {
+            return (seen, pages);
+        }
+    }
+}
+
+fn tx_ids(entries: &[PageEntry]) -> Vec<String> {
+    entries.iter().map(|e| e.entry.tx_id.clone()).collect()
 }

@@ -1,7 +1,6 @@
 import Fastify from 'fastify';
 import { urlForLog } from '@intafaced/config';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
-import { JAVA_ENV } from '@intafaced/sbe-codec';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { env } from './env.js';
 import { createBusLifecycle } from './bus-lifecycle.js';
@@ -40,17 +39,17 @@ import { HttpTradeCancelPort } from './private/cod-cancel.js';
 import { NewConnectionWindow } from './new-connection-window.js';
 import { PerIpGuard } from './per-ip.js';
 import { createWebSocketGateway } from './ws/gateway.js';
-import { SbeConsumers, registerSbeStatusDoor } from './sbe-consumers.js';
 import { customerOriginsFromEnv } from './customer-origin.js';
 import { CandleHub } from './mux/candle-hub.js';
 import { createMuxGateway, type MuxGateway } from './mux/gateway.js';
 import { MUX_IDLE_UNSET, resolveMuxIdleMs } from './mux/idle.js';
 import { MuxPoller } from './mux/poller.js';
+import { MarkHub } from './mux/mark-hub.js';
+import { VenueMarks } from './mux/venue-marks.js';
 import { HubMarketResolver } from './mux/resolver.js';
 import { HttpCandleSource, HttpMarketDirectory, HttpTickerSource } from './mux/sources.js';
 import { TickerHub } from './mux/ticker-hub.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { WS_SBE_UNLINKED, serviceSbeCodec } from './sbe-runtime.js';
 
 registerProcessHooks(
   startTelemetry({
@@ -64,8 +63,6 @@ registerProcessHooks(
 const engineSource = new HttpDepthSource({ baseUrl: env.MATCHING_URL });
 const venueFeed = { tradeUrl: env.TRADE_URL };
 const source = new VenueOrEngineDepthSource(engineSource, venueFeed);
-
-const sbe = serviceSbeCodec(env.INTAFACED_SBE_JAVA);
 
 const app = Fastify({
   logger: {
@@ -83,13 +80,6 @@ const app = Fastify({
     },
   },
 });
-
-if (!sbe.linked) {
-  app.log.warn(
-    { code: WS_SBE_UNLINKED, pinned: env.INTAFACED_SBE_JAVA ?? null },
-    'svc-ws: no SBE codec (INTAFACED_SBE_JAVA unset, or its jar or Java missing) — the SBE doors refuse depth.sbe_unavailable',
-  );
-}
 
 const registry = new UnionMarketRegistry(
   [
@@ -211,6 +201,14 @@ const candleHub = new CandleHub(
   app.log,
 );
 
+const markHub = new MarkHub({
+  highWaterBytes: env.WS_HIGH_WATER_BYTES,
+  maxLagTicks: env.WS_MAX_LAG_TICKS,
+  maxConnections: env.WS_MUX_MAX_SEATS,
+  onWatched: (watched) => venueMarks.want(watched),
+});
+const venueMarks = new VenueMarks({ tradeUrl: env.TRADE_URL, log: app.log }, markHub);
+
 const muxPoller = new MuxPoller(
   {
     tickers: tickerHub,
@@ -243,6 +241,7 @@ if (muxIdleMs === undefined) {
       trades: tradeHub,
       tickers: tickerHub,
       candles: candleHub,
+      marks: markHub,
       resolver: new HubMarketResolver(hub, marketDirectory),
       maxSubscriptions: env.WS_MUX_MAX_SUBSCRIPTIONS,
       maxOpsPerSecond: env.WS_MUX_MAX_OPS_PER_SECOND,
@@ -453,15 +452,6 @@ registerRoutes(app, {
   pollMs: env.WS_POLL_INTERVAL_MS,
   timing: { heartbeatMs: env.WS_HEARTBEAT_MS, muxIdleMs },
   compression: () => env.WS_COMPRESSION_ENABLED,
-  sbe,
-});
-const sbeConsumers = new SbeConsumers();
-registerSbeStatusDoor(app, {
-  consumers: sbeConsumers,
-  secret: env.WS_STATUS_READ_SECRET,
-  verifier: s2s.serviceVerifier,
-  mode: s2s.s2sMode,
-  codecLinked: () => sbe.linked,
 });
 
 await hub.refreshMarkets().catch((err: unknown) => {
@@ -488,8 +478,6 @@ const gateway = createWebSocketGateway({
   admitNewConnection: () => newConnections.admit(),
   admitAddress: (address) => perIp.admit(address),
   trustedProxies: env.WS_TRUST_PROXY,
-  sbeConsumers,
-  sbe,
   compression: env.WS_COMPRESSION_ENABLED,
 });
 
@@ -540,8 +528,6 @@ app.log.info(
     privatePositions: busLifecycle.privateBus() && privateTokens !== null && authority !== null,
     dropCopy: busLifecycle.dropCopyBus() && privateTokens !== null && authority !== null,
     enabled,
-    sbeLinked: sbe.linked,
-    sbeJava: process.env[JAVA_ENV] ?? null,
   },
   'svc-ws ready — depth + trade tape + private orders/fills/positions + drop-copy',
 );
@@ -560,6 +546,7 @@ registerSignalShutdown(
       poller.stop();
       muxPoller.stop();
       venueTrades.stop();
+      venueMarks.want(false);
     },
     stopBus() {
       return busLifecycle.stop();

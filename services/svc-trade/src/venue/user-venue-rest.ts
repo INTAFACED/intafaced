@@ -26,9 +26,11 @@ import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/pu
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
+import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
+import { watchPublicMarks } from './public-marks.js';
 import { presentVenueSellQuote, type VenueSellQuotes } from './venue-sell-quotes.js';
 import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
 import { StatementError } from '../statements/statement-export.js';
@@ -44,13 +46,14 @@ const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
 
 const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
 const PUBLIC_TRADES_STREAM_LIMIT_CODE = 'trade.public_trades_stream_limit' as const;
+const PUBLIC_MARKS_STREAM_LIMIT_CODE = 'trade.public_marks_stream_limit' as const;
 
 class PublicBookStreamCap {
   readonly maxPerClient: number;
   readonly #open = new Map<string, number>();
 
   constructor(
-    readonly what: 'book' | 'trades' = 'book',
+    readonly what: 'book' | 'trades' | 'marks' = 'book',
     readonly code: string = PUBLIC_BOOK_STREAM_LIMIT_CODE,
     maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT,
   ) {
@@ -93,6 +96,7 @@ export interface UserVenueRestDeps {
   venueAdlAcks?: VenueAdlAcks | null;
   now?: () => Date;
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
+  coverParts?: (req: FastifyRequest, principal: Principal) => PartsCover | null;
 }
 
 export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
@@ -120,6 +124,8 @@ function idempotencyHeader(req: FastifyRequest): string | undefined {
   const v = req.headers['idempotency-key'];
   return Array.isArray(v) ? v.join(',') : v;
 }
+
+const guardIn = (body: unknown): unknown => (typeof body === 'object' && body !== null && 'guard' in body ? body.guard : null);
 
 export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   const notSent = refusedBeforeSending(err) ? { sent: false as const } : {};
@@ -251,6 +257,7 @@ async function streamPublicBook(
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
   const publicBookStreamCap = new PublicBookStreamCap();
   const publicTradesStreamCap = new PublicBookStreamCap('trades', PUBLIC_TRADES_STREAM_LIMIT_CODE);
+  const publicMarksStreamCap = new PublicBookStreamCap('marks', PUBLIC_MARKS_STREAM_LIMIT_CODE);
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -533,6 +540,18 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         onTrades: (value, test) => listener.onBook({ value, test }),
         onRefusal: listener.onRefusal,
       });
+    }),
+  );
+  app.get<{ Querystring: Query }>('/api/v1/venue/public-marks/stream', publicRead, async (req, reply) =>
+    streamPublicBook(reply, publicMarksStreamCap, async (listener) => {
+      if (!router)
+        throw new UserVenueDoorError(
+          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',
+          'trade.user_venue_off',
+          404,
+        );
+      const door = await router.door(req.query.venueId);
+      return watchPublicMarks(door, { onMarks: listener.onBook, onRefusal: listener.onRefusal });
     }),
   );
   app.get<{ Querystring: Query }>('/api/v1/venue/tickers', publicRead, async (req, reply) => {
@@ -1258,6 +1277,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       instant?: boolean | null;
       instantMaxQuote?: string | null;
       slippageBps?: number | null;
+      acceptedRiskTier?: number | null;
     }>(req, reply);
     if (!b) return;
     return answer(
@@ -1279,6 +1299,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
             instant: b.instant === true,
             instantMaxQuote: b.instantMaxQuote ?? null,
             slippageBps: b.slippageBps ?? null,
+            guard: guardIn(req.body),
+            acceptedRiskTier: b.acceptedRiskTier ?? null,
           }),
         ),
       b.venueId,
@@ -1336,10 +1358,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           key = fromHeader;
         }
         const onVenue = await r.doorOfAction(principal, key);
+        const cover = deps.coverParts?.(req, principal) ?? null;
         const sent = await r.submitRequest(principal, {
           actionKey: key,
           signature: b.signature as VenueSignature,
           requestDeadline: b.requestDeadline ?? null,
+          ...(cover ? { beforeFirstSend: cover.save } : {}),
+        });
+        await cover?.settle(sent).catch((err: unknown) => {
+          req.log.warn({ err, actionKey: sent.actionKey }, 'trade.entry_exits.cover_unsettled');
         });
         return labelled(onVenue, sent).catch(() => sent);
       },

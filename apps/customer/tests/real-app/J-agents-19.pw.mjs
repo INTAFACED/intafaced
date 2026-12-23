@@ -254,7 +254,7 @@ test(`${J} #3 prepares a valid test-network grant: scope, expiry and status read
     .fill('');
   await grant(page).getByRole('combobox', { name: 'Expires' }).selectOption({ label: 'In 1 day' });
   await grant(page).getByRole('button', { name: 'Prepare grant' }).click();
-  await expect(onChain(page).getByText('Sandbox', { exact: true })).toBeVisible();
+  await expect(onChain(page).getByText('Beta network', { exact: true })).toBeVisible();
   await expect(onChain(page).getByTestId('unsigned-call')).toHaveText(/^0x[0-9a-f]+$/);
   for (const term of ['Scope', 'Expiry', 'Status']) await expect(onChain(page).getByRole('term').filter({ hasText: term })).toBeVisible();
   // Prepared, not yet on the chain.

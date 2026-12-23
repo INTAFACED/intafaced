@@ -1147,10 +1147,10 @@ ALTER TABLE ONLY agents.agent_actions
     ADD CONSTRAINT agent_actions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.agent_alert_rules
-    ADD CONSTRAINT agent_alert_rules_name_key UNIQUE (name);
+    ADD CONSTRAINT agent_alert_rules_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.agent_alert_rules
-    ADD CONSTRAINT agent_alert_rules_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT agent_alert_rules_name_key UNIQUE (name);
 
 ALTER TABLE ONLY agents.agent_alert_settings
     ADD CONSTRAINT agent_alert_settings_pkey PRIMARY KEY (id);
@@ -1165,19 +1165,19 @@ ALTER TABLE ONLY agents.agent_definitions
     ADD CONSTRAINT agent_definitions_pkey PRIMARY KEY (agent_id);
 
 ALTER TABLE ONLY agents.agent_fleet_audit
-    ADD CONSTRAINT agent_fleet_audit_business_key_key UNIQUE (business_key);
+    ADD CONSTRAINT agent_fleet_audit_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.agent_fleet_audit
-    ADD CONSTRAINT agent_fleet_audit_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT agent_fleet_audit_business_key_key UNIQUE (business_key);
 
 ALTER TABLE ONLY agents.agent_kind_switches
     ADD CONSTRAINT agent_kind_switches_pkey PRIMARY KEY (kind);
 
 ALTER TABLE ONLY agents.agent_log_reads
-    ADD CONSTRAINT agent_log_reads_business_key_key UNIQUE (business_key);
+    ADD CONSTRAINT agent_log_reads_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.agent_log_reads
-    ADD CONSTRAINT agent_log_reads_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT agent_log_reads_business_key_key UNIQUE (business_key);
 
 ALTER TABLE ONLY agents.agent_owner_assignments
     ADD CONSTRAINT agent_owner_assignments_pkey PRIMARY KEY (agent_ref);
@@ -1216,58 +1216,58 @@ ALTER TABLE ONLY agents.coach_runs
     ADD CONSTRAINT coach_runs_run_key_key UNIQUE (run_key);
 
 ALTER TABLE ONLY agents.event_outbox
-    ADD CONSTRAINT event_outbox_key_uq UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY agents.event_outbox
     ADD CONSTRAINT event_outbox_pkey PRIMARY KEY (seq);
 
-ALTER TABLE ONLY agents.navigator_approval_requests
-    ADD CONSTRAINT navigator_approval_requests_key_uq UNIQUE (user_id, request_key);
+ALTER TABLE ONLY agents.event_outbox
+    ADD CONSTRAINT event_outbox_key_uq UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY agents.navigator_approval_requests
     ADD CONSTRAINT navigator_approval_requests_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.navigator_onchain_bindings
-    ADD CONSTRAINT navigator_onchain_bindings_key_uq UNIQUE (user_id, bind_key);
+ALTER TABLE ONLY agents.navigator_approval_requests
+    ADD CONSTRAINT navigator_approval_requests_key_uq UNIQUE (user_id, request_key);
 
 ALTER TABLE ONLY agents.navigator_onchain_bindings
     ADD CONSTRAINT navigator_onchain_bindings_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.navigator_orders
-    ADD CONSTRAINT navigator_orders_key_uq UNIQUE (user_id, order_key);
+ALTER TABLE ONLY agents.navigator_onchain_bindings
+    ADD CONSTRAINT navigator_onchain_bindings_key_uq UNIQUE (user_id, bind_key);
 
 ALTER TABLE ONLY agents.navigator_orders
     ADD CONSTRAINT navigator_orders_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY agents.navigator_orders
+    ADD CONSTRAINT navigator_orders_key_uq UNIQUE (user_id, order_key);
 
 ALTER TABLE ONLY agents.own_agent_account_access
     ADD CONSTRAINT own_agent_account_access_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.own_agent_approval_requests
-    ADD CONSTRAINT own_agent_approval_requests_key_uq UNIQUE (owner_id, request_key);
-
-ALTER TABLE ONLY agents.own_agent_approval_requests
     ADD CONSTRAINT own_agent_approval_requests_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.own_agent_auto_runs
-    ADD CONSTRAINT own_agent_auto_runs_key_uq UNIQUE (run_key);
+ALTER TABLE ONLY agents.own_agent_approval_requests
+    ADD CONSTRAINT own_agent_approval_requests_key_uq UNIQUE (owner_id, request_key);
 
 ALTER TABLE ONLY agents.own_agent_auto_runs
     ADD CONSTRAINT own_agent_auto_runs_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.own_agent_background_runs
-    ADD CONSTRAINT own_agent_background_runs_key_uq UNIQUE (owner_id, request_key);
+ALTER TABLE ONLY agents.own_agent_auto_runs
+    ADD CONSTRAINT own_agent_auto_runs_key_uq UNIQUE (run_key);
 
 ALTER TABLE ONLY agents.own_agent_background_runs
     ADD CONSTRAINT own_agent_background_runs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY agents.own_agent_background_runs
+    ADD CONSTRAINT own_agent_background_runs_key_uq UNIQUE (owner_id, request_key);
 
 ALTER TABLE ONLY agents.own_agent_co_owners
     ADD CONSTRAINT own_agent_co_owners_pk PRIMARY KEY (agent_id, co_owner_id);
 
 ALTER TABLE ONLY agents.own_agent_consents
-    ADD CONSTRAINT own_agent_consents_key_uq UNIQUE (consent_key);
+    ADD CONSTRAINT own_agent_consents_pkey PRIMARY KEY (owner_id, agent_id, data_class);
 
 ALTER TABLE ONLY agents.own_agent_consents
-    ADD CONSTRAINT own_agent_consents_pkey PRIMARY KEY (owner_id, agent_id, data_class);
+    ADD CONSTRAINT own_agent_consents_key_uq UNIQUE (consent_key);
 
 ALTER TABLE ONLY agents.own_agent_data_controls
     ADD CONSTRAINT own_agent_data_controls_pkey PRIMARY KEY (agent_id);
@@ -1276,10 +1276,10 @@ ALTER TABLE ONLY agents.own_agent_eval_cases
     ADD CONSTRAINT own_agent_eval_cases_pkey PRIMARY KEY (owner_id, agent_id, "position");
 
 ALTER TABLE ONLY agents.own_agent_eval_runs
-    ADD CONSTRAINT own_agent_eval_runs_key_uq UNIQUE (owner_id, request_key);
+    ADD CONSTRAINT own_agent_eval_runs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.own_agent_eval_runs
-    ADD CONSTRAINT own_agent_eval_runs_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT own_agent_eval_runs_key_uq UNIQUE (owner_id, request_key);
 
 ALTER TABLE ONLY agents.own_agent_limits
     ADD CONSTRAINT own_agent_limits_pkey PRIMARY KEY (agent_id);
@@ -1300,22 +1300,22 @@ ALTER TABLE ONLY agents.own_agent_reviewer_settings
     ADD CONSTRAINT own_agent_reviewer_settings_pkey PRIMARY KEY (owner_id, agent_id);
 
 ALTER TABLE ONLY agents.own_agent_reviews
-    ADD CONSTRAINT own_agent_reviews_key_uq UNIQUE (owner_id, idempotency_key);
-
-ALTER TABLE ONLY agents.own_agent_reviews
     ADD CONSTRAINT own_agent_reviews_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.own_agent_rules
-    ADD CONSTRAINT own_agent_rules_key_uq UNIQUE (owner_id, rule_key);
+ALTER TABLE ONLY agents.own_agent_reviews
+    ADD CONSTRAINT own_agent_reviews_key_uq UNIQUE (owner_id, idempotency_key);
 
 ALTER TABLE ONLY agents.own_agent_rules
     ADD CONSTRAINT own_agent_rules_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.own_agent_schedules
-    ADD CONSTRAINT own_agent_schedules_key_uq UNIQUE (owner_id, create_key);
+ALTER TABLE ONLY agents.own_agent_rules
+    ADD CONSTRAINT own_agent_rules_key_uq UNIQUE (owner_id, rule_key);
 
 ALTER TABLE ONLY agents.own_agent_schedules
     ADD CONSTRAINT own_agent_schedules_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY agents.own_agent_schedules
+    ADD CONSTRAINT own_agent_schedules_key_uq UNIQUE (owner_id, create_key);
 
 ALTER TABLE ONLY agents.own_agent_session_versions
     ADD CONSTRAINT own_agent_session_versions_pkey PRIMARY KEY (session_id);
@@ -1324,31 +1324,31 @@ ALTER TABLE ONLY agents.own_agent_surfaces
     ADD CONSTRAINT own_agent_surfaces_pk PRIMARY KEY (agent_id, surface);
 
 ALTER TABLE ONLY agents.own_agent_test_runs
-    ADD CONSTRAINT own_agent_test_runs_key_uq UNIQUE (owner_id, request_key);
-
-ALTER TABLE ONLY agents.own_agent_test_runs
     ADD CONSTRAINT own_agent_test_runs_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.own_agent_tokens
-    ADD CONSTRAINT own_agent_tokens_hash_uq UNIQUE (token_hash);
+ALTER TABLE ONLY agents.own_agent_test_runs
+    ADD CONSTRAINT own_agent_test_runs_key_uq UNIQUE (owner_id, request_key);
 
 ALTER TABLE ONLY agents.own_agent_tokens
     ADD CONSTRAINT own_agent_tokens_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY agents.own_agent_tokens
+    ADD CONSTRAINT own_agent_tokens_hash_uq UNIQUE (token_hash);
 
 ALTER TABLE ONLY agents.own_agent_trigger_deliveries
     ADD CONSTRAINT own_agent_trigger_deliveries_pkey PRIMARY KEY (trigger_id, envelope_id);
 
 ALTER TABLE ONLY agents.own_agent_triggers
-    ADD CONSTRAINT own_agent_triggers_key_uq UNIQUE (owner_id, create_key);
-
-ALTER TABLE ONLY agents.own_agent_triggers
     ADD CONSTRAINT own_agent_triggers_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.own_agent_usage_alerts
-    ADD CONSTRAINT own_agent_usage_alerts_once_uq UNIQUE (agent_id, month);
+ALTER TABLE ONLY agents.own_agent_triggers
+    ADD CONSTRAINT own_agent_triggers_key_uq UNIQUE (owner_id, create_key);
 
 ALTER TABLE ONLY agents.own_agent_usage_alerts
     ADD CONSTRAINT own_agent_usage_alerts_pkey PRIMARY KEY (alert_key);
+
+ALTER TABLE ONLY agents.own_agent_usage_alerts
+    ADD CONSTRAINT own_agent_usage_alerts_once_uq UNIQUE (agent_id, month);
 
 ALTER TABLE ONLY agents.own_agent_usage_limits
     ADD CONSTRAINT own_agent_usage_limits_pkey PRIMARY KEY (agent_id);
@@ -1357,16 +1357,16 @@ ALTER TABLE ONLY agents.own_agent_versions
     ADD CONSTRAINT own_agent_versions_pk PRIMARY KEY (agent_id, version);
 
 ALTER TABLE ONLY agents.own_agents
-    ADD CONSTRAINT own_agents_create_key_uq UNIQUE (owner_id, create_key);
-
-ALTER TABLE ONLY agents.own_agents
     ADD CONSTRAINT own_agents_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY agents.route_change_audit
-    ADD CONSTRAINT route_change_audit_key UNIQUE (business_key);
+ALTER TABLE ONLY agents.own_agents
+    ADD CONSTRAINT own_agents_create_key_uq UNIQUE (owner_id, create_key);
 
 ALTER TABLE ONLY agents.route_change_audit
     ADD CONSTRAINT route_change_audit_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY agents.route_change_audit
+    ADD CONSTRAINT route_change_audit_key UNIQUE (business_key);
 
 ALTER TABLE ONLY agents.route_change_requests
     ADD CONSTRAINT route_change_requests_pkey PRIMARY KEY (id);
@@ -1396,10 +1396,10 @@ ALTER TABLE ONLY agents.session_background_run_stop_windows
     ADD CONSTRAINT session_background_run_stop_windows_pkey PRIMARY KEY (run_id, window_id);
 
 ALTER TABLE ONLY agents.session_background_runs
-    ADD CONSTRAINT session_background_runs_key_uq UNIQUE (user_id, request_key);
+    ADD CONSTRAINT session_background_runs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.session_background_runs
-    ADD CONSTRAINT session_background_runs_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT session_background_runs_key_uq UNIQUE (user_id, request_key);
 
 ALTER TABLE ONLY agents.spend_limit_requests
     ADD CONSTRAINT spend_limit_requests_pkey PRIMARY KEY (user_id, idempotency_key);
@@ -1408,10 +1408,10 @@ ALTER TABLE ONLY agents.spend_reservations
     ADD CONSTRAINT spend_reservations_pkey PRIMARY KEY (user_id, reservation_key);
 
 ALTER TABLE ONLY agents.team_held_actions
-    ADD CONSTRAINT team_held_actions_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT team_held_actions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.team_held_actions
-    ADD CONSTRAINT team_held_actions_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT team_held_actions_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY agents.team_held_actions
     ADD CONSTRAINT team_held_actions_seq_uq UNIQUE (business_id, seq);
@@ -1420,28 +1420,28 @@ ALTER TABLE ONLY agents.team_pool_allocations
     ADD CONSTRAINT team_pool_allocations_pkey PRIMARY KEY (business_id, member_user_id);
 
 ALTER TABLE ONLY agents.team_pools
-    ADD CONSTRAINT team_pools_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT team_pools_pkey PRIMARY KEY (business_id);
 
 ALTER TABLE ONLY agents.team_pools
-    ADD CONSTRAINT team_pools_pkey PRIMARY KEY (business_id);
+    ADD CONSTRAINT team_pools_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY agents.team_project_members
     ADD CONSTRAINT team_project_members_pkey PRIMARY KEY (project_id, member_user_id);
 
 ALTER TABLE ONLY agents.team_projects
-    ADD CONSTRAINT team_projects_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT team_projects_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY agents.team_projects
-    ADD CONSTRAINT team_projects_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT team_projects_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY agents.team_projects
     ADD CONSTRAINT team_projects_seq_uq UNIQUE (business_id, seq);
 
 ALTER TABLE ONLY agents.team_role_grants
-    ADD CONSTRAINT team_role_grants_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT team_role_grants_pkey PRIMARY KEY (business_id, member_user_id, role);
 
 ALTER TABLE ONLY agents.team_role_grants
-    ADD CONSTRAINT team_role_grants_pkey PRIMARY KEY (business_id, member_user_id, role);
+    ADD CONSTRAINT team_role_grants_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY agents.team_sessions
     ADD CONSTRAINT team_sessions_pkey PRIMARY KEY (session_id);
@@ -1460,11 +1460,11 @@ ALTER TABLE ONLY agents.user_spend_limits
 
 CREATE UNIQUE INDEX agent_actions_session_sequence_idx ON agents.agent_actions USING btree (session_id, sequence);
 
+CREATE INDEX agent_actions_user_time_idx ON agents.agent_actions USING btree (user_id, occurred_at);
+
 CREATE INDEX agent_actions_status_idx ON agents.agent_actions USING btree (status, occurred_at);
 
 CREATE INDEX agent_actions_time_idx ON agents.agent_actions USING btree (occurred_at);
-
-CREATE INDEX agent_actions_user_time_idx ON agents.agent_actions USING btree (user_id, occurred_at);
 
 CREATE INDEX agent_alerts_created_idx ON agents.agent_alerts USING btree (created_at DESC, id);
 
@@ -1476,9 +1476,9 @@ CREATE INDEX agent_fleet_audit_ref_idx ON agents.agent_fleet_audit USING btree (
 
 CREATE INDEX agent_log_reads_subject_idx ON agents.agent_log_reads USING btree (subject_id, read_at);
 
-CREATE INDEX agent_sessions_status_idx ON agents.agent_sessions USING btree (status);
-
 CREATE INDEX agent_sessions_user_idx ON agents.agent_sessions USING btree (user_id, opened_at);
+
+CREATE INDEX agent_sessions_status_idx ON agents.agent_sessions USING btree (status);
 
 CREATE INDEX agent_transcripts_expires_idx ON agents.agent_transcripts USING btree (expires_at);
 
@@ -1488,13 +1488,13 @@ CREATE INDEX navigator_approval_requests_session_idx ON agents.navigator_approva
 
 CREATE INDEX navigator_onchain_bindings_user_idx ON agents.navigator_onchain_bindings USING btree (user_id, created_at DESC);
 
-CREATE INDEX navigator_orders_grant_idx ON agents.navigator_orders USING btree (user_id, chain_id, account, spec_hash);
-
 CREATE INDEX navigator_orders_session_idx ON agents.navigator_orders USING btree (user_id, session_id, created_at DESC);
 
-CREATE INDEX own_agent_account_access_agent_idx ON agents.own_agent_account_access USING btree (owner_id, agent_id) WHERE (ended_at IS NULL);
+CREATE INDEX navigator_orders_grant_idx ON agents.navigator_orders USING btree (user_id, chain_id, account, spec_hash);
 
 CREATE UNIQUE INDEX own_agent_account_access_grant_uq ON agents.own_agent_account_access USING btree (owner_id, grant_key, sub_account);
+
+CREATE INDEX own_agent_account_access_agent_idx ON agents.own_agent_account_access USING btree (owner_id, agent_id) WHERE (ended_at IS NULL);
 
 CREATE INDEX own_agent_approval_requests_agent_idx ON agents.own_agent_approval_requests USING btree (owner_id, agent_id, created_at DESC);
 
@@ -1502,9 +1502,9 @@ CREATE INDEX own_agent_approval_requests_owner_idx ON agents.own_agent_approval_
 
 CREATE INDEX own_agent_approval_requests_unpublished_idx ON agents.own_agent_approval_requests USING btree (created_at) WHERE (published_at IS NULL);
 
-CREATE INDEX own_agent_auto_runs_claimed_idx ON agents.own_agent_auto_runs USING btree (updated_at) WHERE (state = 'claimed'::text);
-
 CREATE INDEX own_agent_auto_runs_source_idx ON agents.own_agent_auto_runs USING btree (source_id, created_at DESC);
+
+CREATE INDEX own_agent_auto_runs_claimed_idx ON agents.own_agent_auto_runs USING btree (updated_at) WHERE (state = 'claimed'::text);
 
 CREATE INDEX own_agent_background_runs_agent_idx ON agents.own_agent_background_runs USING btree (owner_id, agent_id, started_at DESC);
 
@@ -1516,15 +1516,15 @@ CREATE INDEX own_agent_eval_runs_agent_idx ON agents.own_agent_eval_runs USING b
 
 CREATE INDEX own_agent_limits_owner_idx ON agents.own_agent_limits USING btree (owner_id);
 
-CREATE INDEX own_agent_memory_agent_idx ON agents.own_agent_memory USING btree (owner_id, agent_id, created_at);
-
 CREATE UNIQUE INDEX own_agent_memory_key_uq ON agents.own_agent_memory USING btree (owner_id, item_key);
+
+CREATE INDEX own_agent_memory_agent_idx ON agents.own_agent_memory USING btree (owner_id, agent_id, created_at);
 
 CREATE INDEX own_agent_payment_methods_owner_idx ON agents.own_agent_payment_methods USING btree (owner_id);
 
-CREATE INDEX own_agent_policy_rules_agent_idx ON agents.own_agent_policy_rules USING btree (owner_id, agent_id);
-
 CREATE UNIQUE INDEX own_agent_policy_rules_live_uq ON agents.own_agent_policy_rules USING btree (owner_id, rule_key) WHERE (removed_at IS NULL);
+
+CREATE INDEX own_agent_policy_rules_agent_idx ON agents.own_agent_policy_rules USING btree (owner_id, agent_id);
 
 CREATE INDEX own_agent_reviews_agent_idx ON agents.own_agent_reviews USING btree (owner_id, agent_id, created_at DESC, id);
 
@@ -1568,9 +1568,9 @@ CREATE INDEX session_background_runs_live_idx ON agents.session_background_runs 
 
 CREATE INDEX session_background_runs_unannounced_idx ON agents.session_background_runs USING btree (finished_at) WHERE ((state = 'completed'::text) AND (notice_published_at IS NULL));
 
-CREATE INDEX spend_reservations_period_idx ON agents.spend_reservations USING btree (user_id, created_at);
-
 CREATE INDEX spend_reservations_session_idx ON agents.spend_reservations USING btree (user_id, session_id);
+
+CREATE INDEX spend_reservations_period_idx ON agents.spend_reservations USING btree (user_id, created_at);
 
 CREATE INDEX team_projects_business_idx ON agents.team_projects USING btree (business_id, created_at);
 
@@ -1603,152 +1603,38 @@ CREATE TRIGGER usage_windows_seal_once BEFORE UPDATE ON agents.usage_windows FOR
 ALTER TABLE ONLY agents.agent_actions
     ADD CONSTRAINT agent_actions_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.agent_alerts
-    ADD CONSTRAINT agent_alerts_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES agents.agent_alert_rules(id);
+ALTER TABLE ONLY agents.usage_windows
+    ADD CONSTRAINT usage_windows_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.agent_log_reads
-    ADD CONSTRAINT agent_log_reads_action_id_fkey FOREIGN KEY (action_id) REFERENCES agents.agent_actions(id);
-
-ALTER TABLE ONLY agents.agent_place_intents
-    ADD CONSTRAINT agent_place_intents_action_id_fkey FOREIGN KEY (action_id) REFERENCES agents.agent_actions(id);
+ALTER TABLE ONLY agents.usage_records
+    ADD CONSTRAINT usage_records_window_fk FOREIGN KEY (session_id, window_id) REFERENCES agents.usage_windows(session_id, window_id);
 
 ALTER TABLE ONLY agents.agent_place_intents
     ADD CONSTRAINT agent_place_intents_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.agent_run_events
-    ADD CONSTRAINT agent_run_events_run_id_fkey FOREIGN KEY (run_id) REFERENCES agents.agent_runs(id);
+ALTER TABLE ONLY agents.agent_place_intents
+    ADD CONSTRAINT agent_place_intents_action_id_fkey FOREIGN KEY (action_id) REFERENCES agents.agent_actions(id);
 
-ALTER TABLE ONLY agents.agent_runs
-    ADD CONSTRAINT agent_runs_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+ALTER TABLE ONLY agents.think_claims
+    ADD CONSTRAINT think_claims_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.agent_transcripts
-    ADD CONSTRAINT agent_transcripts_action_id_fkey FOREIGN KEY (action_id) REFERENCES agents.agent_actions(id);
-
-ALTER TABLE ONLY agents.coach_runs
-    ADD CONSTRAINT coach_runs_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
-
-ALTER TABLE ONLY agents.navigator_approval_requests
-    ADD CONSTRAINT navigator_approval_requests_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
-
-ALTER TABLE ONLY agents.navigator_orders
-    ADD CONSTRAINT navigator_orders_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
-
-ALTER TABLE ONLY agents.own_agent_account_access
-    ADD CONSTRAINT own_agent_account_access_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_approval_requests
-    ADD CONSTRAINT own_agent_approval_requests_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_approval_requests
-    ADD CONSTRAINT own_agent_approval_requests_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES agents.own_agent_approval_requests(id);
-
-ALTER TABLE ONLY agents.own_agent_approval_requests
-    ADD CONSTRAINT own_agent_approval_requests_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES agents.own_agent_rules(id);
-
-ALTER TABLE ONLY agents.own_agent_auto_runs
-    ADD CONSTRAINT own_agent_auto_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_background_runs
-    ADD CONSTRAINT own_agent_background_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_co_owners
-    ADD CONSTRAINT own_agent_co_owners_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_consents
-    ADD CONSTRAINT own_agent_consents_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_data_controls
-    ADD CONSTRAINT own_agent_data_controls_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_eval_cases
-    ADD CONSTRAINT own_agent_eval_cases_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_eval_runs
-    ADD CONSTRAINT own_agent_eval_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_limits
-    ADD CONSTRAINT own_agent_limits_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_memory
-    ADD CONSTRAINT own_agent_memory_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_payment_methods
-    ADD CONSTRAINT own_agent_payment_methods_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_policy_rules
-    ADD CONSTRAINT own_agent_policy_rules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_policy_settings
-    ADD CONSTRAINT own_agent_policy_settings_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_reviewer_settings
-    ADD CONSTRAINT own_agent_reviewer_settings_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_reviews
-    ADD CONSTRAINT own_agent_reviews_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_reviews
-    ADD CONSTRAINT own_agent_reviews_approval_request_id_fkey FOREIGN KEY (approval_request_id) REFERENCES agents.own_agent_approval_requests(id);
-
-ALTER TABLE ONLY agents.own_agent_rules
-    ADD CONSTRAINT own_agent_rules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_schedules
-    ADD CONSTRAINT own_agent_schedules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_session_versions
-    ADD CONSTRAINT own_agent_session_versions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_surfaces
-    ADD CONSTRAINT own_agent_surfaces_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_surfaces
-    ADD CONSTRAINT own_agent_surfaces_version_fk FOREIGN KEY (agent_id, version) REFERENCES agents.own_agent_versions(agent_id, version);
-
-ALTER TABLE ONLY agents.own_agent_test_runs
-    ADD CONSTRAINT own_agent_test_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_tokens
-    ADD CONSTRAINT own_agent_tokens_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_trigger_deliveries
-    ADD CONSTRAINT own_agent_trigger_deliveries_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_trigger_deliveries
-    ADD CONSTRAINT own_agent_trigger_deliveries_trigger_id_fkey FOREIGN KEY (trigger_id) REFERENCES agents.own_agent_triggers(id);
-
-ALTER TABLE ONLY agents.own_agent_triggers
-    ADD CONSTRAINT own_agent_triggers_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_usage_alerts
-    ADD CONSTRAINT own_agent_usage_alerts_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_usage_limits
-    ADD CONSTRAINT own_agent_usage_limits_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.own_agent_versions
-    ADD CONSTRAINT own_agent_versions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
-
-ALTER TABLE ONLY agents.route_change_audit
-    ADD CONSTRAINT route_change_audit_change_id_fkey FOREIGN KEY (change_id) REFERENCES agents.route_change_requests(id);
-
-ALTER TABLE ONLY agents.route_overrides
-    ADD CONSTRAINT route_overrides_change_id_fkey FOREIGN KEY (change_id) REFERENCES agents.route_change_requests(id);
-
-ALTER TABLE ONLY agents.run_webhook_deliveries
-    ADD CONSTRAINT run_webhook_deliveries_endpoint_id_fkey FOREIGN KEY (endpoint_id) REFERENCES agents.run_webhook_endpoints(id);
+ALTER TABLE ONLY agents.spend_reservations
+    ADD CONSTRAINT spend_reservations_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
 ALTER TABLE ONLY agents.selected_sessions
     ADD CONSTRAINT selected_sessions_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY agents.session_background_run_steps
-    ADD CONSTRAINT session_background_run_steps_run_id_fkey FOREIGN KEY (run_id) REFERENCES agents.session_background_runs(id);
+ALTER TABLE ONLY agents.own_agent_limits
+    ADD CONSTRAINT own_agent_limits_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
 
-ALTER TABLE ONLY agents.session_background_runs
-    ADD CONSTRAINT session_background_runs_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+ALTER TABLE ONLY agents.coach_runs
+    ADD CONSTRAINT coach_runs_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.spend_reservations
-    ADD CONSTRAINT spend_reservations_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+ALTER TABLE ONLY agents.agent_log_reads
+    ADD CONSTRAINT agent_log_reads_action_id_fkey FOREIGN KEY (action_id) REFERENCES agents.agent_actions(id);
+
+ALTER TABLE ONLY agents.agent_transcripts
+    ADD CONSTRAINT agent_transcripts_action_id_fkey FOREIGN KEY (action_id) REFERENCES agents.agent_actions(id);
 
 ALTER TABLE ONLY agents.team_pool_allocations
     ADD CONSTRAINT team_pool_allocations_business_id_fkey FOREIGN KEY (business_id) REFERENCES agents.team_pools(business_id);
@@ -1759,11 +1645,125 @@ ALTER TABLE ONLY agents.team_project_members
 ALTER TABLE ONLY agents.team_sessions
     ADD CONSTRAINT team_sessions_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.think_claims
-    ADD CONSTRAINT think_claims_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+ALTER TABLE ONLY agents.agent_runs
+    ADD CONSTRAINT agent_runs_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
 
-ALTER TABLE ONLY agents.usage_records
-    ADD CONSTRAINT usage_records_window_fk FOREIGN KEY (session_id, window_id) REFERENCES agents.usage_windows(session_id, window_id);
+ALTER TABLE ONLY agents.agent_run_events
+    ADD CONSTRAINT agent_run_events_run_id_fkey FOREIGN KEY (run_id) REFERENCES agents.agent_runs(id);
 
-ALTER TABLE ONLY agents.usage_windows
-    ADD CONSTRAINT usage_windows_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+ALTER TABLE ONLY agents.own_agent_usage_limits
+    ADD CONSTRAINT own_agent_usage_limits_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_usage_alerts
+    ADD CONSTRAINT own_agent_usage_alerts_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_rules
+    ADD CONSTRAINT own_agent_rules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_consents
+    ADD CONSTRAINT own_agent_consents_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_approval_requests
+    ADD CONSTRAINT own_agent_approval_requests_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_approval_requests
+    ADD CONSTRAINT own_agent_approval_requests_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES agents.own_agent_rules(id);
+
+ALTER TABLE ONLY agents.own_agent_eval_cases
+    ADD CONSTRAINT own_agent_eval_cases_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_eval_runs
+    ADD CONSTRAINT own_agent_eval_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_test_runs
+    ADD CONSTRAINT own_agent_test_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_versions
+    ADD CONSTRAINT own_agent_versions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_surfaces
+    ADD CONSTRAINT own_agent_surfaces_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_surfaces
+    ADD CONSTRAINT own_agent_surfaces_version_fk FOREIGN KEY (agent_id, version) REFERENCES agents.own_agent_versions(agent_id, version);
+
+ALTER TABLE ONLY agents.own_agent_co_owners
+    ADD CONSTRAINT own_agent_co_owners_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_session_versions
+    ADD CONSTRAINT own_agent_session_versions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_tokens
+    ADD CONSTRAINT own_agent_tokens_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_approval_requests
+    ADD CONSTRAINT own_agent_approval_requests_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES agents.own_agent_approval_requests(id);
+
+ALTER TABLE ONLY agents.own_agent_reviewer_settings
+    ADD CONSTRAINT own_agent_reviewer_settings_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_reviews
+    ADD CONSTRAINT own_agent_reviews_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_reviews
+    ADD CONSTRAINT own_agent_reviews_approval_request_id_fkey FOREIGN KEY (approval_request_id) REFERENCES agents.own_agent_approval_requests(id);
+
+ALTER TABLE ONLY agents.own_agent_background_runs
+    ADD CONSTRAINT own_agent_background_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_policy_rules
+    ADD CONSTRAINT own_agent_policy_rules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_policy_settings
+    ADD CONSTRAINT own_agent_policy_settings_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_payment_methods
+    ADD CONSTRAINT own_agent_payment_methods_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.navigator_approval_requests
+    ADD CONSTRAINT navigator_approval_requests_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+
+ALTER TABLE ONLY agents.navigator_orders
+    ADD CONSTRAINT navigator_orders_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+
+ALTER TABLE ONLY agents.own_agent_account_access
+    ADD CONSTRAINT own_agent_account_access_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_schedules
+    ADD CONSTRAINT own_agent_schedules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_triggers
+    ADD CONSTRAINT own_agent_triggers_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_auto_runs
+    ADD CONSTRAINT own_agent_auto_runs_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_trigger_deliveries
+    ADD CONSTRAINT own_agent_trigger_deliveries_trigger_id_fkey FOREIGN KEY (trigger_id) REFERENCES agents.own_agent_triggers(id);
+
+ALTER TABLE ONLY agents.own_agent_trigger_deliveries
+    ADD CONSTRAINT own_agent_trigger_deliveries_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_memory
+    ADD CONSTRAINT own_agent_memory_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.own_agent_data_controls
+    ADD CONSTRAINT own_agent_data_controls_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES agents.own_agents(id);
+
+ALTER TABLE ONLY agents.session_background_runs
+    ADD CONSTRAINT session_background_runs_session_id_fkey FOREIGN KEY (session_id) REFERENCES agents.agent_sessions(id);
+
+ALTER TABLE ONLY agents.session_background_run_steps
+    ADD CONSTRAINT session_background_run_steps_run_id_fkey FOREIGN KEY (run_id) REFERENCES agents.session_background_runs(id);
+
+ALTER TABLE ONLY agents.agent_alerts
+    ADD CONSTRAINT agent_alerts_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES agents.agent_alert_rules(id);
+
+ALTER TABLE ONLY agents.route_overrides
+    ADD CONSTRAINT route_overrides_change_id_fkey FOREIGN KEY (change_id) REFERENCES agents.route_change_requests(id);
+
+ALTER TABLE ONLY agents.route_change_audit
+    ADD CONSTRAINT route_change_audit_change_id_fkey FOREIGN KEY (change_id) REFERENCES agents.route_change_requests(id);
+
+ALTER TABLE ONLY agents.run_webhook_deliveries
+    ADD CONSTRAINT run_webhook_deliveries_endpoint_id_fkey FOREIGN KEY (endpoint_id) REFERENCES agents.run_webhook_endpoints(id);

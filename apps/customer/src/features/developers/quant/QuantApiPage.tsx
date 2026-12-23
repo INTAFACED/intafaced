@@ -2,6 +2,7 @@ import { DocPage } from '../DocPage';
 import { quantApiCopy } from './quant-api-copy';
 import { QUANT_API_ENDPOINTS } from './quant-api-endpoints';
 import { QUANT_PYTHON_CLIENT } from './python-client';
+import { DocTable } from '../DocTable';
 
 const PYTHON_HREF = `data:text/x-python;charset=utf-8,${encodeURIComponent(QUANT_PYTHON_CLIENT)}`;
 
@@ -20,7 +21,7 @@ export function QuantApiPage({ title }: { title: string }) {
         <h2 id="quant-endpoints">{t('endpointsTitle')}</h2>
         <p>{t('endpointsLead')}</p>
         <div>
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colMethod')}</th>
@@ -47,7 +48,7 @@ export function QuantApiPage({ title }: { title: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
       <section id="python" aria-labelledby="quant-python" data-testid="developers-quant-python">

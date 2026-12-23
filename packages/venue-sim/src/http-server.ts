@@ -138,6 +138,11 @@ function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
 }
 
+function landByOf(body: Record<string, unknown>): Date | undefined {
+  if (body.landBy === undefined || body.landBy instanceof Date) return body.landBy;
+  throw new VenueWireError('landBy is an ISO time');
+}
+
 async function makerRun(sim: TestVenueSimulator, name: string, intent: VenueIntent): Promise<void> {
   const key = testMakerKey(name);
   const owner = key.address.toLowerCase();
@@ -740,7 +745,7 @@ async function route(
       return sim.fundingHistory(str(body, 'symbol'), since);
     }
     case '/prepare':
-      return sim.prepare(account(body), body.signer as VenueSigner, body.intent as VenueIntent);
+      return sim.prepare(account(body), body.signer as VenueSigner, body.intent as VenueIntent, landByOf(body));
     case '/submit':
       return sim.submit(body.prepared as PreparedVenueAction, body.signature as VenueSignature);
     case '/balances':
@@ -865,7 +870,10 @@ async function route(
     case '/test/deficit': {
       const amount = body.amount;
       if (typeof amount !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
-      return { booked: sim.bookDeficit(account(body), str(body, 'asset'), amount as Amount, str(body, 'lossRef')), label: 'TEST' };
+      return {
+        booked: sim.bookDeficit(account(body), { asset: str(body, 'asset'), amount: amount as Amount, lossRef: str(body, 'lossRef') }),
+        label: 'TEST',
+      };
     }
     case '/test/deposit-route': {
       const given: unknown = body.route;
@@ -892,6 +900,14 @@ async function route(
       if (body.movesTriggersInPlace !== undefined) {
         if (typeof body.movesTriggersInPlace !== 'boolean') throw new VenueWireError('movesTriggersInPlace must be true or false');
         sim.declareMovesTriggersInPlace(body.movesTriggersInPlace);
+      }
+      if (body.exitsWithEntry !== undefined) {
+        if (typeof body.exitsWithEntry !== 'boolean') throw new VenueWireError('exitsWithEntry must be true or false');
+        sim.declareExitsWithEntry(body.exitsWithEntry);
+      }
+      if (body.entersOnTrigger !== undefined) {
+        if (typeof body.entersOnTrigger !== 'boolean') throw new VenueWireError('entersOnTrigger must be true or false');
+        sim.declareEntersOnTrigger(body.entersOnTrigger);
       }
       if (body.cancelsPerAction !== undefined) {
         const n = body.cancelsPerAction;
@@ -966,6 +982,8 @@ async function route(
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
+        exitsWithEntry: sim.venue.exitsWithEntry === true,
+        entersOnTrigger: sim.venue.entersOnTrigger === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
         tradesSignedBy: sim.venue.tradesSignedBy ?? null,

@@ -27,7 +27,6 @@ export const UPSTREAMS: readonly Upstream[] = [
   { prefix: '/api/mining', module: 'mining-pool', envVar: 'MINING_POOL_URL', devUrl: 'http://localhost:4023' },
   { prefix: '/api/support', module: 'support', envVar: 'SUPPORT_URL', devUrl: 'http://localhost:4017' },
   { prefix: '/api/market', module: 'market', envVar: 'MARKET_URL', devUrl: 'http://localhost:4018' },
-  { prefix: '/api/execution', module: 'execution', envVar: 'EXECUTION_URL', devUrl: 'http://localhost:4019' },
   { prefix: '/api/tax', module: 'tax', envVar: 'TAX_URL', devUrl: 'http://localhost:4020' },
   { prefix: '/api/quant', module: 'quant', envVar: 'QUANT_URL', devUrl: 'http://localhost:4021' },
   { prefix: '/api/campaigns', module: 'campaigns', envVar: 'CAMPAIGNS_URL', devUrl: 'http://localhost:4024' },
@@ -42,7 +41,7 @@ export const OUTSIDE_THE_DOOR: Readonly<Record<string, string>> = {
   ledger: 'the money plane is halted with POST /admin/ledger/freeze (durable, attributed, admin:treasury) — not with a module flag',
 
   matching:
-    'svc-matching is not in the catch-all proxy. Operators reach named controls through /admin/trade-ops/matching and /admin/trade-ops/surveillance. Halt `trade` to stop new order risk at this door',
+    'svc-matching is not in the catch-all proxy. Operators reach named controls through /admin/trade-ops/matching. Halt `trade` to stop new order risk at this door',
 };
 
 export const MATCHING_OPERATOR_EDGE_PATHS = {
@@ -56,7 +55,6 @@ export const MATCHING_OPERATOR_EDGE_PATHS = {
   haltAll: '/admin/trade-ops/matching/halt-all',
   resumeAll: '/admin/trade-ops/matching/resume-all',
   health: '/admin/trade-ops/matching/health',
-  surveillanceCases: '/admin/trade-ops/surveillance/cases',
 } as const;
 
 export interface Resolved {

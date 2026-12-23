@@ -139,15 +139,15 @@ describe('createIdentityApprovalClient with a service key', () => {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
     const pkcs8 = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
     const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
-    const keyring: Keyring = [{ kid: 'svc-execution.a', svc: 'svc-execution', use: 's2s', x }];
-    const signer = createServiceSigner({ service: 'svc-execution', kid: 'svc-execution.a', privateKey: pkcs8, keyring });
+    const keyring: Keyring = [{ kid: 'svc-ledger.a', svc: 'svc-ledger', use: 's2s', x }];
+    const signer = createServiceSigner({ service: 'svc-ledger', kid: 'svc-ledger.a', privateKey: pkcs8, keyring });
     return { signer, verifier: (self: 'svc-identity' | 'svc-ledger') => createServiceVerifier({ self, keyring, bootSecond: 0 }) };
   };
   const send = async (s2s?: { signer: ReturnType<typeof keyed>['signer']; mode: ServiceAuthMode }) => {
     const fetchSpy = reply({ result: { data: approval() } });
     vi.stubGlobal('fetch', fetchSpy);
     await createIdentityApprovalClient({
-      service: 'svc-execution',
+      service: 'svc-ledger',
       baseUrl: 'http://identity:4001/',
       internalSecret: SECRET,
       fail: (m) => new TestError(m),
@@ -172,15 +172,15 @@ describe('createIdentityApprovalClient with a service key', () => {
     const k = keyed();
     const sent = await send();
     expect(Object.keys(sent.headers).some((h) => h.startsWith('x-intafaced-s2s-'))).toBe(false);
-    expect(judged(sent, k.verifier('svc-identity'))).toMatchObject({ service: 'svc-execution', scheme: 'shared' });
+    expect(judged(sent, k.verifier('svc-identity'))).toMatchObject({ service: 'svc-ledger', scheme: 'shared' });
   });
 
   it('dual sends both the key signature and the shared secret', async () => {
     const k = keyed();
     const sent = await send({ signer: k.signer, mode: 'dual' });
-    expect(sent.headers[SERVICE_HEADER]).toBe('svc-execution');
+    expect(sent.headers[SERVICE_HEADER]).toBe('svc-ledger');
     expect(Object.keys(sent.headers).some((h) => h.startsWith('x-intafaced-s2s-'))).toBe(true);
-    expect(judged(sent, k.verifier('svc-identity'))).toEqual({ service: 'svc-execution', scheme: 'keypair', rejected: null });
+    expect(judged(sent, k.verifier('svc-identity'))).toEqual({ service: 'svc-ledger', scheme: 'keypair', rejected: null });
   });
 
   it('keypair sends the key signature only, and the contracts verifier accepts it', async () => {
@@ -188,7 +188,7 @@ describe('createIdentityApprovalClient with a service key', () => {
     const sent = await send({ signer: k.signer, mode: 'keypair' });
     expect(sent.headers[SERVICE_HEADER]).toBeUndefined();
     expect(sent.headers[SERVICE_SIGNATURE_HEADER]).toBeUndefined();
-    expect(judged(sent, k.verifier('svc-identity'), 'keypair')).toMatchObject({ service: 'svc-execution', scheme: 'keypair' });
+    expect(judged(sent, k.verifier('svc-identity'), 'keypair')).toMatchObject({ service: 'svc-ledger', scheme: 'keypair' });
   });
 
   it('the key signature binds audience, path, body and method: a moved call is refused', async () => {

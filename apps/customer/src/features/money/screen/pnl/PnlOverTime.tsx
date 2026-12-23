@@ -16,6 +16,7 @@ import {
   rangeKey,
   resolveRange,
   type Breakdown,
+  type PnlLineOf,
   type PnlOverTime,
 } from '../pnl-time-model';
 import { Amount, Card, ErrorNote, Pressed, TableBox } from './parts';
@@ -47,9 +48,9 @@ function usdText(value: string | null, copy: Copy): string {
   return value === null ? copy.t('Not known') : num.moneyChange(value);
 }
 
-function PnlLine({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean; copy: Copy }) {
+function PnlLine({ data, line, hidden, copy }: { data: PnlOverTime; line: PnlLineOf; hidden: boolean; copy: Copy }) {
   const { timeZone } = usePreferences();
-  const points = useMemo(() => pnlLinePoints(data.points), [data.points]);
+  const points = useMemo(() => pnlLinePoints(data.points, line), [data.points, line]);
   return (
     <TimeLine
       interval={data.interval}
@@ -142,7 +143,19 @@ function rowLabel(by: Breakdown, key: string, copy: Copy): string {
   return market.market;
 }
 
-function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; search: string; hidden: boolean; copy: Copy }) {
+function BreakdownCard({
+  data,
+  search,
+  hidden,
+  copy,
+  perps,
+}: {
+  data: PnlOverTime;
+  search: string;
+  hidden: boolean;
+  copy: Copy;
+  perps: PerpsBeside;
+}) {
   const { t } = copy;
   const by = breakdownFromQuery(search);
   const rows = by === 'asset' ? data.byAsset : by === 'market' ? data.byMarket : data.byDay;
@@ -227,6 +240,11 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
       <p data-testid="money-note" className="app-pline">
         {t('Breakdown rule')}
       </p>
+      {perps === 'none' ? null : (
+        <p data-testid="money-note" className="app-pline" data-perps="not-in-breakdown">
+          {t('Breakdown coins only')}
+        </p>
+      )}
       {by === 'day' ? (
         <p data-testid="money-note" className="app-pline">
           {t('Pnl days in zone', { zone: `UTC${zone}` })}
@@ -255,7 +273,22 @@ export function usePnlTime(first: string | null, search: string): PnlTime {
   return { ask, range, offset, result };
 }
 
-export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
+/** Whether perpetuals sit beside the coins the line follows, or are all there is. */
+export type PerpsBeside = 'none' | 'some' | 'only';
+
+export function PnlTimePart({
+  time,
+  search,
+  hidden,
+  perps,
+  pane,
+}: {
+  time: PnlTime;
+  search: string;
+  hidden: boolean;
+  perps: PerpsBeside;
+  pane?: { title: string; line: PnlLineOf };
+}) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { ask, range, result, offset } = time;
@@ -267,6 +300,8 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
         {t('Range invalid')}
       </p>
     );
+  } else if (perps === 'only') {
+    body = null;
   } else if (range === null || result.status === 'empty') {
     body = (
       <p data-testid="money-note" className="app-pline">
@@ -289,7 +324,7 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
     const data = result.data;
     body = (
       <>
-        <PnlLine key={search} data={data} hidden={hidden} copy={copy} />
+        <PnlLine key={search} data={data} line={pane?.line ?? 'total'} hidden={hidden} copy={copy} />
         <MissingNote data={data} copy={copy} />
         <p data-testid="money-note" className="app-pline" data-interval={data.interval}>
           {t(INTERVAL_COPY[data.interval])}
@@ -299,6 +334,27 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
     );
   }
 
+  const coinsOnly =
+    perps === 'none' ? null : (
+      <p data-testid="money-note" className="app-pline" data-perps="not-in-line">
+        {t('Pnl over time coins only')}
+      </p>
+    );
+
+  if (pane !== undefined)
+    return (
+      <section className="ws-pane pnl-time" aria-label={t('Pnl over time')}>
+        <header className="ws-head">
+          <h2 className="app-head">{pane.title}</h2>
+          <RangePicker key={search} search={search} offset={offset} copy={copy} />
+        </header>
+        <div className="ws-body">
+          {body}
+          {coinsOnly}
+        </div>
+      </section>
+    );
+
   return (
     <section className="app-pnl-time" aria-label={t('Pnl over time')}>
       <RangePicker key={search} search={search} offset={offset} copy={copy} />
@@ -306,14 +362,15 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
       <p data-testid="money-note" className="app-pline">
         {t('Pnl over time rule')}
       </p>
+      {coinsOnly}
     </section>
   );
 }
 
-export function PnlBreakdownCard({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
+export function PnlBreakdownCard({ time, search, hidden, perps }: { time: PnlTime; search: string; hidden: boolean; perps: PerpsBeside }) {
   const copy = moneyCopy.useCopy();
   const { ask, range, result } = time;
   return result.status === 'ready' && ask.kind !== 'invalid' && range !== null ? (
-    <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} />
+    <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} perps={perps} />
   ) : null;
 }

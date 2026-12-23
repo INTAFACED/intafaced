@@ -344,11 +344,15 @@ function fileOf(key: string): string {
 function fileText(keys: string[], g: Golden): string {
   const list: string[] = [];
   const index = new Map<string, number>();
-  const rows = keys.map((key) => {
+  // Each distinct answer once, as `<status> <body>`, with every request that must get it.
+  const asked = new Map<string, string[]>();
+  for (const key of keys) {
     const a = g.answers[key]!;
     if (!index.has(a.body)) index.set(a.body, list.push(a.body) - 1);
-    return `    ${JSON.stringify(key)}: [${a.status}, ${index.get(a.body)}]`;
-  });
+    const answer = `${a.status} ${index.get(a.body)}`;
+    asked.set(answer, [...(asked.get(answer) ?? []), key]);
+  }
+  const rows = [...asked].map(([answer, requests]) => `    ${JSON.stringify(answer)}: ${JSON.stringify(requests.join(' | '))}`);
   return [
     '{',
     `  "bodies": [\n${list.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
@@ -386,9 +390,13 @@ function readGolden(): Golden {
   for (const file of readdirSync(GOLDEN).filter((f) => f.endsWith('.json') && f !== 'doors.json')) {
     const part = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
       bodies: string[];
-      answers: Record<string, [number, number]>;
+      answers: Record<string, string | [number, number]>;
     };
-    for (const [key, [status, i]] of Object.entries(part.answers)) answers[key] = { status, body: part.bodies[i]! };
+    for (const [key, value] of Object.entries(part.answers)) {
+      // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
+      const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
+      for (const request of typeof value === 'string' ? value.split(' | ') : [key]) answers[request] = { status, body: part.bodies[i]! };
+    }
   }
   return { ...doors, answers };
 }

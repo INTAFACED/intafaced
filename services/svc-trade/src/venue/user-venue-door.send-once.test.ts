@@ -18,7 +18,7 @@ import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData 
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { InMemoryPreparedActionStore, type SendClaim } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -205,13 +205,13 @@ describe('UserVenueDoor sends a signed action once', () => {
       return row;
     }
 
-    override async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+    override async claimSend(userId: string, businessKey: string, claim: SendClaim) {
       if (this.armed) {
         const n = ++this.claimCount;
         if (n === 1) await this.bothFound.promise;
         else if (n === 2) await this.firstReleased.promise;
       }
-      return super.claimSend(userId, businessKey, at, until);
+      return super.claimSend(userId, businessKey, claim);
     }
 
     override async releaseSend(userId: string, businessKey: string) {
@@ -242,7 +242,9 @@ describe('UserVenueDoor sends a signed action once', () => {
     expect(second.outcome).toEqual(first.outcome);
     expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
     expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
-    expect(await store.claimSend(USER, prepared.actionKey, new Date(TEST_NOW_MS), new Date(TEST_NOW_MS + 30_000))).toBe(true);
+    expect(await store.claimSend(USER, prepared.actionKey, { at: new Date(TEST_NOW_MS), until: new Date(TEST_NOW_MS + 30_000) })).toBe(
+      true,
+    );
   });
 
   it('concurrent submits: a definite refusal recorded by the first is replayed by the second without sending again (#12386)', async () => {

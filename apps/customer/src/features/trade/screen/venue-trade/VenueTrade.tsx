@@ -1,14 +1,15 @@
 import type { TicketView } from '../../../../shared/trace';
 import { PriceMove } from './PriceMove';
 import '@intafaced/ui/app/parts-money.css';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { Suspense, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Col, Grid, Key, Pane, Panel, Seg, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
+import { lazyPart, STAY_ON_PAGE } from '../../../../shared/lazy-room';
 import { usePreferences } from '../../../../shared/preferences';
-import { useWhenSet } from '../../../../shared/outside';
+import { useMediaQuery, useWhenSet } from '../../../../shared/outside';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
@@ -19,20 +20,23 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
 import { SheetLine, SheetNotice, SheetState } from '../sheet-parts';
 import { venueTradeCopy } from './copy';
+import { canReviewCommand, commandTitle, useCommandForm } from './command-form';
 import { useBuySellForm, useConvertForm } from './forms';
 import { inOrder, PAY, type TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
 import { TradeDesk } from './TradeDesk';
+import { VisitorAside } from './VisitorDesk';
 import { NothingYet, TradeHead, TradePage } from './TradePage';
 import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
 import { useDockView } from './dock-view';
+import { isFreeStep, keepsReview } from './review-lock';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
 
 const PAIRS_POLL_MS = 15_000;
-const MoveMoney = lazy(() => import('../../../money').then((m) => ({ default: m.MoveMoneySheet })));
+const MoveMoney = lazyPart(() => import('../../../money').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 const HREF: Record<TradeTab, string> = { buy: '/trade/buy', sell: '/trade/buy?side=sell', convert: '/trade/convert' };
 type PairsRead = ReturnType<typeof usePairs>;
 type Aside = { at: 'form' } | { at: 'pick'; kind: PickKind } | { at: 'wallet' } | { at: 'desk' };
@@ -108,6 +112,10 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   const [tab, setTab] = useState(firstTab);
   const [open, setOpen] = useState(true);
   const [coin, setCoin] = useState<{ asset: string; turn: number } | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
+  const step = useRef('form');
+  const desktop = useAppProduct() === 'desktop';
+  const wide = useMediaQuery('(min-width: 2000px)');
   const onTab = (next: TradeTab, asset?: string) => {
     setTab(next);
     const url = new URL(HREF[next], window.location.origin);
@@ -115,14 +123,19 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     window.history.replaceState(window.history.state, '', url.pathname + url.search);
   };
   const onOpen = (asset?: string) => {
+    if (asset && keepsReview(desktop, step.current, coin?.asset ?? asked.asset, asset)) {
+      setKept(asset);
+      setOpen(true);
+      return;
+    }
+    setKept(null);
     if (asset) {
-      onTab(tab === 'convert' ? 'buy' : tab, asset);
+      onTab(tab, asset);
       setCoin((was) => ({ asset, turn: (was?.turn ?? 0) + 1 }));
     }
     setOpen(true);
   };
   const shared = { status, tab, onTab, open, onClose: () => setOpen(false), onOpen: () => setOpen(true) };
-  const desktop = useAppProduct() === 'desktop';
   if (desktop) {
     const chosen = coin?.asset ?? asked.asset;
     const ticket =
@@ -134,6 +147,8 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           session={session}
           pairs={pairs.data}
           asked={coin ? { asset: coin.asset, from: null, to: null } : asked}
+          stepRef={step}
+          kept={kept}
         />
       ) : open ? (
         <NotReady {...shared} dock owner={owner} pairs={pairs} />
@@ -146,13 +161,18 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           sideLabel={t('Buy, sell or convert')}
           testId="trade-desk"
           side={
-            <>
+            <div className="tk-side">
               {ticket}
               {open ? null : <Reopen onOpen={() => onOpen()} />}
-            </>
+              {wide ? (
+                <div className="tk-aside">
+                  <VisitorAside chosen={chosen} side={tab === 'sell' ? 'sell' : 'buy'} />
+                </div>
+              ) : null}
+            </div>
           }
         >
-          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} />
+          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} verb={tab} />
         </Workspace>
       </DeskSessionScope>
     );
@@ -260,11 +280,18 @@ function DockTicket({
   asked,
   onTab,
   ...rest
-}: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
+}: Shared & {
+  owner: string;
+  session: DeskSession;
+  pairs: NonNullable<PairsRead['data']>;
+  asked: Asked;
+  stepRef: RefObject<string>;
+  kept: string | null;
+}) {
   const [asset, setAsset] = useState(
     asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
   );
-  const view = useDockView(owner, asset, pairs.pairs);
+  const view = useDockView(owner, asset, pairs.pairs, rest.status);
   const { hideBalances } = usePreferences();
   return (
     <Trading
@@ -274,6 +301,7 @@ function DockTicket({
       owner={owner}
       pairs={pairs}
       asked={asked}
+      onBase={setAsset}
       onTab={(next, chosen) => {
         if (chosen) setAsset(chosen);
         onTab(next, chosen);
@@ -282,7 +310,13 @@ function DockTicket({
   );
 }
 
-type CommandProps = { asset: string; symbol: string; onClose: () => void };
+type CommandProps = {
+  asset: string;
+  symbol: string;
+  side?: 'buy' | 'sell';
+  start?: { amount: string; inCoin: boolean };
+  onClose: () => void;
+};
 
 export function CommandBuy(props: CommandProps) {
   const mode = useVenueMode();
@@ -308,12 +342,12 @@ export function CommandBuy(props: CommandProps) {
   );
 }
 
-function CommandOrder({ asset, symbol, onClose, status }: CommandProps & { status: VenueUp }) {
+function CommandOrder({ asset, symbol, side = 'buy', start, onClose, status }: CommandProps & { status: VenueUp }) {
   const owner = useTradingAddress();
   const session = useDeskSession(owner, status);
   const pairs = usePairs();
   const { t } = venueTradeCopy.useCopy();
-  const shared = { status, tab: 'buy' as const, onTab: () => {}, open: true, onOpen: () => {}, onClose };
+  const shared = { status, tab: side, onTab: () => {}, open: true, onOpen: () => {}, onClose };
   const pair = pairs.data?.pairs.find((p) => p.base === asset && p.quote === PAY);
   return (
     <DeskSessionScope session={session} owner={owner} status={status}>
@@ -327,7 +361,8 @@ function CommandOrder({ asset, symbol, onClose, status }: CommandProps & { statu
         <Trading
           {...shared}
           command
-          key={owner + ':' + symbol}
+          start={start}
+          key={owner + ':' + symbol + ':' + side}
           owner={owner}
           session={session}
           pairs={pairs.data}
@@ -387,6 +422,7 @@ function Trading({
   dock = false,
   view,
   command = false,
+  start,
   status,
   tab,
   onTab,
@@ -397,15 +433,22 @@ function Trading({
   session,
   pairs,
   asked,
+  stepRef,
+  kept = null,
+  onBase,
 }: Shared & {
   inline?: boolean;
   dock?: boolean;
   view?: TicketView;
   command?: boolean;
+  start?: CommandProps['start'];
   owner: string;
   session: DeskSession;
   pairs: NonNullable<PairsRead['data']>;
   asked: Asked;
+  stepRef?: RefObject<string>;
+  kept?: string | null;
+  onBase?: (asset: string) => void;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
@@ -422,7 +465,9 @@ function Trading({
             },
           },
         }
-      : {}),
+      : start
+        ? { draft: { saved: start, write: () => {} } }
+        : {}),
     owner,
     status,
     pairs: pairs.pairs,
@@ -434,6 +479,7 @@ function Trading({
     t,
   });
   const { conversion } = trade;
+  useWhenSet(trade.pair?.base ?? null, (base) => onBase?.(base));
   const [aside, setAside] = useState<Aside>({ at: 'form' });
   const [depositing, setDepositing] = useState(false);
   const toForm = () => setAside({ at: 'form' });
@@ -454,7 +500,8 @@ function Trading({
     void connectMade().finally(() => setDepositing(true));
   };
   const onStep = (step: PickKind | 'desk') => setAside(step === 'desk' ? { at: 'desk' } : { at: 'pick', kind: step });
-  const buySell = useBuySellForm(trade, onStep, onDeposit, command ? 'command' : inline ? 'home' : 'sheet');
+  const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
+  const commandForm = useCommandForm(trade, onStep, onDeposit);
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
   const receipt = useReceiptStep(trade, owner, close);
@@ -463,6 +510,7 @@ function Trading({
   const limit = useLimitStep(trade, close);
   const limitReview = useLimitReviewStep(trade, () => setAside({ at: 'wallet' }));
 
+  if (stepRef) stepRef.current = depositing ? 'deposit' : open ? 'form' : 'closed';
   if (depositing)
     return (
       <Suspense fallback={null}>
@@ -585,12 +633,20 @@ function Trading({
     if (command && trade.pair)
       return {
         step: 'form',
-        title: t('Buy on {market}', { market: trade.pair.symbol }),
+        title: commandTitle(trade, t),
         back: { label: t('Back'), onPress: close },
-        ...buySell,
+        ...commandForm,
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
+  const locked = conversion.busy || !isFreeStep(shown.step);
+  if (stepRef) stepRef.current = locked ? shown.step : 'form';
+  const keptNote =
+    kept && locked ? (
+      <p className="tk-said" role="status">
+        {t('Review kept', { coin: kept })}
+      </p>
+    ) : null;
   if (dock && (shown.step === 'form' || shown.step === 'route')) {
     return (
       <TradeDock
@@ -601,14 +657,8 @@ function Trading({
         busy={conversion.busy}
         onClose={close}
         tabs={shown.tabs}
-        foot={
-          <>
-            {view && tab !== 'convert' && shown.step === 'form' && view.asset === trade.base ? (
-              <PriceMove view={view} trade={trade} />
-            ) : null}
-            {shown.foot}
-          </>
-        }
+        model={view && shown.step === 'form' && view.asset === trade.base ? <PriceMove view={view} trade={trade} /> : null}
+        foot={shown.foot}
       >
         {shown.body}
       </TradeDock>
@@ -642,9 +692,8 @@ function Trading({
   return (
     <TradeSheet
       testId="cvt-card"
-      onReview={
-        command && shown.step === 'form' && trade.ready && conversion.quote.state !== 'asking' ? () => void trade.review() : undefined
-      }
+      onReview={command && shown.step === 'form' && canReviewCommand(trade) ? () => void trade.review() : undefined}
+      closeKey={!(command && shown.step === 'form')}
       wallet={owner}
       title={shown.title}
       step={shown.step}
@@ -653,7 +702,16 @@ function Trading({
       busy={conversion.busy}
       onClose={dock && !['receipt', 'limit', 'waiting'].includes(shown.step) ? stepBack : close}
       tabs={shown.tabs}
-      foot={shown.foot}
+      foot={
+        keptNote ? (
+          <>
+            {keptNote}
+            {shown.foot}
+          </>
+        ) : (
+          shown.foot
+        )
+      }
     >
       {shown.body}
     </TradeSheet>

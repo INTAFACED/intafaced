@@ -2,16 +2,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
+import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-import { homeBoot } from './src/app/boot';
+import { frontChunks, homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { copyArt } from '../../packages/ui/vite-art.mjs';
-import { stripContracts } from './scripts/strip-contracts.mjs';
+import { stripContracts, stripRoomNotes } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
@@ -178,6 +178,7 @@ const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
 const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 
 const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs', import.meta.url));
+const NO_OUTSIDE_SOCKETS = fileURLToPath(new URL('./scripts/no-outside-sockets-setup.mjs', import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
@@ -190,9 +191,10 @@ export default defineConfig(({ mode }) => {
       copyCoins(),
       copyArt(),
       stripContracts(env),
+      stripRoomNotes(env),
       noNodeBuiltins(),
       tailwindcss(),
-      homeBoot(),
+      homeBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),
       hostDispatchReceipt(),
       developerDocs(),
@@ -201,6 +203,8 @@ export default defineConfig(({ mode }) => {
     ],
     worker: { plugins: () => [noNodeBuiltins()] },
     server: {
+      // the page asks for it one step later than an entry, so the server has it ready
+      warmup: { clientFiles: ['./src/app/old-front.tsx'] },
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
         '/ws': { target: process.env.CUSTOMER_WS_URL ?? 'ws://127.0.0.1:4014', ws: true, rewrite: (path) => path.replace(/^\/ws/, '') },
@@ -208,21 +212,17 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2022',
-      sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
       rolldownOptions: {
+        // The present front is named here, so that its sheets keep the order it imports them in. As a mere `import()` it
+        // would come after rooms that load later and share some of its sheets, and the look would change.
+        input: { index: 'index.html', 'old-front': 'src/app/old-front.tsx' },
         treeshake: {
           moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
         },
         output: {
           codeSplitting: {
-            groups: [
-              {
-                name: 'entry-core',
-                tags: ['$initial'],
-                priority: 10,
-              },
-            ],
+            groups: frontChunks(),
           },
         },
       },
@@ -230,7 +230,7 @@ export default defineConfig(({ mode }) => {
     test: {
       ...TEST_BUDGET,
       ...clock,
-      setupFiles: [SETTLE_IMPORTS, ...('setupFiles' in clock ? clock.setupFiles : [])],
+      setupFiles: [SETTLE_IMPORTS, NO_OUTSIDE_SOCKETS, ...('setupFiles' in clock ? clock.setupFiles : [])],
       pool: workerPool(),
     },
   };

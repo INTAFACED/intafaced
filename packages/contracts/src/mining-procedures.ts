@@ -10,7 +10,6 @@ const money = z.string().regex(/^(0|[1-9]\d*)(\.\d+)?$/);
 const sentNumber = z.union([z.number(), z.string(), z.boolean(), z.null()]);
 
 const CUSTOMER = { caller: 'scope', scope: 'ledger:read', module: 'mining-pool' } as const;
-const OPERATOR = { caller: 'scope', scope: 'admin:read', module: 'mining-pool' } as const;
 const RIG = { caller: 'scope', scope: 'trade:write', module: 'mining-pool' } as const;
 const SIGNED = { caller: 'signedIn', module: 'mining-pool' } as const;
 
@@ -138,60 +137,6 @@ export const MINING_WORKERS_SOLO_CREDIT = defineProcedure({
   refusals: refuse('mining.emission_unpublished'),
   input: NO_INPUT,
   output: z.never(),
-  samples: [{ verdict: 'accept' }],
-});
-
-export const MINING_OPS_WORKERS = defineProcedure({
-  ...base,
-  name: 'mining.ops.workers',
-  kind: 'query',
-  path: 'ops.workers',
-  access: OPERATOR,
-  refusals: refuse('mining.workers_list_limit_unset', 'mining.cursor_invalid'),
-  input: page,
-  output: z.object({
-    asOf: z.string(),
-    workers: z.array(z.object({ id: z.string(), userId: z.string(), name: z.string(), createdAt: z.string() })),
-    nextCursor: z.string().nullable(),
-  }),
-  samples: PAGE_SAMPLES,
-});
-
-export const MINING_OPS_SHARES = defineProcedure({
-  ...base,
-  name: 'mining.ops.shares',
-  kind: 'query',
-  path: 'ops.shares',
-  access: OPERATOR,
-  refusals: refuse(),
-  input: shareFilter,
-  output: shareReport,
-  samples: SHARE_SAMPLES,
-});
-
-export const MINING_OPS_WINDOWS = defineProcedure({
-  ...base,
-  name: 'mining.ops.windows',
-  kind: 'query',
-  path: 'ops.windows',
-  access: OPERATOR,
-  refusals: refuse(),
-  input: NO_INPUT,
-  output: z.object({
-    asOf: z.string(),
-    windows: z.array(
-      z.object({
-        windowId: z.string(),
-        assetId: assetIdSchema,
-        status: z.enum(['open', 'paid', 'no_credit']),
-        reward: money.nullable(),
-        feeBps: z.number().int().nullable(),
-        shareCount: z.number().int().nonnegative(),
-        totalWeight: decimal.nullable(),
-        paidAt: z.string().nullable(),
-      }),
-    ),
-  }),
   samples: [{ verdict: 'accept' }],
 });
 
@@ -373,9 +318,6 @@ export const MINING_PROCEDURES = [
   MINING_WORKERS_SET_DIFFICULTY,
   MINING_WORKERS_SET_MODE,
   MINING_WORKERS_SOLO_CREDIT,
-  MINING_OPS_WORKERS,
-  MINING_OPS_SHARES,
-  MINING_OPS_WINDOWS,
   MINING_SHARES_MINE,
   MINING_WINDOWS_PENDING,
   MINING_PAYOUTS_MINE,

@@ -66,7 +66,7 @@ const OFF_CATEGORIES = {
   nursery: 'off',
 };
 
-export function slimRuleConfig(cfg, rule, root = ROOT) {
+function slimRuleConfig(cfg, rule, root = ROOT) {
   const hasRoot = Object.hasOwn(cfg.rules ?? {}, rule);
   const overrides = (cfg.overrides ?? [])
     .filter((o) => Object.hasOwn(o.rules ?? {}, rule))

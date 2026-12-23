@@ -5,6 +5,7 @@ import { founderSessionScopesFromEnv } from '@intafaced/auth';
 import { assertWebauthnPosture } from './webauthn-posture.js';
 import { parseInviteExpiry, parseInviteHashes } from './auth/founder-enrolment.js';
 import { parseRefreshRecoverySeconds } from './auth/refresh-cookie.js';
+import { parseNextFrontUserIds } from './next-front.js';
 import { parseRegistrationAllowlist } from './registration-allowlist.js';
 import { parseDisplayCurrencyList } from './preferences/account-display.js';
 import { parseMembershipTiers } from './membership/membership-offer.js';
@@ -89,6 +90,21 @@ const schema = serviceEnvSchema
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               message: err instanceof Error ? err.message : 'REGISTRATION_EMAIL_ALLOWLIST is malformed',
+            });
+            return z.NEVER;
+          }
+        }),
+      /** Who gets the new front (src/next-front.ts). Blank is nobody. */
+      IDENTITY_NEXT_FRONT_USER_IDS: z
+        .string()
+        .optional()
+        .transform((raw, ctx) => {
+          try {
+            return parseNextFrontUserIds(raw ?? '');
+          } catch (err) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: err instanceof Error ? err.message : 'IDENTITY_NEXT_FRONT_USER_IDS is malformed',
             });
             return z.NEVER;
           }

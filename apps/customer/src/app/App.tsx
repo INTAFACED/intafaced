@@ -1,8 +1,8 @@
 import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
+import { lazyPart, lazyRoom, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
-import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomTitle, type Room } from './navigation';
+import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomDescription, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
@@ -27,6 +27,7 @@ import { inExchangeFrame, rememberShellRoute } from '../features/protocol/shell-
 import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
+import { ARRIVAL_PATHS } from './desk-paths';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
@@ -36,12 +37,14 @@ const loadPublic = () => import('../features/public/PublicRoutes').then((m) => (
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
 const PublicRoutes = lazyRoom(loadPublic);
+const VisitorHome = lazyRoom(() => import('../features/home/screen/VisitorHome'));
+const SignInGate = lazyRoom(() => import('../features/public/way-in-desk/SignInGate').then((m) => ({ default: m.SignInGate })));
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
-const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
+const BetaAccessSync = lazyPart(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })), STAY_ON_PAGE);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
@@ -100,7 +103,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
 }
 
 const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
-const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email)(\/|$)/;
+const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email|freeze\/confirm|support\/guest)(\/|$)/;
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -119,9 +122,8 @@ function NotOfferedNote({ path }: { path: string }) {
   if (!from) return null;
   return (
     <p className="room-blocker" role="note" data-not-offered={from}>
-      {t('{page} ({address}) is not offered in this beta, so this page opened instead.', {
+      {t('{page} is not offered in this beta, so this page opened instead.', {
         page: room ? roomTitle(room, requestedLocale) : t('That page'),
-        address: from,
       })}
     </p>
   );
@@ -151,7 +153,8 @@ export function App() {
   const room = findRoom(path);
   const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
-  const wayInDesk = useProduct() === 'desktop' && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
+  const desktop = useProduct() === 'desktop';
+  const wayInDesk = desktop && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
   const betaEnabled = betaRooms() !== undefined;
   useFollowBetaAccess();
   const dev = isDevBuild();
@@ -166,7 +169,7 @@ export function App() {
     if (link?.isConnected && document.activeElement === document.body) link.focus({ preventScroll: true });
   });
   const visits = useWayInVisits();
-  const arrival = path === '/' || path === '/register';
+  const arrival = ARRIVAL_PATHS.has(path);
   const sessionKnown = !restoring && !restoreFailed;
   useWhenSet(path === '/register' && sessionKnown && !session ? search : null, (query) => {
     const { invite, hasReturn, destination } = publicAuthContext(path, query);
@@ -175,10 +178,11 @@ export function App() {
   });
   const openingHome = path === '/' && Boolean(session);
   const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
-  const notOffered = room?.alias || arrival ? undefined : betaAddressRedirect(path);
+  const alias = desktop ? room?.alias : (room?.phoneAlias ?? room?.alias);
+  const notOffered = alias || arrival ? undefined : betaAddressRedirect(path);
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
   const destination = session ? signedInArrival : DESK_PATH;
-  const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && sessionKnown ? destination : notOffered;
+  const redirectTo = room && alias ? resolveAlias(room, path, search, alias) : arrival && sessionKnown ? destination : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
   useWhenSet(redirectTo ?? null, (to) => {
@@ -221,16 +225,19 @@ export function App() {
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
+  const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
   const needsSession =
     room &&
+    !visitorHome &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
     path !== '/pay/checkout' &&
     !isAcademyPath(path) &&
     !isLaunchCataloguePath(path) &&
     !isQuantPreviewPath(path);
-  const guestRequest = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const guestSupport = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
-  useWhenSet(room && willRender ? path : null, () => {
+  useWhenSet(room && willRender && !arrival ? path : null, () => {
     if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
@@ -261,6 +268,12 @@ export function App() {
         <VoltKit />
       </Suspense>
     );
+  else if (visitorHome)
+    body = (
+      <Suspense fallback={fallback}>
+        <VisitorHome />
+      </Suspense>
+    );
   else if (needsSession && !session && restoreFailed)
     body = (
       <div className="legacy-room">
@@ -268,6 +281,12 @@ export function App() {
           <SessionRetryPanel retry={retryRestore} />
         </Page>
       </div>
+    );
+  else if (needsSession && !session && desktop && room)
+    body = (
+      <Suspense fallback={fallback}>
+        <SignInGate title={roomTitle(room, requestedLocale)} description={roomDescription(room, requestedLocale)} />
+      </Suspense>
     );
   else if (needsSession && !session)
     body = (
@@ -305,7 +324,7 @@ export function App() {
     <Shell door={room?.door} path={path}>
       <SessionRetryPanel retry={retryRestore} />
     </Shell>
-  ) : room?.area === 'public' && (!room.publicFrame || wayInDesk) && !guestRequest ? (
+  ) : (room?.area === 'public' && (!room.publicFrame || wayInDesk)) || (guestSupport && desktop) ? (
     <Shell door={undefined} path={path}>
       {ribbon}
       <RoomBoundary key={path}>

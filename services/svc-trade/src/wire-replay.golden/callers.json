@@ -214,6 +214,7 @@
   { "path": "dailyLoss.set", "type": "mutation", "caller": "scope" },
   { "path": "entryExits.list", "type": "query", "caller": "scope" },
   { "path": "facts.coin", "type": "query", "caller": "public" },
+  { "path": "facts.dayLines", "type": "query", "caller": "public" },
   { "path": "facts.headlines", "type": "query", "caller": "public" },
   { "path": "facts.optionsVolume", "type": "query", "caller": "public" },
   { "path": "fills.forOrder", "type": "query", "caller": "scope" },
@@ -285,5 +286,7 @@
   { "path": "venue.deskSnapshot", "type": "mutation", "caller": "service" },
   { "path": "venue.ownActivity", "type": "mutation", "caller": "service" },
   { "path": "venueConvert.resolveUnanswered", "type": "mutation", "caller": "scope" },
-  { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" }
+  { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" },
+  { "path": "venueReview.positions", "type": "query", "caller": "scope" },
+  { "path": "venueReview.quote", "type": "mutation", "caller": "scope" }
 ]

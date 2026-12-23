@@ -1,21 +1,20 @@
 import { useState, type ReactNode } from 'react';
 import { ChipGroup, Coin, Key } from '@intafaced/ui/app';
 import { HistoryChart } from '../../../shared/HistoryChart';
-import { usePreferences } from '../../../shared/preferences';
-import { useVenueDays, useVenueYear } from '../../../data/venue-day';
+import { rangeOf, useVenueSpan, type VenueSpan } from '../../../data/venue-day';
+import { PaneChart } from '../../../shared/PaneChart';
 import { useFavorites } from '../../../data';
 import { useSession } from '../../session';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
-import { axisTime, dayTime } from './clock';
 import { moveText, Shown, trendOf, UNKNOWN } from './app-parts';
 import { signedSize, type DeskRow, type HeldState } from './desk-rows';
 import { coinHref, dec, isHiddenPath, num, str, useSparklines, type Decimal, type TickerRow } from './deps';
-import { sumOf, times } from '../../../data/decimal';
+import { ratio, sumOf, times } from '../../../data/decimal';
 import type { Listing } from './select';
 
 type Span = '1D' | '1M' | '1Y';
-type Point = { at: string; value: string | null };
+const READ: Record<Span, VenueSpan> = { '1D': '1d', '1M': '30d', '1Y': '1y' };
 
 export type AssetPaneProps = {
   asset: string;
@@ -31,70 +30,15 @@ export type AssetPaneProps = {
   onClose: () => void;
 };
 
-function useCandles(
-  symbol: string | undefined,
-  source: string,
-): { points: Point[]; high: Decimal | null; low: Decimal | null; state: 'reading' | 'ready' | 'none' } {
-  const days = useVenueDays(source === 'venue' && symbol ? [symbol] : []);
-  const own = useSparklines(source !== 'venue' && symbol ? [symbol] : []);
-  if (!symbol) return { points: [], high: null, low: null, state: 'none' };
-  if (source === 'venue') {
-    if (days.status === 'loading') return { points: [], high: null, low: null, state: 'reading' };
-    const day = days.status === 'ready' ? days.data[symbol] : undefined;
-    if (!day) return { points: [], high: null, low: null, state: 'none' };
-    return { points: day.candles.map((c) => ({ at: c.openAt, value: c.closePrice })), high: day.high, low: day.low, state: 'ready' };
-  }
-  if (own.status === 'loading') return { points: [], high: null, low: null, state: 'reading' };
-  const closes = own.status === 'ready' ? own.data[symbol] : undefined;
-  return closes && closes.length > 1
-    ? { points: closes.map((value, i) => ({ at: String(i), value })), high: null, low: null, state: 'ready' }
-    : { points: [], high: null, low: null, state: 'none' };
-}
-
-function YearLine({ symbol, span, children }: { symbol: string; span: Span; children: (points: Point[], reading: boolean) => ReactNode }) {
-  const year = useVenueYear(symbol);
-  const candles = year.status === 'ready' ? year.data : [];
-  const shown = span === '1M' ? candles.slice(-30) : candles;
-  return (
-    <>
-      {children(
-        shown.map((c) => ({ at: c.openAt, value: c.closePrice })),
-        year.status === 'loading',
-      )}
-    </>
-  );
-}
-
 function PriceChart({ asset, listing, source, aside }: { asset: string; listing: Listing | undefined; source: string; aside: ReactNode }) {
   const { t } = commandCopy.useCopy();
-  const { timeZone } = usePreferences();
   const [span, setSpan] = useState<Span>('1D');
   const symbol = listing?.symbol;
-  const day = useCandles(symbol, source);
   const timed = source === 'venue';
-  const draw = (points: Point[], reading: boolean) =>
-    reading ? (
-      <div className="hd-asset-plot" aria-busy="true" />
-    ) : points.filter((p) => p.value !== null).length < 2 ? (
-      <p className="hd-asset-plot hd-quiet">{t('Asset chart none')}</p>
-    ) : (
-      <div className="hd-asset-plot">
-        <HistoryChart
-          presentation="trace"
-          kind="market"
-          tickSize={listing?.market.tickSize ?? null}
-          quote={listing?.market.quote}
-          key={span}
-          label={t('Asset chart', { asset, span: t(span === '1D' ? 'Span day' : span === '1M' ? 'Span month' : 'Span year') })}
-          points={points.map((p) => ({
-            value: p.value,
-            at: timed ? (dayTime(p.at, timeZone) ?? '') : '',
-            time: timed ? Date.parse(p.at) : undefined,
-            tick: timed ? axisTime(p.at, timeZone, span === '1D') : undefined,
-          }))}
-        />
-      </div>
-    );
+  const venue = useVenueSpan(timed && symbol ? symbol : null, READ[span]);
+  const own = useSparklines(!timed && symbol ? [symbol] : []);
+  const label = t('Asset chart', { asset, span: t(span === '1D' ? 'Span day' : span === '1M' ? 'Span month' : 'Span year') });
+  const closes = !timed && symbol && own.status === 'ready' ? (own.data[symbol] ?? []) : [];
   return (
     <>
       <div className="hd-asset-bar">
@@ -112,12 +56,24 @@ function PriceChart({ asset, listing, source, aside }: { asset: string; listing:
         ) : null}
         {aside}
       </div>
-      {span === '1D' || !symbol ? (
-        draw(day.points, day.state === 'reading')
+      {(timed ? venue : own).status === 'loading' ? (
+        <div className="hd-asset-plot" aria-busy="true" />
+      ) : listing && venue.status === 'ready' ? (
+        <div className="hd-asset-plot">
+          <PaneChart candles={venue.data} asOf={venue.asOf} span={READ[span]} market={listing.market} label={label} />
+        </div>
+      ) : closes.length > 1 ? (
+        <div className="hd-asset-plot">
+          <HistoryChart
+            kind="market"
+            tickSize={listing?.market.tickSize ?? null}
+            quote={listing?.market.quote}
+            label={label}
+            points={closes.map((value) => ({ value, at: '' }))}
+          />
+        </div>
       ) : (
-        <YearLine symbol={symbol} span={span}>
-          {draw}
-        </YearLine>
+        <p className="hd-asset-plot hd-quiet">{t('Asset chart none')}</p>
       )}
     </>
   );
@@ -247,6 +203,36 @@ function Holding({ asset, row, hidden, known, cash }: Pick<AssetPaneProps, 'asse
   );
 }
 
+function MarketBook({ quote, listing }: { quote: TickerRow; listing: Listing }) {
+  const { t } = commandCopy.useCopy();
+  const bid = dec(quote.bid),
+    ask = dec(quote.ask);
+  const gap = bid !== null && ask !== null && ask >= bid ? ask - bid : null;
+  const share = gap === null || bid === null || ask === null || ask + bid <= 0n ? null : ratio(gap * 2n, ask + bid);
+  return (
+    <section className="hd-asset-book" aria-label={t('Market data')}>
+      <h3>{t('Market data')}</h3>
+      <dl className="hd-pairs">
+        <div>
+          <dt>{t('Bid price')}</dt>
+          <dd className="app-num">{num.marketPrice(listing.market, quote.bid)}</dd>
+        </div>
+        <div>
+          <dt>{t('Ask price')}</dt>
+          <dd className="app-num">{num.marketPrice(listing.market, quote.ask)}</dd>
+        </div>
+        <div>
+          <dt>{t('Spread')}</dt>
+          <dd className="app-num">
+            {gap === null ? UNKNOWN : num.marketPrice(listing.market, str(gap))}
+            {share === null ? null : <small> {num.share(str(share))}</small>}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function AssetPane({ asset, row, listing, quote, mark, source, hidden, known, cash, ticket, onClose }: AssetPaneProps) {
   const { t } = commandCopy.useCopy();
   const copy = homeCopy.useCopy();
@@ -255,9 +241,10 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
   const name = assetName(asset, copy);
   const favorite = listing && favorites.isFavorite(listing.symbol);
   const change = row?.changeRatio ?? quote?.changePct24h ?? null;
-  const day = useCandles(listing?.symbol, source);
-  const low = day.low ?? quote?.low24h ?? null,
-    high = day.high ?? quote?.high24h ?? null;
+  const read = useVenueSpan(source === 'venue' && listing ? listing.symbol : null, '1d');
+  const day = read.status === 'ready' ? rangeOf(read.data) : { low: null, high: null };
+  const low = quote?.low24h ?? day.low,
+    high = quote?.high24h ?? day.high;
   const last = listing && quote?.last != null ? quote.last : null;
   const usdLast = mark ?? (listing?.market.quote === 'USD' ? last : null);
   const price = usdLast !== null ? num.moneyExact(usdLast) : listing ? num.marketPrice(listing.market, last) : UNKNOWN;
@@ -265,7 +252,7 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
     <div className="hd-asset">
       <section className="hd-asset-quote" aria-label={t('Selected asset')}>
         <h2 className="hd-asset-head">
-          <a href={coinHref(asset)} data-portfolio-symbol="">
+          <a href={listing?.perp ? '/trade/futures/' + encodeURIComponent(listing.symbol) : coinHref(asset)} data-portfolio-symbol="">
             <Coin asset={asset} />
             <span>{name ?? asset}</span>
             {name ? <small>{asset}</small> : null}
@@ -312,6 +299,7 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
       <section className="hd-asset-ticket" aria-label={t('Preview trade')}>
         {ticket}
       </section>
+      {listing && quote ? <MarketBook quote={quote} listing={listing} /> : null}
     </div>
   );
 }

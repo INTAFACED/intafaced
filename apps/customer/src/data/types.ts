@@ -16,6 +16,7 @@ export interface MarketRow {
   orderable: boolean;
   tickSize: Decimal;
   lotSize: Decimal;
+  priceSignificantFigures?: number | null;
   minAmount: Decimal | null;
   listedAt: string | null;
   listing?: ListingState;
@@ -30,6 +31,7 @@ export type ListingState = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'hal
 export interface TickerRow {
   symbol: string;
   last: Decimal | null;
+  lastAt?: string | null;
   bid: Decimal | null;
   ask: Decimal | null;
   open24h: Decimal | null;
@@ -39,6 +41,8 @@ export interface TickerRow {
   changePct24h: Decimal | null;
   baseVolume24h: Decimal | null;
   quoteVolume24h: Decimal | null;
+  /** How far the price stands from the venue's own reference, as a ratio, when that is more than 1%. */
+  offReference?: Decimal | null;
   windowStart: number | null;
   source: 'server' | 'derived';
 }

@@ -1,6 +1,6 @@
 import { hashTypedData, recoverTypedDataAddress, type Hex } from 'viem';
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
-import type { UserVenueAccount, VenueIntent, VenueSigner } from '@intafaced/venue-contracts';
+import type { PreparedVenueAction, VenueIntent } from '@intafaced/venue-contracts';
 
 export const TEST_VENUE_CHAIN_ID = 1_337_000;
 
@@ -46,7 +46,7 @@ export interface TestVenueTypedData {
   };
 }
 
-export function canonicalIntent(intent: VenueIntent): string {
+export function canonicalIntent(intent: VenueIntent, signedExpiryMs?: number): string {
   const plain = (value: unknown): unknown => {
     if (typeof value === 'bigint') return formatAmount(value as Amount);
     if (value instanceof Date) return value.toISOString();
@@ -56,30 +56,27 @@ export function canonicalIntent(intent: VenueIntent): string {
     for (const key of Object.keys(value).sort()) out[key] = plain((value as Record<string, unknown>)[key]);
     return out;
   };
-  return JSON.stringify(plain(intent));
+  return JSON.stringify(plain(signedExpiryMs === undefined ? intent : { ...intent, expiresAfter: String(signedExpiryMs) }));
 }
 
 export function buildTypedData(
-  venueId: string,
-  account: UserVenueAccount,
-  signer: VenueSigner,
-  intent: VenueIntent,
-  nonce: string,
+  action: Pick<PreparedVenueAction, 'venueId' | 'account' | 'signer' | 'intent' | 'nonce' | 'signedExpiryMs'>,
   chainId: number = TEST_VENUE_CHAIN_ID,
 ): TestVenueTypedData {
+  const { account, signer, intent } = action;
   return {
     domain: testVenueDomain(chainId),
     types: TEST_VENUE_TYPES,
     primaryType: 'Action',
     message: {
-      venue: venueId,
+      venue: action.venueId,
       owner: account.owner.toLowerCase(),
       subAccount: account.subAccount ?? '',
       signer: signer.address.toLowerCase(),
       signerRole: signer.role,
       kind: intent.kind,
-      payload: canonicalIntent(intent),
-      nonce,
+      payload: canonicalIntent(intent, action.signedExpiryMs),
+      nonce: action.nonce,
     },
   };
 }

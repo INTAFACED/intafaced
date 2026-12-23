@@ -205,6 +205,8 @@ async function pnl(page, query = '') {
   await page.goto(`/money/pnl${query}`);
   await expect(page.getByRole('heading', { name: 'Profit and loss', level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Your result' })).toBeVisible();
+  // The positions load apart from the coins, and the figures say so until they are in.
+  await expect(page.locator('[data-reason="perps_reading"]')).toHaveCount(0);
   return page;
 }
 

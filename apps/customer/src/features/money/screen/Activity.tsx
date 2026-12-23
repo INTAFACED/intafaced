@@ -20,6 +20,7 @@ import { useActivityReading } from './activity-reading';
 import { fillFromSearch, groupActivityPages, lineGroups, titleOf, viewFromSearch } from './activity-view';
 import { moneyCopy } from './copy';
 import { useActivity, type ActivityItem } from './deps';
+import { AskedAgain, TradingUnread, useTradingRead } from './trading-read';
 
 function useSavedNotes() {
   const [saved, setSaved] = useState<ReadonlyMap<string, string>>(new Map());
@@ -28,8 +29,14 @@ function useSavedNotes() {
 }
 
 export default function Activity({ search }: { search: string }) {
+  return <AskedAgain>{(askAgain) => <Room search={search} askAgain={askAgain} />}</AskedAgain>;
+}
+
+function Room({ search, askAgain }: { search: string; askAgain: () => void }) {
+  const { t } = activityPageCopy.useCopy();
   const scope = useActivityScope();
   const venue = useVenueMode();
+  const trading = useTradingRead(venue);
   const status = venue.mode === 'on' && venue.status.available ? venue.status : null;
   const fillOnLedger = venue.mode !== 'checking' && !status && fillFromSearch(search) !== null;
   const view = viewFromSearch(search) ?? (fillOnLedger ? 'trades' : null);
@@ -42,6 +49,7 @@ export default function Activity({ search }: { search: string }) {
       children
     );
   const desktop = useAppProduct() === 'desktop';
+  if (!view && trading.state === 'unread') return <TradingUnread title={t('Activity')} onRetry={askAgain} />;
   if (desktop && !view)
     return (
       <AppFrame>
@@ -163,7 +171,7 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
     refused,
     part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
     retry: reading.retry,
-    feed: reading.bank.status === 'ready' ? reading.bank.data : null,
+    feed: reading.bank.status === 'ready' && reading.parts.partner.state === 'read' ? reading.bank.data : null,
     asOf: reading.asOf,
     narrowed: filters.accountId !== '' || filters.year !== '',
     connect: owner === null,

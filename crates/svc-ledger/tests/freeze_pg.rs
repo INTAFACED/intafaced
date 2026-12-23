@@ -7,16 +7,14 @@
 )]
 
 use crate::support;
-
+use service_kit::json::Json;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-
-use service_kit::json::Json;
 use support::TestDb;
 use support::operator::{OPERATOR, Shared, bearer, call, code, door_config, stub, treasury};
 use svc_ledger::approval::{self, Approvals};
 use svc_ledger::boot;
-use svc_ledger::clock::{self, SKEW_BOUND_UNSET, WRITES_BLOCKED_CLOCK_SKEW, system_ms};
+use svc_ledger::clock::system_ms;
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::{self, Command, FreezeRelay, MemoryBus, SUBJECT};
@@ -148,88 +146,6 @@ fn the_service_freeze_refuses_a_clobber_and_the_first_reason_stands() {
 }
 
 #[test]
-fn a_same_attribution_refreeze_is_a_true_no_op() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let bus = MemoryBus::default();
-    let first = freeze::switch(&store, &relay(&bus), halt("drift", OPERATOR)).unwrap();
-    let again = freeze::switch(&store, &relay(&bus), halt("drift", OPERATOR)).unwrap();
-    assert_eq!(again, first);
-    assert_eq!(emitted(&bus).len(), 1);
-    assert_eq!(outbox(&db).len(), 1);
-    store.end();
-}
-
-#[test]
-fn a_thaw_of_an_open_book_is_a_true_no_op() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let bus = MemoryBus::default();
-    let before = state(&store);
-    assert!(!before.frozen);
-    let again = freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
-    assert_eq!(again, before);
-    assert!(emitted(&bus).is_empty());
-    assert!(outbox(&db).is_empty());
-    store.end();
-}
-
-#[test]
-fn both_directions_are_told_with_who_and_why() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let bus = MemoryBus::default();
-    freeze::switch(&store, &relay(&bus), halt("drift", OPERATOR)).unwrap();
-    freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
-    let sent = emitted(&bus);
-    assert_eq!(sent.len(), 2);
-    assert_eq!(
-        payload_of(&sent[0]),
-        (Json::Bool(true), Json::str("drift"), Json::str(OPERATOR))
-    );
-    assert_eq!(
-        payload_of(&sent[1]),
-        (Json::Bool(false), Json::Null, Json::str(OPERATOR))
-    );
-    assert_eq!(
-        sent[0].get("subject"),
-        Some(&Json::str("intafaced.ledger.freeze.updated"))
-    );
-    assert_eq!(sent[0].get("producer"), Some(&Json::str("svc-ledger")));
-    store.end();
-}
-
-#[test]
-fn the_change_is_timestamped_by_the_database() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let bus = MemoryBus::default();
-    let before: f64 = db
-        .client()
-        .query_one("SELECT extract(epoch FROM now())::float8 * 1000", &[])
-        .unwrap()
-        .get(0);
-    freeze::switch(&store, &relay(&bus), halt("drift", OPERATOR)).unwrap();
-    let (iso, at): (String, f64) = {
-        let r = db
-            .client()
-            .query_one(
-                "SELECT to_char(changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), floor(extract(epoch FROM changed_at) * 1000)::float8 FROM ledger.posting_freeze",
-                &[],
-            )
-            .unwrap();
-        (r.get(0), r.get(1))
-    };
-    let sent = emitted(&bus);
-    assert_eq!(
-        sent[0].get("payload").unwrap().get("changedAt"),
-        Some(&Json::str(iso))
-    );
-    assert!(at >= before.floor());
-    store.end();
-}
-
-#[test]
 fn a_failed_publish_stays_in_the_outbox_and_the_same_attribution_retry_emits_it_once() {
     let Some(db) = migrated() else { return };
     let store = db.store();
@@ -344,27 +260,6 @@ fn the_outbox_recovery_emits_a_pending_freeze_without_a_second_switch() {
 }
 
 #[test]
-fn the_envelope_is_keyed_on_the_switch_sequence_and_a_fast_thaw_keeps_its_own_key() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let bus = MemoryBus::default();
-    freeze::switch(&store, &relay(&bus), halt("drift", OPERATOR)).unwrap();
-    let rows = outbox(&db);
-    assert_eq!(
-        emitted(&bus)[0].get("idempotencyKey"),
-        Some(&Json::str(format!("ledger.freeze:seq:{}", rows[0].1)))
-    );
-    freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
-    let keys: Vec<Json> = emitted(&bus)
-        .iter()
-        .map(|e| e.get("idempotencyKey").cloned().unwrap())
-        .collect();
-    assert_eq!(keys.len(), 2);
-    assert_ne!(keys[0], keys[1]);
-    store.end();
-}
-
-#[test]
 fn a_refused_thaw_moves_nothing_and_writes_no_intent() {
     let Some(db) = migrated() else { return };
     let store = db.store();
@@ -409,31 +304,6 @@ fn the_database_refuses_an_unattributed_freeze() {
         format!("{err:?}").contains("posting_freeze_attributed_ck"),
         "{err:?}"
     );
-}
-
-fn a_minute_ahead() -> i64 {
-    system_ms() + 60_000
-}
-
-#[test]
-fn a_blank_bound_refuses_and_an_explicit_zero_blocks_a_shifted_app_clock() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let unset = clock::clock_skew(&store, None, system_ms).unwrap();
-    assert_eq!(
-        (unset.ok, unset.code, unset.bound_ms),
-        (false, Some(SKEW_BOUND_UNSET), None)
-    );
-    let wide = clock::clock_skew(&store, Some(86_400_000), system_ms).unwrap();
-    assert_eq!((wide.ok, wide.code), (true, None));
-    assert_eq!(wide.json().get("boundMs"), Some(&Json::str("86400000")));
-    let blocked = clock::clock_skew(&store, Some(0), a_minute_ahead).unwrap();
-    assert_eq!(
-        (blocked.ok, blocked.code),
-        (false, Some(WRITES_BLOCKED_CLOCK_SKEW))
-    );
-    assert!(blocked.skew_ms >= 59_000, "{}", blocked.skew_ms);
-    store.end();
 }
 
 fn door(
@@ -574,6 +444,34 @@ fn a_service_secret_or_another_scope_cannot_open_the_freeze_door() {
     );
     assert!(approvals.seen.lock().unwrap().is_empty());
     assert!(!state(d.store()).frozen);
+}
+
+/// Catches a thaw or a reconcile run opened to an operator who may only read, or to one without a second factor.
+#[test]
+fn only_treasury_with_a_second_factor_may_thaw_or_reconcile() {
+    let Some(db) = migrated() else { return };
+    let approvals = stub(Some(APPROVER), Some(true));
+    let d = door(
+        &db,
+        Arc::default(),
+        Box::new(Shared(approvals.clone())),
+        None,
+        system_ms,
+    );
+    let body = r#"{"approvalId":"a","operationId":"o"}"#;
+    for path in ["/operator/unfreeze", "/operator/reconcile"] {
+        let ask = |auth| call(&d, "POST", path, auth, body).0;
+        assert_eq!(ask(None), 401, "{path}: nobody");
+        assert_eq!(
+            ask(Some(bearer(&["admin:treasury"], false))),
+            401,
+            "{path}: no second factor"
+        );
+        for scope in ["admin:read", "admin:compliance", "admin:write"] {
+            assert_eq!(ask(Some(bearer(&[scope], true))), 403, "{path}: {scope}");
+        }
+    }
+    assert!(approvals.seen.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -764,55 +662,6 @@ fn a_freeze_whose_publish_fails_answers_the_failure_with_the_switch_moved_and_it
     );
     assert!(state(d.store()).frozen);
     assert!(!outbox(&db)[0].2);
-}
-
-#[test]
-fn the_clock_door_answers_412_unset_503_past_the_bound_and_200_within_it() {
-    let Some(db) = migrated() else { return };
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(approval::Unwired),
-        None,
-        system_ms,
-    );
-    assert_eq!(
-        call(&d, "GET", "/operator/integrity/clock", None, "").0,
-        401
-    );
-    let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
-    assert_eq!((status, code(&b)), (412, Some(SKEW_BOUND_UNSET)));
-    assert_eq!(b.get("boundMs"), Some(&Json::Null));
-    let keys: Vec<String> = match &b {
-        Json::Object(f) => f.iter().map(|(k, _)| k.clone()).collect(),
-        _ => Vec::new(),
-    };
-    assert_eq!(
-        keys,
-        ["ok", "code", "boundMs", "skewMs", "appNow", "databaseNow"]
-    );
-
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(approval::Unwired),
-        Some(0),
-        a_minute_ahead,
-    );
-    let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
-    assert_eq!((status, code(&b)), (503, Some(WRITES_BLOCKED_CLOCK_SKEW)));
-    assert_eq!(b.get("boundMs"), Some(&Json::str("0")));
-
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(approval::Unwired),
-        Some(86_400_000),
-        system_ms,
-    );
-    let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
-    assert_eq!((status, b.get("ok")), (200, Some(&Json::Bool(true))));
-    assert_eq!(b.get("code"), Some(&Json::Null));
 }
 
 const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";

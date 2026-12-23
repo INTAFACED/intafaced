@@ -40,6 +40,30 @@
     line-height: var(--app-lh-label);
     border-radius: var(--app-r-action);
   }
+  .ws .wl-sendaddr {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    white-space: nowrap;
+  }
+  .ws .wl-sendaddr .app-key,
+  .ws .wl-sendkeys .app-key {
+    min-block-size: var(--app-chip-h);
+    block-size: auto;
+    padding: var(--app-sp-1) var(--app-sp-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    border-radius: var(--app-r-action);
+  }
+  .ws .wl-sendkeys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-1);
+    padding-block: var(--app-sp-2);
+  }
+  .wl-tabs .ws-tabs {
+    padding-inline: 0;
+  }
   .ws .wl-head {
     display: grid;
     gap: var(--app-sp-3);
@@ -139,6 +163,9 @@
   }
   .ws .ws-side .wl-table thead th {
     background: var(--app-portfolio-panel);
+  }
+  .ws .wl-table [data-wrap] {
+    white-space: normal;
   }
   .ws .wl-table [data-end] {
     text-align: end;
@@ -314,8 +341,14 @@
     row-gap: var(--app-sp-1);
     padding-block: var(--app-sp-2);
   }
+  .wl-flow [data-testid$='-head'] .ws-tabs {
+    padding-inline: 0;
+  }
   .wl-flow .ws-pane:not([data-flush]) > .ws-body:first-child {
     padding-block-start: var(--app-sp-3);
+  }
+  .wl-flow .ws-pane:not([data-flush]) > .ws-body:has(+ .ws-foot) {
+    padding-block-end: var(--app-sp-3);
   }
   .wl-flow .ws-body :is(section, details, [data-testid='withdraw-destination']) {
     display: grid;
@@ -439,6 +472,12 @@
     line-height: var(--app-lh-label);
     font-weight: var(--app-w-strong);
   }
+  .wl-flow .ws-body :is(form, section > .lt-body) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--app-sp-3);
+  }
   .wl-flow :is(.lit-field-control, .lt-field) {
     gap: var(--app-sp-1);
   }
@@ -533,6 +572,13 @@
   @media (max-width: 1439px) {
     .ws .wl-table [data-wide] {
       display: none;
+    }
+    [data-testid='embedded-desk'] .ws-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    [data-testid='embedded-desk'] .ws-row > * + * {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
     }
   }
   @media (max-width: 1279px) {

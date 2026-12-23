@@ -8,10 +8,14 @@ import { Permissions, Storage } from 'happy-dom';
 import { TestSessionProvider } from '../features/session';
 import { createApiClient } from '../shared/api';
 import { createPoller, setDefaultPoller } from '../data/poll';
+import { barSlot } from '../shared/bar-slots';
 import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
 import { TopSearch, useHeldSearch } from './TopSearch';
+import { useLocation } from './location';
+import { VenueOwnerContext } from '../features/trade/venue/VenueKit';
+import Activity from '../features/money/screen/Activity';
 
 const FIXED_NOW = 1_797_206_400_000;
 const finderCss = readFileSync(resolve(process.cwd(), 'src/app/finder.css'), 'utf8');
@@ -106,6 +110,7 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
         value: tickers,
       });
     }
+    if (at.includes('facts.dayLines')) return json({ result: { data: { kept: false, lines: {} } } });
     if (at.includes('venue/chart-candles')) {
       if (options.withCandles === false) return new Response('{}', { status: 503 });
       return json({
@@ -130,8 +135,64 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
   });
 }
 
-function SearchHarness() {
-  return <TopSearch held={useHeldSearch()} helpCap={4} />;
+const fill = (
+  fillId: string,
+  symbol: string,
+  side: 'buy' | 'sell',
+  positionBefore: string,
+  realisedPnl: string | null,
+  filledAt: string,
+) => ({
+  fillId,
+  venueClientOrderId: null,
+  symbol,
+  side,
+  price: '94000',
+  amount: '0.01',
+  role: 'taker',
+  venueFee: '0.4',
+  builderFee: '0',
+  feeAsset: 'USDC',
+  realisedPnl,
+  positionBefore,
+  filledAt,
+});
+
+function installClosedTrade() {
+  const world = fetcher.getMockImplementation()!;
+  const fills = [
+    fill('close-1', 'BTC-PERP', 'sell', '0.01', '12.34', '2026-12-13T10:00:00.000Z'),
+    fill('open-2', 'ETH-PERP', 'buy', '0', null, '2026-12-13T11:00:00.000Z'),
+  ];
+  const kept = (value: unknown) => json({ venueId: 'venue-1', asOf: '2026-12-14T00:00:00.000Z', value });
+  fetcher.mockImplementation(async (url: string, init?: RequestInit) => {
+    const at = String(url);
+    if (at.includes('/venue/status'))
+      return json({
+        enabled: true,
+        available: true,
+        venue: { id: 'venue-1', displayName: 'Primary venue', proofLevel: 'simulator' },
+        test: false,
+        chainId: 1,
+        builder: null,
+      });
+    if (at.includes('/venue/fills')) return kept(fills);
+    return world(url, init);
+  });
+}
+
+function PageAndSearch() {
+  const at = useLocation();
+  return (
+    <VenueOwnerContext.Provider value={'0x' + 'ab'.repeat(20)}>
+      <SearchHarness helpCap={null} />
+      {at.startsWith('/money/activity') && <Activity search={location.search} />}
+    </VenueOwnerContext.Provider>
+  );
+}
+
+function SearchHarness({ helpCap = 4 }: { helpCap?: number | null }) {
+  return <TopSearch held={useHeldSearch()} helpCap={helpCap} />;
 }
 
 function Reading() {
@@ -258,7 +319,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
 
     await typeInFinder('AVAX');
-    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('.finder-card .app-row__sub')?.textContent).toBe('AVAX-USDC'));
     const spot = dialog()?.querySelector('details')?.textContent;
     expect(spot).toContain('KindSpot');
     expect(spot).not.toMatch(/Funding|Open interest/);
@@ -320,6 +381,33 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await act(async () => money!.click());
     expect(window.location.pathname).toBe('/money');
     expect(dialog()).toBeNull();
+  });
+
+  // Catches: a market found by search with no logo beside its name, or logos coming back on the trading desk, which names its markets without them.
+  it('shows the logo beside a market it finds, and none while the trading desk is open (project-state decision PR #5123)', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', ctrlKey: true });
+    const logos = () => [...dialog()!.querySelectorAll('[data-asset] img')].map((img) => img.getAttribute('src'));
+    await vi.waitFor(() => expect(logos()).toContain('/coins/btc.svg'));
+    await typeInFinder('gold');
+    await vi.waitFor(() => expect(dialog()!.querySelector('.finder-card__title img')?.getAttribute('src')).toBe('/coins/gold.svg'));
+
+    const leave: (void | (() => void))[] = [];
+    await act(async () => {
+      for (const place of Object.values(barSlot)) leave.push(place(document.createElement('div')));
+    });
+    expect(dialog()!.querySelector('.finder-card')).not.toBeNull();
+    expect(logos()).toEqual([]);
+    await typeInFinder('');
+    await vi.waitFor(() => expect(widgets()).not.toBeNull());
+    expect(logos()).toEqual([]);
+    await act(async () => leave.forEach((go) => go?.()));
   });
 
   // Catches: watchlist pagination breaking on ⋮ button click or ⌘⇧↑↓ shortcuts, leaving pages stuck or skipping markets; types do not verify modular page wrapping or keyboard chord handling.
@@ -461,6 +549,69 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(widgets()?.textContent).toContain('Open Money');
     expect(widgets()?.textContent).not.toMatch(/44,041|443\.42/);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
+  });
+  // Catches: a trade made on the exchange that Money > Activity lists but the search window can't find or open, or a masked result told by the search.
+  it('finds a past trade by its own words from another screen and opens that trade (#16669)', async () => {
+    installClosedTrade();
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <PageAndSearch />
+        </TestSessionProvider>,
+      );
+    });
+    const rows = () => [...dialog()!.querySelectorAll<HTMLElement>('[role="option"]')];
+    const trade = () => rows().find((row) => row.getAttribute('aria-label') === 'BTC-PERP long closed');
+    const press = (key: string) =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    const settle = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => undefined);
+        check();
+      });
+    const openTrade = async () => {
+      await openViaKey();
+      await typeInFinder('closed');
+      await settle(() => expect(trade()).toBeTruthy());
+      for (let step = 0; step < 20 && trade()?.getAttribute('aria-selected') !== 'true'; step++) await press('ArrowDown');
+      expect(trade()?.getAttribute('aria-selected')).toBe('true');
+      await press('Enter');
+      expect(dialog()).toBeNull();
+      expect(window.location.pathname).toBe('/money/activity');
+      await settle(() => expect(host.querySelector('[data-testid="money-entry"]')?.getAttribute('data-entry')).toBe('venue:fill:close-1'));
+    };
+    try {
+      await openViaKey();
+      for (const words of ['closed', 'BTC-PERP long closed', '12.34']) {
+        await typeInFinder(words);
+        await settle(() => expect(trade()?.textContent).toMatch(/Yesterday.*\+12\.34 USDC/));
+      }
+      await typeInFinder('BTC-PERP long closed');
+      await settle(() => expect(trade()?.getAttribute('aria-selected'), 'its whole name puts the trade first').toBe('true'));
+      await typeInFinder('12.34');
+      await act(async () => savePreferences({ hideBalances: true }));
+      await settle(() => expect(rows().some((row) => row.textContent?.includes('closed'))).toBe(false));
+      await typeInFinder('closed');
+      await settle(() => expect(trade()?.textContent).toContain('••••'));
+      expect(dialog()!.textContent).not.toContain('12.34');
+      await act(async () => savePreferences({ hideBalances: false }));
+      await typeInFinder('asdfgh');
+      await settle(() => expect(dialog()!.textContent).toContain('Some of your activity did not load.'));
+      await settle(() =>
+        expect(dialog()!.querySelector('[role="group"][aria-label="Try"]'), 'a source that failed takes no way on away').toBeTruthy(),
+      );
+      await press('Escape');
+
+      await openTrade();
+      const other = host.querySelector<HTMLElement>('tr[data-entry="venue:fill:open-2"]')!;
+      await act(async () => other.click());
+      expect(host.querySelector('[data-testid="money-entry"]')?.getAttribute('data-entry')).toBe('venue:fill:open-2');
+      await openTrade();
+    } finally {
+      await act(async () => savePreferences({ hideBalances: false }));
+    }
   });
   // Catches: copying a stale address, reporting success after a rejected write, or exposing balances on a partial command.
   it('acts in place and forgets the address when the screen leaves', async () => {
@@ -614,6 +765,35 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(desk.outerHTML).toBe(beforeHtml);
   });
 
+  // Catches: a search that finds nothing without saying so in words a screen reader announces, or our example sentences listed as if they were results, so pressing a "result" goes nowhere.
+  it('says plainly that nothing was found, and offers sentences to try beside the results', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', metaKey: true });
+    await typeInFinder('zq nothing 7');
+    const works = () => dialog()?.querySelector('.finder-results [role="group"][aria-label="Try"]');
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(works()).toBeTruthy();
+    });
+    const said = [...dialog()!.querySelectorAll('.finder-results [role="status"]')].map((line) => line.textContent);
+    expect(said).toEqual([
+      expect.stringContaining('No results for "zq nothing 7"'),
+      'Help articles are hidden: no limit for the number of results is set.',
+    ]);
+    expect([...dialog()!.querySelectorAll('.finder-results [role="option"]')].map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Open Help',
+    ]);
+    const buy = [...works()!.querySelectorAll('button')].find((key) => key.textContent?.startsWith('buy '))!;
+    await act(async () => buy.click());
+    expect(searchInput().value).toBe(buy.textContent);
+  });
+
   // Catches: losing units, links or keyboard access when the market strip changes.
   it('makes each priced market reachable from search and returns focus on ArrowDown', async () => {
     await act(async () => {
@@ -646,12 +826,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
     expect(foot.textContent).not.toContain('Hidden screens are never results');
-    expect(foot.textContent).toContain('Jump');
-    expect(foot.textContent).toContain('Actions');
-    expect(foot.textContent).toContain('Watchlist');
-    expect(foot.textContent).toContain('Close');
+    expect(foot.textContent).toContain('↵');
+    expect(foot.querySelector('button')?.getAttribute('aria-label')).toBe('Commands');
+    expect(dialog()?.textContent).toContain('Esc');
+    expect(document.body.querySelector('[data-testid="finder-watchlist-pager"]')).not.toBeNull();
 
-    const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    const footItemBlock = /\.finder-foot__go\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
     expect(footItemBlock).toContain('white-space: nowrap');
     expect(footItemBlock).toContain('flex-shrink: 0');
 

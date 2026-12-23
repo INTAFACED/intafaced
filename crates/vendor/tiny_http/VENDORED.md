@@ -13,14 +13,10 @@ release (2022). Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`).
   console's parallel reads reached svc-academy one every 4 s, and its 8 s limit gave up on the third (J-academy-12 #6
   and #1). Now `spawn` starts a thread unless a waiting thread has no queued task to take
   (`waiting_tasks <= queue.len()`).
-- **Its test:** `crates/service-kit/tests/server_connections.rs`. 100 connections are queued before the server
-  starts, and none closes until all are answered. Without the fix some never get an answer.
 - **The second fix (project-state#4572):** `src/connection.rs`, `Listener::accept` sets `TCP_NODELAY` on each accepted
   connection. A response is written as its head and then its body; a body past the 1 KiB write buffer went out as a
   second small write, which Nagle held until the client's delayed ACK, so every answer over about 900 bytes took 40 ms
   more (svc-dex's `order.createTrigger`: p50 43 ms against the TypeScript's 8 ms). Node's HTTP server sets `noDelay` by
   default, so the TypeScript services never waited.
-- **Its test:** `crates/service-kit/tests/server_nodelay.rs`. A 4 KiB answer over keep-alive comes back well under
-  the delayed-ACK wait.
 
 To compare with the package: `diff -r <(unpacked tiny_http-0.12.0)/src crates/vendor/tiny_http/src`.

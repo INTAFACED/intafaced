@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../../shared/coin-names';
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
@@ -76,6 +77,7 @@ const messages = {
   Live: 'Live',
   Stale: 'Stale',
   Unknown: 'Unknown',
+  'Not known': 'Not known',
   Refused: 'Refused',
   'Search by coin or name': 'Search by coin or name',
   Name: 'Name',
@@ -129,6 +131,8 @@ const messages = {
   '24h range': '24h range',
   '24h volume': '24h volume',
   'since {time}': 'since {time}',
+  'Last trade {time}': 'Last trade {time}',
+  'Price time unknown': 'Price time unknown',
   Action: 'Action',
   Buy: 'Buy',
   Trade: 'Trade',
@@ -236,19 +240,57 @@ const messages = {
   'Sign in to see what you hold here': 'Sign in to see what you hold here',
   'Sign in to preview a trade': 'Sign in to preview a trade',
   'Buy or sell {asset}': 'Buy or sell {asset}',
+  'Trade {asset}': 'Trade {asset}',
   'Preview trade': 'Preview trade',
   'This previews spot. Futures orders are placed on the desk.': 'This previews spot. Futures orders are placed on the desk.',
+  Solana: 'Solana',
+  Hyperliquid: 'Hyperliquid',
+  Avalanche: 'Avalanche',
+  Chainlink: 'Chainlink',
+  Arbitrum: 'Arbitrum',
+  Dogecoin: 'Dogecoin',
+  Sui: 'Sui',
+  Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
 } as const;
 
 export const marketsCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.trade.markets', messages);
 
-const assetNameKey = {
+const phoneNameKey = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
   USDT: 'Tether',
   USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
+const assetNameKey = {
+  ...phoneNameKey,
+  SOL: 'Solana',
+  HYPE: 'Hyperliquid',
+  AVAX: 'Avalanche',
+  LINK: 'Chainlink',
+  ARB: 'Arbitrum',
+  DOGE: 'Dogecoin',
+  SUI: 'Sui',
+  PURR: 'Purr',
+  AAVE: 'Aave',
+  ADA: 'Cardano',
+  DOT: 'Polkadot',
+  NEAR: 'NEAR Protocol',
+  UNI: 'Uniswap',
+} as const satisfies Record<string, keyof typeof messages>;
+
 export function assetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
-  return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
+  return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : coinFullName(base);
+}
+
+const phoneNames: ReadonlyMap<string, (typeof phoneNameKey)[keyof typeof phoneNameKey]> = new Map(Object.entries(phoneNameKey));
+
+export function phoneAssetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
+  const key = phoneNames.get(base);
+  return key ? copy.t(key) : null;
 }

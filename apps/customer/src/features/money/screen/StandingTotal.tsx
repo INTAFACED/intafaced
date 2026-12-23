@@ -17,6 +17,7 @@ const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part 
   PartId,
   string
 >;
+const unknownOf = (part: ValuedPart): string[] => [...part.missing, ...part.elsewhere];
 function partName(part: ValuedPart, t: T): string {
   return part.id === 'partner' && !part.label ? t('Part partner unnamed') : t(PART_LABEL[part.id], { name: part.label });
 }
@@ -109,6 +110,7 @@ export function StandingTotal({
   const where = whereCopy.useCopy();
   const asOfText = useAsOfText();
   const { totalUsd, btc, prices } = standing;
+  const unanswered = standing.parts.filter((part) => part.state === 'unread' && !part.unopened);
   useCommandValue('portfolio', (drawn || face === 'headline' || face === 'desk') && !hidden && !standing.reading ? totalUsd : null);
   const btcTotal = btc !== null && btc.total !== null ? btc.total : null;
   const test = Boolean(prices?.test) || standing.parts.some((part) => part.test);
@@ -170,13 +172,10 @@ export function StandingTotal({
           <Part key={part.id} part={part} hidden={hidden} t={t} asOfText={asOfText} />
         ))}
       </ul>
-      {!hidden && standing.unread.length > 0 ? (
-        <p data-testid="standing-unread" role="status" data-parts={standing.unread.join(',')}>
+      {!hidden && unanswered.length > 0 ? (
+        <p data-testid="standing-unread" role="status" data-parts={unanswered.map((part) => part.id).join(',')}>
           {t('Unread note', {
-            parts: standing.parts
-              .filter((part) => part.state === 'unread')
-              .map((part) => partName(part, t))
-              .join(', '),
+            parts: unanswered.map((part) => partName(part, t)).join(', '),
           })}
         </p>
       ) : null}
@@ -185,6 +184,13 @@ export function StandingTotal({
         .map((part) => (
           <p key={part.id} data-testid="standing-missing" role="status" data-part={part.id}>
             {t('Missing note', { assets: part.missing.join(', ') })}
+          </p>
+        ))}
+      {standing.parts
+        .filter((part) => !hidden && part.elsewhere.length > 0)
+        .map((part) => (
+          <p key={part.id} data-testid="standing-elsewhere" role="status" data-part={part.id}>
+            {t('Elsewhere note', { networks: part.elsewhere.join(', ') })}
           </p>
         ))}
       {!hidden && standing.unpriced.length > 0 && (prices || totalUsd !== null) ? (
@@ -295,15 +301,15 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
             ) : part.state === 'reading' ? (
               t('Line reading', { part: name })
             ) : part.state === 'unread' ? (
-              t('Line not known', { part: name })
+              t(part.unopened ? 'Line not opened' : 'Line not known', { part: name })
             ) : part.rows.length === 0 ? (
-              t(part.missing.length > 0 ? 'Line not known' : 'Line empty', { part: name })
+              t(unknownOf(part).length > 0 ? 'Line not known' : 'Line empty', { part: name })
             ) : part.valueUsd === null ? (
               t('Line not valued', { part: name })
             ) : (
               <>
                 {name} <Shown text={num.money(part.valueUsd)} hidden={hidden} />
-                {part.missing.length > 0 ? ` (${t('Line missing', { assets: part.missing.join(', ') })})` : null}
+                {unknownOf(part).length > 0 ? ` (${t('Line missing', { assets: unknownOf(part).join(', ') })})` : null}
               </>
             )}
           </span>
@@ -377,7 +383,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
   const read = part.state === 'read';
   const now = useFreshnessClock({ asOf: part.asOf, staleAfterMs: STANDING_STALE_AFTER_MS, enabled: read && part.asOf !== null });
   const held: HeldState | null =
-    part.state === 'reading'
+    part.state === 'reading' || part.unopened
       ? null
       : heldStateOf({ asOf: part.asOf, now, staleAfterMs: STANDING_STALE_AFTER_MS, unknown: part.state === 'unread' });
   return (
@@ -410,13 +416,17 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         <Shown testId="standing-part-value" text={null} hidden />
       ) : part.state === 'reading' ? (
         <span className="lt-hint">{t('Part reading')}</span>
+      ) : part.unopened ? (
+        <span className="lt-hint" data-testid="standing-part-unopened">
+          {t('Part not opened')}
+        </span>
       ) : part.state === 'unread' ? (
         <span>
           <Held state="unknown" t={t} /> <span data-testid="standing-part-unread">{t('Part unread')}</span>
         </span>
       ) : part.rows.length === 0 ? (
         <span className="lt-hint">
-          {part.missing.length > 0 ? t('Line missing', { assets: part.missing.join(', ') }) : t('Part empty')}
+          {unknownOf(part).length > 0 ? t('Line missing', { assets: unknownOf(part).join(', ') }) : t('Part empty')}
         </span>
       ) : part.valueUsd === null ? (
         <span>

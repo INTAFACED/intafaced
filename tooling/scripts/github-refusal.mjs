@@ -7,10 +7,3 @@ export function isGitHubRefusal(error) {
     text,
   );
 }
-
-export function throwOnGitHubRefusal(error) {
-  if (!isGitHubRefusal(error)) return;
-  const text = [error?.stderr, error?.stdout, error?.message].filter(Boolean).join('\n').trim();
-  const status = error?.statusCode ?? error?.httpStatus ?? error?.response?.status;
-  throw new Error(`GitHub refused the request${status ? ` (HTTP ${status})` : ''}; stop GitHub activity. ${text}`, { cause: error });
-}

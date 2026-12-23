@@ -1,10 +1,10 @@
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { OPS_VALUATION_PRICES } from '@intafaced/contracts/ops-public-procedures';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useApi, useSession } from '../../session';
 import { createProtocolApi } from '../../protocol';
-import { nativeCurrency } from '../../protocol';
+import { APP_CHAIN_ID, nativeCurrency, networkLabel } from '../../protocol';
 import { useOwnerReader, type VenueDepositRoute } from '../../protocol';
 import { usePolled } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
@@ -15,29 +15,84 @@ import type { VenueStakingAccount, VenueVaultHoldings } from '../../trade';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { isTestBuild } from '../../../shared/test-build';
 import { partnerReadOf, type PartnerRead } from './partner-read';
-import { readWallet, venueRows, walletTokens, type NodeRead, type VenueRow, type WalletRead } from './where-it-sits';
+import {
+  readWallet,
+  venueRows,
+  walletHoldings,
+  walletTokens,
+  type NodeRead,
+  type VenueRow,
+  type WalletHoldings,
+  type WalletNetwork,
+  type WalletRead,
+} from './where-it-sits';
 import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarketQuotes, type VenueQuote } from './standing';
 
 export const READ_EVERY_MS = 3_000;
 export const VALUATION_REFRESH_MS = READ_EVERY_MS * 10;
+const OTHER_NETWORK_EVERY_MS = READ_EVERY_MS * 5;
+const NO_POOLS_HERE = 'protocol.amm_factory_unset';
 
-function useWalletRead(owner: string, chainId: number, deposit: VenueDepositRoute | null) {
-  const reader = useOwnerReader(owner, chainId);
+function usePoolTokens() {
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
-  const pairs = useResource((signal) => protocol.ammPairs(signal), 'assets:pairs');
+  return useResource(
+    (signal) => protocol.ammPairs(signal),
+    'assets:pairs',
+    (failure) => (failure.code === NO_POOLS_HERE ? null : OTHER_NETWORK_EVERY_MS),
+  ).resource;
+}
+
+const UNREAD: WalletRead = { ok: false };
+
+/**
+ * One network of the wallet. A coin list that arrives late changes what is asked, and the asking starts over. A wallet
+ * that could not be read keeps saying so until the new answer, instead of falling back to its loading rows. Balances
+ * are not kept: they were read without the new coins.
+ */
+export function useWalletRead(
+  owner: string,
+  chainId: number,
+  deposit: VenueDepositRoute | null,
+  pools: ReturnType<typeof usePoolTokens>,
+  { asked = true, everyMs = READ_EVERY_MS } = {},
+) {
+  const reader = useOwnerReader(owner, chainId);
   const tokens = useMemo(
-    () => walletTokens(nativeCurrency(chainId), pairs.resource, { chainId, deposit }),
-    [pairs.resource, chainId, deposit],
+    () => (asked ? walletTokens(nativeCurrency(chainId), pools, { chainId, deposit }) : null),
+    [asked, pools, chainId, deposit],
   );
   const node: NodeRead | null = reader ? (method, params) => reader.read(method, params) : null;
   const key = `${owner}:${chainId}:${reader?.via ?? 'reader-loading'}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.address ?? token.symbol).join(',')}`;
-  return usePolled<WalletRead>(
+  const read = usePolled<WalletRead>(
     async () => (tokens === null || node === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
-    READ_EVERY_MS,
+    everyMs,
     'foreground',
   );
+  const of = `${owner}:${chainId}`;
+  const [unreadOf, setUnreadOf] = useState<string | null>(null);
+  const answered = read.data ? (read.data.ok ? null : of) : unreadOf;
+  if (answered !== unreadOf) setUnreadOf(answered);
+  const data = read.data ?? (unreadOf === of ? UNREAD : null);
+  return { read: useMemo(() => ({ ...read, data }), [read, data]), canAsk: reader?.via !== 'none' };
+}
+
+/** The wallet on the venue's network, and on the app's own network, the one Receive gives, when the two differ. */
+function useWalletNetworks(owner: string, chainId: number, network: string, deposit: VenueDepositRoute | null) {
+  const pools = usePoolTokens();
+  const both = chainId !== APP_CHAIN_ID;
+  const { read: wallet, canAsk: canAskHere } = useWalletRead(owner, chainId, deposit, pools);
+  const { read: other, canAsk } = useWalletRead(owner, APP_CHAIN_ID, deposit, pools, { asked: both, everyMs: OTHER_NETWORK_EVERY_MS });
+  const unlisted = pools.status === 'failed' && pools.failure.code !== NO_POOLS_HERE;
+  const networks = useMemo<WalletNetwork[]>(
+    () => [
+      { chainId, name: network, data: wallet.data, unlisted: unlisted && !both, asked: canAskHere },
+      ...(both ? [{ chainId: APP_CHAIN_ID, name: networkLabel(APP_CHAIN_ID).name, data: other.data, unlisted, asked: canAsk }] : []),
+    ],
+    [chainId, network, wallet.data, other.data, unlisted, both, canAsk, canAskHere],
+  );
+  return { wallet, networks };
 }
 
 export type VenueVaults =
@@ -221,15 +276,9 @@ export function venueTotals(data: VenueRead): { asset: string; venue: string; pa
   return { asset, venue: amount, parts: formatAmount(parts) };
 }
 
-function walletPart(read: { data: WalletRead | null }): PartRead {
-  if (!read.data) return { state: 'reading' };
-  if (!read.data.ok) return { state: 'unread' };
-  return {
-    state: 'read',
-    asOf: read.data.asOf,
-    rows: read.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount, ...(row.token ? { key: row.token } : {}) })),
-    missing: read.data.unread,
-  };
+function walletPart(held: WalletHoldings): PartRead {
+  if (held.state !== 'read') return held;
+  return { ...held, rows: held.rows.map((row) => ({ asset: row.symbol, amount: row.amount, key: row.key })) };
 }
 
 export function usePartnerStanding(unit: 'USD' | 'BTC') {
@@ -258,13 +307,14 @@ export function useStanding(
   names: { network: string; venue: string; venueTest: boolean; deposit: VenueDepositRoute | null },
   unit: 'USD' | 'BTC',
 ) {
-  const wallet = useWalletRead(owner, chainId, names.deposit);
+  const { wallet, networks } = useWalletNetworks(owner, chainId, names.network, names.deposit);
   const snapshot = useVenueRead(owner);
   const venue = snapshot.failure ? { ...snapshot, data: null } : snapshot;
   const withdrawals = useWithdrawalsRead(owner);
   const partner = usePartnerRead();
   const { prices, failed } = useValuationPrices();
-  const walletRead = walletPart(wallet);
+  const walletRead = walletPart(walletHoldings(networks));
+  const answered = networks.filter(({ data }) => data?.ok);
   const venueRead = venuePart(venue);
   const movingRead = movingPart(withdrawals);
   const partnerRead: PartRead | null =
@@ -288,7 +338,12 @@ export function useStanding(
   const venueQuotes = useVenueMarketQuotes(Boolean(published), names.venue, names.venueTest, venueAssets);
   const result = standing(
     [
-      { id: 'wallet', label: names.network, read: walletRead, test: isTestBuild() },
+      {
+        id: 'wallet',
+        label: (answered.length > 0 ? answered : networks).map(({ name }) => name).join(', '),
+        read: walletRead,
+        test: isTestBuild(),
+      },
       { id: 'venue', label: names.venue, read: venueRead, test: names.venueTest },
       ...(partner.state === 'none' || !partnerRead
         ? []
@@ -306,5 +361,5 @@ export function useStanding(
     unit,
     venueQuotes,
   );
-  return { wallet, venue, partner, withdrawals, standing: result, pricesFailed: failed, prices };
+  return { wallet, networks, venue, partner, withdrawals, standing: result, pricesFailed: failed, prices };
 }

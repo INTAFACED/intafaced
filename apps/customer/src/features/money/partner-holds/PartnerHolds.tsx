@@ -1,4 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
+import { held, useResource } from '../../../shared/resource';
+import { useSession } from '../../session';
 import { date, funds, useBankRecord } from '../components';
 import type { PartnerHolds as Holds } from '../contracts';
 import { Panel } from '../bank-settings/parts';
@@ -27,8 +29,13 @@ export type PartnerWithdrawable =
   | { state: 'none' }
   | { state: 'read'; label: string; rows: Array<{ asset: string; amount: string | null }> };
 
-export function usePartnerWithdrawable(): PartnerWithdrawable {
-  const read = useBankRecord(BANK_PARTNER_HOLDS, undefined);
+/** `balances` names what the partner holds now, null while it is read: when that changes, what is free to withdraw is asked again. */
+export function usePartnerWithdrawable(balances: string | null): PartnerWithdrawable {
+  const { api, userId } = useSession();
+  const read = useResource(
+    (signal) => (balances === null ? held<Holds>() : api.call(BANK_PARTNER_HOLDS, undefined, { signal })),
+    `partner-withdrawable:${userId}:${balances ?? ''}`,
+  );
   if (read.resource.status === 'loading') return { state: 'reading' };
   if (read.resource.status === 'failed') return { state: 'unread' };
   const data = read.resource.data;

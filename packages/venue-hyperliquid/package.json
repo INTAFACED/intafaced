@@ -13,6 +13,10 @@
     "./wallet-reads": {
       "types": "./dist/wallet-reads.d.ts",
       "default": "./dist/wallet-reads.js"
+    },
+    "./public-wire": {
+      "types": "./dist/public-wire.d.ts",
+      "default": "./dist/public-wire.js"
     }
   },
   "scripts": {

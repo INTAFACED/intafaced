@@ -19,7 +19,7 @@ import { STACK_START_SETTINGS } from '../../../../tooling/scripts/local-test-fac
 /** How long `status` may take: it asks every service's /health, each with a 2.5 s cap. */
 export const STATUS_MS = 20_000;
 /** The least time a healing `start` is given; with less, the heal only says what is down (a start cut off helps nobody). */
-export const MIN_START_MS = 60_000;
+const MIN_START_MS = 60_000;
 
 /** `node tooling/scripts/local-test-stack.mjs <args>`: its exit code (null when it timed out or could not run) and output. */
 function stackTool(args, timeout, env = process.env) {
@@ -35,7 +35,7 @@ function stackTool(args, timeout, env = process.env) {
 }
 
 /** The status table's rows that are not up, as shown (masked and cut); empty when none can be shown. */
-export function downRows(stdout) {
+function downRows(stdout) {
   return shownOutput(stdout)
     .text.split('\n')
     .filter((l) => /\b(DOWN|HALTED)\b/.test(l))
@@ -57,7 +57,7 @@ export function withoutOff(env = process.env) {
  * The stack tool's `overrides` answer: the running services a file left started with an owner value off (`{ name:
  * [variables] }`, J-agents-15's `ownerValue()`), or why it could not be read.
  */
-export function blankServices(res) {
+function blankServices(res) {
   if (res.code !== 0) return { blank: {}, error: res.timedOut ? 'overrides timed out' : `overrides exit ${res.code}` };
   try {
     const got = JSON.parse(res.stdout.trim() || '{}');

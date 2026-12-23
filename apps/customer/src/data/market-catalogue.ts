@@ -1,13 +1,17 @@
+import { useAppProduct } from '@intafaced/ui/product';
 import { useMemo } from 'react';
-import { useMarkets, useTickers } from './hooks';
-import type { IntervalOption } from './queries';
+import { useDataEnv, useMarkets, useSource, useTickers } from './hooks';
+import { tickerSource, type IntervalOption } from './queries';
 import type { Loadable, MarketRow, TickerRow } from './types';
 import {
   useVenueMarketStates,
+  useVenueMarketStatesIf,
   useVenueTickers,
+  useVenueTickersIf,
   venueDoorOff,
   venueMarketRow,
   venueTickerRow,
+  venueTickerSource,
   type VenueMarketStates,
   type VenueTickersRead,
 } from './venue-market-states';
@@ -75,6 +79,35 @@ export function openSpot({ markets, tickers }: Pick<MarketCatalogue, 'markets' |
   if (markets.status !== 'ready') return { markets, tickers };
   const open = markets.data.filter((m) => m.orderable);
   return { markets: open.length === 0 ? { status: 'empty' } : { ...markets, data: open }, tickers };
+}
+
+export interface FormMarkets {
+  markets: Markets;
+  venue: boolean;
+}
+
+function formMarkets(signedIn: boolean, own: Markets, catalogue: MarketCatalogue): FormMarkets {
+  if (signedIn || catalogue.source === 'own') return { markets: own, venue: false };
+  return { markets: openSpot(catalogue).markets, venue: true };
+}
+
+/** External: What a Buy, Sell or Convert form can price. On the desktop app a visitor prices the venue's open coins before signing in; the phone asks them to sign in first. */
+export function useFormMarkets(): FormMarkets {
+  const { userId } = useDataEnv();
+  const desktop = useAppProduct() === 'desktop';
+  const visitor = desktop && userId === null;
+  const own = useMarkets();
+  const venue = useVenueMarketStatesIf(visitor);
+  const venueTickers = useVenueTickersIf(visitor);
+  return useMemo(
+    () => formMarkets(!visitor, own, pickSource(venue, own, { status: 'empty' }, venueTickers)),
+    [visitor, own, venue, venueTickers],
+  );
+}
+
+export function useMarketTicker({ symbol, venue }: Pick<MarketRow, 'symbol' | 'venue'>): Loadable<TickerRow> {
+  const env = useDataEnv();
+  return useSource(useMemo(() => (venue ? venueTickerSource(env, symbol) : tickerSource(env, symbol)), [env, symbol, venue]));
 }
 
 export function everyMarket({ markets, perpetuals }: Pick<MarketCatalogue, 'markets' | 'perpetuals'>): Markets {

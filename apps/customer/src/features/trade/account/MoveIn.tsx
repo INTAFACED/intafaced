@@ -78,10 +78,10 @@ async function underMoveLock<R>(moveId: string, send: () => Promise<R>, held: ()
   return locks.request(depositKey(moveId), { ifAvailable: true }, (lock) => (lock ? send() : held()));
 }
 
-export function Owned({ children }: { children: (owner: string) => ReactNode }) {
+export function Owned({ children, fallback }: { children: (owner: string) => ReactNode; fallback?: ReactNode }) {
   const { t } = tradingAccountCopy.useCopy();
   const owner = useOwner();
-  if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
+  if (!owner) return fallback ?? <p className="lt-hint">{t('connectFirst')}</p>;
   return <>{children(owner)}</>;
 }
 
@@ -374,7 +374,7 @@ export function MoveIn({
   };
 
   const current = 'move' in stage ? stage.move.id : null;
-  const unfinished = (moves.data ?? []).filter((m) => m.status === 'sent' && !m.depositTx && m.id !== current);
+  const unfinished = (moves.data ?? []).filter((m) => m.direction === 'in' && m.status === 'sent' && !m.depositTx && m.id !== current);
   const unfinishedStop = (m: OwnMove): string | null => {
     if (m.wallet.toLowerCase() !== owner.toLowerCase()) return t('moveOtherWallet', { wallet: m.wallet });
     if (blocked !== null) return t('moveStaysInWallet', { venue: venue.name });
@@ -514,14 +514,15 @@ export function MoveIn({
 
 export function MovesMade({ moves }: { moves: OwnMoves }) {
   const { t } = tradingAccountCopy.useCopy();
+  const made = (moves.data ?? []).filter((m) => m.direction === 'in');
   return (
     <section className="lt-stack" aria-label={t('movesTitle')} data-testid="moves-made">
       <h2>{t('movesTitle')}</h2>
-      {(moves.data ?? []).length === 0 ? (
+      {made.length === 0 ? (
         <p className="lt-hint">{t('movesNone')}</p>
       ) : (
         <ScrollTable label={t('movesTitle')} headers={[t('hMove'), t('hPartnerLeg'), t('hDepositLeg')]}>
-          {(moves.data ?? []).map((m) => (
+          {made.map((m) => (
             <tr key={m.id} data-move={m.id}>
               <td className="lt-mono">
                 {displayAmount(m.amount, 2)} {m.assetId}

@@ -3,7 +3,7 @@
 //! A door with no caller refuses every key.
 
 /// `(door, callers)`, in the gate's order.
-pub const DOOR_CALLERS: [(&str, &[&str]); 23] = [
+pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
     (
         "post",
         &[
@@ -169,16 +169,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 23] = [
             "svc-tax",
         ],
     ),
-    ("feeRevenue", &["svc-ops"]),
-    ("ownFunds", &["svc-ops"]),
     ("restoreWatermark", &["svc-ops"]),
     ("reconciliationEvaluations", &["svc-ops"]),
     ("transactionsExist", &["svc-ops"]),
     ("operatorReverse", &["svc-ops"]),
-    ("portfolio", &[]),
-    ("statementPnl", &[]),
-    ("reportExport", &[]),
-    ("custody", &[]),
-    ("financeClose", &[]),
-    ("resilience", &[]),
 ];

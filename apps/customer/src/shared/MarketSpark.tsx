@@ -3,7 +3,16 @@ import type { VenueDay } from '../data/venue-day';
 import { dec } from '../data/decimal';
 import { chartValue } from './chart-value';
 
-const DAY_FLOOR_MS = 20 * 3_600_000;
+const HOUR_MS = 3_600_000;
+const DAY_FLOOR_MS = 20 * HOUR_MS;
+
+/** The last trade's price stands until now. An old recording ends where it ends. */
+function standsUntil(times: readonly number[] | undefined): number | undefined {
+  const last = times?.at(-1);
+  if (last === undefined) return undefined;
+  const now = Date.now();
+  return now > last && now - last < 25 * HOUR_MS ? now : last;
+}
 
 export function marketDirection(
   points: readonly { value: string | null; time?: number; open?: string }[],
@@ -57,10 +66,13 @@ export function MarketSpark({
   opening?: string;
 }) {
   const start = points.findIndex((value) => value !== null);
+  const until = standsUntil(times);
+  const held =
+    until !== undefined && until > (times?.at(-1) ?? Infinity) ? [{ value: points.findLast((v) => v !== null) ?? null, time: until }] : [];
   const shown = marketDirection(
-    points.map((value, i) => ({ value, time: times?.[i], open: i === start ? opening : undefined })),
+    [...points.map((value, i) => ({ value, time: times?.[i], open: i === start ? opening : undefined })), ...held],
     trend,
     { requireTimed: times !== undefined },
   ).trend;
-  return <Sparkline points={points} times={times} trend={shown} chartValue={chartValue} />;
+  return <Sparkline points={points} times={times} until={until} interval={HOUR_MS} trend={shown} chartValue={chartValue} />;
 }

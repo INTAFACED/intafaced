@@ -67,6 +67,23 @@ async function boxOf(testId, p = page) {
   expect(box, `${testId} is drawn`).toBeTruthy();
   return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
 }
+
+/** The box of a panel that has stopped sliding: two reads in a row agree. */
+async function settledBox(testId, message) {
+  let box = null;
+  await expect
+    .poll(
+      async () => {
+        const now = await boxOf(testId);
+        const settled = box !== null && JSON.stringify(now) === JSON.stringify(box);
+        box = now;
+        return settled;
+      },
+      { message, intervals: [250, 250, 500, 1000] },
+    )
+    .toBe(true);
+  return box;
+}
 /** The next layout save to the account answered, so a reload or another device reads what this one wrote. */
 const nextSave = (p = page) =>
   p.waitForResponse((res) => /preferences\.set/.test(res.url()) && res.request().method() === 'POST' && res.ok(), { timeout: 20_000 });
@@ -211,7 +228,7 @@ test(`${J} #2 adds the depth panel, moves and resizes it, then reloads: it is wh
   await gallery.getByTestId('perps-gallery-depth').click();
   const depth = page.getByTestId('perps-depth');
   await expect(depth.getByTestId('perps-book-row').first()).toBeVisible({ timeout: 30_000 });
-  const added = await boxOf('perps-depth');
+  const added = await settledBox('perps-depth', 'the ladder stands where it was added');
 
   // Moved: dragged by its head (its link chip, on no key or field) to the start side of the chart, where it docks.
   const grip = await depth.getByRole('img', { name: /^Link group \d+, on / }).boundingBox();
@@ -220,38 +237,29 @@ test(`${J} #2 adds the depth panel, moves and resizes it, then reloads: it is wh
   await page.mouse.down();
   await page.mouse.move(chart.x + 30, chart.y + chart.height / 2, { steps: 8 });
   await page.mouse.up();
-  // The desk lays the panels out again after the drop: read the boxes once it has.
+  // The desk slides the panels to their new places after the drop.
   await expect
     .poll(
       async () => {
         const [ladder, beside] = [await boxOf('perps-depth'), await boxOf('perps-chart')];
-        return ladder.x + ladder.width <= beside.x + 1;
+        return JSON.stringify(ladder) !== JSON.stringify(added) && ladder.x + ladder.width <= beside.x + 1;
       },
-      { message: 'the ladder now sits at the chart’s start' },
+      { message: 'the ladder left its first place and sits at the chart’s start' },
     )
     .toBe(true);
-  const moved = await boxOf('perps-depth');
+  const moved = await settledBox('perps-depth', 'the ladder settles where it was dropped');
   expect(moved).not.toEqual(added);
 
-  // Resized: the border between it and the chart, moved two grid steps with the keyboard.
-  const border = page.getByRole('separator', { name: 'Resize Ladder and Chart', exact: true });
+  // Resized: the border between it and the chart, moved two grid steps with the keyboard. Below the ladder stand the
+  // positions, and below the chart the recent orders: one border moves both columns and is named by the last panel
+  // before it and the first one after it.
+  const border = page.getByRole('separator', { name: 'Resize Positions and orders and Chart', exact: true });
   await border.focus();
   const saved = nextSave();
   await border.press('ArrowRight');
   await border.press('ArrowRight');
   // Each step redraws the desk: the size it ends on is the one two reads in a row agree on.
-  let sized = null;
-  await expect
-    .poll(
-      async () => {
-        const now = await boxOf('perps-depth');
-        const settled = sized !== null && JSON.stringify(now) === JSON.stringify(sized);
-        sized = now;
-        return settled;
-      },
-      { message: 'the ladder settles at its new size', intervals: [250, 250, 500, 1000] },
-    )
-    .toBe(true);
+  const sized = await settledBox('perps-depth', 'the ladder settles at its new size');
   expect(sized.width, 'the ladder is wider').toBeGreaterThan(moved.width);
   await saved;
   // The account holds the arrangement before the reload reads it: its saved ladder, once two reads in a row agree (each

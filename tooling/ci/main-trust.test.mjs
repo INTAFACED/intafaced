@@ -1,145 +1,61 @@
-import test from 'node:test';
-import { decide, failingTestPaths, main, missingLabels, probedJobs, redShas, settlesRed } from './main-trust.mjs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { lastThatSays, mergedIn, message, newlyFailing, toJudge } from './main-trust.mjs';
 
-const eq = (got, want, m) => {
-  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
-};
+const run = (n, conclusion) => ({
+  id: 100 + n,
+  run_number: n,
+  head_sha: String(n).repeat(40).slice(0, 40),
+  html_url: `https://github.com/o/r/actions/runs/${100 + n}`,
+  path: '.github/workflows/real-app-journeys.yml',
+  status: conclusion ? 'completed' : 'in_progress',
+  conclusion,
+});
+const judged = (ended, ...runs) =>
+  toJudge(
+    runs.find((r) => r.run_number === ended),
+    runs,
+  ).map(({ red, before }) => [red.run_number, before[0].run_number]);
 
-test('the decision table, the probed jobs, the red shas, the failing test paths, the owner and the labels', () => {
-  eq(decide({ conclusion: 'failure', attempt: 1 }), 'rerun', 'first red re-runs');
-  eq(
-    probedJobs([
-      { name: 'Doctrine gates', conclusion: 'failure' },
-      { name: 'Doctrine gates', conclusion: 'failure' },
-      { name: 'Tests (shard 1)', conclusion: 'failure' },
-      { name: 'Format', conclusion: 'success' },
-    ]),
-    ['Doctrine gates'],
-    'a failed Doctrine gates job is probed by its command; a job with no probe is left to its test files',
-  );
-  eq(probedJobs([{ name: 'Doctrine gates', conclusion: 'success' }]), [], 'a green job is not probed');
-  eq(
-    probedJobs([
-      { name: 'Typecheck & build', conclusion: 'failure' },
-      { name: 'Tests (2/16)', conclusion: 'failure' },
-    ]),
-    ['Typecheck & build'],
-    "main's build red (run 42828463480, 10 Nov) starts the bisect by its own command",
-  );
-  eq(decide({ conclusion: 'failure', attempt: 2 }), 'real-red', 'second red is real');
-  eq(decide({ conclusion: 'success', attempt: 2 }), 'green-after-rerun', 'green after re-run');
-  eq(decide({ conclusion: 'success', attempt: 1 }), 'green', 'plain green');
-  eq(decide({ conclusion: 'cancelled', attempt: 1 }), 'ignore', 'cancelled ignored');
-  eq(
-    redShas(['Main failed twice on `46b3f74801` (x)', 'Main failed twice on `46b3f74801`', 'Main failed twice on `abcdef1234`']),
-    ['46b3f74801', 'abcdef1234'],
-    'red shas, deduped',
-  );
-  eq(redShas([null, 'nothing here']), [], 'no red named');
-  eq(
-    [settlesRed(['ahead', 'identical']), settlesRed(['ahead', 'behind']), settlesRed(['diverged']), settlesRed([])],
-    [true, false, false, false],
-    'a green settles only reds at or behind it',
-  );
-  const resolve = (rel, pkgs) =>
-    pkgs.includes('svc-protocol') ? 'services/svc-protocol' : pkgs.includes('customer') ? 'apps/customer' : 'packages/x';
-  eq(
-    failingTestPaths(
-      [
-        'Run tests',
-        'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;',
-        'Failing: Failed: customer#test; FAIL  src/app/drawn/beta-links-1.test.tsx > /agents;',
-      ],
-      resolve,
-    ),
-    [
-      'apps/customer/src/app/drawn/beta-links-1.test.tsx',
-      'services/svc-protocol/src/b.test.ts',
-      'services/svc-protocol/src/lending/a.onchain.test.ts',
-    ],
-    'parses the Failing step',
-  );
-  eq(failingTestPaths(['Why: AssertionError: x'], resolve), [], 'other steps ignored');
-  eq(missingLabels([], ['main-unknown-red'], ['main-unknown-red', 'regression']), ['main-unknown-red'], 'a bare issue gets its label');
-  eq(
-    missingLabels([{ name: 'regression' }], ['main-unknown-red'], ['main-unknown-red', 'regression']),
-    [],
-    'a traced red keeps regression',
-  );
+// Catches: a break nobody hears of because main's runs overlap, or one pinned on the wrong change.
+test('a red run is judged against the run before it, once both have ended', () => {
+  assert.deepEqual(judged(2, run(1, 'success'), run(2, 'failure')), [[2, 1]]);
+  assert.deepEqual(judged(2, run(1, null), run(2, 'failure')), [], 'the run before it may break the same thing');
+  assert.deepEqual(judged(1, run(1, 'success'), run(2, 'failure')), [[2, 1]], 'and its end judges the one after it');
+  assert.deepEqual(judged(1, run(0, 'success'), run(1, 'failure'), run(2, 'failure')), [[1, 0], [2, 1]]); // prettier-ignore
+  assert.deepEqual(judged(3, run(1, 'success'), run(2, 'cancelled'), run(3, 'failure')), [[3, 1]], 'a cancelled run says nothing');
+  assert.deepEqual(judged(2, run(1, 'success'), run(2, 'success'), run(3, null)), []);
+  assert.deepEqual(judged(1, run(1, 'failure')), [], 'with nothing before it, nobody is blamed');
 });
 
-test('each issue-opening path of main() opens its issue labelled, against a stub GitHub', async () => {
-  const sha = 'a'.repeat(40);
-  async function run(env, { jobs, openIssue = null, rejectAssignee = false }) {
-    const calls = [];
-    const realFetch = globalThis.fetch;
-    const realEnv = { ...process.env };
-    const realLog = console.log;
-    globalThis.fetch = async (url, init) => {
-      const path = String(url).replace('https://api.github.com', '');
-      const body = init.body ? JSON.parse(init.body) : null;
-      calls.push({ method: init.method, path, body });
-      const reply = (status, json) => new Response(json === undefined ? '' : JSON.stringify(json), { status });
-      if (path.includes('/jobs?')) return reply(200, { jobs });
-      if (path.startsWith('/search/issues')) return reply(200, { items: openIssue ? [openIssue] : [] });
-      if (path === '/repos/o/r/issues' && init.method === 'POST')
-        return body.assignees?.length && rejectAssignee ? reply(422, { message: 'Validation Failed' }) : reply(201, { number: 9001 });
-      if (path.includes('/git/ref/heads/last-green')) return reply(200, { object: { sha } });
-      if (path.includes('/commits?path=')) return reply(200, [{ author: { login: 'github-actions[bot]' }, commit: { message: 'x (#1)' } }]);
-      return reply(init.method === 'GET' ? 200 : 201, {});
-    };
-    Object.assign(process.env, { GITHUB_REPOSITORY: 'o/r', RUN_ID: '1', HEAD_SHA: sha, GH_TOKEN: 't', ...env });
-    console.log = () => {};
-    try {
-      await main();
-    } finally {
-      globalThis.fetch = realFetch;
-      process.env = realEnv;
-      console.log = realLog;
-    }
-    return calls
-      .filter((c) => c.method !== 'GET' && !c.path.includes('/dispatches'))
-      .map((c) => [c.method, c.path, c.body?.labels ?? null]);
-  }
-  const red = { CONCLUSION: 'failure', RUN_ATTEMPT: '2' };
-  const noFile = [{ name: 'Format', conclusion: 'failure', steps: [{ name: 'Run prettier' }] }];
-  eq(
-    await run(red, { jobs: noFile }),
-    [['POST', '/repos/o/r/issues', ['main-unknown-red']]],
-    'a red naming no test file opens "Main is red" as main-unknown-red',
-  );
-  const named = [
-    {
-      name: 'Tests (shard 1)',
-      conclusion: 'failure',
-      steps: [{ name: 'Failing: Failed: x#test; FAIL  tooling/ci/main-trust.mjs.test.ts > a;' }],
-    },
-  ];
-  eq(
-    await run(red, { jobs: named }),
-    [['POST', '/repos/o/r/issues', ['main-unknown-red']]],
-    'a red naming a test file opens "Main is red" as main-unknown-red until the bisect names a merge',
-  );
-  eq(
-    await run(red, { jobs: noFile, openIssue: { number: 7881, title: 'Main is red', labels: [] } }),
-    [
-      ['POST', '/repos/o/r/issues/7881/comments', null],
-      ['POST', '/repos/o/r/issues/7881/labels', ['main-unknown-red']],
-    ],
-    'an open bare "Main is red" gets main-unknown-red on the next red',
-  );
-  eq(
-    await run(red, { jobs: noFile, openIssue: { number: 7881, title: 'Main is red', labels: [{ name: 'regression' }] } }),
-    [['POST', '/repos/o/r/issues/7881/comments', null]],
-    'a "Main is red" the bisect traced keeps regression',
-  );
-  const flakyRun = { CONCLUSION: 'success', RUN_ATTEMPT: '2' };
-  eq(
-    (await run(flakyRun, { jobs: named, rejectAssignee: true })).filter((c) => c[1] === '/repos/o/r/issues'),
-    [
-      ['POST', '/repos/o/r/issues', ['flaky-test']],
-      ['POST', '/repos/o/r/issues', ['flaky-test']],
-    ],
-    'a flaky unit test opens "Flaky on main" as flaky-test, kept when the owner cannot be assigned',
-  );
+test('only what is newly red is told; a run that could not say what fails still is', () => {
+  const [a, b] = [{ what: 'J-a › one' }, { what: 'J-b › two' }];
+  assert.deepEqual(newlyFailing([a, b], [a]), [b]);
+  assert.deepEqual(newlyFailing([a], [a, b]), []);
+  assert.equal(newlyFailing(null, []).length, 1);
+});
+
+// Catches: 22 Dec 2026, #16549 told that it broke two walks which had failed before it: the run before it left no list.
+test('a run that left no list of what it failed clears nobody: the one before it is asked', async () => {
+  const old = [{ what: 'J-a › one' }];
+  const lists = { 101: old, 102: null };
+  const before = [run(3, null), run(2, 'failure'), run(1, 'failure')];
+  assert.deepEqual(await lastThatSays(before, async (r) => lists[r.id]), { run: before[2], failed: old });
+  assert.equal(await lastThatSays([before[1]], async () => null), null);
+});
+
+test('the pull request is read from the squash commit, and never from the words before it', () => {
+  const commits = ['Pay again (#12)\n\nCloses (#7)', 'Reverts (#3) by hand', 'fix: (#4) and more (#15)'].map((message) => ({
+    commit: { message },
+  }));
+  assert.deepEqual(mergedIn(commits), [12, 15]);
+});
+
+test('the message names the walks, both ways out, and nobody by accident', () => {
+  const failing = [{ what: 'J-wallet-05.pw.mjs › J-wallet-05 #3', why: 'Error: `@someone` 1.00,\nnot 2.00' }];
+  const say = (others) => message({ red: run(2, 'failure'), before: run(1, 'success'), failing, pull: 12, others, repo: 'o/r' });
+  assert.match(say([]), /^<!-- main-broke: 102 -->\n\*\*Main fails since this change came in\.\*\*/);
+  assert.match(say([]), /- `J-wallet-05\.pw\.mjs › J-wallet-05 #3`: `Error: {2}?@someone {1,2}1\.00, not 2\.00`/);
+  assert.match(say([]), /gh pr revert 12 -R o\/r/);
+  assert.match(say([15]), /Main fails since this change and #15 came in/);
 });

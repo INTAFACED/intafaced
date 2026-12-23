@@ -12,8 +12,8 @@ import { useResource } from '../../../shared/resource';
 import { HeroNumber } from '../../../shared/hero-number';
 import { useSession } from '../../session';
 import { lazyRoom } from '../../../shared/lazy-room';
-import { usePartnerStanding, useStanding } from '../../money';
-import { StandingTotal, type DrawnFace, type PartnerRead } from '../../money';
+import { noPartner, partlyRead, usePartnerStanding, useStanding } from '../../money';
+import { StandingTotal, type DrawnFace } from '../../money';
 import { standingCopy } from '../../money';
 import { commandCopy } from './command-copy';
 import { spendableFrom, type Spendable } from './pay-yourself';
@@ -91,25 +91,41 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
   return useContext(StandingContext)?.standing?.standing ?? null;
 }
 
-export function useHomeValuation(): { standing: ReturnType<typeof useStanding>['standing']; wallet: boolean } | null {
+interface HomeValuation {
+  standing: ReturnType<typeof useStanding>['standing'];
+  wallet: boolean;
+  partial: boolean;
+  /** The spending account opens after verification, so the figures leave it out. */
+  verify: boolean;
+}
+
+const homeValuation = (read: Parameters<typeof partlyRead>[0], wallet: boolean): HomeValuation => ({
+  standing: read.standing,
+  wallet,
+  partial: partlyRead(read),
+  verify: read.partner.state === 'unread' && noPartner(read.partner),
+});
+
+export function useHomeValuation(): HomeValuation | null {
   const read = useContext(StandingContext);
-  if (read?.standing) return { standing: read.standing.standing, wallet: true };
-  if (read?.before) return { standing: read.before.partner.standing, wallet: false };
+  if (read?.standing) return homeValuation(read.standing, true);
+  if (read?.before) return homeValuation(read.before.partner, false);
   return null;
 }
 
 export const useHomeOwner = (): string | null => useContext(StandingContext)?.owner ?? null;
 
-const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);
-
 export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: boolean } {
   const read = useContext(StandingContext);
   if (read?.standing) {
-    const { standing, partner } = read.standing;
-    const nothing = standing.parts.every(
-      (part) =>
-        (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
-    );
+    const { standing, partner, networks } = read.standing;
+    const answered = networks.every(({ asked, data, unlisted }) => !asked || (data?.ok && !unlisted && data.unread.length === 0));
+    const nothing =
+      answered &&
+      standing.parts.every(
+        (part) =>
+          (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
+      );
     const waiting = standing.reading && standing.totalUsd === null;
     return { state: nothing ? 'new' : waiting ? 'reading' : 'known', connect: false };
   }
@@ -164,7 +180,7 @@ export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; dra
       testId="home-standing"
       drawn={drawn}
       change={change}
-      holdsNothing={state === 'new'}
+      holdsNothing={state === 'new' && read.standing.standing.parts.every((part) => part.elsewhere.length === 0)}
     />
   );
 }
@@ -183,7 +199,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
   if (!read.standing.prices && !read.standing.pricesFailed) return waiting;
-  const { partner, venue, wallet } = read.standing;
+  const { partner, venue, networks } = read.standing;
   const valuationUnavailable = read.standing.pricesFailed || read.standing.prices?.published === false;
   return (
     <Suspense fallback={waiting}>
@@ -192,7 +208,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
         status={read.status}
         partner={partner}
         venue={venue}
-        wallet={wallet}
+        networks={networks}
         valuationUnavailable={valuationUnavailable}
       />
     </Suspense>
@@ -218,7 +234,7 @@ function BeforeWallet({
       <div className="hm-where">
         {drawn.head(read.status.test)}
         <div data-testid="home-total" className="app-hero" aria-busy={state === 'reading' || undefined}>
-          {state === 'new' ? drawn.figure({ value: '0', unit: 'usd' }) : <HeroNumber value={null} unit="usd" hidden={hidden} />}
+          <HeroNumber value={null} unit="usd" hidden={hidden} />
         </div>
         {drawn.sheet(null)}
       </div>

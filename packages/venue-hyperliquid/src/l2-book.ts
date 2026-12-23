@@ -1,10 +1,8 @@
-import { inflateRawSync } from 'node:zlib';
 import { type Amount, ZERO } from '@intafaced/ledger-client/money';
-import { amt, arr, int, obj, str, type Json } from './core.js';
+import { amt, arr, int, obj, str, type Json } from './wire-json.js';
 
 /** External: Hyperliquid's `l2` stream sends at most this many levels a side; one more means a removal was missed. */
 const L2_LEVELS = 20;
-const MAX_CHANGE_BYTES = 1 << 20;
 
 interface L2Level {
   readonly px: string;
@@ -16,6 +14,8 @@ type L2Sides = readonly [readonly L2Level[], readonly L2Level[]];
 export interface L2Book {
   readonly coin: string;
   readonly timeMs: number;
+  /** True until a change is applied to it. */
+  readonly asSent: boolean;
   readonly sides: L2Sides;
 }
 
@@ -37,8 +37,13 @@ function inStep(book: L2Book): L2Book {
 const sideOf = (levels: readonly L2Level[], side: 0 | 1): L2Level[] =>
   [...levels].sort((a, b) => (a.price === b.price ? 0 : a.price < b.price === (side === 1) ? -1 : 1));
 
+function unpacked(change: string, unpack: ((base64: string) => string) | null): Json {
+  if (unpack === null) throw new Error('an l2 change came packed, and nothing here unpacks it');
+  return JSON.parse(unpack(change));
+}
+
 /** External: a message is a whole book under `s`, or a change under `u` (plain) or `c` (base64 of raw DEFLATE). */
-export function l2Message(data: Json): L2Message {
+export function l2Message(data: Json, unpack: ((base64: string) => string) | null): L2Message {
   const message = obj(data, 'l2');
   if (message.s !== undefined) {
     const s = obj(message.s, 'l2 book');
@@ -53,14 +58,9 @@ export function l2Message(data: Json): L2Message {
       );
     const timeMs = int(s.time, 'l2 time');
     if (timeMs < 0) throw new Error('an l2 book has no time');
-    return { whole: { coin: str(s.coin, 'l2 coin'), timeMs, sides: [side(0), side(1)] } };
+    return { whole: { coin: str(s.coin, 'l2 coin'), timeMs, asSent: true, sides: [side(0), side(1)] } };
   }
-  const plain: Json =
-    message.u !== undefined
-      ? message.u
-      : JSON.parse(
-          inflateRawSync(Buffer.from(str(message.c, 'l2 change'), 'base64'), { maxOutputLength: MAX_CHANGE_BYTES }).toString('utf8'),
-        );
+  const plain = message.u === undefined ? unpacked(str(message.c, 'l2 change'), unpack) : message.u;
   const change = obj(plain, 'l2 change');
   return { coin: str(change.c, 'l2 change coin'), change };
 }
@@ -68,6 +68,8 @@ export function l2Message(data: Json): L2Message {
 /** External: `r` names levels by their place in the book before the change; `l` then adds or replaces levels by price. */
 export function l2Changed(before: L2Book, change: { [key: string]: Json }): L2Book {
   const timeMs = int(change.t, 'l2 change time');
+  // External: asked for a book again, `l2` can send the whole book and then the change that made it, under the same time.
+  if (before.asSent && timeMs === before.timeMs) return before;
   if (timeMs < before.timeMs) throw new Error(`an l2 change is older than its book (${timeMs} < ${before.timeMs})`);
   const removed = arr(change.r, 'l2 removals');
   const put = arr(change.l, 'l2 levels');
@@ -83,7 +85,7 @@ export function l2Changed(before: L2Book, change: { [key: string]: Json }): L2Bo
     }
     return sideOf([...levels.values()], i);
   };
-  return inStep({ coin: before.coin, timeMs, sides: [side(0), side(1)] });
+  return inStep({ coin: before.coin, timeMs, asSent: false, sides: [side(0), side(1)] });
 }
 
 /** The book as Hyperliquid's own `l2Book` read answers it, less the count of orders per level, which a change does not carry. */

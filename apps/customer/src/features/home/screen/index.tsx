@@ -276,7 +276,7 @@ function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpe
   const split =
     !hidden &&
     !standing.reading &&
-    !standing.unread.length &&
+    standing.parts.every((part) => (part.state !== 'unread' || part.unopened) && part.missing.length === 0) &&
     wallet !== null &&
     venue !== null &&
     wallet >= 0n &&
@@ -288,7 +288,7 @@ function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpe
     const part = standing.parts.find((p) => p.id === id);
     if (!part) return [];
     const word =
-      part.state === 'unread' || (part.rows.length === 0 && part.missing.length > 0)
+      part.state === 'unread' || (part.rows.length === 0 && part.missing.length + part.elsewhere.length > 0)
         ? t('Not read')
         : part.state === 'reading'
           ? t('Reading')
@@ -425,6 +425,7 @@ function useHomeReads() {
     portfolio,
     source: catalogue.source,
     markets,
+    listed: all,
     tickers,
     moving,
     busiest: movedMost(all, moving, tickerData),
@@ -469,6 +470,7 @@ function HomeFace({
   portfolio,
   source,
   markets,
+  listed,
   tickers,
   moving,
   busiest,
@@ -493,6 +495,7 @@ function HomeFace({
   const desktop = useAppProduct() === 'desktop';
   const [profit, setProfit] = useState(false);
   const start = useHomeStart();
+  const networkUnread = useHomeStanding()?.parts.some((part) => part.elsewhere.length > 0) ?? false;
   const owner = useHomeOwner();
   const fresh =
     !hideBalances &&
@@ -603,9 +606,11 @@ function HomeFace({
       ) : (
         <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
       )}
-      {fresh && launch ? (
+      {fresh && launch && (arriving || !networkUnread) ? (
         <p className="app-balance__change" data-testid="home-new-line">
-          <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
+          <span className="app-balance__when">
+            {command.t(arriving ? 'Funds on the way' : start.connect ? 'Wallet not counted' : 'Nothing here yet')}
+          </span>
         </p>
       ) : null}
     </div>
@@ -646,7 +651,7 @@ function HomeFace({
               portfolio={portfolio}
               launch={launch}
               source={source}
-              markets={markets}
+              listed={listed}
               tickers={tickers}
               ranges={<ValueRanges range={range} onRange={setRange} />}
               series={
@@ -705,7 +710,7 @@ function HomeFace({
                   : null
               }
               panels={order.map((id) => ({ id, node: panels[id] }))}
-              suggested={moving.volume[0]?.base ?? null}
+              suggested={listed.some((item) => item.base === 'BTC') ? 'BTC' : (moving.volume[0]?.base ?? null)}
             />
           </BalanceHistory>
         ) : (

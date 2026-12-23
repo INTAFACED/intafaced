@@ -1,5 +1,5 @@
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
-import { orderLock, type VenueRow } from './where-it-sits';
+import { lockHolders, type PositionMargin, type VenueRow } from './where-it-sits';
 
 interface TileAmount {
   asset: string;
@@ -26,6 +26,7 @@ export interface LockedPart {
   asset: string;
   amount: string;
   orders?: number;
+  positions?: readonly PositionMargin[];
   kind: 'in-orders' | 'collateral' | 'stake' | 'delegated' | 'unstaking' | 'locked';
 }
 
@@ -69,9 +70,11 @@ function lockedPartsOf(rows: readonly VenueRow[]): LockedPart[] {
   const parts: LockedPart[] = [];
   for (const row of rows) {
     if (!isPositive(row.locked)) continue;
+    const positions = row.marginFor?.positions.length ? { positions: row.marginFor.positions } : {};
     if (!row.split) {
-      const { byOrders, rest } = orderLock(row);
+      const { byPositions, byOrders, rest } = lockHolders(row);
       if (isPositive(byOrders)) parts.push({ asset: row.asset, amount: byOrders, kind: 'in-orders', orders: row.orders.length });
+      if (isPositive(byPositions)) parts.push({ asset: row.asset, amount: byPositions, kind: 'collateral', ...positions });
       if (isPositive(rest)) parts.push({ asset: row.asset, amount: rest, kind: 'locked' });
       continue;
     }
@@ -82,7 +85,10 @@ function lockedPartsOf(rows: readonly VenueRow[]): LockedPart[] {
       ['delegated', row.split.delegated],
       ['unstaking', row.split.unstaking],
     ];
-    for (const [kind, amount] of named) if (amount !== undefined && isPositive(amount)) parts.push({ asset: row.asset, amount, kind });
+    for (const [kind, amount] of named) {
+      if (amount === undefined || !isPositive(amount)) continue;
+      parts.push({ asset: row.asset, amount, kind, ...(kind === 'collateral' ? positions : {}) });
+    }
   }
   return parts;
 }

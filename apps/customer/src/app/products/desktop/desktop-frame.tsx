@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { BrandBar, DesktopBar, Icon, Key } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/states.css';
+import '@intafaced/ui/app/rooms/pages.css';
 import { DESK_PATH } from '../../way-in';
 import { isHiddenPath } from '../../feature-registry';
 import { shellCopy } from '../../shell-copy';
@@ -8,6 +9,7 @@ import { APP_LINKS } from '../../app-links';
 import { appStage, ProductFrame, type FrameParts } from '../ProductFrame';
 
 const PUBLIC_DOORS = [
+  ['/home', 'Home', 'home'],
   ['/trade', 'Markets', 'trade'],
   ['/fees', 'Fees', 'fees'],
   ['/help', 'Help', 'help'],
@@ -49,7 +51,7 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest
       {guest && (
         <nav aria-label={t('Public navigation')}>
           {PUBLIC_DOORS.filter(([href]) => !isHiddenPath(href)).map(([href, label, icon]) => (
-            <a key={href} href={href}>
+            <a key={href} href={href} aria-current={tab === icon ? 'page' : undefined}>
               <Icon name={icon} small />
               {t(label)}
             </a>
@@ -70,18 +72,17 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest
       )}
       {guest && (
         <>
+          <a className="trace-desk-link" href={guest.desk}>
+            {labels.desk ?? t('Open the desk')} <span aria-hidden="true">↗</span>
+          </a>
           <a className="trace-desk-link" href={guest.signIn}>
             {labels.signIn ?? t('Sign in')}
           </a>
           {guest.signUp !== undefined && (
-            <a className="trace-desk-link" href={guest.signUp}>
+            <Key variant="lime" href={guest.signUp}>
               {labels.signUp ?? t('Sign up')}
-            </a>
+            </Key>
           )}
-          <Key variant="lime" href={guest.desk}>
-            <Icon name="trade" small />
-            {labels.desk ?? t('Open the desk')}
-          </Key>
         </>
       )}
       {bell}

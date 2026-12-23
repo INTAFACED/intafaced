@@ -1,4 +1,5 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
+import { collateralPar } from './standing';
 import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
 
 export interface WalletToken {
@@ -34,6 +35,53 @@ export interface WalletRow {
 
 export type WalletRead =
   { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
+
+/**
+ * The wallet on one of the networks it uses. `unlisted`: the list of coins on that network could not be read.
+ * `asked: false`: nothing here can read that network for this wallet, such as a browser wallet that is on another one.
+ */
+export interface WalletNetwork {
+  chainId: number;
+  name: string;
+  data: WalletRead | null;
+  unlisted: boolean;
+  asked: boolean;
+}
+
+export type WalletHoldings =
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[]; elsewhere: string[]; anyMissing: boolean };
+
+/** Whether `unknown` (a part's `missing`) names this coin, alone or with its network after it. */
+export const tokenUnread = (unknown: readonly string[], asset: string): boolean =>
+  unknown.some((entry) => entry === asset || entry.startsWith(`${asset} (`));
+
+export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
+
+/** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here.
+ * `anyMissing`: the venue's network, or its list of coins, was not read, so any coin may be missing and not only the named ones. */
+export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldings {
+  if (networks.some(({ data, asked }) => asked && data === null)) return { state: 'reading' };
+  const read = networks.flatMap(({ chainId, data }) => (data?.ok ? [{ chainId, data }] : []));
+  const oldest = read.reduce<string | null>(
+    (min, { data: { asOf } }) => (min === null || Date.parse(asOf) < Date.parse(min) ? asOf : min),
+    null,
+  );
+  if (oldest === null) return { state: 'unread' };
+  const unknown = networks.map(({ name, data, unlisted }) => {
+    if (!data?.ok) return [name];
+    return [...data.unread.map((symbol) => (networks.length > 1 ? `${symbol} (${name})` : symbol)), ...(unlisted ? [name] : [])];
+  });
+  return {
+    state: 'read',
+    asOf: oldest,
+    rows: read.flatMap(({ chainId, data }) => data.rows.map((row) => ({ ...row, key: walletRowKey(chainId, row.token) }))),
+    missing: unknown[0] ?? [],
+    elsewhere: unknown.slice(1).flat(),
+    anyMissing: !networks[0]?.data?.ok || networks[0].unlisted,
+  };
+}
 
 /** External: `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
 function balanceOfData(owner: string): string {
@@ -76,6 +124,12 @@ export interface VenueBalanceRow {
   locked: string;
   total: string;
   lockedBy?: { inOrders: string; margin: string; staked: string; delegated?: string; unstaking?: string };
+  marginFor?: { amount: string; positions: PositionMargin[] };
+}
+export interface PositionMargin {
+  symbol: string;
+  side: 'long' | 'short';
+  margin: string;
 }
 export interface VenueOrderLock {
   venueOrderId: string | null;
@@ -99,6 +153,9 @@ export function venueRows(
   orders: VenueOrderLock[],
   summary?: { asset: string; withdrawable?: string } | null,
 ): VenueRow[] {
+  /** An account with one USDC balance has no `USDC-PERP` row: what its perp orders lock is locked in that USDC. */
+  const heldIn = ({ lockedAsset }: VenueOrderLock) =>
+    balances.some((row) => row.asset === lockedAsset) ? lockedAsset : (collateralPar(lockedAsset) ?? lockedAsset);
   return balances
     .filter((row) => !isZero(row.total))
     .map(({ lockedBy, ...row }) => ({
@@ -114,7 +171,7 @@ export function venueRows(
           }
         : null,
       orders: orders
-        .filter((order) => order.lockedAsset === row.asset && !isZero(order.locked))
+        .filter((order) => heldIn(order) === row.asset && !isZero(order.locked))
         .map((order) => ({
           id: order.venueClientOrderId ?? order.venueOrderId ?? '',
           symbol: order.symbol,
@@ -126,12 +183,31 @@ export function venueRows(
 
 const LOCK_ROUNDING_SHARE = 10_000n;
 
-export function orderLock(row: Pick<VenueRow, 'locked' | 'orders'>): { byOrders: string; rest: string } {
+const least = (a: bigint, b: bigint) => (a < b ? a : b);
+
+/**
+ * What holds a lock the venue doesn't split itself. The margin its positions use comes first, because the venue names that
+ * figure; then the open orders; then the rest of what the venue keeps back for the positions. The three add up to the lock.
+ */
+export function lockHolders(row: Pick<VenueRow, 'locked' | 'orders' | 'marginFor'>): {
+  byPositions: string;
+  byOrders: string;
+  rest: string;
+} {
   const locked = parseAmount(row.locked);
+  const kept = least(locked, parseAmount(row.marginFor?.amount ?? '0'));
+  const used = (row.marginFor?.positions ?? []).reduce((sum, position) => sum + parseAmount(position.margin), 0n);
   const orders = row.orders.reduce((sum, order) => sum + parseAmount(order.locked), 0n);
-  const left = locked > orders ? locked - orders : 0n;
-  const rest = left * LOCK_ROUNDING_SHARE < locked ? 0n : left;
-  return { byOrders: formatAmount(locked - rest), rest: formatAmount(rest) };
+  let byPositions = least(kept, used);
+  let byOrders = least(locked - byPositions, orders);
+  byPositions += least(locked - byPositions - byOrders, kept - byPositions);
+  let rest = locked - byPositions - byOrders;
+  if (rest * LOCK_ROUNDING_SHARE < locked) {
+    if (byOrders > 0n) byOrders += rest;
+    else byPositions += rest;
+    rest = 0n;
+  }
+  return { byPositions: formatAmount(byPositions), byOrders: formatAmount(byOrders), rest: formatAmount(rest) };
 }
 
 export function shortOrderId(id: string): string {

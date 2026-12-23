@@ -1,5 +1,4 @@
 import { Amount, ChooseField, Coin, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
-import { HIDDEN_MASK } from '@intafaced/ui/app';
 import { classifyRefusal, num, type MarketRow } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { normalizePair } from '../../../../app/navigation';
@@ -88,10 +87,11 @@ export function BuyTicket(props: BuyFormProps) {
     m.reset();
     m.setAmount(next);
   };
-  const availableText =
-    m.available.state === 'ready'
+  const availableText = m.signedOut
+    ? null
+    : m.available.state === 'ready'
       ? t('Available {value}', {
-          value: m.hideBalances ? HIDDEN_MASK : `${num.coin(m.available.value)} ${m.spendAsset}`,
+          value: `${m.own(num.coin(m.available.value))} ${m.spendAsset}`,
         })
       : t('Available loading');
   const name = `${m.coinLabel ? `${m.coinLabel} · ` : ''}${m.coin.base}`;
@@ -151,8 +151,8 @@ export function BuyTicket(props: BuyFormProps) {
       <SheetBody>
         <div data-entry-role="entry-hero">
           <AmountEntry
-            label={t('Amount in {unit}', { unit: m.unit === 'quote' ? 'USD' : market.base })}
-            unit={m.unit === 'quote' ? 'USD' : market.base}
+            label={t('Amount in {unit}', { unit: m.unit === 'quote' ? m.quote : market.base })}
+            unit={m.unit === 'quote' ? m.quote : market.base}
             value={m.amount}
             onChange={typed}
             onBlur={() => {
@@ -175,17 +175,17 @@ export function BuyTicket(props: BuyFormProps) {
                   onPress: () => typed(preset),
                 }))
               : []),
-            m.available.state === 'ready' && !m.signedOut
+            m.available.state === 'ready' && !m.signedOut && !m.hidden
               ? { id: 'max', label: t('Max'), disabled: busy === 'max', onPress: () => void m.onMax() }
               : null,
           ]}
         />
         <QuickKeys
-          label={t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' })}
+          label={t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : m.quote })}
           keys={[
             {
               id: 'unit',
-              label: t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' }),
+              label: t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : m.quote }),
               onPress: () => {
                 m.setAmount('');
                 m.setUnit(m.unit === 'quote' ? 'base' : 'quote');

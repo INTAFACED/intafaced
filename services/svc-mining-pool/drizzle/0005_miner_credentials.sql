@@ -80,15 +80,15 @@ CREATE INDEX share_rejections_window_idx ON mining_pool.share_rejections USING b
 
 CREATE INDEX shares_window_idx ON mining_pool.shares USING btree (window_id);
 
-CREATE UNIQUE INDEX shares_window_worker_nonce_uidx ON mining_pool.shares USING btree (window_id, worker_id, pow_nonce) WHERE (pow_nonce IS NOT NULL);
-
 CREATE INDEX shares_worker_created_idx ON mining_pool.shares USING btree (worker_id, created_at) WHERE (worker_id IS NOT NULL);
+
+CREATE UNIQUE INDEX shares_window_worker_nonce_uidx ON mining_pool.shares USING btree (window_id, worker_id, pow_nonce) WHERE (pow_nonce IS NOT NULL);
 
 CREATE UNIQUE INDEX windows_epoch_asset_uidx ON mining_pool.windows USING btree (epoch, asset_id) WHERE (epoch IS NOT NULL);
 
-CREATE INDEX workers_created_idx ON mining_pool.workers USING btree (created_at DESC, id DESC);
-
 CREATE INDEX workers_user_created_idx ON mining_pool.workers USING btree (user_id, created_at DESC, id DESC);
+
+CREATE INDEX workers_created_idx ON mining_pool.workers USING btree (created_at DESC, id DESC);
 
 CREATE UNIQUE INDEX workers_user_name_uidx ON mining_pool.workers USING btree (user_id, name);
 

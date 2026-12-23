@@ -3,6 +3,70 @@
  * (project-state decision PR #5070). Phone rooms never load this file's rules: everything sits under the desktop width.
  */
 @media (min-width: 1024px) {
+  /* ── a visitor's Markets: each coin's place in its 24h range when no change is reported, and the chosen market's hours, cost and futures under a short list ── */
+  .mk-ranges {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--app-sp-1);
+    min-block-size: 0;
+    margin-block: var(--app-sp-2);
+    overflow: auto;
+  }
+  .mk-ranges ul {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mk-ranges li > button {
+    display: grid;
+    grid-template-columns: minmax(var(--app-sp-7), auto) auto minmax(var(--app-sp-6), 1fr) auto;
+    align-items: center;
+    gap: var(--app-sp-2);
+    inline-size: 100%;
+    block-size: var(--app-portfolio-row);
+    padding-inline: var(--app-sp-1);
+    font-size: var(--app-t-label);
+  }
+  .mk-dayrange {
+    position: relative;
+    block-size: var(--app-bar-thin);
+    border-radius: var(--app-r-round);
+    background: var(--app-line-2);
+  }
+  .mk-dayrange > i {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: var(--mk-bar);
+    inline-size: var(--app-sp-2);
+    block-size: var(--app-sp-2);
+    border-radius: var(--app-r-round);
+    background: var(--app-portfolio-accent);
+    transform: translate(-50%, -50%);
+  }
+  .mk-room .vm-side {
+    display: flex;
+    flex-direction: column;
+  }
+  .mk-room .vm-side > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .mk-room .vm-side .ws-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .mk-room .vm-side .vm-table :is(th, td) {
+    padding-inline: var(--app-sp-1);
+  }
+  .mk-room .vm-side .vm-table :is(th, td):first-child {
+    padding-inline-start: var(--app-pad);
+  }
+  .mk-room .vm-side .vm-table :is(th, td):last-child {
+    padding-inline-end: var(--app-pad);
+  }
+
   .app-room .app-scope:has(> .mk-room),
   .app-room .app-scope:has(> .cw-page) {
     display: block;
@@ -523,22 +587,22 @@
     inline-size: 7em;
   }
   .mk-grid th[data-col='change'] {
-    inline-size: 6em;
+    inline-size: 7em;
   }
   .mk-grid th[data-col='chart'] {
-    inline-size: 6em;
+    inline-size: 22%;
   }
   .mk-grid th[data-col='range'] {
-    inline-size: 12em;
+    inline-size: 15em;
   }
   .mk-grid th[data-col='volume'] {
-    inline-size: 7.5em;
+    inline-size: 8em;
   }
   .mk-grid th[data-col='funding'] {
     inline-size: 8.5em;
   }
   .mk-grid th[data-col='interest'] {
-    inline-size: 5.5em;
+    inline-size: 6.5em;
   }
   .mk-grid th[data-col='spread'] {
     inline-size: 5.5em;
@@ -560,6 +624,10 @@
     inline-size: 100%;
     max-inline-size: 7em;
     block-size: var(--app-sp-5);
+  }
+  .mk-grid td[data-col='chart'] .app-spark {
+    inline-size: 100%;
+    max-inline-size: none;
   }
   .mk-grid .app-gridactions a,
   .mk-grid .app-gridactions .app-key {
@@ -655,8 +723,31 @@
   .mk-namelines :is([data-testid='mkt-listing'], [data-testid='mkt-session'], [data-testid='mkt-maintenance'], .mk-state) {
     display: inline-flex;
     gap: var(--app-sp-1);
+    padding: 0;
     font-size: var(--mk-micro);
     white-space: nowrap;
+  }
+  /* a market that takes no orders wraps its reason and its price's age, so neither is cut */
+  .mk-namelines:has([data-testid='mkt-listing']) {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    padding-block: var(--app-sp-1);
+  }
+  .mk-namelines > [data-testid='mkt-listing'] {
+    display: block;
+    white-space: normal;
+  }
+  .mk-namelines > [data-testid='mkt-listing'] > * + * {
+    margin-inline-start: var(--app-sp-1);
+  }
+  .mk-namelines:has(> .mk-state) .mk-full {
+    display: none;
+  }
+  .mk-grid td[data-col='last'] .app-gridlines {
+    gap: 0;
+    padding-block: var(--app-sp-1);
+    white-space: normal;
   }
   .mk-range {
     display: grid;
@@ -708,56 +799,70 @@
   .mk-state {
     padding: var(--app-sp-5) var(--mk-gutter);
   }
-  @container mk-table (max-width: 1237px) {
+  /* a column steps aside before the name column gets narrower than its longest name with its badge: 232px, or 266px beside the full name */
+  @container mk-table (max-width: 1358px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='range'],
     .mk-grid:has(th[data-col='hold']) .mk-full {
       display: none;
     }
   }
-  @container mk-table (max-width: 1093px) {
-    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='chart'] {
+  @container mk-table (max-width: 1659px) {
+    .mk-grid th[data-col='chart'] {
+      inline-size: 6em;
+    }
+  }
+  @container mk-table (max-width: 1143px) {
+    .mk-grid :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 1021px) {
+  @container mk-table (max-width: 1071px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 991px) {
+  @container mk-table (max-width: 1031px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='range'],
     .mk-grid:not(:has(th[data-col='hold'])) .mk-full {
       display: none;
     }
   }
   /* a perpetual keeps its open interest at every width; what a person holds is also in the side pane */
-  @container mk-table (max-width: 955px) {
+  @container mk-table (max-width: 1005px) {
     .mk-grid:has(th[data-col='interest']) :is(th, td)[data-col='hold'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 847px) {
+  @container mk-table (max-width: 860px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 799px) {
+  @container mk-table (max-width: 849px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
     }
+    .mk-grid th[data-col='volume'] {
+      inline-size: 7.5em;
+    }
   }
-  @container mk-table (max-width: 787px) {
+  @container mk-table (max-width: 800px) {
     .mk-grid :is(th, td)[data-col='hold'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 775px) {
+  @container mk-table (max-width: 825px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 709px) {
+  @container mk-table (max-width: 753px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='funding'] {
+      display: none;
+    }
+  }
+  @container mk-table (max-width: 741px) {
+    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='impact'] {
       display: none;
     }
   }
@@ -912,50 +1017,61 @@
   }
   .mk-chartbox {
     position: relative;
-    block-size: calc(var(--app-portfolio-spark) * 0.95);
+    block-size: calc(var(--app-portfolio-spark) * 1.35);
     margin-block: var(--app-sp-2);
   }
-  .mk-chart {
-    position: relative;
-    block-size: calc(100% - var(--app-sp-5));
-    margin: 0;
-  }
-  .mk-chart svg {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    overflow: visible;
-  }
-  .mk-chart[data-trend='gain'] {
-    color: var(--app-portfolio-up);
-  }
-  .mk-chart[data-trend='loss'] {
-    color: var(--app-portfolio-down);
-  }
-  .mk-chart[data-trend='flat'] {
-    color: var(--app-portfolio-accent);
-  }
-  .mk-chart__area {
-    fill: color-mix(in srgb, currentColor 12%, transparent);
-  }
-  .mk-chart__line {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-  .mk-chart__open {
-    stroke: var(--app-line-2);
-    stroke-dasharray: 3 3;
-  }
-  .mk-chart__x {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: calc(100% + var(--app-sp-1));
+  .mk-chartbox:has(.app-scale) {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+  }
+  .mk-chartbox .app-scale {
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
+    flex: 1 1 0;
+    min-block-size: 0;
+    padding: 0;
+  }
+  .mk-chartbox .app-foil {
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  .mk-chartbox .app-scale__note {
+    display: block;
+  }
+  .mk-chartbox .app-scale__bounds {
+    display: none;
+  }
+  .mk-chartbox .app-scale__times {
+    block-size: var(--app-sp-5);
+  }
+  .mk-chartbox .app-scale__times > span {
+    inset-block-start: var(--app-sp-1);
     color: var(--app-text-3);
-    font-size: var(--mk-micro);
+  }
+  .mk-chartbox .app-scale__tools {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: flex-end;
+  }
+  .mk-chartbox .app-scale:has(.app-scale__readout) .app-scale__tools {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .mk-chartbox .app-scale__tools > div {
+    position: absolute;
+    inline-size: var(--app-hairline);
+    block-size: var(--app-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mk-chartbox .app-scale__tools .app-key {
+    min-block-size: 0;
+    min-inline-size: 0;
+    block-size: var(--app-sp-5);
+    padding: 0 var(--app-sp-1);
+    box-shadow: none;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
   }
   .mk-ownline {
     display: flex;
@@ -1090,6 +1206,16 @@
   .mk-ticket .app-row--card .app-row__end {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+  .mk-ticket.portfolio-ticket {
+    padding-inline: var(--mk-gutter, var(--app-pad));
+  }
+  .mk-room .ws-side > .mk-ticket {
+    flex: none;
+    overflow: visible;
+  }
+  .mk-ticket > .tk {
+    padding: 0;
   }
   .mk-ticket .mk-actions {
     display: flex;
@@ -1708,6 +1834,11 @@
     }
     .cw-page[data-workbench] .cw > .cw-titlerow + .cw-bar {
       padding-inline-start: var(--mk-gutter);
+    }
+  }
+  @media (max-width: 1365px) {
+    .mk-overview {
+      grid-template-columns: minmax(0, 1fr) calc(var(--mk-rail) + var(--app-sp-4)) var(--mk-rail);
     }
   }
   @media (max-width: 1279px) {

@@ -185,7 +185,6 @@ import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
 import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
 import * as m_campaigns_tge_procedures from './campaigns-tge-procedures.js';
 import * as m_dex_procedures from './dex-procedures.js';
-import * as m_execution_procedures from './execution-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
 import * as m_identity_account_closure_procedures from './identity-account-closure-procedures.js';
@@ -401,6 +400,7 @@ import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
 import * as m_trade_copy_procedures from './trade-copy-procedures.js';
 import * as m_trade_copy_records from './trade-copy-records.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
+import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
 import * as m_trade_grid_procedures from './trade-grid-procedures.js';
@@ -420,7 +420,7 @@ import * as m_trade_staff_access_procedures from './trade-staff-access-procedure
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
-import * as m_ws_procedures from './ws-procedures.js';
+import * as m_trade_venue_review_procedures from './trade-venue-review-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
 
@@ -1708,9 +1708,6 @@ const part_campaigns_ops_procedures: readonly ProcedureRecord[] = [
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_RULES_TEST,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
 ];
 
 const part_campaigns_participation_procedures: readonly ProcedureRecord[] = [
@@ -1742,9 +1739,7 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_VALIDATE,
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_CLAIM,
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_REDEEM,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
@@ -1756,14 +1751,6 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_WITHHOLD,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_REVOKE,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_DECIDE_APPEAL,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_IMPORT,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD,
 ];
 
 const part_campaigns_referral_earnings_procedures: readonly ProcedureRecord[] = [
@@ -1797,8 +1784,6 @@ const part_dex_procedures: readonly ProcedureRecord[] = [
   m_dex_procedures.DEX_AUTH_LOGOUT_ALL,
   m_dex_procedures.DEX_ORDERS_COUNT,
 ];
-
-const part_execution_procedures: readonly ProcedureRecord[] = [m_execution_procedures.EXECUTION_SPINE];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
@@ -2379,9 +2364,6 @@ const part_mining_procedures: readonly ProcedureRecord[] = [
   m_mining_procedures.MINING_WORKERS_SET_DIFFICULTY,
   m_mining_procedures.MINING_WORKERS_SET_MODE,
   m_mining_procedures.MINING_WORKERS_SOLO_CREDIT,
-  m_mining_procedures.MINING_OPS_WORKERS,
-  m_mining_procedures.MINING_OPS_SHARES,
-  m_mining_procedures.MINING_OPS_WINDOWS,
   m_mining_procedures.MINING_SHARES_MINE,
   m_mining_procedures.MINING_WINDOWS_PENDING,
   m_mining_procedures.MINING_PAYOUTS_MINE,
@@ -3510,6 +3492,7 @@ const part_support_desk_procedures: readonly ProcedureRecord[] = [
   m_support_desk_procedures.SUPPORT_DESK_STAFF_LIST,
   m_support_desk_procedures.SUPPORT_DESK_STAFF_POLICY,
   m_support_desk_procedures.SUPPORT_DESK_STAFF_SET_AVAILABILITY,
+  m_support_desk_procedures.SUPPORT_DESK_STAFF_HEARTBEAT,
   m_support_desk_procedures.SUPPORT_DESK_AVAILABILITY_LOG,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_LIST,
   m_support_desk_procedures.SUPPORT_DESK_SCOPE,
@@ -3792,6 +3775,8 @@ const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
   m_trade_daily_loss_procedures.DAILY_LOSS_OFF,
 ];
 
+const part_trade_day_lines_procedures: readonly ProcedureRecord[] = [m_trade_day_lines_procedures.TRADE_DAY_LINES];
+
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snapshot.TRADE_DESK_SNAPSHOT];
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
@@ -3888,7 +3873,10 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
 ];
 
-const part_ws_procedures: readonly ProcedureRecord[] = [m_ws_procedures.WS_SBE_CONSUMERS];
+const part_trade_venue_review_procedures: readonly ProcedureRecord[] = [
+  m_trade_venue_review_procedures.VENUE_REVIEW_POSITIONS,
+  m_trade_venue_review_procedures.VENUE_REVIEW_QUOTE,
+];
 
 /** Every call recorded in this package. */
 export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
@@ -4078,7 +4066,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_tasks_procedures,
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
-  ...part_execution_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -4294,6 +4281,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
+  ...part_trade_day_lines_procedures,
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
@@ -4313,5 +4301,5 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
-  ...part_ws_procedures,
+  ...part_trade_venue_review_procedures,
 ];

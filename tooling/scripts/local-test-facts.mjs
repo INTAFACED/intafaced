@@ -37,12 +37,7 @@ const readJsonOr = (file, fallback) => {
 };
 export const stackRecordsFile = (state) => path.join(state, 'run', 'processes.json');
 export const MAKER_RECORD = 'market-maker';
-export const STACK_START_SETTINGS = new Set([
-  'LOCAL_STACK_CUSTODY_LAYER',
-  'LOCAL_STACK_TEST_MARKETS',
-  'LOCAL_STACK_VENUE_SIM_STRICT',
-  'LOCAL_STACK_CODE_REACH',
-]);
+export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
 const legacyMarketFile = (state) => path.join(state, 'run', 'market.json');
 
 export function stackRecords(state) {
@@ -164,7 +159,6 @@ const BASE_PORTS = {
   market: 14513,
   blueprint: 14514,
   quant: 14515,
-  execution: 14516,
   tax: 14517,
   'mining-pool': 14518,
   ops: 14519,
@@ -226,10 +220,6 @@ export function localTestDeviceState(hosts = ['127.0.0.1', 'localhost']) {
     })),
     origins: [],
   };
-}
-
-export function localTestDeviceCookie({ secure = false } = {}) {
-  return `ifc_dk=${LOCAL_TEST_DEVICE_KEY}; Path=/api/identity/trpc; HttpOnly; SameSite=Strict; Max-Age=86400${secure ? '; Secure' : ''}`;
 }
 
 export function localTestAdminDeviceCookie(adminUrl) {

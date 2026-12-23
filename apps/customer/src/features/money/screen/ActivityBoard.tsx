@@ -25,7 +25,7 @@ import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-pr
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
 import { keyOf } from '../../../shared/object-key';
-import { useWhenSet } from '../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useReveal } from '../../../shared/reveal';
@@ -52,10 +52,11 @@ import { StatementSheet } from './StatementSheet';
 import { useActivityExport, type Exporter } from './activity-export';
 import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, type Entry, type T } from './activity-entries';
 import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './activity-filter';
+import { activityDeskCopy } from './activity-desk-copy';
 import { activityPageCopy } from './activity-page-copy';
 import type { ActivityVisit } from './activity-return';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
-import { assetFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
+import { assetFromSearch, entryFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
 import { dec, navigate, refusalCopy, roundScaled, toFixedString, type ActivityFeed } from './deps';
 import { lastFullMonth } from './statement-model';
@@ -147,6 +148,7 @@ export function ActivityBoard({
   notice?: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
+  const { t: d } = activityDeskCopy.useCopy();
   const { api } = useSession();
   const { hideBalances: hidden, timeZone } = usePreferences();
   const wide = useAppProduct() === 'desktop';
@@ -161,6 +163,7 @@ export function ActivityBoard({
   const chip = chipOf(tabFromSearch(search));
   const asset = assetFromSearch(search);
   const fill = fillFromSearch(search);
+  const linked = entryFromSearch(search);
   const { entries, feed } = read;
   const bad = rangeProblem(filters, timeZone) !== null;
   const asked = bad ? { ...filters, from: '', to: '' } : filters;
@@ -182,6 +185,11 @@ export function ActivityBoard({
     focus.current = undefined;
     pages.current = 0;
   }
+  useEventListener(typeof window === 'undefined' ? null : window, 'popstate', () => {
+    if (location.pathname !== '/money/activity' || !entryFromSearch(location.search)) return;
+    setPicked(null);
+    onFilters(NO_FILTERS);
+  });
   const now = Date.now();
   const month = monthOf(new Date(now).toISOString(), timeZone);
   const oldest = feed?.items.at(-1)?.postedAt ?? null;
@@ -203,7 +211,8 @@ export function ActivityBoard({
     feed.loadMore();
   });
 
-  const filled = fill ? (rows.find((entry) => entry.fills.includes(fill))?.id ?? null) : null;
+  const filled =
+    fill || linked ? (rows.find((entry) => (fill !== null && entry.fills.includes(fill)) || entry.id === linked)?.id ?? null) : null;
   const target = (wide && picked) || filled;
   const reach = target ? Math.max(limit, rows.findIndex((entry) => entry.id === target) + 1) : limit;
   const shown = rows.slice(0, reach);
@@ -224,8 +233,10 @@ export function ActivityBoard({
   const zone = zoneWord(timeZone, now);
   const monthTitle = t('so far', { month: monthName(month) });
   const kept = useRef<ReturnType<typeof monthFigures> | null>(null);
-  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, (at) => monthOf(at, timeZone) === month);
-  const figures = kept.current;
+  const thisMonth = (at: string) => monthOf(at, timeZone) === month;
+  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, thisMonth);
+  const readMonth = !whole && !read.narrowed && !read.connect && !monthOpen && read.state === 'ready';
+  const figures = kept.current ?? (wide && readMonth ? monthFigures(entries, unit, thisMonth) : null);
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
   const clear = () => {
@@ -292,6 +303,7 @@ export function ActivityBoard({
             zone={timeZone}
             connect={read.connect}
             partial={false}
+            older={false}
           />
         }
       />
@@ -305,7 +317,10 @@ export function ActivityBoard({
       </>
     );
 
-  const searching = rows.length === 0 && feed !== null && feed.hasMore && pages.current < AUTO_PAGES && !feed.moreFailed;
+  const paging =
+    feed !== null && (feed.loadingMore || (narrowed && pages.current < AUTO_PAGES) || (monthOpen && monthPages.current < MONTH_PAGES));
+  const searching =
+    rows.length === 0 && feed !== null && feed.hasMore && pages.current < AUTO_PAGES && !feed.moreFailed && (!wide || paging);
   const view = entry
     ? { entry, when: when(entry.at), zone, tax: effects ? effectName(effectOf(entry, effects), t) : null, test, hidden, onNote }
     : null;
@@ -440,7 +455,7 @@ export function ActivityBoard({
   };
   if (wide) {
     const counted = read.state === 'ready';
-    const counts = Object.fromEntries(CHIPS.map((id) => [id, counted ? `${inKind(id).length}${plus}` : NO_FIGURE])) as Record<Chip, string>;
+    const counts = Object.fromEntries(CHIPS.map((id) => [id, counted ? String(inKind(id).length) : NO_FIGURE])) as Record<Chip, string>;
     const before = (chip === 'fees' && read.fees ? read.fees : entries.filter((one) => inChip(one, chip))).length;
     const statement = monthName(lastFullMonth(new Date(now)));
     const deskList =
@@ -511,6 +526,7 @@ export function ActivityBoard({
             zone={timeZone}
             connect={read.connect}
             partial={read.part || Boolean(read.refused)}
+            older={plus !== ''}
           />
           {notice}
           {coming.map((one) => (
@@ -531,7 +547,7 @@ export function ActivityBoard({
                   tools={
                     <>
                       <span className="app-num" data-testid="money-count">
-                        {counted ? `${rows.length}${plus}` : NO_FIGURE}
+                        {!counted ? NO_FIGURE : plus ? d('Read count', { count: String(rows.length) }) : rows.length}
                       </span>
                       <LinkKey onPress={() => setSheet('export')}>
                         <Icon name="deposit" small />
@@ -549,7 +565,6 @@ export function ActivityBoard({
                   field={searchField}
                   shown={counted ? rows.length : null}
                   before={before}
-                  plus={plus}
                   chosen={<FilterChips narrow={narrow} accounts={accounts} />}
                 />
               </>

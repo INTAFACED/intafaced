@@ -17,6 +17,7 @@ import {
 import { BETA_CUSTODY } from '../beta/beta-host.mjs';
 import { startCustodyLayer } from './local-test-state.mjs';
 import { JOURNEY_DIR, journeyFiles } from './journey-shards.mjs';
+import { withoutOff } from '../../apps/customer/tests/real-app/services.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -30,7 +31,7 @@ test('a journey file names its journey; a part file names its journey too', () =
   assert.equal(journeyIdOf('J-cex-spot-10.pw.mjs'), 'J-cex-spot-10');
   assert.equal(journeyIdOf('J-cex-spot-10-venue.pw.mjs'), 'J-cex-spot-10');
   assert.equal(journeyIdOf('apps/customer/tests/real-app/J-identity-06-trusted.pw.mjs'), 'J-identity-06');
-  assert.equal(journeyIdOf('menu-reach.pw.mjs'), null);
+  assert.equal(journeyIdOf('no-journey.pw.mjs'), null);
 });
 
 test('the launch desk is the Order 1 journeys; every other file keeps the stack default', () => {
@@ -41,7 +42,7 @@ test('the launch desk is the Order 1 journeys; every other file keeps the stack 
   assert.deepEqual([...ids], ['J-a-1']);
   assert.equal(fileCustody('J-a-1-venue.pw.mjs', ids), 'off');
   assert.equal(fileCustody('J-b-1.pw.mjs', ids), 'on');
-  assert.equal(fileCustody('menu-reach.pw.mjs', ids), 'on');
+  assert.equal(fileCustody('no-journey.pw.mjs', ids), 'on');
   assert.throws(() => launchJourneyIds([]), /no journey/);
 });
 
@@ -191,4 +192,8 @@ test('a file that runs custody off never funds a customer through our ledger, wh
     [],
     'these files run custody off and fund through our ledger: fund the person where launch holds their money (the TEST partner, their TEST venue account or wallet), or move the custodial check to a `<journey>-custodial.pw.mjs` part file',
   );
+});
+
+test('a stack that is put right between two walks keeps custody off', () => {
+  assert.deepEqual(withoutOff({ LOCAL_STACK_HOSTS: 'off', LOCAL_STACK_CUSTODY_LAYER: 'off' }), { LOCAL_STACK_CUSTODY_LAYER: 'off' });
 });

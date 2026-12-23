@@ -20,7 +20,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-matching · svc-trade · svc-pay · svc-bank · the services behind the Customer's
  *   More door, Notifications and P2P (svc-token, -p2p, -academy, -support, -market,
- *   -notify, -agents, -blueprint, -quant, -execution, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
+ *   -notify, -agents, -blueprint, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -109,9 +109,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
-import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
-import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
@@ -139,7 +137,6 @@ import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb 
 import bank from './local-stack-services/bank.mjs';
 import blueprint from './local-stack-services/blueprint.mjs';
 import edge from './local-stack-services/edge.mjs';
-import execution from './local-stack-services/execution.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
@@ -287,7 +284,7 @@ const PG_OS_USER = localPgOsUser();
 const PNPM_PATH = [path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].join(':');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const CHAIN_START_BUDGET_MS = 120_000;
+const CHAIN_START_BUDGET_MS = 120_000;
 const say = (line = '') => process.stdout.write(`${line}\n`);
 const fail = (msg, code = 1) => {
   process.stderr.write(`\nlocal-test-stack: ${msg}\n`);
@@ -379,7 +376,6 @@ const SECRET_NAMES = [
   'identityApiKeySigning',
   'identityKycDoc',
   'identityPayQr',
-  'wsStatusRead',
   'tradeVipProofKey',
   'tradeAgentKeySeed',
 ];
@@ -447,7 +443,6 @@ export const S2S_SERVICES = [
   'svc-bank',
   'svc-campaigns',
   'svc-edge',
-  'svc-execution',
   'svc-identity',
   'svc-ledger',
   'svc-market',
@@ -540,7 +535,7 @@ function ownedAlive(rec) {
   return processRecordMatches(rec, readProcessIdentity(rec?.pid));
 }
 
-export function offOverrides(env = process.env) {
+function offOverrides(env = process.env) {
   return Object.keys(env)
     .filter((k) => /^LOCAL_STACK_[A-Z0-9_]+$/.test(k) && env[k] === 'off' && !STACK_START_SETTINGS.has(k))
     .sort();
@@ -788,7 +783,6 @@ const BACKEND_PKGS = [
   'svc-market',
   'svc-blueprint',
   'svc-quant',
-  'svc-execution',
   'svc-mining-pool',
   'svc-ops',
   'svc-protocol',
@@ -842,7 +836,7 @@ function runPnpmAsync(args, label, extraEnv = {}, cmd = 'pnpm') {
   });
 }
 
-export async function inPool(items, limit, task) {
+async function inPool(items, limit, task) {
   const queue = [...items];
   const lane = async () => {
     while (queue.length) await task(queue.shift());
@@ -862,7 +856,7 @@ function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) 
   return r.status === 0;
 }
 
-export function serviceSettingsMoved(stamp, { repo, head, edits }) {
+function serviceSettingsMoved(stamp, { repo, head, edits }) {
   return !buildStillFresh(
     { stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.settingsEdits },
     { repo, head, edits },
@@ -872,9 +866,9 @@ export function serviceSettingsMoved(stamp, { repo, head, edits }) {
 
 const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
 
-export const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
+const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
-export function worktreeEdits(paths, exclude = [], repo = REPO) {
+function worktreeEdits(paths, exclude = [], repo = REPO) {
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];
   const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...spec], { cwd: repo });
   if (status.status !== 0 || status.error) return `unreadable:${Date.now()}`;
@@ -903,7 +897,7 @@ export function buildStillFresh({ stampRepo, stampHead, stampEdits }, { repo, he
 
 const newBuildId = () => `${new Date().toISOString()}-${crypto.randomBytes(4).toString('hex')}`;
 
-export function backendDecision({ rebuild = false, stamp, repo, head, edits, customerOk = true, missing = [] }, unchanged) {
+function backendDecision({ rebuild = false, stamp, repo, head, edits, customerOk = true, missing = [] }, unchanged) {
   const fresh =
     !rebuild &&
     buildStillFresh({ stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.edits }, { repo, head, edits }, unchanged);
@@ -915,11 +909,11 @@ export function settingsMark(env) {
   return crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-export function onCurrentSettings(rec, settings) {
+function onCurrentSettings(rec, settings) {
   return rec?.settings === settings;
 }
 
-export const restartsOnSettings = (env = process.env) => env.LOCAL_STACK_RESTART_ON_SETTINGS === 'on';
+const restartsOnSettings = (env = process.env) => env.LOCAL_STACK_RESTART_ON_SETTINGS === 'on';
 
 export function restartReason(rec, build, settings) {
   if (!onCurrentBuild(rec, build)) return 'the new build';
@@ -1039,13 +1033,9 @@ function cmdCustomerDist(args) {
 
 const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
 
-export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
+function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
   return (
-    indexExists &&
-    stamp.customerBuilt !== false &&
-    stamp.customerTeamUrl === teamUrl &&
-    stamp.customerPositions === true &&
-    (stamp.customerBetaVolt === true) === betaVolt
+    indexExists && stamp.customerBuilt !== false && stamp.customerTeamUrl === teamUrl && (stamp.customerBetaVolt === true) === betaVolt
   );
 }
 
@@ -1066,6 +1056,15 @@ function buildPlan(rebuild, act = activeCustomerDist()) {
   return { head, edits, stamp, override, missing, backend, customer: backend === 'full' && !override };
 }
 
+/** A build that ends early leaves files of two versions behind, so what it builds counts as not built from its first step to its last. */
+function forgetBuild(...heads) {
+  if (!fs.existsSync(P.buildStamp)) return;
+  const stamp = readJson(P.buildStamp);
+  // The services run on the packages, and every app's build writes those too.
+  if (!sourceUnchangedSince(stamp.head, gitHead(), ['packages', 'pnpm-lock.yaml'])) heads.push('head');
+  writePrivate(P.buildStamp, JSON.stringify({ ...stamp, ...Object.fromEntries(heads.map((h) => [h, null])) }, null, 2));
+}
+
 const ADMIN_SOURCE_PATHS = ['apps/admin', 'packages', 'pnpm-lock.yaml'];
 
 function ensureAdminBuilt(rebuild) {
@@ -1081,6 +1080,7 @@ function ensureAdminBuilt(rebuild) {
   )
     return;
   say('  build: founder console (apps/admin)…');
+  forgetBuild('adminHead');
   runPnpm(['--filter', '@intafaced/admin...', 'build'], 'build-admin');
   const after = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
@@ -1089,7 +1089,7 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
-export function swapBuild(next, dist) {
+function swapBuild(next, dist) {
   if (!fs.existsSync(path.join(next, 'index.html'))) throw new Error(`no finished build in ${next}; ${dist} is unchanged`);
   const old = `${dist}-old`;
   fs.rmSync(old, { recursive: true, force: true });
@@ -1098,11 +1098,11 @@ export function swapBuild(next, dist) {
   fs.rmSync(old, { recursive: true, force: true });
 }
 
-function buildBeside(app, dist, env = {}, finish = () => {}) {
+function buildBeside(app, dist, env = {}) {
   const next = `${dist}-next`;
-  runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
+  if (process.env.LOCAL_STACK_BACKEND_PREBUILT !== '1')
+    runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
   runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
-  finish(next);
   swapBuild(next, dist);
 }
 
@@ -1117,6 +1117,7 @@ function ensureInvitationBuilt(rebuild) {
   const stamped = { stampRepo: stamp.invitationRepo, stampHead: stamp.invitationHead, stampEdits: stamp.invitationEdits };
   if (!rebuild && built && buildStillFresh(stamped, { repo: REPO, head, edits }, unchanged)) return;
   say('  build: invitation site (apps/invitation)…');
+  forgetBuild();
   buildBeside('invitation', P.invitationDist);
   const now = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
@@ -1143,7 +1144,7 @@ function crateAndPathDeps(dir, seen = new Set()) {
   return [...seen];
 }
 
-export function rustBinInputs(name, repo = REPO) {
+function rustBinInputs(name, repo = REPO) {
   const walk = (dir) =>
     fs.existsSync(dir)
       ? fs
@@ -1230,6 +1231,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
+  forgetBuild('head');
   if (backend === 'missing') {
     say(`  build: ${missing.length} service(s) not built yet (${missing.map((m) => m.replace('svc-', '')).join(', ')})…`);
     runPnpm([...missing.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend-missing');
@@ -1257,19 +1259,10 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (!override) {
     say('  build: customer app…');
-    let maps;
-    buildBeside(
-      'customer',
-      P.customerDist,
-      {
-        VITE_TEAM_URL: TEAM_TLS_ORIGIN,
-        INTAFACED_SOURCEMAP: 'hidden',
-        ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-      },
-      (next) => (maps = reduceMaps(REPO, next)),
-    );
-    const { reduced, dropped } = maps;
-    say(`  build: customer app position maps: ${reduced} reduced, ${dropped} unreadable and dropped; no .map file kept`);
+    buildBeside('customer', P.customerDist, {
+      VITE_TEAM_URL: TEAM_TLS_ORIGIN,
+      ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
+    });
   }
   writePrivate(
     P.buildStamp,
@@ -1286,7 +1279,6 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         backendBuild: backendChanged || settingsMoved ? newBuildId() : stamp.backendBuild,
         customerBuild: override ? stamp.customerBuild : newBuildId(),
         customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
-        customerPositions: override ? stamp.customerPositions : true,
         customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
       },
       null,
@@ -1451,7 +1443,6 @@ const EDGE_UPSTREAMS = {
   ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
   MARKET_URL: 'market',
-  EXECUTION_URL: 'execution',
   QUANT_URL: 'quant',
   TAX_URL: 'tax',
   MINING_POOL_URL: 'mining-pool',
@@ -1460,10 +1451,6 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
   DEX_URL: 'dex',
   CAMPAIGNS_URL: 'campaigns',
-};
-
-const EDGE_ABSENT = {
-  CONNECT_URL: 'Operator data-lake door; not a customer door.',
 };
 
 const SERVICES = [
@@ -1483,7 +1470,6 @@ const SERVICES = [
   agents,
   blueprint,
   quant,
-  execution,
   tax,
   miningPool,
   protocol,
@@ -1494,7 +1480,7 @@ const SERVICES = [
   edge,
 ];
 
-export function startDependencies(defs, def, envOf = (d) => d.env()) {
+function startDependencies(defs, def, envOf = (d) => d.env()) {
   const port = (d) => String(envOf(d).HTTP_PORT);
   const values = Object.values(envOf(def)).map(String);
   const before = defs.slice(0, defs.indexOf(def));
@@ -1504,13 +1490,13 @@ export function startDependencies(defs, def, envOf = (d) => d.env()) {
   });
 }
 
-export function absentWhy(name, chain) {
+function absentWhy(name, chain) {
   if (name === 'indexer' && !chain)
     return 'no TEST chain to follow (no anvil binary, or the chain is not running); the explorer reads answer as a service that did not answer';
   return null;
 }
 
-export async function startServices(all, { chain = testChain(), start = startNodeService } = {}) {
+async function startServices(all, { chain = testChain(), start = startNodeService } = {}) {
   const defs = all.filter((d) => {
     const why = absentWhy(d.name, chain);
     if (why) say(`  ${d.name}: not started, ${why}`);
@@ -1550,7 +1536,6 @@ function serviceDefs(secrets) {
     PLACEHOLDER_OPERATOR_IDS,
     TEST_FUTURES_LADDER_POLICY,
     EDGE_UPSTREAMS,
-    EDGE_ABSENT,
     testChain,
   };
   return SERVICES.map((service) => service(ctx));
@@ -1642,9 +1627,9 @@ function testChain() {
   };
 }
 
-export const CHAIN_DERIVED = [{ service: 'indexer', schema: 'indexer' }];
+const CHAIN_DERIVED = [{ service: 'indexer', schema: 'indexer' }];
 
-export function emptySchemaSql(schema) {
+function emptySchemaSql(schema) {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error(`not a schema name: ${schema}`);
   return `SET lock_timeout = '10s';
 DO $$ DECLARE t text; BEGIN
@@ -1686,7 +1671,6 @@ async function startTestChain(secrets) {
   }
   renewed = await startNewAnvil(procs, bin);
   await waitForChain();
-  if ((await chainStatus()).gate !== 'open') fail('the TEST chain gate is closed; a journey left it shut (local-test-chain.mjs gate open)');
   await installTestBridge().catch((err) => fail(`installing the TEST bridge failed: ${err.message}`));
   const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
@@ -1721,7 +1705,7 @@ export async function startNewAnvil(
   return true;
 }
 
-export async function waitForChain({
+async function waitForChain({
   ask = rpcChainId,
   alive = () => ownedAlive(readProcs().chain),
   pause = sleep,
@@ -1736,12 +1720,14 @@ export async function waitForChain({
     if ((await ask()) === want) return;
     if (!alive()) return stop(`the TEST chain stopped before it answered chain id ${want} on ${GATE_URL} (see ${log})`);
     if (now() >= deadline)
-      return stop(`the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log})`);
+      return stop(
+        `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}); a journey may have left its gate shut (local-test-chain.mjs gate open)`,
+      );
     await pause(500);
   }
 }
 
-export function afterSeed({ seeded, renewed, forget, stop = fail }) {
+function afterSeed({ seeded, renewed, forget, stop = fail }) {
   if (seeded.status !== 0) stop(`seeding the TEST chain failed:\n${seeded.output}`);
   return renewed ? forget() : [];
 }
@@ -1805,7 +1791,7 @@ export function portDecision({ owned, healthy, portInUse }) {
   return portInUse ? 'refuse' : 'start';
 }
 
-export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
+async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   const env = def.env();
   const port = Number(env.HTTP_PORT);
   const procs = readProcs();
@@ -1827,13 +1813,12 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
       : 'no record';
     portTaken(port, def.name, seen);
   }
-  for (const d of ['matching', 'execution']) fs.mkdirSync(path.join(P.data, d), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.join(P.data, 'matching'), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-  const node = !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
-  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, ...node.flags, entry];
+  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, entry];
   const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
-  const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build, settings });
+  const pid = startProc(def.name, argv, env, cwd, { build, settings });
   if (def.name === 'ops') {
     const procs = readProcs();
     procs.ops.outreachConfig = env.OPS_OUTREACH_CONFIG ?? null;
@@ -1861,8 +1846,8 @@ async function cmdSecondWorker([name, action]) {
   let port = SECOND_WORKER_PORT_BASE;
   while (await portOpen(port)) port += 1;
   const entry = path.join(REPO, 'services', `svc-${name}`, 'dist', def.entry ?? 'index.js');
-  const node = nodeServiceReach(codeReachDir(STATE), worker, { ...env, HTTP_PORT: String(port) });
-  const pid = startProc(worker, [process.execPath, ...node.flags, entry], node.env, path.join(REPO, 'services', `svc-${name}`));
+  const cwd = path.join(REPO, 'services', `svc-${name}`);
+  const pid = startProc(worker, [process.execPath, entry], { ...env, HTTP_PORT: String(port) }, cwd);
   await waitHealthy(worker, `http://${HOST}:${port}/health`, pid);
   say(`  ${worker}: running on port ${port} (pid ${pid})`);
 }
@@ -1952,7 +1937,7 @@ export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML
   return text.includes(banner) ? 'ready' : 'restart';
 }
 
-export async function bannerSiteReady(name, rec, url, port, io = {}) {
+async function bannerSiteReady(name, rec, url, port, io = {}) {
   const { alive = ownedAlive, get = (at) => waitHealthy(name, at, rec.pid), stop = stopProc, open = portOpen } = io;
   const owned = alive(rec);
   const res = owned ? await get(url) : { status: 0, text: '' };
@@ -1966,7 +1951,7 @@ export async function bannerSiteReady(name, rec, url, port, io = {}) {
   return false;
 }
 
-export function customerSiteEnv(env = process.env) {
+function customerSiteEnv(env = process.env) {
   const origin = publicOrigin(env);
   return {
     ...baseEnv(),
@@ -1976,7 +1961,7 @@ export function customerSiteEnv(env = process.env) {
   };
 }
 
-export async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('customerBuild');
   await stop('customer', readProcs().customer, build, PORTS.customer);
   const procs = readProcs();
@@ -1987,7 +1972,7 @@ export async function startCustomer({ stop = stopForNewBuild, ready = bannerSite
   await waitHealthy('customer', url, pid, 20_000);
 }
 
-export async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
+async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
   const build = currentBuild('backendBuild');
   await stop('video-store', readProcs()['video-store'], build, PORTS['video-store']);
   const procs = readProcs();
@@ -1999,7 +1984,7 @@ export async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) 
   await waitHealthy('video-store', url, pid, 20_000);
 }
 
-export async function startRailStatements({ stop = stopForNewBuild } = {}) {
+async function startRailStatements({ stop = stopForNewBuild } = {}) {
   const build = currentBuild('backendBuild');
   await stop('rail-statements', readProcs()['rail-statements'], build, PORTS['rail-statements']);
   const procs = readProcs();
@@ -2010,7 +1995,7 @@ export async function startRailStatements({ stop = stopForNewBuild } = {}) {
   await waitHealthy('rail-statements', url, pid, 20_000);
 }
 
-export function testWalletProviderEnv(env = process.env) {
+function testWalletProviderEnv(env = process.env) {
   const origin = publicOrigin(env);
   return {
     ...baseEnv(),
@@ -2020,7 +2005,7 @@ export function testWalletProviderEnv(env = process.env) {
   };
 }
 
-export async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
+async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   const build = currentBuild('backendBuild');
   await stop('test-wallet-provider', readProcs()['test-wallet-provider'], build, PORTS['test-wallet-provider']);
   const procs = readProcs();
@@ -2033,7 +2018,7 @@ export async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   await waitHealthy('test-wallet-provider', url, pid, 20_000);
 }
 
-export function userVenueOn(env = process.env) {
+function userVenueOn(env = process.env) {
   try {
     return userVenueSwitchOn(env.LOCAL_STACK_USER_VENUE);
   } catch (err) {
@@ -2101,7 +2086,7 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   await waitHealthy(name, url, pid, 20_000);
 }
 
-export function venueAnswersFor(healthText, kind, hl, strict = false) {
+function venueAnswersFor(healthText, kind, hl, strict = false) {
   let parsed = null;
   try {
     parsed = JSON.parse(healthText);
@@ -2113,7 +2098,7 @@ export function venueAnswersFor(healthText, kind, hl, strict = false) {
   return source !== null && source.kind === kind && source.recording === hl.recording && source.trader === hl.trader;
 }
 
-export async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('invitationBuild');
   await stop('invitation', readProcs().invitation, build, PORTS.invitation);
   const procs = readProcs();
@@ -2136,7 +2121,7 @@ function writeApexStandIn() {
   );
 }
 
-export async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('customerBuild');
   await stop('apex', readProcs().apex, build, PORTS.apex);
   const procs = readProcs();
@@ -2165,7 +2150,9 @@ const TREASURY_RENEW_MS = 60 * 60 * 1000;
 
 async function consoleTreasuryEnv() {
   try {
-    const minted = await consoleTreasuryToken(await makeContext({ log: () => {} }), { ttlSeconds: TREASURY_TTL_SECONDS });
+    const minted = await consoleTreasuryToken(await makeContext({ log: () => {}, keepSignIns: true }), {
+      ttlSeconds: TREASURY_TTL_SECONDS,
+    });
     if (minted) return { env: { ADMIN_TREASURY_TOKEN: minted.token }, expiresAt: minted.expiresAt.toISOString() };
     say('  admin: the founder pair is not enrolled, so the console keeps its treasury doors parked');
   } catch (err) {
@@ -2179,7 +2166,7 @@ function treasuryHeldUntil(rec) {
   return Number.isFinite(until) && until > Date.now() ? until : null;
 }
 
-export async function startAdmin(secrets, { stop = stopForNewBuild } = {}) {
+async function startAdmin(secrets, { stop = stopForNewBuild } = {}) {
   let procs = readProcs();
   const url = `${ADMIN_ORIGIN}/login`;
   let treasury = null;
@@ -2233,7 +2220,7 @@ export async function startTeamTls({ stop = stopForNewBuild } = {}) {
   fail(`team-tls did not answer at ${TEAM_TLS_ORIGIN}/login within 20s (see ${path.join(P.logs, 'team-tls.log')})`);
 }
 
-export const consoleServer = (handle) => http.createServer({ keepAliveTimeout: 0 }, (rq, rs) => handle(rq, rs));
+const consoleServer = (handle) => http.createServer({ keepAliveTimeout: 0 }, (rq, rs) => handle(rq, rs));
 
 async function serveAdmin(port = PORTS.admin) {
   const req = createRequire(path.join(P.admin, 'package.json'));
@@ -2254,7 +2241,7 @@ function serviceNames() {
   return serviceDefs(PLAN_SECRETS).map((d) => d.name);
 }
 
-export async function indexerHalt(get = httpGet) {
+async function indexerHalt(get = httpGet) {
   const r = await get(`${urlOf('indexer')}/ready`, 2500);
   try {
     const body = JSON.parse(r.text);
@@ -2264,7 +2251,7 @@ export async function indexerHalt(get = httpGet) {
   }
 }
 
-export async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
+async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
   const t0 = now();
   let r = await read();
   while (r.status === 0 && alive() && now() - t0 < windowMs) {
@@ -2371,7 +2358,7 @@ async function healthTable({ gateMarket = false } = {}) {
   return healthAllOk(rows, { gateMarket, marketBad });
 }
 
-export async function natsHealthRow({
+async function natsHealthRow({
   procs,
   read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
 }) {
@@ -2397,28 +2384,28 @@ export async function serviceHealthRow(
   return [`svc-${n}`, PORTS[n], procs[n]?.pid ?? '-', state];
 }
 
-export function adaptersWanted(env = process.env) {
+function adaptersWanted(env = process.env) {
   const venues = userVenueOn(env) ? userVenueCount(env.LOCAL_STACK_USER_VENUE) : 0;
   return { 'test-venue': venues >= 1, 'test-venue-b': venues === 2, 'test-wallet-provider': !profileOff('test-wallet-provider', env) };
 }
 
-export const PROFILE_OFF = 'off (not in this profile)';
+const PROFILE_OFF = 'off (not in this profile)';
 
 const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(name.split(' ')[0]) ? PROFILE_OFF : state];
 
-export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet }) {
+async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet }) {
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
   const adapter = await get(`${urlOf(name)}/health`, 2500);
   return [`${name} (TEST)`, PORTS[name], procs[name].pid ?? '-', adapter.status === 200 ? 'ok (TEST)' : `DOWN (${adapter.status})`];
 }
 
-export function adminWantedBy(flags, only, recorded) {
+function adminWantedBy(flags, only, recorded) {
   if (flags.includes('--no-admin')) return false;
   if (!only || only.includes('admin') || only.includes('team-tls')) return true;
   return recorded !== 'off';
 }
 
-export function consoleRows({ adminWanted, admin, teamTls }) {
+function consoleRows({ adminWanted, admin, teamTls }) {
   const off = 'off (--no-admin; bring it up: pnpm local:stack restart admin)';
   const adminUp = admin.status === 200;
   return [
@@ -2441,7 +2428,7 @@ export async function stopThenMigrate({
   migrateSchemas = migrate,
 }) {
   const toStart = wanted.filter((d) => !alive(procs[d.name]) || !onCurrentBuild(procs[d.name], build));
-  for (const d of toStart) await stop(d.name, procs[d.name], build, PORTS[d.name]);
+  await Promise.all(toStart.map((d) => stop(d.name, procs[d.name], build, PORTS[d.name])));
   await migrateSchemas(
     secrets,
     SCHEMAS.filter((s) => toStart.some((d) => d.name === serviceOfSchema(s))),
@@ -2449,7 +2436,7 @@ export async function stopThenMigrate({
   return toStart;
 }
 
-export async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas = migrate }) {
+async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas = migrate }) {
   const extra = renewed.filter((name) => !toStart.some((d) => d.name === name));
   if (extra.length)
     await migrateSchemas(
@@ -2459,7 +2446,7 @@ export async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas
   return extra;
 }
 
-export function withRenewed(wanted, defs, renewed) {
+function withRenewed(wanted, defs, renewed) {
   return [...wanted, ...defs.filter((d) => renewed.includes(d.name) && !wanted.some((w) => w.name === d.name))];
 }
 
@@ -2492,11 +2479,17 @@ async function cmdBuild(flags) {
   const running = Object.entries(readProcs())
     .filter(([, rec]) => ownedAlive(rec))
     .map(([name]) => name);
-  if (running.length) fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved`, 2);
+  if (running.length && !flags.includes('--beside'))
+    fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved, or build --beside it`, 2);
+  // `start` would refuse after the beta closed for it.
+  if (flags.includes('--beside')) refuseFullDisk();
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
-  ensureBuilt(flags.includes('--rebuild'), { admin: !flags.includes('--no-admin') });
-  if (!profileOff('invitation')) ensureInvitationBuilt(flags.includes('--rebuild'));
+  const rebuild = flags.includes('--rebuild');
+  if (!flags.includes('--no-admin') && !profileOff('admin')) ensureAdminBuilt(rebuild);
+  if (!profileOff('invitation')) ensureInvitationBuilt(rebuild);
+  // The Customer app goes last: beside a running stack, its pages find their files until just before the restart.
+  ensureBuilt(rebuild, { admin: false });
   say(`  build: stamp ${P.buildStamp}`);
 }
 
@@ -2595,7 +2588,7 @@ const LAUNCHERS = new Set([
   'script',
   'time',
 ]);
-export function agentOwner(parents = processParents, names = processNames, identity = readProcessIdentity) {
+function agentOwner(parents = processParents, names = processNames, identity = readProcessIdentity) {
   const ppid = parents();
   const comm = names();
   if (!ppid || !comm) return null;
@@ -2740,6 +2733,11 @@ async function claimShared(leave) {
   return false;
 }
 
+function refuseFullDisk() {
+  const free = freeGb();
+  if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
+}
+
 async function cmdStart(flags) {
   await takeSlot();
   await refuseOtherStack();
@@ -2747,8 +2745,7 @@ async function cmdStart(flags) {
   say('INTAFACED local test stack');
   say(`  repo ${REPO}`);
   say(`  state ${STATE}`);
-  const free = freeGb();
-  if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
+  refuseFullDisk();
   for (const b of [`${PG_BIN}/pg_ctl`, `${PG_BIN}/initdb`, `${PG_BIN}/psql`, `${PG_BIN}/pg_controldata`])
     if (!fs.existsSync(b)) fail(`missing ${b} (install PostgreSQL 16 via Homebrew)`);
   const only = onlyFlag(flags);
@@ -2970,10 +2967,7 @@ function cmdPlan(flags) {
     onCurrentBuild: onCurrentBuild(procs[d.name], currentBuild('backendBuild')),
   }));
   const edgeEnv = defs.find((d) => d.name === 'edge').env();
-  const edgeUpstreams = Object.fromEntries([
-    ...Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]),
-    ...Object.entries(EDGE_ABSENT).map(([k, reason]) => [k, { url: edgeEnv[k], service: null, absentReason: reason }]),
-  ]);
+  const edgeUpstreams = Object.fromEntries(Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]));
   const act = activeCustomerDist();
   const bp = buildPlan(flags.includes('--rebuild'), act);
   const customer = { source: act.source, dir: act.dir ?? null, error: act.error ?? null, wouldBuild: bp.customer };
@@ -2994,7 +2988,7 @@ function cmdPlan(flags) {
   say(`  ${describeCustomerDist()}`);
   say(`  Customer build on next start: ${bp.customer ? 'yes' : 'no'}`);
   say('  Edge upstreams:');
-  for (const [k, v] of Object.entries(edgeUpstreams)) say(`    ${k.padEnd(16)}${v.service ?? `ABSENT (${v.absentReason})`}`);
+  for (const [k, v] of Object.entries(edgeUpstreams)) say(`    ${k.padEnd(16)}${v.service}`);
 }
 
 function restartNames() {
@@ -3011,7 +3005,7 @@ function restartNames() {
   ];
 }
 
-export async function cmdRestart(
+async function cmdRestart(
   names,
   { take = takeSlot, refuse = refuseOtherStack, stop = cmdStop, start = cmdStart, adminWanted = () => readText(P.adminWanted) } = {},
 ) {
@@ -3098,11 +3092,12 @@ function serveSigningPage(site, req, res) {
 }
 
 const API_SECURITY = apiSecurityHeaders();
-export const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
+const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
 const CSP_REPORT_PATH = '/__csp-report';
 
 export function customerSecurityHeaders(env = process.env) {
-  const walletReads = userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? ` ${HL_TESTNET_READ_ORIGIN}` : '';
+  const readOrigins = [HL_TESTNET_READ_ORIGIN, HL_TESTNET_READ_ORIGIN.replace('https:', 'wss:')];
+  const walletReads = userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? ` ${readOrigins.join(' ')}` : '';
   return securityHeaders({
     mediaSrc: `'self' blob: ${urlOf('video-store')}`,
     connectSrc: `'self' http://localhost:${PORTS.edge}${walletReads}`,
@@ -4250,7 +4245,7 @@ function chainArgs(rawArgs) {
   return { args, label, index };
 }
 
-export function chainTxHash(address, label) {
+function chainTxHash(address, label) {
   return `0x${crypto.createHash('sha256').update(`local-test-chain-deposit:${address}:${label}`).digest('hex')}`;
 }
 
@@ -4506,7 +4501,7 @@ async function deliverCardSandbox(payload) {
   return { status: res.status, text: await res.text() };
 }
 
-export function cardTermsPayload(merchantId, termsJson, now = new Date()) {
+function cardTermsPayload(merchantId, termsJson, now = new Date()) {
   if (!/^[0-9a-f-]{36}$/i.test(merchantId ?? '')) throw new Error(`bad merchant id: ${merchantId}`);
   let terms;
   try {

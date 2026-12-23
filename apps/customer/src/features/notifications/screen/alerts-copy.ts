@@ -73,6 +73,8 @@ const en = {
   repeatLast: 'last {when}',
   sourceLabel: 'Price to watch',
   sourceMark: 'Mid price (the last trade when one side of the book is empty)',
+  sourceMid: 'Mid price',
+  sourceMidHint: 'When one side of the book is empty, the last trade counts.',
   sourceBid: 'Best bid',
   sourceAsk: 'Best ask',
   sourceLast: 'Last trade',
@@ -102,7 +104,6 @@ const en = {
   intro: 'Get a notification when a market reaches a price you choose. Each alert triggers once. It never places an order.',
   businessNote: 'Price alerts belong to your personal account. Switch to your personal account to use them.',
   evalReady: 'Price checks are connected. An alert triggers once, the first time the price reaches your level.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   evalDark:
     'Price checks are not connected on this platform. You can save an alert, but none can trigger while price checks are not connected.',
   evalNoDelivery:
@@ -408,6 +409,8 @@ const es = {
   repeatLast: 'última {when}',
   sourceLabel: 'Precio que vigilar',
   sourceMark: 'Precio medio (la última operación cuando un lado del libro está vacío)',
+  sourceMid: 'Precio medio',
+  sourceMidHint: 'Si un lado del libro está vacío, cuenta la última operación.',
   sourceBid: 'Mejor compra',
   sourceAsk: 'Mejor venta',
   sourceLast: 'Última operación',
@@ -703,6 +706,8 @@ const fr = {
   repeatLast: 'dernier {when}',
   sourceLabel: 'Prix à surveiller',
   sourceMark: 'Prix médian (la dernière transaction quand un côté du carnet est vide)',
+  sourceMid: 'Prix médian',
+  sourceMidHint: 'Si un côté du carnet est vide, la dernière transaction compte.',
   sourceBid: 'Meilleure offre d’achat',
   sourceAsk: 'Meilleure offre de vente',
   sourceLast: 'Dernière transaction',

@@ -741,6 +741,7 @@ export const appRouter = mergeRouters(
   createIdentityRouter(auth, rank, {
     securityStepUp,
     registrationOpen: env.REGISTRATION_OPEN,
+    nextFrontUserIds: env.IDENTITY_NEXT_FRONT_USER_IDS,
     ...(env.REGISTRATION_EMAIL_ALLOWLIST ? { registrationAllowlist: env.REGISTRATION_EMAIL_ALLOWLIST } : {}),
     extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
     handleLookupLimiter: new PgHandleLookupLimiter(sql),

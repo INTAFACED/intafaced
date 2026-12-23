@@ -26,6 +26,7 @@ function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
         { href: '/help', label: t('Help') },
       ]
     : [
+        { href: APP_LINKS.home, label: t('Home') },
         { href: APP_LINKS.trade, label: t('Markets') },
         { href: '/help', label: t('Help') },
       ];
@@ -92,7 +93,22 @@ export function DeskBar({ path, search, onSignOut }: { path: string; search?: Re
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
   return (
     <>
-      {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
+      {createPortal(
+        <>
+          <DeskMenu onSignOut={onSignOut} />
+          {session || restoring ? null : (
+            <nav className="ds-doors" aria-label={t('Public navigation')}>
+              <a className="ds-link" href={APP_LINKS.home}>
+                {t('Home')}
+              </a>
+              <a className="ds-link" href={APP_LINKS.trade}>
+                {t('Markets')}
+              </a>
+            </nav>
+          )}
+        </>,
+        slots.links,
+      )}
       {search && createPortal(search, slots.notices)}
       {createPortal(session ? <LazyBell path={path} parts="ds" /> : null, slots.notices)}
       {createPortal(

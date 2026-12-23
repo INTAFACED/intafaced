@@ -1,6 +1,6 @@
 import { createArchiveClient } from './outreach/archive-publication.js';
 import Fastify from 'fastify';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { migrateOutreach } from './db/migrate.js';
 import { OutreachCrm } from './outreach/crm.js';
@@ -14,37 +14,17 @@ import { SqlStaffHoldStore } from './staff-holds/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
 import { createReversalLedger } from './ledger-reversals/ledger.js';
 import { SqlReversalStore } from './ledger-reversals/store.js';
-import { SqlAnnouncementStore } from './console-announcements/store.js';
-import { SqlPreferenceStore } from './console-preferences/store.js';
-import { SqlServiceRecordStore } from './service-records/store.js';
-import { SqlIncidentStore } from './incidents/store.js';
-import { parseIncidentSeverities } from '@intafaced/contracts/ops-incidents';
 import { SqlPublicSettingsBook } from './outreach/public-settings.js';
-import { createCapitalSources } from './capital/sources.js';
-import { SqlCapitalStore } from './capital/store.js';
-import { CAPITAL_EVALUATE_MS, CapitalDesk } from './capital/desk.js';
-import { testVenuesFor } from './capital/test-venue.js';
-import { createVenueReader } from './capital/venues.js';
-import { createFeeRevenueClient } from './fee-revenue-client.js';
+import { createPgHiddenListings } from './protocol-listing/hidden.js';
 import { createOutreachNotificationClient } from './outreach/notification-client.js';
 import { OutreachNotificationWorker } from './outreach/notification-worker.js';
-import { createPgAlertRuleStore } from './alerts/rule-store.js';
 import { createPgComplianceStore } from './compliance/store.js';
-import { AlertRules } from './alerts/rules.js';
-import { AlertEvaluator } from './alerts/runner.js';
-import { warehouseSignalReader } from './alerts/signals.js';
-import { createPgAlertState } from './alerts/state-store.js';
-import { createPgAlertDesk } from './alerts/desk-store.js';
 import { createPgRestoreStore } from './restore-store.js';
 import { probeRestoreArchive } from './restore/archive-probe.js';
 import { createRestoreDesk } from './restore/desk.js';
 import { createPgRestoreRunStore } from './restore/run-store.js';
 import { createLedgerFreezeReader } from './restore/platform-halt.js';
 import { createWatermarkReader } from './restore/watermark-reader.js';
-import { createPgVenueCostStore } from './venue-cost-store.js';
-import { createListingDesk } from './protocol-listing/wiring.js';
-import { createPgListingStore } from './protocol-listing/store.js';
-import { createPgReasonCodeStore, createReasonCodes } from './protocol-listing/reason-codes.js';
 import { reapplyCompletedErasures } from './outreach/restore-privacy.js';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { buildEdgeContext } from './edge-context.js';
@@ -53,9 +33,7 @@ import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { env } from './env.js';
 import { createOpsRouter, type OpsRouter } from './router.js';
 import { createOpsApprovalClient } from './operator-desks.js';
-import { OpsService } from './ops-service.js';
-import { OPS_IDENTITY_UNWIRED, OPS_SUPPORT_UNWIRED, OpsError } from './codes.js';
-import { opsReadyUrlHonesty } from './ready-honesty.js';
+import { OpsError } from './codes.js';
 import { homeConfigFromEnv } from './home-config.js';
 import { valuationPricesFromEnv } from './valuation-prices.js';
 import { createEvaluationFeedClient } from './reconciliation-alerts/feed-client.js';
@@ -75,15 +53,6 @@ registerProcessHooks(
     environment: env.APP_ENV,
   }),
 );
-
-const ops = new OpsService({
-  warehouseEnv: process.env,
-  custodyWrap: env.OPS_CUSTODY_WRAP,
-  custodyFreezePolicy: env.OPS_CUSTODY_FREEZE_POLICY,
-  identitySource: async () => ({ status: 'absent', code: OPS_IDENTITY_UNWIRED, rows: [] }),
-  supportSource: async () => ({ status: 'absent', code: OPS_SUPPORT_UNWIRED, rows: [] }),
-  identityTeamSource: async () => ({ status: 'absent', code: OPS_IDENTITY_UNWIRED, rows: [] }),
-});
 
 const archivePublisher = createArchiveClient({
   environment: env.APP_ENV,
@@ -107,9 +76,6 @@ if (process.env.DATABASE_URL && Number.isInteger(poolMax) && poolMax > 0) {
     await candidate.end({ timeout: 1 });
   }
 }
-const alertRuleStore = crmSql ? createPgAlertRuleStore(crmSql) : null;
-const alertState = crmSql ? createPgAlertState(crmSql) : null;
-const alertDesk = crmSql ? createPgAlertDesk(crmSql) : undefined;
 let outreachConfiguration: unknown = null;
 try {
   outreachConfiguration = JSON.parse(process.env.OPS_OUTREACH_CONFIG ?? 'null');
@@ -169,21 +135,6 @@ const ledgerReversals = new LedgerReversalDesk({
     app.log.warn({ code, requestNo }, 'Ledger reversal worker skipped one request; it retries on the next tick');
   },
 });
-const protocolReasonCodes = env.OPS_PROTOCOL_REASON_CODES
-  ? env.OPS_PROTOCOL_REASON_CODES.split(',')
-      .map((code) => code.trim())
-      .filter(Boolean)
-  : null;
-const capitalStore = crmSql ? new SqlCapitalStore(crmSql) : undefined;
-const capitalSources = createCapitalSources({
-  ledgerUrl: env.LEDGER_URL,
-  bankUrl: env.BANK_URL,
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: s2sKey,
-});
-const capitalVenues = createVenueReader(
-  testVenuesFor(env.OPS_TEST_VENUE, env.OPS_TEST_VENUE_BUILDER_ACCOUNT, { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV }),
-);
 const founderAuthority = createFounderAuthority({
   identityUrl: env.IDENTITY_URL,
   serviceSecret: process.env.INTERNAL_SERVICE_SECRET,
@@ -196,7 +147,6 @@ const watermarkReader = createWatermarkReader({
   s2s: s2sKey,
 });
 const appRouter = createOpsRouter(
-  ops,
   {
     crm,
     ...(crmSql ? { publicSettings: new SqlPublicSettingsBook(crmSql) } : {}),
@@ -219,26 +169,9 @@ const appRouter = createOpsRouter(
           now: () => new Date().toISOString(),
         })
       : undefined,
-    venueCosts: crmSql ? createPgVenueCostStore(crmSql) : undefined,
-    feeRevenue: createFeeRevenueClient({
-      ledgerUrl: env.LEDGER_URL,
-      secret: env.INTERNAL_SERVICE_SECRET,
-      s2s: s2sKey,
-    }),
-    alertRules: alertRuleStore ? new AlertRules(alertRuleStore, () => new Date().toISOString(), randomUUID, alertDesk) : undefined,
-    alertState: alertState ?? undefined,
-    alertDesk,
-    alertHeartbeatMaxAgeSeconds: env.OPS_ALERT_HEARTBEAT_MAX_AGE_SECONDS ?? null,
+    hiddenListings: crmSql ? createPgHiddenListings(crmSql) : undefined,
     compliance: crmSql ? createPgComplianceStore(crmSql) : undefined,
     consoleMode: crmSql ? new SqlConsoleModeStore(crmSql) : undefined,
-    capital: capitalStore,
-    capitalSources,
-    ...(capitalVenues ? { capitalVenues } : {}),
-    announcements: crmSql ? new SqlAnnouncementStore(crmSql) : undefined,
-    preferences: crmSql ? new SqlPreferenceStore(crmSql) : undefined,
-    serviceRecords: crmSql ? new SqlServiceRecordStore(crmSql) : undefined,
-    incidents: crmSql ? new SqlIncidentStore(crmSql) : undefined,
-    incidentSeverities: parseIncidentSeverities(env.OPS_INCIDENT_SEVERITIES),
     staffHolds,
     ledgerReversals,
     homeConfig: homeConfigFromEnv(env),
@@ -249,18 +182,6 @@ const appRouter = createOpsRouter(
     reconciliationAlerts: reconciliationAlerts ?? undefined,
     reconciliationBus: () => (reconciliationBus ? 'attached' : 'detached'),
     approvals: approvalConsumer,
-    protocolListing: crmSql
-      ? createListingDesk({
-          store: createPgListingStore(crmSql),
-          approvals: approvalConsumer,
-          reasonCodes: createReasonCodes({
-            store: createPgReasonCodeStore(crmSql),
-            envCodes: protocolReasonCodes,
-            now: () => new Date().toISOString(),
-          }),
-          now: () => new Date().toISOString(),
-        })
-      : undefined,
   },
 );
 const edgeContext = buildEdgeContext(env);
@@ -272,7 +193,6 @@ const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, t
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async () => ({
   ready: true,
-  ...opsReadyUrlHonesty(env),
   outreach: {
     storage: crmSql ? 'configured' : 'unavailable',
     notifications: { ingress: notificationPort.configured ? 'configured' : 'unconfigured', gateway: 'unverified' },
@@ -280,7 +200,6 @@ app.get('/ready', async () => ({
   },
   alerts: {
     storage: crmSql ? 'configured' : 'unavailable',
-    evaluator: crmSql ? 'running' : 'unavailable',
     reconciliationFeed: reconciliationAlerts ? (evaluationFeed.configured ? 'configured' : 'unconfigured') : 'unavailable',
     events: 'outbox_only',
     reconciliationEvents: !reconciliationAlerts
@@ -324,48 +243,6 @@ const notificationTimer = setInterval(() => {
     });
 }, 1000);
 notificationTimer.unref();
-
-const alertEvaluator =
-  alertRuleStore && alertState
-    ? new AlertEvaluator({
-        rules: alertRuleStore,
-        state: alertState,
-        signals: warehouseSignalReader(ops),
-        ...(alertDesk ? { desk: alertDesk } : {}),
-      })
-    : null;
-let alertRun: Promise<void> | null = null;
-const alertTimer = setInterval(() => {
-  if (!alertEvaluator || alertRun) return;
-  alertRun = alertEvaluator
-    .tick()
-    .then(() => undefined)
-    .catch(() => {
-      app.log.warn({ code: 'ops.alert_evaluator_unavailable' }, 'Alert evaluation will retry on the next tick');
-    })
-    .finally(() => {
-      alertRun = null;
-    });
-}, 5000);
-alertTimer.unref();
-
-const capitalDesk = capitalStore
-  ? new CapitalDesk({ store: capitalStore, sources: capitalSources, approvals: undefined, now: () => new Date() })
-  : null;
-let capitalRun: Promise<void> | null = null;
-const capitalTimer = setInterval(() => {
-  if (!capitalDesk || capitalRun) return;
-  capitalRun = capitalDesk
-    .snapshot()
-    .then(() => undefined)
-    .catch(() => {
-      app.log.warn({ code: 'ops.capital.evaluate_failed' }, 'Capital monitor evaluation will retry on the next tick');
-    })
-    .finally(() => {
-      capitalRun = null;
-    });
-}, CAPITAL_EVALUATE_MS);
-capitalTimer.unref();
 
 let reconciliationRun: Promise<void> | null = null;
 const reconciliationTimer = setInterval(() => {
@@ -472,7 +349,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     void (async () => {
       clearInterval(notificationTimer);
       clearInterval(retentionTimer);
-      clearInterval(alertTimer);
       clearInterval(reconciliationTimer);
       clearInterval(holdTimer);
       clearInterval(reversalTimer);
@@ -480,7 +356,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       await app.close();
       await notificationRun;
       await retentionRun;
-      await alertRun;
       await reconciliationRun;
       await holdRun;
       await reversalRun;

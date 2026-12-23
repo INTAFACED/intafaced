@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../shared/coin-names';
 import { defineCopy } from '../../../shared/i18n';
 
 const messages = {
@@ -244,14 +245,27 @@ const messages = {
   'View last': 'Last trade',
   'View day': '24 hours',
   'View all rule':
-    'All time is realised plus unrealised: what your sales locked in and what what is still open would make if sold now, at the best bid.',
-  'View realised rule': 'What your sales locked in: what each sale received less the cost of the lots it used.',
-  'View unrealised rule': 'What what is still open would make if sold now, at the best bid, less what it cost.',
+    'All time is realised plus unrealised: what your sales locked in, and what is still open if sold now at the best bid. Fees and funding on perpetuals are inside realised.',
+  'View realised rule':
+    'What your sales locked in: what each sale received less the cost of the lots it used. Perpetuals count what the venue settled, less its fees, with funding.',
+  'View unrealised rule':
+    'What is still open, if sold now at the best bid, less what it cost. An open perpetual counts at the venue’s mark price.',
   'View last rule': 'How your newest trade did: a sale’s result, or what a buy still open would make if sold now, at the best bid.',
   'View day rule':
     'How what is open now moved in the last 24 hours. A coin bought inside the 24 hours counts from what it cost, not from the price a day ago.',
   'Figure cost unknown': 'Not known: some cost is not known',
   'Figure no price': 'Not known: no price now',
+  'Figure spot unread': 'Not known: your coins couldn’t be read',
+  'Figure perps unread': 'Not known: your positions couldn’t be read',
+  'Figure perps reading': 'Not known: your positions are still being read',
+  'Figure perps left out': 'Not known: this view covers coins, not perpetuals',
+  'Left out': 'Left out of this figure: {what}.',
+  'Left coin': '{asset} (no known cost or price)',
+  'Left spot': 'the coins you hold (couldn’t be read)',
+  'Left sales': 'some closed trades (not known)',
+  'Left perps': 'perpetuals',
+  'Left fees': 'some trading fees (not known)',
+  'Left funding': 'funding (not read)',
   'Figure no trades': 'No trades to measure yet',
   'Figure no open lots': 'Nothing open to measure',
   'Last sale line': 'Sale of {asset} on {time}',
@@ -259,10 +273,13 @@ const messages = {
   'Sale fees in result': 'Fees on your sales, already taken out of this result:',
   'Sale fees unknown': 'A fee on one of your sales is not known.',
   'Trading fees': 'Trading fees you paid:',
+  'Coin fees': 'Fees on the coins you traded:',
   'Trading fees rule': 'Already inside the results: a buy’s fee is part of its cost, and a sale’s fee comes off what it received.',
   'Trading fees unknown': 'Not known for every trade',
   'Pnl over time': 'Profit and loss over time',
   'Pnl over time rule': 'Cumulative realised + unrealised P&L at each close using your saved method.',
+  'Pnl over time coins only': 'The line follows the coins you buy and sell. Perpetuals aren’t in it.',
+  'Breakdown coins only': 'Perpetuals aren’t in this breakdown.',
   'Pnl over time unreadable': 'Couldn’t load your profit and loss over time',
   'Pnl range': 'Range',
   'Pnl custom range': 'Pick your own dates',
@@ -370,7 +387,8 @@ const messages = {
   'Worth now': 'Worth now',
   'Other quantity': '+ {qty} {asset} with no recorded cost',
   Sales: 'Sales',
-  'No sales yet': 'No sales so far, so there is no realised result.',
+  'No sales yet': 'No sales so far.',
+  'Nothing closed yet': 'Nothing sold or closed so far.',
   'Figure no sales': 'No sales yet',
   'Unrealised cost missing': 'Some of your coins have no cost on record, such as coins you deposited.',
   'Enter what you paid': 'Enter what you paid',
@@ -451,8 +469,10 @@ const messages = {
   'Enter cost': 'Enter cost',
   'Sale row': 'Sold {asset} {qty}',
   'Moved out row': 'Moved out {asset} {qty}',
-  'Perps window': 'Closed positions are the venue’s own results over the last {days} days.',
+  'Perps window': 'Closed positions are the venue’s own results over the last {days} days, before fees and funding.',
   'Perps not read': 'Your positions on the venue could not be read just now, so they are not in these figures.',
+  'Perps fees in result': 'Fees on perpetuals, already taken out of realised:',
+  'Perps funding in result': 'Funding on perpetuals, already counted in realised:',
   'Perps in result': 'Your open and closed positions on the venue are in these figures, as the venue reported them at {time}.',
   'Couldn’t load your profit and loss': 'Couldn’t load your profit and loss.',
   'Why some figures are not known': 'Why some figures are not known',
@@ -513,7 +533,7 @@ const messages = {
   'Loading activity': 'Loading your activity',
 
   Deposit: 'Deposit',
-  'Welcome test funds': 'Welcome test funds',
+  'Welcome funds': 'Welcome funds',
   'Received from {handle}': 'Received from @{handle}',
   Sent: 'Sent',
   'Sent to {handle}': 'Sent to @{handle}',
@@ -588,6 +608,13 @@ const messages = {
   'Balance entries title': '{asset} balance, entry by entry',
   'Balance entries intro':
     'Every entry that makes up what you can spend in {asset}, newest first. Amounts set aside for orders, stakes and collateral are listed below the entries.',
+  'Balance entries lead': 'Every entry behind what you can spend in {asset}, newest first',
+  'Entries figure balance': 'You can spend, {asset}',
+  'Entries figure count': 'Entries',
+  'Entries figure read': '{read} of {total} read',
+  'Entries figure newest': 'Newest entry',
+  'Entries figure first': 'First entry',
+  'Entries column after': 'Balance after',
   'Entries add up': {
     one: 'Your {count} entry adds up to your balance: {balance} {asset}.',
     other: 'All {count} entries add up to your balance: {balance} {asset}.',
@@ -713,5 +740,5 @@ const assetNameKey = {
 } as const satisfies Record<string, keyof typeof messages>;
 
 export function assetName(asset: string, copy: Pick<ReturnType<typeof moneyCopy.useCopy>, 't'>): string | null {
-  return asset in assetNameKey ? copy.t(assetNameKey[asset as keyof typeof assetNameKey]) : null;
+  return asset in assetNameKey ? copy.t(assetNameKey[asset as keyof typeof assetNameKey]) : coinFullName(asset);
 }

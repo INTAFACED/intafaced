@@ -8,6 +8,7 @@ import {
   PaneEmpty,
   PaneRow,
   PaneStack,
+  PaneTabs,
   Shares,
   Skel,
   Stats,
@@ -230,7 +231,9 @@ function Head({
               partner.state === 'read' ? (
                 money(partner.rows.length === 0 ? '0' : spendingUsd, t('spendUnvalued'))
               ) : (
-                <span className="wl-quiet">{partner.state === 'reading' ? t('desk_reading') : t('desk_unread')}</span>
+                <span className="wl-quiet">
+                  {partner.state === 'reading' ? t('desk_reading') : partner.verify ? t('desk_unopened') : t('desk_unread')}
+                </span>
               ),
             sub: partner.state === 'read' ? partner.label : undefined,
           },
@@ -264,6 +267,7 @@ function Head({
       tools={<DeskActions fresh={fresh} venueOn={venue !== null} spending={partner.state === 'read'} onMove={onMove} t={t} />}
       testId="wallet-desk-head"
     >
+      <WalletTabs t={t} />
       <div className="wl-head">
         <Stats lead items={stats} label={t('homeTitle')} />
         {parts.length > 0 && value.total !== null && <Shares parts={parts} label={t('desk_split')} />}
@@ -616,6 +620,19 @@ const MOVE_ICON: Record<WalletMove['name'], 'deposit' | 'withdraw' | 'receive' |
   received: 'receive',
   sent: 'send',
 };
+
+function WalletTabs({ t }: { t: WalletT }) {
+  return (
+    <div className="wl-tabs">
+      <PaneTabs
+        label={t('sections')}
+        tabs={walletSections().map((id) => ({ id, label: t(`section_${id}`) }))}
+        value="overview"
+        onChange={(next) => navigate(WALLET_SECTIONS[next])}
+      />
+    </div>
+  );
+}
 
 function History({ moves, coin, network, t }: { moves: WalletMoves; coin: string; network: string; t: WalletT }) {
   const { timeZone, hideBalances } = usePreferences();
@@ -999,6 +1016,7 @@ export function WalletDeskWaiting({ t }: { t: WalletT }) {
   return (
     <Workspace label={t('homeTitle')} side={<Pane title={t('receiveTitle')}>{<Skel rows={4} label={t('restoring')} />}</Pane>}>
       <Pane level={1} title={t('homeTitle')} sub={t('restoring')}>
+        <WalletTabs t={t} />
         <Skel rows={2} label={t('restoring')} />
       </Pane>
       <Pane title={t('inWalletTitle')}>
@@ -1038,7 +1056,6 @@ export function WalletDeskBefore({ own, trouble, onConnect, t }: { own: Own; tro
     [t('desk_rowBackup'), t('desk_rowBackupMade'), t('desk_rowBackupOwn')],
     [t('desk_rowWe'), t('desk_rowWeBoth'), t('desk_rowWeBoth')],
   ];
-  const rooms = walletSections().filter((id) => id !== 'overview');
   const kept: ['key' | 'freeze' | 'shield', string, string][] = [
     ['key', t('keptPasskey'), t('keptPasskeyNote')],
     ['freeze', t('freezeTitle'), t('keptFreezeNote')],
@@ -1069,22 +1086,11 @@ export function WalletDeskBefore({ own, trouble, onConnect, t }: { own: Own; tro
               </tbody>
             </table>
           </Pane>
-          <Pane title={t('desk_roomsTitle')} count={rooms.length}>
-            <ul className="wl-lines">
-              {rooms.map((id) => (
-                <li key={id}>
-                  <a className="wl-line" href={WALLET_SECTIONS[id]}>
-                    <span>{t(`section_${id}`)}</span>
-                    <Icon name="chev" small />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </Pane>
         </>
       }
     >
       <Pane level={1} title={t('homeTitle')} sub={t('homeLine')}>
+        <WalletTabs t={t} />
         <Stats
           lead
           label={t('homeTitle')}

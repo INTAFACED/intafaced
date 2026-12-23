@@ -57,6 +57,7 @@ export function startDemoNode() {
 }
 
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
+  codeOnItsWay(page);
   await page.clock.setFixedTime(new Date(DEMO_NOW));
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
@@ -99,43 +100,75 @@ async function connectWallet(page) {
   }
   const parts = page.getByTestId('perps-phone-tabs');
   const order = parts.getByRole('button', { name: 'Order', exact: true });
-  const seen = await connect
-    .or(order)
-    .first()
-    .waitFor({ state: 'visible', timeout: 5_000 })
-    .then(
-      () => true,
-      () => false,
-    );
-  if (!seen) return;
-  if ((await parts.isVisible()) && !(await connect.isVisible())) {
+  const door = await firstDrawn(page, connect, order);
+  if (!door) return;
+  if (door === order) {
     const landed = await parts
       .locator('button[aria-pressed="true"]')
       .first()
       .textContent({ timeout: 1_000 })
       .catch(() => null);
     await order.click();
-    const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
-      () => true,
-      () => false,
-    );
-    if (asked) await connectShown(page, connect);
+    if (await firstDrawn(page, connect)) await connectShown(page, connect);
     const back = parts.getByRole('button', { name: landed?.trim() || 'Chart', exact: true });
     if (await back.isVisible()) await back.click();
     await page.mouse.move(-1, -1);
     return;
   }
-  await connectShown(page, connect);
+  // The room can take its key away before it is pressed, as Home does once it knows the person has a wallet of their own.
+  const pressed = await connectShown(page, connect, 5_000).then(
+    () => true,
+    () => false,
+  );
+  if (!pressed && (await firstDrawn(page, connect))) await connectShown(page, connect);
 }
 
-async function connectShown(page, connect) {
-  await connect.evaluate((button) => {
-    const boxes = [];
-    for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
-    window.__demoScrolls = boxes;
+const CODE = new Set(['document', 'script', 'stylesheet']);
+const watched = new WeakMap();
+
+// The files of code this page has asked for and not received yet. Its data doesn't count: a trading desk asks for prices as
+// long as it is open, so its network never falls silent.
+function codeOnItsWay(page) {
+  if (watched.has(page)) return watched.get(page);
+  const files = new Set();
+  page.on('request', (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) files.clear();
+    if (CODE.has(r.resourceType())) files.add(r);
   });
-  if (await page.locator('.app-veil').count()) await connect.dispatchEvent('click');
-  else await connect.click();
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, (r) => files.delete(r));
+  watched.set(page, files);
+  return files;
+}
+
+// The first of these the room draws, or null once it has been at rest without them for five seconds. On a busy runner a
+// room can take longer than that to load, so the five seconds count only once its code is here and nothing shows as loading.
+async function firstDrawn(page, ...wanted) {
+  const code = codeOnItsWay(page);
+  const any = wanted.reduce((all, one) => all.or(one)).first();
+  const until = Date.now() + 45_000;
+  for (let rest = 0; rest < 10 && Date.now() < until;) {
+    const drawn = await any.waitFor({ state: 'visible', timeout: 500 }).then(
+      () => true,
+      () => false,
+    );
+    for (const one of wanted) if (drawn && (await one.isVisible())) return one;
+    rest = !drawn && !code.size && !(await page.locator(LOADING).count()) ? rest + 1 : 0;
+  }
+  return null;
+}
+
+async function connectShown(page, connect, timeout) {
+  await connect.evaluate(
+    (button) => {
+      const boxes = [];
+      for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
+      window.__demoScrolls = boxes;
+    },
+    null,
+    { timeout },
+  );
+  if (await page.locator('.app-veil').count()) await connect.dispatchEvent('click', undefined, { timeout });
+  else await connect.click({ timeout });
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
   await page.mouse.move(-1, -1);

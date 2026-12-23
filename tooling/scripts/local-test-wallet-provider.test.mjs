@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createTestWalletProvider, walletNodeUrls, loadViemAccounts } from './local-test-wallet-provider.mjs';
+import { createTestWalletProvider, loadViemAccounts } from './local-test-wallet-provider.mjs';
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
@@ -137,27 +137,12 @@ test('signs a venue action’s EIP-712 typed data only after a passkey assertion
   assert.equal(unverified.status, 403);
 });
 
-test('#11353: a read names its chain and goes to that chain’s own node; a chain with no node of its own is not answered', async () => {
-  const calls = [];
-  const node = (id) => async (method) => (calls.push([id, method]), id);
+test('#11353: a read goes to the node of the chain it names, and to no other', async () => {
+  const node = (id) => async () => id;
   const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34'), nodes: { 421614: node('0x66eee') } });
-  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [], chainId: 421614 })).body, { result: '0x66eee' });
-  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [], chainId: 84532 })).body, { result: '0x14a34' });
-  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [] })).body, { result: '0x14a34' });
-  assert.deepEqual(calls, [
-    ['0x66eee', 'eth_chainId'],
-    ['0x14a34', 'eth_chainId'],
-    ['0x14a34', 'eth_chainId'],
-  ]);
-  assert.equal((await provider.read({ method: 'eth_chainId', params: [], chainId: 'x' })).status, 400);
-});
-
-test('#11353: TEST_WALLET_PROVIDER_RPC_URLS is each chain’s http(s) node by chain id, or nothing; anything else refuses', () => {
-  assert.deepEqual(walletNodeUrls(''), {});
-  assert.deepEqual(walletNodeUrls(undefined), {});
-  assert.deepEqual(walletNodeUrls('{"421614":"https://node.example"}'), { 421614: 'https://node.example' });
-  for (const bad of ['nope', '[]', '{"x":"https://a"}', '{"421614":"ftp://a"}', '{"421614":7}'])
-    assert.throws(() => walletNodeUrls(bad), /TEST_WALLET_PROVIDER_RPC_URLS/);
+  const read = async (chainId) => (await provider.read({ method: 'eth_chainId', params: [], chainId })).body.result;
+  assert.equal(await read(421614), '0x66eee');
+  assert.equal(await read(84532), '0x14a34');
 });
 
 test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {

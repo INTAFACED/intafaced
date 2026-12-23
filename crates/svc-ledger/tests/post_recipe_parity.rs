@@ -13,24 +13,24 @@ use svc_ledger::posting::recipe_door::{self, NAMES};
 use svc_ledger::posting::rules;
 
 const GOLDEN: &str = include_str!("fixtures/post-recipe.golden.jsonl");
-const BANK: &str = include_str!("fixtures/post-recipe-bank.golden.jsonl");
-const BANK_2: &str = include_str!("fixtures/post-recipe-bank-2.golden.jsonl");
-const OPS: &str = include_str!("fixtures/post-recipe-ops.golden.jsonl");
-const TOKEN: &str = include_str!("fixtures/post-recipe-token.golden.jsonl");
-const CAMPAIGNS: &str = include_str!("fixtures/post-recipe-campaigns.golden.jsonl");
-const P2P: &str = include_str!("fixtures/post-recipe-p2p.golden.jsonl");
-const MARKET: &str = include_str!("fixtures/post-recipe-market.golden.jsonl");
-const TRADE: &str = include_str!("fixtures/post-recipe-trade.golden.jsonl");
-const TRADE_6: &str = include_str!("fixtures/post-recipe-trade-6.golden.jsonl");
-const TRADE_2: &str = include_str!("fixtures/post-recipe-trade-2.golden.jsonl");
-const TRADE_3: &str = include_str!("fixtures/post-recipe-trade-3.golden.jsonl");
-const TRADE_4: &str = include_str!("fixtures/post-recipe-trade-4.golden.jsonl");
-const TRADE_5: &str = include_str!("fixtures/post-recipe-trade-5.golden.jsonl");
-const PAY: &str = include_str!("fixtures/post-recipe-pay.golden.jsonl");
-const PAY_CHARGEBACKS: &str = include_str!("fixtures/post-recipe-pay-chargebacks.golden.jsonl");
-const PAY_FX: &str = include_str!("fixtures/post-recipe-pay-fx.golden.jsonl");
-const PAY_2: &str = include_str!("fixtures/post-recipe-pay-2.golden.jsonl");
-const PAY_3: &str = include_str!("fixtures/post-recipe-pay-3.golden.jsonl");
+const BANK: &str = include_str!("fixtures/recipes/bank.jsonl");
+const BANK_2: &str = include_str!("fixtures/recipes/bank-2.jsonl");
+const OPS: &str = include_str!("fixtures/recipes/ops.jsonl");
+const TOKEN: &str = include_str!("fixtures/recipes/token.jsonl");
+const CAMPAIGNS: &str = include_str!("fixtures/recipes/campaigns.jsonl");
+const P2P: &str = include_str!("fixtures/recipes/p2p.jsonl");
+const MARKET: &str = include_str!("fixtures/recipes/market.jsonl");
+const TRADE: &str = include_str!("fixtures/recipes/trade.jsonl");
+const TRADE_6: &str = include_str!("fixtures/recipes/trade-6.jsonl");
+const TRADE_2: &str = include_str!("fixtures/recipes/trade-2.jsonl");
+const TRADE_3: &str = include_str!("fixtures/recipes/trade-3.jsonl");
+const TRADE_4: &str = include_str!("fixtures/recipes/trade-4.jsonl");
+const TRADE_5: &str = include_str!("fixtures/recipes/trade-5.jsonl");
+const PAY: &str = include_str!("fixtures/recipes/pay.jsonl");
+const PAY_CHARGEBACKS: &str = include_str!("fixtures/recipes/pay-chargebacks.jsonl");
+const PAY_FX: &str = include_str!("fixtures/recipes/pay-fx.jsonl");
+const PAY_2: &str = include_str!("fixtures/recipes/pay-2.jsonl");
+const PAY_3: &str = include_str!("fixtures/recipes/pay-3.jsonl");
 
 fn caller_of(c: &Json) -> Option<Caller> {
     match c.get("kind") {

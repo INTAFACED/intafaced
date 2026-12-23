@@ -63,9 +63,18 @@ function blank(key: string, asset: string, vault: string | null): DeskHolding {
   };
 }
 
-export function deskHoldings(standing: Standing, venueRows: readonly VenueRow[] | null, valuation: MoneyView | null): DeskHoldings {
+/**
+ * `homeChain`: the venue's network. The records page reads only that one, so a coin held on another gets no link to it.
+ * `whole`: the total every share is part of; null when some of it went unread.
+ */
+export function deskHoldings(
+  standing: Standing,
+  venueRows: readonly VenueRow[] | null,
+  valuation: MoneyView | null,
+  homeChain?: number,
+  whole: string | null = wholeTotal(standing),
+): DeskHoldings {
   const byKey = new Map<string, DeskHolding>();
-  const whole = wholeTotal(standing);
   const total = whole === null ? null : parseAmount(whole);
   const venueByAsset = new Map((venueRows ?? []).map((row) => [row.asset, row]));
   const withdrawableUsd: DeskHoldings['withdrawableUsd'] = {};
@@ -77,7 +86,8 @@ export function deskHoldings(standing: Standing, venueRows: readonly VenueRow[] 
       const key = vault ? `${row.asset} ${vault}` : row.asset;
       const held = byKey.get(key) ?? blank(key, row.asset, vault);
       held.priceUsd = held.priceUsd ?? row.priceUsd;
-      if (!held.places.includes(part.id)) held.places.push(part.id);
+      const recorded = part.id !== 'wallet' || homeChain === undefined || !row.key || row.key.startsWith(`${homeChain}:`);
+      if (recorded && !held.places.includes(part.id)) held.places.push(part.id);
       if (row.valueUsd !== null) held.valueUsd = plus(held.valueUsd, row.valueUsd);
       if (part.id === 'wallet') held.wallet = plus(held.wallet, row.amount);
       if (part.id === 'partner') held.spending = plus(held.spending, row.amount);
@@ -94,7 +104,8 @@ export function deskHoldings(standing: Standing, venueRows: readonly VenueRow[] 
         ready = value === null ? null : plus(ready, value);
       }
     }
-    if (part.missing.length === 0) withdrawableUsd[part.id] = ready;
+    const nothingKnown = part.elsewhere.length > 0 && !positive(ready) && ready !== null;
+    if (part.missing.length === 0 && !nothingKnown) withdrawableUsd[part.id] = ready;
   }
   let lockedUsd: string | null = '0';
   const changes = new Map((valuation?.rows ?? []).map((row) => [row.asset.toUpperCase(), row.changeRatio]));

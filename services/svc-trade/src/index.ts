@@ -1263,11 +1263,13 @@ export const appRouter = createTradeRouter(
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
     headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE),
     optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
+    dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,
   venueTradeLimits,
   ownAgentsDoor,
   venueConverts,
+  userVenueRouter,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
