@@ -352,8 +352,12 @@ test(`${J} #8 with the margin warning level blank, a loan far over any level add
     await openHow(page);
     await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
     await stepPicture(page);
-    // The loan was open the whole time the list was read.
-    expect((await sql`SELECT status::text FROM bank.loans WHERE id = ${loanId}`)[0].status).toBe('active');
+    // The bank itself holds this loan as open, with nothing pledged, after the list was read.
+    const loans = await client.get(`/api/bank/trpc/loans.list?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
+    expect(loans.status, JSON.stringify(loans.body).slice(0, 300)).toBe(200);
+    expect(loans.body.result.data.map(({ id, status, outstandingPrincipal }) => [id, status, toUnits(outstandingPrincipal)])).toEqual([
+      [loanId, 'active', toUnits('1000')],
+    ]);
   } finally {
     if (loanId) await sql`UPDATE bank.loans SET status = 'repaid', closed_at = now() WHERE id = ${loanId}`;
     await sql.end();
