@@ -6,7 +6,7 @@ import { Icon, Mark } from './art';
 import { Asset } from './asset';
 import { Reading, Empty } from './before';
 import { Sheet } from './dialog';
-import { Offer, Receipt, Repairs, Uncertain } from './missing';
+import { Offer, Receipt, Uncertain } from './missing';
 import './night.css';
 import { Picture } from './picture';
 import { Rows } from './rows';
@@ -43,22 +43,30 @@ export function NightRoom({ night, whose, change, example }: Props) {
   const reportId = [watch.since, watch.ended].join();
   const report = !alert && watch.report !== null && reportId !== readReport;
   const regular = !alert && !report;
-  const details = !!example || answer?.is === 'go' || answer?.is === 'ring';
+
   const rows = answer?.rows ?? [];
-  const row = rows.find((r) => r.market === coin) ?? rows[0];
+  const row = rows.find((r) => r.market === (coin ?? answer?.why[0]?.market)) ?? rows[0];
   const shown = rows.find((r) => r.market === sheet);
   const complete = checked !== null && checked.positions === rows.length;
+  const breakpoint = rows.length === 1 ? '(min-width: 1141px)' : '(min-width: 2700px)';
+  const [wide, setWide] = useState(() => matchMedia(breakpoint).matches);
+  useEffect(() => {
+    const device = matchMedia(breakpoint);
+    const update = () => setWide(device.matches);
+    update();
+    device.addEventListener('change', update);
+    return () => device.removeEventListener('change', update);
+  }, [breakpoint]);
+  const inspector = wide && regular;
   const choose = useCallback(
     (market: string) => {
       select(market);
-      if (!details || !regular || matchMedia('(max-width: 1049px)').matches) show(market);
-      else document.querySelector('#rail .asset')?.scrollIntoView({ block: 'nearest' });
+      if (!inspector) show(market);
+      else document.querySelector('.book .asset')?.scrollIntoView({ block: 'nearest' });
     },
-    [details, regular],
+    [inspector],
   );
-  useEffect(() => {
-    if (alert || !shown) show(null);
-  }, [alert, shown]);
+
   useEffect(() => {
     say(null);
   }, [answer?.is]);
@@ -73,6 +81,9 @@ export function NightRoom({ night, whose, change, example }: Props) {
   const state = alert ? 'alerting' : report ? 'morning' : (answer?.is.replace(' ', '-') ?? 'reading');
   /** What stands here is no longer how the account is now. */
   const old = answer === null || answer.doubts.some((d) => d.what === 'old' || d.id.startsWith('lost:'));
+  useEffect(() => {
+    if (alert || old || !shown || inspector) show(null);
+  }, [alert, old, shown, inspector]);
   const waiting =
     old || !checked || !complete
       ? 'I need a current reading before I can replay the past.'
@@ -80,118 +91,119 @@ export function NightRoom({ night, whose, change, example }: Props) {
         ? 'There are no open positions to replay.'
         : null;
   const level = (id: string) => answer?.why.find((reason) => reason.market === id)?.price ?? null;
-  const trust = !!answer?.doubts.length && !example;
   const offer = regular && !example && answer?.is === 'not yet';
-  const fixes = offer && answer.why.some((r) => r.what !== 'quiet');
+  const repairs = offer && !old ? answer.why.filter((r) => r.what !== 'quiet') : [];
+  const replay = old ? null : nights;
+  const goToDay = (d: number) => {
+    pick(d);
+    show(null);
+    requestAnimationFrame(() => {
+      const target = document.getElementById('sample');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
+    });
+  };
   return (
     <>
       {!example && (
         <header>
           <div className="brand">
-            <Mark />
+            <Mark size={21} />
             <h1>{NAME}</h1>
           </div>
+          <button type="button" className="change" aria-label="Change address" aria-keyshortcuts="Meta+k Control+k" onClick={change}>
+            <Icon of="search" size={14} />
+            {whose}
+            <kbd>⌘ K</kbd>
+            <Icon of="down" size={13} />
+          </button>
           <div className="tools">
-            <button type="button" className="change" aria-label="Change address" aria-keyshortcuts="Meta+k Control+k" onClick={change}>
-              Change address
-            </button>
+            <span className="read-only">
+              <Icon of="eye" size={14} /> Read only
+            </span>
             <Sound heard={heard} />
             <Until night={night} />
           </div>
         </header>
       )}
-      <main className={state + (fixes ? ' repairs' : '')}>
+      <main className={state + (old ? ' old' : '')}>
         {regular && (
           <>
-            <Verdict night={night} answer={answer} watchingSince={watch.on ? watch.since : null} example={!!example} complete={complete}>
-              {whose}
+            <Verdict
+              night={night}
+              answer={answer}
+              watchingSince={watch.on ? watch.since : null}
+              example={!!example}
+              complete={complete}
+              old={old}
+            >
+              {example ? whose : null}
             </Verdict>
-            {answer === null ? (
-              <Reading pending={pending} />
-            ) : answer.is === 'empty' ? (
-              <Empty history={history} />
-            ) : (
-              <Picture nights={nights} day={day} pick={pick} later={!!nights && nights.from > Date.now()} waiting={waiting} />
+            {example && (
+              <section className="band example">
+                <Until night={night} />
+                <p>This example checks a public fund’s positions. It can’t see the manager’s trading permissions.</p>
+                <button type="button" className="secondary" onClick={example}>
+                  Open this fund <Icon of="right" />
+                </button>
+              </section>
             )}
+            {answer === null && <Reading pending={pending} />}
+            {answer && !!answer.doubts.length && !example && <Uncertain answer={answer} know={() => night.know()} />}
+            {heard === 'broken' && !example && !watch.on && !note && (
+              <p className="waiting amber" role="alert">
+                Sound isn’t available. Allow sound for this page, then turn it on again.
+              </p>
+            )}
+            {!example && answer && answer.is !== 'cant tell' && (!watch.on || (offer && !answer.why.some((r) => r.what === 'quiet'))) && (
+              <Offer answer={answer} clock={clock} ring={() => void ring()} sound={heard === 'on'} note={note} />
+            )}
+            {answer?.is === 'empty' && <Empty history={history} />}
           </>
         )}
-        {alert && <Rings watch={watch} rows={answer?.doubts.some((d) => d.what === 'old') ? [] : rows} gotIt={() => night.gotIt()} />}
-        {report && <Report watch={watch} back={() => dismiss(reportId)} />}
-        <aside id="rail">
-          {regular && trust && answer && <Uncertain answer={answer} know={() => night.know()} />}
-          {fixes && answer && <Repairs answer={answer} choose={choose} />}
-          {regular && details && row && <Asset row={row} nights={nights} pick={pick} repair={level(row.market)} />}
-          {example && (
-            <section className="example">
-              <p>This example checks a public fund’s positions. It can’t see the manager’s trading permissions.</p>
-              <button type="button" className="secondary full" onClick={example}>
-                Open this fund <Icon of="right" />
-              </button>
+        {alert && <Rings watch={watch} rows={old ? [] : rows} gotIt={() => night.gotIt()} />}
+        {report && (
+          <>
+            <Report watch={watch} back={() => dismiss(reportId)} />
+            <section className="band report-stats">
+              <h3>While you were away</h3>
+              <span>
+                Rings <b>{watch.rang}</b>
+              </span>
+              <span>
+                Time watched <b>{watch.watched} min</b>
+              </span>
+              <span>
+                Time blind <b>{watch.missed} min</b>
+              </span>
             </section>
-          )}
-          {regular && !example && answer && answer.is !== 'cant tell' && (!watch.on || offer) && (
-            <Offer answer={answer} clock={clock} ring={() => void ring()} sound={heard === 'on'} note={note} />
-          )}
-          {report && (
-            <section>
-              <div className="section-head">
-                <h3>While you were away</h3>
-                <Icon of="clock" />
-              </div>
-              <div className="kv">
-                <span>Rings</span>
-                <b>{watch.rang}</b>
-              </div>
-              <div className="kv">
-                <span>Time watched</span>
-                <b>{watch.watched} min</b>
-              </div>
-              <div className="kv">
-                <span>Time blind</span>
-                <b>{watch.missed} min</b>
-              </div>
-            </section>
-          )}
-          {watch.on && (
-            <Watching watch={watch} sees={!old} heard={heard === 'on'} rings={answer?.rings ?? null} stop={() => night.stop()} />
-          )}
-          {!example && !answer && (
-            <section>
-              <h3>Waiting for Hyperliquid</h3>
-              <p>I’ll give an answer when I can see the account and its orders.</p>
-            </section>
-          )}
-          {!regular && !watch.on && (
-            <section>
-              <h3>Watch ended</h3>
-              <p>The live answer keeps updating. You can start another watch there.</p>
-            </section>
-          )}
-        </aside>
-        {answer && orders && (
-          <Rows
-            answer={answer}
-            nights={nights}
-            orders={orders}
-            chosen={details ? (row?.market ?? null) : null}
-            choose={choose}
-            clock={clock}
-            complete={complete}
-          />
+          </>
         )}
-        <Receipt checked={checked} nights={nights} answer={answer} />
+        {watch.on && <Watching watch={watch} sees={!old} heard={heard} rings={answer?.rings ?? null} stop={() => night.stop()} />}
+        {answer && orders && (
+          <div className={rows.length === 1 ? 'book single' : 'book'}>
+            <Rows
+              answer={answer}
+              nights={replay}
+              orders={orders}
+              chosen={inspector && !old ? (row?.market ?? null) : null}
+              choose={choose}
+              clock={clock}
+              complete={complete}
+              old={old}
+              repairs={repairs}
+            />
+            {inspector && row && !old && <Asset row={row} nights={waiting ? null : replay} pick={goToDay} repair={level(row.market)} />}
+          </div>
+        )}
+        {regular && answer && checked && answer.is !== 'empty' && (
+          <Picture nights={replay} day={day} pick={pick} later={!!replay && replay.from > Date.now()} waiting={waiting} />
+        )}
+        <Receipt checked={checked} nights={replay} answer={answer} old={old} />
       </main>
-      {shown && !alert && (
+      {shown && !alert && !old && (
         <Sheet title={shortName(shown.market) + ' position'} close={() => show(null)}>
-          <Asset
-            row={shown}
-            nights={nights}
-            pick={(d) => {
-              pick(d);
-              show(null);
-            }}
-            repair={level(shown.market)}
-          />
+          <Asset row={shown} nights={regular && !waiting ? replay : null} pick={goToDay} repair={level(shown.market)} />
         </Sheet>
       )}
     </>

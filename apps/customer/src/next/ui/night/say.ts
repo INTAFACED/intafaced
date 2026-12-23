@@ -12,14 +12,14 @@ function fixed(a: Amount, places: number): string {
   return places === 0 ? whole : `${whole}.${part.padEnd(places, '0')}`;
 }
 
-/** "$392,527", "$8.25", and with `plus` "+$5,791". Cents only below a hundred. */
-export function cash(x: Dec, plus = false): string {
+/** "$392,527", "$8.25", and with `plus` "+$5,791". Cents below a hundred and when echoing the cost in the answer. */
+export function cash(x: Dec, plus = false, precision?: 'cents'): string {
   const a = parse(x);
   const size = abs(a);
 
   const sign = a < 0n ? '−' : plus && a > 0n ? '+' : '';
   if (a !== 0n && size < CENT) return `${sign}<$0.01`;
-  return `${sign}$${fixed(size, a !== 0n && size < HUNDRED ? 2 : 0)}`;
+  return `${sign}$${fixed(size, precision === 'cents' || (a !== 0n && size < HUNDRED) ? 2 : 0)}`;
 }
 /** "+1.23%" */
 export function change(x: Dec | null): string {
