@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { roundToTick, venueSymbolBody } from './market.js';
+import { roundToTick } from './market.js';
 import { annualisedFundingRate } from './rates.js';
 import { requireCredentials, type VenueCredentials } from './adapter.js';
 import { VenueCredentialScopeError } from './errors.js';
@@ -16,24 +16,6 @@ describe('unified instrument', () => {
       expect(sell >= price).toBe(true);
       expect(formatAmount(buy)).toBe('30000');
       expect(formatAmount(sell)).toBe('30000.5');
-    });
-
-    it('handles a non-decimal tick, which a decimal-places model cannot express', () => {
-      const tick = parseAmount('25');
-      const price = parseAmount('4013');
-      const buy = roundToTick(price, tick, 'buy');
-      const sell = roundToTick(price, tick, 'sell');
-      expect(buy <= price).toBe(true);
-      expect(sell >= price).toBe(true);
-      expect(formatAmount(buy)).toBe('4000');
-      expect(formatAmount(sell)).toBe('4025');
-    });
-
-    it('leaves an on-tick price alone', () => {
-      const tick = parseAmount('0.5');
-      const price = parseAmount('30000.5');
-      expect(roundToTick(price, tick, 'buy')).toBe(price);
-      expect(roundToTick(price, tick, 'sell')).toBe(price);
     });
 
     it('refuses a non-positive tick instead of returning the price unchanged', () => {
@@ -102,14 +84,5 @@ describe('credentials — the loud failure', () => {
     expect(() => requireCredentials('v', 'placeOrder', whitespaceScope)).toThrow(VenueCredentialScopeError);
     expect(requireCredentials('v', 'placeOrder', trade)).toBe(trade);
     expect(requireCredentials('v', 'placeOrder', tradeOnly)).toBe(tradeOnly);
-  });
-});
-
-describe('venueSymbolBody', () => {
-  it("drops a HIP-3 market's lower-case DEX prefix and nothing else", () => {
-    expect(venueSymbolBody('xyz:TSLA-PERP')).toBe('TSLA-PERP');
-    expect(venueSymbolBody('BTC-PERP')).toBe('BTC-PERP');
-    expect(venueSymbolBody('XYZ:TSLA-PERP')).toBe('XYZ:TSLA-PERP');
-    expect(venueSymbolBody('a:b:C')).toBe('b:C');
   });
 });

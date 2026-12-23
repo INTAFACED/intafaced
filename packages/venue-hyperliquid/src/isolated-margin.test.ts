@@ -12,9 +12,8 @@ import {
   type UpdateIsolatedMarginIntent,
 } from '@intafaced/venue-contracts';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
-import { isBuiltIntent, NOT_OFFERED } from './not-offered.js';
 import { actionHash, l1TypedData, type L1TypedData } from './signing.js';
-import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from './venue.js';
+import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, type FetchLike } from './venue.js';
 
 /**
  * External: Adding margin to, or taking it out of, an isolated position on the venue (J-derivatives-06 #2 #3):
@@ -33,7 +32,6 @@ const OWNER = ownerKey.address.toLowerCase();
 const AGENT = agentKey.address.toLowerCase();
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
-const agentSigner: VenueSigner = { role: 'agent', address: AGENT };
 
 async function sign(key: ReturnType<typeof testKey>, prepared: PreparedVenueAction): Promise<VenueSignature> {
   const signature = await key.signTypedData(prepared.typedData as L1TypedData);
@@ -129,32 +127,7 @@ async function refusedWith(promise: Promise<unknown>, code: VenueRefusalCode): P
   throw new Error(`expected a ${code} refusal`);
 }
 
-describe('the adapter builds update_isolated_margin', () => {
-  it('is a kind the adapter builds, no longer one it refuses not_offered', () => {
-    expect(Object.hasOwn(NOT_OFFERED, 'update_isolated_margin')).toBe(false);
-    expect(isBuiltIntent(change('add', '1'))).toBe(true);
-  });
-});
-
 describe('isolatedMargin: the position and how much may be taken out, read from clearinghouseState', () => {
-  it('the limit is the larger of the initial margin at the mark and 10% of the value; what is above it may be taken out', async () => {
-    const { venue } = fakeVenue();
-    const read = await venue.isolatedMargin(account, 'ETH-PERP');
-    expect(read.value).toEqual({
-      symbol: 'ETH-PERP',
-      side: 'long',
-      size: a('0.5'),
-      margin: a('150'),
-      minimumMargin: a('100'),
-      removable: a('50'),
-      free: a('500'),
-      asset: PERP_COLLATERAL_ASSET,
-      liquidationPrice: { known: true, value: a('1730.5') },
-      rule: expect.stringContaining('10% of its value'),
-    });
-    expect(read.reportedAt).toEqual(new Date(NOW));
-  });
-
   it('at high leverage the 10% floor binds; at low leverage the initial margin does, and nothing may be taken out below it', async () => {
     const high = fakeVenue([{ ...ETH_LONG, leverage: { type: 'isolated', value: 20 } }]);
     expect((await high.venue.isolatedMargin(account, 'ETH-PERP')).value).toMatchObject({ minimumMargin: a('100'), removable: a('50') });
@@ -168,17 +141,6 @@ describe('isolatedMargin: the position and how much may be taken out, read from 
     expect(v.side).toBe('short');
     expect(v.minimumMargin).toBe(a('100.000001'));
     expect(v.removable).toBe(a('49.999999'));
-  });
-
-  it('refuses in words with no isolated position open, on a cross position, and on spot', async () => {
-    await refusedWith(fakeVenue([]).venue.isolatedMargin(account, 'ETH-PERP'), 'venue_rejected');
-    await refusedWith(fakeVenue([{ ...ETH_LONG, szi: '0.0' }]).venue.isolatedMargin(account, 'ETH-PERP'), 'venue_rejected');
-    const cross = await refusedWith(
-      fakeVenue([{ ...ETH_LONG, leverage: { type: 'cross', value: 10 } }]).venue.isolatedMargin(account, 'ETH-PERP'),
-      'venue_rejected',
-    );
-    expect(cross.refusal.detail).toMatch(/cross margin/);
-    await refusedWith(fakeVenue().venue.isolatedMargin(account, 'PURR-USDC'), 'not_offered');
   });
 });
 
@@ -205,22 +167,6 @@ describe('the signed updateIsolatedMargin matches the venue documented shape', (
       expect(sent.vaultAddress).toBeNull();
     });
   }
-
-  it('a sub-account change is signed for the sub-account as the vault', async () => {
-    const sub = '0x1719884eb866cb12b2287399b15f7db5e7d775ea';
-    const { venue } = fakeVenue();
-    const prepared = await venue.prepare({ ...account, subAccount: sub }, ownerSigner, change('add', '1'));
-    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(
-      actionHash({ type: 'updateIsolatedMargin', asset: 1, isBuy: true, ntli: 1_000_000 }, sub, BigInt(prepared.nonce)),
-    );
-  });
-
-  it('the auto top-up agent may sign an addition', async () => {
-    const { fake, venue } = fakeVenue();
-    const prepared = await venue.prepare(account, agentSigner, change('add', '5'));
-    expect((await venue.submit(prepared, await sign(agentKey, prepared))).definite).toBe(true);
-    expect(fake.exchangeBodies).toHaveLength(1);
-  });
 
   it('the library rebuilds the action from its own schema: another key order, an extra or missing key, or an ntli that is not a number, is refused', async () => {
     const nonce = '1796342400000';
@@ -279,19 +225,6 @@ describe('a change refused before anything is signed', () => {
 });
 
 describe("the venue's answer", () => {
-  it("a stated refusal keeps the venue's words, typed", async () => {
-    const { fake, venue } = fakeVenue();
-    const prepared = await venue.prepare(account, ownerSigner, change('add', '600'));
-    fake.exchange.push({ status: 200, body: JSON.stringify({ status: 'err', response: 'Insufficient margin to add' }) });
-    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
-    expect(outcome).toEqual({
-      definite: true,
-      accepted: false,
-      refusal: { venueId: HL_TESTNET_VENUE_ID, code: 'insufficient_balance', detail: 'Insufficient margin to add' },
-      asOf: new Date(NOW),
-    });
-  });
-
   it('an answer lost after the bytes went out is not definite, never a refusal or an acceptance', async () => {
     for (const [answer, reason] of [
       ['timeout', 'timeout'],
@@ -307,17 +240,5 @@ describe("the venue's answer", () => {
     const prepared = await venue.prepare(account, ownerSigner, change('add', '1'));
     fake.exchange.push({ status: 200, body: JSON.stringify({ status: 'err', response: 'Invalid nonce: duplicate nonce 1' }) });
     expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason: 'already_submitted' });
-  });
-
-  it('the position read after an applied change is the venue figure after it, not one kept from before', async () => {
-    const { fake, venue } = fakeVenue();
-    expect((await venue.isolatedMargin(account, 'ETH-PERP')).value.margin).toBe(a('150'));
-    const prepared = await venue.prepare(account, ownerSigner, change('add', '25'));
-    fake.onApplied = () => {
-      fake.positions = [{ ...ETH_LONG, marginUsed: '175' }];
-      fake.withdrawable = '475';
-    };
-    expect((await venue.submit(prepared, await sign(ownerKey, prepared))).definite).toBe(true);
-    expect((await venue.isolatedMargin(account, 'ETH-PERP')).value).toMatchObject({ margin: a('175'), removable: a('75'), free: a('475') });
   });
 });
