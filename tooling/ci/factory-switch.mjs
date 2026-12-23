@@ -77,6 +77,7 @@ function apiFor(token) {
 }
 
 async function main() {
+  const { REPO, GH_TOKEN } = process.env;
   if (!REPO || !GH_TOKEN) throw new Error('factory-switch needs REPO and GH_TOKEN');
   if (process.argv.includes('--again')) {
     console.log(await judgeAgain({ repo: REPO, sha: process.env.SHA, ...apiFor(GH_TOKEN), tries: 280 }));
