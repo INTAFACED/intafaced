@@ -27,10 +27,11 @@ it('names a listed market inside a sentence of the service, and leaves a time or
 });
 
 // Catches: a refusal that shows the service's own time, with its T and Z (#16909); a time in a sentence is only text to every type.
-it('writes a time in a sentence of the service as the app writes it, in the zone the person chose', () => {
+it('writes the time in a listing refusal as the app writes it, in the zone the person chose', () => {
   setShownZone('UTC');
   try {
-    expect(serviceWords('ABC-PERP was delisted on INTAFACED at 2020-12-22T21:49:38.823Z; only closing orders are routed')).toBe(
+    const sentence = 'ABC-PERP was delisted on INTAFACED at 2020-12-22T21:49:38.823Z; only closing orders are routed';
+    expect(serviceWords(sentence, 'trade.venue_market_delisted')).toBe(
       'ABC-PERP was delisted on INTAFACED at 22 Dec 2020, 21:49 UTC; only closing orders are routed',
     );
   } finally {

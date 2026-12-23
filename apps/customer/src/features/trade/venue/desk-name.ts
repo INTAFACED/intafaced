@@ -19,7 +19,12 @@ export const namesIn = (sentence: string): string =>
   sentence.replace(/[a-z0-9]+:[a-z0-9]+(?:-PERP)?/gi, (code) => (coded.has(code) ? deskName(code) : code));
 
 const WIRE_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z/g;
+/** The two refusals that say when a market opened or closed here. */
+const LISTING_TIMES: ReadonlySet<string> = new Set(['trade.venue_market_delisted', 'trade.venue_market_not_open']);
 
-/** A sentence written by our service, as a person reads it: markets by name, and each time in their own zone. It names the day, never "today", because the sentence can stay on the screen past midnight. */
-export const serviceWords = (sentence: string): string =>
-  namesIn(sentence).replace(WIRE_TIME, (at) => (Number.isNaN(Date.parse(at)) ? at : `${dayDate(at)}, ${clockTime(at)}`));
+/** A refusal of our service, as a person reads it: markets by name, and the time of a listing in their own zone. It names the day, never "today", because the sentence can stay on the screen past midnight. */
+export const serviceWords = (sentence: string, code: string | null | undefined): string => {
+  const named = namesIn(sentence);
+  if (!LISTING_TIMES.has(code ?? '')) return named;
+  return named.replace(WIRE_TIME, (at) => (Number.isNaN(Date.parse(at)) ? at : `${dayDate(at)}, ${clockTime(at)}`));
+};

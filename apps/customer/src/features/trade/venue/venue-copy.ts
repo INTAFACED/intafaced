@@ -24,6 +24,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Make wallet short': 'Make a wallet',
   'Connected address': 'Connected address',
   Network: 'Network',
+  Networks: 'Networks',
   'Switch network': 'Switch network',
   'Wrong network': 'Your wallet is on {observed}; this venue signs on {configured}.',
   Disconnect: 'Disconnect',

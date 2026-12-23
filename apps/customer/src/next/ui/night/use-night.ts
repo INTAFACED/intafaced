@@ -31,6 +31,7 @@ export function useAnswer(night: Night): Answer | null {
     words: WORDS.answer['cant tell'],
     line,
     offer: null,
+    wait: null,
     rings: null,
     doubts: [{ id: 'stale', what: 'old', words: line, todo: 'Check the account on Hyperliquid.', market: null }],
   };

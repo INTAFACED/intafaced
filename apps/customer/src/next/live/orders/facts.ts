@@ -15,6 +15,7 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { OwedExit } from './guards';
+import { soFar, type SoFar } from './so-far';
 import { refusedAs, type Refusal } from './words';
 
 /** No market order on a price older than this. */
@@ -41,6 +42,8 @@ export interface Facts {
   readonly stopsAllowed: boolean | null;
   /** Our fee is approved, or there is none. Null: that can't be read. */
   readonly feeAllowed: boolean | null;
+  /** What the open trade in this market made or lost so far. Null: that can't be told. */
+  readonly soFar?: SoFar | null;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
   readonly at: number;
@@ -67,6 +70,26 @@ interface Reading {
   readonly owner: string;
   /** What this account pays, for a market that doesn't say it. Null: not known. */
   readonly rates: Promise<VenueFeeRates | null>;
+}
+
+const DAY_MS = 86_400_000;
+/** Most trades are younger than a week. An older one is looked for further back, once. */
+const BACK_MS = [7 * DAY_MS, 90 * DAY_MS] as const;
+
+/** What the trade on one market made or lost so far, from the exchange's own fills and funding. Null: that can't be told. */
+export async function readSoFar(
+  venue: Pick<VenueApi, 'fills' | 'fundingPayments'>,
+  owner: string,
+  position: VenuePosition,
+): Promise<SoFar | null> {
+  for (const back of BACK_MS) {
+    const since = new Date(Date.now() - back).toISOString();
+    const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, since)]);
+    if (!fills.ok || !payments.ok) return null;
+    const found = soFar(position, fills.data.value, payments.data.value);
+    if (found) return found;
+  }
+  return null;
 }
 
 const valueOf = <T>(answer: ApiResult<{ value: T }>): T | null => (answer.ok ? answer.data.value : null);

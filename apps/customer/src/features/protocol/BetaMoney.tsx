@@ -11,13 +11,16 @@ const betaMoneyCopy = defineCopy(
 );
 
 /** What this money is and which network it is on, wherever a person could send some. */
-export function BetaMoney({ chainId, className = 'app-label app-t2' }: { chainId: number; className?: string }) {
-  const { t } = betaMoneyCopy.useCopy();
-  const network = networkLabel(chainId);
-  if (!network.cashless) return null;
+export function BetaMoney({ chainId, className = 'app-label app-t2' }: { chainId: number | readonly number[]; className?: string }) {
+  const { t, languageFor } = betaMoneyCopy.useCopy();
+  const names = [chainId]
+    .flat()
+    .map((id) => networkLabel(id))
+    .flatMap(({ cashless, name }) => (cashless ? [name] : []));
+  if (names.length === 0) return null;
   return (
     <p role="note" className={className} data-testid="beta-money">
-      {t('says', { network: network.name })}
+      {t('says', { network: new Intl.ListFormat(languageFor('says')).format(names) })}
     </p>
   );
 }

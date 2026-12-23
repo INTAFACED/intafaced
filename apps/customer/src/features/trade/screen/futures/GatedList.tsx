@@ -42,7 +42,7 @@ export function GatedList({ status }: { status: VenueUp }) {
               <ul className="lt-stack-tight">
                 {c.blockers.map((b) => (
                   <li key={b.code} data-code={b.code}>
-                    {serviceWords(b.message)}
+                    {serviceWords(b.message, b.code)}
                   </li>
                 ))}
               </ul>

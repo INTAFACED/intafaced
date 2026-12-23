@@ -250,6 +250,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
     'Refused: {size} {base} is under the venue’s minimum order of {minNotional} {asset}. It would need at least {minSize} {base}, which loses {minLoss} {asset} at this stop. Nothing was sent.',
   'Loss at stop': 'Loss at the stop, fees both ways',
   'Loss at stop value': '{loss} {asset} at {stop} {asset}, no more than your {risk} {asset}',
+  'Loss at stop now': 'If it fills at the price now',
+  'Loss at stop now value': '{loss} {asset}, filled at {price} {asset}',
   'Planned stop kept': 'Kept as this trade’s planned stop: {stop} {asset}.',
   'Open result': 'Open P&L after fees',
   'Stops compact': 'At stops',

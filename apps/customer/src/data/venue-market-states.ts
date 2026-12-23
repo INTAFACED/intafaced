@@ -13,6 +13,7 @@ import { useDataEnv, useSource } from './hooks';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
+import { dayRangeOf, type DayRange } from './venue-day';
 import { dayLinesSource } from './venue-day-lines';
 import { useVenueMark, useVenueMarks, type VenueMarks } from './venue-marks';
 import { venueMarketStatesSource, venueModeOf, venueTickersSource } from './venue-markets';
@@ -93,7 +94,7 @@ export function venueTickerSource(env: DataEnv, symbol: string): Source<TickerRo
   });
 }
 
-type VenueSparkline = { closes: Decimal[]; times: number[]; opening?: string };
+type VenueSparkline = DayRange & { closes: Decimal[]; times: number[]; opening?: string };
 const DAY_LINE = { interval: '1h', limit: 25 } as const;
 const DAY_LINE_MS = 300_000;
 
@@ -106,6 +107,7 @@ function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source
 function sparklineOf(candles: readonly VenueCandle[]): VenueSparkline | null {
   return candles.length > 1
     ? {
+        ...dayRangeOf(candles),
         opening: candles[0]?.openPrice,
         closes: candles.map((candle) => candle.closePrice),
         times: candles.map((candle) => Date.parse(candle.openAt)),
