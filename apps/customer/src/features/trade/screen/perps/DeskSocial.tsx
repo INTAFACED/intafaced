@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Files } from 'lucide-react';
-import { Button, InfoTip, TextArea } from '@intafaced/ui/lit';
+import { Button, TextArea } from '@intafaced/ui/lit';
 import { formatDateTime } from '@intafaced/i18n';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
 import {
@@ -164,10 +164,7 @@ function SocialFeedBody() {
   );
 }
 
-export function SocialInfo() {
-  const { t } = socialCopy.useCopy();
-  return <InfoTip text={t('Info')} label={t('Info label')} data-testid="social-info" />;
-}
+export { SocialInfo } from './social-info';
 
 function Kept({
   social,

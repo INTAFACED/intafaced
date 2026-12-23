@@ -84,7 +84,7 @@ function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
     answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
   });
 }
-const callUrl = (record: AppProcedure, input: unknown) =>
+const callUrl = (record: Pick<AppProcedure, 'module' | 'path'>, input: unknown) =>
   `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
 const restUrl = (path: string, query: RestOptions['query'] = {}) => {
   const params = new URLSearchParams();
@@ -289,7 +289,9 @@ export function createApiClient(
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       return request(restUrl(path, opts.query), opts.method ?? 'GET', schema, opts.body, true, opts);
     },
-    prime(read: { record: AppProcedure; input?: unknown } | { path: string; query?: RestOptions['query'] }): Promise<Response | null> {
+    prime(
+      read: { record: Pick<AppProcedure, 'module' | 'path'>; input?: unknown } | { path: string; query?: RestOptions['query'] },
+    ): Promise<Response | null> {
       const url = 'record' in read ? callUrl(read.record, read.input) : restUrl(read.path, read.query);
       const token = options.token?.();
       const credentials = options.credentials ?? 'same-origin';
