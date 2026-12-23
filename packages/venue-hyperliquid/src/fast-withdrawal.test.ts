@@ -57,7 +57,7 @@ interface Networks {
   sent: { action: Record<string, unknown> }[];
 }
 
-function venueOn(over: Partial<Networks> = {}) {
+function venueOn(over: Partial<Networks> = {}, notTo?: readonly number[]) {
   const on: Networks = {
     paused: false,
     fee: 200_000n,
@@ -120,6 +120,7 @@ function venueOn(over: Partial<Networks> = {}) {
       appEnv: 'test',
       fetch: venueFetch,
       fastWithdrawals: chainFetch,
+      ...(notTo ? { fastWithdrawalsNotTo: notTo } : {}),
       clock: () => new Date(NOW),
       nonceSource: new InMemoryNonceSource(),
       warn: () => undefined,
@@ -246,6 +247,15 @@ describe('a fast withdrawal', () => {
     const standing = { networkFee: { known: true, value: a('1') }, arrivalSeconds: 300 };
     expect(await fast({ paused: true })).toMatchObject({ ...standing, fast: [] });
     expect(await fast({ evmDown: true })).toMatchObject({ ...standing, fast: null });
+  });
+
+  it('is not offered to a network left out, whose money the app could not show, and one sent there before is still followed', async () => {
+    const nonce = String(NOW);
+    const { venue } = venueOn({ ledger: [left(nonce)], logs: { [BASE]: [arrivalLog({ nonce })] } }, [84_532]);
+    const fast = (await venue.withdrawalTerms(PERP_COLLATERAL_ASSET, account)).value.fast!;
+    expect(fast.map((r) => r.chainId)).toEqual([421_614]);
+    expect(venue.venue.withdrawalNetworks!.map((n) => n.chainId)).toEqual([421_614, 421_614]);
+    expect((await venue.withdrawal(account, nonce)).value).toMatchObject({ status: 'done', arrivesOn: { chainId: 84_532 } });
   });
 
   it('the opening fee is owed until the account, or whoever funded it, has paid it once', () => {
