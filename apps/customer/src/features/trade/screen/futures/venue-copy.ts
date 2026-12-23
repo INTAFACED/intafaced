@@ -15,6 +15,7 @@ export const MARKET_RULE_WORDS = {
   'Stale rule': 'The venue’s rule while its feed is stale',
   'Feed stale notice': '{venue} reports the {symbol} price feed stale. The venue’s own rule: {rule}',
   'Not published': 'not published by this venue',
+  'Funding unread': 'not read from the venue',
   'Rest of rules sign-in': 'Sign in to see the rest of {symbol}’s rules.',
   'Rest of rules verify': 'Verify your identity to see the rest of {symbol}’s rules.',
   'Rest of rules unread': 'The rest of {symbol}’s rules show once the list of markets is read again.',

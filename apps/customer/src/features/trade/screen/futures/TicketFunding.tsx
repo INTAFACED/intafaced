@@ -14,7 +14,10 @@ function NextFunding({ at }: { at: string }) {
 
 export function useTicketFundingRow(market: VenueMarket, side: 'buy' | 'sell'): KeyValueRow {
   const { t } = venueFundingCopy.useCopy();
-  if (!market.funding.known) return { label: t('Ticket funding'), value: t('Ticket funding unpublished'), unset: true };
+  if (!market.funding.known) {
+    const value = t(market.funding.unread ? 'Ticket funding unread' : 'Ticket funding unpublished');
+    return { label: t('Ticket funding'), value, unset: true };
+  }
   const funding = market.funding.value;
   const direction = fundingDirection(funding.rate, side);
   return {
