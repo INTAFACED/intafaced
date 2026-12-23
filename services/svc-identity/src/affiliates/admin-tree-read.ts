@@ -19,40 +19,6 @@ export type AffiliateNodeStatus = {
   readonly attributedAt: string | null;
 };
 
-export type AffiliatePayoutRefuseCode =
-  | 'affiliate.payout.rates_unset'
-  | 'affiliate.payout.class_m'
-  | 'affiliate.payout.rate_unpublished'
-  | 'affiliate.payout.depth_exceeded'
-  | 'affiliate.payout.self_referral'
-  | 'affiliate.payout.beneficiary_frozen'
-  | 'affiliate.payout.beneficiary_cannot_receive'
-  | 'affiliate.payout.mixed_asset'
-  | 'affiliate.payout.mixed_source_module'
-  | 'affiliate.payout.fee_mismatch'
-  | 'affiliate.payout.commission_mismatch'
-  | 'affiliate.payout.plan_unbalanced'
-  | 'affiliate.payout.nothing_accrued'
-  | 'affiliate.payout.ledger_unwired'
-  | 'affiliate.payout.freeze_unwired'
-  | 'affiliate.payout.idempotency_conflict'
-  | 'affiliate.payout.outcome_unknown'
-  | 'affiliate.payout.invalid';
-
-export class AffiliatePayoutRefuseError extends Error {
-  constructor(
-    message: string,
-    readonly code: AffiliatePayoutRefuseCode,
-    readonly residual: string,
-  ) {
-    super(message);
-    this.name = 'AffiliatePayoutRefuseError';
-  }
-}
-
-export const AFFILIATE_PAYOUT_RESIDUAL =
-  'DIRECTION §8 fee-share / IB tier rates are owner-only — payout refuse-closed until published (mechanism is wired; the rate is not ours to choose)';
-
 function countFrozenTreeParticipants(parent: ReadonlyMap<string, string>, frozenIds?: ReadonlySet<string> | null): number {
   if (!frozenIds || frozenIds.size === 0 || parent.size === 0) return 0;
   const participants = new Set<string>();

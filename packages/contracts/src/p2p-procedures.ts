@@ -1953,29 +1953,6 @@ export const P2P_OFFERS_CREATE = defineProcedure({
   ],
 });
 
-const inlineSchema4 = z.object({ available: unsignedAmountSchema });
-
-export const P2P_OFFERS_SELL_BALANCE = defineProcedure({
-  ...base,
-  name: 'p2p.offers.sellBalance',
-  kind: 'query',
-  path: 'offers.sellBalance',
-  access: READ,
-  refusals: refuse(),
-  input: z.object({ asset: z.string().min(1).max(16) }),
-  output: z.object({ asset: z.string(), available: z.string() }),
-  accept: {
-    available: {
-      says: 'available is an unsigned amount',
-      holds: (reply) => inlineSchema4.safeParse(reply).success,
-    },
-  },
-  samples: [
-    { verdict: 'accept', input: { asset: 'USDC' } },
-    { verdict: 'refuse', input: { asset: '' } },
-  ],
-});
-
 export const P2P_OFFERS_LIST = defineProcedure({
   ...base,
   name: 'p2p.offers.list',
@@ -2739,7 +2716,6 @@ export const P2P_PROCEDURES = [
   P2P_TRADES_RECEIPT,
   P2P_TRADES_PAYMENT_INSTRUMENT,
   P2P_OFFERS_CREATE,
-  P2P_OFFERS_SELL_BALANCE,
   P2P_OFFERS_LIST,
   P2P_OFFERS_PAGE,
   P2P_OFFERS_GET,

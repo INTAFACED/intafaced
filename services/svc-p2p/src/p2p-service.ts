@@ -4,27 +4,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import { codedCancelReason, isCodedCancelText, resolvedByOf } from './cancel-reasons.js';
+import { isCodedCancelText } from './cancel-reasons.js';
 import { p2pCancelReasonAllowed } from '@intafaced/contracts/p2p-cancel';
 import { checkOfferLimit, NO_OFFER_LIMITS, type OfferLimitPolicy } from './merchant-limits.js';
 import type { MerchantStatus } from './merchant-programme.js';
 import { isSupportedFiat } from '@intafaced/config';
 import type { EventBus } from '@intafaced/events';
-import {
-  POST_IN_FLIGHT_BOUND_SECONDS,
-  compare,
-  formatAmount,
-  parseAmount,
-  div,
-  mul,
-  mulBps,
-  sub,
-  tradeEscrowAccount,
-  userAvailable,
-  type Amount,
-  refusedWith,
-} from '@intafaced/ledger-client';
-import type { P2pLedger } from './ledger-client.js';
+import { compare, formatAmount, parseAmount, div, mul, mulBps, sub, type Amount } from '@intafaced/ledger-client';
 import {
   DepthError,
   boardRowToOffer,
@@ -151,9 +137,7 @@ import {
   assertTransition,
   deadlineFor,
   escalationDeadline,
-  holdsEscrow,
   isTerminal,
-  timeoutActionFor,
   withDeadline,
   TradeStateError,
   type DeadlinePolicy,
@@ -164,17 +148,12 @@ import {
   TRADE_STATUSES,
 } from './state.js';
 import {
-  DEFAULT_XP_POLICY,
   EMPTY_COUNTERS,
   applyOutcome,
   snapshotOf,
-  xpFor,
-  xpKey,
-  type P2pXpAction,
   type ReputationCounters,
   type ReputationSnapshot,
   type TradeOutcome,
-  type XpPolicy,
 } from './reputation.js';
 import {
   InstrumentError,
@@ -188,11 +167,8 @@ import {
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 import type { DelistReason, DenialSink, InstrumentHeader } from './instrument-service.js';
 import { recordSwallowed, withMoneySpan, withSpan } from './tracing.js';
-import { affiliateLegAfterP2pRelease, type AffiliateAccruePort, type AffiliateP2pFeeLeg } from './affiliate-accrue.js';
-import { fireAffiliatePayout, NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
 import { nextReminderAt, type ReminderPolicy, type ReminderState } from './seller-reminders.js';
 import { assertMismatchAmount, classifyMismatch, type MismatchKind, type MismatchReport } from './amount-mismatch.js';
-import { railMismatch, type PaymentRail, type RailMismatch } from './rail-validate.js';
 import { CounterpartyStateUnavailableError, type CounterpartyStatePort } from './counterparty-state.js';
 import {
   ADVERTISER_TERMS_SETTING,
@@ -217,7 +193,6 @@ export type P2pErrorCode =
   | 'p2p.posting_thresholds_invalid'
   | 'p2p.methods_over_cap'
   | 'p2p.requirement_not_met'
-  | 'p2p.dispute_before_settlement'
   | 'p2p.quote_not_found'
   | 'p2p.quote_mismatch'
   | 'p2p.quote_expired'
@@ -225,7 +200,6 @@ export type P2pErrorCode =
   | 'p2p.active_order_cap'
   | 'p2p.buying_restricted'
   | 'p2p.release_window_out_of_bounds'
-  | 'p2p.insufficient_balance'
   | 'p2p.offer_has_open_trades'
   | 'p2p.offer_private'
   | 'p2p.share_link_expired'
@@ -236,7 +210,6 @@ export type P2pErrorCode =
   | 'p2p.counterparty_unverifiable'
   | 'p2p.bulk_scope_invalid'
   | 'p2p.edit_quota_reached'
-  | 'p2p.offer_unfunded'
   | 'p2p.remind_too_early'
   | 'p2p.remind_rate_limited'
   | 'p2p.mismatch_report_exists'
@@ -244,8 +217,6 @@ export type P2pErrorCode =
   | 'p2p.remark_not_payee'
   | 'p2p.remark_invalid'
   | 'rail.bank'
-  | 'p2p.method_not_rail_validated'
-  | 'p2p.rail_mismatch'
   | 'p2p.pair_limit_exceeded'
   | 'p2p.method_delisted'
   | 'p2p.offer_not_found'
@@ -308,7 +279,6 @@ export type P2pErrorCode =
   | 'p2p.public_profile_unavailable'
   | 'p2p.instrument_kms_required'
   | 'p2p.escrow_terms_unproven'
-  | 'p2p.escrow_lock_uncertain'
   | 'p2p.idempotency_conflict'
   | 'p2p.idempotency_in_progress'
   | 'p2p.offer_cursor_invalid'
@@ -363,13 +333,6 @@ const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 export const isNaturalPersonId = (id: string | null | undefined): boolean => typeof id === 'string' && NATURAL_PERSON_ID.test(id);
 
-const FundsRefusalFigures = z.object({ availableBalance: z.string(), requested: z.string() });
-
-function shortBalance(err: unknown, asset: string): P2pError {
-  const figures = FundsRefusalFigures.parse(err);
-  return shortOf(parseAmount(figures.availableBalance), parseAmount(figures.requested), asset, 'this order; nothing was held');
-}
-
 interface BuyAdRange {
   tier: string | undefined;
   fiatCurrency: string;
@@ -391,16 +354,6 @@ function noReference(asset: string, fiatCurrency: string, what: 'posted' | 'resu
     `No ${fiatCurrency} / ${asset} reference price is published, so a floating ad cannot be priced or ${what}; a fixed price still posts`,
     'p2p.reference_price_unavailable',
   );
-}
-
-function shortOf(free: Amount, requested: Amount, asset: string, what: string): P2pError {
-  const available = formatAmount(free);
-  const shortBy = formatAmount(sub(requested, free));
-  return new P2pError(`Your free ${asset} balance is ${available}, ${shortBy} short of ${what}`, 'p2p.insufficient_balance', {
-    until: null,
-    available,
-    shortBy,
-  });
 }
 
 export class P2pError extends Error {
@@ -623,7 +576,6 @@ export interface P2pServiceOptions {
   instruments: TradeInstrumentAttacher;
   feeBps?: number | null;
   deadlines?: DeadlinePolicy;
-  xp?: XpPolicy;
   tradingEnabled?: boolean;
   referencePrices?: ReferencePriceSource;
   offerLimits?: OfferLimitPolicy;
@@ -631,8 +583,6 @@ export interface P2pServiceOptions {
   followerNoticesPerDay?: number;
   exportPolicy?: ExportPolicy;
   merchantStatusOf?: (userId: string) => Promise<MerchantStatus | null>;
-  affiliateAccrue?: AffiliateAccruePort;
-  affiliatePayout?: AffiliatePayoutPort;
   verificationLimits?: VerificationLimitConfig;
   securityChangeLockSeconds?: number | null;
   reviewEditWindowSeconds?: number;
@@ -641,10 +591,7 @@ export interface P2pServiceOptions {
   offerEditsPerDay?: number | null;
   shareLinkMaxSeconds?: number | null;
   mismatchToleranceBps?: number | null;
-  paymentRail?: PaymentRail | null;
   advertiserTerms?: AdvertiserTerms;
-  sellBalanceAtPost?: boolean;
-  ledgerEscrow?: boolean;
   adContentRules?: AdContentRules;
   postingThresholds?: PostingThresholds;
   adMaxMethods?: number | null;
@@ -1205,21 +1152,6 @@ const inlineSchema20 = z
     removed_at: z.date(),
   })
   .array();
-const inlineSchema21 = z.object({ stale: z.boolean() }).array();
-const inlineSchema22 = z.object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() }).array();
-const inlineSchema23 = z.object({ past_bound: z.boolean(), read_at: z.date() }).array();
-const inlineSchema24 = z.object({ has_attempted_at: z.boolean() }).array();
-const inlineSchema25 = z.object({ attempts: z.string().nullable() }).array();
-const inlineSchema26 = z
-  .object({
-    attempts: z.string().nullable(),
-    attempted_at_text: z.string().nullable(),
-    read_at: z.date(),
-    past_bound: z.boolean(),
-  })
-  .array();
-const inlineSchema27 = z.object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() }).array();
-const inlineSchema28 = z.object({ attempted_at_text: z.string().nullable() }).array();
 const inlineSchema29 = z.object({ id: z.string() }).array();
 const inlineSchema30 = z.object({ trade_id: z.string(), buyer_id: z.string(), seller_id: z.string(), marked_at: z.date() }).array();
 const inlineSchema31 = z.object({ n: z.number(), reminded_at: z.date() }).array();
@@ -1230,28 +1162,8 @@ const inlineSchema33 = z
 const inlineSchema34 = z.object({ buyer_id: z.string(), seller_id: z.string() }).array();
 const inlineSchema35 = z.object({ open: z.string(), overdue: z.string(), escalated: z.string(), never_seen: z.string() }).array();
 const inlineSchema36 = z.object({ original_terms_claimed_at: z.date().nullable() }).array();
-const inlineSchema37 = z
-  .object({
-    fee_event_id: z.string(),
-    trade_id: z.string(),
-    user_id: z.string(),
-    fee_amount: z.string(),
-    fee_asset: z.string(),
-  })
-  .array();
-const inlineSchema38 = z.object({ fee_event_id: z.string() }).array();
-const inlineSchema39 = z
-  .object({
-    fee_event_id: z.string(),
-    trade_id: z.string(),
-    user_id: z.string(),
-    fee_amount: z.string(),
-    fee_asset: z.string(),
-  })
-  .array();
-const inlineSchema40 = z.object({ id: z.string(), status: z.enum(TRADE_STATUSES) }).array();
+const inlineSchema40 = z.object({ id: z.string(), status: z.enum(['created', 'disputed']) }).array();
 const inlineSchema41 = z.object({ deadline_at: z.date() }).array();
-const inlineSchema42 = z.object({ id: z.string(), status: z.enum(TRADE_STATUSES) }).array();
 const inlineSchema43 = z
   .object({
     id: z.string(),
@@ -1275,15 +1187,6 @@ const inlineSchema45 = z
     release_samples: z.number(),
   })
   .array();
-const inlineSchema46 = z
-  .object({
-    id: z.string(),
-    seller_id: z.string(),
-    asset: z.string(),
-    amount: z.string(),
-    escrow_kind: z.enum(['ledger', 'contract']),
-  })
-  .array();
 const inlineSchema47 = z.object({ n: z.number() }).array();
 const inlineSchema48 = z.object({ asset: z.string(), fiat_currency: z.string(), amount: z.string(), fiat_amount: z.string() }).array();
 const inlineSchema49 = z.object({ today: z.number() }).array();
@@ -1303,7 +1206,6 @@ const inlineSchema51 = z
 export class P2pService {
   private readonly feeBps: number | null;
   private readonly deadlines: DeadlinePolicy;
-  private readonly xpPolicy: XpPolicy;
   private readonly referencePrices: ReferencePriceSource | undefined;
   private readonly offerLimits: OfferLimitPolicy;
   private readonly appealReviewHours: number | undefined;
@@ -1311,8 +1213,6 @@ export class P2pService {
   private readonly exportPolicy: ExportPolicy;
   private readonly merchantStatusOf: ((userId: string) => Promise<MerchantStatus | null>) | undefined;
   private readonly instruments: TradeInstrumentAttacher;
-  private readonly affiliateAccrue: AffiliateAccruePort | undefined;
-  private readonly affiliatePayout: AffiliatePayoutPort;
   private readonly verificationLimits: VerificationLimitConfig;
   private readonly securityChangeLockSeconds: number | null;
   private readonly reviewEditWindowSeconds: number | undefined;
@@ -1321,10 +1221,7 @@ export class P2pService {
   private readonly offerEditsPerDay: number | null | undefined;
   private readonly shareLinkMaxSeconds: number | null;
   private readonly mismatchToleranceBps: number | null;
-  private readonly paymentRail: PaymentRail | null;
   private readonly advertiserTerms: AdvertiserTerms | undefined;
-  private readonly sellBalanceAtPost: boolean;
-  readonly ledgerEscrowOffered: boolean;
   private readonly adContentRules: AdContentRules;
   private readonly postingThresholds: PostingThresholds | undefined;
   private readonly adMaxMethods: number | null | undefined;
@@ -1338,7 +1235,6 @@ export class P2pService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: P2pLedger,
     private readonly bus: EventBus,
     options: P2pServiceOptions,
   ) {
@@ -1349,7 +1245,6 @@ export class P2pService {
       this.feeBps = publishedFeeBps(options.feeBps);
     }
     this.deadlines = options.deadlines ?? DEFAULT_DEADLINES;
-    this.xpPolicy = options.xp ?? DEFAULT_XP_POLICY;
     this.tradingEnabled = options.tradingEnabled ?? true;
     this.referencePrices = options.referencePrices;
     this.offerLimits = options.offerLimits ?? NO_OFFER_LIMITS;
@@ -1357,8 +1252,6 @@ export class P2pService {
     this.followerNoticesPerDay = options.followerNoticesPerDay;
     this.exportPolicy = options.exportPolicy ?? {};
     this.merchantStatusOf = options.merchantStatusOf;
-    this.affiliateAccrue = options.affiliateAccrue;
-    this.affiliatePayout = options.affiliatePayout ?? new NoopAffiliatePayout();
     this.verificationLimits = options.verificationLimits ?? { status: 'absent' };
     this.securityChangeLockSeconds = options.securityChangeLockSeconds ?? null;
     this.reviewEditWindowSeconds = options.reviewEditWindowSeconds;
@@ -1367,10 +1260,7 @@ export class P2pService {
     this.offerEditsPerDay = options.offerEditsPerDay;
     this.shareLinkMaxSeconds = options.shareLinkMaxSeconds ?? null;
     this.mismatchToleranceBps = options.mismatchToleranceBps ?? null;
-    this.paymentRail = options.paymentRail ?? null;
     this.advertiserTerms = options.advertiserTerms;
-    this.sellBalanceAtPost = options.sellBalanceAtPost === true;
-    this.ledgerEscrowOffered = options.ledgerEscrow !== false;
     this.adContentRules = options.adContentRules ?? { status: 'absent' };
     this.postingThresholds = options.postingThresholds;
     this.adMaxMethods = options.adMaxMethods;
@@ -1472,10 +1362,6 @@ export class P2pService {
     if (!this.advertiserTerms)
       throw new AdvertiserTermsError(`${ADVERTISER_TERMS_SETTING} is not wired, so no ad can be posted`, 'p2p.config_unset');
     return this.advertiserTerms;
-  }
-
-  async sellBalance(userId: string, asset: string): Promise<Amount> {
-    return (await this.ledger.balance(userAvailable(userId, asset))).amount;
   }
 
   setTradingEnabled(enabled: boolean): void {
@@ -1836,12 +1722,11 @@ export class P2pService {
       floating?: boolean;
     },
   ): Promise<void> {
-    const checkBalance = this.sellBalanceAtPost && side === 'sell';
     const checkContent = this.adContentRules.status !== 'absent';
     const thresholds = this.postingThresholds;
     const posting = thresholds ? content.posting : undefined;
     const floatingFiat = content.floating ? content.posting?.fiatCurrency : undefined;
-    if (!this.advertiserTerms && !checkBalance && !content.buyRange && !checkContent && !posting && !floatingFiat) return;
+    if (!this.advertiserTerms && !content.buyRange && !checkContent && !posting && !floatingFiat) return;
     if (retry.idempotencyKey) {
       const published = inlineSchema7.parse(
         await this.sql`
@@ -1858,15 +1743,13 @@ export class P2pService {
     }
     this.assertAdContent(content.terms);
     if (content.buyRange) this.assertBuyAdRange(content.buyRange);
-    const [, free, refusal, reference] = await Promise.all([
+    const [, refusal, reference] = await Promise.all([
       this.advertiserTerms?.assertAccepted(makerId, shownTermsVersion),
-      checkBalance ? this.sellBalance(makerId, asset) : null,
       thresholds && posting ? this.postingRefusal(thresholds, makerId, posting.fiatCurrency, posting.tier) : null,
       floatingFiat ? this.referenceOrNull(asset, floatingFiat) : null,
     ]);
     if (refusal) throw refusal;
     if (floatingFiat && reference === null) throw noReference(asset, floatingFiat, 'posted');
-    if (free !== null && compare(totalAmt, free) > 0) throw shortOf(free, totalAmt, asset, "this ad's total; nothing was posted");
   }
 
   private assertMethodsWithinCap(methods: readonly unknown[]): void {
@@ -2884,7 +2767,8 @@ export class P2pService {
     contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string; judge: string };
   }): Promise<TradeRecord> {
     this.assertTradingEnabled();
-    if (!input.contract) this.assertLedgerEscrowOffered();
+    const { contract } = input;
+    if (!contract) throw ledgerEscrowOff();
 
     const tradeId = input.tradeId.trim();
     if (!tradeId) {
@@ -2893,23 +2777,13 @@ export class P2pService {
 
     return withMoneySpan(
       'p2p.takeOffer',
-      { operation: 'escrow.lock', tradeId, offerId: input.offerId, amount: formatAmount(input.amount) },
+      { operation: 'order.take', tradeId, offerId: input.offerId, amount: formatAmount(input.amount) },
       async (span) => {
-        const reserved = await this.reserveTrade({ ...input, tradeId, tier: input.tier });
+        const reserved = await this.reserveTrade({ ...input, contract, tradeId, tier: input.tier });
         span.setAttribute('intafaced.sellerId', reserved.sellerId);
         span.setAttribute('intafaced.buyerId', reserved.buyerId);
         span.setAttribute('intafaced.fiatAmount', formatAmount(reserved.fiatAmount));
-        if (reserved.escrowKind === 'contract') return reserved;
-
-        try {
-          return await this.ensureEscrowed(reserved.id);
-        } catch (err) {
-          if (refusedWith(err, ['ledger.insufficient_funds'])) {
-            if (reserved.sellerId === input.takerId) throw shortBalance(err, reserved.asset);
-            throw new P2pError('This ad cannot fill this order right now; nothing was held', 'p2p.offer_unfunded');
-          }
-          throw err;
-        }
+        return reserved;
       },
     );
   }
@@ -2923,7 +2797,7 @@ export class P2pService {
     tier?: string;
     quoteId?: string;
     shareToken?: string;
-    contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string; judge: string };
+    contract: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string; judge: string };
   }): Promise<TradeRecord> {
     const preview = await this.loadOfferRaw(input.offerId);
     await this.assertCounterpartyMayTrade(preview.makerId, input.takerId);
@@ -2957,9 +2831,9 @@ export class P2pService {
             }
             const { sellerId, buyerId } = partiesFor(offer.side, offer.makerId, input.takerId);
             this.assertSellNotLocked(input.takerId === sellerId);
-            if (input.contract && input.takerId !== buyerId) {
+            if (input.takerId !== buyerId) {
               throw new P2pError(
-                'A contract escrow is chosen by the buyer when taking a sell ad; on a buy ad the escrow is the ledger',
+                'A contract escrow is chosen by the buyer when taking a sell ad; a buy ad cannot be taken',
                 'p2p.contract_escrow_unavailable',
               );
             }
@@ -2999,9 +2873,8 @@ export class P2pService {
             const deadlines = withDeadline({}, 'created', deadlineAt);
             const publishedFee = publishedFeeBps(this.feeBps);
             if (held) assertQuoteTerms(held, { offerPrice: offer.price, price: priced.price, feeBps: publishedFee });
-            const feeBps = input.contract ? 0 : publishedFee;
+            const feeBps = 0;
             this.assertPairLimit({ asset: offer.asset, fiatCurrency: offer.fiatCurrency, fiatAmount: priced.fiatAmount });
-            assertReleasePostable(input.amount, feeBps);
             if (this.verificationLimits.status !== 'absent') {
               await this.assertBuyerVerificationLimit(tx, {
                 buyerId,
@@ -3019,7 +2892,7 @@ export class P2pService {
               });
             }
 
-            const contractUnits = input.contract ? contractUnitsOf(priced.amount, input.contract.decimals) : null;
+            const contractUnits = contractUnitsOf(priced.amount, input.contract.decimals);
 
             await tx`
             UPDATE p2p.offers
@@ -3044,9 +2917,9 @@ export class P2pService {
               ${formatAmount(priced.fiatAmount)}::numeric, ${input.method}, ${feeBps},
               'created', ${tx.json(deadlines as never)}, ${deadlineAt}, ${now},
               ${offer.terms}, ${sharedFrom}, ${offer.releaseWindowSeconds ?? null},
-              ${input.contract ? 'contract' : 'ledger'}, ${input.contract?.chainId ?? null}, ${input.contract?.token ?? null},
-              ${contractUnits}, ${input.contract?.buyerWallet ?? null}, ${input.contract?.escrow ?? null},
-              ${input.contract?.judge ?? null}
+              'contract', ${input.contract.chainId}, ${input.contract.token},
+              ${contractUnits}, ${input.contract.buyerWallet}, ${input.contract.escrow},
+              ${input.contract.judge}
             )
             ON CONFLICT (id) DO NOTHING
             RETURNING *
@@ -3077,7 +2950,6 @@ export class P2pService {
 
             const settlement = attached.settlement ?? { instant: true };
             const cashRelease = attached.cashReleaseSeconds ?? null;
-            if (settlement.instant && cashRelease === null && !input.contract) return toTrade(inserted[0]);
             if (!settlement.instant && offer.side === 'sell' && !offer.acceptsNonInstant) {
               throw new P2pError('This ad does not accept payment methods that are not instant', 'p2p.non_instant_not_accepted');
             }
@@ -3087,7 +2959,7 @@ export class P2pService {
                  SET non_instant = ${!settlement.instant},
                      settlement_window_seconds = ${settlement.instant ? null : settlement.windowSeconds},
                      cash_release_seconds = ${cashRelease},
-                     contract_payment_window_seconds = ${input.contract ? paymentWindowOf(settlement, this.deadlines) : null}
+                     contract_payment_window_seconds = ${paymentWindowOf(settlement, this.deadlines)}
                WHERE id = ${input.tradeId}
               RETURNING *
             `,
@@ -3105,301 +2977,8 @@ export class P2pService {
     }
   }
 
-  private async ensureEscrowed(tradeId: string, voidReason = 'seller.escrow_lock_failed_insufficient_funds'): Promise<TradeRecord> {
-    assertLedgerEscrow(await this.getTrade(tradeId));
-    const claimed = await this.claimOrResolveEscrowLock(tradeId, voidReason);
-    if (claimed.kind === 'already_moved') return claimed.trade;
-    if (claimed.kind === 'locked') {
-      await this.publishEscrowLocked(claimed.trade);
-      return claimed.trade;
-    }
-    if (claimed.kind === 'voided') {
-      return this.settle(claimed.trade.id);
-    }
-
-    let attempt = claimed;
-    let outcome:
-      | { kind: 'already_moved'; trade: TradeRecord }
-      | { kind: 'locked'; trade: TradeRecord }
-      | { kind: 'voided_funds'; trade: TradeRecord; failure: unknown }
-      | { kind: 'uncertain'; trade: TradeRecord; failure: P2pError }
-      | { kind: 'refresh_needed' } = { kind: 'refresh_needed' };
-
-    for (let pass = 0; pass < 2 && outcome.kind === 'refresh_needed'; pass++) {
-      if (pass > 0) {
-        const refreshed = await this.refreshEscrowLockAttemptTimestamp(tradeId);
-        if (refreshed.kind === 'already_moved') return refreshed.trade;
-        attempt = { ...attempt, claimedAtText: refreshed.claimedAtText, priorAttemptedAtText: null };
-      }
-      outcome = await transaction(
-        this.sql,
-        async (tx) => {
-          const trade = await this.lockTrade(tx, tradeId);
-          if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
-          await this.requireOriginalTermsClaim(trade.id, tx);
-
-          if (pass === 0 && attempt.hasAttemptedAt) {
-            const [before] = inlineSchema21.parse(
-              await tx`
-                  SELECT (
-                    escrow_lock_attempted_at IS NULL
-                    OR escrow_lock_attempted_at < now() - interval '5 seconds'
-                  ) AS stale
-                    FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
-                `,
-            );
-            if (before?.stale) {
-              return { kind: 'refresh_needed' as const };
-            }
-          }
-
-          try {
-            await this.ledger.postRecipe({
-              recipe: 'escrowLock',
-              input: {
-                tradeId: trade.id,
-                sellerId: trade.sellerId,
-                buyerId: trade.buyerId,
-                assetId: trade.asset,
-                amount: formatAmount(trade.amount),
-              },
-            });
-          } catch (err) {
-            if (!refusedWith(err, ['ledger.insufficient_funds'])) {
-              throw err;
-            }
-            const [history] = inlineSchema22.parse(
-              attempt.hasAttemptedAt
-                ? await tx`
-                      SELECT escrow_lock_attempts::text AS attempts,
-                             escrow_lock_attempted_at::text AS attempted_at_text
-                        FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
-                    `
-                : await tx`
-                      SELECT escrow_lock_attempts::text AS attempts,
-                             NULL::text AS attempted_at_text
-                        FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
-                    `,
-            );
-            if (attempt.ordinal === '1' && history?.attempts === '1') {
-              await this.writeDecision(tx, {
-                trade,
-                to: 'cancelled',
-                resolution: 'voided',
-                reason: 'seller.escrow_lock_failed_insufficient_funds',
-                now: await txNow(tx),
-              });
-              return { kind: 'voided_funds' as const, trade: await this.lockTrade(tx, trade.id), failure: err };
-            }
-
-            const uncertain = new P2pError('Escrow lock outcome is uncertain; prior attempts may still post', 'p2p.escrow_lock_uncertain');
-            const noConcurrentClaim =
-              attempt.ordinal !== null
-                ? history?.attempts === attempt.ordinal
-                : history?.attempts === null && attempt.claimedAtText !== null && history?.attempted_at_text === attempt.claimedAtText;
-            if (!attempt.hasAttemptedAt || !noConcurrentClaim || !attempt.priorAttemptedAtText || !attempt.claimedAtText) {
-              throw uncertain;
-            }
-
-            const [bound] = inlineSchema23.parse(
-              await tx`
-                  UPDATE p2p.p2p_trades
-                     SET escrow_lock_attempted_at = ${attempt.priorAttemptedAtText}::timestamptz
-                   WHERE id = ${trade.id}
-                     AND status = 'created'
-                     AND escrow_lock_attempted_at::text = ${attempt.claimedAtText}
-                  RETURNING (escrow_lock_attempted_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS past_bound,
-                            now() AS read_at
-                `,
-            );
-            if (bound?.past_bound) {
-              const lockKey = `p2p.escrow.lock:${trade.id}`;
-              const booked = await this.ledger.getTxByKey(lockKey);
-              if (booked) {
-                if (booked.idempotencyKey !== lockKey) {
-                  throw new Error(`svc-ledger inconsistent: lock key lookup returned ${booked.idempotencyKey}`);
-                }
-                return { kind: 'locked' as const, trade: await this.advanceToEscrowed(tx, trade) };
-              }
-              await this.writeDecision(tx, {
-                trade,
-                to: 'cancelled',
-                resolution: 'voided',
-                reason: 'seller.escrow_lock_failed_insufficient_funds',
-                now: bound.read_at,
-              });
-              return { kind: 'voided_funds' as const, trade: await this.lockTrade(tx, trade.id), failure: err };
-            }
-            return { kind: 'uncertain' as const, trade, failure: uncertain };
-          }
-          return { kind: 'locked' as const, trade: await this.advanceToEscrowed(tx, trade) };
-        },
-        { isolation: 'read committed', maxAttempts: 1 },
-      );
-    }
-
-    if (outcome.kind === 'refresh_needed') {
-      throw new P2pError('Escrow lock outcome is uncertain; prior attempts may still post', 'p2p.escrow_lock_uncertain');
-    }
-    if (outcome.kind === 'voided_funds') {
-      await this.settle(outcome.trade.id);
-      throw outcome.failure;
-    }
-    if (outcome.kind === 'uncertain') {
-      throw outcome.failure;
-    }
-    if (outcome.kind === 'locked') {
-      await this.publishEscrowLocked(outcome.trade);
-    }
-    return outcome.trade;
-  }
-
-  private async publishEscrowLocked(updated: TradeRecord): Promise<void> {
-    if (!updated.escrowedAt) return;
-    await this.bus.publish(
-      'p2pEscrowLocked',
-      {
-        tradeId: updated.id,
-        offerId: updated.offerId,
-        sellerId: updated.sellerId,
-        buyerId: updated.buyerId,
-        asset: updated.asset,
-        amount: formatAmount(updated.amount),
-        fiatCurrency: updated.fiatCurrency,
-        fiatAmount: formatAmount(updated.fiatAmount),
-        paymentDeadline: (updated.deadlineAt ?? updated.escrowedAt).toISOString(),
-      },
-      { idempotencyKey: `p2p.escrow.lock:${updated.id}` },
-    );
-  }
-
-  private async claimEscrowLockAttempt(tradeId: string): Promise<string | null> {
-    const result = await this.claimOrResolveEscrowLock(tradeId, 'seller.escrow_lock_failed_insufficient_funds');
-    return result.kind === 'claimed' ? result.ordinal : null;
-  }
-
-  private async claimOrResolveEscrowLock(
-    tradeId: string,
-    voidReason: string,
-  ): Promise<
-    | { kind: 'already_moved'; trade: TradeRecord }
-    | { kind: 'locked'; trade: TradeRecord }
-    | { kind: 'voided'; trade: TradeRecord }
-    | {
-        kind: 'claimed';
-        ordinal: string | null;
-        hasAttemptedAt: boolean;
-        claimedAtText: string | null;
-        priorAttemptedAtText: string | null;
-      }
-  > {
-    return transaction(
-      this.sql,
-      async (tx) => {
-        const trade = await this.lockTrade(tx, tradeId);
-        if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
-        await this.requireOriginalTermsClaim(trade.id, tx);
-        const [meta] = inlineSchema24.parse(
-          await tx`
-              SELECT (to_jsonb(t) ? 'escrow_lock_attempted_at') AS has_attempted_at
-                FROM p2p.p2p_trades t WHERE t.id = ${trade.id}
-            `,
-        );
-        const hasAttemptedAt = meta?.has_attempted_at === true;
-        if (!hasAttemptedAt) {
-          const [row] = inlineSchema25.parse(
-            await tx`
-                UPDATE p2p.p2p_trades SET escrow_lock_attempts = escrow_lock_attempts + 1
-                 WHERE id = ${trade.id} RETURNING escrow_lock_attempts::text AS attempts
-              `,
-          );
-          return {
-            kind: 'claimed' as const,
-            ordinal: row?.attempts ?? null,
-            hasAttemptedAt: false,
-            claimedAtText: null,
-            priorAttemptedAtText: null,
-          };
-        }
-        const [current] = inlineSchema26.parse(
-          await tx`
-              SELECT escrow_lock_attempts::text AS attempts,
-                     escrow_lock_attempted_at::text AS attempted_at_text,
-                     now() AS read_at,
-                     (
-                       escrow_lock_attempted_at IS NOT NULL
-                       AND escrow_lock_attempted_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
-                     ) AS past_bound
-                FROM p2p.p2p_trades WHERE id = ${trade.id}
-            `,
-        );
-        if (current && current.attempts !== '0' && current.past_bound) {
-          const lockKey = `p2p.escrow.lock:${trade.id}`;
-          const booked = await this.ledger.getTxByKey(lockKey);
-          if (booked) {
-            if (booked.idempotencyKey !== lockKey) {
-              throw new Error(`svc-ledger inconsistent: lock key lookup returned ${booked.idempotencyKey}`);
-            }
-            return { kind: 'locked' as const, trade: await this.advanceToEscrowed(tx, trade) };
-          }
-          await this.writeDecision(tx, {
-            trade,
-            to: 'cancelled',
-            resolution: 'voided',
-            reason: voidReason,
-            now: current.read_at,
-          });
-          return { kind: 'voided' as const, trade: await this.lockTrade(tx, trade.id) };
-        }
-        const [row] = inlineSchema27.parse(
-          await tx`
-              UPDATE p2p.p2p_trades
-                 SET escrow_lock_attempts = escrow_lock_attempts + 1,
-                     escrow_lock_attempted_at = now()
-               WHERE id = ${trade.id}
-              RETURNING escrow_lock_attempts::text AS attempts,
-                        escrow_lock_attempted_at::text AS attempted_at_text
-            `,
-        );
-        return {
-          kind: 'claimed' as const,
-          ordinal: row?.attempts ?? null,
-          hasAttemptedAt: true,
-          claimedAtText: row?.attempted_at_text ?? null,
-          priorAttemptedAtText: current?.attempted_at_text ?? null,
-        };
-      },
-      { isolation: 'read committed', maxAttempts: 5 },
-    );
-  }
-
-  private async refreshEscrowLockAttemptTimestamp(
-    tradeId: string,
-  ): Promise<{ kind: 'already_moved'; trade: TradeRecord } | { kind: 'refreshed'; claimedAtText: string | null }> {
-    return transaction(
-      this.sql,
-      async (tx) => {
-        const trade = await this.lockTrade(tx, tradeId);
-        if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
-        const [row] = inlineSchema28.parse(
-          await tx`
-              UPDATE p2p.p2p_trades
-                 SET escrow_lock_attempted_at = now()
-               WHERE id = ${trade.id} AND status = 'created'
-              RETURNING escrow_lock_attempted_at::text AS attempted_at_text
-            `,
-        );
-        return { kind: 'refreshed' as const, claimedAtText: row?.attempted_at_text ?? null };
-      },
-      { isolation: 'read committed', maxAttempts: 5 },
-    );
-  }
-
-  private async advanceToEscrowed(tx: Queryable, trade: TradeRecord, contractDeadline?: Date): Promise<TradeRecord> {
+  private async advanceToEscrowed(tx: Queryable, trade: TradeRecord, deadlineAt: Date): Promise<TradeRecord> {
     const now = await txNow(tx);
-    const deadlineAt =
-      contractDeadline ??
-      deadlineFor('escrowed', now, { ...this.deadlines, paymentSeconds: paymentWindowOf(trade.settlement, this.deadlines) });
     const deadlines = withDeadline(trade.deadlines, 'escrowed', deadlineAt);
     const next = TradeRow.array().parse(
       await tx`
@@ -3554,7 +3133,6 @@ export class P2pService {
         trade,
         disputeId: crypto.randomUUID(),
         openedBy,
-        origin: 'party',
         reason: 'Opened on the escrow contract, from their own wallet',
         opening: [],
         now,
@@ -3589,26 +3167,14 @@ export class P2pService {
     );
   }
 
-  async markFiatSent(tradeId: string, actorId: string): Promise<TradeRecord> {
-    const marked = await withSpan('p2p.markFiatSent', async () =>
-      transaction(
-        this.sql,
-        async (tx) => {
-          const trade = await this.lockTrade(tx, tradeId);
-          if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);
-          if (trade.buyerId !== actorId) {
-            throw new P2pError('Only the buyer can mark the fiat as sent', 'p2p.not_the_buyer');
-          }
-          assertTransition(trade.status, 'fiat_sent');
-
-          assertLedgerEscrow(trade);
-          return this.writeFiatSent(tx, trade);
-        },
-        { isolation: 'read committed', maxAttempts: 5 },
-      ),
-    );
-    await this.tellSellerFiatSent(marked);
-    return marked;
+  async markFiatSent(tradeId: string, actorId: string): Promise<never> {
+    const trade = await this.getTrade(tradeId);
+    if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);
+    if (trade.buyerId !== actorId) {
+      throw new P2pError('Only the buyer can mark the fiat as sent', 'p2p.not_the_buyer');
+    }
+    assertTransition(trade.status, 'fiat_sent');
+    throw movedOnTheContract(trade);
   }
 
   private async tellSellerFiatSent(marked: TradeRecord): Promise<void> {
@@ -4011,137 +3577,52 @@ export class P2pService {
     return { sent, failures };
   }
 
-  paymentValidationBlocker(trade: Pick<TradeRecord, 'method'>): 'rail.bank' | 'p2p.method_not_rail_validated' | null {
-    if (!this.paymentRail) return 'rail.bank';
-    const wanted = methodIdKey(trade.method);
-    for (const m of this.paymentRail.methods) if (methodIdKey(m) === wanted) return null;
-    return 'p2p.method_not_rail_validated';
-  }
-
-  async validatePayment(
-    tradeId: string,
-    actorId: string,
-  ): Promise<{ outcome: 'released'; trade: TradeRecord } | { outcome: 'pending'; trade: TradeRecord }> {
-    const trade = await withSpan('p2p.validatePayment', async () => {
-      const trade = await this.getTrade(tradeId);
-      if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);
-      if (trade.sellerId !== actorId) {
-        throw new P2pError('Only the seller, who receives the payment, can have it checked', 'p2p.not_the_seller');
-      }
-      return trade;
-    });
+  async validatePayment(tradeId: string, actorId: string): Promise<{ outcome: 'released'; trade: TradeRecord }> {
+    const trade = await this.getTrade(tradeId);
+    if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);
+    if (trade.sellerId !== actorId) {
+      throw new P2pError('Only the seller, who receives the payment, can have it checked', 'p2p.not_the_seller');
+    }
     if (trade.status === 'released' && trade.resolution === 'released') return { outcome: 'released', trade };
-    const blocker = this.paymentValidationBlocker(trade);
-    if (blocker === 'rail.bank') throw new P2pError('Payment validation needs a bank rail. It is switched off in this build', 'rail.bank');
-    if (blocker) throw new P2pError(`The bank rail does not validate ${trade.method} payments`, 'p2p.method_not_rail_validated');
-    if (trade.status === 'disputed') {
-      throw new P2pError('A disputed trade is resolved by a moderator, not by the bank rail', 'p2p.dispute_already_open');
-    }
-    if (trade.status !== 'fiat_sent') {
-      throw new TradeStateError(
-        `Trade ${tradeId} is ${trade.status}: a payment is checked once the buyer marked it paid`,
-        isTerminal(trade.status) ? 'p2p.trade_terminal' : 'p2p.invalid_transition',
-        trade.status,
-        'fiat_sent',
-      );
-    }
-    const confirmation = await this.paymentRail!.confirmation({
-      tradeId,
-      sellerId: trade.sellerId,
-      method: methodIdKey(trade.method),
-      reference: tradeId,
-    });
-    if (!confirmation) return { outcome: 'pending', trade };
-    const mismatch = railMismatch({ fiatCurrency: trade.fiatCurrency, fiatAmount: trade.fiatAmount, reference: tradeId }, confirmation);
-    if (mismatch) {
-      await this.recordRailException(trade, confirmation, mismatch);
-      throw new P2pError(`The bank rail's payment does not match this order (${mismatch}); nothing was released`, 'p2p.rail_mismatch');
-    }
-    return withMoneySpan('p2p.release', { operation: 'escrow.release', tradeId }, async () => {
-      try {
-        return { outcome: 'released' as const, trade: await this.releaseForSeller(trade, 'rail.validated', 'fiat_sent') };
-      } catch (err) {
-        if (err instanceof TradeStateError && err.code === 'p2p.trade_terminal') {
-          const now = await this.getTrade(tradeId);
-          if (now.status === 'released' && now.resolution === 'released') return { outcome: 'released' as const, trade: now };
-        }
-        throw err;
-      }
-    });
+    throw new P2pError('Payment validation needs a bank rail. It is switched off in this build', 'rail.bank');
   }
 
-  private async recordRailException(
-    trade: TradeRecord,
-    confirmation: { confirmationId: string; currency: string; amount: Amount; reference: string },
-    reason: RailMismatch,
-  ): Promise<void> {
-    await this.sql`
-      INSERT INTO p2p.rail_exceptions
-        (confirmation_id, trade_id, reason, expected_currency, expected_amount, received_currency, received_amount,
-         received_reference, recorded_at)
-      VALUES (${confirmation.confirmationId}, ${trade.id}, ${reason}, ${trade.fiatCurrency},
-              ${formatAmount(trade.fiatAmount)}::numeric, ${confirmation.currency},
-              ${formatAmount(confirmation.amount)}::numeric, ${confirmation.reference}, now())
-      ON CONFLICT (trade_id, confirmation_id) DO NOTHING
-    `;
-  }
-
-  async confirmFiatReceived(tradeId: string, actorId: string): Promise<TradeRecord> {
-    return withMoneySpan('p2p.release', { operation: 'escrow.release', tradeId }, async () => {
-      const trade = await this.getTrade(tradeId);
-      if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);
-      if (trade.sellerId !== actorId) {
-        throw new P2pError('Only the seller can confirm the fiat was received', 'p2p.not_the_seller');
-      }
-      return this.releaseForSeller(trade, 'seller.confirmed');
-    });
-  }
-
-  private async releaseForSeller(
-    trade: TradeRecord,
-    reason: 'seller.confirmed' | 'rail.validated',
-    expectStatus?: TradeStatus,
-  ): Promise<TradeRecord> {
+  async confirmFiatReceived(tradeId: string, actorId: string): Promise<never> {
+    const trade = await this.getTrade(tradeId);
+    if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);
+    if (trade.sellerId !== actorId) {
+      throw new P2pError('Only the seller can confirm the fiat was received', 'p2p.not_the_seller');
+    }
     if (trade.status === 'disputed') {
       throw new P2pError('A disputed trade is resolved by a moderator, not by the seller confirming receipt', 'p2p.dispute_already_open');
     }
-    assertReleasePostable(trade.amount, trade.feeBps);
-    await this.recordDecision({
-      tradeId: trade.id,
-      to: 'released',
-      resolution: 'released',
-      reason,
-      ...(expectStatus ? { expectStatus } : {}),
-    });
-    return this.settle(trade.id);
+    throw movedOnTheContract(trade);
   }
 
-  async cancelTrade(tradeId: string, actorId: string, reason = 'cancelled', reasonCode?: string): Promise<TradeRecord> {
-    return withMoneySpan('p2p.cancel', { operation: 'escrow.refund', tradeId }, async () => {
-      const current = await this.getTrade(tradeId);
-      if (current.sellerId !== actorId && current.buyerId !== actorId) throw unknownTrade(tradeId);
-      if (current.status === 'fiat_sent') {
-        if (current.sellerId !== actorId) {
-          throw new P2pError('The buyer has declared the fiat sent — open a dispute rather than cancelling', 'p2p.not_the_seller');
-        }
-        throw new P2pError(
-          'The buyer has declared the fiat sent — confirm receipt, or open a dispute if you were not paid',
-          'p2p.cancel_after_paid',
-        );
+  async cancelTrade(tradeId: string, actorId: string, reason = 'cancelled', reasonCode?: string): Promise<never> {
+    const current = await this.getTrade(tradeId);
+    if (current.sellerId !== actorId && current.buyerId !== actorId) throw unknownTrade(tradeId);
+    if (current.status === 'fiat_sent') {
+      if (current.sellerId !== actorId) {
+        throw new P2pError('The buyer has declared the fiat sent — open a dispute rather than cancelling', 'p2p.not_the_seller');
       }
-      if (current.status === 'disputed') {
-        throw new P2pError('A disputed trade is resolved by a moderator, not cancelled', 'p2p.dispute_already_open');
-      }
+      throw new P2pError(
+        'The buyer has declared the fiat sent — confirm receipt, or open a dispute if you were not paid',
+        'p2p.cancel_after_paid',
+      );
+    }
+    if (current.status === 'disputed') {
+      throw new P2pError('A disputed trade is resolved by a moderator, not cancelled', 'p2p.dispute_already_open');
+    }
 
-      const actor: Actor = current.sellerId === actorId ? 'seller' : 'buyer';
-      if (reasonCode !== undefined && !p2pCancelReasonAllowed(actor, reasonCode)) {
-        throw new P2pError(`"${reasonCode}" is not a reason the ${actor} can give`, 'p2p.cancel_reason_invalid');
-      }
-      if (reasonCode === undefined && isCodedCancelText(reason)) {
-        throw new P2pError('A written reason may not start with "reason:"; choose a reason code instead', 'p2p.cancel_reason_invalid');
-      }
-      return this.unwind(tradeId, reasonCode !== undefined ? codedCancelReason(actor, reasonCode) : `${actor}.${reason}`, current.status);
-    });
+    const actor: Actor = current.sellerId === actorId ? 'seller' : 'buyer';
+    if (reasonCode !== undefined && !p2pCancelReasonAllowed(actor, reasonCode)) {
+      throw new P2pError(`"${reasonCode}" is not a reason the ${actor} can give`, 'p2p.cancel_reason_invalid');
+    }
+    if (reasonCode === undefined && isCodedCancelText(reason)) {
+      throw new P2pError('A written reason may not start with "reason:"; choose a reason code instead', 'p2p.cancel_reason_invalid');
+    }
+    throw movedOnTheContract(current);
   }
 
   async requestCancel(tradeId: string, actorId: string): Promise<never> {
@@ -4162,88 +3643,11 @@ export class P2pService {
     );
   }
 
-  private async unwind(tradeId: string, reason: string, expectStatus?: TradeStatus): Promise<TradeRecord> {
-    let trade = await this.getTrade(tradeId);
-
-    if (expectStatus && trade.status !== expectStatus) {
-      throw new P2pError(`Trade ${tradeId} was ${expectStatus} when the sweep read it and is now ${trade.status}`, 'p2p.trade_moved');
-    }
-
-    if (trade.status === 'created') {
-      const voidReason = reason === 'timeout.escrow_incomplete' ? reason : 'seller.escrow_lock_unbooked';
-      try {
-        trade = await this.ensureEscrowed(tradeId, voidReason);
-      } catch (err) {
-        if (refusedWith(err, ['ledger.insufficient_funds'])) {
-          return this.getTrade(tradeId);
-        }
-        throw err;
-      }
-      if (trade.resolution === 'voided') {
-        return trade;
-      }
-    }
-
-    if (!holdsEscrow(trade.status) && !isTerminal(trade.status)) {
-      throw new P2pError(`Trade ${tradeId} is ${trade.status} and holds no escrow`, 'p2p.escrow_missing');
-    }
-
-    await this.recordDecision({ tradeId, to: 'cancelled', resolution: 'refunded', reason, expectStatus: trade.status });
-    return this.settle(tradeId);
-  }
-
-  async openDispute(input: {
-    tradeId: string;
-    openedBy: string;
-    reason?: string;
-    evidence?: readonly unknown[];
-    disputeId?: string;
-  }): Promise<DisputeRecord> {
-    return withSpan('p2p.openDispute', async () => this.openDisputeInner(input, 'party'));
-  }
-
-  private async openDisputeInner(
-    input: { tradeId: string; openedBy: string; reason?: string; evidence?: readonly unknown[]; disputeId?: string },
-    origin: 'party' | 'timeout',
-  ): Promise<DisputeRecord> {
-    const disputeId = input.disputeId ?? crypto.randomUUID();
-    const supplied = assertEvidenceAcceptable(input.evidence ?? [], 0);
-
-    const dispute = await transaction(
-      this.sql,
-      async (tx) => {
-        const trade = await this.lockTrade(tx, input.tradeId);
-
-        if (origin === 'party' && trade.sellerId !== input.openedBy && trade.buyerId !== input.openedBy) {
-          throw unknownTrade(input.tradeId);
-        }
-        assertLedgerEscrow(trade);
-        assertTransition(trade.status, 'disputed');
-
-        const now = await txNow(tx);
-        const settledBy = trade.settlement.instant || !trade.deadlines.paymentBy ? null : new Date(trade.deadlines.paymentBy);
-        if (origin === 'party' && settledBy && now < settledBy) {
-          throw new P2pError(
-            'The payment may still be on its way: a dispute opens once the settlement window ends',
-            'p2p.dispute_before_settlement',
-          );
-        }
-        return this.writeDispute(tx, {
-          trade,
-          disputeId,
-          openedBy: input.openedBy,
-          origin,
-          reason: input.reason ?? '',
-          opening: envelopesFor(supplied, input.openedBy, now, 0),
-          now,
-        });
-      },
-      { isolation: 'read committed', maxAttempts: 5 },
-    );
-
-    await this.announceDispute(dispute);
-
-    return dispute;
+  async openDispute(input: { tradeId: string; openedBy: string; evidence?: readonly unknown[] }): Promise<never> {
+    assertEvidenceAcceptable(input.evidence ?? [], 0);
+    const trade = await this.getTrade(input.tradeId);
+    if (trade.sellerId !== input.openedBy && trade.buyerId !== input.openedBy) throw unknownTrade(input.tradeId);
+    throw movedOnTheContract(trade);
   }
 
   private async writeDispute(
@@ -4252,7 +3656,6 @@ export class P2pService {
       trade: TradeRecord;
       disputeId: string;
       openedBy: string;
-      origin: 'party' | 'timeout';
       reason: string;
       opening: readonly EvidenceEnvelope[];
       now: Date;
@@ -4267,7 +3670,7 @@ export class P2pService {
       await tx`
       INSERT INTO p2p.p2p_disputes (id, trade_id, opened_by, opened_via, reason, evidence, status, deadline_at, opened_at, chat_thread_id)
       VALUES (
-        ${input.disputeId}, ${trade.id}, ${input.openedBy}, ${input.origin}, ${input.reason},
+        ${input.disputeId}, ${trade.id}, ${input.openedBy}, 'party', ${input.reason},
         ${tx.json(input.opening as never)}, 'open', ${deadlineAt}, ${now}, ${chatThreadId}
       )
       ON CONFLICT (trade_id) DO NOTHING
@@ -4447,11 +3850,6 @@ export class P2pService {
       );
     }
 
-    if (input.resolution === 'release') {
-      const trade = await this.getTrade(input.tradeId);
-      assertReleasePostable(trade.amount, trade.feeBps);
-    }
-
     const fourEyes = input.fourEyes === true;
     const note = input.notes ?? '';
     const winner = input.resolution === 'release' ? 'buyer' : 'seller';
@@ -4465,13 +3863,12 @@ export class P2pService {
     return withMoneySpan(
       'p2p.resolveDispute',
       {
-        operation: input.resolution === 'release' ? 'escrow.release' : 'escrow.refund',
+        operation: 'dispute.rule',
         tradeId: input.tradeId,
         moderatorId: input.moderatorId,
         resolution: input.resolution,
       },
       async () => {
-        let onContract = false;
         const disputeId = await transaction(
           this.sql,
           async (tx) => {
@@ -4489,8 +3886,8 @@ export class P2pService {
 
             const to: TradeStatus = input.resolution === 'release' ? 'released' : 'cancelled';
             assertTransition(trade.status, to);
-            onContract = trade.escrowKind === 'contract';
-            if (onContract && !fourEyes) {
+            if (trade.escrowKind !== 'contract') throw movedOnTheContract(trade);
+            if (!fourEyes) {
               throw new P2pError(
                 'p2p.dispute_resolve_no_four_eyes — a ruling on a contract escrow always needs a second person',
                 'p2p.dispute_resolve_no_four_eyes',
@@ -4509,16 +3906,6 @@ export class P2pService {
 
             const loser = input.resolution === 'release' ? trade.sellerId : trade.buyerId;
             await this.bumpReputation(tx, loser, 'dispute_lost');
-
-            if (!onContract) {
-              await this.writeDecision(tx, {
-                trade,
-                to,
-                resolution: input.resolution === 'release' ? 'released' : 'refunded',
-                reason: `moderator:${input.resolution}`,
-                now,
-              });
-            }
 
             if (fourEyes && input.consumeApproval) {
               await input.consumeApproval({ disputeId: dispute.id, winner, note });
@@ -4542,48 +3929,8 @@ export class P2pService {
           { idempotencyKey: `p2p.dispute.resolved:${disputeId}` },
         );
 
-        return onContract ? this.getTrade(input.tradeId) : this.settle(input.tradeId);
+        return this.getTrade(input.tradeId);
       },
-    );
-  }
-
-  private async recordDecision(input: {
-    tradeId: string;
-    to: TradeStatus;
-    resolution: TradeResolution;
-    reason: string;
-    expectStatus?: TradeStatus;
-  }): Promise<void> {
-    await transaction(
-      this.sql,
-      async (tx) => {
-        const trade = await this.lockTrade(tx, input.tradeId);
-        assertLedgerEscrow(trade);
-        assertTransition(trade.status, input.to);
-
-        if (input.expectStatus && trade.status !== input.expectStatus) {
-          throw new P2pError(
-            `Trade ${input.tradeId} was ${input.expectStatus} when this was decided and is now ${trade.status}`,
-            'p2p.trade_moved',
-          );
-        }
-
-        if (input.resolution !== 'voided' && !holdsEscrow(trade.status)) {
-          throw new P2pError(
-            `Trade ${input.tradeId} is ${trade.status}; there is no escrow to ${input.resolution === 'released' ? 'release' : 'refund'}`,
-            'p2p.escrow_missing',
-          );
-        }
-
-        await this.writeDecision(tx, {
-          trade,
-          to: input.to,
-          resolution: input.resolution,
-          reason: input.reason,
-          now: await txNow(tx),
-        });
-      },
-      { isolation: 'read committed', maxAttempts: 5 },
     );
   }
 
@@ -4636,246 +3983,6 @@ export class P2pService {
     }
   }
 
-  async settle(tradeId: string): Promise<TradeRecord> {
-    try {
-      return await this.settleOnce(tradeId);
-    } catch (err) {
-      await this.persistSettleFailure(tradeId, err);
-      throw err;
-    }
-  }
-
-  private async settleOnce(tradeId: string): Promise<TradeRecord> {
-    const trade = await this.getTrade(tradeId);
-
-    if (!trade.resolution) throw new P2pError(`Trade ${tradeId} has no recorded resolution to settle`, 'p2p.escrow_missing');
-    if (trade.settledAt) return trade;
-    assertLedgerEscrow(trade);
-    await this.requireOriginalTermsClaim(trade.id);
-
-    let fee: Amount = 0n;
-
-    if (trade.resolution === 'released') {
-      fee = mulBps(trade.amount, trade.feeBps);
-      await this.ledger.postRecipe({
-        recipe: 'escrowRelease',
-        input: {
-          tradeId: trade.id,
-          sellerId: trade.sellerId,
-          buyerId: trade.buyerId,
-          assetId: trade.asset,
-          amount: formatAmount(trade.amount),
-          feeBps: trade.feeBps,
-        },
-      });
-      await this.recordAndDeliverP2pAffiliateAccrual(trade, fee);
-    } else if (trade.resolution === 'refunded') {
-      await this.ledger.postRecipe({
-        recipe: 'escrowRefund',
-        input: {
-          tradeId: trade.id,
-          sellerId: trade.sellerId,
-          buyerId: trade.buyerId,
-          assetId: trade.asset,
-          amount: formatAmount(trade.amount),
-          resolution: trade.resolutionReason ?? 'cancelled',
-        },
-      });
-    }
-
-    await this.announceSettlement(trade, fee);
-
-    const rows = TradeRow.array().parse(
-      await this.sql`
-      UPDATE p2p.p2p_trades
-         SET settled_at = now(),
-             last_settle_error = NULL,
-             last_settle_error_at = NULL
-       WHERE id = ${tradeId} AND settled_at IS NULL
-      RETURNING *
-    `,
-    );
-    return rows[0] ? toTrade(rows[0]) : await this.getTrade(tradeId);
-  }
-
-  private async recordAndDeliverP2pAffiliateAccrual(trade: TradeRecord, fee: Amount): Promise<void> {
-    if (!this.affiliateAccrue) return;
-    const legs = affiliateLegAfterP2pRelease({
-      tradeId: trade.id,
-      sellerId: trade.sellerId,
-      feeAmount: fee,
-      feeAsset: trade.asset,
-    });
-    for (const leg of legs) {
-      await this.sql`
-        INSERT INTO p2p.affiliate_accruals (fee_event_id, trade_id, user_id, fee_amount, fee_asset)
-        VALUES (${leg.feeEventId}, ${trade.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
-        ON CONFLICT DO NOTHING
-      `;
-      const rows = inlineSchema37.parse(
-        await this.sql`
-            SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
-              FROM p2p.affiliate_accruals
-             WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
-          `,
-      );
-      if (rows[0]) {
-        await this.deliverP2pAffiliateAccrualRow(this.affiliateAccrue, rows[0]);
-      }
-    }
-  }
-
-  private async deliverP2pAffiliateAccrualRow(
-    accrue: AffiliateAccruePort,
-    row: { fee_event_id: string; trade_id: string; user_id: string; fee_amount: string; fee_asset: string },
-  ): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
-    const leg: AffiliateP2pFeeLeg = {
-      feeEventId: row.fee_event_id,
-      userId: row.user_id,
-      feeAmount: parseAmount(row.fee_amount),
-      feeAsset: row.fee_asset,
-    };
-    try {
-      await accrue.accrueP2pFee(leg);
-    } catch (err) {
-      const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
-      try {
-        await this.sql`
-          UPDATE p2p.affiliate_accruals
-             SET attempts = attempts + 1,
-                 last_attempt_at = now(),
-                 last_error = ${msg}
-           WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
-        `;
-      } catch {
-        void 0;
-      }
-      return { delivered: false, error: err };
-    }
-    let marked: Array<{ fee_event_id: string }>;
-    try {
-      marked = inlineSchema38.parse(
-        await this.sql`
-            UPDATE p2p.affiliate_accruals
-               SET accrued_at = GREATEST(now(), created_at),
-                   attempts = attempts + 1,
-                   last_attempt_at = now(),
-                   last_error = NULL
-             WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
-            RETURNING fee_event_id
-          `,
-      );
-    } catch (err) {
-      return { delivered: false, error: err };
-    }
-    if (marked.length > 0) {
-      await fireAffiliatePayout(this.affiliatePayout, [leg]);
-    }
-    return { delivered: true };
-  }
-
-  async sweepAffiliateAccruals(limit?: number): Promise<{
-    accrued: number;
-    handed: string[];
-    failures: SweepFailure[];
-  }> {
-    const lim = assertSweepSettlementsLimit(limit);
-    if (!this.affiliateAccrue) return { accrued: 0, handed: [], failures: [] };
-    const owed = inlineSchema39.parse(
-      await this.sql`
-          SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
-            FROM p2p.affiliate_accruals
-           WHERE accrued_at IS NULL
-           ORDER BY created_at ASC, fee_event_id ASC
-           LIMIT ${lim}
-        `,
-    );
-    const handed: string[] = [];
-    const failures: SweepFailure[] = [];
-    for (const row of owed) {
-      const result = await this.deliverP2pAffiliateAccrualRow(this.affiliateAccrue, row);
-      if (result.delivered) {
-        handed.push(row.fee_event_id);
-      } else {
-        failures.push(describeFailure(row.trade_id, 'released', result.error));
-      }
-    }
-    return { accrued: handed.length, handed, failures };
-  }
-
-  private async persistSettleFailure(tradeId: string, err: unknown): Promise<void> {
-    const message = (err instanceof Error ? err.message : String(err)).slice(0, 2000);
-    try {
-      await this.sql`
-        UPDATE p2p.p2p_trades
-           SET last_settle_error = ${message},
-               last_settle_error_at = now()
-         WHERE id = ${tradeId}
-           AND resolved_at IS NOT NULL
-           AND settled_at IS NULL
-      `;
-    } catch {}
-  }
-
-  private async announceSettlement(trade: TradeRecord, fee: Amount): Promise<void> {
-    const resolvedBy = resolvedByOf(trade.resolutionReason);
-
-    if (trade.resolution === 'released') {
-      const releaseSeconds =
-        trade.escrowedAt && trade.resolvedAt
-          ? Math.max(0, Math.round((trade.resolvedAt.getTime() - trade.escrowedAt.getTime()) / 1000))
-          : 0;
-
-      await this.bus.publish(
-        'p2pEscrowReleased',
-        {
-          tradeId: trade.id,
-          sellerId: trade.sellerId,
-          buyerId: trade.buyerId,
-          asset: trade.asset,
-          amount: formatAmount(trade.amount),
-          fee: formatAmount(fee),
-          resolvedBy: resolvedBy === 'moderator' ? 'moderator' : 'seller',
-          releaseSeconds,
-        },
-        { idempotencyKey: `p2p.escrow.release:${trade.id}` },
-      );
-
-      await this.awardXp(trade.id, trade.sellerId, 'trade.completed.seller');
-      await this.awardXp(trade.id, trade.buyerId, 'trade.completed.buyer');
-    } else if (trade.resolution === 'refunded') {
-      await this.bus.publish(
-        'p2pEscrowRefunded',
-        {
-          tradeId: trade.id,
-          sellerId: trade.sellerId,
-          buyerId: trade.buyerId,
-          asset: trade.asset,
-          amount: formatAmount(trade.amount),
-          resolvedBy,
-          reason: trade.resolutionReason ?? 'cancelled',
-        },
-        { idempotencyKey: `p2p.escrow.refund:${trade.id}` },
-      );
-    }
-
-    if (trade.resolutionReason?.startsWith('moderator:')) {
-      const loser = trade.resolution === 'released' ? trade.sellerId : trade.buyerId;
-      await this.awardXp(trade.id, loser, 'dispute.lost');
-    }
-  }
-
-  private async awardXp(tradeId: string, userId: string, action: P2pXpAction): Promise<void> {
-    const xpDelta = xpFor(action, this.xpPolicy);
-    if (xpDelta === 0) return;
-
-    await this.bus.publish(
-      'xpEarned',
-      { userId, sourceModule: 'p2p', action, xpDelta, meta: { tradeId } },
-      { idempotencyKey: xpKey(tradeId, userId, action) },
-    );
-  }
-
   async sweepDeadlines(now?: Date, limit?: number): Promise<SweepResult> {
     const lim = assertSweepDeadlinesLimit(limit);
     const at = now ?? (await txNow(this.sql));
@@ -4884,9 +3991,9 @@ export class P2pService {
       await this.sql`
       SELECT id, status FROM p2p.p2p_trades
        WHERE deadline_at IS NOT NULL AND deadline_at <= ${at} AND resolution IS NULL
-         -- RC-p2p-02: a contract order's payment clock is the contract's; the sweep only voids an unfunded one and
+         -- RC-p2p-02: an order's payment clock is the contract's; the sweep only voids an unfunded one and
          -- escalates a dispute nobody has ruled on.
-         AND (escrow_kind = 'ledger' OR status IN ('created', 'disputed'))
+         AND escrow_kind = 'contract' AND status IN ('created', 'disputed')
        ORDER BY deadline_at ASC
        LIMIT ${lim}
     `,
@@ -4909,46 +4016,18 @@ export class P2pService {
     return { swept, failed: failures.length, escalated, failures };
   }
 
-  private async applyTimeout(tradeId: string, status: TradeStatus): Promise<'acted' | 'escalated'> {
-    const action = timeoutActionFor(status);
-    if (!action) return 'acted';
-
-    switch (action) {
-      case 'settle_or_void': {
-        if ((await this.getTrade(tradeId)).escrowKind === 'contract') {
-          await this.voidUnfundedContractOrder(tradeId);
-          await this.publishExpired(tradeId, status, 'voided');
-          return 'acted';
-        }
-        const result = await this.unwind(tradeId, 'timeout.escrow_incomplete', status);
-        await this.publishExpired(tradeId, status, result.resolution === 'voided' ? 'voided' : 'refunded');
-        return 'acted';
-      }
-
-      case 'refund': {
-        await this.unwind(tradeId, 'timeout.payment_window_elapsed', status);
-        await this.publishExpired(tradeId, status, 'refunded');
-        return 'acted';
-      }
-
-      case 'open_dispute': {
-        await this.openDisputeInner(
-          {
-            tradeId,
-            openedBy: (await this.getTrade(tradeId)).buyerId,
-            reason: 'timeout.seller_did_not_confirm',
-          },
-          'timeout',
-        );
-        await this.publishExpired(tradeId, status, 'disputed');
-        return 'acted';
-      }
-
-      case 'escalate_dispute': {
-        await this.escalateDispute(tradeId);
-        return 'escalated';
-      }
+  private async applyTimeout(tradeId: string, status: 'created' | 'disputed'): Promise<'acted' | 'escalated'> {
+    if (status === 'disputed') {
+      await this.escalateDispute(tradeId);
+      return 'escalated';
     }
+    await this.voidUnfundedContractOrder(tradeId);
+    await this.bus.publish(
+      'p2pTradeExpired',
+      { tradeId, from: status, outcome: 'voided' },
+      { idempotencyKey: `p2p.trade.expired:${tradeId}:${status}` },
+    );
+    return 'acted';
   }
 
   async escalateOpenDispute(input: { disputeId: string; actorId: string; reason: string; clientRequestId: string }): Promise<{
@@ -5077,40 +4156,6 @@ export class P2pService {
       escalations: Number(dispute?.escalations ?? 0),
       deadlineAt: deadlineAt ?? nextCheck,
     };
-  }
-
-  private async publishExpired(
-    tradeId: string,
-    from: TradeStatus,
-    outcome: 'released' | 'refunded' | 'voided' | 'disputed',
-  ): Promise<void> {
-    await this.bus.publish('p2pTradeExpired', { tradeId, from, outcome }, { idempotencyKey: `p2p.trade.expired:${tradeId}:${from}` });
-  }
-
-  async sweepSettlements(limit?: number): Promise<{ settled: number; failed: number; failures: SweepFailure[] }> {
-    const lim = assertSweepSettlementsLimit(limit);
-    const pending = inlineSchema42.parse(
-      await this.sql`
-      SELECT id, status FROM p2p.p2p_trades
-       WHERE resolved_at IS NOT NULL AND settled_at IS NULL
-       ORDER BY resolved_at ASC
-       LIMIT ${lim}
-    `,
-    );
-
-    let settled = 0;
-    const failures: SweepFailure[] = [];
-
-    for (const row of pending) {
-      try {
-        await this.settle(row.id);
-        settled++;
-      } catch (err) {
-        failures.push(describeFailure(row.id, row.status, err));
-      }
-    }
-
-    return { settled, failed: failures.length, failures };
   }
 
   async listLateSettlements(
@@ -5269,40 +4314,6 @@ export class P2pService {
     });
   }
 
-  async escrowIntegrity(): Promise<
-    | { ok: true }
-    | {
-        ok: false;
-        drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }>;
-      }
-  > {
-    const rows = inlineSchema46.parse(
-      await this.sql`
-      SELECT id, seller_id, asset, amount, escrow_kind
-        FROM p2p.p2p_trades
-       WHERE status IN ('escrowed', 'fiat_sent', 'disputed')
-          OR (resolution IN ('released', 'refunded') AND settled_at IS NULL)
-    `,
-    );
-
-    const drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }> = [];
-    for (const row of rows) {
-      const expected = row.escrow_kind === 'contract' ? 0n : parseAmount(row.amount);
-      const actual = (await this.ledger.balance(tradeEscrowAccount(row.seller_id, row.asset, row.id))).amount;
-      if (expected !== actual) {
-        drift.push({
-          tradeId: row.id,
-          sellerId: row.seller_id,
-          asset: row.asset,
-          expected: formatAmount(expected),
-          actual: formatAmount(actual),
-        });
-      }
-    }
-
-    return drift.length === 0 ? { ok: true } : { ok: false, drift };
-  }
-
   async updateOffer(input: {
     offerId: string;
     makerId: string;
@@ -5359,14 +4370,6 @@ export class P2pService {
       }
     }
 
-    const freeBeforeLock =
-      this.sellBalanceAtPost &&
-      previewForLock.side === 'sell' &&
-      input.totalAmt !== undefined &&
-      compare(input.totalAmt, previewForLock.totalAmt) > 0
-        ? await this.sellBalance(previewForLock.makerId, previewForLock.asset)
-        : null;
-
     try {
       const written = await transaction(this.sql, async (tx) => {
         if (input.methods && previewForLock.side === 'sell') {
@@ -5416,11 +4419,6 @@ export class P2pService {
             minAmt,
             maxAmt,
           });
-        }
-        if (this.sellBalanceAtPost && offer.side === 'sell' && compare(remainingAmt, offer.remainingAmt) > 0) {
-          const free = freeBeforeLock ?? (await this.sellBalance(offer.makerId, offer.asset));
-          if (compare(remainingAmt, free) > 0)
-            throw shortOf(free, remainingAmt, offer.asset, "this ad's remaining amount; nothing was changed");
         }
         if (input.maxAmt !== undefined) {
           const standing = this.merchantStatusOf ? await this.merchantStatusOf(input.makerId) : null;
@@ -6149,14 +5147,6 @@ export class P2pService {
     throw unknownTrade(tradeId);
   }
 
-  assertLedgerEscrowOffered(): void {
-    if (!this.ledgerEscrowOffered)
-      throw new P2pError(
-        'The ledger escrow is off: INTAFACED holds no customer coins in this build, so a contract holds the seller’s. Choose the contract escrow',
-        'p2p.ledger_escrow_off',
-      );
-  }
-
   private assertTradingEnabled(): void {
     if (!this.tradingEnabled) {
       throw new P2pError('P2P trading is disabled by the operator kill-switch', 'p2p.trading_disabled');
@@ -6304,12 +5294,20 @@ function paymentWindowOf(settlement: MethodSettlement, deadlines: DeadlinePolicy
 
 export const contractOrderRef = (tradeId: string): string => `0x${createHash('sha256').update(tradeId.toLowerCase()).digest('hex')}`;
 
-function assertLedgerEscrow(trade: Pick<TradeRecord, 'id' | 'escrowKind'>): void {
+export function ledgerEscrowOff(): P2pError {
+  return new P2pError(
+    'The ledger escrow is off: INTAFACED holds no customer coins in this build, so a contract holds the seller’s. Choose the contract escrow',
+    'p2p.ledger_escrow_off',
+  );
+}
+
+function movedOnTheContract(trade: Pick<TradeRecord, 'id' | 'escrowKind'>): P2pError {
   if (trade.escrowKind === 'contract')
-    throw new P2pError(
+    return new P2pError(
       `Trade ${trade.id} is held by the escrow contract; its parties act on the contract from their own wallets`,
       'p2p.escrow_contract_held',
     );
+  return new P2pError(`Trade ${trade.id} has no escrow: INTAFACED holds no customer coins`, 'p2p.escrow_missing');
 }
 
 export function contractUnitsOf(amount: Amount, decimals: number): string {

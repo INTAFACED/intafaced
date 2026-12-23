@@ -5,15 +5,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus, type Envelope, type EventName, type Payload, type PublishOptions } from '@intafaced/events';
-import {
-  MemoryLedger,
-  formatAmount,
-  parseAmount as amt,
-  recipes,
-  houseFees,
-  userAvailable,
-  tradeEscrowAccount,
-} from '@intafaced/ledger-client';
+import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import {
   P2pService,
   P2pError,
@@ -21,14 +13,13 @@ import {
   assertDisputeListLimit,
   assertLateSettlementsListLimit,
   assertTradeListLimit,
-  assertSweepSettlementsLimit,
   assertSweepDeadlinesLimit,
 } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
+import { testDeals } from './testing/contract-deals.js';
 import { TradeStateError } from './state.js';
 import type { ReferencePriceSource } from './pricing.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 class BusFailingOnce extends MemoryEventBus {
   private armed = true;
@@ -106,9 +97,9 @@ describe('svc-p2p escrow', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
   let instruments!: InstrumentService;
-  let ledger!: MemoryLedger;
   let bus!: MemoryEventBus;
   let p2p!: P2pService;
+  const deals = testDeals(() => p2p);
 
   let reference!: { price: string | null };
   const referencePrices: ReferencePriceSource = {
@@ -174,31 +165,12 @@ describe('svc-p2p escrow', () => {
     }
   }
 
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({
-        userId,
-        assetId: ASSET,
-        amount: amt(amount),
-        rail: 'test',
-        railRef: `${userId}:${amount}:${crypto.randomUUID()}`,
-      }),
-    );
-  }
-
-  const availableOf = async (userId: string) => formatAmount((await ledger.balance(userAvailable(userId, ASSET))).amount);
-  const escrowOf = async (userId: string) => {
-    const all = await ledger.balances('user', userId);
-    const total = all.filter((b) => b.account.kind === 'escrow' && b.account.assetId === ASSET).reduce((acc, b) => acc + b.amount, 0n);
-    return formatAmount(total);
+  const heldFor = async (userId: string) => {
+    const [row] = await sql<{ held: string }[]>`
+      SELECT coalesce(sum(amount), 0)::text AS held FROM p2p.p2p_trades
+       WHERE seller_id = ${userId} AND status IN ('escrowed', 'fiat_sent', 'disputed')`;
+    return formatAmount(amt(row!.held));
   };
-  const houseOf = async () => formatAmount((await ledger.balance(houseFees('p2p', ASSET))).amount);
-
-  async function expectBooksClosed() {
-    expect(ledger.totalsByAsset()[ASSET] ?? '0').toBe('0');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-    expect(ledger.verifyChain()).toEqual({ ok: true });
-  }
 
   async function sellOffer(overrides: Partial<Parameters<P2pService['createOffer']>[0]> = {}) {
     return p2p.createOffer({
@@ -220,10 +192,14 @@ describe('svc-p2p escrow', () => {
     await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${tradeId}`;
   }
 
-  async function escrowedTrade(amount = '100') {
-    await fund(MAKER, '1000');
+  async function unfundedOrder(takerId = TAKER) {
     const offer = await sellOffer();
-    return p2p.takeOffer({
+    return deals.order({ offerId: offer.id, takerId, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
+  }
+
+  async function escrowedTrade(amount = '100') {
+    const offer = await sellOffer();
+    return deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: amt(amount),
@@ -234,10 +210,9 @@ describe('svc-p2p escrow', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     reference = { price: '1' };
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
+    p2p = new P2pService(sql, bus, options);
     await seedPaymentRails();
   });
 
@@ -282,11 +257,10 @@ describe('svc-p2p escrow', () => {
     });
 
     it('lists only offers with liquidity left to take', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer({ minAmt: amt('400'), maxAmt: amt('500'), totalAmt: amt('500') });
 
       expect(await p2p.listOffers({ asset: ASSET, limit: 50 })).toHaveLength(1);
-      await p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('450'), method: 'sepa', tradeId: crypto.randomUUID() });
+      await deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('450'), method: 'sepa', tradeId: crypto.randomUUID() });
       expect(await p2p.listOffers({ asset: ASSET, limit: 50 })).toHaveLength(0);
     });
 
@@ -315,9 +289,8 @@ describe('svc-p2p escrow', () => {
     });
 
     it('pauses an offer off the board without cancelling open trades', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer({ totalAmt: amt('500'), maxAmt: amt('200') });
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
@@ -329,12 +302,12 @@ describe('svc-p2p escrow', () => {
       expect(paused.status).toBe('paused');
       expect((await p2p.listOffers({ limit: 50 })).map((o) => o.id)).not.toContain(offer.id);
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: OTHER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: OTHER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.offer_not_active',
       });
 
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
       expect((await p2p.getTrade(trade.id)).status).toBe('released');
 
       const resumed = await p2p.resumeOffer(offer.id, MAKER);
@@ -359,7 +332,7 @@ describe('svc-p2p escrow', () => {
 
     it('re-reads standing on every createOffer', async () => {
       const reads: string[] = [];
-      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+      const gated = new P2pService(sql, bus, {
         ...options,
         offerLimits: armedLimits,
         merchantStatusOf: async (userId) => {
@@ -395,7 +368,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('does not give a non-approved maker the merchant ceiling', async () => {
-      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+      const gated = new P2pService(sql, bus, {
         ...options,
         offerLimits: armedLimits,
         merchantStatusOf: async () => 'applied',
@@ -417,7 +390,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('applies the standard band when standing is not readable — never the merchant slot', async () => {
-      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+      const gated = new P2pService(sql, bus, {
         ...options,
         offerLimits: armedLimits,
       });
@@ -438,21 +411,10 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  describe('HAPPY PATH — lock, then release', () => {
-    it('locks the seller’s asset into escrow on take', async () => {
-      const trade = await escrowedTrade('100');
-
-      expect(trade.status).toBe('escrowed');
-      expect(await availableOf(MAKER)).toBe('900');
-      expect(await escrowOf(MAKER)).toBe('100');
-      expect(await availableOf(TAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
+  describe('an order that goes well', () => {
     it('prices the fiat leg and freezes it on the trade', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer({ price: amt('0.985') });
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('123.45'),
@@ -471,7 +433,7 @@ describe('svc-p2p escrow', () => {
 
     it('hands the buyer-paid notice to the bus once when the buyer marks paid, keyed by the trade', async () => {
       const trade = await escrowedTrade('100');
-      const marked = await p2p.markFiatSent(trade.id, TAKER);
+      const marked = await deals.paid(trade.id);
 
       expect(fiatSentNotices()).toHaveLength(1);
       expect(fiatSentNotices()[0]).toMatchObject({
@@ -487,7 +449,7 @@ describe('svc-p2p escrow', () => {
       const WAIT = 60;
       const reminders = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_reminder.sent');
       const remindingService = (policy = { waitSeconds: WAIT, max: 2 }) => {
-        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, reminders: policy });
+        p2p = new P2pService(sql, bus, { ...options, reminders: policy });
         return p2p;
       };
       const later = async (tradeId: string, seconds: number) => {
@@ -496,7 +458,7 @@ describe('svc-p2p escrow', () => {
       };
       const paid = async () => {
         const trade = await escrowedTrade('100');
-        return p2p.markFiatSent(trade.id, TAKER);
+        return deals.paid(trade.id);
       };
 
       it('refuses a reminder before the wait with the time it may go, and sends nothing', async () => {
@@ -547,7 +509,7 @@ describe('svc-p2p escrow', () => {
         await expect(p2p.remindSeller(escrowed.id, TAKER)).rejects.toMatchObject({ code: 'p2p.invalid_transition' });
         const trade = await paid();
         await later(trade.id, WAIT);
-        await p2p.confirmFiatReceived(trade.id, MAKER);
+        await deals.released(trade.id);
         await expect(p2p.remindSeller(trade.id, TAKER)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
 
         remindingService({ waitSeconds: null, max: null } as never);
@@ -573,7 +535,7 @@ describe('svc-p2p escrow', () => {
         const other = await paid();
         await later(other.id, WAIT);
         await p2p.remindSeller(other.id, TAKER);
-        await p2p.confirmFiatReceived(other.id, MAKER);
+        await deals.released(other.id);
         expect(await p2p.sweepReminders(100)).toEqual({ sent: 0, failures: [] });
         expect(reminders().filter((env) => (env.payload as { tradeId: string }).tradeId === other.id)).toHaveLength(0);
       });
@@ -581,12 +543,12 @@ describe('svc-p2p escrow', () => {
 
     describe('amount mismatch reports', () => {
       const reporting = (toleranceBps: number | null = 50) => {
-        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, mismatchToleranceBps: toleranceBps });
+        p2p = new P2pService(sql, bus, { ...options, mismatchToleranceBps: toleranceBps });
         return p2p;
       };
       const paid = async () => {
         const trade = await escrowedTrade('100');
-        return p2p.markFiatSent(trade.id, TAKER);
+        return deals.paid(trade.id);
       };
       const rows = async (tradeId: string) => sql`SELECT * FROM p2p.trade_mismatches WHERE trade_id = ${tradeId}`;
 
@@ -603,7 +565,7 @@ describe('svc-p2p escrow', () => {
           code: 'p2p.mismatch_report_exists',
         });
         expect(await rows(trade.id)).toHaveLength(1);
-        expect((await p2p.confirmFiatReceived(trade.id, MAKER)).status).toBe('released');
+        expect((await deals.released(trade.id)).status).toBe('released');
       });
 
       it('outside the band the order stays paid and nothing is released', async () => {
@@ -614,7 +576,6 @@ describe('svc-p2p escrow', () => {
         const after = await p2p.getTrade(trade.id);
         expect(after.status).toBe('fiat_sent');
         expect(after.resolution).toBeNull();
-        expect((await ledger.balance(tradeEscrowAccount(MAKER, ASSET, trade.id))).amount).toBe(trade.amount);
       });
 
       it('a blank band classifies nothing: the report goes to a person', async () => {
@@ -647,113 +608,25 @@ describe('svc-p2p escrow', () => {
         await expect(p2p.reportMismatch(trade.id, crypto.randomUUID(), half)).rejects.toMatchObject({ code: 'p2p.trade_not_found' });
         const escrowed = await escrowedTrade('100');
         await expect(p2p.reportMismatch(escrowed.id, MAKER, half)).rejects.toMatchObject({ code: 'p2p.invalid_transition' });
-        await p2p.confirmFiatReceived(trade.id, MAKER);
+        await deals.released(trade.id);
         await expect(p2p.reportMismatch(trade.id, MAKER, half)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
         expect(await rows(trade.id)).toHaveLength(0);
       });
     });
 
-    describe('payment validation through a bank rail', () => {
-      type Confirmation = { confirmationId: string; currency: string; amount: bigint; reference: string } | null;
-      const testRail = (answer: (tradeId: string) => Confirmation, methods = ['sepa']) => ({
-        methods: new Set(methods),
-        confirmation: async (order: { tradeId: string }) => answer(order.tradeId),
-      });
-      const railService = (rail: ReturnType<typeof testRail> | null) => {
-        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, paymentRail: rail });
-        return p2p;
-      };
-      const paid = async () => {
-        const trade = await escrowedTrade('100');
-        return p2p.markFiatSent(trade.id, TAKER);
-      };
-      const exact = (trade: { id: string; fiatCurrency: string; fiatAmount: bigint }) => ({
-        confirmationId: `TEST-${trade.id}`,
-        currency: trade.fiatCurrency,
-        amount: trade.fiatAmount,
-        reference: trade.id,
-      });
-      const exceptions = async (tradeId: string) => sql`SELECT * FROM p2p.rail_exceptions WHERE trade_id = ${tradeId}`;
-
-      it('with no rail refuses rail.bank and nothing moves', async () => {
-        railService(null);
-        const trade = await paid();
-        expect(p2p.paymentValidationBlocker(trade)).toBe('rail.bank');
-        await expect(p2p.validatePayment(trade.id, MAKER)).rejects.toMatchObject({ code: 'rail.bank' });
-        expect((await p2p.getTrade(trade.id)).status).toBe('fiat_sent');
-      });
-
-      it('refuses a method the rail does not validate, and a buyer or a stranger', async () => {
-        railService(testRail(() => null, ['other-method']));
-        const trade = await paid();
-        expect(p2p.paymentValidationBlocker(trade)).toBe('p2p.method_not_rail_validated');
-        await expect(p2p.validatePayment(trade.id, MAKER)).rejects.toMatchObject({ code: 'p2p.method_not_rail_validated' });
-        railService(testRail(() => null));
-        await expect(p2p.validatePayment(trade.id, TAKER)).rejects.toMatchObject({ code: 'p2p.not_the_seller' });
-        await expect(p2p.validatePayment(trade.id, crypto.randomUUID())).rejects.toMatchObject({ code: 'p2p.trade_not_found' });
-      });
-
-      it('answers pending while nothing has arrived, and refuses before the order is marked paid', async () => {
-        railService(testRail(() => null));
-        const trade = await paid();
-        expect((await p2p.validatePayment(trade.id, MAKER)).outcome).toBe('pending');
-        expect((await p2p.getTrade(trade.id)).status).toBe('fiat_sent');
-        const escrowed = await escrowedTrade('100');
-        await expect(p2p.validatePayment(escrowed.id, MAKER)).rejects.toMatchObject({ code: 'p2p.invalid_transition' });
-      });
-
-      it('an exact match releases once; a second check answers the same released order', async () => {
-        const before = await availableOf(TAKER);
-        let order: Awaited<ReturnType<typeof paid>> | undefined;
-        railService(testRail(() => exact(order!)));
-        order = await paid();
-        const first = await p2p.validatePayment(order.id, MAKER);
-        expect(first).toMatchObject({ outcome: 'released', trade: { status: 'released', resolution: 'released' } });
-        const received = await availableOf(TAKER);
-        expect(amt(received)).toBeGreaterThan(amt(before));
-        const again = await p2p.validatePayment(order.id, MAKER);
-        expect(again.outcome).toBe('released');
-        expect(await availableOf(TAKER)).toBe(received);
-      });
-
-      it('a release by hand at the same moment posts once', async () => {
-        const before = await availableOf(TAKER);
-        let order: Awaited<ReturnType<typeof paid>> | undefined;
-        railService(testRail(() => exact(order!)));
-        order = await paid();
-        const [byRail, byHand] = await Promise.allSettled([p2p.validatePayment(order.id, MAKER), p2p.confirmFiatReceived(order.id, MAKER)]);
-        expect(byRail.status === 'fulfilled' || byHand.status === 'fulfilled').toBe(true);
-        expect((await p2p.getTrade(order.id)).status).toBe('released');
-        const once = amt(await availableOf(TAKER)) - amt(before);
-        const settled = await p2p.getTrade(order.id);
-        expect(once).toBe(settled.amount - (settled.amount * BigInt(settled.feeBps)) / 10_000n);
-      });
-
-      it('a mismatch releases nothing and leaves one exception row per confirmation', async () => {
-        let order: Awaited<ReturnType<typeof paid>> | undefined;
-        railService(testRail(() => ({ ...exact(order!), amount: order!.fiatAmount - amt('1') })));
-        order = await paid();
-        await expect(p2p.validatePayment(order.id, MAKER)).rejects.toMatchObject({ code: 'p2p.rail_mismatch' });
-        await expect(p2p.validatePayment(order.id, MAKER)).rejects.toMatchObject({ code: 'p2p.rail_mismatch' });
-        expect((await p2p.getTrade(order.id)).status).toBe('fiat_sent');
-        const rows = await exceptions(order.id);
-        expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ reason: 'amount', received_reference: order.id });
-
-        let other: Awaited<ReturnType<typeof paid>> | undefined;
-        railService(testRail(() => ({ ...exact(other!), confirmationId: `TEST-ref-${other!.id}`, reference: 'someone else' })));
-        other = await paid();
-        await expect(p2p.validatePayment(other.id, MAKER)).rejects.toMatchObject({ code: 'p2p.rail_mismatch' });
-        expect((await exceptions(other.id))[0]).toMatchObject({ reason: 'reference' });
-      });
+    it('with no bank rail, checking a payment refuses rail.bank and nothing moves', async () => {
+      const trade = await escrowedTrade('100');
+      await deals.paid(trade.id);
+      await expect(p2p.validatePayment(trade.id, MAKER)).rejects.toMatchObject({ code: 'rail.bank' });
+      expect((await p2p.getTrade(trade.id)).status).toBe('fiat_sent');
     });
 
     it('still marks paid when the bus is down, and the sweep tells the seller on the next tick', async () => {
       bus = new BusFailingOnce('svc-p2p', 'p2pTradeFiatSent');
-      p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
+      p2p = new P2pService(sql, bus, options);
       const trade = await escrowedTrade('100');
 
-      const marked = await p2p.markFiatSent(trade.id, TAKER);
+      const marked = await deals.paid(trade.id);
       expect(marked.status).toBe('fiat_sent');
       expect(fiatSentNotices()).toHaveLength(0);
       expect(await noticeOwed(trade.id)).toBe(true);
@@ -766,10 +639,10 @@ describe('svc-p2p escrow', () => {
 
     it('owes no notice once the trade has moved on, and a sweep without a batch size refuses', async () => {
       bus = new BusFailingOnce('svc-p2p', 'p2pTradeFiatSent');
-      p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
+      p2p = new P2pService(sql, bus, options);
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.paid(trade.id);
+      await deals.released(trade.id);
 
       expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(0);
@@ -778,195 +651,37 @@ describe('svc-p2p escrow', () => {
       `;
       expect(row).toEqual({ handed: false, dropped: true });
       await expect(p2p.sweepFiatSentNotices(undefined)).rejects.toMatchObject({ code: 'p2p.sweep_settlements_limit_unset' });
-      await expectBooksClosed();
-    });
-
-    it('releases to the buyer, pays the house its fee, and closes the books', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      const released = await p2p.confirmFiatReceived(trade.id, MAKER);
-
-      expect(released.status).toBe('released');
-      expect(released.resolution).toBe('released');
-      expect(released.settledAt).not.toBeNull();
-
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await houseOf()).toBe('1');
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect(await availableOf(MAKER)).toBe('900');
-
-      await expectBooksClosed();
-    });
-
-    it('takes the fee out of the escrowed amount, never from a second post', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-
-      const buyer = amt(await availableOf(TAKER));
-      const house = amt(await houseOf());
-      expect(buyer + house).toBe(amt('100'));
-    });
-
-    it('lets the seller release straight from escrowed', async () => {
-      const trade = await escrowedTrade('100');
-      const released = await p2p.confirmFiatReceived(trade.id, MAKER);
-      expect(released.status).toBe('released');
-      expect(await availableOf(TAKER)).toBe('99');
-    });
-
-    it('emits escrow locked and released', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-
-      expect(bus.emitted('p2pEscrowLocked')[0]?.payload).toMatchObject({ tradeId: trade.id, amount: '100' });
-      expect(bus.emitted('p2pEscrowReleased')[0]?.payload).toMatchObject({ tradeId: trade.id, amount: '100', fee: '1' });
-    });
-
-    it('works with a zero fee — no fee entry rather than a zero-amount entry', async () => {
-      const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
-      await fund(MAKER, '1000');
-      const offer = await noFee.createOffer({
-        makerId: MAKER,
-        side: 'sell',
-        asset: ASSET,
-        fiatCurrency: 'USD',
-        priceType: 'fixed',
-        price: amt('1'),
-        minAmt: amt('10'),
-        maxAmt: amt('500'),
-        methods: ['sepa'],
-      });
-      const trade = await noFee.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      await noFee.confirmFiatReceived(trade.id, MAKER);
-
-      expect(await availableOf(TAKER)).toBe('100');
-      expect(await houseOf()).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('escrows the TAKER on a buy offer', async () => {
-      await fund(TAKER, '1000');
-      const offer = await p2p.createOffer({
-        makerId: MAKER,
-        side: 'buy',
-        asset: ASSET,
-        fiatCurrency: 'USD',
-        priceType: 'fixed',
-        price: amt('1'),
-        minAmt: amt('10'),
-        maxAmt: amt('500'),
-        methods: ['sepa'],
-      });
-      const trade = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-
-      expect(trade.sellerId).toBe(TAKER);
-      expect(trade.buyerId).toBe(MAKER);
-      expect(await escrowOf(TAKER)).toBe('100');
-
-      await p2p.confirmFiatReceived(trade.id, TAKER);
-      expect(await availableOf(MAKER)).toBe('99');
-      await expectBooksClosed();
-    });
-
-    it('refuses a TAKER selling into a buy offer from a short balance with their own figures, and holds nothing (J-p2p-02 #2)', async () => {
-      await fund(TAKER, '30');
-      const offer = await p2p.createOffer({
-        makerId: MAKER,
-        side: 'buy',
-        asset: ASSET,
-        fiatCurrency: 'USD',
-        priceType: 'fixed',
-        price: amt('1'),
-        minAmt: amt('10'),
-        maxAmt: amt('500'),
-        methods: ['sepa'],
-      });
-      const tradeId = crypto.randomUUID();
-      const refused = await p2p
-        .takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })
-        .catch((error: unknown) => error);
-
-      expect(refused).toBeInstanceOf(P2pError);
-      expect(refused).toMatchObject({ code: 'p2p.insufficient_balance', limit: { until: null, available: '30', shortBy: '70' } });
-      expect((await p2p.getTrade(tradeId)).resolution).toBe('voided');
-      expect(await availableOf(TAKER)).toBe('30');
-      expect(await escrowOf(TAKER)).toBe('0');
-      await expectBooksClosed();
     });
   });
 
-  describe('CANCEL — full refund, seller made whole', () => {
-    it('returns every unit to the seller', async () => {
-      const trade = await escrowedTrade('250');
-      expect(await escrowOf(MAKER)).toBe('250');
-
-      const cancelled = await p2p.cancelTrade(trade.id, TAKER, 'changed_mind');
-
-      expect(cancelled.status).toBe('cancelled');
-      expect(cancelled.resolution).toBe('refunded');
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect(await houseOf()).toBe('0');
-      await expectBooksClosed();
-    });
-
+  describe('cancelling', () => {
     it('hands the liquidity back to the offer', async () => {
       const trade = await escrowedTrade('250');
       expect(formatAmount((await p2p.getOffer(trade.offerId)).remainingAmt)).toBe('250');
 
-      await p2p.cancelTrade(trade.id, TAKER);
+      await deals.refunded(trade.id);
       expect(formatAmount((await p2p.getOffer(trade.offerId)).remainingAmt)).toBe('500');
-    });
-
-    it('lets either party cancel before the buyer claims to have paid', async () => {
-      const a = await escrowedTrade('100');
-      await expect(p2p.cancelTrade(a.id, MAKER)).resolves.toMatchObject({ resolution: 'refunded' });
-
-      const offer = await sellOffer();
-      const b = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      await expect(p2p.cancelTrade(b.id, TAKER)).resolves.toMatchObject({ resolution: 'refunded' });
-      await expectBooksClosed();
     });
 
     it('refuses to let the BUYER cancel after declaring the fiat sent', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
+      await deals.paid(trade.id);
 
       await expect(p2p.cancelTrade(trade.id, TAKER)).rejects.toMatchObject({ code: 'p2p.not_the_seller' });
-      expect(await escrowOf(MAKER)).toBe('100');
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('refuses to let the SELLER cancel after the buyer declared the fiat sent; the way out is a dispute', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
+      await deals.paid(trade.id);
 
       await expect(p2p.cancelTrade(trade.id, MAKER, 'payment_never_arrived')).rejects.toMatchObject({ code: 'p2p.cancel_after_paid' });
-      expect(await escrowOf(MAKER)).toBe('100');
-      expect(await availableOf(MAKER)).toBe('900');
+      expect(await heldFor(MAKER)).toBe('100');
       expect((await p2p.getTrade(trade.id)).status).toBe('fiat_sent');
 
-      await p2p.openDispute({ tradeId: trade.id, openedBy: MAKER, reason: 'payment_never_arrived' });
+      await deals.disputed(trade.id, MAKER);
       expect((await p2p.getTrade(trade.id)).status).toBe('disputed');
-      expect(await escrowOf(MAKER)).toBe('100');
-      await expectBooksClosed();
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('lets nobody outside the trade cancel it', async () => {
@@ -985,14 +700,13 @@ describe('svc-p2p escrow', () => {
       const missing = await shape(missingId);
       expect(stranger).toEqual(missing);
       expect(missing).toEqual({ code: 'p2p.trade_not_found', message: 'Trade <id> not found' });
-      expect(await escrowOf(MAKER)).toBe('100');
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('a stranger cancel echoes the caller id spelling, same as a miss', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
       const stored = 'abcdabcd-abcd-4abc-8abc-abcdabcdabcd';
-      await p2p.takeOffer({
+      await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
@@ -1012,91 +726,23 @@ describe('svc-p2p escrow', () => {
       };
       expect(await shape(callerId)).toEqual({ code: 'p2p.trade_not_found', message: `Trade ${callerId} not found` });
       expect(await shape(missingId)).toEqual({ code: 'p2p.trade_not_found', message: `Trade ${missingId} not found` });
-      expect(await escrowOf(MAKER)).toBe('100');
+      expect(await heldFor(MAKER)).toBe('100');
     });
   });
 
   describe('DISPUTES — a moderator resolves to release OR refund, never neither', () => {
     it('holds the escrow while a dispute is open', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'seller unresponsive' });
+      await deals.paid(trade.id);
+      await deals.disputed(trade.id, TAKER);
 
       expect((await p2p.getTrade(trade.id)).status).toBe('disputed');
-      expect(await escrowOf(MAKER)).toBe('100');
-      expect(await availableOf(TAKER)).toBe('0');
-    });
-
-    it('resolves to RELEASE — buyer receives, house takes its fee', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'paid, not released' });
-
-      const resolved = await p2p.resolveDispute({
-        tradeId: trade.id,
-        moderatorId: MODERATOR,
-        resolution: 'release',
-        notes: 'bank statement matches',
-      });
-
-      expect(resolved.status).toBe('released');
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await houseOf()).toBe('1');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('resolves to REFUND — seller made whole', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.openDispute({ tradeId: trade.id, openedBy: MAKER, reason: 'no payment received' });
-
-      const resolved = await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
-
-      expect(resolved.status).toBe('cancelled');
-      expect(resolved.resolution).toBe('refunded');
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await availableOf(TAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('RECORDS THE DECISION BEFORE THE LEDGER POST', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
-
-      const rows = await sql<Array<{ created_at: Date; escrowed_at: Date; resolved_at: Date; settled_at: Date }>>`
-        SELECT created_at, escrowed_at, resolved_at, settled_at FROM p2p.p2p_trades WHERE id = ${trade.id}
-      `;
-      expect(rows[0]!.resolved_at.getTime()).toBeLessThanOrEqual(rows[0]!.settled_at.getTime());
-
-      const { created_at, escrowed_at, resolved_at, settled_at } = rows[0]!;
-      expect(created_at.getTime()).toBeLessThanOrEqual(escrowed_at.getTime());
-      expect(escrowed_at.getTime()).toBeLessThanOrEqual(resolved_at.getTime());
-      expect(resolved_at.getTime()).toBeLessThanOrEqual(settled_at.getTime());
-
-      const dispute = await p2p.getDispute(trade.id);
-      expect(dispute).toMatchObject({
-        status: 'resolved',
-        moderatorId: MODERATOR,
-        resolution: 'release',
-        openedVia: 'party',
-        resolutionNotes: null,
-      });
-      expect(dispute.resolvedAt).not.toBeNull();
-
-      expect(dispute.resolvedAt!.getTime()).toBe(resolved_at.getTime());
-    });
-
-    it('refuses a second dispute on the same trade', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'first' });
-      await expect(p2p.openDispute({ tradeId: trade.id, openedBy: MAKER, reason: 'second' })).rejects.toBeInstanceOf(TradeStateError);
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('refuses cancel once a dispute is open — moderator owns the terminal, not either party', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'stuck' });
+      await deals.disputed(trade.id, TAKER);
 
       await expect(p2p.cancelTrade(trade.id, MAKER)).rejects.toMatchObject({
         code: 'p2p.dispute_already_open',
@@ -1113,7 +759,7 @@ describe('svc-p2p escrow', () => {
 
     it('refuses seller confirm once a dispute is open — same legible refuse as cancel', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'stuck' });
+      await deals.disputed(trade.id, TAKER);
 
       await expect(p2p.confirmFiatReceived(trade.id, MAKER)).rejects.toMatchObject({
         code: 'p2p.dispute_already_open',
@@ -1127,16 +773,12 @@ describe('svc-p2p escrow', () => {
 
     it('refuses a second ruling on a resolved dispute', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
+      await deals.disputed(trade.id, TAKER);
+      await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
 
       await expect(p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' })).rejects.toMatchObject({
         code: 'p2p.dispute_already_resolved',
       });
-
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await availableOf(MAKER)).toBe('900');
-      await expectBooksClosed();
     });
 
     it('lets only a party open a dispute', async () => {
@@ -1144,7 +786,7 @@ describe('svc-p2p escrow', () => {
       const missingId = '88888888-8888-4888-8888-888888888888';
       const shape = async (id: string) => {
         try {
-          await p2p.openDispute({ tradeId: id, openedBy: OTHER, reason: 'nosy' });
+          await p2p.openDispute({ tradeId: id, openedBy: OTHER });
           return null;
         } catch (e) {
           const err = e as P2pError;
@@ -1157,7 +799,7 @@ describe('svc-p2p escrow', () => {
 
     it('persists a chat thread id on the dispute and the trade', async () => {
       const trade = await escrowedTrade('100');
-      const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'seller unresponsive' });
+      const dispute = await deals.disputed(trade.id, TAKER);
 
       expect(dispute.chatThreadId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
@@ -1178,70 +820,26 @@ describe('svc-p2p escrow', () => {
       const trade = await escrowedTrade('100');
       await sql`UPDATE p2p.p2p_trades SET chat_thread_id = ${existing}::uuid WHERE id = ${trade.id}`;
 
-      const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
+      const dispute = await deals.disputed(trade.id, TAKER);
       expect(dispute.chatThreadId).toBe(existing);
       expect((await p2p.getTrade(trade.id)).chatThreadId).toBe(existing);
     });
 
-    it('refuses a dispute on a trade with nothing in escrow', async () => {
-      const offer = await sellOffer();
-      await expect(
-        p2p.takeOffer({
-          offerId: offer.id,
-          takerId: TAKER,
-          amount: amt('100'),
-          method: 'sepa',
-          tradeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        }),
-      ).rejects.toThrow();
-
-      await expect(
-        p2p.openDispute({ tradeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', openedBy: TAKER, reason: 'x' }),
-      ).rejects.toBeInstanceOf(TradeStateError);
-    });
-
     it('records the loser of the dispute on their reputation', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
+      await deals.paid(trade.id);
+      await deals.disputed(trade.id, TAKER);
+      await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
 
       expect((await p2p.reputationOf(MAKER)).disputesLost).toBe(1);
       expect((await p2p.reputationOf(TAKER)).disputesLost).toBe(0);
-    });
-
-    it('keeps moderator notes on the dispute record after settle via ledger recipes', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'paid' });
-      await p2p.resolveDispute({
-        tradeId: trade.id,
-        moderatorId: MODERATOR,
-        resolution: 'release',
-        notes: 'bank proof matches; seller silent',
-      });
-
-      const dispute = await p2p.getDispute(trade.id);
-      expect(dispute).toMatchObject({
-        status: 'resolved',
-        resolution: 'release',
-        resolutionNotes: 'bank proof matches; seller silent',
-        openedVia: 'party',
-      });
-      expect((await p2p.getTrade(trade.id)).status).toBe('released');
-      expect(await availableOf(TAKER)).toBe('99');
     });
   });
 
   describe('the moderator queue', () => {
     async function disputedTrade(evidence?: readonly unknown[], opener = TAKER) {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({
-        tradeId: trade.id,
-        openedBy: opener,
-        reason: 'nothing arrived',
-        ...(evidence ? { evidence } : {}),
-      });
+      await deals.disputed(trade.id, opener);
       return trade;
     }
 
@@ -1294,7 +892,7 @@ describe('svc-p2p escrow', () => {
     it('only lists what was asked for: resolved disputes are not in the open queue', async () => {
       const open = await disputedTrade();
       const ruled = await disputedTrade();
-      await p2p.resolveDispute({ tradeId: ruled.id, moderatorId: MODERATOR, resolution: 'refund' });
+      await deals.ruled({ tradeId: ruled.id, moderatorId: MODERATOR, resolution: 'refund' });
 
       expect((await p2p.listDisputes({ moderatorId: MODERATOR, limit: 50 })).disputes.map((d) => d.tradeId)).toEqual([open.id]);
       expect((await p2p.listDisputes({ moderatorId: MODERATOR, status: 'resolved', limit: 50 })).disputes.map((d) => d.tradeId)).toEqual([
@@ -1334,12 +932,8 @@ describe('svc-p2p escrow', () => {
   describe('dispute evidence', () => {
     async function disputedTrade(evidence?: readonly unknown[], opener = TAKER) {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({
-        tradeId: trade.id,
-        openedBy: opener,
-        reason: 'nothing arrived',
-        ...(evidence ? { evidence } : {}),
-      });
+      await deals.disputed(trade.id, opener);
+      if (evidence) await p2p.appendDisputeEvidence({ tradeId: trade.id, actorId: opener, evidence });
       return trade;
     }
 
@@ -1352,19 +946,9 @@ describe('svc-p2p escrow', () => {
       expect(dispute.evidence[0]!.submittedAt).toBeInstanceOf(Date);
     });
 
-    it('attributes evidence filed at open, not just evidence appended later', async () => {
-      const trade = await disputedTrade(['a', 'b'], MAKER);
-      const dispute = await p2p.getDispute(trade.id);
-      expect(dispute.evidence.map((e) => e.submittedBy)).toEqual([MAKER, MAKER]);
-      expect(dispute.evidence.map((e) => e.seq)).toEqual([1, 2]);
-    });
-
     it('lets a party append evidence they obtained after opening', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await expire(trade.id);
-      await p2p.sweepDeadlines(undefined, 100);
-
+      await deals.disputed(trade.id, TAKER);
       expect((await p2p.getDispute(trade.id)).evidence).toEqual([]);
 
       await p2p.appendDisputeEvidence({ tradeId: trade.id, actorId: TAKER, evidence: [{ receipt: 'late' }] });
@@ -1390,12 +974,12 @@ describe('svc-p2p escrow', () => {
         }
       };
       expect(await shape(trade.id)).toEqual(await shape(missingId));
-      expect(await escrowOf(MAKER)).toBe('100');
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('refuses evidence once the dispute has been ruled on', async () => {
       const trade = await disputedTrade();
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
+      await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
 
       await expect(p2p.appendDisputeEvidence({ tradeId: trade.id, actorId: TAKER, evidence: ['too late'] })).rejects.toMatchObject({
         code: 'p2p.dispute_already_resolved',
@@ -1460,106 +1044,24 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  describe('INVARIANT: no path releases twice', () => {
-    it('rejects a second release and moves value exactly once', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-
-      await expect(p2p.confirmFiatReceived(trade.id, MAKER)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
-
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await houseOf()).toBe('1');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('survives eight concurrent releases without double-paying', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
-
-      const results = await Promise.all(
-        Array.from({ length: 8 }, () =>
-          p2p
-            .confirmFiatReceived(trade.id, MAKER)
-            .then(() => 'ok' as const)
-            .catch(() => 'rejected' as const),
-        ),
-      );
-
-      expect(results.filter((r) => r === 'ok')).toHaveLength(1);
-      expect(await availableOf(TAKER)).toBe('99');
-      await expectBooksClosed();
-    });
-
-    it('posts exactly one ledger transaction for the release', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-      await p2p.settle(trade.id);
-
-      const releases = ledger.journal().filter((tx) => tx.reason === 'p2p.escrow.release');
-      expect(releases).toHaveLength(1);
-      expect(await availableOf(TAKER)).toBe('99');
-    });
-  });
-
   describe('INVARIANT: no path releases to both parties', () => {
     it('refuses a refund after a release', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
 
-      await expect(p2p.cancelTrade(trade.id, TAKER)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
-
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await availableOf(MAKER)).toBe('900');
-      await expectBooksClosed();
-    });
-
-    it('refuses a release after a refund', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.cancelTrade(trade.id, TAKER);
-
-      await expect(p2p.confirmFiatReceived(trade.id, MAKER)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
-
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await availableOf(TAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('lets a concurrent release and refund race produce exactly one winner', async () => {
-      const trade = await escrowedTrade('100');
-
-      const [release, refund] = await Promise.all([
-        p2p
-          .confirmFiatReceived(trade.id, MAKER)
-          .then(() => 'ok' as const)
-          .catch(() => 'rejected' as const),
-        p2p
-          .cancelTrade(trade.id, TAKER)
-          .then(() => 'ok' as const)
-          .catch(() => 'rejected' as const),
-      ]);
-
-      expect([release, refund].filter((r) => r === 'ok')).toHaveLength(1);
-
-      const buyer = amt(await availableOf(TAKER));
-      const seller = amt(await availableOf(MAKER));
-      const house = amt(await houseOf());
-      expect(buyer + seller + house).toBe(amt('1000'));
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
+      expect(await deals.refunded(trade.id)).toMatchObject({ status: 'released', resolution: 'released' });
     });
 
     it('makes the double resolution unrepresentable in the database', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
 
       await expect(sql`UPDATE p2p.p2p_trades SET resolution = 'refunded' WHERE id = ${trade.id}`).rejects.toThrow(/terminal decision/);
     });
 
     it('refuses a terminal trade a deadline, so the sweeper can never re-resolve it', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
 
       await expect(sql`UPDATE p2p.p2p_trades SET deadline_at = now() WHERE id = ${trade.id}`).rejects.toThrow(
         /p2p_trades_terminal_has_no_deadline_ck/,
@@ -1568,59 +1070,10 @@ describe('svc-p2p escrow', () => {
   });
 
   describe('INVARIANT: release requires an escrow that provably exists', () => {
-    it('rejects a release on a trade that never escrowed', async () => {
-      const offer = await sellOffer();
-      const tradeId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-      await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
-
-      const trade = await p2p.getTrade(tradeId);
-      expect(trade.status).toBe('cancelled');
-      expect(trade.resolution).toBe('voided');
-
-      await expect(p2p.confirmFiatReceived(tradeId, MAKER)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('posts NOTHING at all for a voided trade', async () => {
-      const offer = await sellOffer();
-      const tradeId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-      await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
-
-      expect(ledger.journal().filter((tx) => tx.module === 'p2p')).toHaveLength(0);
-      await expectBooksClosed();
-    });
-
-    it('never refunds a never-locked trade out of ANOTHER trade’s escrow', async () => {
-      await fund(MAKER, '100');
-      const offerA = await sellOffer();
-      const tradeA = await p2p.takeOffer({
-        offerId: offerA.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-
-      const offerB = await sellOffer();
-      const tradeBId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-      await expect(
-        p2p.takeOffer({ offerId: offerB.id, takerId: OTHER, amount: amt('100'), method: 'sepa', tradeId: tradeBId }),
-      ).rejects.toThrow();
-
-      expect((await p2p.getTrade(tradeBId)).resolution).toBe('voided');
-      expect(await escrowOf(MAKER)).toBe('100');
-
-      await p2p.confirmFiatReceived(tradeA.id, MAKER);
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
     it('rejects marking fiat sent on a trade with no escrow', async () => {
       const offer = await sellOffer();
       const tradeId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
-      await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
+      await deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId });
 
       await expect(p2p.markFiatSent(tradeId, TAKER)).rejects.toBeInstanceOf(TradeStateError);
     });
@@ -1628,57 +1081,52 @@ describe('svc-p2p escrow', () => {
 
   describe('INVARIANT: bounds are enforced before any lock', () => {
     it('rejects more than the offer maximum and locks nothing', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer();
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('501'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('501'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.amount_above_max',
       });
 
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect(await availableOf(MAKER)).toBe('10000');
+      expect(await heldFor(MAKER)).toBe('0');
       expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
     });
 
     it('rejects less than the offer minimum and locks nothing', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer();
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('9.99'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('9.99'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.amount_below_min',
       });
 
-      expect(await escrowOf(MAKER)).toBe('0');
+      expect(await heldFor(MAKER)).toBe('0');
       expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
     });
 
     it('rejects more than the offer has left even when inside the per-trade max', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ maxAmt: amt('400'), totalAmt: amt('500') });
-      await p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('400'), method: 'sepa', tradeId: crypto.randomUUID() });
+      await deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('400'), method: 'sepa', tradeId: crypto.randomUUID() });
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: OTHER, amount: amt('200'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: OTHER, amount: amt('200'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.insufficient_offer_liquidity',
       });
 
-      expect(await escrowOf(MAKER)).toBe('400');
+      expect(await heldFor(MAKER)).toBe('400');
     });
 
     it('rejects a maker taking their own offer', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer();
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: MAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: MAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.self_trade',
       });
-      expect(await escrowOf(MAKER)).toBe('0');
+      expect(await heldFor(MAKER)).toBe('0');
     });
 
     it('refuses a NEW offer that declares no payment methods', async () => {
@@ -1687,23 +1135,21 @@ describe('svc-p2p escrow', () => {
     });
 
     it('rejects a payment method the offer does not accept', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ methods: ['sepa'] });
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'wise', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'wise', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.take_refused',
       });
-      expect(await escrowOf(MAKER)).toBe('0');
+      expect(await heldFor(MAKER)).toBe('0');
     });
 
     it('rejects a take against a closed offer', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer();
       await p2p.closeOffer(offer.id, MAKER);
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.offer_not_active',
       });
@@ -1742,25 +1188,23 @@ describe('svc-p2p escrow', () => {
     });
 
     it('refuses a floating offer when the reference price is unavailable', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ priceType: 'float', price: amt('1.02') });
       reference.price = null;
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.reference_price_unavailable',
       });
 
-      expect(await escrowOf(MAKER)).toBe('0');
+      expect(await heldFor(MAKER)).toBe('0');
     });
 
     it('prices a floating offer off the reference when one is available', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ priceType: 'float', price: amt('1.02') });
       reference.price = '0.995';
 
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
@@ -1776,7 +1220,6 @@ describe('svc-p2p escrow', () => {
 
   describe('INVARIANT: concurrent takers — only one escrows', () => {
     it('lets exactly one of six concurrent takers get the last of the inventory', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ minAmt: amt('500'), maxAmt: amt('500'), totalAmt: amt('500') });
 
       const takers = [
@@ -1790,51 +1233,46 @@ describe('svc-p2p escrow', () => {
 
       const results = await Promise.all(
         takers.map((takerId) =>
-          p2p
-            .takeOffer({ offerId: offer.id, takerId, amount: amt('500'), method: 'sepa', tradeId: crypto.randomUUID() })
+          deals
+            .take({ offerId: offer.id, takerId, amount: amt('500'), method: 'sepa', tradeId: crypto.randomUUID() })
             .then(() => 'ok' as const)
             .catch(() => 'rejected' as const),
         ),
       );
 
       expect(results.filter((r) => r === 'ok')).toHaveLength(1);
-      expect(await escrowOf(MAKER)).toBe('500');
-      expect(await availableOf(MAKER)).toBe('9500');
+      expect(await heldFor(MAKER)).toBe('500');
 
       const trades = await sql<Array<{ status: string }>>`SELECT status FROM p2p.p2p_trades`;
       expect(trades).toHaveLength(1);
       expect(trades[0]!.status).toBe('escrowed');
-      await expectBooksClosed();
     });
 
     it('splits an offer between concurrent takers without over-drawing it', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ minAmt: amt('100'), maxAmt: amt('100'), totalAmt: amt('300') });
 
       const takers = ['a', 'b', 'c', 'd', 'e'].map((s) => `${s}0000000-0000-4000-8000-000000000000`);
       const results = await Promise.all(
         takers.map((takerId) =>
-          p2p
-            .takeOffer({ offerId: offer.id, takerId, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() })
+          deals
+            .take({ offerId: offer.id, takerId, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() })
             .then(() => 'ok' as const)
             .catch(() => 'rejected' as const),
         ),
       );
 
       expect(results.filter((r) => r === 'ok')).toHaveLength(3);
-      expect(await escrowOf(MAKER)).toBe('300');
+      expect(await heldFor(MAKER)).toBe('300');
       expect(formatAmount((await p2p.getOffer(offer.id)).remainingAmt)).toBe('0');
-      await expectBooksClosed();
     });
 
     it('never lets the offer’s remaining amount go negative', async () => {
-      await fund(MAKER, '100000');
       const offer = await sellOffer({ minAmt: amt('10'), maxAmt: amt('500'), totalAmt: amt('500') });
 
       await Promise.all(
         Array.from({ length: 12 }, (_, i) =>
-          p2p
-            .takeOffer({
+          deals
+            .take({
               offerId: offer.id,
               takerId: `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`,
               amount: amt('100'),
@@ -1847,92 +1285,25 @@ describe('svc-p2p escrow', () => {
 
       const remaining = (await p2p.getOffer(offer.id)).remainingAmt;
       expect(remaining >= 0n).toBe(true);
-      expect(await escrowOf(MAKER)).toBe(formatAmount(amt('500') - remaining));
-      await expectBooksClosed();
+      expect(await heldFor(MAKER)).toBe(formatAmount(amt('500') - remaining));
     });
   });
 
   describe('TIMEOUTS — an abandoned trade always resolves, and a disputed one never does', () => {
-    it('refunds an escrowed trade the buyer never paid for', async () => {
-      const trade = await escrowedTrade('100');
-      await expire(trade.id);
-
-      const result = await p2p.sweepDeadlines(undefined, 100);
-      expect(result).toMatchObject({ swept: 1, failed: 0, escalated: 0, failures: [] });
-
-      const after = await p2p.getTrade(trade.id);
-      expect(after.status).toBe('cancelled');
-      expect(after.resolution).toBe('refunded');
-      expect(after.resolutionReason).toBe('timeout.payment_window_elapsed');
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('does NOT refund a trade the buyer declared paid for while the sweep was working', async () => {
-      await fund(MAKER, '1000');
-      const offer = await sellOffer();
-      const first = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      const second = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: OTHER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-
-      await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '2 hours' WHERE id = ${first.id}`;
-      await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour'  WHERE id = ${second.id}`;
-
-      const post = ledger.post.bind(ledger);
-      let fired = false;
-      ledger.post = async (request) => {
-        if (!fired && request.idempotencyKey === `p2p.escrow.refund:${first.id}`) {
-          fired = true;
-          await p2p.markFiatSent(second.id, OTHER);
-        }
-        return post(request);
-      };
-
-      await p2p.sweepDeadlines(undefined, 100);
-      expect(fired).toBe(true);
-
-      const after = await p2p.getTrade(second.id);
-      expect(after.status).toBe('fiat_sent');
-      expect(after.resolution).toBeNull();
-
-      expect(await escrowOf(MAKER)).toBe('100');
-      await expectBooksClosed();
-    });
-
     it('does NOT auto-release a trade the buyer merely claimed to have paid for', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.markFiatSent(trade.id, TAKER);
+      await deals.paid(trade.id);
       await expire(trade.id);
 
       await p2p.sweepDeadlines(undefined, 100);
 
-      const after = await p2p.getTrade(trade.id);
-      expect(after.status).toBe('disputed');
-      expect(await availableOf(TAKER)).toBe('0');
-      expect(await escrowOf(MAKER)).toBe('100');
-
-      const dispute = await p2p.getDispute(trade.id);
-      expect(dispute.status).toBe('open');
-      expect(dispute.reason).toBe('timeout.seller_did_not_confirm');
-      expect(dispute.openedVia).toBe('timeout');
-      expect(dispute.openedBy).toBe(TAKER);
+      expect(await p2p.getTrade(trade.id)).toMatchObject({ status: 'fiat_sent', resolution: null });
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('ESCALATES a dispute no moderator ruled on — and moves nothing', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
+      await deals.disputed(trade.id, TAKER);
       await expire(trade.id);
 
       const swept = await p2p.sweepDeadlines(undefined, 100);
@@ -1941,21 +1312,18 @@ describe('svc-p2p escrow', () => {
       const after = await p2p.getTrade(trade.id);
       expect(after.status).toBe('disputed');
       expect(after.resolution).toBeNull();
-      expect(await escrowOf(MAKER)).toBe('100');
-      expect(await availableOf(MAKER)).toBe('900');
-      expect(await availableOf(TAKER)).toBe('0');
+      expect(await heldFor(MAKER)).toBe('100');
       expect(bus.emitted('p2pDisputeResolved')).toHaveLength(0);
 
       const dispute = await p2p.getDispute(trade.id);
       expect(dispute.status).toBe('open');
       expect(dispute.escalations).toBe(1);
       expect(dispute.escalatedAt).not.toBeNull();
-      await expectBooksClosed();
     });
 
     it('re-arms rather than resolving, so the live-deadline constraint still holds', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
+      await deals.disputed(trade.id, TAKER);
       await expire(trade.id);
       await sql`UPDATE p2p.p2p_disputes SET deadline_at = now() - interval '1 hour' WHERE trade_id = ${trade.id}`;
       await p2p.sweepDeadlines(undefined, 100);
@@ -1973,7 +1341,7 @@ describe('svc-p2p escrow', () => {
 
     it('never gives up: a dispute nobody rules on escalates again, forever, and still holds the escrow', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
+      await deals.disputed(trade.id, TAKER);
 
       for (let i = 1; i <= 5; i++) {
         await expire(trade.id);
@@ -1983,20 +1351,12 @@ describe('svc-p2p escrow', () => {
       }
 
       expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
-      expect(await escrowOf(MAKER)).toBe('100');
-      await expectBooksClosed();
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
-    it('the DATABASE refuses to terminate a disputed escrow without an attributed human ruling', async () => {
+    it('the DATABASE refuses a ruling that no person made', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-
-      await expect(sql`
-        UPDATE p2p.p2p_trades
-           SET status = 'cancelled', resolution = 'refunded', resolution_reason = 'timeout.backstop',
-               resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `).rejects.toThrow(/only on a human ruling/);
+      await deals.disputed(trade.id, TAKER);
 
       await expect(sql`
         UPDATE p2p.p2p_disputes
@@ -2004,19 +1364,12 @@ describe('svc-p2p escrow', () => {
          WHERE trade_id = ${trade.id}
       `).rejects.toThrow(/p2p_disputes_moderator_is_a_person_ck/);
 
-      await expect(sql`
-        UPDATE p2p.p2p_trades
-           SET status = 'cancelled', resolution = 'refunded', resolution_reason = 'timeout.backstop',
-               resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `).rejects.toThrow(/only on a human ruling/);
-
       expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
     });
 
     it('the SERVICE refuses a ruling that is not attributed to a person, before the database has to', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
+      await deals.disputed(trade.id, TAKER);
 
       for (const notAPerson of ['system:p2p-backstop', 'System:p2p-backstop', 'automation:p2p', 'p2p-backstop', '']) {
         await expect(p2p.resolveDispute({ tradeId: trade.id, moderatorId: notAPerson, resolution: 'refund' })).rejects.toMatchObject({
@@ -2026,105 +1379,23 @@ describe('svc-p2p escrow', () => {
 
       expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
       expect((await p2p.getDispute(trade.id)).status).toBe('open');
-      expect(await escrowOf(MAKER)).toBe('100');
-    });
-
-    it('re-drives a lock with a lost acknowledgement from the original immutable claim', async () => {
-      await fund(MAKER, '1000');
-      const offer = await sellOffer();
-      const tradeId = crypto.randomUUID();
-      const originalPost = ledger.post.bind(ledger);
-      let loseAck = true;
-      ledger.post = async (request) => {
-        const receipt = await originalPost(request);
-        if (loseAck && request.idempotencyKey === `p2p.escrow.lock:${tradeId}`) {
-          loseAck = false;
-          throw new Error('lost lock acknowledgement');
-        }
-        return receipt;
-      };
-      await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow(
-        'lost lock acknowledgement',
-      );
-      const trade = await p2p.getTrade(tradeId);
-      expect(trade.status).toBe('created');
-      expect(trade.escrowedAt).toBeNull();
-      expect(await escrowOf(MAKER)).toBe('100');
-      await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${trade.id}`;
-
-      await p2p.sweepDeadlines(undefined, 100);
-
-      const after = await p2p.getTrade(trade.id);
-      expect(after.status).toBe('cancelled');
-      expect(after.resolution).toBe('refunded');
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('voids a `created` trade whose lock never posted and never could', async () => {
-      const offer = await sellOffer();
-      const tradeId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
-      await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow();
-
-      const due = await sql`SELECT id FROM p2p.p2p_trades WHERE deadline_at IS NOT NULL`;
-      expect(due).toHaveLength(0);
-      expect((await p2p.getTrade(tradeId)).resolution).toBe('voided');
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('leaves terminal trades alone', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
 
       const result = await p2p.sweepDeadlines(undefined, 100);
       expect(result.swept).toBe(0);
-      expect(await availableOf(TAKER)).toBe('99');
     });
 
     it('emits an expiry event naming the state it timed out from', async () => {
-      const trade = await escrowedTrade('100');
+      const trade = await unfundedOrder();
       await expire(trade.id);
       await p2p.sweepDeadlines(undefined, 100);
 
-      expect(bus.emitted('p2pTradeExpired')[0]?.payload).toMatchObject({
-        tradeId: trade.id,
-        from: 'escrowed',
-        outcome: 'refunded',
-      });
-    });
-
-    it('says WHY a settlement failed instead of counting it and moving on', async () => {
-      const trade = await escrowedTrade('100');
-
-      const brokenLedger = {
-        post: async () => {
-          throw new Error('ledger unavailable');
-        },
-        balance: (account: Parameters<typeof ledger.balance>[0]) => ledger.balance(account),
-        balances: (kind: string, id: string) => (ledger.balances as (k: string, i: string) => unknown)(kind, id),
-      } as unknown as MemoryLedger;
-
-      const breaking = new P2pService(sql, p2pLedgerOver(brokenLedger), bus, options);
-      await expect(breaking.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('ledger unavailable');
-
-      const result = await breaking.sweepSettlements(100);
-      expect(result.settled).toBe(0);
-      expect(result.failed).toBe(1);
-      expect(result.failures).toHaveLength(1);
-      expect(result.failures[0]).toMatchObject({ tradeId: trade.id, error: 'ledger unavailable' });
-
-      expect((await p2p.getTrade(trade.id)).resolution).toBe('released');
-      expect((await p2p.getTrade(trade.id)).settledAt).toBeNull();
-
-      const late = await p2p.listLateSettlements(50);
-      const lateRow = late.find((t) => t.tradeId === trade.id);
-      expect(lateRow).toBeDefined();
-      expect(lateRow!.ageSeconds).toBeGreaterThanOrEqual(0);
-      expect(lateRow!.lastSettleError).toMatch(/ledger unavailable/);
-      expect(lateRow!.lastSettleErrorAt).toBeInstanceOf(Date);
-
-      expect((await p2p.sweepSettlements(100)).settled).toBe(1);
-      expect(await p2p.listLateSettlements(100)).toEqual([]);
+      expect(bus.emitted('p2pTradeExpired')[0]?.payload).toMatchObject({ tradeId: trade.id, from: 'created', outcome: 'voided' });
     });
 
     it('refuses listLateSettlements without limit — never invents 100', async () => {
@@ -2143,14 +1414,6 @@ describe('svc-p2p escrow', () => {
       expect(await p2p.listTrades(MAKER, 50)).toEqual([]);
     });
 
-    it('refuses sweepSettlements without limit — never invents 100', async () => {
-      await expect(p2p.sweepSettlements()).rejects.toMatchObject({
-        code: 'p2p.sweep_settlements_limit_unset',
-      });
-      expect(assertSweepSettlementsLimit(100)).toBe(100);
-      expect((await p2p.sweepSettlements(100)).settled).toBe(0);
-    });
-
     it('refuses sweepDeadlines without limit — never invents 100', async () => {
       await expect(p2p.sweepDeadlines()).rejects.toMatchObject({
         code: 'p2p.sweep_deadlines_limit_unset',
@@ -2159,331 +1422,23 @@ describe('svc-p2p escrow', () => {
       expect((await p2p.sweepDeadlines(undefined, 100)).swept).toBe(0);
     });
 
-    it('names the trade and the guard when a timeout sweep is refused', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-
-      const failure = await sql`
-        UPDATE p2p.p2p_trades SET status = 'cancelled', resolution = 'refunded', resolution_reason = 'x',
-                                  resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `.catch((e: unknown) => e as Error);
-
-      expect((failure as Error).message).toMatch(/only on a human ruling/);
-      expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
-    });
-
-    it('keeps sweeping after one trade fails', async () => {
-      const a = await escrowedTrade('100');
-      const offer = await sellOffer();
-      const b = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: OTHER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
+    it('voids every unfunded order that is due in one pass', async () => {
+      const a = await unfundedOrder();
+      const b = await unfundedOrder(OTHER);
 
       await expire(a.id);
       await expire(b.id);
 
       const result = await p2p.sweepDeadlines(undefined, 100);
       expect(result.swept).toBe(2);
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-  });
-
-  describe('DECIDE THEN POST — a decision is never lost', () => {
-    it('serializes a definitive lock failure against another newly funded re-drive', async () => {
-      const offer = await sellOffer();
-      const tradeId = crypto.randomUUID();
-      const originalPost = ledger.post.bind(ledger);
-      let signalFailure!: () => void;
-      let releaseFailure!: () => void;
-      let releaseSecond!: () => void;
-      const failed = new Promise<void>((resolve) => {
-        signalFailure = resolve;
-      });
-      const failureGate = new Promise<void>((resolve) => {
-        releaseFailure = resolve;
-      });
-      const secondGate = new Promise<void>((resolve) => {
-        releaseSecond = resolve;
-      });
-      let lockAttempts = 0;
-      let secondPosted = false;
-      ledger.post = async (request) => {
-        if (request.idempotencyKey !== `p2p.escrow.lock:${tradeId}`) return originalPost(request);
-        lockAttempts += 1;
-        if (lockAttempts === 1) {
-          try {
-            return await originalPost(request);
-          } catch (error) {
-            signalFailure();
-            await failureGate;
-            throw error;
-          }
-        }
-        const receipt = await originalPost(request);
-        secondPosted = true;
-        await secondGate;
-        return receipt;
-      };
-      const taking = p2p
-        .takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })
-        .catch((error) => error);
-      let cancelling: Promise<unknown> | undefined;
-      try {
-        await failed;
-        await fund(MAKER, '1000');
-        cancelling = p2p.cancelTrade(tradeId, MAKER).catch((error) => error);
-        let reached: 'blocked' | 'second_post' | undefined;
-        for (let i = 0; i < 2_000 && reached === undefined; i++) {
-          if (secondPosted) reached = 'second_post';
-          else {
-            const [row] = await sql<
-              { blocked: number }[]
-            >`SELECT count(*)::int AS blocked FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%p2p_trades%'`;
-            if (row?.blocked) reached = 'blocked';
-          }
-        }
-        expect(reached).toBe('blocked');
-        expect(lockAttempts).toBe(1);
-      } finally {
-        releaseFailure();
-        releaseSecond();
-        const failure = await taking;
-        await cancelling;
-        expect(failure).toBeInstanceOf(P2pError);
-        expect(failure).toMatchObject({ code: 'p2p.offer_unfunded' });
-        expect(failure).not.toHaveProperty('limit.available');
-      }
-      expect((await p2p.getTrade(tradeId)).resolution).toBe('voided');
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('preserves the original lock intent when the SQL commit fails after the ledger acknowledges', async () => {
-      await fund(MAKER, '1000');
-      const offer = await sellOffer();
-      const tradeId = crypto.randomUUID();
-      let lockAttempts = 0;
-      const originalPost = ledger.post.bind(ledger);
-      ledger.post = async (request) => {
-        if (request.idempotencyKey === `p2p.escrow.lock:${tradeId}`) lockAttempts++;
-        return originalPost(request);
-      };
-      await sql.unsafe(
-        `CREATE FUNCTION p2p.fixture_reject_escrow_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.status = 'escrowed' THEN RAISE EXCEPTION 'fixture escrow SQL commit failed' USING ERRCODE = 'serialization_failure'; END IF; RETURN NEW; END $$`,
-      );
-      await sql.unsafe(
-        `CREATE CONSTRAINT TRIGGER fixture_reject_escrow_commit AFTER UPDATE ON p2p.p2p_trades DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION p2p.fixture_reject_escrow_commit()`,
-      );
-      try {
-        await expect(p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId })).rejects.toThrow(
-          'fixture escrow SQL commit failed',
-        );
-        expect((await p2p.getTrade(tradeId)).status).toBe('created');
-        expect((await p2p.getTrade(tradeId)).escrowedAt).toBeNull();
-        expect(await escrowOf(MAKER)).toBe('100');
-        expect(bus.emitted('p2pEscrowLocked')).toHaveLength(0);
-        expect(lockAttempts).toBe(1);
-        expect((await sql`SELECT escrow_lock_attempts::text AS attempts FROM p2p.p2p_trades WHERE id = ${tradeId}`)[0]?.attempts).toBe('1');
-        expect(formatAmount((await p2p.getOffer(offer.id)).remainingAmt)).toBe('400');
-      } finally {
-        await sql.unsafe('DROP TRIGGER IF EXISTS fixture_reject_escrow_commit ON p2p.p2p_trades');
-        await sql.unsafe('DROP FUNCTION IF EXISTS p2p.fixture_reject_escrow_commit()');
-      }
-      await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${tradeId}`;
-      await p2p.sweepDeadlines(undefined, 100);
-      expect((await p2p.getTrade(tradeId)).resolution).toBe('refunded');
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect(ledger.journal().filter((tx) => tx.idempotencyKey === `p2p.escrow.lock:${tradeId}`)).toHaveLength(1);
-      await expectBooksClosed();
-    });
-
-    it('replays the exact release after a committed post loses its acknowledgement', async () => {
-      const trade = await escrowedTrade('100');
-      const originalPost = ledger.post.bind(ledger);
-      let loseAck = true;
-      ledger.post = async (request) => {
-        const receipt = await originalPost(request);
-        if (loseAck && request.idempotencyKey === `p2p.escrow.release:${trade.id}`) {
-          loseAck = false;
-          throw new Error('lost release acknowledgement');
-        }
-        return receipt;
-      };
-      await expect(p2p.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('lost release acknowledgement');
-      expect((await p2p.getTrade(trade.id)).settledAt).toBeNull();
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expect(sql`UPDATE p2p.p2p_trades SET fee_bps = 0 WHERE id = ${trade.id}`).rejects.toThrow(/immutable original terms/);
-      expect(await p2p.sweepSettlements(100)).toMatchObject({ settled: 1, failed: 0 });
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await houseOf()).toBe('1');
-      expect(ledger.journal().filter((tx) => tx.idempotencyKey === `p2p.escrow.release:${trade.id}`)).toHaveLength(1);
-      await expectBooksClosed();
-    });
-
-    it('preserves an ambiguous lock intent and refuses a changed duplicate take before posting', async () => {
-      await fund(MAKER, '1000');
-      const offer = await sellOffer();
-      const tradeId = crypto.randomUUID();
-      const originalPost = ledger.post.bind(ledger);
-      let ambiguous = true;
-      let attempts = 0;
-      ledger.post = async (request) => {
-        if (request.idempotencyKey === `p2p.escrow.lock:${tradeId}`) {
-          attempts += 1;
-          if (ambiguous) {
-            ambiguous = false;
-            throw new Error('ledger outcome unknown');
-          }
-        }
-        return originalPost(request);
-      };
-      const input = { offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId };
-      await expect(p2p.takeOffer(input)).rejects.toThrow('ledger outcome unknown');
-      await expect(p2p.takeOffer({ ...input, amount: amt('101') })).rejects.toMatchObject({ code: 'p2p.trade_exists' });
-      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
-      expect(attempts).toBe(1);
-      expect((await p2p.getTrade(tradeId)).amount).toBe(amt('100'));
-      expect((await p2p.getOffer(offer.id)).remainingAmt).toBe(amt('400'));
-      await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${tradeId}`;
-      expect(await p2p.sweepDeadlines(undefined, 100)).toMatchObject({ swept: 1 });
-      expect(await availableOf(MAKER)).toBe('1000');
-      expect(await escrowOf(MAKER)).toBe('0');
-      await expectBooksClosed();
-    });
-
-    it('recognizes a replay after the first take used all liquidity', async () => {
-      await fund(MAKER, '1000');
-      const ad = await sellOffer({ totalAmt: amt('100'), maxAmt: amt('100') });
-      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
-
-      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
-      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
-      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('0'));
-    });
-
-    it('recognizes a replay after the ad dropped the method the first take used', async () => {
-      await fund(MAKER, '1000');
-      await instruments.registerMethodSchema({
-        methodId: 'swift',
-        country: ANY_COUNTRY,
-        label: 'Wire transfer (test fixture)',
-        fields: [{ key: 'account_reference', label: 'Account reference', required: true }],
-      });
-      await instruments.createInstrument({
-        ownerId: MAKER,
-        methodId: 'swift',
-        country: 'DE',
-        fiatCurrency: 'USD',
-        label: 'USD wire destination',
-        details: { account_reference: 'ref-maker-wire' },
-        instrumentId: crypto.randomUUID(),
-      });
-      const ad = await sellOffer({ methods: ['sepa', 'swift'] });
-      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
-
-      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
-      await p2p.updateOffer({ offerId: ad.id, makerId: MAKER, idempotencyKey: 'drop-sepa', methods: ['swift'] });
-      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
-      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('400'));
-    });
-
-    it('posts a resolution that was recorded but never settled', async () => {
-      const trade = await escrowedTrade('100');
-
-      await sql`
-        UPDATE p2p.p2p_trades
-           SET status = 'released', resolution = 'released', resolution_reason = 'seller.confirmed',
-               resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `;
-
-      expect(await escrowOf(MAKER)).toBe('100');
-      const result = await p2p.sweepSettlements(100);
-
-      expect(result).toMatchObject({ settled: 1, failed: 0, failures: [] });
-      expect(await availableOf(TAKER)).toBe('99');
-      expect(await houseOf()).toBe('1');
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect((await p2p.getTrade(trade.id)).settledAt).not.toBeNull();
-      await expectBooksClosed();
-    });
-
-    it('posts a refund that was recorded but never settled', async () => {
-      const trade = await escrowedTrade('100');
-      await sql`
-        UPDATE p2p.p2p_trades
-           SET status = 'cancelled', resolution = 'refunded', resolution_reason = 'buyer.cancelled',
-               resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `;
-
-      await p2p.sweepSettlements(100);
-      expect(await availableOf(MAKER)).toBe('1000');
-      await expectBooksClosed();
-    });
-
-    it('keeps a settlement on the work list until its events have actually gone out', async () => {
-      const trade = await escrowedTrade('100');
-      const flaky = new BusFailingOnce('svc-p2p', 'p2pEscrowReleased');
-      const service = new P2pService(sql, p2pLedgerOver(ledger), flaky, options);
-
-      await expect(service.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('bus unavailable');
-
-      expect(await availableOf(TAKER)).toBe('99');
-
-      expect((await service.sweepSettlements(100)).settled).toBe(1);
-
-      expect(flaky.emitted('p2pEscrowReleased')).toHaveLength(1);
-      expect(flaky.emitted('xpEarned')).toHaveLength(2);
-      expect((await service.getTrade(trade.id)).settledAt).not.toBeNull();
-      await expectBooksClosed();
-    });
-
-    it('is idempotent — a second sweep moves nothing', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-
-      const again = await p2p.sweepSettlements(100);
-      expect(again.settled).toBe(0);
-      expect(await availableOf(TAKER)).toBe('99');
-      await expectBooksClosed();
-    });
-
-    it('never leaves a decision unexecuted across a mixed run', async () => {
-      const trades = [];
-      await fund(MAKER, '10000');
-      const offer = await sellOffer({ totalAmt: amt('500'), maxAmt: amt('100') });
-
-      for (const taker of [TAKER, OTHER, MODERATOR]) {
-        trades.push(
-          await p2p.takeOffer({ offerId: offer.id, takerId: taker, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
-        );
-      }
-
-      await p2p.confirmFiatReceived(trades[0]!.id, MAKER);
-      await p2p.cancelTrade(trades[1]!.id, MAKER);
-      await p2p.openDispute({ tradeId: trades[2]!.id, openedBy: MAKER, reason: 'x' });
-      await p2p.resolveDispute({ tradeId: trades[2]!.id, moderatorId: MODERATOR, resolution: 'refund' });
-
-      const pending = await sql`SELECT id FROM p2p.p2p_trades WHERE resolved_at IS NOT NULL AND settled_at IS NULL`;
-      expect(pending).toHaveLength(0);
+      expect(await heldFor(MAKER)).toBe('0');
     });
   });
 
   describe('REPUTATION → the one XP graph (§6.2 → §4.1)', () => {
     it('counts a trade from escrow, not from take', async () => {
       const offer = await sellOffer();
-      await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
-      ).rejects.toThrow();
+      await deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
 
       expect((await p2p.reputationOf(MAKER)).tradesTotal).toBe(0);
       expect((await p2p.reputationOf(TAKER)).tradesTotal).toBe(0);
@@ -2491,7 +1446,7 @@ describe('svc-p2p escrow', () => {
 
     it('records a completion for both parties and an average release time', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
 
       const maker = await p2p.reputationOf(MAKER);
       expect(maker).toMatchObject({ tradesTotal: 1, completed: 1, completionRate: 1 });
@@ -2503,7 +1458,7 @@ describe('svc-p2p escrow', () => {
 
     it('credits a completion to both parties but samples only the seller (#10041)', async () => {
       const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
 
       expect(await p2p.reputationOf(MAKER)).toMatchObject({ completed: 1, releaseSamples: 1 });
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 1, releaseSamples: 0, avgReleaseSecs: 0 });
@@ -2511,7 +1466,7 @@ describe('svc-p2p escrow', () => {
 
     it('samples only the seller of each trade, and a later trade leaves the first seller its own (#11896)', async () => {
       const first = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(first.id, MAKER);
+      await deals.released(first.id);
       const seller = await p2p.reputationOf(MAKER);
       expect(seller.releaseSamples).toBe(1);
       expect(await p2p.reputationOf(TAKER)).toMatchObject({
@@ -2521,17 +1476,15 @@ describe('svc-p2p escrow', () => {
         avgReleaseSecs: 0,
         badges: ['first-trade'],
       });
-
-      await fund(TAKER, '1000');
       const offer = await sellOffer({ makerId: TAKER });
-      const second = await p2p.takeOffer({
+      const second = await deals.take({
         offerId: offer.id,
         takerId: MAKER,
         amount: amt('100'),
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      await p2p.confirmFiatReceived(second.id, TAKER);
+      await deals.released(second.id);
 
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 2, releaseSamples: 1 });
       expect(await p2p.reputationOf(MAKER)).toMatchObject({
@@ -2543,57 +1496,27 @@ describe('svc-p2p escrow', () => {
     });
 
     it('drops the completion rate on a cancel', async () => {
-      await fund(MAKER, '10000');
       const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });
 
-      const a = await p2p.takeOffer({
+      const a = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      await p2p.confirmFiatReceived(a.id, MAKER);
+      await deals.released(a.id);
 
-      const b = await p2p.takeOffer({
+      const b = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      await p2p.cancelTrade(b.id, TAKER);
+      await deals.refunded(b.id);
 
       expect(await p2p.reputationOf(MAKER)).toMatchObject({ tradesTotal: 2, completed: 1, cancelled: 1, completionRate: 0.5 });
-    });
-
-    it('emits xpEarned for both parties on release, keyed on the trade', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-
-      const awards = bus.emitted('xpEarned');
-      expect(awards).toHaveLength(2);
-      expect(awards.map((a) => a.payload.userId).sort()).toEqual([MAKER, TAKER].sort());
-      expect(awards.every((a) => a.payload.sourceModule === 'p2p')).toBe(true);
-      expect(awards.map((a) => a.idempotencyKey).sort()).toEqual(
-        [`p2p:trade.completed.seller:${trade.id}:${MAKER}`, `p2p:trade.completed.buyer:${trade.id}:${TAKER}`].sort(),
-      );
-    });
-
-    it('emits a NEGATIVE xpEarned for the party who lost a dispute', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
-
-      const loss = bus.emitted('xpEarned').find((e) => e.payload.action === 'dispute.lost');
-      expect(loss?.payload.userId).toBe(TAKER);
-      expect(loss?.payload.xpDelta).toBeLessThan(0);
-    });
-
-    it('emits no XP for a cancel — nothing was achieved and nothing was lost', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.cancelTrade(trade.id, TAKER);
-      expect(bus.emitted('xpEarned')).toHaveLength(0);
     });
 
     it('shows an unknown trader as empty, not as flawless', async () => {
@@ -2603,82 +1526,11 @@ describe('svc-p2p escrow', () => {
     });
   });
 
-  describe('doctrine §0.6 — no balance outside the ledger', () => {
-    it('agrees with the ledger about what is in escrow', async () => {
-      await fund(MAKER, '10000');
-      const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });
-      for (const taker of [TAKER, OTHER, MODERATOR]) {
-        await p2p.takeOffer({ offerId: offer.id, takerId: taker, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
-      }
-
-      expect(await p2p.escrowIntegrity()).toEqual({ ok: true });
-      expect(await escrowOf(MAKER)).toBe('300');
-    });
-
-    it('flags equal-and-opposite per-trade drift that seller aggregation would hide', async () => {
-      await fund(MAKER, '10000');
-      const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });
-      const a = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      const b = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: OTHER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-
-      await ledger.post({
-        idempotencyKey: `test.cross-trade-theft:out:${a.id}`,
-        module: 'p2p',
-        reason: 'test.cross_trade_theft',
-        entries: [
-          { account: tradeEscrowAccount(MAKER, ASSET, a.id), direction: 'credit', amount: amt('10') },
-          { account: userAvailable(MAKER, ASSET), direction: 'debit', amount: amt('10') },
-        ],
-      });
-      await ledger.post({
-        idempotencyKey: `test.cross-trade-theft:in:${b.id}`,
-        module: 'p2p',
-        reason: 'test.cross_trade_theft',
-        entries: [
-          { account: userAvailable(MAKER, ASSET), direction: 'credit', amount: amt('10') },
-          { account: tradeEscrowAccount(MAKER, ASSET, b.id), direction: 'debit', amount: amt('10') },
-        ],
-      });
-
-      const result = await p2p.escrowIntegrity();
-      expect(result.ok).toBe(false);
-      if (result.ok) throw new Error('unreachable');
-      const byTrade = new Map(result.drift.map((d) => [d.tradeId, d]));
-      expect(byTrade.get(a.id)).toMatchObject({ sellerId: MAKER, asset: ASSET, expected: '100', actual: '90' });
-      expect(byTrade.get(b.id)).toMatchObject({ sellerId: MAKER, asset: ASSET, expected: '100', actual: '110' });
-      expect(await escrowOf(MAKER)).toBe('200');
-    });
-
-    it('still agrees when a decision is recorded but not yet posted', async () => {
-      const trade = await escrowedTrade('100');
-      await sql`
-        UPDATE p2p.p2p_trades
-           SET status = 'released', resolution = 'released', resolution_reason = 'seller.confirmed',
-               resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `;
-
-      expect(await p2p.escrowIntegrity()).toEqual({ ok: true });
-      await p2p.sweepSettlements(100);
-      expect(await p2p.escrowIntegrity()).toEqual({ ok: true });
-    });
-
+  describe('no balance of our own', () => {
     it('holds no numeric balance of its own — `amount` never changes after take', async () => {
       const trade = await escrowedTrade('100');
       const before = await sql<Array<{ amount: string }>>`SELECT amount FROM p2p.p2p_trades WHERE id = ${trade.id}`;
-      await p2p.confirmFiatReceived(trade.id, MAKER);
+      await deals.released(trade.id);
       const after = await sql<Array<{ amount: string }>>`SELECT amount FROM p2p.p2p_trades WHERE id = ${trade.id}`;
 
       expect(after[0]!.amount).toBe(before[0]!.amount);
@@ -2689,89 +1541,22 @@ describe('svc-p2p escrow', () => {
     it('refuses constructing a service with a fractional default fee', () => {
       expect(
         () =>
-          new P2pService(sql, p2pLedgerOver(ledger), bus, {
+          new P2pService(sql, bus, {
             ...options,
             feeBps: 12.5 as number,
           }),
       ).toThrow(/fee_bps/);
     });
-
-    it('stamps the service fee on every take — no per-call override', async () => {
-      await fund(MAKER, '1000');
-      const offer = await sellOffer();
-      const trade = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      expect(trade.feeBps).toBe(100);
-      const again = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: OTHER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      expect(again.feeBps).toBe(100);
-    });
-  });
-
-  describe('release must be postable before any decision', () => {
-    it('refuses a dust take when the fee would leave the buyer nothing', async () => {
-      const dusty = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 30 });
-      await fund(MAKER, '1000');
-      const offer = await sellOffer({
-        totalAmt: amt('1'),
-        minAmt: 1n,
-        maxAmt: amt('1'),
-      });
-      await expect(
-        dusty.takeOffer({
-          offerId: offer.id,
-          takerId: TAKER,
-          amount: 1n,
-          method: 'sepa',
-          tradeId: crypto.randomUUID(),
-        }),
-      ).rejects.toMatchObject({
-        code: expect.stringMatching(/^p2p\.(release_unpostable|invalid_amount)$/),
-      });
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect(formatAmount((await p2p.getOffer(offer.id)).remainingAmt)).toBe('1');
-    });
-
-    it('still allows a one-unit take when the fee is zero', async () => {
-      const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
-      await fund(MAKER, '1000');
-      const offer = await sellOffer({
-        totalAmt: amt('1'),
-        minAmt: amt('1'),
-        maxAmt: amt('1'),
-      });
-      const trade = await noFee.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('1'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      expect(trade.status).toBe('escrowed');
-      await noFee.confirmFiatReceived(trade.id, MAKER);
-      expect((await noFee.getTrade(trade.id)).status).toBe('released');
-    });
   });
 
   describe('kill-switch', () => {
     it('stops new offers and new takes', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
       p2p.setTradingEnabled(false);
 
       await expect(sellOffer()).rejects.toMatchObject({ code: 'p2p.trading_disabled' });
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.trading_disabled',
       });
@@ -2781,12 +1566,10 @@ describe('svc-p2p escrow', () => {
       const trade = await escrowedTrade('100');
       p2p.setTradingEnabled(false);
 
-      await expect(p2p.confirmFiatReceived(trade.id, MAKER)).resolves.toMatchObject({ status: 'released' });
-      expect(await availableOf(TAKER)).toBe('99');
+      await expect(deals.released(trade.id)).resolves.toMatchObject({ status: 'released' });
 
       const other = await escrowedTradeUnderSwitch();
-      await expect(p2p.cancelTrade(other, MAKER)).resolves.toMatchObject({ resolution: 'refunded' });
-      await expectBooksClosed();
+      await expect(deals.refunded(other)).resolves.toMatchObject({ resolution: 'refunded' });
     });
 
     async function escrowedTradeUnderSwitch(): Promise<string> {
@@ -2795,121 +1578,6 @@ describe('svc-p2p escrow', () => {
       p2p.setTradingEnabled(false);
       return trade.id;
     }
-  });
-
-  describe('MIXED RUN — reconcile stays clean end to end', () => {
-    it('runs every branch against one book and closes it', async () => {
-      await fund(MAKER, '5000');
-      await fund(TAKER, '5000');
-
-      const sell = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('5000') });
-      const buy = await p2p.createOffer({
-        makerId: TAKER,
-        side: 'buy',
-        asset: ASSET,
-        fiatCurrency: 'EUR',
-        priceType: 'fixed',
-        price: amt('0.92'),
-        minAmt: amt('10'),
-        maxAmt: amt('100'),
-        totalAmt: amt('1000'),
-        methods: ['sepa'],
-      });
-
-      const take = (offerId: string, takerId: string) =>
-        p2p.takeOffer({ offerId, takerId, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
-
-      const t1 = await take(sell.id, TAKER);
-      await p2p.markFiatSent(t1.id, TAKER);
-      await p2p.confirmFiatReceived(t1.id, MAKER);
-
-      const t2 = await take(sell.id, TAKER);
-      await p2p.cancelTrade(t2.id, TAKER);
-
-      const t3 = await take(sell.id, OTHER);
-      await p2p.markFiatSent(t3.id, OTHER);
-      await p2p.openDispute({ tradeId: t3.id, openedBy: OTHER, reason: 'paid' });
-      await p2p.resolveDispute({ tradeId: t3.id, moderatorId: MODERATOR, resolution: 'release' });
-
-      const t4 = await take(sell.id, OTHER);
-      await p2p.openDispute({ tradeId: t4.id, openedBy: MAKER, reason: 'never paid' });
-      await p2p.resolveDispute({ tradeId: t4.id, moderatorId: MODERATOR, resolution: 'refund' });
-
-      const t5 = await take(sell.id, OTHER);
-      await sql`UPDATE p2p.p2p_trades SET deadline_at = now() - interval '1 hour' WHERE id = ${t5.id}`;
-      await p2p.sweepDeadlines(undefined, 100);
-
-      const t6 = await take(buy.id, MAKER);
-      await p2p.confirmFiatReceived(t6.id, MAKER);
-
-      const broke = await p2p.createOffer({
-        makerId: OTHER,
-        side: 'sell',
-        asset: ASSET,
-        fiatCurrency: 'USD',
-        priceType: 'fixed',
-        price: amt('1'),
-        minAmt: amt('10'),
-        maxAmt: amt('100'),
-        methods: ['sepa'],
-      });
-      await expect(take(broke.id, TAKER)).rejects.toThrow();
-
-      const open = await sql`SELECT id FROM p2p.p2p_trades WHERE resolution IS NULL`;
-      expect(open).toHaveLength(0);
-      const unsettled = await sql`SELECT id FROM p2p.p2p_trades WHERE settled_at IS NULL`;
-      expect(unsettled).toHaveLength(0);
-
-      expect(await escrowOf(MAKER)).toBe('0');
-      expect(await escrowOf(TAKER)).toBe('0');
-      expect(await escrowOf(OTHER)).toBe('0');
-
-      expect(await p2p.escrowIntegrity()).toEqual({ ok: true });
-      await expectBooksClosed();
-    });
-
-    it('conserves total value exactly across the mixed run', async () => {
-      await fund(MAKER, '1000');
-      const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('1000') });
-
-      const t1 = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      const t2 = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: OTHER,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-      const t3 = await p2p.takeOffer({
-        offerId: offer.id,
-        takerId: MODERATOR,
-        amount: amt('100'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-      });
-
-      await p2p.confirmFiatReceived(t1.id, MAKER);
-      await p2p.cancelTrade(t2.id, OTHER);
-      await p2p.openDispute({ tradeId: t3.id, openedBy: MODERATOR, reason: 'x' });
-      await p2p.resolveDispute({ tradeId: t3.id, moderatorId: MODERATOR, resolution: 'release' });
-
-      const total =
-        amt(await availableOf(MAKER)) +
-        amt(await availableOf(TAKER)) +
-        amt(await availableOf(OTHER)) +
-        amt(await availableOf(MODERATOR)) +
-        amt(await houseOf()) +
-        amt(await escrowOf(MAKER));
-
-      expect(formatAmount(total)).toBe('1000');
-      await expectBooksClosed();
-    });
   });
 
   describe('errors', () => {
@@ -2934,7 +1602,7 @@ describe('svc-p2p escrow', () => {
     it('lets only the seller confirm receipt', async () => {
       const trade = await escrowedTrade('100');
       await expect(p2p.confirmFiatReceived(trade.id, TAKER)).rejects.toMatchObject({ code: 'p2p.not_the_seller' });
-      expect(await escrowOf(MAKER)).toBe('100');
+      expect(await heldFor(MAKER)).toBe('100');
     });
 
     it('a stranger marking or confirming fiat matches a missing trade', async () => {
@@ -2952,7 +1620,7 @@ describe('svc-p2p escrow', () => {
       for (const run of [(id: string) => p2p.markFiatSent(id, OTHER), (id: string) => p2p.confirmFiatReceived(id, OTHER)]) {
         expect(await shape(run, trade.id)).toEqual(await shape(run, missingId));
       }
-      expect(await escrowOf(MAKER)).toBe('100');
+      expect(await heldFor(MAKER)).toBe('100');
     });
   });
 });

@@ -27,7 +27,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     sub: USER,
     userId: USER,
     sid: '22222222-2222-4222-8222-222222222222',
-    scopes: ['token:read', 'token:stake'],
+    scopes: ['token:read'],
     tier: 'basic',
     mfa: false,
     expiresAt: new Date(TEST_NOW_MS + 60_000),
@@ -73,65 +73,37 @@ function stubToken(overrides: Partial<TokenService> = {}): TokenService {
   return {
     stakeOf: vi.fn(async () => 0n),
     accessOf: vi.fn(async () => ({ staked: 0n, tier: { name: 'Base' }, feeDiscountBps: 0 })),
-    stake: vi.fn(async () => stakeRecord()),
-    unstake: vi.fn(async () => stakeRecord({ status: 'closed' })),
-    getStake: vi.fn(async () => stakeRecord()),
     listStakes: vi.fn(async () => [stakeRecord()]),
     ...overrides,
   } as TokenService;
 }
 
 describe('svc-token mount — authorisation', () => {
-  it('refuses anonymous callers on stake mutations', async () => {
-    let called = false;
-    const token = stubToken({
-      stake: vi.fn(async () => {
-        called = true;
-        return stakeRecord();
-      }),
-    });
-
-    await expect(
-      createTokenRouter(token)
-        .createCaller(anonymous())
-        .stake({ amount: '1000', tier: 'flex', stakeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
-    ).rejects.toMatchObject({
+  it('refuses anonymous callers', async () => {
+    const token = stubToken();
+    await expect(createTokenRouter(token).createCaller(anonymous()).listStakes({ limit: 50 })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
-    expect(called).toBe(false);
+    expect(token.listStakes).not.toHaveBeenCalled();
   });
 
   it('refuses a self-asserted principal, however privileged it claims to be', async () => {
-    const ctx = forged(principal({ scopes: ['token:stake', 'admin:treasury'], tier: 'full', mfa: true }));
+    const ctx = forged(principal({ scopes: ['token:read', 'admin:treasury'], tier: 'full', mfa: true }));
     expect(ctx.principal).toBeNull();
 
-    await expect(
-      createTokenRouter(stubToken())
-        .createCaller(ctx)
-        .stake({ amount: '1000', tier: 'flex', stakeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
-    ).rejects.toMatchObject({
+    await expect(createTokenRouter(stubToken()).createCaller(ctx).listStakes({ limit: 50 })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
   });
 
-  it('accepts an edge-signed principal with token:stake', async () => {
+  it('accepts an edge-signed principal with token:read, for its own stakes', async () => {
     const token = stubToken();
-    const result = await createTokenRouter(token)
-      .createCaller(signed())
-      .stake({ amount: '1000', tier: 'flex', stakeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
-    expect(result.userId).toBe(USER);
-    expect(result.amount).toBe('1000');
-    expect(token.stake).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: USER,
-        amount: amt('1000'),
-        tier: 'flex',
-        stakeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      }),
-    );
+    const [stake] = await createTokenRouter(token).createCaller(signed()).listStakes({ limit: 50 });
+    expect(stake).toMatchObject({ userId: USER, amount: '1000' });
+    expect(token.listStakes).toHaveBeenCalledWith(USER, 'active', 50);
   });
 
-  it('refuses a signed stake before service effects when screening is explicitly strict and unconfigured', async () => {
+  it('refuses a signed read before service effects when screening is explicitly strict and unconfigured', async () => {
     const prior = {
       failClosed: process.env.INTAFACED_SCREENING_FAIL_CLOSED,
       regions: process.env.INTAFACED_SANCTIONS_REGIONS,
@@ -145,9 +117,7 @@ describe('svc-token mount — authorisation', () => {
 
       let caught: unknown;
       try {
-        await createTokenRouter(token)
-          .createCaller(signed())
-          .stake({ amount: '50', tier: 'm12', stakeId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' });
+        await createTokenRouter(token).createCaller(signed()).listStakes({ limit: 50 });
       } catch (error) {
         caught = error;
       }
@@ -156,7 +126,7 @@ describe('svc-token mount — authorisation', () => {
         code: 'FORBIDDEN',
         cause: { code: 'denied.screening_unconfigured' },
       });
-      expect(token.stake).not.toHaveBeenCalled();
+      expect(token.listStakes).not.toHaveBeenCalled();
     } finally {
       if (prior.failClosed === undefined) delete process.env.INTAFACED_SCREENING_FAIL_CLOSED;
       else process.env.INTAFACED_SCREENING_FAIL_CLOSED = prior.failClosed;
@@ -167,26 +137,14 @@ describe('svc-token mount — authorisation', () => {
     }
   });
 
-  it('refuses stake when KYC tier is none (jurisdiction matrix on token)', async () => {
+  it('refuses the token doors when KYC tier is none (jurisdiction matrix on token)', async () => {
     const token = stubToken();
     await expect(
       createTokenRouter(token)
         .createCaller(signed(principal({ tier: 'none' })))
-        .stake({ amount: '1000', tier: 'flex', stakeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
+        .listStakes({ limit: 50 }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(token.stake).not.toHaveBeenCalled();
-  });
-
-  it('refuses omit stakeId at the door so a retry cannot mint a second stake', async () => {
-    const token = stubToken();
-    await expect(
-      createTokenRouter(token)
-        .createCaller(signed())
-        .stake({ amount: '1000', tier: 'flex' } as never),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-    });
-    expect(token.stake).not.toHaveBeenCalled();
+    expect(token.listStakes).not.toHaveBeenCalled();
   });
 
   it('maps table/ledger stake drift to PRECONDITION_FAILED — no discount off the table', async () => {

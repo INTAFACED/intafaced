@@ -23,7 +23,7 @@ describe('offers.list limit unset refuse', () => {
     expect(assertOfferListLimit(200)).toBe(200);
     expect(assertOfferListLimit(201)).toBe(200);
     const { sql, calls } = recordingSql();
-    const p2p = new P2pService(sql, {} as never, {} as never, { instruments: new InstrumentService(sql) } as never);
+    const p2p = new P2pService(sql, {} as never, { instruments: new InstrumentService(sql) } as never);
     await expect(p2p.listOffers()).rejects.toMatchObject({ code: 'p2p.offer_list_limit_unset' });
     await expect(p2p.listOffers({ asset: 'USDT' })).rejects.toMatchObject({ code: 'p2p.offer_list_limit_unset' });
     expect(calls).toHaveLength(0);
