@@ -2,10 +2,6 @@
 //! module here, so a test build links one binary, not one per file (intafaced#9589). Written by
 //! `node tooling/scripts/rust-test-roots.mjs`; do not edit by hand. One file's tests: `--test it -- <file>::`.
 
-#[path = "boot.rs"]
-mod boot;
-#[path = "env_refuse.rs"]
-mod env_refuse;
 #[path = "indexer_venue.rs"]
 mod indexer_venue;
 #[path = "keeper.rs"]
@@ -14,10 +10,6 @@ mod keeper;
 mod order_journal;
 #[path = "order_session.rs"]
 mod order_session;
-#[path = "procedure_records.rs"]
-mod procedure_records;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod wallet;

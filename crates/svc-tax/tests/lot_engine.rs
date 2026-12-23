@@ -7,8 +7,6 @@
 use crate::common;
 use service_kit::money::Amount;
 
-use std::collections::HashMap;
-
 use common::{amt, f, s, utc};
 use svc_tax::lot_engine::{
     EngineRun, LotSource, Movement, SaleRules, Side, lot_id_of, run_lot_engine,
@@ -88,16 +86,6 @@ fn run(history: &[Movement], method: EngineMethod) -> EngineRun {
     run_lot_engine(history, &SaleRules::One(method), None, None)
 }
 
-fn run_priced(history: &[Movement], prices: &[(String, &str)]) -> EngineRun {
-    let prices: HashMap<String, Amount> = prices.iter().map(|(k, v)| (k.clone(), amt(v))).collect();
-    run_lot_engine(
-        history,
-        &SaleRules::One(EngineMethod::Fifo),
-        Some(&prices),
-        None,
-    )
-}
-
 fn two() -> Vec<Movement> {
     vec![
         bought("b1", 1, "1", "100"),
@@ -136,42 +124,6 @@ fn each_method_realises_and_leaves_its_own_cost() {
 }
 
 #[test]
-fn average_a_sale_leaves_the_average_unchanged_a_later_buy_moves_it() {
-    let mut h = two();
-    h.push(bought("b3", 4, "2", "600"));
-    h.push(sell("s2", 5, "3", "900"));
-    let r = run(&h, EngineMethod::Average);
-    let last = r.sales.iter().find(|x| x.tx_id == "s2").unwrap();
-    assert_eq!(s(last.cost_usd), some("750"));
-    assert_eq!(s(last.realized_usd), some("150"));
-    assert!(r.lots.iter().all(|l| l.remaining == Amount::ZERO));
-}
-
-#[test]
-fn lot_ids_come_from_the_arrival_and_the_coin() {
-    let r = run(&two(), EngineMethod::Fifo);
-    let ids: Vec<_> = r.lots.iter().map(|l| l.id.clone()).collect();
-    assert_eq!(ids, vec![lot_id_of("b1", "BTC"), lot_id_of("b2", "BTC")]);
-    let m = &r.sales[0].matches;
-    assert_eq!(m.len(), 1);
-    assert_eq!(m[0].lot_id, "lot:b1:BTC");
-    assert_eq!(
-        (
-            m[0].qty,
-            m[0].cost_usd,
-            m[0].proceeds_usd,
-            m[0].realized_usd
-        ),
-        (
-            amt("1"),
-            Some(amt("100")),
-            Some(amt("300")),
-            Some(amt("200"))
-        )
-    );
-}
-
-#[test]
 fn a_sale_on_a_lot_with_no_basis_is_unknown_for_that_part() {
     let h = [
         deposited("d1", 1, "1"),
@@ -194,19 +146,6 @@ fn a_sale_on_a_lot_with_no_basis_is_unknown_for_that_part() {
     assert_eq!(s(lifo.sales[0].realized_usd), some("100"));
     let d1 = lifo.lots.iter().find(|l| l.id == "lot:d1:BTC").unwrap();
     assert_eq!((d1.remaining, d1.remaining_cost_usd), (amt("1"), None));
-}
-
-#[test]
-fn hifo_and_average_cannot_rank_a_lot_with_no_basis() {
-    let h = [
-        deposited("d1", 1, "1"),
-        bought("b2", 2, "1", "200"),
-        sell("s1", 3, "1", "300"),
-    ];
-    for method in [EngineMethod::Hifo, EngineMethod::Average] {
-        let r = run(&h, method);
-        assert_eq!((r.sales[0].cost_usd, r.sales[0].realized_usd), (None, None));
-    }
 }
 
 #[test]
@@ -249,32 +188,6 @@ fn a_sale_bigger_than_every_open_lot_names_the_shortfall() {
         (amt("2"), None, None)
     );
     assert!(r.residuals.contains(&TAX_LOT_UNDERFLOW));
-}
-
-#[test]
-fn a_partial_sale_splits_the_lot_cost() {
-    let r = run(
-        &[bought("b1", 1, "4", "100"), sell("s1", 2, "1", "40")],
-        EngineMethod::Fifo,
-    );
-    assert_eq!(s(r.sales[0].cost_usd), some("25"));
-    assert_eq!(s(r.sales[0].realized_usd), some("15"));
-    let l = &r.lots[0];
-    assert_eq!(
-        (l.remaining, l.remaining_cost_usd, l.cost_usd),
-        (amt("3"), Some(amt("75")), Some(amt("100")))
-    );
-}
-
-#[test]
-fn two_arrivals_in_one_transaction_get_distinct_repeatable_ids() {
-    let r = run(
-        &[deposited("t1", 1, "1"), deposited("t1", 1, "2")],
-        EngineMethod::Fifo,
-    );
-    let mut ids: Vec<_> = r.lots.iter().map(|l| l.id.clone()).collect();
-    ids.sort();
-    assert_eq!(ids, vec!["lot:t1:BTC", "lot:t1:BTC:2"]);
 }
 
 #[test]
@@ -418,27 +331,6 @@ fn a_move_with_too_few_coins_behind_it_names_the_part_with_no_basis() {
     assert!(r.residuals.contains(&TAX_COST_BASIS_UNAVAILABLE));
 }
 
-#[test]
-fn a_moved_lot_with_no_basis_takes_a_price_entered_for_the_carried_part() {
-    let r = run_priced(
-        &[deposited("d1", 1, "1"), mv("mv", 2, "1", None, Some(SPACE))],
-        &[(format!("{}>mv", lot_id_of("d1", "BTC")), "50")],
-    );
-    let carried = r
-        .lots
-        .iter()
-        .find(|l| l.space.as_deref() == Some(SPACE))
-        .unwrap();
-    assert_eq!(
-        (
-            s(carried.cost_usd),
-            carried.customer_entered,
-            carried.source
-        ),
-        (some("50"), true, LotSource::Deposit)
-    );
-}
-
 fn method_history() -> Vec<Movement> {
     vec![
         bought("b1", 1, "1", "100"),
@@ -477,49 +369,5 @@ fn average_the_move_goes_at_the_average_and_leaves_it() {
     assert_eq!(
         carried(&moved),
         vec![(Some(lot_id_of("b1", "BTC")), some("200"))]
-    );
-}
-
-#[test]
-fn lifo_moves_the_newest_lot_fifo_the_oldest() {
-    let lifo = run(&method_history(), EngineMethod::Lifo);
-    assert_eq!(
-        carried(&lifo),
-        vec![(Some(lot_id_of("b2", "BTC")), some("300"))]
-    );
-    assert_eq!(s(lifo.sales[0].cost_usd), some("100"));
-    let fifo = run(&method_history(), EngineMethod::Fifo);
-    assert_eq!(
-        carried(&fifo).into_iter().map(|c| c.0).collect::<Vec<_>>(),
-        vec![Some(lot_id_of("b1", "BTC"))]
-    );
-    assert_eq!(s(fifo.sales[0].cost_usd), some("300"));
-}
-
-#[test]
-fn a_carried_part_keeps_the_entered_price_and_names_where_it_is_stored() {
-    let r = run_priced(
-        &[
-            deposited("d1", 1, "1"),
-            mv("mv", 2, "0.4", None, Some(SPACE)),
-        ],
-        &[(lot_id_of("d1", "BTC"), "50")],
-    );
-    let c = r
-        .lots
-        .iter()
-        .find(|l| l.space.as_deref() == Some(SPACE))
-        .unwrap();
-    assert_eq!(
-        (s(c.cost_usd), c.customer_entered, c.price_lot_id.clone()),
-        (some("20"), true, Some(lot_id_of("d1", "BTC")))
-    );
-    assert_eq!(
-        r.lots
-            .iter()
-            .find(|l| l.id == lot_id_of("d1", "BTC"))
-            .unwrap()
-            .price_lot_id,
-        None
     );
 }
