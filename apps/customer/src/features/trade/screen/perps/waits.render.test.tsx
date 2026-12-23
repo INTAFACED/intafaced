@@ -1,0 +1,145 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { NOTIFY_ANSWER_WAIT, NOTIFY_ALERTS, NOTIFY_SET_ALERT_ACTIVE } from '@intafaced/contracts/notify-notify-procedures';
+import { ToastProvider } from '@intafaced/ui/lit';
+import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
+import { TestSessionProvider } from '../../../session';
+import type { PriceAlert } from '../../../notifications';
+import { WaitingOrders } from './WaitingOrders';
+import { behindSince, decidesAt, shownWaits, useWaitInAddress, type WaitRow } from './waits';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = Date.parse('2026-12-23T10:20:00.000Z');
+const OWNER = '0x1111111111111111111111111111111111111111';
+const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
+const SENTENCE = 'if btc closes the hour below 44k, close half';
+const row = (id: string, over: Partial<PriceAlert> = {}, wait: Partial<WaitRow['wait']> = {}): WaitRow => ({
+  id,
+  userId: 'u1',
+  kind: 'price',
+  marketId: 'BTC-PERP',
+  market: { kind: 'venue', symbol: 'BTC-PERP' },
+  direction: 'below',
+  targetPrice: '44000',
+  status: 'active',
+  createdAt: at(-30),
+  updatedAt: at(-30),
+  firedAt: null,
+  checkedAt: at(-0.1),
+  expiresAt: at(60 * 24 * 3),
+  ...over,
+  wait: {
+    sentence: SENTENCE,
+    frame: '1h',
+    plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+    owner: OWNER,
+    held: '0.25',
+    ...wait,
+  },
+});
+const fired = { price: '43900', at: at(-1), late: null };
+
+const asked: [string | undefined, unknown][] = [];
+const server = { items: [] as PriceAlert[] };
+const api = {
+  call: async (record: { path?: string }, input: unknown) => {
+    if (record.path === NOTIFY_ALERTS.path) return { ok: true, data: { items: server.items } };
+    asked.push([record.path, input]);
+    return { ok: true, data: server.items[0] };
+  },
+};
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  takeDeskAsk();
+  asked.length = 0;
+  vi.useRealTimers();
+});
+
+let person = 0;
+function Desk({ owner }: { owner: string }) {
+  useWaitInAddress(owner);
+  return <WaitingOrders owner={owner} />;
+}
+async function show(items: PriceAlert[], owner = OWNER) {
+  server.items = items;
+  person += 1;
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api, userId: `u${person}` }}>
+        <ToastProvider closeLabel="Dismiss">
+          <Desk owner={owner} />
+        </ToastProvider>
+      </TestSessionProvider>,
+    ),
+  );
+}
+const drawn = () => act(async () => await vi.waitFor(() => expect(host.querySelector('[data-testid="waiting-order"]')).not.toBeNull()));
+const press = (name: string) =>
+  act(async () => [...host.querySelectorAll('button')].find((key) => key.getAttribute('aria-label') === name)!.click());
+
+// Catches: a waiting order missing from the list or shown without its sentence, its end or its stop, and an answered one still asking.
+it('lists each waiting order with its sentence, its end and its stop', async () => {
+  await show([row('w1'), row('done', {}, { fired, answer: 'opened' }), { ...row('plain'), wait: undefined }]);
+  await drawn();
+  const rows = [...host.querySelectorAll('[data-testid="waiting-order"]')];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.textContent).toContain(SENTENCE);
+  expect(rows[0]!.textContent).toMatch(/Decides at .+ · Ends .+/);
+  await press(`Stop: ${SENTENCE}`);
+  expect(asked).toEqual([[NOTIFY_SET_ALERT_ACTIVE.path, { id: 'w1', active: false }]]);
+});
+
+// Catches: an order sent, or answered for the person, because the message was opened.
+it('opens the review from the address once, and only fills it in', async () => {
+  window.history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP&wait=w1');
+  await show([row('w1', { status: 'fired' }, { fired })]);
+  await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull()));
+  expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 });
+  expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'opened' }]]);
+  expect(window.location.search).toBe('?symbol=BTC-PERP');
+});
+
+// Catches: a plan for one trading account prepared on another, or one prepared before anything happened.
+it.each([
+  [
+    'another trading account',
+    row('w1', { status: 'fired' }, { fired }),
+    '0x2222222222222222222222222222222222222222',
+    'another trading account',
+  ],
+  ['nothing happened yet', row('w1'), OWNER, 'Nothing has happened yet'],
+])('%s: prepares nothing and says why', async (_, item, owner, words) => {
+  window.history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP&wait=w1');
+  await show([item], owner);
+  await act(async () => await vi.waitFor(() => expect(host.querySelector('[data-slot="toast"]')?.textContent).toContain(words)));
+  expect(deskAskWaiting()).toBeNull();
+  expect(asked).toEqual([]);
+});
+
+// Catches: a list that promises a close after the end, or that stays quiet while nobody is watching.
+it('says when it decides, and since when nobody could look', () => {
+  expect(decidesAt(row('a'), NOW)).toBe(Date.parse('2026-12-23T11:00:00.000Z'));
+  expect(decidesAt(row('a', { expiresAt: at(30) }), NOW)).toBeNull();
+  expect(decidesAt(row('a', {}, { frame: null }), NOW)).toBeNull();
+  expect(behindSince(row('a', { checkedAt: at(-10) }), NOW)).toBeNull();
+  expect(behindSince(row('a', { checkedAt: at(-25) }), NOW)).toBe(at(-25));
+  expect(behindSince(row('a', { checkedAt: at(-3) }, { frame: null }), NOW)).toBe(at(-3));
+  expect(
+    shownWaits([row('old', {}, { fired: { ...fired, at: at(-60 * 25) } }), row('off', { status: 'stopped' }), row('on')], NOW).map(
+      ({ state }) => state,
+    ),
+  ).toEqual(['waiting', 'stopped']);
+});

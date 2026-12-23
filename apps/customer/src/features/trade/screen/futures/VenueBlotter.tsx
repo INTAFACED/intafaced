@@ -95,6 +95,7 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
+import { WaitingOrders } from '../perps/WaitingOrders';
 import { useSummit } from '../summit/summit-context';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
@@ -307,6 +308,7 @@ export function Blotter({
         />
       ) : tab === 'orders' ? (
         <>
+          <WaitingOrders owner={owner} />
           <RowsNote total={resting.data?.value.length} shown={shownOrders?.value.length} />
           {docked && !shownOrders && !account.openOrders.failure ? (
             <ReadingRows of="orders" venueName={status.venue.displayName} />

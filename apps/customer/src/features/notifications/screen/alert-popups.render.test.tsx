@@ -19,13 +19,17 @@ afterEach(() => {
 
 const sounds = vi.hoisted(() => [] as string[]);
 const fired = { items: [] as unknown[] };
+const asked: [string | undefined, unknown][] = [];
 vi.mock('../../../shared/tone', async (original) => ({
   ...(await original<typeof import('../../../shared/tone')>()),
   playTone: async (notes: readonly number[]) => void sounds.push(notes.join(',')),
 }));
 const api = {
-  call: async (record: { path?: string }) =>
-    record.path === NOTIFY_LIST.path ? { ok: true, data: { items: fired.items, nextCursor: null } } : { ok: false, reason: 'unreachable' },
+  call: async (record: { path?: string }, input: unknown) => {
+    if (record.path === NOTIFY_LIST.path) return { ok: true, data: { items: fired.items, nextCursor: null } };
+    asked.push([record.path, input]);
+    return { ok: false, reason: 'unreachable' };
+  },
   rest: () => new Promise(() => undefined),
 };
 
@@ -41,6 +45,7 @@ afterEach(() => {
   localStorage.clear();
   Reflect.deleteProperty(document, 'visibilityState');
   sounds.length = 0;
+  asked.length = 0;
 });
 
 function tab() {
@@ -194,4 +199,42 @@ it('plays the sound the person chose, and none when they chose none', async () =
   await act(async () => await vi.waitFor(() => expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
   expect(sounds.at(-1)).toBe('');
   savePreferences({ alertSound: 'chime' });
+});
+
+const WAIT_ID = '0b8f6a5e-5d0b-4c57-9f5d-1f1d6a4d2c11';
+const question = (id: string, standing: string, minutesAgo: number) => ({
+  ...notice(id, 'BTC-PERP', minutesAgo),
+  kind: 'trade.wait.ready',
+  title: 'Your order is ready to review',
+  body: 'BTC closed the hour at 43900.',
+  params: { waitId: WAIT_ID, standing },
+  href: `/trade/perps?symbol=BTC-PERP&wait=${WAIT_ID}`,
+});
+const press = (host: HTMLElement, name: string) =>
+  act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>('[data-slot="toast"] button')].find((key) => key.textContent === name)!.click(),
+  );
+
+// Catches: an order that waited and happened hours ago said as an old alert or not at all, and a press that answers for the person.
+it('an order whose moment came asks with two keys, and only the person answers', async () => {
+  looked(1);
+  fired.items = [question('q1', 'ready', 300)];
+  const host = await open();
+  await act(async () => await vi.waitFor(() => expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
+  expect(asked).toEqual([]);
+  await press(host, 'Review order');
+  expect(window.location.pathname + window.location.search).toBe(`/trade/perps?symbol=BTC-PERP&wait=${WAIT_ID}`);
+  expect(asked.map(([path]) => path)).toEqual(['notify.markRead']);
+
+  asked.length = 0;
+  fired.items = [question('q2', 'smaller', 0)];
+  const second = await open();
+  await act(async () => await vi.waitFor(() => expect(second.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
+  await press(second, 'Let it pass');
+  expect(asked).toContainEqual(['notify.answerWait', { id: WAIT_ID, answer: 'passed' }]);
+
+  fired.items = [question('q3', 'gone', 0)];
+  const third = await open();
+  await act(async () => await vi.waitFor(() => expect(third.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
+  expect(third.textContent).not.toContain('Review order');
 });
