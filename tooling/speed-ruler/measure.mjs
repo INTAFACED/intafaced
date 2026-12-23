@@ -147,10 +147,7 @@ async function installReactCounter(context) {
       if (!fiber) return;
       const alt = fiber.alternate;
       const worked =
-        !alt ||
-        (fiber.flags & 1) !== 0 ||
-        fiber.memoizedProps !== alt.memoizedProps ||
-        fiber.memoizedState !== alt.memoizedState;
+        !alt || (fiber.flags & 1) !== 0 || fiber.memoizedProps !== alt.memoizedProps || fiber.memoizedState !== alt.memoizedState;
       if (worked && typeof fiber.type !== 'string' && fiber.type !== null) {
         stats.renders += 1;
         const n = nameOf(fiber);
@@ -462,7 +459,10 @@ async function runSetup() {
     if (await approveBtn.isVisible().catch(() => false)) {
       await approveBtn.click();
       await approveSignSheetOnce(page, 20_000);
-      await review.locator('[data-line="builder-approval"]').getByText(/Signed, up to/).waitFor({ timeout: 20_000 });
+      await review
+        .locator('[data-line="builder-approval"]')
+        .getByText(/Signed, up to/)
+        .waitFor({ timeout: 20_000 });
     }
     await page.keyboard.press('Escape');
 
@@ -566,9 +566,12 @@ async function runTurn() {
       const t0 = performance.now();
       await page.goto('/home', { waitUntil: 'domcontentloaded' });
       await page.locator('[data-testid="if-home"]').waitFor({ state: 'visible', timeout: 30_000 });
-      await page.waitForFunction(() => !document.querySelector('#root .loading, #root .room-loading'), null, { timeout: 20_000 }).catch(() => {});
+      await page
+        .waitForFunction(() => !document.querySelector('#root .loading, #root .room-loading'), null, { timeout: 20_000 })
+        .catch(() => {});
       await afterPaint(page);
       const readyMs = Math.round(performance.now() - t0);
+      // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler collects trailing lazy requests after cold home paint
       await page.waitForTimeout(500);
       const snap = net.snapshot();
       result.coldHome = {
@@ -610,6 +613,7 @@ async function runTurn() {
     await waitForDeskReady(page, SYMBOL, 30_000);
     await afterPaint(page);
     const coldDeskReadyMs = Math.round(performance.now() - tCold0);
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler collects trailing lazy requests after cold desk paint
     await page.waitForTimeout(500);
     const coldSnap = net.snapshot();
     result.coldDesk = {
@@ -628,6 +632,7 @@ async function runTurn() {
       await connectBtn.click();
       await page.getByTestId('venue-wallet-address').waitFor({ timeout: 20_000 });
     }
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler lets initial mount burst settle before 12s rest window
     await page.waitForTimeout(1500);
 
     // ── GOAL 1: DESK AT REST (12 seconds, live 6Hz ticks) ──
@@ -637,6 +642,7 @@ async function runTurn() {
       const pg0 = await pgStatsSnapshot();
       const m0 = await getCdpMetrics(cdp);
       const ticker = startAmbientTicks(REST_SECONDS * 1000, TICK_HZ);
+      // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler measures exact REST_SECONDS idle window
       await page.waitForTimeout(REST_SECONDS * 1000);
       const ticksSent = await ticker.stop();
       const m1 = await getCdpMetrics(cdp);
@@ -780,7 +786,10 @@ async function runTurn() {
 
     // Close review sheet (untimed)
     await page.keyboard.press('Escape');
-    await page.getByTestId('venue-review').waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+    await page
+      .getByTestId('venue-review')
+      .waitFor({ state: 'hidden', timeout: 10_000 })
+      .catch(() => {});
 
     // Open Orders tab and wait for our resting order row (untimed)
     const blotter = page.getByTestId('venue-blotter');
@@ -906,11 +915,9 @@ async function runTurn() {
         a.remove();
       });
       await page.getByTestId('money-tabs').waitFor({ state: 'visible', timeout: 15_000 });
-      await page.waitForFunction(
-        () => !document.querySelector('#root .loading, #root .room-loading, #root [aria-busy="true"]'),
-        null,
-        { timeout: 15_000 },
-      );
+      await page.waitForFunction(() => !document.querySelector('#root .loading, #root .room-loading, #root [aria-busy="true"]'), null, {
+        timeout: 15_000,
+      });
     });
 
     // ── ACTION 1: OPEN THE DESK (SPA navigation from /home -> /trade/futures) ──
@@ -923,6 +930,7 @@ async function runTurn() {
       a.remove();
     });
     await page.locator('[data-testid="if-home"]').waitFor({ state: 'visible', timeout: 15_000 });
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler lets home settle before timing SPA nav to desk
     await page.waitForTimeout(300);
 
     await measureAction('openDeskSpa', async () => {

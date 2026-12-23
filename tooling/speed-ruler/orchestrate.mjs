@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slotPorts, stackPids } from '../scripts/local-test-facts.mjs';
+import { stackPids } from '../scripts/local-test-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -184,7 +184,9 @@ async function main() {
     changedFiles.length > 0 &&
     changedFiles.every((f) => f.startsWith('apps/customer/') && !f.startsWith('apps/customer/deployment/'));
 
-  console.log(`[speed-ruler] label=${label} old=${oldSha.slice(0, 9)} new=${newSha.slice(0, 9)} same=${same} customerOnly=${customerOnly} turns=${turns}`);
+  console.log(
+    `[speed-ruler] label=${label} old=${oldSha.slice(0, 9)} new=${newSha.slice(0, 9)} same=${same} customerOnly=${customerOnly} turns=${turns}`,
+  );
 
   const oldTurns = [];
   const newTurns = [];
@@ -207,14 +209,22 @@ async function main() {
         const out = path.join(turnsDir, `old-${String(t).padStart(2, '0')}.json`);
         run('node', [
           MEASURE_SCRIPT,
-          '--slot', '0',
-          '--state-dir', stateDir,
-          '--setup-json', setupJson,
-          '--out', out,
-          '--label', `old-${oldSha.slice(0, 8)}`,
-          '--turn', String(t),
-          '--rest-seconds', String(restSeconds),
-          '--tick-hz', String(tickHz),
+          '--slot',
+          '0',
+          '--state-dir',
+          stateDir,
+          '--setup-json',
+          setupJson,
+          '--out',
+          out,
+          '--label',
+          `old-${oldSha.slice(0, 8)}`,
+          '--turn',
+          String(t),
+          '--rest-seconds',
+          String(restSeconds),
+          '--tick-hz',
+          String(tickHz),
         ]);
         oldTurns.push(JSON.parse(fs.readFileSync(out, 'utf8')));
       }
@@ -254,14 +264,22 @@ async function main() {
           const out = path.join(turnsDir, `${tag}-${String(t).padStart(2, '0')}.json`);
           run('node', [
             MEASURE_SCRIPT,
-            '--slot', '0',
-            '--state-dir', stateDir,
-            '--setup-json', setupJson,
-            '--out', out,
-            '--label', `${tag}-${(tag === 'old' ? oldSha : newSha).slice(0, 8)}`,
-            '--turn', String(t),
-            '--rest-seconds', String(restSeconds),
-            '--tick-hz', String(tickHz),
+            '--slot',
+            '0',
+            '--state-dir',
+            stateDir,
+            '--setup-json',
+            setupJson,
+            '--out',
+            out,
+            '--label',
+            `${tag}-${(tag === 'old' ? oldSha : newSha).slice(0, 8)}`,
+            '--turn',
+            String(t),
+            '--rest-seconds',
+            String(restSeconds),
+            '--tick-hz',
+            String(tickHz),
           ]);
           bag.push(JSON.parse(fs.readFileSync(out, 'utf8')));
         }
@@ -301,14 +319,22 @@ async function main() {
           const out = path.join(turnsDir, `${tag}-${String(t).padStart(2, '0')}.json`);
           run('node', [
             MEASURE_SCRIPT,
-            '--slot', slot,
-            '--state-dir', stateDir,
-            '--setup-json', setupJson,
-            '--out', out,
-            '--label', `${tag}-${(tag === 'old' ? oldSha : newSha).slice(0, 8)}`,
-            '--turn', String(t),
-            '--rest-seconds', String(restSeconds),
-            '--tick-hz', String(tickHz),
+            '--slot',
+            slot,
+            '--state-dir',
+            stateDir,
+            '--setup-json',
+            setupJson,
+            '--out',
+            out,
+            '--label',
+            `${tag}-${(tag === 'old' ? oldSha : newSha).slice(0, 8)}`,
+            '--turn',
+            String(t),
+            '--rest-seconds',
+            String(restSeconds),
+            '--tick-hz',
+            String(tickHz),
           ]);
           const inactiveAfter = cpuTicksOfPids(stackPids(otherState));
           const rec = JSON.parse(fs.readFileSync(out, 'utf8'));
@@ -326,7 +352,11 @@ async function main() {
     `# Speed Ruler: \`${label}\``,
     '',
     `- **Old:** \`${oldSha.slice(0, 10)}\` (${oldTurns.length} turns)`,
-    ...(same ? [] : [`- **New:** \`${newSha.slice(0, 10)}\` (${newTurns.length} turns, mode: ${customerOnly ? 'customer-dist swap on slot 0' : 'dual-slot interleaved'})`]),
+    ...(same
+      ? []
+      : [
+          `- **New:** \`${newSha.slice(0, 10)}\` (${newTurns.length} turns, mode: ${customerOnly ? 'customer-dist swap on slot 0' : 'dual-slot interleaved'})`,
+        ]),
     `- **Desk at rest:** ${restSeconds}s @ ${tickHz}Hz live ticks`,
     '',
   ];
@@ -344,7 +374,9 @@ async function main() {
     for (const [name, fn, unit] of METRIC_SPECS) {
       const o = stats(oldTurns.map(fn));
       const n = stats(newTurns.map(fn));
-      lines.push(`| ${name} | ${fmt(o.p50, unit)} | ${fmt(o.max, unit)} | ${fmt(n.p50, unit)} | ${fmt(n.max, unit)} | ${pctDiff(o.p50, n.p50)} |`);
+      lines.push(
+        `| ${name} | ${fmt(o.p50, unit)} | ${fmt(o.max, unit)} | ${fmt(n.p50, unit)} | ${fmt(n.max, unit)} | ${pctDiff(o.p50, n.p50)} |`,
+      );
     }
   }
 
