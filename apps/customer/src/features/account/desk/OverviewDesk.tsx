@@ -292,7 +292,6 @@ export function OverviewDesk({
   const facts = useAccountFacts(levelRead);
   const { t } = deskCopy.useCopy();
   const record = verificationCopy.useCopy();
-  const ladderWords = verificationLadderCopy.useCopy().t;
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
   const heading = useId();

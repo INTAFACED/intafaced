@@ -83,7 +83,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   'Load more failed': 'Couldn’t load more. The rows above are kept.',
   'Some unread': 'Some of your lines couldn’t be read. The rows above are kept.',
   'Spending waits': 'Your spending account opens once you’re verified.',
-  'Spending not open': 'Your spending account isn’t open yet.',
+  'Spending not open': 'Your spending account isn’t open.',
   'Try again': 'Try again',
   'That’s everything': 'That’s everything since {day}.',
   Reading: 'Reading your activity',
