@@ -839,7 +839,7 @@ async function frontHarness(options = {}) {
       r.on('error', reject);
       r.end(text);
     });
-  return { seen, ask, close: () => (front.close(), upstream.close()) };
+  return { seen, ask, port, close: () => (front.close(), upstream.close()) };
 }
 const accessCookie = (email) => ({ cookie: `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s` });
 
@@ -1343,5 +1343,43 @@ test('while the beta updates, or after it was refused, a page load gets the hold
     } finally {
       h.close();
     }
+  }
+});
+
+// Catches: an order lost, or sent twice, because the beta changed its version just then.
+test('while the beta switches versions an order waits and is sent once; whoever hung up meanwhile never gets it sent', async () => {
+  const [fs, http] = await Promise.all([import('node:fs'), import('node:http')]);
+  const pauseFile = join(ownBetaDir(), 'pause');
+  const h = await frontHarness({ pauseFile });
+  const place = { path: '/api/trade/trpc/orders.place', body: { side: 'buy' } };
+  const order = () => h.ask(place.path, { body: place.body });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    fs.writeFileSync(pauseFile, '');
+    const gone = http.request({
+      host: '127.0.0.1',
+      port: h.port,
+      method: 'POST',
+      path: place.path,
+      headers: { host: 'beta.intafaced.com' },
+    });
+    gone.on('error', () => {});
+    gone.end('{}');
+    const held = order();
+    await wait(300);
+    assert.equal(h.seen.length, 0, 'nothing reaches a version that is leaving');
+    gone.destroy();
+    await wait(200);
+    fs.rmSync(pauseFile);
+    assert.equal((await held).status, 200);
+    await wait(200);
+    assert.equal(h.seen.length, 1, 'the one that waited, once');
+
+    fs.writeFileSync(pauseFile, '');
+    const long = new Date(Date.now() - 61_000);
+    fs.utimesSync(pauseFile, long, long);
+    assert.equal((await order()).status, 200, 'a pause a crash left behind holds nobody');
+  } finally {
+    h.close();
   }
 });

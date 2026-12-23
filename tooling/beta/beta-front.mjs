@@ -42,8 +42,10 @@
  *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
  * Only the public name and this front's own loopback names are served (DNS rebinding stays closed).
  *
- * While the beta switches to a new version (beta-host.mjs writes `updating` to its status file once that version is built,
- * until its stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
+ * While the beta switches to a new version (`pause` is there), this front holds what the app asks, for seconds, and sends it
+ * once the new version answers: nothing is lost, and nothing is sent twice, because nothing held was ever sent. Whoever hangs up
+ * meanwhile is forgotten. When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
+ * down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
  * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
@@ -669,6 +671,19 @@ function statusReader(file, cacheMs) {
   };
 }
 
+// The app gives up on an answer after 15 s; a pause left behind by a crash must not hold the beta for ever.
+const PAUSE_MOST_MS = 60_000;
+
+/** Waits while the beta switches versions. False when whoever asked is gone by then: what they asked is never sent. */
+export async function doorOpen(file, gone, pollMs = 50) {
+  for (;;) {
+    if (gone()) return false;
+    const shut = fs.statSync(file, { throwIfNoEntry: false });
+    if (!shut || Date.now() - shut.mtimeMs > PAUSE_MOST_MS) return true;
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+}
+
 export function readAnswers(file = ANSWERS_FILE) {
   try {
     const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -742,6 +757,7 @@ export function frontApp({
   eventsFile = path.join(dir, 'front-events.log'),
   seenFile = path.join(dir, 'seen.json'),
   answersFile = path.join(dir, 'answers.json'),
+  pauseFile = path.join(dir, 'pause'),
   mailUpstream = MAIL.upstream,
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile });
@@ -752,7 +768,7 @@ export function frontApp({
   const record = eventLogger(eventsFile);
   const beacons = new Map();
   const refusalOf = refusalFrom(invited);
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const refused = refusalOf(req);
     if (refused) {
@@ -862,6 +878,7 @@ export function frontApp({
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
+    if (!(await doorOpen(pauseFile, () => res.destroyed))) return;
     const page = wantsPage(req);
     const read = status();
     const hold = holdOf(read);
@@ -931,11 +948,12 @@ export function frontApp({
       send(res, 400, 'application/json; charset=utf-8', refusal);
     });
   });
-  server.on('upgrade', (req, socket, head) => {
+  server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy());
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    if (!(await doorOpen(pauseFile, () => socket.destroyed))) return;
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
       const headers = appRequestHeaders(req.headers, { upgrade: true, peer: req.socket.remoteAddress });
       const lines = [`${req.method} ${req.url} HTTP/1.1`];

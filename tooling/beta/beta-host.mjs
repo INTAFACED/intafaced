@@ -7,16 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
-import {
-  AGENTS_INVITE_PREFIX,
-  agentsInvite,
-  INVITED_RECENT_MS,
-  TOKEN_RE,
-  invitedPaths,
-  readInvited,
-  readRevoked,
-  recordInvited,
-} from './beta-invited.mjs';
+import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
@@ -65,6 +56,7 @@ export function betaPaths(home = os.homedir()) {
     settings: path.join(root, 'stack-settings'),
     served: path.join(root, 'served.json'),
     moveNow: path.join(root, 'move-now'),
+    pause: path.join(root, 'pause'),
     backTo: path.join(root, 'back-to.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
@@ -642,10 +634,6 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
   return server;
 }
 
-export function testersOn(paths, now = Date.now()) {
-  return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
-}
-
 function log(paths, line) {
   const stamped = `${new Date().toISOString()} ${line}`;
   console.log(stamped);
@@ -707,31 +695,9 @@ function run(paths, cmd, args, { cwd, env }) {
   });
 }
 
-const MOVE_EVERY_MS = 60 * 60_000;
-
-/** A move closes the beta for a few minutes, so it waits until nobody is using the app, but never longer than an hour after the last one. */
-function moveDue({ testers, invited = testers, now, updatedAt, asked = false }) {
-  if (asked) return { due: true, why: 'on demand (beta-host.mjs move)' };
-  if (!testers)
-    return {
-      due: true,
-      why: invited ? `with each merge: ${invited} invited, none is using the app` : 'with each merge: nobody is invited yet',
-    };
-  const who = `${testers} invited tester${testers === 1 ? ' is' : 's are'} using the app`;
-  const moved = Date.parse(updatedAt ?? '');
-  if (!Number.isFinite(moved) || now - moved >= MOVE_EVERY_MS) return { due: true, why: `an hour after the last move: ${who}` };
-  return {
-    due: false,
-    why: `${who}: main waits for a quiet moment, at most an hour after the last move (beta-host.mjs move moves it now)`,
-  };
-}
-
-const moveNow = (paths, { updatedAt, asked = false, now = Date.now() }) =>
-  moveDue({ testers: testersOn(paths, now), invited: readInvited(paths.invited).size, now, updatedAt, asked });
-
-export function decide({ screening, head, target, due = true, refused = null }) {
+export function decide({ screening, head, target, refused = null }) {
   if (!screening) return 'blocked';
-  if (head === target || !due || target === refused) return 'launch';
+  if (head === target || target === refused) return 'launch';
   return 'update';
 }
 
@@ -981,6 +947,7 @@ const roundIo = {
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
+  front: (paths) => syncFront(paths),
   newer: (paths) => SELF.startsWith(paths.checkout + path.sep) && selfHash() !== LOADED,
 };
 
@@ -998,6 +965,7 @@ export async function round(paths = betaPaths(), io = {}) {
     takeFronts,
     sleep,
     now,
+    front,
     newer,
     paidCeiling,
   } = {
@@ -1040,10 +1008,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const heldWhy = held
     ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
     : null;
-  const due = moveNow(paths, { updatedAt: prev.updatedAt, asked, now: now() });
-  const slot = held ? { due: true, why: heldWhy } : due;
-  const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
-  const waits = head !== target && !slot.due && target !== refused?.sha ? target : null;
+  const step = decide({ screening, head, target, refused: held ? null : refused?.sha });
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
     return finish(paths, {
@@ -1058,12 +1023,10 @@ export async function round(paths = betaPaths(), io = {}) {
     : held
       ? heldWhy
       : step === 'update'
-        ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
+        ? `moved to main ${target.slice(0, 9)}, ${proven.why}`
         : head === target
           ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
-          : refused
-            ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
-            : slot.why;
+          : `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`;
   const record = () =>
     fs.writeFileSync(
       paths.served,
@@ -1086,7 +1049,6 @@ export async function round(paths = betaPaths(), io = {}) {
       why,
       ...(refused ? { refused } : {}),
       ...(held ? { held } : {}),
-      ...(waits ? { waits } : {}),
       ...(Number.isFinite(took) ? { took } : {}),
     });
   };
@@ -1098,12 +1060,18 @@ export async function round(paths = betaPaths(), io = {}) {
   const whole = chain.fresh || settingsNew || Boolean(otherCustody);
   const halfBuilt = readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === null;
   const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
-  // While the next version is installed and built, the one that serves goes on serving: the beta closes only for the switch.
+  // While the next version is installed and built, the one that serves goes on serving, and the switch holds what people ask
+  // for a few seconds. The beta closes only when that switch fails.
   // It closes at once when testers were hurt by the version it leaves (held), or when its TEST chain was just replaced.
   const mayServe = prev.state === 'up' && (moves ? !held && !chain.fresh : !whole);
   const stillServes = async () => {
-    const seen = await readiedWith(BETA_LINK);
-    return Boolean(seen.ok || seen.answered);
+    // On a crowded box one answer can take longer than the time it gets.
+    for (let tries = 3; tries > 0; tries--) {
+      const seen = await readiedWith(BETA_LINK);
+      if (seen.ok || seen.answered) return true;
+      if (tries > 1) await sleep(READY_EVERY_MS);
+    }
+    return false;
   };
   const serves = mayServe && (await stillServes());
   const warm = serves && !moves;
@@ -1124,7 +1092,8 @@ export async function round(paths = betaPaths(), io = {}) {
   };
   const next = step === 'update' ? target : head;
   let moving = !moves ? 'starting what is down' : held ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
-  const serving = () => beside && !underway;
+  let switched = false;
+  const serving = () => beside && !underway && !switched;
   const goingLive = (sha) => {
     if (underway?.phase === 'building') writeStatus(paths, (underway = { ...underway, phase: 'going-live' }), provider);
     else if (serving()) updating(moving, prev.sha, sha, 'going-live');
@@ -1139,7 +1108,7 @@ export async function round(paths = betaPaths(), io = {}) {
   };
   if (beside) {
     const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
-    writeStatus(paths, { ...prev, at: new Date(now()).toISOString(), mainAt, waits: undefined, why }, provider);
+    writeStatus(paths, { ...prev, at: new Date(now()).toISOString(), mainAt, why }, provider);
   } else if (!warm) updating(moving, head, next);
 
   const bring = async (sha, { move, updatedAt }) => {
@@ -1161,8 +1130,24 @@ export async function round(paths = betaPaths(), io = {}) {
       // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
       const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env: buildEnv });
       if (built !== 0 && built !== 2) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
+      front(paths);
+      // Any other answer than 0 (a version from before `switch` has none): the launch below stops and starts, with the beta closed.
+      if ((await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0) {
+        switched = true;
+        const { ok, lines } = await checkWith(paths.state, BETA_LINK);
+        if (!ok) {
+          for (const l of lines) log(paths, `check: ${l}`);
+          updating(moving, sha, sha, 'going-live');
+          await stopStack(paths, run, reapAnvil);
+          fs.rmSync(paths.pause, { force: true });
+          return { state: 'refused', reason: 'the TEST funds check failed, so the stack was stopped', check: lines, ...base };
+        }
+      } else goingLive(sha);
+      fs.rmSync(paths.pause, { force: true });
+    } else {
+      goingLive(sha);
+      front(paths);
     }
-    goingLive(sha);
     await settle();
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
@@ -1428,12 +1413,6 @@ export function provenLook(ask = ghConditional) {
 
 const askWaiting = (paths) => fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo);
 
-/** A version that waited for testers moves as soon as nobody is using the app. */
-export function quietNow(paths, now = Date.now()) {
-  const status = readJson(paths.status, null);
-  return Boolean(status?.waits) && moveNow(paths, { updatedAt: status.updatedAt, now }).due;
-}
-
 async function waitForRound(
   paths,
   { ms, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
@@ -1487,11 +1466,6 @@ async function serve(paths) {
       log(paths, `logs: ${err.message}`);
     }
     try {
-      syncFront(paths);
-    } catch (err) {
-      log(paths, `front: ${err.message}`);
-    }
-    try {
       syncPriority(paths);
     } catch (err) {
       log(paths, `priority: ${err.message}`);
@@ -1505,7 +1479,7 @@ async function serve(paths) {
     }
     await waitForRound(paths, {
       ms: nextRoundIn(readJson(paths.status, null), everyMin),
-      finished: async () => quietNow(paths) || proven.finished(),
+      finished: proven.finished,
     });
   }
 }
@@ -1662,7 +1636,7 @@ async function main(argv) {
   }
   if (cmd === 'move') {
     askMove(paths);
-    console.log(`asked: the supervisor moves the beta to main within 15 seconds (${paths.moveNow}); status: beta-host.mjs status`);
+    console.log(`asked: the supervisor looks at main within 15 seconds, and ends a hold (${paths.moveNow}); status: beta-host.mjs status`);
     return;
   }
   if (cmd === 'fronts') {
