@@ -12,6 +12,7 @@ import { displayAmount } from '../../../shared/money';
 import { counted, useDailyLoss } from '../risk/daily-loss-source';
 import { journalCoachCopy } from './journal-coach-copy';
 import { ownFigures, tradePrice } from './journal-model';
+import { deskName } from '../venue/desk-name';
 
 type Result = ProcedureOutput<typeof AGENTS_COACH_JOURNAL> | { status: 'refused'; code: string };
 type Answered = Extract<Result, { status: 'answered' }>;
@@ -184,8 +185,12 @@ function CoachAnswer({ result }: { result: Answered }) {
           {j.trades.map((x) => (
             <li key={x.tradeId} data-trade={x.tradeId}>
               <a className="lt-link" href={`/trade/journal?trade=${encodeURIComponent(x.tradeId)}`}>
-                {t('tradeLine', { market: x.symbol, minutes: String(x.minutesAfter), loss: usd(x.loss.netPnl), net: usd(x.netPnl) }) +
-                  (x.rMultiple === null ? '' : t('tradeR', { r: displayAmount(x.rMultiple) }))}
+                {t('tradeLine', {
+                  market: deskName(x.symbol),
+                  minutes: String(x.minutesAfter),
+                  loss: usd(x.loss.netPnl),
+                  net: usd(x.netPnl),
+                }) + (x.rMultiple === null ? '' : t('tradeR', { r: displayAmount(x.rMultiple) }))}
               </a>
             </li>
           ))}
@@ -262,7 +267,7 @@ function OwnChecklist({ owner, journal }: { owner: string; journal: TradeJournal
         <li data-check="stop">
           {stop
             ? t('stopItem', {
-                market: stop.trade.symbol,
+                market: deskName(stop.trade.symbol),
                 stop: displayAmount(stop.trade.plannedStop ?? ''),
                 entry: displayAmount(tradePrice(stop.trade.entryPrice, stop.trade)),
                 oneR: usd(stop.oneR),
@@ -274,7 +279,7 @@ function OwnChecklist({ owner, journal }: { owner: string; journal: TradeJournal
         {size && (
           <li data-check="size">
             {t('sizeItem', {
-              market: size.trade.symbol,
+              market: deskName(size.trade.symbol),
               size: displayAmount(size.trade.size),
               entry: displayAmount(tradePrice(size.trade.entryPrice, size.trade)),
               value: usd(size.value),

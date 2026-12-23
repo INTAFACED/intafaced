@@ -5,6 +5,7 @@ import { marketAnalyticsCopy } from '../../market-analytics/market-analytics-cop
 import type { VenueMarket } from '../../venue-api';
 import { assetCopy } from './asset-copy';
 import { useDeskPlace, useScrolledTo } from './places';
+import { deskName } from '../../venue/desk-name';
 
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
@@ -14,7 +15,7 @@ export function WhosTrading({ market }: { market: VenueMarket }) {
   const [window, setWindow] = useState<AnalyticsWindow>('1h');
   const read = useMarketAnalytics(market.symbol, window).resource;
   const data = read.status === 'ready' ? read.data : null;
-  const base = market.baseAsset;
+  const base = deskName(market.baseAsset);
   const shown = useScrolledTo<HTMLDivElement>(useDeskPlace() === 'whos-trading');
   return (
     <div data-testid="perps-whos-trading" ref={shown}>

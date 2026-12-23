@@ -4,6 +4,7 @@ import type { VenueMarket } from '../../venue-api';
 import { priceStepOf } from '../perps/price-step';
 import { ladderCopy } from './ladder-copy';
 import type { LadderDraft, LadderPlan, LadderRefusal, LadderTotals } from './ladder-plan';
+import { deskName } from '../../venue/desk-name';
 
 const PRECISION = 18;
 
@@ -18,13 +19,13 @@ export function ladderRefusalText(t: Say, refusal: LadderRefusal, market: Pick<V
     case 'size_off_step':
       return t('size_off_step', { step: refusal.step });
     case 'rung_below_lot':
-      return t('rung_below_lot', { lot: `${refusal.lot} ${market.baseAsset}` });
+      return t('rung_below_lot', { lot: `${refusal.lot} ${deskName(market.baseAsset)}` });
     case 'rung_below_minimum':
       return t('rung_below_minimum', {
         minimum: displayAmount(refusal.minimum),
         quote: market.quoteAsset,
         size: refusal.size,
-        base: market.baseAsset,
+        base: deskName(market.baseAsset),
         price: displayAmount(refusal.price),
       });
     default:
@@ -91,7 +92,7 @@ export function LadderFields({
       />
       <DecimalInput
         id={sizeId}
-        label={t('Total size', { asset: market.baseAsset })}
+        label={t('Total size', { asset: deskName(market.baseAsset) })}
         value={size}
         precision={PRECISION}
         tick={market.lotSize}
@@ -109,7 +110,7 @@ export function LadderFields({
                 label: t('Rung label', { index: String(i + 1) }),
                 value: t('Rung value', {
                   size: rung.size,
-                  base: market.baseAsset,
+                  base: deskName(market.baseAsset),
                   price: displayAmount(rung.price),
                   quote: market.quoteAsset,
                 }),

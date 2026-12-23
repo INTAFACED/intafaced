@@ -7,6 +7,7 @@ import type { TicketSizeKeys } from '../perps/ticket-defaults';
 import type { SizeUnit } from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { deskName } from '../../venue/desk-name';
 
 const PRECISION = 18;
 
@@ -59,7 +60,7 @@ export function TicketSize({
   const label =
     unit === 'share'
       ? (labels?.share ?? e(reduceOnly ? 'Size share reduce' : 'Size share'))
-      : (labels?.size ?? t('Size', { asset: unit === 'quote' ? market.quoteAsset : market.baseAsset }));
+      : (labels?.size ?? t('Size', { asset: unit === 'quote' ? market.quoteAsset : deskName(market.baseAsset) }));
   const pressed = keys.unit === 'share' ? share : typedIn === keys.unit ? typed : null;
   const keysIn = keys.unit === 'quote' ? market.quoteAsset : market.baseAsset;
   const keyName = (one: string) =>
@@ -107,7 +108,7 @@ export function TicketSize({
             aria-label={t('Size in')}
             value={unit}
             options={[
-              { value: 'base', label: market.baseAsset },
+              { value: 'base', label: deskName(market.baseAsset) },
               { value: 'quote', label: market.quoteAsset },
               { value: 'share', label: e('Unit share') },
             ]}

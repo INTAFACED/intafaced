@@ -1,6 +1,7 @@
 import { Checkbox } from '@intafaced/ui/lit';
 import { venueRiskCopy } from './venue-risk-copy';
 import { percentOf, type ProjectedVenueTier } from './venue-risk-logic';
+import { deskName } from '../../venue/desk-name';
 
 export function TierWaits({ venue }: { venue: string }) {
   const { t } = venueRiskCopy.useCopy();
@@ -35,14 +36,14 @@ export function VenueTierConfirm({
           ? t('Tier confirm opens', { tier: String(tier.projected) })
           : t('Tier confirm moves', { from: String(tier.current), tier: String(tier.projected) })}
       </p>
-      <p>{t('Tier confirm rate', { tier: String(tier.projected), rate, symbol })}</p>
+      <p>{t('Tier confirm rate', { tier: String(tier.projected), rate, symbol: deskName(symbol) })}</p>
       {leverageTimes === null ? null : (
         <p>
           {t('Tier confirm leverage', {
             leverage: String(leverageTimes),
             tier: String(tier.projected),
             maxLeverage,
-            symbol,
+            symbol: deskName(symbol),
           })}
         </p>
       )}

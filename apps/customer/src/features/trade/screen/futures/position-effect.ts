@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { parseAmount } from '../../../../shared/money';
 import type { VenuePosition } from '../../venue-api';
 import type { futuresVenueCopy } from './venue-copy';
+import { deskName } from '../../venue/desk-name';
 
 type Side = 'buy' | 'sell';
 type Held = Pick<VenuePosition, 'side' | 'size'>;
@@ -26,7 +27,7 @@ export function positionEffect(order: ReviewedOrder, held: PositionRead): Positi
 }
 
 export function orderWords(t: ReturnType<typeof futuresVenueCopy.useCopy>['t'], effect: PositionEffect, side: Side, symbol: string) {
-  if (effect === 'trades') return { does: t(`Does ${side}`, { symbol }), confirm: t(`Confirm ${side}`) };
+  if (effect === 'trades') return { does: t(`Does ${side}`, { symbol: deskName(symbol) }), confirm: t(`Confirm ${side}`) };
   const ordered = side === 'buy' ? 'long' : 'short';
   const position = effect === 'opens' || effect === 'adds' ? ordered : ordered === 'long' ? 'short' : 'long';
   return { does: t(`Does ${effect} ${position}`), confirm: t(`Confirm ${effect} ${position}`) };

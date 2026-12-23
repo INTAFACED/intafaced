@@ -4,6 +4,7 @@ import type { VenueMarket } from '../../venue-api';
 import { linkCopy } from './link-copy';
 import { usePanelRows, useRowsMarket } from './panel-market';
 import './link-rows.css';
+import { deskName } from '../../venue/desk-name';
 
 export type RowScope = 'all' | 'market';
 export type RowScopeHead = { value: RowScope; set: (next: RowScope) => void };
@@ -35,7 +36,7 @@ export function RowScopeSwitch({
         }}
         options={[
           { value: 'all', label: t('All short'), name: t('All markets') },
-          { value: 'market', label: market.baseAsset, name: t('This market', { symbol: market.symbol }) },
+          { value: 'market', label: deskName(market.baseAsset), name: t('This market', { symbol: deskName(market.symbol) }) },
         ]}
       />
     </span>

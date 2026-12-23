@@ -8,6 +8,7 @@ import { CloseKey, OverlayIcon } from './overlay-parts';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName } from '../../venue/desk-name';
 
 type Spot = { start: number; top: number };
 
@@ -76,7 +77,7 @@ export function FloatingTicket({
       id={float.id}
       className="lo-panel lo-menu lo-ticket"
       role="dialog"
-      aria-label={t('Order ticket', { symbol: market.symbol })}
+      aria-label={t('Order ticket', { symbol: deskName(market.symbol) })}
       data-trading-keys=""
       data-testid="perps-floating-ticket"
       tabIndex={-1}
@@ -111,7 +112,7 @@ export function FloatingTicket({
         <CloseKey label={t('Close order ticket')} onClick={float.close} />
       </div>
       <h2 className="lo-ticket-title">
-        <span className="lo-ticket-sym">{market.symbol}</span>
+        <span className="lo-ticket-sym">{deskName(market.symbol)}</span>
         {price ? <span className="lt-num">{price}</span> : null}
         <PracticeMark />
       </h2>

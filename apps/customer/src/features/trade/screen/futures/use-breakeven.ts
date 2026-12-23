@@ -14,6 +14,7 @@ import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProte
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
 import { isStopOf } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered } from './unanswered-exits';
+import { deskName } from '../../venue/desk-name';
 
 export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null; held?: HeldExit; onceHeld?: string };
 
@@ -81,7 +82,7 @@ export function useBreakeven(
     const [positions, orders] = (await reads) ?? [];
     if (!positions?.ok || !orders?.ok) return unsent(t('Line not read'));
     const position = positions.data.value.find((p) => holds(p, ask.symbol));
-    if (!position) return unsent(t('Line position gone', { symbol: ask.symbol }));
+    if (!position) return unsent(t('Line position gone', { symbol: deskName(ask.symbol) }));
     const market = marketOf(ask.symbol);
     const stopsNow = orders.data.value.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price);
     return {
@@ -93,7 +94,7 @@ export function useBreakeven(
         answer: answer.data,
         position,
         stopsNow,
-        assets: market ? { base: market.baseAsset, quote: market.quoteAsset } : null,
+        assets: market ? { base: deskName(market.baseAsset), quote: market.quoteAsset } : null,
         readAt: positions.data.asOf,
       },
     };
@@ -103,7 +104,7 @@ export function useBreakeven(
     const now = await venue.positions(owner);
     if (!now.ok) return { why: t('Line not read') };
     const held = now.data.value.find((p) => holds(p, reviewed.symbol));
-    if (!held) return { why: t('Line position gone', { symbol: reviewed.symbol }) };
+    if (!held) return { why: t('Line position gone', { symbol: deskName(reviewed.symbol) }) };
     const was = reviewed.position;
     const same = held.side === was.side && samePrice(held.size, was.size) && samePrice(held.entryPrice, was.entryPrice);
     const has = firesAtOnce(stopOf(reviewed), held.markPrice);

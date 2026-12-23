@@ -9,6 +9,7 @@ import { useBalance } from './desk-view';
 import { closingsSince, firedExit, newestFillAt, type FiredExit } from './fired-exits';
 import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
+import { deskName } from '../../venue/desk-name';
 
 const TOLD_KEY = 'intafaced.desk.exits-told:';
 const HISTORY = '100';
@@ -63,7 +64,11 @@ export function FiredExits({ owner }: { owner: string }) {
           ? t('Exit fired closed')
           : t('Exit fired open', { size: shown(displayAmount(stillOpen)) }),
     ];
-    toasts?.add({ title: t(`Exit fired ${as}`, { symbol }), description: words.filter((one) => one !== null).join(' '), timeout: 0 });
+    toasts?.add({
+      title: t(`Exit fired ${as}`, { symbol: deskName(symbol) }),
+      description: words.filter((one) => one !== null).join(' '),
+      timeout: 0,
+    });
   }
 
   async function look(read: { asOf: string; value: readonly VenueFill[] }, key: string) {

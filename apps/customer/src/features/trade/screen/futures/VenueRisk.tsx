@@ -3,6 +3,7 @@ import { useBalance, useDeskView } from './desk-view';
 import type { AsOf, VenueBalance, VenueMarket } from '../../venue-api';
 import { venueRiskCopy } from './venue-risk-copy';
 import { buyingPower, percentOf } from './venue-risk-logic';
+import { deskName } from '../../venue/desk-name';
 
 export function VenueTiers({ market, venueName }: { market: VenueMarket; venueName: string }) {
   const { t } = venueRiskCopy.useCopy();
@@ -12,7 +13,7 @@ export function VenueTiers({ market, venueName }: { market: VenueMarket; venueNa
       <h2 className="lt-panel-title">{t('Tiers title', { venue: venueName })}</h2>
       {tiers && tiers.length > 0 ? (
         <>
-          <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Tiers table', { symbol: market.symbol })}>
+          <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Tiers table', { symbol: deskName(market.symbol) })}>
             <table className="lt-table lt-table-dense">
               <thead>
                 <tr>
@@ -75,7 +76,7 @@ export function VenueCollateral({
             className="lt-table-scroll"
             tabIndex={0}
             role="region"
-            aria-label={t('Collateral table', { venue: venueName, symbol: market.symbol })}
+            aria-label={t('Collateral table', { venue: venueName, symbol: deskName(market.symbol) })}
           >
             <table className="lt-table lt-table-dense">
               <thead>
@@ -114,7 +115,7 @@ export function VenueCollateral({
             </table>
           </div>
           <p data-testid="venue-buying-power">
-            {t('Buying power', { symbol: market.symbol })}:{' '}
+            {t('Buying power', { symbol: deskName(market.symbol) })}:{' '}
             <span
               className="lt-num"
               data-testid="venue-buying-power-value"
@@ -132,7 +133,7 @@ export function VenueCollateral({
               <ul aria-label={t('Not taken title', { venue: venueName })} data-testid="venue-not-taken">
                 {others.map((b) => (
                   <li key={b.asset} data-asset={b.asset}>
-                    {t('Not taken row', { asset: b.asset, venue: venueName, symbol: market.symbol })}
+                    {t('Not taken row', { asset: b.asset, venue: venueName, symbol: deskName(market.symbol) })}
                   </li>
                 ))}
               </ul>
@@ -140,7 +141,9 @@ export function VenueCollateral({
           ) : null}
         </>
       ) : (
-        <p data-testid="venue-collateral-unpublished">{t('Collateral not published', { venue: venueName, symbol: market.symbol })}</p>
+        <p data-testid="venue-collateral-unpublished">
+          {t('Collateral not published', { venue: venueName, symbol: deskName(market.symbol) })}
+        </p>
       )}
     </section>
   );

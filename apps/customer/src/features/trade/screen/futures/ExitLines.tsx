@@ -32,6 +32,7 @@ import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { useExitSigner } from './VenueProtect';
 import { closingSide } from './venue-protect-logic';
+import { deskName } from '../../venue/desk-name';
 
 type Draft = ExitDraft;
 type Waiting = { symbol: string; kind: LineKind; to: string };
@@ -295,7 +296,7 @@ export function ExitLines({
         data-dragging={drag?.kind === kind ? 'true' : 'false'}
         data-draft={pull ? 'true' : undefined}
         disabled={busy}
-        aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: market.symbol, price: displayAmount(held) })}
+        aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: deskName(market.symbol), price: displayAmount(held) })}
         {...handlers(kind)}
       >
         {words}
@@ -383,7 +384,7 @@ export function ExitLines({
                 data-draft={entryPull ? 'true' : undefined}
                 disabled={busy || !!stop}
                 aria-label={t(stop ? 'Entry handle' : 'Entry handle drag', {
-                  symbol: market.symbol,
+                  symbol: deskName(market.symbol),
                   price: priceAtTick(position.entryPrice, market.tickSize),
                 })}
                 {...(stop ? {} : handlers('entry'))}
@@ -421,7 +422,7 @@ export function ExitLines({
                   tone="quiet"
                   size="sm"
                   disabled={busy || breakevenBusy || (asked !== null && asked.kind !== 'target')}
-                  aria-label={t('Breakeven on chart', { symbol: market.symbol })}
+                  aria-label={t('Breakeven on chart', { symbol: deskName(market.symbol) })}
                   onClick={() => breakeven(market.symbol)}
                 >
                   {t('Breakeven')}

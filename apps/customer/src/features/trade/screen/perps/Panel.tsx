@@ -11,6 +11,7 @@ import { HeadMarketSearch } from './market-search-field';
 import { HeadTitleAtProvider, PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
 import { RowScopeSwitch, type RowScopeHead } from './link-rows';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName } from '../../venue/desk-name';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -70,7 +71,7 @@ const DRAG_FROM_KEY = 4;
 
 export function LinkKey({ head, className = 'color-chip' }: { head: PanelHead; className?: string }) {
   const { t } = perpsCopy.useCopy();
-  const label = head.link?.label ?? t('Link group', { symbol: head.market.symbol, n: 1 });
+  const label = head.link?.label ?? t('Link group', { symbol: deskName(head.market.symbol), n: 1 });
   const chip = <span className={className} role="img" aria-label={label} data-group={head.link?.group ?? '1'} />;
   if (!head.linkItems?.length) return <span className="pd-head-cell pd-head-link">{chip}</span>;
   return (
@@ -171,9 +172,9 @@ export function Panel({
   const wide = useAppProduct() === 'desktop';
   const scope = narrows && wide ? head.rows : undefined;
   const lists = narrowed
-    ? { symbol: narrowed.symbol, asset: narrowed.baseAsset }
+    ? { symbol: narrowed.symbol, asset: deskName(narrowed.baseAsset) }
     : scope?.value === 'market'
-      ? { symbol: head.market.symbol, asset: head.market.baseAsset }
+      ? { symbol: head.market.symbol, asset: deskName(head.market.baseAsset) }
       : null;
   const rows: PanelRows = {
     market: head.market.symbol,
@@ -216,10 +217,10 @@ export function Panel({
                 tone="bare"
                 size="sm"
                 className="pd-narrowed"
-                aria-label={t('Narrowed to market', { asset: narrowed.baseAsset })}
+                aria-label={t('Narrowed to market', { asset: deskName(narrowed.baseAsset) })}
                 onClick={() => setNarrowed(null)}
               >
-                {narrowed.baseAsset} ×
+                {deskName(narrowed.baseAsset)} ×
               </Button>
             ) : null}
           </span>

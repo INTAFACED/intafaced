@@ -152,6 +152,7 @@ import type { ProtectionKind, RoutePreview } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { PricesAway } from '../../venue/PricesAway';
 import { usePricesAway } from '../../venue/prices-away';
+import { deskName } from '../../venue/desk-name';
 
 const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 /**
@@ -692,11 +693,11 @@ export function Ticket({
   function shareText(refused: Extract<ShareSize, { ok: false }>) {
     switch (refused.reason) {
       case 'unread':
-        return e('share_unread', { base: market.baseAsset, quote: market.quoteAsset });
+        return e('share_unread', { base: deskName(market.baseAsset), quote: market.quoteAsset });
       case 'none':
-        return reduceOnly ? e('share_none_reduce', { symbol: market.symbol }) : e('share_none');
+        return reduceOnly ? e('share_none_reduce', { symbol: deskName(market.symbol) }) : e('share_none');
       case 'below_lot':
-        return e('share_below_lot', { lot: market.lotSize, base: market.baseAsset });
+        return e('share_below_lot', { lot: market.lotSize, base: deskName(market.baseAsset) });
       default:
         return e(`share_${refused.reason}`);
     }
@@ -753,7 +754,7 @@ export function Ticket({
       }
       if (!offered.includes('limit')) {
         setProblemCode('trade.venue.not_offered');
-        return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
+        return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: deskName(market.symbol), price: at }));
       }
       edit({ type: 'limit', price: at, priceTyped: true });
       if (whole) {
@@ -769,7 +770,9 @@ export function Ticket({
       clearChecks();
       if (!offered.includes(kind)) {
         setProblemCode('trade.venue.not_offered');
-        return setProblem(t('Key not offered', { venue: status.venue.displayName, type: word(v, 'type', kind), symbol: market.symbol }));
+        return setProblem(
+          t('Key not offered', { venue: status.venue.displayName, type: word(v, 'type', kind), symbol: deskName(market.symbol) }),
+        );
       }
       edit({ type: kind });
       if (kind === 'market') {
@@ -879,10 +882,15 @@ export function Ticket({
     const taken = takenAssets(market);
     if (taken && !taken.includes(marginAsset))
       return setProblem(
-        r('Margin not taken', { venue: status.venue.displayName, asset: marginAsset, symbol: market.symbol, taken: taken.join(', ') }),
+        r('Margin not taken', {
+          venue: status.venue.displayName,
+          asset: marginAsset,
+          symbol: deskName(market.symbol),
+          taken: taken.join(', '),
+        }),
       );
     if (!taken && marginAsset !== market.quoteAsset)
-      return setProblem(t('Margin mismatch', { symbol: market.symbol, settle: market.quoteAsset, asset: marginAsset }));
+      return setProblem(t('Margin mismatch', { symbol: deskName(market.symbol), settle: market.quoteAsset, asset: marginAsset }));
     if (label.trim() !== '' && !ORDER_LABEL.test(label.trim())) return setProblem(t('Label bad'));
     const typedExits = (['stop_loss', 'take_profit'] as const).filter((kind) => exits[kind].text.trim() !== '');
     const unreadExit = (['stop_loss', 'take_profit'] as const).find(
@@ -1118,7 +1126,9 @@ export function Ticket({
       const room = now ? roomLeft(now) : null;
       const refused = refusedText(v, preview.code, preview.message);
       setProblemCode(preview.code ?? null);
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      return setProblem(
+        room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: deskName(market.baseAsset) })}`,
+      );
     }
     if (!matchesMarket(preview.data)) return setProblem(t('Review another market'));
     const deadline = marketDeadline(expiresAt, preview.data.asOf);
@@ -1213,10 +1223,15 @@ export function Ticket({
     const taken = takenAssets(market);
     if (taken && !taken.includes(marginAsset))
       return setProblem(
-        r('Margin not taken', { venue: status.venue.displayName, asset: marginAsset, symbol: market.symbol, taken: taken.join(', ') }),
+        r('Margin not taken', {
+          venue: status.venue.displayName,
+          asset: marginAsset,
+          symbol: deskName(market.symbol),
+          taken: taken.join(', '),
+        }),
       );
     if (!taken && marginAsset !== market.quoteAsset)
-      return setProblem(t('Margin mismatch', { symbol: market.symbol, settle: market.quoteAsset, asset: marginAsset }));
+      return setProblem(t('Margin mismatch', { symbol: deskName(market.symbol), settle: market.quoteAsset, asset: marginAsset }));
     const trimmedLabel = label.trim();
     if (trimmedLabel !== '' && !ORDER_LABEL.test(trimmedLabel)) return setProblem(t('Label bad'));
     const plan = planLadder(ladderDraft, typedSize, market, reduceOnly);
@@ -1534,7 +1549,7 @@ export function Ticket({
           size,
           held: heldPosition.size,
           opens: formatAmount(opensNow),
-          base: market.baseAsset,
+          base: deskName(market.baseAsset),
         })
       : null;
   const postOnlyMeets =
@@ -1545,7 +1560,7 @@ export function Ticket({
       ? null
       : projectedVenueTier(market, account.positions.data?.value ?? null, side, size, sizeAt, reduceOnly);
   const tierBelow = tierNow !== null && tierNow !== 'unread' && inUse && inUse.leverageBps > tierNow.maxLeverageBps ? tierNow : null;
-  const exitsNotRested = r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol });
+  const exitsNotRested = r('Exits not rested', { venue: status.venue.displayName, symbol: deskName(market.symbol) });
   function exitFault(kind: ExitKind): string | null {
     if (!reduceOnly && exits[kind].text.trim() !== '' && exitSource(market.triggerSources) === null) return exitsNotRested;
     const at = exitNow(kind);
@@ -1561,14 +1576,18 @@ export function Ticket({
     if (at === 'size') {
       if (fromRisk) return null;
       if (typedIn === 'base' && isAbove(size, '0') && !onStep(size, market.lotSize))
-        return e('Size off step', { base: market.baseAsset, lot: market.lotSize, near: nearestStep(size, market.lotSize, 'down') });
+        return e('Size off step', {
+          base: deskName(market.baseAsset),
+          lot: market.lotSize,
+          near: nearestStep(size, market.lotSize, 'down'),
+        });
       const waitsForReads = defaultSize !== null && shared?.ok === false && (shared.reason === 'unread' || shared.reason === 'none');
       if (shared && !shared.ok && shared.reason !== 'no_share' && !waitsForReads) return shareText(shared);
-      if (overPosition) return e('Size over position', { held: largest ?? '', base: market.baseAsset });
+      if (overPosition) return e('Size over position', { held: largest ?? '', base: deskName(market.baseAsset) });
       return tierBelow && inUse
         ? e('Tier leverage', {
             max: String(leverageTimes(tierBelow.maxLeverageBps)),
-            symbol: market.symbol,
+            symbol: deskName(market.symbol),
             times: String(leverageTimes(inUse.leverageBps)),
           })
         : null;
@@ -1601,8 +1620,8 @@ export function Ticket({
       </p>
     );
   }
-  const says = { size, base: market.baseAsset, value: displayCents(worth), quote: market.quoteAsset };
-  const room = largest === null || !isAbove(largest, '0') ? null : { size: largest, base: market.baseAsset };
+  const says = { size, base: deskName(market.baseAsset), value: displayCents(worth), quote: market.quoteAsset };
+  const room = largest === null || !isAbove(largest, '0') ? null : { size: largest, base: deskName(market.baseAsset) };
   const sizeSays =
     worth !== null
       ? heldShare === null
@@ -1860,7 +1879,7 @@ export function Ticket({
                 value: x,
                 label:
                   account.positions.data !== null && !exitPosition
-                    ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: market.symbol })}`
+                    ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: deskName(market.symbol) })}`
                     : p(`kind_${x}`),
                 data: { 'data-exit-type': x },
               })),
@@ -1876,7 +1895,7 @@ export function Ticket({
             <p role="status" className="lt-quiet" data-testid="venue-exit-type-needs-position" data-exit-type={exitType}>
               {account.positions.data === null
                 ? p('Exit type unread', { kind: p(`kind_${exitType}`), venue: status.venue.displayName })
-                : p('Exit type no position', { kind: p(`kind_${exitType}`), symbol: market.symbol })}
+                : p('Exit type no position', { kind: p(`kind_${exitType}`), symbol: deskName(market.symbol) })}
             </p>
           ) : null}
         </div>
@@ -1939,7 +1958,7 @@ export function Ticket({
                     aria-label={t('Size in')}
                     value={value === null ? 'base' : 'quote'}
                     options={[
-                      { value: 'base', label: market.baseAsset },
+                      { value: 'base', label: deskName(market.baseAsset) },
                       { value: 'quote', label: market.quoteAsset },
                     ]}
                     data-testid="perps-ticket-unit"
@@ -1948,7 +1967,7 @@ export function Ticket({
                 ) : null}
                 <DecimalInput
                   id={sizeId}
-                  label={t('Size', { asset: value === null ? market.baseAsset : market.quoteAsset })}
+                  label={t('Size', { asset: value === null ? deskName(market.baseAsset) : market.quoteAsset })}
                   value={value ?? size}
                   readOnly={fromRisk}
                   precision={OFF_STEP_STILL_REFUSED_PRECISION}
@@ -1985,7 +2004,7 @@ export function Ticket({
             ) : null}
             {bought?.ok && !desktop ? (
               <p className="lt-note" data-testid="perps-ticket-value-size" data-size={bought.size}>
-                {t('Sized from value', { size: bought.size, base: market.baseAsset, lot: market.lotSize })}
+                {t('Sized from value', { size: bought.size, base: deskName(market.baseAsset), lot: market.lotSize })}
               </p>
             ) : null}
             {bought && !bought.ok && bought.reason === 'below_minimum' && problemCode !== 'trade.below_min_notional' ? (
@@ -2009,7 +2028,7 @@ export function Ticket({
                 {sized.ok
                   ? t('Sized from risk', {
                       size: sized.size,
-                      base: market.baseAsset,
+                      base: deskName(market.baseAsset),
                       risk: displayAmount(canonicalDecimal(risk)),
                       asset: market.quoteAsset,
                       stop: displayAmount(canonicalDecimal(stopLoss)),
@@ -2309,7 +2328,7 @@ export function Ticket({
             {r('Split body', {
               cap: offer.capLabel,
               count: String(offer.parts.length),
-              sizes: offer.parts.map((x) => `${x} ${market.baseAsset}`).join(', '),
+              sizes: offer.parts.map((x) => `${x} ${deskName(market.baseAsset)}`).join(', '),
               price: offer.price,
               quote: market.quoteAsset,
             })}
@@ -2328,7 +2347,7 @@ export function Ticket({
                 {r('Split child line', {
                   index: String(i + 1),
                   size: leg.size,
-                  base: market.baseAsset,
+                  base: deskName(market.baseAsset),
                   price: leg.price,
                   quote: market.quoteAsset,
                   status: leg.status,
@@ -2641,7 +2660,7 @@ function OrderRows({
       <div>
         <dt>{t('Review market')}</dt>
         <dd data-line="market" data-symbol={intent.symbol}>
-          {intent.symbol}
+          {deskName(intent.symbol)}
         </dd>
       </div>
       <div>
@@ -2692,7 +2711,7 @@ function SizeRows({ size, worth, market }: { size: string | null; worth: string 
         <div>
           <dt>{t('Size column')}</dt>
           <dd className="lt-num" data-line="order-size" data-size={size}>
-            {size} {market.baseAsset}
+            {size} {deskName(market.baseAsset)}
           </dd>
         </div>
       ) : null}
@@ -2713,7 +2732,7 @@ function belowMinimumText(
 ): string {
   return t('Value below minimum', {
     minSize: bought.minSize,
-    base: market.baseAsset,
+    base: deskName(market.baseAsset),
     minValue: displayAmount(bought.minValue),
     quote: market.quoteAsset,
   });
@@ -2734,7 +2753,7 @@ function riskSizeText(
   side: 'buy' | 'sell',
 ): string {
   const asset = market.quoteAsset;
-  const base = market.baseAsset;
+  const base = deskName(market.baseAsset);
   switch (sized.reason) {
     case 'stop_wrong_side':
       return t(`risk_size_stop_${side}_${sized.against}`, { price: priceAtTick(sized.price, market.tickSize), asset });
