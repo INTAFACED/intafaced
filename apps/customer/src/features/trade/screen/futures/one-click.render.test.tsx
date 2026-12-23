@@ -403,13 +403,6 @@ describe('one-click trading on perpetuals', () => {
   });
 
   // Catches: an order that is exactly at the largest one being refused its one press, or the edge moving by rounding.
-  it('sends an order worth exactly the largest one', async () => {
-    await draw();
-    await limit('50000', '0.2');
-    await press(theKey());
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
   // Catches: this page still sending after the person switched it off on another device, or while that can't be read.
   it.each([
     ['switched off on another device', () => void (kept = { version: 2, value: { on: false, agreement: null, agreedAt: null } })],

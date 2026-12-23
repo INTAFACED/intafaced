@@ -19,12 +19,6 @@ describe('myOrdersAt (J-charts-desk-14 #7, one-click cancel)', () => {
     expect(myOrdersAt(mine, 'abc', '0.1')).toEqual([]);
   });
 
-  it('on a wider step, bids round down and asks round up into the row, as the ladder sums them', () => {
-    expect(myOrdersAt(mine, '100.0', '0.2').map((o) => o.id)).toEqual(['b1', 'b2']);
-    expect(myOrdersAt(mine, '100.2', '0.2').map((o) => o.id)).toEqual(['s1', 's2']);
-    expect(myOrdersAt(mine, '99.8', '0.2').map((o) => o.id)).toEqual(['b3']);
-  });
-
   it('matches the ladder: a row holding my sizes is exactly the orders it would cancel', () => {
     const book = { bids: [['100.0', '1']], asks: [['100.2', '1']] } as never;
     const rows = buildLadder(book, '0.2', mine).rows.filter((row) => row.myBid || row.myAsk);

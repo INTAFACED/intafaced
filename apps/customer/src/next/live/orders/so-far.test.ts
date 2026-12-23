@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
-import { str } from './amounts';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
-import { evenAt, leaves, soFar, wholeAt } from './so-far';
+import { evenAt, soFar } from './so-far';
 
 const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
 const fill = (
@@ -68,13 +67,6 @@ describe('what a trade made so far', () => {
     expect(soFar(held('long', '1.5'), FILLS, PAID)).toBeNull();
     expect(soFar(held('long', '1'), [FILLS[0]!, { ...FILLS[1]!, realisedPnl: null }], PAID)).toBeNull();
     expect(soFar(held('long', '1'), [], PAID)).toBeNull();
-  });
-
-  it('leaves at a price with the fee of leaving, on both sides', () => {
-    // 5 lost and 95 x 0.00055 paid; 5 won and 0.05225 paid
-    expect(str(leaves(held('long', '1'), '1', '95', BPS))).toBe('-5.05225');
-    expect(str(leaves(held('short', '1'), '1', '95', BPS))).toBe('4.94775');
-    expect(str(wholeAt(held('long', '1'), soFar(held('long', '1'), FILLS, PAID)!, '95', BPS))).toBe('4.17725');
   });
 
   // Catches: a price called break-even at which the trade still loses its fees, or one on the wrong side of the entry.

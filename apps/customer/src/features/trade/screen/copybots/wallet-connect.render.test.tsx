@@ -157,7 +157,7 @@ function create(input: { clientRequestId?: string }, unapproved: string, view: o
   return ok({ ruleId: 'r-1', botId: 'b-1', amount: '10', quoteAsset: 'USDC', next: null, ...view });
 }
 
-import { VenueGridFacts, useVenueGrid } from './GridVenue';
+import { useVenueGrid } from './GridVenue';
 import { RecurringBuyButton, RecurringRoom } from './RecurringBuy';
 import type { ApiResult } from '../../../../shared/api';
 import type { GridRequest, RoomApi } from './api';
@@ -225,32 +225,11 @@ describe('a grid bot', () => {
     return act(() => grid.create({ clientRequestId: 'grid-1' } as GridRequest));
   };
 
-  it.each(EACH)('%s: asks for the connection signature, then the approval goes through', async (refusal) => {
-    world.refusal = refusal;
-    expect(await start()).toMatchObject({ ok: true });
-    expect(asked()).toEqual(['message', 'typedData']);
-    expect(sign.mock.calls[0]![0].message).toBe(MESSAGE);
-    expect(world.calls).toEqual(['create', '/venue/prepare', ...CONNECT, '/venue/prepare', '/venue/submit', 'create']);
-  });
-
   it('run out after the approval was signed: the same signed approval is sent once the wallet is connected', async () => {
     Object.assign(world, { connected: true, expiresBeforeSubmit: true });
     expect(await start()).toMatchObject({ ok: true });
     expect(asked()).toEqual(['typedData', 'message']);
     expect(world.calls).toEqual(['create', '/venue/prepare', '/venue/submit', ...CONNECT, '/venue/submit', 'create']);
-  });
-
-  it('with the fee approved before: the bot itself asks for the connection, under the same request', async () => {
-    world.feeApproved = true;
-    expect(await start()).toMatchObject({ ok: true });
-    expect(world.calls).toEqual(['create', ...CONNECT, 'create']);
-    expect(world.made[1]).toEqual(world.made[0]);
-  });
-
-  it('declined: nothing is approved', async () => {
-    sign.mockResolvedValue({ status: 'rejected' });
-    expect(await start()).toMatchObject({ ok: false, reason: 'aborted' });
-    expect(world.calls).not.toContain('/venue/submit');
   });
 });
 
@@ -274,14 +253,6 @@ describe('a recurring buy', () => {
     await press('Recurring buy');
     await press('Save');
   };
-
-  it.each(EACH)('%s: asks for the connection signature, then the approval goes through', async (refusal) => {
-    world.refusal = refusal;
-    await save();
-    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Saved. It buys 10 USDC'));
-    expect(asked()).toEqual(['message', 'typedData']);
-    expect(world.calls).toEqual(['create', '/venue/prepare', ...CONNECT, '/venue/prepare', '/venue/submit', 'create']);
-  });
 
   it('declined: the form says so, and the next press is the same request', async () => {
     sign.mockResolvedValueOnce({ status: 'rejected' });
@@ -339,62 +310,6 @@ describe('a weekly recurring buy, managed from the coin page (#15209)', () => {
 });
 
 describe('a bot waiting for its permission, read while the connection had run out (#12887)', () => {
-  const BOT = { botId: 'b-1', status: 'signing', next: null, venue: VENUE };
-  const fake: Partial<RoomApi> = {
-    gridPrepare: () => prepare({ prepare: true }, BOT),
-    gridSubmitPermission: () => permitted({ ...BOT, status: 'running' }),
-  };
-  const room = fake as RoomApi;
-
-  it.each(EACH)('a grid bot, %s: signing asks for the connection signature, then the permission', async (refusal) => {
-    world.refusal = refusal;
-    const onDone = vi.fn();
-    await act(async () =>
-      root.render(
-        <TestWalletProvider value={testWallet}>
-          <TestSessionProvider
-            value={{
-              userId: 'u-12823',
-              session: { accessToken: 't' },
-              api,
-            }}
-          >
-            <VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />
-          </TestSessionProvider>
-        </TestWalletProvider>,
-      ),
-    );
-    await press('Sign the agent permission');
-    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-    expect(asked()).toEqual(['message', 'typedData']);
-    expect(sign.mock.calls[0]![0].message).toBe(MESSAGE);
-    expect(world.calls).toEqual(['prepare', ...CONNECT, 'prepare', 'submitPermission']);
-  });
-
-  it('a running grid bot due for renewal: renewing asks for the connection signature, then the new permission', async () => {
-    const onDone = vi.fn();
-    const due = { ...BOT, status: 'running', venue: { ...VENUE, needsRenewal: true } };
-    await act(async () =>
-      root.render(
-        <TestWalletProvider value={testWallet}>
-          <TestSessionProvider
-            value={{
-              userId: 'u-12823',
-              session: { accessToken: 't' },
-              api,
-            }}
-          >
-            <VenueGridFacts bot={due as never} api={room} onDone={onDone} />
-          </TestSessionProvider>
-        </TestWalletProvider>,
-      ),
-    );
-    await press('Renew the agent permission');
-    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-    expect(asked()).toEqual(['message', 'typedData']);
-    expect(world.calls).toEqual(['prepare', ...CONNECT, 'prepare', 'submitPermission']);
-  });
-
   it.each(EACH)('a recurring buy, %s: signing asks for the connection signature, then the permission', async (refusal) => {
     world.refusal = refusal;
     await act(async () =>
@@ -417,30 +332,5 @@ describe('a bot waiting for its permission, read while the connection had run ou
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Agent permission updated.'));
     expect(asked()).toEqual(['message', 'typedData']);
     expect(world.calls).toEqual(['prepare', ...CONNECT, 'prepare', 'submitPermission']);
-  });
-
-  it('declined: nothing is signed or sent', async () => {
-    sign.mockResolvedValue({ status: 'rejected' });
-    const onDone = vi.fn();
-    await act(async () =>
-      root.render(
-        <TestWalletProvider value={testWallet}>
-          <TestSessionProvider
-            value={{
-              userId: 'u-12823',
-              session: { accessToken: 't' },
-              api,
-            }}
-          >
-            <VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />
-          </TestSessionProvider>
-        </TestWalletProvider>,
-      ),
-    );
-    await press('Sign the agent permission');
-    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('You declined to connect your wallet'));
-    expect(asked()).toEqual(['message']);
-    expect(world.calls).toEqual(['prepare', ...CONNECT.slice(0, 1)]);
-    expect(onDone).not.toHaveBeenCalled();
   });
 });

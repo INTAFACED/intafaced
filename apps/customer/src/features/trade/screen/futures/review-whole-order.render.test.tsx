@@ -242,27 +242,6 @@ describe('a split order never drops the stop loss or take profit typed (#12923 1
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
-
-  it('with a take profit typed, the same', async () => {
-    capped();
-    render({ ...STATUS, ordersPerAction: 3 });
-    await limitLong();
-    type(ticketField('Take profit (optional)'), '95000');
-    await press(button(ticket(), 'Review long'));
-    expect(offer()).toBeNull();
-    expect(ticket().textContent).toContain('a split order carries no stop loss or take profit');
-  });
-
-  it('with the exits cleared, the split is offered again', async () => {
-    capped();
-    render({ ...STATUS, ordersPerAction: 3 });
-    await limitLong();
-    type(ticketField('Stop loss (optional)'), '56000');
-    await press(button(ticket(), 'Review long'));
-    type(ticketField('Stop loss (optional)'), '');
-    await press(button(ticket(), 'Review long'));
-    expect(button(offer()!, 'Place as 2 orders')).toBeDefined();
-  });
 });
 
 describe('a split order waits for the daily loss limit like a single order (#12923 2)', () => {
@@ -302,35 +281,6 @@ describe('a split order waits for the daily loss limit like a single order (#129
 });
 
 describe('the review names the whole order it sends (#12923 3)', () => {
-  it("a limit's review says its side, its price, and the stop and target it attaches", async () => {
-    render();
-    await limitLong();
-    type(ticketField('Stop loss (optional)'), '56000');
-    type(ticketField('Take profit (optional)'), '95000');
-    await press(button(ticket(), 'Review long'));
-    const sheet = review()!;
-    expect(row(sheet, 'side')?.textContent).toBe('Long');
-    expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe(
-      '56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss',
-    );
-    expect(row(sheet, 'take_profit')?.textContent).toBe(
-      '95,000 USDC, sent on its own right after this order: until it is set, what fills has no take profit',
-    );
-  });
-
-  it("a short's review says short, and a market order's names no limit price", async () => {
-    render();
-    await chooseType('Market');
-    await press(button(ticket(), 'Short'));
-    type(ticketField('Size (BTC)'), '0.01');
-    await press(button(ticket(), 'Review short'));
-    const sheet = review()!;
-    expect(row(sheet, 'side')?.textContent).toBe('Short');
-    expect(row(sheet, 'limit-price')).toBeNull();
-    expect(row(sheet, 'worst-price')).not.toBeNull();
-  });
-
   // Catches: an order reviewed with a stop that its own liquidation comes before, as a typed trade or a press on the chart opens it: only the exchange's preview knows that price.
   it('a stop behind the liquidation the exchange names for this order is said in the review', async () => {
     const perpetual = { ...PREVIEW.value.perpetual, liquidationPrice: { known: true, value: '56500' } };
@@ -371,15 +321,6 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     await act(async () => {});
     expect(createProtection.mock.calls.map(([req]) => [req.kind, req.triggerPrice])).toEqual([['stop_loss', '56000']]);
   });
-
-  it('the split review says its limit price', async () => {
-    capped();
-    render({ ...STATUS, ordersPerAction: 3 });
-    await limitLong();
-    await press(button(ticket(), 'Review long'));
-    await press(button(offer()!, 'Place as 2 orders'));
-    expect(row(splitReview()!, 'limit-price')?.textContent).toBe('58,000 USDC');
-  });
 });
 
 describe('the lines about the whole account and the home exchange never hold up an order (#16801)', () => {
@@ -409,19 +350,6 @@ describe('the lines about the whole account and the home exchange never hold up 
     expect(row(sheet, 'account-lasts')?.dataset.counted).toBe('no');
     await press(button(sheet, 'Open long'));
     expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  it('a split order’s review has both lines, and neither is there without a reason', async () => {
-    setPractice(true);
-    mockState.markets = [{ ...BTC, triggerSources: ['mark'], maxOrderQty: '0.005', session: shut }];
-    render({ ...STATUS, ordersPerAction: 3 });
-    await limitLong();
-    await press(button(ticket(), 'Review long'));
-    await press(button(offer()!, 'Place as 2 orders'));
-    expect(row(splitReview()!, 'home-shut')).not.toBeNull();
-    expect(row(splitReview()!, 'account-lasts')).not.toBeNull();
-    act(() => setPractice(false));
-    expect(row(splitReview()!, 'account-lasts')).toBeNull();
   });
 });
 

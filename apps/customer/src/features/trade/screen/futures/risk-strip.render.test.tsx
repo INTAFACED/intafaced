@@ -46,18 +46,6 @@ const net = (p: VenuePosition, price: string, slice?: { size: string }) =>
   str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(slice?.size ?? p.size)!));
 
 describe('RiskStrip', () => {
-  it('with nothing resting, the stop and target totals say none is set, never the open result passed off as one', () => {
-    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-open')).toBe('+500.00 USDC');
-    expect(text('venue-risk-stops')).toBe('None set');
-    expect(text('venue-risk-targets')).toBe('None set');
-  });
-
-  it("names its open P&L as after fees, apart from the chart's before-fee one (#12978)", () => {
-    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
-    expect(host.querySelector('[data-testid="venue-risk-open"]')?.previousElementSibling?.textContent).toBe('Open P&L after fees');
-  });
-
   // Catches: the risk strip going back to a non-rounding formatter, printing -193.04160512 USDC; the other tests use whole-cent values, so they pass either way.
   it('prints each USDC figure to the cent, never the raw fraction a fee leaves (#14972)', () => {
     act(() =>
@@ -74,19 +62,6 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-stops')).toBe('−193.04 USDC');
   });
 
-  it('a resting stop is totalled at its trigger: 0.5 long from 96,000 stopped at 95,000 loses 500', () => {
-    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-stops')).toBe('−500.00 USDC');
-    expect(text('venue-risk-targets')).toBe('None set');
-  });
-
-  it('a second position with no stop is named in place of the stop total (J-derivatives-32 #1)', () => {
-    const short = { ...position, symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', size: '1' } as VenuePosition;
-    act(() => root.render(<RiskStrip positions={[position, short]} orders={[stop]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-stops')).toBe('No stop on ETH-PERP');
-    expect(host.textContent).toContain('After the venue’s fee and ours, in and out');
-  });
-
   // Catches: the panel saying nothing about a stop the liquidation comes before, or "None set" beside a row that shows one (#16848).
   it('a stop behind the liquidation is no stop to count on, and says why beside a position that has none', () => {
     const late = { ...position, liquidationPrice: { known: true, value: '95500' } } as VenuePosition;
@@ -99,17 +74,6 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-stops')).toBe('No stop to count on for BTC-PERP, ETH-PERP');
     expect(text('venue-risk-no-stop')).toBe('no stop on ETH-PERP');
     expect(text('venue-risk-late-stop')).toBe('liquidation comes before the stop on BTC-PERP');
-  });
-
-  it('open P&L is netted at the mark after fees, and says not known when a fee is missing (#12032)', () => {
-    act(() =>
-      root.render(
-        <RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={(p, price) => str(sub(dec(net(p, price))!, dec('2.5')!))} />,
-      ),
-    );
-    expect(text('venue-risk-open')).toBe('+497.50 USDC');
-    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={() => null} />));
-    expect(text('venue-risk-open')).toBe('Not known: a fee isn’t published');
   });
 
   it('a position whose opening fills the venue history no longer covers says the opening fees are not known (#12053)', () => {

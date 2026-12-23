@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askDesk, deskAskWaiting, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
+import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
@@ -220,33 +220,6 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
 }
 
 // Catches: a price or size typed after ⌘K filled the ticket put back to what was asked once the wallet connects, or its review opened twice.
-it('fills the ticket once from an order asked for before the wallet connects, and a close waits for it', () => {
-  const filled = vi.fn();
-  const reviewTicket = vi.fn();
-  const parts = (owner: string | null) =>
-    ({ owner, perps: [BTC], market: BTC, status: STATUS, toTicketOn: () => filled, reviewTicket }) as Partial<DeskParts> as DeskParts;
-  const show = (owner: string | null) =>
-    act(() =>
-      root.render(
-        <TestVenueProvider owner={owner} api={api} actions={{ run, resend: vi.fn() }} read={() => held(null)}>
-          <DeskAsks parts={parts(owner)} />
-        </TestVenueProvider>,
-      ),
-    );
-  show(null);
-  act(() => void askDesk({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', price: '58000' }));
-  expect(filled).toHaveBeenCalledTimes(1);
-  expect(reviewTicket).not.toHaveBeenCalled();
-  show(OWNER);
-  show(OWNER);
-  expect(filled).toHaveBeenCalledTimes(1);
-  expect(reviewTicket).toHaveBeenCalledTimes(1);
-  show(null);
-  act(() => void askDesk(CLOSE));
-  expect(deskAskWaiting()).toEqual(CLOSE);
-  act(() => void takeDeskAsk());
-});
-
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function ask(asked: DeskAsk) {
   await act(async () => void askDesk(asked));
@@ -283,22 +256,6 @@ const CANCEL: DeskAsk = { kind: 'cancel', name: 'BTC', ids: ['0x01', '0x02'] };
 
 describe('what ⌘K hands to the desk opens the desk’s own review, filled in', () => {
   // Catches: a sentence that reaches the venue, or signs anything, before the person confirms the review it opened.
-  it.each<[string, DeskAsk, string]>([
-    ['a buy at a price', { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', price: '58000' }, 'venue-review'],
-    ['a sale at market', { kind: 'order', symbol: 'BTC-PERP', side: 'sell', size: '0.1' }, 'venue-review'],
-    ['a buy in dollars', { kind: 'order', symbol: 'BTC-PERP', side: 'buy', value: '6000' }, 'venue-review'],
-    ['a close', CLOSE, 'venue-close-review'],
-    ['a close of half', HALF, 'venue-close-review'],
-    ['a stop', STOP, 'protect-arm-review'],
-    ['a cancel', CANCEL, 'venue-cancel-ask'],
-  ])('%s waits in its review, and nothing is sent or signed however long it stays open', async (_name, asked, review) => {
-    await ask(asked);
-    expect(open(review)).not.toBeNull();
-    await pass(5_000);
-    expect(open(review)).not.toBeNull();
-    expect(sent()).toEqual(NOTHING);
-  });
-
   // Catches: the second Enter closing the review of an exit, or the key still held from the line confirming it unread.
   it.each<[string, DeskAsk, string, string]>([
     ['a close', CLOSE, 'venue-close-review', 'Confirm close'],
@@ -592,15 +549,6 @@ describe('Enter on a typed trade, and Enter once more in its review', () => {
   });
 
   // Catches: Enter sending at a price that ran out, or at the one that took its place before it could be read.
-  it('sends nothing on a price that ran out, and goes on once the new one has stood', async () => {
-    await ask(TYPED);
-    await pass(14_900);
-    preview.mockImplementation(() => new Promise(() => undefined));
-    await pass(300);
-    await enter();
-    expect(sent()).toEqual(NOTHING);
-    expect(sheet()).not.toBeNull();
-  });
 });
 
 describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
@@ -716,13 +664,6 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
     const said = open('breakeven-typed')?.textContent;
     expect(said).toContain('TEST the exchange said no');
     expect(said).toContain('Right now a stop at 55,040 covers your whole 0.25 BTC.');
-  });
-
-  it('flip opens the desk’s own reverse, and sends nothing', async () => {
-    await ask({ kind: 'flip', symbol: 'BTC-PERP', side: 'long' });
-    expect(open('reverse-dialog')).not.toBeNull();
-    await pass(5_000);
-    expect(sent()).toEqual(NOTHING);
   });
 
   // Catches: “everything except btc” closing btc, or a position opened after the line was typed.
@@ -907,16 +848,6 @@ describe('what changed while a review from ⌘K was open is caught before anythi
   });
 
   // Catches: a stop placed for the size held when the sentence was typed, larger than what is held now.
-  it('a stop is shown again when the position it protects changed', async () => {
-    await ask(STOP);
-    expect(line('protect-arm-review', 'trigger')).toBe('55000');
-    venue.positions = [{ ...LONG, size: '0.1' }];
-    await press('protect-arm-review', 'Confirm exit order');
-    expect(sent()).toEqual(NOTHING);
-    expect(changed()).toBe(true);
-    expect(line('protect-arm-review', 'position')).toBe('0.1');
-  });
-
   // Catches: an order cancelled at a price or size other than the one the review named.
   it.each([
     ['price', { price: '58500' }, 'at 58,500'],

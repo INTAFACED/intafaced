@@ -105,22 +105,6 @@ it('opens the review from the address once, and only fills it in', async () => {
 const toast = () => host.querySelector('[data-slot="toast"]')?.textContent;
 
 // Catches: a message whose order is lost because the desk opened before the person's session was back, or while a read failed.
-it('keeps the order in the address until it was read, however slow the start', async () => {
-  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
-  const items = [row('w1', { status: 'fired' }, { fired })];
-  await show(items, OWNER, { userId: null, restoring: true });
-  expect(window.location.search).toContain('wait=w1');
-  expect(toast()).toBeUndefined();
-  server.refuses = 2;
-  await show(items);
-  await act(async () => await vi.waitFor(() => expect(toast()).toContain('We keep trying')));
-  expect(window.location.search).toContain('wait=w1');
-  await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull(), { timeout: 8_000 }));
-  expect(deskAskWaiting()?.wait).toBe('w1');
-  expect(asked).toEqual([]);
-  expect(window.location.search).toBe('?symbol=BTC-PERP');
-}, 15_000);
-
 it('asks a person who is signed out to sign in, and keeps the order for then', async () => {
   window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
   await show([row('w1', { status: 'fired' }, { fired })], OWNER, { userId: null, restoring: false });

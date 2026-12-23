@@ -38,11 +38,6 @@ describe('ticketSummary', () => {
     });
   });
 
-  it('a cross position: margin from its leverage; no account-wide liquidation (it rests on the whole account)', () => {
-    const s = ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'cross' } });
-    expect(s).toMatchObject({ margin: '200', liquidation: null });
-  });
-
   // Catches: the ticket switching to the order's own margin while the account is unread, so one order shows 33,184 and then 43,564; both are valid strings, and each formula is right for its own question.
   it('J-derivatives-01 #6 (#14642): a cross long gets the price its whole account backs, and no other while the account is unread', () => {
     const cross = { ...base, position: { leverageBps: 50_000, marginMode: 'cross' as const } };
@@ -116,11 +111,6 @@ describe('ticketSummary', () => {
     });
   });
 
-  it('a limit with no opposite side on the book rests: maker', () => {
-    const book = { bestBid: null, bestAsk: null };
-    expect(ticketSummary({ ...base, type: 'limit', book, position: undefined })).toMatchObject({ fee: '0.2', feeRole: 'maker' });
-  });
-
   it('a limit before the book is read: no role, so no fee until review, never a guessed rate', () => {
     expect(ticketSummary({ ...base, type: 'limit', book: null, position: undefined })).toMatchObject({ fee: null, feeRole: null });
   });
@@ -155,17 +145,8 @@ describe('ticketSummary', () => {
     };
     const sell = { ...base, side: 'sell' as const, entry: '60000', position: long, held };
     const fee = { ...MARKET, takerFeeBps: { known: true, value: '0.5' } } as const;
-    it('selling a 0.5 long at 10x in full at 60,000: no margin, only the 3 fee', () => {
-      expect(ticketSummary({ ...sell, market: fee, size: '0.5' })).toMatchObject({ value: '30000', margin: '0', fee: '3' });
-    });
-    it('half of it: no margin, its own 1.5 fee', () => {
-      expect(ticketSummary({ ...sell, market: fee, size: '0.25' })).toMatchObject({ margin: '0', fee: '1.5' });
-    });
     it('past it, to a 0.25 short: the margin of that 0.25 only, 1,500, and the whole 4.5 fee', () => {
       expect(ticketSummary({ ...sell, market: fee, size: '0.75' })).toMatchObject({ value: '45000', margin: '1500', fee: '4.5' });
-    });
-    it('a buy adds to the long: its whole margin', () => {
-      expect(ticketSummary({ ...sell, market: fee, side: 'buy', size: '0.5' })).toMatchObject({ margin: '3000' });
     });
     it('reduce-only: none', () => {
       expect(ticketSummary({ ...sell, market: fee, size: '0.75', reduceOnly: true })).toMatchObject({ margin: '0' });

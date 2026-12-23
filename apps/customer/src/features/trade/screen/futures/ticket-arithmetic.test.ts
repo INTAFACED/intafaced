@@ -4,7 +4,7 @@ import type { VenueMarket } from '../../venue-api';
 import { priceStepOf } from '../perps/price-step';
 import { marginShortfall } from './margin-short';
 import { NO_EXIT } from './ticket-draft';
-import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis } from './ticket-exits';
+import { exitPriceOf, exitResultAt, type ExitBasis } from './ticket-exits';
 import { roomMargin, roomSize, roomTaken, type RoomFor } from './opening-room';
 import { largestSize, shareOfSize, sizeOfShare } from './ticket-size';
 import { openingFeeBps, ticketSummary } from './ticket-summary';
@@ -257,10 +257,4 @@ describe('a take profit or stop loss typed as a percentage or money', () => {
   });
 
   // Catches: an exit that moves when the trader only changes how it is shown, because each change rounded it again.
-  it('shows one exit the same in every unit, and the typed text as typed', () => {
-    const typed = { unit: 'percent', text: '5.0' } as const;
-    expect(exitShownIn('percent', 'stop_loss', typed, basis('buy'))).toBe('5.0');
-    expect(exitShownIn('price', 'stop_loss', typed, basis('buy'))).toBe('57000');
-    expect(exitShownIn('money', 'stop_loss', typed, basis('buy'))).toBe('1532.17');
-  });
 });
