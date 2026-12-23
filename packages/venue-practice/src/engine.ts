@@ -5,6 +5,7 @@ import {
   type PlaceUserOrderIntent,
   type UserVenueFill,
   type UserVenueOrder,
+  type VenueBookFigures,
   type VenueOrderOrigin,
   type VenuePriceSample,
   type VenuePrint,
@@ -67,6 +68,8 @@ export interface RealPrices {
 
 /** The real market's own history, asked for only when something here needs it. */
 export interface RealHistory {
+  /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
+  wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: { readonly coin: string; readonly interval: string; readonly startMs: number; readonly endMs: number }): Promise<
     readonly {
       readonly openMs: number;

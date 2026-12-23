@@ -1,12 +1,12 @@
 import { add, dec, SCALE, str, sub, type Scaled } from '../../../../data/decimal';
-import type { VenueMarket } from '../../venue-api';
+import type { VenueMarket, VenuePosition } from '../../venue-api';
 import { slippageLimit, valuedAt } from '../desk/venue-desk';
 import { priceStepOf } from '../perps/price-step';
 import { lossAtStop, riskFees, sizeFromRisk, type RiskSize } from './risk-strip';
 import type { ExitEntry } from './ticket-draft';
 import { exitPriceOf, exitResultAt, type ExitBasis } from './ticket-exits';
 import { nearestStep } from './ticket-size';
-import { openingFeeBps } from './ticket-summary';
+import { liquidationEstimateOf, openingFeeBps, ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice } from './value-size';
 
 /** Fees may take at most this share of what a trade loses at its stop. Two parts of five. */
@@ -27,6 +27,12 @@ export interface TradeFacts {
   readonly feesUnread: boolean;
   readonly book: Quotes | null;
   readonly slippageCapBps: string | null;
+  /** How the account holds this market, for the price where the trade would be liquidated. Null: not read. */
+  readonly margin: {
+    readonly inUse: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | undefined;
+    readonly held: VenuePosition | undefined;
+    readonly crossAvailable: string | null;
+  } | null;
 }
 
 export type TypedAmount = { readonly in: 'coins' | 'dollars'; readonly amount: string };
@@ -45,7 +51,9 @@ export interface TradeFigures {
   readonly fillsNear: string;
   readonly stop: string | null;
   readonly target: string | null;
-  /** The most it loses at the stop and what it makes at the target, both with fees. Null while there is no size. */
+  /** The position this trade leaves, for the one judgement of a stop that comes too late (`liquidatedFirst`). */
+  readonly leaves: Pick<VenuePosition, 'side' | 'liquidationPrice'>;
+  /** What it loses at the stop, at the worst price it fills at, and what it makes at the target, both with fees. Null without a size. */
   readonly loses: string | null;
   readonly makes: string | null;
 }
@@ -262,7 +270,42 @@ export function figuresOf(trade: TypedTrade, facts: TradeFacts): TradeFigures | 
     if (far === null || (side === 'buy' ? far <= past : far >= past)) return { ok: false, reason: 'target_side', from: str(past) };
   }
   const makes = size === null || target === null ? null : (exitResultAt(target, { ...basis, size })?.money ?? null);
-  return { ok: true, size, fillsNear, stop, target, loses, makes };
+  const leaves = {
+    side: side === 'buy' ? ('long' as const) : ('short' as const),
+    liquidationPrice: liquidationOf(trade, size, bound, facts),
+  };
+  return { ok: true, size, fillsNear, stop, target, leaves, loses, makes };
+}
+
+/** The ticket's own estimate for this trade, and else what the exchange says about the position it is added to. */
+function liquidationOf(
+  { side, entry }: TypedTrade,
+  size: string | null,
+  bound: string,
+  facts: TradeFacts,
+): VenuePosition['liquidationPrice'] {
+  const { market, book, builderBps, margin } = facts;
+  if (margin === null || size === null) return { known: false };
+  const { inUse, held, crossAvailable } = margin;
+  const type = entry === null ? 'market' : 'limit';
+  const summary = ticketSummary({
+    crossAvailable,
+    market,
+    side,
+    type,
+    book: book && { bestBid: book.bid, bestAsk: book.ask },
+    size,
+    entry: sizingPrice(type, side, bound, book?.bid ?? null),
+    fillAt: fillEstimate(side, bound, book),
+    position: inUse,
+    held,
+    reduceOnly: false,
+    builderFeeBps: builderBps,
+  });
+  if (summary?.liquidationGap === 'none') return { known: false, none: true };
+  const value = liquidationEstimateOf(summary);
+  if (value !== null) return { known: true, value };
+  return held && (held.side === 'long') === (side === 'buy') ? held.liquidationPrice : { known: false };
 }
 
 const tooSmall = (small: Small): TradeRefusal => ({ ok: false, reason: 'too_small', least: small.minSize, risks: small.minLoss });

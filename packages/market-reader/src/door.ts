@@ -33,6 +33,7 @@ export type InfoRequest =
   | { readonly type: 'metaAndAssetCtxs'; readonly dex: string }
   | { readonly type: 'perpDexs' }
   | { readonly type: 'candleSnapshot'; readonly coin: string; readonly interval: string; readonly startMs: number; readonly endMs: number }
+  | { readonly type: 'l2Book'; readonly coin: string; readonly figures: number }
   | { readonly type: 'fundingHistory'; readonly coin: string; readonly startMs: number; readonly endMs: number };
 
 export type Subscription =
@@ -86,6 +87,12 @@ function timeOf(value: number): number {
   return value;
 }
 
+/** External: the exchange joins the levels of a book at 2, 3 or 4 leading figures. */
+function figuresOf(value: number): number {
+  if (value !== 2 && value !== 3 && value !== 4) throw refused(`a wide book keeps 2, 3 or 4 figures, not ${String(value).slice(0, 20)}`);
+  return value;
+}
+
 /** Writes each request field by field, so nothing a caller adds can travel with it. */
 export function infoBody(request: InfoRequest): string {
   switch (request.type) {
@@ -99,6 +106,8 @@ export function infoBody(request: InfoRequest): string {
       const req = { coin: coinOf(request.coin), interval, startTime: timeOf(startMs), endTime: timeOf(endMs) };
       return JSON.stringify({ type: 'candleSnapshot', req });
     }
+    case 'l2Book':
+      return JSON.stringify({ type: 'l2Book', coin: coinOf(request.coin), nSigFigs: figuresOf(request.figures) });
     case 'fundingHistory': {
       const { startMs, endMs } = request;
       return JSON.stringify({ type: 'fundingHistory', coin: coinOf(request.coin), startTime: timeOf(startMs), endTime: timeOf(endMs) });

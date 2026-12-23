@@ -61,6 +61,12 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     method: 'subscribe',
     subscription: { type: 'trades', coin: 'BTC' },
   });
+  expect(JSON.parse(infoBody({ type: 'l2Book', coin: 'BTC', figures: 3, ...extra } as never))).toEqual({
+    type: 'l2Book',
+    coin: 'BTC',
+    nSigFigs: 3,
+  });
+  for (const figures of [1, 5, '3', null]) expect(() => infoBody({ type: 'l2Book', coin: 'BTC', figures } as never)).toThrow('2, 3 or 4');
   for (const type of ['clearinghouseState', 'userFills', 'order', '__proto__'])
     expect(() => infoBody({ type, ...extra } as never)).toThrow('does not ask this');
   for (const type of ['userEvents', 'orderUpdates', 'webData2'])
@@ -82,6 +88,7 @@ it.each(['0x88806a71d74ad0a510b350545c9ae490912f0888', '0xabc', 'BTC","user":"0x
     expect(() => reader.watch(['BTC', coin as string])).toThrow("not a market's name");
     await expect(reader.candles({ coin: coin as string, interval: '1m', startMs: 0, endMs: 1 })).rejects.toMatchObject({ code: 'refused' });
     await expect(reader.fundingHistory({ coin: coin as string, startMs: 0 })).rejects.toMatchObject({ code: 'refused' });
+    await expect(reader.wideBook({ coin: coin as string, figures: 3 })).rejects.toMatchObject({ code: 'refused' });
     await expect(reader.candles({ coin: 'BTC', interval: '7m', startMs: 0, endMs: 1 })).rejects.toMatchObject({ code: 'refused' });
     expect(asked).toEqual([]);
     expect(reader.status().coins).toBe(0);

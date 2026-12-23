@@ -22,7 +22,7 @@ it('the chart stays on the market it shows until another one is named, and goes 
   type Row = Pick<Parameters<typeof useStepsOnChart>[0], 'typed' | 'asks' | 'market'>;
   let onChart: string | null = null;
   function Window(row: Row) {
-    useStepsOnChart({ on: true, ...row });
+    useStepsOnChart({ on: true, openedWith: '', ...row });
     onChart = usePreviewedMarket();
     return null;
   }
@@ -36,5 +36,32 @@ it('the chart stays on the market it shows until another one is named, and goes 
   expect(await at({ typed: 'so', asks: false, market: 'SOL-PERP' })).toBe('ETH-PERP');
   expect(await at({ typed: 'buy 1 sol', asks: true, market: null })).toBeNull();
   await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+// Catches: a name typed while the window still loads, after a reload, that never reaches the chart, beside an offer to keep a chart that isn't there.
+it.each([
+  ['typed while it loads, reaches the chart', null, 'SOL-PERP'],
+  ['the window was opened with, leaves the chart alone', 'sol', null],
+])('a name that is %s as soon as its market is known', async (_name, openedWith, shows) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  let onChart: string | null = null;
+  let said: string | null = null;
+  function Window({ market }: { market: string | null }) {
+    said = useStepsOnChart({ on: true, openedWith, typed: 'sol', asks: false, market }).shown;
+    onChart = usePreviewedMarket();
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  const at = async (market: string | null) => {
+    await act(async () => root.render(createElement(Window, { market })));
+    await act(async () => void vi.advanceTimersByTime(500));
+    return [onChart, said];
+  };
+  expect(await at(null)).toEqual([null, null]);
+  expect(await at('SOL-PERP')).toEqual([shows, shows]);
+  await act(async () => root.unmount());
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });

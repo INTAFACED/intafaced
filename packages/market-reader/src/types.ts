@@ -16,6 +16,9 @@ export interface RealBook {
   readonly asks: readonly { px: string; sz: string }[];
 }
 
+/** Three of the ways the exchange joins a book: fewer leading figures in a price are wider steps, and the same levels reach further. */
+export type BookFigures = 2 | 3 | 4;
+
 export interface RealTrade {
   readonly id: string;
   readonly px: string;
