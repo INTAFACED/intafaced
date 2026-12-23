@@ -43,10 +43,13 @@ const row = (id: string, over: Partial<PriceAlert> = {}, wait: Partial<WaitRow['
 const fired = { price: '43900', at: at(-1), late: null };
 
 const asked: [string | undefined, unknown][] = [];
-const server = { items: [] as PriceAlert[] };
+const server = { items: [] as PriceAlert[], refuses: 0 };
 const api = {
   call: async (record: { path?: string }, input: unknown) => {
-    if (record.path === NOTIFY_ALERTS.path) return { ok: true, data: { items: server.items } };
+    if (record.path === NOTIFY_ALERTS.path) {
+      if (server.refuses-- > 0) return { ok: false, reason: 'unreachable', message: 'No answer.' };
+      return { ok: true, data: { items: server.items } };
+    }
     asked.push([record.path, input]);
     return { ok: true, data: server.items[0] };
   },
@@ -65,6 +68,7 @@ afterEach(() => {
   host.remove();
   takeDeskAsk();
   asked.length = 0;
+  server.refuses = 0;
   vi.useRealTimers();
 });
 
@@ -73,12 +77,12 @@ function Desk({ owner }: { owner: string }) {
   useWaitInAddress(owner);
   return <WaitingOrders owner={owner} />;
 }
-async function show(items: PriceAlert[], owner = OWNER) {
+async function show(items: PriceAlert[], owner = OWNER, session: { userId?: null; restoring?: boolean } = {}) {
   server.items = items;
   person += 1;
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ api, userId: `u${person}` }}>
+      <TestSessionProvider value={{ api, userId: `u${person}`, ...session }}>
         <ToastProvider closeLabel="Dismiss">
           <Desk owner={owner} />
         </ToastProvider>
@@ -110,6 +114,32 @@ it('opens the review from the address once, and only fills it in', async () => {
   expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 });
   expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'opened' }]]);
   expect(window.location.search).toBe('?symbol=BTC-PERP');
+});
+
+const toast = () => host.querySelector('[data-slot="toast"]')?.textContent;
+
+// Catches: a message whose order is lost because the desk opened before the person's session was back, or while a read failed.
+it('keeps the order in the address until it was read, however slow the start', async () => {
+  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
+  const items = [row('w1', { status: 'fired' }, { fired })];
+  await show(items, OWNER, { userId: null, restoring: true });
+  expect(window.location.search).toContain('wait=w1');
+  expect(toast()).toBeUndefined();
+  server.refuses = 2;
+  await show(items);
+  await act(async () => await vi.waitFor(() => expect(toast()).toContain('We keep trying')));
+  expect(window.location.search).toContain('wait=w1');
+  await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull(), { timeout: 8_000 }));
+  expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'opened' }]]);
+  expect(window.location.search).toBe('?symbol=BTC-PERP');
+}, 15_000);
+
+it('asks a person who is signed out to sign in, and keeps the order for then', async () => {
+  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
+  await show([row('w1', { status: 'fired' }, { fired })], OWNER, { userId: null, restoring: false });
+  await act(async () => await vi.waitFor(() => expect(toast()).toContain('Sign in')));
+  expect(window.location.search).toContain('wait=w1');
+  expect(deskAskWaiting()).toBeNull();
 });
 
 // Catches: a plan for one trading account prepared on another, or one prepared before anything happened.
