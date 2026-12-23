@@ -48,7 +48,7 @@ import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms }
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
 import { searchCopy } from './search-copy';
-import { useTimeout, useWhenSet } from '../shared/outside';
+import { useNow, useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
@@ -57,14 +57,18 @@ import { createWait, settleFailure, type NewWait } from '../features/notificatio
 
 import { askDesk } from '../shared/desk-ask';
 import { searchAnswerCopy } from './search-answer-copy';
-import { answerAsk, cancelRow, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
+import { answerAsk, cancelRow, type ActAsk, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
 import { moveHref, type MoveAskTab } from '../shared/move-ask';
 import { namedCoin, nearestCoin, readAsk, readMove, type SearchAsk } from './search-ask';
 import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
+import { answerRisk } from './search-hurt';
+import { searchHurtCopy } from './search-hurt-copy';
 import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
 import { useOwnAccount, useSearchOwner, type OwnFigures } from './search-own';
+import { useOwnRisk } from '../features/trade';
+import { dates } from '../data/dates';
 import { runsOf, sameKeys, settle } from './search-settle';
 import { deskChart, useBesideChart } from '../shared/desk-preview';
 import { useStepsOnChart } from './search-steps';
@@ -153,12 +157,19 @@ const finderCopy = defineCopy('customer.finder', {
   'Ask withdraw amount': 'Withdraw {amount} USDC',
   'Ask send amount': 'Send {amount} USDC',
   'Ask move hint': 'Opens Move money. Nothing moves before your review.',
+  Risk: 'What can hurt you',
+  'Ask risk': 'What can hurt me?',
 });
 
-type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
+type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try' | 'Risk';
 type Group = 'Quick actions' | 'Markets' | 'Screens' | 'Help' | 'Your activity' | 'Jump to' | 'Most traded' | OwnGroup;
 const isOwnGroup = (group: Group): group is OwnGroup =>
-  group === 'Understood' || group === 'Price' || group === 'Other markets' || group === 'Suggestions' || group === 'Try';
+  group === 'Understood' ||
+  group === 'Price' ||
+  group === 'Other markets' ||
+  group === 'Suggestions' ||
+  group === 'Try' ||
+  group === 'Risk';
 const KINDS: readonly {
   id: Kind;
   group: Group | null;
@@ -268,6 +279,8 @@ type Row = {
   go?: string;
   completes?: string;
   card?: boolean;
+  /** Its words wrap, and what it does stands at its end under the figure. */
+  tall?: boolean;
   actions?: readonly RowAction[];
 } & ({ href: string } | { run: () => void });
 const perGroup = 8;
@@ -429,7 +442,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'fromVenue'> & {
+}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -467,14 +480,16 @@ function SearchData({
       pageOf: coinHref,
     });
   }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language]);
-  const ask = useMemo(
-    () => (desktop && index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins) : null),
-    [desktop, index, props.query],
-  );
+  const ask = useMemo(() => {
+    const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins) : null;
+    return desktop || read?.verb === 'risk' ? read : null;
+  }, [desktop, index, props.query]);
+  const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
   const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
-  const own = useOwnAccount(props.values, desktop && signedIn);
+  const own = useOwnAccount(props.values, (desktop && signedIn) || asksRisk);
+  const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const panel = {
     ...props,
     help,
@@ -483,6 +498,7 @@ function SearchData({
     index,
     ask,
     own,
+    risk,
     fromVenue,
   };
   return session ? <SignedInData {...panel} /> : <SearchPanel {...panel} activity={null} />;
@@ -496,6 +512,7 @@ const understood = (ask: SearchAsk | null) =>
     ask.verb === 'cancel' ||
     ask.verb === 'close' ||
     ask.verb === 'stop' ||
+    ask.verb === 'risk' ||
     ((ask.verb === 'alert' || ask.verb === 'wait') && ask.price !== null));
 
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
@@ -532,6 +549,7 @@ interface PanelProps {
   index: MarketIndex | null;
   ask: SearchAsk | null;
   own: OwnFigures;
+  risk: ReturnType<typeof useOwnRisk>;
 }
 
 function SearchPanel({
@@ -558,12 +576,15 @@ function SearchPanel({
   index,
   ask,
   own,
+  risk,
   fromVenue,
   counted,
 }: PanelProps) {
   const { t } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
   const answers = searchAnswerCopy.useCopy();
+  const hurt = searchHurtCopy.useCopy();
+  const now = useNow(ask?.verb === 'risk' ? 60_000 : null);
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
   /** The desk's chart shows each market as a person steps through the rows. */
@@ -589,6 +610,7 @@ function SearchPanel({
 
   const [range, setRange] = useState<CardRange>('1D');
   const [pickedFor, setPickedFor] = useState<string | null>(null);
+  const [moreFor, setMoreFor] = useState<string | null>(null);
   const canBuySpot = desktop && fromVenue && signedIn && !hideBalances && Boolean(onBuy) && !isHiddenPath('/trade/buy');
   function type(text: string) {
     setQuery(text);
@@ -631,6 +653,8 @@ function SearchPanel({
         return void letWait(act.wait);
       case 'type':
         return type(act.text);
+      case 'more':
+        return setMoreFor(trimmed);
       case 'open':
         return openPath(act.href);
       case 'spot':
@@ -648,7 +672,7 @@ function SearchPanel({
     }
   }
   const goWord = (act: AnswerAct): string => {
-    if (act.do === 'type') return fc.t('Go on');
+    if (act.do === 'type' || act.do === 'more') return fc.t('Go on');
     if (act.do === 'open') return t('Open');
     if (act.do === 'spot') return fc.t('Go on');
     if (act.do === 'wait') return fc.t('Let it wait');
@@ -679,7 +703,11 @@ function SearchPanel({
     near: (word) => (index ? nearestCoin(word, index.coins) : null),
     t: answers.t,
   };
-  const answer = ask ? answerAsk(ask, world) : null;
+  const answer = !ask
+    ? null
+    : ask.verb === 'risk'
+      ? answerRisk(ask, { window: world, ...risk, when: (at) => dates.stamp(at, timeZone), now, all: moreFor === trimmed, t: hurt.t })
+      : answerAsk(ask, world);
   const cancelOf = (coin: string): RowAction[] => {
     const [cancel] = own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows : [];
     return cancel ? [actionOf(cancel)] : [];
@@ -688,7 +716,7 @@ function SearchPanel({
     const position = own.positions?.find((one) => index?.tradable.some((market) => market.symbol === one.symbol && market.coin === coin));
     if (!position) return { half: [], protect: [], whole: [] };
     const long = position.side === 'long';
-    const first = (key: string, ask: SearchAsk, label: string, icon: IconName, keys?: readonly string[]): RowAction[] => {
+    const first = (key: string, ask: ActAsk, label: string, icon: IconName, keys?: readonly string[]): RowAction[] => {
       const [row] = answerAsk(ask, world).rows;
       return row ? [{ key, label, icon, keys, run: () => doAct(row.act) }] : [];
     };
@@ -879,6 +907,20 @@ function SearchPanel({
               tag,
               go,
               run: () => type('close'),
+            },
+          ]
+        : []),
+      ...(own.positions?.length
+        ? [
+            {
+              key: 'do:risk',
+              group: 'Suggestions' as const,
+              label: fc.t('Ask risk'),
+              hint: '',
+              icon: 'shield' as const,
+              tag,
+              go,
+              run: () => type('what can hurt me'),
             },
           ]
         : []),
@@ -1145,7 +1187,11 @@ function SearchPanel({
       const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
         ...(named ? past : []),
-        ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
+        ...answer.rows.map((one) =>
+          ask.verb === 'risk' && !ask.unread.length
+            ? { ...rowOf(one, 'Risk'), tall: true }
+            : rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood'),
+        ),
         ...see,
         ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...paymentList, ...(named ? [] : past)]),
       ];
@@ -1458,9 +1504,10 @@ function SearchPanel({
         : group === 'Your activity'
           ? activityNote(activityReading, activity, t)
           : null;
-  const sections = desktop
-    ? runsOf(visible).map((run, order) => ({ ...run, key: `${order}:${run.group}`, note: null }))
-    : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
+  const sections =
+    desktop || whole
+      ? runsOf(visible).map((run, order) => ({ ...run, key: `${order}:${run.group}`, note: null }))
+      : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
   const lateNotes =
     desktop && words.length && !isSlash && !understood(ask)
       ? [noteOf('Markets'), noteOf('Help'), noteOf('Your activity')].filter((note) => note !== null)
@@ -1494,12 +1541,16 @@ function SearchPanel({
                     aria-describedby={
                       row.market && !row.card
                         ? undefined
-                        : [row.hint || row.card ? `${id}-${position}-where` : '', row.tag ? `${id}-${position}-tag` : '']
+                        : [
+                            row.hint || row.card ? `${id}-${position}-where` : '',
+                            row.tall && row.value ? `${id}-${position}-value` : '',
+                            row.tag ? `${id}-${position}-tag` : '',
+                          ]
                             .filter(Boolean)
                             .join(' ') || undefined
                     }
                     aria-selected={position === at}
-                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
+                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : row.tall ? ' finder-tall' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
                       if (at !== position && !unpicked && !actions.current?.open) moveTo(position);
@@ -1544,7 +1595,22 @@ function SearchPanel({
                           ) : null}
                         </span>
                         {row.shortcut ? <kbd className="finder-kbd">{row.shortcut}</kbd> : null}
-                        {row.value ? (
+                        {row.tall ? (
+                          <span className="app-row__end finder-fix">
+                            {row.value ? (
+                              <span
+                                className={`app-row__value app-num${trendClass(row.value.trend)}`}
+                                id={`${id}-${position}-value`}
+                                data-money
+                              >
+                                {row.value.text}
+                              </span>
+                            ) : null}
+                            <span className="finder-fix__do" id={`${id}-${position}-tag`}>
+                              {row.tag}
+                            </span>
+                          </span>
+                        ) : row.value ? (
                           <span className={`finder-value app-num${trendClass(row.value.trend)}`} data-money>
                             {row.value.text}
                           </span>
@@ -1961,7 +2027,7 @@ function sentences(index: MarketIndex, own: OwnFigures): string[] {
   return [
     first,
     `buy ${second} $50`,
-    ...(holding ? [`sell half my ${holding}`] : []),
+    ...(holding ? [`sell half my ${holding}`, 'what can hurt me'] : []),
     ...(waiting ? [`cancel my ${waiting} orders`] : []),
     ...(futuresFirst[0]?.perp ? [`tell me when ${first} hits `, `if ${first} closes the hour below `] : []),
   ];
