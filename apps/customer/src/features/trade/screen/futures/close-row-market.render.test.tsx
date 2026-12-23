@@ -386,7 +386,12 @@ describe('what Confirm close sends is the position the venue holds then', () => 
           actions={{ run, resend: vi.fn() }}
           api={{ preview, bestPrices, createProtection, orderByClientId, ...freshReads }}
           read={(_fn: unknown, key: string) => ({
-            data: key === 'venue-markets' ? { asOf: ASOF, value: mockState.markets } : null,
+            data:
+              key === 'venue-markets'
+                ? { asOf: ASOF, value: mockState.markets }
+                : key.startsWith('rb:') && readBack
+                  ? { asOf: ASOF, value: readBack }
+                  : null,
             failure: null,
             reload: vi.fn(),
           })}
@@ -399,6 +404,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     );
   let owner = '';
   let owners = 0;
+  let readBack: { status: string; amount: string; filled: string } | null = null;
   const orderByClientId = vi.fn();
   const LOST = { kind: 'unknown', clientOrderId: 'c-1', nonce: '1' };
   const closeAgain = async (share: string) => {
@@ -412,6 +418,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
   };
   beforeEach(async () => {
     owner = `0x${String((owners += 1)).padStart(40, '0')}`;
+    readBack = null;
     orderByClientId.mockReset().mockResolvedValue({ ok: true, data: { asOf: ASOF, value: null } });
     root = createRoot(host);
     show();
@@ -546,6 +553,25 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     await press();
     expect(run).toHaveBeenCalledTimes(2);
     sentAgain(1);
+  });
+
+  // Catches: "Not known …" left standing over the good news, which pushed it out of the panel (#16702), and a close that filled in part called filled.
+  it.each([
+    [{ status: 'filled', amount: '0.021', filled: '0.021' }, 'Close of 0.021 ETH: Filled on the venue.'],
+    [
+      { status: 'canceled', amount: '0.021', filled: '0.01' },
+      'Close of 0.021 ETH: Filled 0.01 of 0.021 on the venue. The other 0.011 did not fill and is cancelled.',
+    ],
+    [{ status: 'rejected', amount: '0.021', filled: '0' }, 'Close of 0.021 ETH: Read back from the venue: Rejected'],
+  ])('once a lost close is read back as %o, its answer takes the place of "not known"', async (order, said) => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    expect(words('venue-close-outcome')).toContain('Not known');
+    readBack = order;
+    show();
+    await pass(10);
+    expect(words('venue-close-outcome')).toBe(said);
+    expect([words('venue-close-unanswered'), words('venue-read-back')]).toEqual([null, null]);
   });
 
   // Catches: a trader held to an order the venue has already answered for.
