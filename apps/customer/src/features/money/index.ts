@@ -20,7 +20,7 @@ export { standingCopy } from './screen/standing-copy';
 export { type HomeHolding, type HomePortfolio, moneyUnitOf, useDisplayRate, useHomePortfolio } from './screen/portfolio-source';
 export { noPartner, partlyRead, someUnread } from './screen/partner-read';
 export { type PartnerRead, usePartnerStanding, useStanding } from './screen/standing-data';
-export { type SourceLine, isClosingPerpFill, venueLines, venueWithdrawalLines } from './screen/activity-sources';
+export { type SourceLine, isClosingPerpFill, sameMove, venueLines, venueWithdrawalLines } from './screen/activity-sources';
 export { useWalletTransfers } from './screen/wallet-transfers';
 export { useLotBook, useValueOverTime } from './screen/pnl-source';
 export { withdrawStepUpCopy } from './withdraw-step-up-copy';

@@ -300,6 +300,7 @@ describe('svc-indexer · §16.10 — the custody boundary, from inside', () => {
       explorerPoolCandles: () => store.explorerPoolCandles({ pool: A, since, seconds: 60, scale: '1m' }),
       explorerAddressInternal: () => store.explorerAddressInternal({ address: A, limit: 2 }),
       explorerTraceGaps: () => store.explorerTraceGaps(),
+      explorerTraced: () => store.explorerTraced(),
       explorerAddressTokens: () => store.explorerAddressTokens({ address: A, limit: 2 }),
       explorerBlockBefore: () => store.explorerBlockBefore(since),
       explorerTokensUnread: () => store.explorerTokensUnread(2),
