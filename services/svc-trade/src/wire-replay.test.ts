@@ -39,7 +39,6 @@ import type { createLiveTierClient } from './signals/live-tier.js';
 import { VenueStatements } from './venue/venue-statements.js';
 import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
-import { registerTrackRecord } from './signals/track-record.js';
 import { leadOrderGate, registerLeadCheck } from './copy/lead-api.js';
 import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
@@ -406,7 +405,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   retainRawBody(app);
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
-  registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   registerSupportOrderRead(app, { read: (orderId) => readSupportOrder(sql, orderId), secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   const trailingMarkSource = markSourceFromDepth(async (marketId) => ({
     ...(await matching.depth(marketId, 1)),

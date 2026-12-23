@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Context } from './trpc.js';
 
 const id = z
   .string()
@@ -111,19 +110,3 @@ export const crmRetentionReviewSchema = z
     if (!Number.isFinite(expiresAt) || expiresAt <= reviewedAt || expiresAt - reviewedAt > 30 * 24 * 60 * 60 * 1000)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['expiresAt'], message: 'Active review must expire within 30 days' });
   });
-
-export interface CrmPrivacyContract {
-  privacyPreview(context: Context, input: z.infer<typeof crmErasurePreviewInputSchema>): Promise<z.infer<typeof crmErasurePreviewSchema>>;
-  privacyBegin(context: Context, input: z.infer<typeof crmErasureBeginInputSchema>): Promise<z.infer<typeof crmErasureStatusSchema>>;
-  privacyAdvance(context: Context, input: z.infer<typeof crmErasureAdvanceInputSchema>): Promise<z.infer<typeof crmErasureStatusSchema>>;
-  privacyStatus(context: Context, input: z.infer<typeof crmErasureStatusInputSchema>): Promise<z.infer<typeof crmErasureStatusSchema>>;
-  privacyRetentionStatus(context: Context): Promise<z.infer<typeof crmRetentionStatusSchema>>;
-  privacyRetentionReviewStatus(
-    context: Context,
-    input: z.infer<typeof crmRetentionReviewStatusInputSchema>,
-  ): Promise<z.infer<typeof crmRetentionReviewSchema> | null>;
-  privacyRetentionReview(
-    context: Context,
-    input: z.infer<typeof crmRetentionReviewInputSchema>,
-  ): Promise<z.infer<typeof crmRetentionReviewSchema>>;
-}

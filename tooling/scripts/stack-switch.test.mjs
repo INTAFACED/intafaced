@@ -19,12 +19,14 @@ test('the new version loads while the old one serves, and no old part ever runs 
   put('loads.mjs', `import fs from 'node:fs'; fs.appendFileSync(process.env.TOLD, 'loaded ' + process.env.PART + '\\n');`);
   const entry = put(
     'entry.mjs',
-    `import './loads.mjs'; import fs from 'node:fs'; import http from 'node:http';
+    `import './loads.mjs'; import fs from 'node:fs'; import http from 'node:http'; import { Worker } from 'node:worker_threads';
 const say = (w) => fs.appendFileSync(process.env.TOLD, w + ' ' + process.env.PART + '\\n');
 const server = http.createServer((q, a) => (q.url === '/slow' ? (say('asked'), setTimeout(() => a.end('kept'), 600)) : a.end('ok')));
 process.on('SIGTERM', () => server.close(() => { say('stopped'); process.exit(0); }));
-server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
+// svc-trade checks signatures on a thread of its own. Such a thread once waited to be let in as well, for ever, and no order got through (#16746).
+new Worker(process.env.THREAD).once('message', () => server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running')));`,
   );
+  const thread = put('thread.mjs', `import { parentPort } from 'node:worker_threads'; parentPort.postMessage('ready');`);
   const port = async () => {
     const s = http.createServer().listen(0, '127.0.0.1');
     await new Promise((r) => s.once('listening', r));
@@ -35,8 +37,10 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
   const get = (at, url) => fetch(`http://127.0.0.1:${at}${url}`, { headers: { connection: 'close' } }).then((r) => r.text());
   fs.writeFileSync(told, '');
   const said = (line) =>
-    new Promise((resolve) => {
-      const watcher = fs.watch(told, () => look());
+    new Promise((resolve, reject) => {
+      const over = AbortSignal.timeout(40_000);
+      const watcher = fs.watch(told, { signal: over }, () => look());
+      over.addEventListener('abort', () => reject(new Error(`"${line}" never came`)));
       const look = () => lines().includes(line) && (watcher.close(), resolve());
       look();
     });
@@ -53,7 +57,7 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
   const part = async (name, version, at) => ({
     name,
     argv: [process.execPath, entry],
-    env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told },
+    env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told, THREAD: thread },
   });
   try {
     const ports = [await port(), await port()];
@@ -116,6 +120,12 @@ test('a service restarts when what it runs on changed, and a new table is never 
   assert.deepEqual(both(), [one, two], 'a source map runs nowhere');
   put('packages/b/dist/index.js', '2');
   assert.notEqual(both()[0], one, 'a package under a package counts');
+  assert.equal(both()[1], two);
+  const [three, four] = [both()[0], buildMarks(dir).rust('four')];
+  put('services/svc-one/drizzle/0002_b.sql', '');
+  put('crates/svc-four/migrations/0002_b.sql', '');
+  assert.notEqual(both()[0], three, 'a version that only adds a database step still takes its service along, so the step runs');
+  assert.notEqual(buildMarks(dir).rust('four'), four);
   assert.equal(both()[1], two);
   const seams = { filesOf: () => ['0001_a.sql', '0002_b.sql'], recorded: (s) => (s === 'ops' ? ['0001_a', '0002_b'] : ['0001_a.sql']) };
   assert.deepEqual(schemasBehind(['trade', 'ops'], seams), ['trade']);

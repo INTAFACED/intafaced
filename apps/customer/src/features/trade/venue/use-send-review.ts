@@ -3,10 +3,10 @@ import { pageShown, useInterval, useTimeout, useWhenSet } from '../../../shared/
 import { venueCopy } from './venue-copy';
 
 const REVIEW_MAX_AGE_MS = 30_000;
-const REVIEW_SETTLE_MS = 700;
-const REVIEW_RETRY_MS = 5_000;
+export const REVIEW_SETTLE_MS = 700;
+export const REVIEW_RETRY_MS = 5_000;
 const REVIEW_SAYS_IT_READS_MS = 4_000;
-const REVIEW_LOOK_MS = 250;
+export const REVIEW_LOOK_MS = 250;
 
 export type ReviewRead<T> = { readonly ok: true; readonly value: T | null } | { readonly ok: false; readonly why: string };
 export type ReviewCheck = 'same' | 'changed' | { readonly why: string };

@@ -114,6 +114,7 @@ export const venueCopy = defineCopy('trade.venue', {
   entry_waiting_limit: '{kind} at {price}: waiting, then a limit at {limit} ({source})',
   entry_ended: '{kind} at {price}: no longer waiting ({source})',
   entry_margin: '{kind} at {price}: triggered, cancelled because margin was short',
+  entry_margin_refused: '{kind} at {price}: triggered, refused because margin was short',
   source_mark: 'mark price',
   source_last: 'last traded price',
   type_trailing_stop: 'Trailing stop',
@@ -267,7 +268,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line live': 'Trading session on until {time}. Orders are signed on this device with no wallet prompt.',
   'Session line live open': 'Trading session on. Orders are signed on this device with no wallet prompt.',
   'Session line unsigned':
-    "Your wallet hasn't signed this session's approval, so nothing was sent. Start trading session asks your wallet again.",
+    'The venue has no approval for this session: nothing was sent to it. Start trading session asks your wallet again.',
   'Session line pending':
     'Your approval for this session has no answer from the venue. Start trading session sends the same approval again.',
   'Session line elsewhere':
@@ -284,7 +285,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session rejected': 'You declined the approval in your wallet. No session was started.',
   'Session connect declined': 'You declined to connect your wallet to your account. No session was started.',
   'Session wallet failed': 'Your wallet could not sign the approval: {detail}',
-  'Session unknown': 'The approval was sent and the venue gave no answer. It is read back from the venue.',
+  'Session unknown': "No answer came back, so it isn't known whether your approval reached the venue. This page keeps checking.",
   'Session start refused': 'The trading session could not be started: {detail}',
   'Session start failed': 'The trading session could not be started. Nothing was signed or sent.',
   'Session reading': 'Reading your trading session…',

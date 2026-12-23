@@ -79,16 +79,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
-import {
-  anvilBin,
-  chainRecordPath,
-  chainStatus,
-  CHAIN_PORTS,
-  GATE_URL,
-  installTestBridge,
-  runSeedScript,
-  TEST_CHAIN_ID,
-} from './local-test-chain.mjs';
+import { anvilBin, chainRecordPath, chainStatus, CHAIN_PORTS, GATE_URL, runSeedScript, TEST_CHAIN_ID } from './local-test-chain.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -141,7 +132,6 @@ import identity, { confirmLocalFounderEmails } from './local-stack-services/iden
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
-import market from './local-stack-services/market.mjs';
 import matching from './local-stack-services/matching.mjs';
 import miningPool from './local-stack-services/mining-pool.mjs';
 import notify, { NOTIFY_EMPTY_NOTICES_DB, notifyNoticesOff, onEmptyNoticesDb } from './local-stack-services/notify.mjs';
@@ -257,7 +247,6 @@ const SCHEMAS = [
   'notify',
   'academy',
   'support',
-  'market',
   'quant',
   'tax',
   'mining_pool',
@@ -444,7 +433,6 @@ export const S2S_SERVICES = [
   'svc-edge',
   'svc-identity',
   'svc-ledger',
-  'svc-market',
   'svc-matching',
   'svc-mining-pool',
   'svc-notify',
@@ -784,7 +772,6 @@ const BACKEND_PKGS = [
   'svc-p2p',
   'svc-notify',
   'svc-support',
-  'svc-market',
   'svc-quant',
   'svc-mining-pool',
   'svc-ops',
@@ -1449,7 +1436,6 @@ const EDGE_UPSTREAMS = {
   NOTIFY_URL: 'notify',
   ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
-  MARKET_URL: 'market',
   QUANT_URL: 'quant',
   TAX_URL: 'tax',
   MINING_POOL_URL: 'mining-pool',
@@ -1472,7 +1458,6 @@ const SERVICES = [
   academy,
   support,
   ops,
-  market,
   notify,
   agents,
   quant,
@@ -1620,13 +1605,9 @@ function testChain() {
     factory: record.factory,
     router: record.router,
     usdToken: record.tokens?.USD?.address ?? null,
-    feeRelay: record.feeRelay ?? null,
-    claimEscrow: record.claimEscrow ?? null,
-    venue: record.venue ?? null,
     p2pEscrow: record.p2pEscrow ?? null,
     p2pEscrowJudge: record.p2pEscrowJudge ?? null,
     pqFactory: record.pqFactory ?? null,
-    liquidityRouter: record.liquidityRouter ?? null,
     accountFactory: record.accountFactory ?? null,
     accountImplementation: record.accountImplementation ?? null,
     wrappedNative: record.wrappedNative ?? null,
@@ -1678,7 +1659,6 @@ async function startTestChain(secrets) {
   }
   renewed = await startNewAnvil(procs, bin);
   await waitForChain();
-  await installTestBridge().catch((err) => fail(`installing the TEST bridge failed: ${err.message}`));
   const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
   return afterSeed({ seeded, renewed, forget: () => forgetOldChain(secrets) });

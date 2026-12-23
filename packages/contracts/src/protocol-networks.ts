@@ -69,16 +69,3 @@ export type ProtocolDeploymentsOutput = z.infer<typeof protocolDeploymentsOutput
 export function routerIsSunset(router: Pick<z.infer<typeof routerVersionSchema>, 'sunsetAt'>, now: Date): boolean {
   return router.sunsetAt !== null && now.getTime() >= Date.parse(router.sunsetAt);
 }
-
-export const protocolCapabilitiesInputSchema = z.object({ chainId: z.number().int().positive() }).strict();
-export const protocolCapabilitiesOutputSchema = z
-  .object({
-    chainId: z.number().int().positive(),
-    probed: z.boolean(),
-    pendingTag: z.boolean().nullable(),
-    bundlerReachable: z.boolean().nullable(),
-    paymasterFunded: z.boolean().nullable(),
-    preconfirmations: z.enum(['not_offered', 'unknown']),
-  })
-  .strict();
-export type ProtocolCapabilitiesOutput = z.infer<typeof protocolCapabilitiesOutputSchema>;

@@ -2,13 +2,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { Sql } from 'postgres';
 import { parseAmount } from '@intafaced/ledger-client';
 import { CampaignService, parseTimeZone } from './campaigns.js';
-import { createCompetitionFillSource } from './competition-fills.js';
-import { CompetitionService } from './competitions.js';
+import { createVenueFillSource } from './venue-fills.js';
 import { FeeRebateService } from './fee-rebates.js';
-import { DrawService } from './draws.js';
-import { DistributionService } from './distributions.js';
-import { PoolService } from './pools.js';
-import { createEquitySource } from './venue-equity.js';
 import { TrialPassService, createTierPassDoor } from './trial-passes.js';
 import { parseRuleLimit } from './rules.js';
 import { createLedgerClient } from './ledger-client.js';
@@ -23,12 +18,10 @@ import { withPayFaults, type PayFaults } from './test-pay-fault.js';
 import { TaskService } from './tasks.js';
 import { createVenueDepositSource } from './venue-deposits.js';
 import { VoucherService } from './vouchers.js';
-import { DropService } from './drops.js';
 import { env } from './env.js';
 import type { CampaignServices } from './router.js';
 import type { Pass } from './passes.js';
 import { campaignSubscriptions, type SubscriptionGroup } from './subscriptions.js';
-import { parseTgeSchedule } from './tge.js';
 
 export interface CampaignWiring {
   services: CampaignServices & Required<Pick<CampaignServices, 'risk'>>;
@@ -48,7 +41,6 @@ export function wireCampaigns(deps: {
   const { sql, log, s2sKey, payFaults } = deps;
   const warn = (msg: string, detail: Record<string, unknown>) => log.warn({ ...detail }, msg);
 
-  const tgeSchedule = parseTgeSchedule(env.CAMPAIGNS_TGE_SCHEDULE_JSON);
   const timeZone = parseTimeZone(env.CAMPAIGNS_PLATFORM_TIME_ZONE);
   const participantsWired = Boolean(env.IDENTITY_URL && env.INTERNAL_SERVICE_SECRET);
   const participants = participantsWired
@@ -93,7 +85,6 @@ export function wireCampaigns(deps: {
     rollbackWindowSeconds: env.CAMPAIGNS_ROLLBACK_WINDOW_SECONDS ?? null,
   });
   const payTo = (accountId: string, forwarded: Parameters<TaskService['recordPayTo']>[1]) => tasks.recordPayTo(accountId, forwarded);
-  const drops = new DropService({ sql, tgeSchedule: () => tgeSchedule, saga, payTo, campaigns, log: warn });
   const referrals = new ReferralService({ sql, markets, release: () => tasks.releaseHolds(), log: warn });
 
   const attemptLimits =
@@ -106,39 +97,11 @@ export function wireCampaigns(deps: {
       : null;
   const vouchers = new VoucherService({ sql, participants, campaigns, saga, attemptLimits: () => attemptLimits, payTo });
 
-  const competitions = new CompetitionService({
-    sql,
-    saga,
-    fills: tradeReads ? createCompetitionFillSource(tradeReads) : null,
-    wallets: venueDeposits ? (forwarded) => venueDeposits.wallets(forwarded) : null,
-    payTo,
-    log: warn,
-  });
-
-  const draws = new DrawService({
-    sql,
-    fills: tradeReads ? createCompetitionFillSource(tradeReads) : null,
-    participants,
-    log: warn,
-  });
-
-  const equity = tradeReads ? createEquitySource(tradeReads) : null;
   const payDecimals = env.CAMPAIGNS_TEST_CHAIN_TOKEN_DECIMALS ?? null;
-  const distributions = new DistributionService({ sql, saga, equity, payTo, payDecimals, log: warn });
-  const pools = new PoolService({
-    sql,
-    saga,
-    fills: tradeReads ? createCompetitionFillSource(tradeReads) : null,
-    equity,
-    payTo,
-    payDecimals,
-    log: warn,
-  });
-
   const feeRebates = new FeeRebateService({
     sql,
     saga,
-    fills: tradeReads ? createCompetitionFillSource(tradeReads) : null,
+    fills: tradeReads ? createVenueFillSource(tradeReads) : null,
     payDecimals,
     log: warn,
   });
@@ -201,9 +164,6 @@ export function wireCampaigns(deps: {
           vouchers.pruneAttempts().catch(caught('voucher attempt prune failed')),
         ]),
     },
-    { name: 'competition pass', everyMs: TICK_MS, run: () => competitions.tick() },
-    { name: 'draw pass', everyMs: TICK_MS, run: () => draws.tick() },
-    { name: 'distribution or pool pass', everyMs: TICK_MS, run: () => Promise.all([distributions.tick(), pools.tick()]) },
     { name: 'fee rebate pass', everyMs: TICK_MS, run: () => feeRebates.tick() },
   );
 
@@ -221,11 +181,10 @@ export function wireCampaigns(deps: {
   if (!payer) warnings.push('no reward payer: an owed reward stays owed (campaigns.reward_payout_unavailable)');
 
   return {
-    services: { drops, campaigns, tasks, vouchers, referrals, competitions, draws, distributions, pools, trialPasses, risk },
+    services: { campaigns, tasks, vouchers, referrals, trialPasses, risk },
     passes,
     subscriptions: campaignSubscriptions({ tasks, referrals, sagaWired: saga !== null, log }),
     readiness: () => ({
-      tgeSchedule: tgeSchedule ? 'set' : 'launch.schedule_unset',
       timeZone: timeZone ?? 'campaigns.timezone_unset',
       ruleLimits: ruleLimits.depth && ruleLimits.size ? 'set' : 'campaigns.rule_limits_unset',
       voucherAttempts: attemptLimits ? 'set' : 'campaigns.attempt_limit_unset',

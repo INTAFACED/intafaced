@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { asset, campaignDecimal, id, iso, signedDecimal } from './campaigns-base.js';
-import { DISTRIBUTION_STANDINGS } from './campaigns-distribution.js';
+import { asset, campaignDecimal, id, iso } from './campaigns-base.js';
 import { REWARD_STATES, redemptionAttemptSchema } from './campaigns-rewards.js';
 
 export const PAYOUT_BOARD_STATES = ['owed', 'pending_funding', 'sending', 'paid', 'failed', 'other'] as const;
@@ -45,35 +44,3 @@ export const payoutBoardSchema = z
   })
   .strict();
 export type PayoutBoard = z.infer<typeof payoutBoardSchema>;
-
-export const distributionPlanAccountSchema = z
-  .object({
-    accountId: z.string(),
-    standing: z.enum(DISTRIBUTION_STANDINGS),
-    equity: signedDecimal.nullable(),
-    equityAsOf: iso.nullable(),
-    reason: z.string().nullable(),
-    share: campaignDecimal.nullable(),
-    rewardKey: z.string().nullable(),
-    rewardState: z.enum(REWARD_STATES).nullable(),
-    chainTx: z.string().nullable(),
-    toWallet: z.string().nullable(),
-  })
-  .strict();
-export type DistributionPlanAccount = z.infer<typeof distributionPlanAccountSchema>;
-
-export const distributionPlanInputSchema = z.object({ campaignId: id }).strict();
-export const distributionPlanSchema = z
-  .object({
-    campaignId: id,
-    campaignName: z.string(),
-    snapshotAt: iso.nullable(),
-    state: z.enum(['not_started', 'reading', 'owed']),
-    asset: asset.nullable(),
-    pool: campaignDecimal.nullable(),
-    totalEquity: campaignDecimal.nullable(),
-    sharesTotal: campaignDecimal.nullable(),
-    accounts: z.array(distributionPlanAccountSchema),
-  })
-  .strict();
-export type DistributionPlan = z.infer<typeof distributionPlanSchema>;
