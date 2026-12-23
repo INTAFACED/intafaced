@@ -115,6 +115,11 @@
       "rule": "R-reader",
       "file": "tooling/ci/boundary-scan.test.mjs",
       "reason": "the planted faults of the rule itself"
+    },
+    {
+      "rule": "R-look",
+      "file": "tooling/ci/boundary-scan.test.mjs",
+      "reason": "the planted faults of the rule itself"
     }
   ]
 }

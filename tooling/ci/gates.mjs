@@ -111,7 +111,9 @@ export const GATES = [
       'Date.now or Math.random idempotency key (also through a variable or on the next line), and a Vue-family dependency ' +
       '(vue, vuex, nuxt, @vue/*, @nuxt/*, vue-*) in any package.json, since the front end is React (AGENTS.md). Only ' +
       'packages/market-reader/src/door.ts may name the real exchange, whole or in pieces, and that package may load, name ' +
-      'or reach nothing that signs or orders (project-state#5356). Its old duplicate ratchet ' +
+      'or reach nothing that signs or orders (project-state#5356). Beside it, the app reads the public account at an address ' +
+      'somebody pastes (project-state#5318): only features/trade/look/reader/door.ts names the exchange there, it can only ask ' +
+      '/info, that folder is held to the same closed lists, and the app’s policy lets the browser reach that one path. Its old duplicate ratchet ' +
       '(local scales, result?.data unwraps, padEnd parsers, timeout-less fetch) is held by lint-ratchet below. Exceptions ' +
       'are named with a reason in tooling/ci/boundary-allow.json.',
   },

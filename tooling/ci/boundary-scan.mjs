@@ -266,9 +266,16 @@ const READER_DEPS = {
 };
 const DOOR_LINES = ["const HOST = 'api.hyperliquid.xyz';", '`https://${HOST}/info`', '`wss://${HOST}/ws`'];
 
+/** The app's reader of the public account at an address somebody pastes (project-state#5318, item 4). It asks /info and opens no stream. */
+const LOOK = 'apps/customer/src/features/trade/look/reader/';
+const LOOK_DOOR = `${LOOK}door.ts`;
+/** What the browser may reach for it, in the app's one content security policy. */
+const POLICY = 'apps/customer/security-headers.conf.template';
+const POLICY_INFO = / https:\/\/api\.hyperliquid\.xyz\/info(?=[ ;])/;
+
 const NAMED_ROOTS = ['apps', 'services', 'packages', 'crates', 'tooling', '.github'];
 const NAMED_SKIP = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'target', '.git']);
-const NAMED = /(?:\.(?:[cm]?[jt]sx?|rs|json|ya?ml|toml|sh|py|html)|^\.env.*|^Dockerfile.*)$/;
+const NAMED = /(?:\.(?:[cm]?[jt]sx?|rs|json|ya?ml|toml|sh|py|html|conf|template|envsh)|^\.env.*|^Dockerfile.*)$/;
 
 /** Drops whole comments only, so an address after `${scheme}//` stays. */
 const withoutComments = (text) =>
@@ -304,26 +311,39 @@ const HIDDEN_LOAD = /\b(?:import|require)\s*\(\s*(?!['"])|\bcreateRequire\b|\bge
 const SIGNS = /\bsign(?!al)|[a-z_]Sign(?!al)|SIGN(?!AL)/;
 const ORDERS =
   /\/exchange\b|private_?key|approve_?agent|mnemonic|secp256k1|keccak|msgpack|\bcrypto\b|\bnonces?\b|\busers?\b|\bactions?\b|\bvault|\bprocess\s*\.\s*env/i;
+/** The same, but the look names whose public account it reads. */
+const LOOK_ORDERS = new RegExp(
+  ORDERS.source.replace('\\busers?\\b|', () => ''),
+  ORDERS.flags,
+);
 const NETWORK = /(?<![.\w])fetch\s*\(|globalThis\s*(?:\.\s*fetch|\[)|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\b(?:https?|wss?):/;
 
-/** The reader's code may only read: what it loads is a closed list, and only its door opens a connection. */
+const PRICES = { door: READER_DOOR, lines: DOOR_LINES, imports: READER_IMPORTS, orders: ORDERS, reaches: '/info and /ws' };
+const ACCOUNT = { door: LOOK_DOOR, lines: DOOR_LINES.slice(0, 2), imports: new Set(), orders: LOOK_ORDERS, reaches: '/info' };
+
+/** A reader's code may only read: what it loads is a closed list, and only its door opens a connection. */
 export function checkReader(text, rel) {
+  const { door, lines, imports, orders, reaches } = rel.startsWith(LOOK) ? ACCOUNT : PRICES;
   const code = withoutComments(text);
   const out = [];
   for (const [, , spec] of code.matchAll(SPECIFIERS)) {
-    if (READER_IMPORTS.has(spec) || (/^\.\/[\w./-]+$/.test(spec) && !spec.includes('..'))) continue;
+    if (imports.has(spec) || (/^\.\/[\w./-]+$/.test(spec) && !spec.includes('..'))) continue;
     out.push(`loads ${spec}, which is not on its list`);
   }
   if (HIDDEN_LOAD.test(code)) out.push('loads a module by a name the scan cannot read');
-  const word = joined(code).match(SIGNS) ?? joined(code).match(ORDERS);
+  const word = joined(code).match(SIGNS) ?? joined(code).match(orders);
   if (word) out.push(`names ${word[0]}, and the reader can only read`);
-  if (rel === READER_DOOR) {
-    const rest = DOOR_LINES.reduce((left, line) => left.replace(line, () => ''), code);
-    if (/\bHOST\b|hyperliquid\.xyz|\b(?:https?|wss?):/i.test(joined(rest)))
-      out.push('reaches more than /info and /ws of the one fixed host');
-  } else if (NETWORK.test(joined(code))) out.push(`opens a connection outside ${READER_DOOR}`);
+  if (rel === door) {
+    const rest = lines.reduce((left, line) => left.replace(line, () => ''), code);
+    if (/\bHOST\b|hyperliquid\.xyz|\b(?:https?|wss?):/i.test(joined(rest))) out.push(`reaches more than ${reaches} of the one fixed host`);
+    if (rel === LOOK_DOOR && /\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b/.test(joined(code)))
+      out.push('opens a connection that is not a question to /info');
+  } else if (NETWORK.test(joined(code))) out.push(`opens a connection outside ${door}`);
   return out;
 }
+
+/** The app's policy lets the browser reach one path of the real exchange, once: never the whole host, a stream or /exchange. */
+export const checkPolicy = (text) => namesRealExchange(text.replace(POLICY_INFO, ''));
 
 export function checkReaderPackage(json) {
   const out = DEP_KINDS.flatMap((kind) =>
@@ -354,11 +374,17 @@ function realExchange(root) {
       .split('\\')
       .join('/');
     const text = readFileSync(file, 'utf8');
-    if (rel !== READER_DOOR && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
-      out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    if (rel !== READER_DOOR && rel !== LOOK_DOOR && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text)) {
+      const named = rel === POLICY ? checkPolicy(text) : namesRealExchange(text);
+      out.push(...named.map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    }
     if (rel === `${READER}package.json`)
       out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
     if (!SOURCE.test(rel)) continue;
+    if (rel.startsWith(LOOK) && !TEST.test(rel))
+      out.push(...checkReader(text, rel).map((detail) => ({ rule: 'R-look', file: rel, detail })));
+    if (!rel.startsWith(LOOK) && /\b(?:from|import|require)\s*\(?\s*['"`](?:\.|[^'"`\n]*\/look)\/reader\/door/.test(text))
+      out.push({ rule: 'R-look', file: rel, detail: "opens the look's door; use reader/account.ts" });
     if (!rel.startsWith(READER)) {
       if (/\b(?:from|import|require)\s*\(?\s*['"`][^'"`\n]*market-reader\//.test(text))
         out.push({ rule: 'R-reader', file: rel, detail: 'loads a file from inside market-reader; use its one entry' });

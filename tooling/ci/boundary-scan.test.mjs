@@ -7,6 +7,7 @@ import {
   KEY_EXPR_CAP,
   applyAllow,
   checkMigration,
+  checkPolicy,
   checkReader,
   checkReaderPackage,
   checkSchemaTs,
@@ -282,11 +283,78 @@ test('the reader of public prices can only read', () => {
   eq(checkReaderPackage({ ...json, exports: { ...json.exports, './door': './dist/door.js' } }).length, 1, 'a second entry');
 });
 
+const LOOK = 'apps/customer/src/features/trade/look/reader/';
+const lookDoor = [
+  "const HOST = 'api.hyperliquid.xyz';",
+  'export const INFO_URL = `https://${HOST}/info`;',
+  "export const questionBody = ({ user }) => JSON.stringify({ type: 'clearinghouseState', user });",
+  "export const ask = (body) => fetch(INFO_URL, { method: 'POST', body });",
+].join('\n');
+
+test('the reader of a pasted address can only ask, and only its door does', () => {
+  eq(checkReader(lookDoor, `${LOOK}door.ts`), [], 'its door');
+  for (const [from, to] of [
+    ['${HOST}/info', '${HOST}/exchange'],
+    ['${HOST}/info', "${HOST}/ex' + 'change"],
+    ['https://${HOST}/info', 'wss://${HOST}/ws'],
+    ["'api.hyperliquid.xyz'", "'api.hyperliquid.xyz.example.com'"],
+    ['fetch(INFO_URL', "fetch('https://example.com'"],
+    ['fetch(INFO_URL', 'new WebSocket(INFO_URL'],
+    ['fetch(INFO_URL', 'navigator.sendBeacon(INFO_URL'],
+    ["'clearinghouseState'", "'approveAgent'"],
+    ['user })', 'user, nonce, signature })'],
+    ['export const ask', "import { signTypedData } from 'viem/accounts';\nexport const ask"],
+    ['export const ask', "import { api } from '../../../../shared/api';\nexport const ask"],
+  ]) {
+    const planted = lookDoor.replace(from, () => to);
+    eq(planted === lookDoor, false, `planted ${to}`);
+    eq(checkReader(planted, `${LOOK}door.ts`).length > 0, true, to);
+  }
+  const inside = (code) => checkReader(code, `${LOOK}account.ts`);
+  eq(inside("import { ask } from './door';\nask({ type: 'clearinghouseState', user });"), [], 'names whose account it reads');
+  for (const planted of [
+    "import { useApi } from '../../../session';",
+    "import { keccak256 } from 'viem';",
+    "await fetch('/info');",
+    "ask({ type: 'order', action });",
+  ])
+    eq(inside(planted).length > 0, true, planted);
+  eq(
+    checkReader("ask({ type: 'clearinghouseState', user });", 'packages/market-reader/src/reader.ts').length,
+    1,
+    'prices still name nobody',
+  );
+});
+
+test("the app's policy lets the browser reach /info of the real exchange and nothing else of it", () => {
+  const policy = (sources) =>
+    `add_header Content-Security-Policy "connect-src \${ORIGINS} https://api.turnkey.com${sources}; media-src 'self'" always;`;
+  const info = ' https://api.hyperliquid.xyz/info';
+  eq(checkPolicy(policy(info)), [], 'the one path');
+  for (const planted of [
+    ' https://api.hyperliquid.xyz',
+    ' https://api.hyperliquid.xyz/',
+    ' https://api.hyperliquid.xyz/exchange',
+    ' https://api.hyperliquid.xyz/info/',
+    ' https://*.hyperliquid.xyz/info',
+    ' wss://api.hyperliquid.xyz/ws',
+  ]) {
+    eq(checkPolicy(policy(planted)).length > 0, true, planted);
+    eq(checkPolicy(policy(info + planted)).length > 0, true, `beside /info:${planted}`);
+  }
+});
+
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
   const root = mkdtempSync(join(tmpdir(), 'boundary-'));
   const plant = {
     [DOOR]: doorText,
     'packages/market-reader/src/reader.ts': "import 'viem';",
+    [`${LOOK}door.ts`]: lookDoor,
+    [`${LOOK}account.ts`]: "import 'viem';",
+    'apps/customer/src/features/trade/look/looked.ts': "import { ask } from './reader/door';",
+    'apps/customer/src/features/trade/look/good.ts': "import { readAccount } from './reader/account';",
+    'apps/customer/security-headers.conf.template': 'connect-src https://api.hyperliquid.xyz;',
+    'apps/customer/nginx.conf': 'proxy_pass https://api.hyperliquid.xyz;',
     'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
     'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
     'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
@@ -308,12 +376,16 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
         .sort(),
       [
         'R-host .github/workflows/a.yml',
+        'R-host apps/customer/nginx.conf',
+        'R-host apps/customer/security-headers.conf.template',
         'R-host apps/customer/tests/a.pw.mjs',
         'R-host crates/a/src/lib.rs',
         'R-host docker-compose.yml',
         'R-host packages/venue-practice/src/a.test.ts',
         'R-host packages/venue-practice/src/index.ts',
         'R-host tooling/scripts/a.mjs',
+        'R-look apps/customer/src/features/trade/look/looked.ts',
+        'R-look apps/customer/src/features/trade/look/reader/account.ts',
         'R-reader packages/market-reader/src/reader.ts',
         'R-reader packages/venue-practice/src/inside.ts',
       ],

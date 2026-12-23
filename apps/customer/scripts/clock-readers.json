@@ -169,6 +169,7 @@
     "src/features/trade/held-reads.test.ts",
     "src/features/trade/journal/journal-trades.render.test.tsx",
     "src/features/trade/live-book.test.ts",
+    "src/features/trade/look/reader/only-reads.test.ts",
     "src/features/trade/news/NewsRooms.render.test.tsx",
     "src/features/trade/not-offered-controls.render.test.tsx",
     "src/features/trade/positions/margin-asset.render.test.tsx",
