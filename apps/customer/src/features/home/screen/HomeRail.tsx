@@ -9,15 +9,13 @@ import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { navigate } from '../../../app/location';
 import { commandCopy } from './command-copy';
-import { tradingAccounts } from './trading-accounts';
+import { POSITION_REFRESH_MS, tradingAccounts } from './trading-accounts';
 import { dec, decOrNull, isHiddenPath, marketCoin, marketName, num, ratio, sharedNames, venueNote, type Decimal } from './deps';
 import { useHomeOwner, useLaunchVenue } from './HomeStanding';
 import { HomePanel, Shown, moveText, sumOf, trendOf } from './app-parts';
 import { PracticeMark } from '../../../shared/PracticeMark';
 
 type Open = { positions: VenuePosition[]; wallets: number; active: VenuePosition[] | null };
-
-const POSITION_REFRESH_MS = 5_000;
 
 export function useOpenPositionsRead(includeActive = false): Resource<Open> {
   const { api, userId } = useSession();
