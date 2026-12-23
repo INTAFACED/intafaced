@@ -143,7 +143,13 @@ export function wireUserVenue(deps: {
       : createUnconfiguredWalletConnectionGate();
   const pqAccountUrl = env.PROTOCOL_PQ_ACCOUNT_URL.trim() || protocolUrl;
   const pqAccounts = pqAccountUrl ? createVenueWalletConnectionGate(pqAccountUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) : undefined;
-  const signerRecovery = userVenueUrls.length > 0 ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS) : null;
+  const signerRecovery =
+    userVenueUrls.length > 0
+      ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS, {
+          late: (afterMs) =>
+            process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.signer_recovery.thread_late', afterMs })}\n`),
+        })
+      : null;
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
       new UserVenueDoor({
