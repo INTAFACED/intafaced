@@ -141,6 +141,8 @@ export class FastWithdrawals {
   constructor(
     private readonly deps: {
       readonly fetch: FetchLike;
+      /** The networks it is offered to. */
+      readonly to: readonly FastWithdrawalChain[];
       readonly clock: () => Date;
       readonly timeoutMs: number;
       readonly warn: (message: string) => void;
@@ -176,7 +178,7 @@ export class FastWithdrawals {
     };
     const [paused, routes] = await Promise.all([
       call(encodeFunctionData({ abi, functionName: 'paused' })),
-      Promise.all(FAST_WITHDRAWAL_CHAINS.map(feeTo)),
+      Promise.all(this.deps.to.map(feeTo)),
     ]);
     return decodeFunctionResult({ abi, functionName: 'paused', data: paused }) ? [] : routes;
   }
@@ -372,6 +374,9 @@ export class FastWithdrawals {
     }
   }
 }
+
+export const fastWithdrawalChains = (notTo: readonly number[] = []): readonly FastWithdrawalChain[] =>
+  FAST_WITHDRAWAL_CHAINS.filter((c) => !notTo.includes(c.chainId));
 
 export function fastWithdrawalChain(chainId: number): FastWithdrawalChain | null {
   return FAST_WITHDRAWAL_CHAINS.find((c) => c.chainId === chainId) ?? null;

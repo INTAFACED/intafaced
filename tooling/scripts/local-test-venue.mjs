@@ -255,6 +255,8 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     source,
     perpDexs,
     live,
+    // The stack's own TEST chain goes by Base Sepolia's id, so the app can't read what arrives on the real one (#16523).
+    fastWithdrawalsNotTo: [TEST_CHAIN_ID],
     ...(fetch ? { fetch } : {}),
     ...(onStreamed ? { marketStream: true, onStreamed } : {}),
   });
