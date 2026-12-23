@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { betaRoomList } from '../../../app/beta-volt';
+import betaScreens from '../../../app/beta-screens.json';
+import { rooms } from '../../../app/navigation';
 import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 import { kindIcon } from './kind-icon';
@@ -9,6 +12,8 @@ import { describe as describeNotification, linkFor, type NotifyMarket } from './
 const BTC_ID = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
 const markets = new Map<string, NotifyMarket>([[BTC_ID, { id: BTC_ID, base: 'BTC', quote: 'USDT' }]]);
 const copy = notifyCopy;
+
+afterEach(() => void vi.unstubAllGlobals());
 
 const base: Notification = {
   id: '971d3bb5-edb2-40a1-b653-4741f2277d5b',
@@ -122,16 +127,10 @@ describe('linkFor', () => {
       ['/verification', '/verification'],
       ['/uc/safe', '/uc/safe'],
       ['/uc/account', '/uc/account'],
-      ['/pay/request/r1', '/pay/request/r1'],
       ['/money/activity?tab=transfers', '/money/activity?tab=transfers'],
-      ['/uc/recharge?asset=BTC&network=btc', '/uc/recharge?asset=BTC&network=btc'],
       ['/bank/spaces', '/bank/spaces'],
       ['/support', '/support'],
       ['/wallet/venue', '/wallet/venue'],
-      ['/pay/payments/p1', '/pay/payments/p1'],
-      ['/pay/payouts/s1', '/pay/payouts/s1'],
-      ['/pay/disputes/d1', '/pay/disputes/d1'],
-      ['/pay/team', '/pay/team'],
       ['/agents/sessions/s1', '/agents'],
       [`/trade/${BTC_ID}`, '/trade/spot/BTC-USDT'],
       [`/markets/${BTC_ID}`, '/trade/spot/BTC-USDT'],
@@ -152,6 +151,11 @@ describe('linkFor', () => {
     expect(linkFor({ kind: 'x', href: '/token/stakes/s1' })).toBe(null);
     expect(linkFor({ kind: 'x', href: '/p2p/trades/a%20b' })).toBe('/p2p/orders/a%20b');
     expect(linkFor({ kind: 'x', href: '/trade/futures/positions/p1' })).toBe('/trade/futures');
+  });
+  it('gives no link on the beta to a room that left the app, as it did while the room was only hidden', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    for (const href of ['/pay/request/r1', '/pay/payments/p1', '/pay/payouts/s1', '/uc/recharge?asset=BTC&network=btc'])
+      expect(linkFor({ kind: 'x', href }), href).toBeNull();
   });
   it('gives no link to an unknown or outside address', () => {
     expect(linkFor({ kind: 'x', href: null })).toBeNull();

@@ -426,17 +426,6 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     hidden: true,
   },
   { path: '/uc/money', title: 'Money', description: 'Your holdings', door: 'Money', area: 'money', alias: '/money' },
-  { path: '/uc/recharge', title: 'Deposit', description: 'Add funds', door: 'Money', area: 'money' },
-  { path: '/uc/withdraw', title: 'Withdraw', description: 'Withdraw available funds', door: 'Money', area: 'money' },
-  { path: '/uc/withdraw/approvals', title: 'Approvals', description: 'Withdrawals waiting for your team', door: 'Money', area: 'money' },
-  {
-    path: '/uc/withdraw/allowlist',
-    title: 'Approved addresses',
-    description: 'Where your team lets withdrawals go',
-    door: 'Money',
-    area: 'money',
-  },
-  { path: '/uc/withdraw/address', title: 'Addresses', description: 'Addresses you saved to withdraw to', door: 'Money', area: 'money' },
   {
     path: '/uc/assets',
     title: 'Supported assets',
@@ -446,15 +435,6 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     screen: 'money',
     alias: '/money/move?at=assets',
     inPlace: true,
-  },
-  {
-    path: '/approveAddress',
-    kit: true,
-    title: 'Approve address',
-    description: 'Approve a new withdrawal address',
-    door: 'Money',
-    area: 'money',
-    hidden: true,
   },
   {
     path: '/uc/record',

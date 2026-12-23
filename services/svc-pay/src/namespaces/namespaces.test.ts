@@ -25,10 +25,7 @@ const isW15 = (path: string) =>
   path.startsWith('merchantCheckout.') ||
   path.startsWith('merchantCheckoutMethods.') ||
   path.startsWith('merchantReceivingWallet.') ||
-  path.startsWith('founderAdmin.ops.') ||
-  path.startsWith('b2bRamp.') ||
-  path.startsWith('merchant.customerEmails.') ||
-  path.startsWith('payments.receipt.');
+  path.startsWith('founderAdmin.ops.');
 
 const id = () => randomUUID();
 const merchantId = id();
@@ -190,15 +187,7 @@ describe('W0 namespaces are mounted', () => {
     expect(allProcedures(namespaces).some((path) => path.startsWith('merchant.'))).toBe(false);
     expect(() => mergeRouters(portal, namespaces)).not.toThrow();
     const merged = mergeRouters(portal, namespaces);
-    expect(allProcedures(merged)).toEqual(
-      expect.arrayContaining([
-        'merchant.customerEmails.get',
-        'merchant.customerEmails.set',
-        'merchant.myAccess',
-        'payments.receipt.preview',
-        'payments.receipt.send',
-      ]),
-    );
+    expect(allProcedures(merged)).toEqual(expect.arrayContaining(['merchant.myAccess']));
   });
 });
 
@@ -243,12 +232,6 @@ describe('payHalts.* without a halt store refuses closed', () => {
 describe('G7: static inventory of founder-only procedures', () => {
   it('no founderAdmin.* (or operator payHalts.*) procedure is outside founder authority', () => {
     expect(findUnguardedFounderProcedures(build(vi.fn()), FOUNDER_ONLY_PREFIXES)).toEqual([]);
-  });
-
-  it('mounts b2bRamp.founderStatus behind founder authority', () => {
-    const r = build(vi.fn());
-    expect(allProcedures(r)).toContain('b2bRamp.founderStatus');
-    expect(findUnguardedFounderProcedures(r, ['b2bRamp.founderStatus'])).toEqual([]);
   });
 
   it('founderAdmin.approvals.destination is a mutation, so a reveal is not a cacheable query', () => {

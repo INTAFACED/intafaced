@@ -46,7 +46,7 @@ describe('deposit credited notices (W-deposit-09, J-wallet-02 #7)', () => {
         txHash: credited.txHash,
         ledgerTxId: credited.ledgerTxId,
       },
-      href: '/uc/recharge?asset=USDT&network=ethereum',
+      href: null,
       sourceSubject: payDepositCreditPosted.subject,
       sourceIdempotencyKey: credited.depositId,
     });

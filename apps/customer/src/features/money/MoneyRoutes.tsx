@@ -8,12 +8,6 @@ import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
 import { MutationDialog, type ActionSpec, type BankActionContext } from './components';
 import { BankRoutes } from './rooms';
-import { Withdrawal } from './Withdrawal';
-import { WithdrawalAllowlist } from './withdrawal-allowlist/WithdrawalAllowlist';
-import { WithdrawalApprovals } from './WithdrawalApprovals';
-import { WithdrawalAddresses } from './WithdrawalAddresses';
-import { ApproveAddress } from './ApproveAddress';
-import { Deposit } from './Deposit';
 import { pendingKey, pendingOutcomes, restorePendingOutcomes } from './pending-outcomes';
 import './money.css';
 import './bank-room.css';
@@ -47,7 +41,6 @@ function MoneyRooms({ path }: { path: string }) {
   const rendered = useRef(rendering);
   rendered.current = rendering;
   const sameContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
-  const sameReadContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
   const pending = pendingOutcomes(userId);
   const [action, setAction] = useState<OpenedAction | null>(null);
   const [revision, setRevision] = useState(0);
@@ -101,35 +94,6 @@ function MoneyRooms({ path }: { path: string }) {
     setAction(opened);
   }
   const pathname = path.split('?')[0]!.replace(/\/$/, '') || '/';
-  let content;
-  if (pathname === '/uc/recharge') content = <Deposit />;
-  else if (pathname === '/uc/withdraw/address')
-    content = <WithdrawalAddresses key={`addresses:${revision}:${context.epoch}`} open={open} />;
-  else if (pathname === '/approveAddress') content = <ApproveAddress search={new URL(context.href).search} />;
-  else if (pathname === '/uc/withdraw/allowlist')
-    content = (
-      <WithdrawalAllowlist
-        key={`withdrawal-allowlist:${context.epoch}`}
-        context={{ current: sameReadContext }}
-        search={new URL(context.href).search}
-      />
-    );
-  else if (pathname === '/uc/withdraw/approvals')
-    content = (
-      <WithdrawalApprovals
-        key={`withdrawal-approvals:${context.epoch}`}
-        context={{ current: sameReadContext }}
-        search={new URL(context.href).search}
-      />
-    );
-  else if (pathname === '/uc/withdraw')
-    content = (
-      <Withdrawal key={`withdrawal:${context.epoch}`} context={{ current: sameReadContext }} search={new URL(context.href).search} />
-    );
-  else
-    content = (
-      <BankRoutes key={`${pathname}:${revision}:${context.epoch}`} path={pathname} search={new URL(context.href).search} open={open} />
-    );
   return (
     <>
       {pending.length > 0 && (
@@ -158,7 +122,7 @@ function MoneyRooms({ path }: { path: string }) {
           </a>
         </div>
       )}
-      {content}
+      <BankRoutes key={`${pathname}:${revision}:${context.epoch}`} path={pathname} search={new URL(context.href).search} open={open} />
       {action && action.context.current() && (
         <MutationDialog
           key={action.key}

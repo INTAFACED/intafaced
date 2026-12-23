@@ -6,7 +6,7 @@ import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
 import { Coin, Door, Icon, Key, PLine, Row, Rows, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
-import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
+import { coinHref, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { classifyRefusal } from '../../../data/refusal-codes';
@@ -98,8 +98,7 @@ export function SourceActivity({
 
 function emptyAction(t: T) {
   const buy = buyHref(null, null, false);
-  if (buy) return { label: t('Buy crypto'), href: buy };
-  return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
+  return buy ? { label: t('Buy crypto'), href: buy } : undefined;
 }
 
 function Sources({

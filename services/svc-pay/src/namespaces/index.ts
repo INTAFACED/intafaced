@@ -40,8 +40,6 @@ import { createFounderAdminRouter, type FounderTreasuryDeps } from './founder-ad
 import { createMerchantControlRouter } from './merchant-control.js';
 import { createMerchantMetricsRouter } from './merchant-metrics.js';
 import { createPayHaltsRouter, type PayHaltsDeps } from './pay-halts.js';
-import { createB2bRampRouter } from '../b2b-ramp/router.js';
-import { createCustomerEmailNamespaceRouter } from '../customer-emails/router.js';
 
 export { findUnguardedFounderProcedures, founderProcedure } from './founder-procedure.js';
 
@@ -51,7 +49,6 @@ export const FOUNDER_ONLY_PREFIXES = [
   'payHalts.history',
   'payHalts.operatorStatus',
   'payHalts.pendingClears',
-  'b2bRamp.founderStatus',
 ] as const;
 
 export function createPayNamespaces(deps: {
@@ -150,8 +147,6 @@ export function createPayNamespaces(deps: {
     createCheckoutBrandingRouter(deps.checkoutBranding),
     createCheckoutMethodsRouter(deps.checkoutMethods),
     createReceivingWalletRouter(deps.receivingWallet),
-    createB2bRampRouter({ founderAuthority: deps.founderAuthority, sql: deps.sql }),
-    createCustomerEmailNamespaceRouter({ sql: deps.sql }),
   );
 }
 export type PayNamespacesRouter = ReturnType<typeof createPayNamespaces>;

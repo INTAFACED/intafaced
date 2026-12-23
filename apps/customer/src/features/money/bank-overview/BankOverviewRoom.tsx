@@ -58,9 +58,6 @@ export function BankOverview() {
           <a className="lt-button lt-button-primary" href={bankPath('spaces')}>
             <Text k="index.create.space" />
           </a>
-          <a className="lt-button lt-button-secondary" href="/uc/withdraw">
-            <Text k="custody.withdraw" />
-          </a>
         </div>
       }
       hero={

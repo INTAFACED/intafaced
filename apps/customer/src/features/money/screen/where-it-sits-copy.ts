@@ -256,7 +256,6 @@ export const whereCopy = defineCopy('money.where', {
   'Desk ready none': 'Nothing',
   'Desk ready unknown': 'Not known',
   'Desk ready no price': 'Not valued',
-  'Desk addresses': 'Saved addresses',
   'Desk places': 'Where your total sits, by place',
   'Desk place none': 'Nothing held yet',
   'Desk holdings title': 'Every asset',

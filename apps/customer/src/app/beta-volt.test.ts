@@ -12,7 +12,7 @@ import { allServices, visibleSections } from '../features/more/screen/tiles';
 const shownRooms = new Set(betaScreens.rooms);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 const links = () => appMenuLinks();
-const ACCOUNT_ROWS = ['/view', '/uc/account', '/uc/safe', '/verification', '/developers', '/pay/onboarding'];
+const ACCOUNT_ROWS = ['/view', '/uc/account', '/uc/safe', '/verification', '/developers'];
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -259,19 +259,12 @@ describe("the beta's menus", () => {
     expect(Object.keys(APP_LINKS)).toEqual(['home', 'trade', 'money', 'account']);
     expect(links().filter((href) => isHiddenPath(pathOf(href)))).toEqual([]);
     expect(ACCOUNT_ROWS.filter((href) => isHiddenPath(href))).toEqual([]);
-    expect(['/pay/scheduled', '/trade/positions', '/pay/team', '/pay/merchant'].filter(isHiddenPath)).toEqual([]);
+    expect(['/bank/ramps/new', '/trade/positions', '/pay/developer'].filter(isHiddenPath)).toEqual([]);
   });
 });
 
 describe("the beta's menus, by what the build switches on and the account can use (#10300, #10301)", () => {
-  const SWITCHED = ['/pay/scheduled', '/pay/team', '/pay/merchant'];
-  const on = () => vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList([...betaScreens.rooms, ...SWITCHED], rooms));
-
-  it('leave out a shown room whose feature this build switches off (#10300: Scheduled payments)', () => {
-    on();
-    expect(isHiddenPath('/pay/scheduled')).toBe(true);
-    expect(betaOffFeatureFor('/pay/scheduled')?.status).toBe('blocked');
-  });
+  const on = () => vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
 
   it('leave out the venue rooms while the venue door is off, and bring them back when it is on (#10300: Positions)', () => {
     on();
@@ -281,20 +274,14 @@ describe("the beta's menus, by what the build switches on and the account can us
     expect(isHiddenPath('/trade/positions')).toBe(false);
   });
 
-  it('give a personal account no business room, and a business account its rooms (#10301: Team and roles)', () => {
+  it('give a personal account no business room, and a business account its rooms (#10301)', () => {
     on();
     const businessRows = () => links().filter((href) => betaOffFeatureFor(pathOf(href))?.needs === 'business');
-    expect(isHiddenPath('/pay/team')).toBe(true);
-    expect(isHiddenPath('/pay/merchant')).toBe(true);
-    expect(links().map(pathOf)).not.toContain('/pay/merchant');
+    expect(isHiddenPath('/pay/developer')).toBe(true);
+    expect(links().map(pathOf)).not.toContain('/pay/developer');
     expect(businessRows()).toEqual([]);
     setBetaAccess({ business: true, venue: false });
-    expect(isHiddenPath('/pay/team')).toBe(false);
-  });
-
-  it('never treat opening a business account as a business room', () => {
-    on();
-    expect(betaOffFeatureFor('/pay/onboarding')).toBeUndefined();
+    expect(isHiddenPath('/pay/developer')).toBe(false);
   });
 });
 
@@ -389,7 +376,7 @@ describe('betaHides', () => {
     expect(betaHides('/trade/futures/BTC-PERP', desk(false))).toBe(true);
   });
 
-  it('never hides sign-in, the public pages or the merchant portal pages', () => {
+  it('never hides sign-in or the public pages', () => {
     const list = betaRoomList(betaScreens.rooms, rooms);
     expect(betaHides('/login', list)).toBe(false);
     expect(betaHides('/register', list)).toBe(false);

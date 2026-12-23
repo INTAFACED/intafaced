@@ -51,9 +51,6 @@ const schema = serviceEnvSchema
         z.coerce.number().int().min(1000).optional(),
       ),
 
-      PAY_B2B_RAMP: z.enum(['off', 'on']).default('off'),
-      PAY_B2B_RAMP_LICENCE_ATTESTATION: z.string().optional(),
-
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
 
       LEDGER_CUSTODY_LAYER: z

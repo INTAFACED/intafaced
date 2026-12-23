@@ -4,6 +4,8 @@ The payments core: merchants, the payment lifecycle, settlement into the ledger,
 
 No balances (the ledger holds them), no choosing between rails, no processor named. Captured money sits in `pay:clearing:<merchantId>`: ours to hold, the merchant's to receive, not yet theirs to spend; a new adapter must pass `runRailAdapterConformance` (`src/rails/conformance.ts`) before merge.
 
+Subscriptions and mandates, the business ramp, provider terms, provider settlement and customer receipt emails wait in git at the tag `before-purge-2026-12-22`: only hidden rooms called them (project-state decision PR #5314, and project-state decision PR #5326 on the payment parts). Their tables stay. Nothing that posts, holds, limits or freezes money left with them.
+
 - `payment_events` is the append-only history (trigger); `payments.status` is a projection. There is deliberately no `captured_amount` column. Order events by `seq`, not `ts`.
 - Idempotency keys are business keys, never random: `payment.refund:<paymentId>:<refundId>` needs a caller-supplied `refundId`; `settlement:<merchantId>:<window>:<assetId>` includes the asset or a second asset strands its takings in clearing.
 - Order: inbound rail first, ledger second; outbound ledger first, rail second, and a rail refusal reverses the posting in the same call. A refund id already in flight is refused, not re-sent.
@@ -29,7 +31,6 @@ Internal tRPC (`src/router.ts`). Money is a decimal string both ways; a JSON num
 - Internal settlement (W-withdraw-14) without `BANK_URL` refuses `pay.internal_settlement_unwired`. Cancel (W-withdraw-07): a `held` row whose send was journalled stays held until the original outcome is known; returned funds are recredited only by a second founder.
 - `POST /internal/closure-check` answers svc-identity only; a failed read is 503, never an empty list. `merchantControl.topUp.options` always refuses `pay.topup_unconfigured`.
 - Config with no default, blank refuses by name: `PAY_KYB_APPLICATION_DUE_DAYS`, `PAY_DESTINATION_HOLD_SECONDS` (J-merchant-02 #5), `PAY_PRODUCT_IMAGE_MAX_BYTES`, `PAY_CHECKOUT_LOGO_MAX_BYTES`, `PAY_SETTLEMENT_ASSETS`, `PAY_KYB_DOC_KEY`, `PAY_WEBHOOK_SECRET_KEY` (encrypts webhook signing secrets; blank also sends no event), `PAY_KYB_MALWARE_SCANNER` (no real scanner connected), `PAY_SCREENING_SCREENER` (blank refuses every custodial send).
-- Provider terms (PH-merchant-01, `founderAdmin.providerTerms.*`, `src/provider-terms/`): each payment provider's fee schedule (per settlement asset: minor-unit decimals, percent, fixed), rounding rule and reserve terms (`none`, or a rolling percent held for N days on the gross or net). The owner records them; every part may stay blank and refuses by name only where it is used (`pay.provider_terms_unset`, `pay.provider_fee_schedule_unset`, `pay.provider_fee_asset_unset`, `pay.provider_rounding_unset`, `pay.provider_reserve_terms_unset`), never at start-up. One founder per edit, versioned, append-only history. Contract terms only: nothing here posts.
 
 ### Which rails are real
 
