@@ -587,9 +587,7 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   add(
     same && Boolean(launch?.readiedAt),
     'readied',
-    same && launch?.readiedAt
-      ? `readied ${launch.readiedAt}`
-      : 'this stack was not readied by verify launch (gates, TEST content)',
+    same && launch?.readiedAt ? `readied ${launch.readiedAt}` : 'this stack was not readied by verify launch (gates, TEST content)',
     `${RUN} launch`,
   );
   return checks;
@@ -795,7 +793,6 @@ async function launch(opts, io) {
       io.say(`${PREFIX} launch: no test is titled ${missing.join(', ')} #<n>`);
       return 2;
     }
-    const files = [...new Set(opts.ids.flatMap((id) => [...index.get(id).files.keys()]))];
     const venue = launchVenue(
       opts.ids.flatMap((id) => [...index.get(id).files.values()]),
       process.env,
@@ -841,9 +838,7 @@ async function launch(opts, io) {
   };
   writeJson(LAUNCH, record);
   if (!record.readiedAt) {
-    io.say(
-      `${PREFIX} launch: readying it as a journeys shard is readied (gates and TEST content)`,
-    );
+    io.say(`${PREFIX} launch: readying it as a journeys shard is readied (gates and TEST content)`);
     try {
       await readyStack(io);
       record.readiedAt = new Date().toISOString();
