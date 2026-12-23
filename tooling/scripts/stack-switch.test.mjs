@@ -127,6 +127,13 @@ test('a service restarts when what it runs on changed, and a new table is never 
   assert.notEqual(both()[0], three, 'a version that only adds a database step still takes its service along, so the step runs');
   assert.notEqual(buildMarks(dir).rust('four'), four);
   assert.equal(both()[1], two);
+  const venue = () => buildMarks(dir).script(['packages/a']);
+  const [site, five] = [buildMarks(dir).script(), venue()];
+  put('services/svc-one/dist/index.js', '2');
+  assert.equal(venue(), five, 'the TEST venue stays when nothing it runs on changed');
+  put('packages/b/dist/index.js', '3');
+  assert.notEqual(venue(), five, 'it goes along when its adapter changed, or a package under that (#16826)');
+  assert.equal(buildMarks(dir).script(), site, 'and the sites beside it stay');
   const seams = { filesOf: () => ['0001_a.sql', '0002_b.sql'], recorded: (s) => (s === 'ops' ? ['0001_a', '0002_b'] : ['0001_a.sql']) };
   assert.deepEqual(schemasBehind(['trade', 'ops'], seams), ['trade']);
   fs.rmSync(dir, { recursive: true, force: true });
