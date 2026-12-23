@@ -7,6 +7,18 @@ useDemoNode();
 
 const SENTENCE = 'if btc closes the hour below 44k, close half';
 const WAIT_ID = '0b8f6a5e-5d0b-4c57-9f5d-1f1d6a4d2c11';
+const HALF_AT_44K = {
+  symbol: 'BTC-PERP',
+  direction: 'below',
+  targetPrice: '44000',
+  wait: {
+    sentence: SENTENCE,
+    frame: '1h',
+    plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+    owner: null,
+    held: '0.25',
+  },
+};
 const at = (ms) => new Date(DEMO_NOW + ms).toISOString();
 const shots = process.env.PERPS_FIT_SHOTS;
 const picture = (page, name) => (shots ? page.screenshot({ path: `${shots}/wait-${name}.png` }) : null);
@@ -140,23 +152,37 @@ test('a sentence with "if" waits, asks when it happens, and opens the review', a
   expect(sent.filter((url) => !/notify/.test(url))).toEqual([]);
 });
 
+// Catches: a message opened from outside the app whose order is lost, because its first reads fail while the app still starts.
+test('the link in the message opens the review, also when the first reads fail', async ({ page }) => {
+  let world;
+  await openDesk(page, 1440, 900, async () => {
+    world = await waitingWorld(page);
+    world.wait(HALF_AT_44K);
+  });
+  world.happen();
+  const [{ href }] = world.notices;
+  let refused = 0;
+  await page.route(/\/api\/notify\/trpc\/notify\.alerts(\?|$)/, (route) => {
+    refused += 1;
+    return refused > 4
+      ? route.fallback()
+      : route.fulfill({ status: 503, json: { code: 'edge.upstream_unreachable', message: 'No answer.' } });
+  });
+  await page.goto(href);
+  const review = page.getByTestId('venue-close-review');
+  await expect(review.locator('[data-line="close-size"]')).toHaveAttribute('data-value', '0.125', { timeout: 40_000 });
+  expect(refused).toBeGreaterThan(4);
+  expect(world.answers).toEqual(['opened']);
+  expect(page.url()).not.toContain('wait=');
+  await picture(page, 'link-1440');
+});
+
 // Catches: a phone that gets the message and has no way to stop, review or answer it.
 test('on a phone the waiting order is listed, asks, and opens the same review', async ({ page }) => {
   let world;
   await openDesk(page, 390, 844, async () => {
     world = await waitingWorld(page);
-    world.wait({
-      symbol: 'BTC-PERP',
-      direction: 'below',
-      targetPrice: '44000',
-      wait: {
-        sentence: SENTENCE,
-        frame: '1h',
-        plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
-        owner: null,
-        held: '0.25',
-      },
-    });
+    world.wait(HALF_AT_44K);
   });
   await showPart(page, 'Positions');
   await orders(page);
