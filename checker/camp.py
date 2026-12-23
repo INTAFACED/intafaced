@@ -63,15 +63,16 @@ def run(root,d,tests=None):
     rep=f'{root}/{d}/r.json'
     if os.path.exists(rep): os.remove(rep)
     sel=' '.join(f'src/{t}.test.ts' for t in tests) if tests else ''
-    try: subprocess.run(f'pnpm exec vitest run {sel} --bail=1 --reporter=json --outputFile={rep}',shell=True,cwd=f'{root}/{d}',capture_output=True,text=True,timeout=420)
+    try: rc=subprocess.run(f'pnpm exec vitest run {sel} --bail=1 --reporter=json --outputFile={rep}',shell=True,cwd=f'{root}/{d}',capture_output=True,text=True,timeout=420).returncode
     except subprocess.TimeoutExpired: return 'timeout'
+    if rc==0: return None
     try: j=json.load(open(rep))
     except Exception: return 'no report'
     for x in j['testResults']:
         for k in x['assertionResults']:
             if k['status']=='failed': return x['name'].split('/src/')[-1].replace('.test.ts','')+' > '+k['title'][:70]+' > '+re.sub(r'\s+',' ',(k.get('failureMessages') or [''])[0])[:90]
         if x['status']=='failed': return x['name'].split('/src/')[-1]+' (file) '+re.sub(r'\s+',' ',x.get('message') or '')[:90]
-    return None
+    return 'failed, the report names no test'
 def named():
     ns={}; exec(open('checker/named.py').read(),ns); return ns['P']
 def copy(i):
@@ -112,6 +113,10 @@ if __name__=='__main__':
     d=copy(0); say('BASE cut',run(C,d),'| base old, tests that left',run(O,d,GONE))
     if kind=='auto': M,seen=muts(); say('lines that stay',seen,'| mistakes in lines the tests that left run',len(M),'| here',len(M[k::n]))
     else: M=named(); say('chosen',len(M),'| here',len(M[k::n]))
+    done=set(l.rstrip('\n') for l in open('checker/done.txt'))
+    if kind=='auto': M=[m for m in M if f'{m[0]}|{m[1]+1}|{m[5].strip()[:100].strip()}' not in done]
+    else: M=[M[int(i)] for i in open('checker/again.txt').read().split()]
+    say('again',len(M),'| here',len(M[k::n]))
     q=queue.Queue(); [q.put(m) for m in M[k::n]]
     T=[threading.Thread(target=auto if kind=='auto' else names,args=(q,i)) for i in range(W)]
     [t.start() for t in T]; [t.join() for t in T]; say('DONE')

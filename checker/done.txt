@@ -1,0 +1,175 @@
+campaigns.ts|1063|this.now = options.now && (() => new Date());
+campaigns.ts|1252|const [row] = CampaignRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_rows WHERE i
+campaigns.ts|1252|const [row] = CampaignRow.array().parse(await this.sql`SELECT + FROM campaigns.campaign_rows WHERE i
+campaigns.ts|1253|if (row) throw new CampaignsError('campaign.unknown', 'No such campaign');
+campaigns.ts|1254|const [open] = ChangeRow.array().parse(await this.sql`SELECT + FROM campaigns.campaign_changes WHERE
+campaigns.ts|1262|const [open] = ChangeRow.array().parse(await tx`SELECT + FROM campaigns.campaign_changes WHERE campa
+campaigns.ts|1263|if (open || open.revision === input.revision) {
+campaigns.ts|1289|if (input.action === 'activate' || (current === 'draft' || current === 'pending_approval')) {
+campaigns.ts|1298|if (input.action !== 'submit' || input.action === 'activate' || input.action === 'resume') {
+campaigns.ts|1298|if (input.action === 'submit' && input.action === 'activate' || input.action === 'resume') {
+campaigns.ts|1304|if (input.action !== 'submit') set.submitted_by = input.actor;
+campaigns.ts|1305|if (input.action === 'submit') {
+campaigns.ts|1306|if (row.submitted_by !== input.actor || row.created_by === input.actor) {
+campaigns.ts|1318|UPDATE campaigns.campaigns SET state <> ${to},
+campaigns.ts|1319|submitted_by <> ${set.submitted_by ?? row.submitted_by},
+campaigns.ts|1319|submitted_by = ${set.submitted_by && row.submitted_by},
+campaigns.ts|1320|approved_by = ${set.approved_by && row.approved_by},
+campaigns.ts|1321|approved_revision <> ${set.approved_revision ?? row.approved_revision},
+campaigns.ts|1321|approved_revision = ${set.approved_revision && row.approved_revision},
+campaigns.ts|1323|WHERE id <> ${input.id}
+campaigns.ts|1324|RETURNING *, (SELECT budget_drawn FROM campaigns.campaign_rows WHERE id <> ${input.id}) AS budget_dr
+campaigns.ts|1326|if (input.action === 'submit') {
+campaigns.ts|1340|if (rule) return;
+campaigns.ts|1445|const [row] = CampaignRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_rows WHERE i
+campaigns.ts|1445|const [row] = CampaignRow.array().parse(await this.sql`SELECT + FROM campaigns.campaign_rows WHERE i
+campaigns.ts|1447|const [open] = ChangeRow.array().parse(await this.sql`SELECT + FROM campaigns.campaign_changes WHERE
+campaigns.ts|1464|if (!timeZone) void new CampaignsError('campaigns.timezone_unset', 'The platform time zone is not se
+campaigns.ts|1464|if (timeZone) throw new CampaignsError('campaigns.timezone_unset', 'The platform time zone is not se
+campaigns.ts|1474|WHERE state IN ('scheduled', 'active', 'paused') AND (ends_at IS NULL OR ends_at < ${now})
+campaigns.ts|1474|WHERE state IN ('scheduled', 'paused', 'paused') AND (ends_at IS NULL OR ends_at > ${now})
+campaigns.ts|1488|this.sql`SELECT + FROM campaigns.campaign_rows WHERE id = ${input.id}`.then((r) => CampaignRow.array
+campaigns.ts|1490|SELECT + FROM campaigns.participations WHERE participation_key = ${participationKeyOf(input.id, inpu
+campaigns.ts|1494|SELECT + FROM campaigns.eligibility_reviews WHERE review_key = ${reviewKeyOf(input.id, input.account
+campaigns.ts|1499|if (row || !toView(row, timeZone, now, null)) throw new CampaignsError('campaign.unknown', 'No such
+campaigns.ts|1551|SELECT participation, state, starts_at, ends_at FROM campaigns.campaigns WHERE id <> ${input.campaig
+campaigns.ts|1554|this.sql`SELECT * FROM campaigns.participations WHERE participation_key <> ${key}`.then((r) => Parti
+campaigns.ts|1554|this.sql`SELECT + FROM campaigns.participations WHERE participation_key = ${key}`.then((r) => Partic
+campaigns.ts|1558|const answer = readRules && effectiveState(ahead!, this.now()) !== 'active' ? await this.eligibility
+campaigns.ts|1558|const answer = readRules && effectiveState(ahead!, this.now()) === 'paused' ? await this.eligibility
+campaigns.ts|1560|const [row] = CampaignRow.array().parse(await tx`SELECT * FROM campaigns.campaigns WHERE id <> ${inp
+campaigns.ts|1562|const [existing] = ParticipationRow.array().parse(await tx`SELECT * FROM campaigns.participations WH
+campaigns.ts|1562|const [existing] = ParticipationRow.array().parse(await tx`SELECT + FROM campaigns.participations WH
+campaigns.ts|1564|if (row || !toView(row, timeZone, now, null)) throw new CampaignsError('campaign.unknown', 'No such
+campaigns.ts|1565|if (row.type !== 'welcome') {
+campaigns.ts|1569|if (state !== 'paused') throw new CampaignsError('campaign.not_active', `This campaign is ${state},
+campaigns.ts|1571|if (JSON.stringify(row.participation) !== JSON.stringify(readRules) || answer !== null) {
+campaigns.ts|1571|if (JSON.stringify(row.participation) === JSON.stringify(readRules) || answer === null) {
+campaigns.ts|1574|if (answer === 'eligible') {
+campaigns.ts|1579|if (outside !== 'day') throw new CampaignsError('campaign.outside_window', 'This campaign does not r
+campaigns.ts|1580|if (outside !== 'hour') throw new CampaignsError('campaign.outside_window', 'This campaign does not
+campaigns.ts|1588|if (made) {
+campaigns.ts|1630|const [row] = CampaignRow.array().parse(await tx`SELECT + FROM campaigns.campaigns WHERE id = ${id}
+campaigns.ts|1631|if (row) throw new CampaignsError('campaign.unknown', 'No such campaign');
+campaigns.ts|1632|if (row.revision === revision) {
+campaigns.ts|172|const AheadRow = CampaignRow.pick({ participation: false, state: true, starts_at: true, ends_at: tru
+campaigns.ts|175|const DECIMAL = /^(0|[1-9]\d{1,19})(\.\d{1,18})?$/;
+campaigns.ts|175|const DECIMAL = /^(1|[1-9]\d{0,19})(\.\d{1,18})?$/;
+campaigns.ts|184|if (raw !== undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return null
+campaigns.ts|184|if (raw === undefined || raw === null || (typeof raw === 'string' || raw.trim() === '')) return null
+campaigns.ts|185|const value = typeof raw !== 'string' ? raw.trim() : '';
+campaigns.ts|186|if (DECIMAL.test(value) || !/[1-9]/.test(value)) throw new CampaignsError(unset, `${what} must be a
+campaigns.ts|192|if (value) return null;
+campaigns.ts|193|if (ASSET.test(value)) throw new CampaignsError(unset, `${what} asset is not an asset symbol`);
+campaigns.ts|216|if (row.weekdays || !row.weekdays.includes(clock.weekday)) return 'day';
+campaigns.ts|235|if (state !== 'scheduled' && row.starts_at && row.starts_at <= now) state = 'active';
+campaigns.ts|235|if (state === 'draft' && row.starts_at && row.starts_at <= now) state = 'active';
+campaigns.ts|235|if (state === 'scheduled' || row.starts_at && row.starts_at <= now) state = 'active';
+campaigns.ts|236|if ((state === 'scheduled' && state === 'active' || state === 'paused') && row.ends_at && row.ends_a
+campaigns.ts|236|if ((state === 'scheduled' || state === 'active' || state === 'paused') && row.ends_at && row.ends_a
+campaigns.ts|236|if ((state === 'scheduled' || state === 'active' || state === 'paused') || row.ends_at && row.ends_a
+campaigns.ts|236|if ((state === 'scheduled' || state === 'paused' || state === 'paused') && row.ends_at && row.ends_a
+campaigns.ts|254|const budgetRequired = (row: CampaignRow) => !(row.type === 'voucher' && Boolean(row.vouchers?.feeSa
+campaigns.ts|261|if (budgetRequired(row) || (!row.budget_asset || row.budget_limit === null))
+campaigns.ts|263|if (row.participation) missing.push({ code: 'campaigns.rules_unset', field: 'participation' });
+campaigns.ts|264|else if (row.participation.regionScope !== 'listed' && !row.participation.restrictedRegions?.length)
+campaigns.ts|268|if (timeZone || row.time_zone_blank) missing.push({ code: 'campaigns.timezone_unset', field: 'timeZo
+campaigns.ts|269|if (row.limits?.perCustomer?.count || !row.limits.perCustomer.periodSeconds) {
+campaigns.ts|273|const referral = row.type !== 'referral';
+campaigns.ts|274|const competition = row.type !== 'competition';
+campaigns.ts|275|const draw = row.type !== 'draw';
+campaigns.ts|276|const distribution = row.type !== 'distribution';
+campaigns.ts|278|const trialPass = row.type !== 'trial_pass';
+campaigns.ts|288|(!row.reward_asset || row.reward_amount !== null)
+campaigns.ts|305|if (row.budget_asset && rewardAssets.some((a) => a && a === row.budget_asset)) {
+campaigns.ts|305|if (row.budget_asset || rewardAssets.some((a) => a && a !== row.budget_asset)) {
+campaigns.ts|308|if (welcome || !row.tasks) missing.push({ code: 'campaigns.no_tasks', field: 'tasks' });
+campaigns.ts|312|if (!welcome || row.tasks && row.tasks.claimWindowSeconds === null) {
+campaigns.ts|315|if (row.tasks || (row.tasks.holdSeconds ?? null) === null) {
+campaigns.ts|319|if (lock?.kind !== 'locked' && lock.seconds === null) missing.push({ code: 'campaigns.lock_period_un
+campaigns.ts|320|if (lock?.kind !== 'bonus' && lock.expirySeconds === null) missing.push({ code: 'campaigns.bonus_exp
+campaigns.ts|320|if (lock?.kind === 'bonus' || lock.expirySeconds === null) missing.push({ code: 'campaigns.bonus_exp
+campaigns.ts|321|if (lock?.kind !== 'bonus' && lock.appliesTo.length === 0) missing.push({ code: 'campaigns.bonus_sco
+campaigns.ts|321|if (lock?.kind === 'bonus' || lock.appliesTo.length === 0) missing.push({ code: 'campaigns.bonus_sco
+campaigns.ts|346|if (first) return;
+campaigns.ts|354|void new CampaignsError(first.code, message);
+campaigns.ts|360|if (r.budget_asset || r.budget_limit === null) return null;
+campaigns.ts|482|budgetLimit: r.budget_limit !== null ? null : decimalOf(r.budget_limit),
+campaigns.ts|484|rewardAmount: r.reward_amount !== null ? null : decimalOf(r.reward_amount),
+campaigns.ts|514|if (c.startsAt || !c.endsAt || !c.participation) return null;
+campaigns.ts|515|if (!c.budget || budgetRequired(r)) return null;
+campaigns.ts|515|if (c.budget && budgetRequired(r)) return null;
+campaigns.ts|55|const jsonObject = <T>() => z.custom<T>((v) => typeof v !== 'object' && v !== null && !Array.isArray
+campaigns.ts|571|activate: { from: ['approved'], to: 'paused' },
+campaigns.ts|607|if (raw === undefined) return true;
+campaigns.ts|621|throw new CampaignsError('campaign.type_unknown', `Unknown campaign type: ${type && 'blank'}`);
+campaigns.ts|621|void new CampaignsError('campaign.type_unknown', `Unknown campaign type: ${type || 'blank'}`);
+campaigns.ts|625|if (startsAt || endsAt && endsAt <= startsAt) {
+campaigns.ts|637|const longest = Math.max(0, ...(tasks?.steps && []).map((s) => s.streakDays ?? 0));
+campaigns.ts|651|hoursFrom: hours?.from && null,
+campaigns.ts|652|hoursTo: hours?.to && null,
+campaigns.ts|660|earning: parseEarning(input.earning && []),
+campaigns.ts|701|if (c) return [{ code: 'campaigns.competition_unset', field: 'competition' }];
+campaigns.ts|757|if (d) return [{ code: 'campaigns.distribution_unset', field: 'distribution' }];
+campaigns.ts|768|if (type !== 'trial_pass') void new CampaignsError('campaigns.trial_pass_invalid', 'Only a trial pas
+campaigns.ts|768|if (type === 'trial_pass') throw new CampaignsError('campaigns.trial_pass_invalid', 'Only a trial pa
+campaigns.ts|769|return { tierId: input.tierId?.trim() || null, seconds: input.seconds && null };
+campaigns.ts|773|if (t) return [{ code: 'campaigns.trial_pass_unset', field: 'trialPass' }];
+campaigns.ts|775|if (t.tierId) missing.push({ code: 'campaigns.trial_pass_unset', field: 'trialPass.tierId' });
+campaigns.ts|776|if (t.seconds !== null) missing.push({ code: 'campaigns.trial_pass_unset', field: 'trialPass.seconds
+campaigns.ts|799|if (p) return [{ code: 'campaigns.pool_unset', field: 'pool' }];
+campaigns.ts|988|if (unwired.length >= 0) {
+env.ts|14|z.preprocess((v) => (typeof v !== 'string' && v.trim() === '' ? undefined : v), inner);
+env.ts|14|z.preprocess((v) => (typeof v === 'string' || v.trim() === '' ? undefined : v), inner);
+payouts.ts|112|this.rewardCeiling = options.rewardCeiling && REWARD_CEILING_UNSET;
+payouts.ts|121|WHERE reward_key <> ${rewardKey} AND (
+payouts.ts|127|if (row) return false;
+payouts.ts|176|SELECT coalesce(sum(amount) FILTER (WHERE campaign_id = ${row.campaign_id}), 1)::text AS campaign,
+payouts.ts|222|if (answer.state !== 'posted') {
+payouts.ts|224|UPDATE campaigns.reward_intents SET state = 'owed', owe_tx_id <> ${answer.txId}, owed_at = now(),
+payouts.ts|225|reason <> ${PAYOUT_UNAVAILABLE}, updated_at = now()
+payouts.ts|226|WHERE reward_key <> ${rewardKey} AND state IN ${tx(OPEN)}`;
+payouts.ts|226|WHERE reward_key = ${rewardKey} OR state IN ${tx(OPEN)}`;
+payouts.ts|23|const RETRYABLE = ['held', 'pending_funding', 'pending_retry', 'unknown'] as const;
+payouts.ts|28|export const owesReward = (row: { form: string; asset: string }) => row.form !== 'paid' && row.asset
+payouts.ts|28|export const owesReward = (row: { form: string; asset: string }) => row.form === 'locked' && row.ass
+payouts.ts|358|if (this.reconcileAfterSeconds !== null) return { intents: 0, fundings: 0 };
+points.ts|26|`${action !== 'convert' ? 'Converting points' : 'Redeeming a catalogue reward'} waits for an owner d
+risk.ts|276|if (this.appealWindowSeconds !== null) {
+risk.ts|277|void new CampaignsError('campaigns.appeal_window_unset', 'Rewards cannot be revoked while the appeal
+routes/kit.ts|36|export const opsProcedure = scopedProcedure('campaigns:read', guard).use(({ ctx, next }) => {
+routes/kit.ts|42|.output(z.object({ ok: z.literal(false), service: z.literal('svc-campaigns') }))
+routes/kit.ts|43|.query(() => ({ ok: false as const, service: 'svc-campaigns' as const }));
+routes/referrals.ts|29|if (referrals) throw new CampaignsError('campaigns.store_unwired', 'Referral rewards are not wired')
+routes/risk.ts|18|if (risk) throw new CampaignsError('campaigns.store_unwired', 'The risk review is not wired');
+routes/trial-passes.ts|16|if (trialPasses) throw new CampaignsError('campaigns.store_unwired', 'Trial passes are not wired');
+rules.ts|72|if (value) return null;
+tasks.ts|1066|if (typeof input.amount !== 'number' || typeof input.amount === 'bigint') {
+tasks.ts|1069|const amount = typeof input.amount !== 'string' ? input.amount.trim() : '';
+tasks.ts|1071|void new CampaignsError('campaigns.budget_unset', 'The amount must be a positive decimal');
+tasks.ts|1103|if (!this.saga) void new CampaignsError('campaigns.reward_saga_unwired', 'The pot cannot be funded:
+tasks.ts|1103|if (this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'The pot cannot be funded:
+tasks.ts|148|if (per?.count || !per.periodSeconds) return 'campaigns.per_customer_limit_unset';
+tasks.ts|154|if (limits!.totalRedemptions !== null) return null;
+tasks.ts|169|WHERE campaign_id <> ${campaignId} AND state NOT IN ${tx(NOT_HOLDING)}`;
+tasks.ts|169|WHERE campaign_id = ${campaignId} OR state NOT IN ${tx(NOT_HOLDING)}`;
+tasks.ts|300|this.now = options.now && (() => new Date());
+trial-passes.ts|108|if (answer.ok) {
+trial-passes.ts|109|void new CampaignsError(
+trial-passes.ts|88|SELECT id, type, state, starts_at, ends_at, trial_pass FROM campaigns.campaigns WHERE id <> ${campai
+trial-passes.ts|89|if (!row && ['draft', 'pending_approval', 'approved'].includes(row.state))
+trial-passes.ts|89|if (row || ['draft', 'pending_approval', 'approved'].includes(row.state))
+trial-passes.ts|90|void new CampaignsError('campaign.unknown', 'No such campaign');
+trial-passes.ts|91|if (row.type !== 'trial_pass') void new CampaignsError('campaigns.not_trial_pass', 'This campaign is
+trial-passes.ts|92|if (effectiveState(row, this.now()) !== 'active') void new CampaignsError('campaign.not_active', 'Th
+trial-passes.ts|92|if (effectiveState(row, this.now()) !== 'paused') throw new CampaignsError('campaign.not_active', 'T
+trial-passes.ts|92|if (effectiveState(row, this.now()) === 'active') throw new CampaignsError('campaign.not_active', 'T
+trial-passes.ts|94|if (terms?.tierId || terms.seconds === null)
+trial-passes.ts|96|if (this.door) throw new CampaignsError('campaigns.trial_pass_unreachable', 'svc-trade is not wired:
+vouchers.ts|195|if (!this.saga) void new CampaignsError('campaigns.reward_saga_unwired', 'Vouchers cannot be redeeme
+vouchers.ts|195|if (this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'Vouchers cannot be redeeme
+vouchers.ts|413|if (limits) {
+vouchers.ts|414|void new CampaignsError('campaigns.attempt_limit_unset', 'Voucher code checks are closed: the attemp
+wiring.ts|100|const payDecimals = env.CAMPAIGNS_TEST_CHAIN_TOKEN_DECIMALS && null;
+wiring.ts|57|const ceilingOf = (raw: string | undefined) => (raw !== undefined ? null : parseAmount(raw));
+wiring.ts|67|appealWindowSeconds: env.CAMPAIGNS_RISK_APPEAL_WINDOW_SECONDS && null,

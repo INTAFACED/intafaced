@@ -20,14 +20,14 @@ jobs:
       matrix:
         g:
           [
-            'owed 0/1',
-            'named 0/2',
-            'named 1/2',
-            'auto 0/5',
-            'auto 1/5',
-            'auto 2/5',
-            'auto 3/5',
-            'auto 4/5',
+            'named 0/1',
+            'auto 0/7',
+            'auto 1/7',
+            'auto 2/7',
+            'auto 3/7',
+            'auto 4/7',
+            'auto 5/7',
+            'auto 6/7',
           ]
     services:
       postgres:
