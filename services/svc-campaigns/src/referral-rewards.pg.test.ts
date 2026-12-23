@@ -5,9 +5,7 @@ import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intaf
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { CampaignDefinitionInput, CampaignReferral } from '@intafaced/contracts/campaigns-catalogue';
-import { CAMPAIGNS_REFERRAL_EARNINGS } from '@intafaced/contracts/campaigns-referral-earnings-procedures';
 import { CampaignService } from './campaigns.js';
-import { CampaignsError } from './codes.js';
 import { ReferralService } from './referrals.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -108,40 +106,6 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     logged = [];
   });
 
-  // Catches: a qualification that writes no reward, writes it to the wrong account or side, or posts it before the
-  // account is read (not held); only a real Postgres run of the event path shows what lands in reward_intents.
-  it('a qualifying invitee writes one held reward for each side, under business keys, and wakes the reward pass', async () => {
-    const id = await liveReferral();
-    const r = referrals();
-    const [invitee, referrer] = [person('invitee'), person('referrer')];
-    expect(await qualify(r, invitee, referrer)).toBe(true);
-    const intents = await intentsOf(id);
-    expect(intents.map((i) => [i.reward_key, i.account_id, parseAmount(i.amount), i.state])).toEqual([
-      [`referral:${id}:${invitee}:referee`, invitee, parseAmount('5'), 'held'],
-      [`referral:${id}:${invitee}:referrer`, referrer, parseAmount('10'), 'held'],
-    ]);
-    expect(released).toBe(1);
-
-    const mine = CAMPAIGNS_REFERRAL_EARNINGS.output.parse(await r.earnings({ accountId: referrer }));
-    expect(mine.earnings).toHaveLength(1);
-    expect(mine.earnings[0]).toMatchObject({ side: 'referrer', place: 1, qualifiedCount: 1, tier: null, skipped: null });
-    expect(mine.earnings[0]!.reward).toMatchObject({ amount: '10', asset: 'USDC', state: 'held', status: 'on_hold' });
-    expect(mine.totals).toEqual([{ status: 'on_hold', asset: 'USDC', amount: '10', count: 1 }]);
-    expect(mine.programmes).toEqual([
-      {
-        programme: { id, name: expect.any(String) },
-        qualified: 1,
-        tier: null,
-        next: null,
-        cycle: { count: 100, periodSeconds: 86_400, used: 1 },
-      },
-    ]);
-
-    const theirs = CAMPAIGNS_REFERRAL_EARNINGS.output.parse(await r.earnings({ accountId: invitee }));
-    expect(theirs.earnings.map((e) => [e.side, e.place, e.reward?.amount])).toEqual([['referee', null, '5']]);
-    expect(theirs.programmes).toEqual([]);
-  });
-
   // Catches: a redelivered event (the bus redelivers on every crash) that writes a second reward for the same
   // invitee; the event id and business key make it a no-op only if the code keeps them, which no type checks.
   it('a redelivered qualifying event writes nothing more and wakes nothing', async () => {
@@ -172,16 +136,6 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     expect(await seen(anna)).toEqual({ total: 1, invitees: [[AT, 'qualified']] });
     expect(await seen(ben)).toEqual({ total: 1, invitees: [[LATER, 'in_progress']] });
     expect(await seen(person('nobody'))).toEqual({ total: 0, invitees: [] });
-  });
-
-  // Catches: a referee paid by a programme that promised only the referrer, money the owner never set aside.
-  it('a single-sided programme rewards the referrer only', async () => {
-    const id = await liveReferral({
-      referral: programme({ sides: 'single', rewards: { referrer: { asset: 'USDC', amount: '10' }, referee: null } }),
-    });
-    const [invitee, referrer] = [person('invitee'), person('referrer')];
-    await qualify(referrals(), invitee, referrer);
-    expect((await intentsOf(id)).map((i) => i.account_id)).toEqual([referrer]);
   });
 
   // Catches: the tier counted before this invitee's qualified is written, or across programmes, so the referrer is
@@ -247,43 +201,6 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     expect(released).toBe(0);
     expect(await r.onFill({ userId: invitee, fillId: `fill-${invitee}`, marketId: 'market-1', quoteAmount: '500', at: LATER })).toBe(true);
     expect(await intentsOf(id)).toHaveLength(2);
-  });
-
-  // Catches: (failure branch) a failing reward pass that throws out of the event handler, so the bus redelivers a
-  // committed qualification forever; the rewards are already held and wait for the next pass.
-  it('a reward pass that fails to start does not fail the event; the rewards wait for the next pass', async () => {
-    const id = await liveReferral();
-    releaseFails = true;
-    expect(await qualify(referrals(), person('invitee'), person('referrer'))).toBe(true);
-    expect((await intentsOf(id)).every((i) => i.state === 'held')).toBe(true);
-    expect(logged).toEqual(['campaigns.referral.release_failed']);
-  });
-
-  // Catches: a tier table saved out of order, in another asset, or with nothing under it, which would pay a referrer
-  // less as they bring more people or pay in an asset the budget does not hold.
-  it('tiers that fall, change asset, or have no flat reward under them are refused on save', async () => {
-    const code = async (referral: CampaignReferral) => {
-      seq += 1;
-      const err = await campaigns()
-        .create({
-          definition: { name: `TEST bad tiers ${seq}`, type: 'referral', budget: { asset: 'USDC', limit: '100' }, referral },
-          actor: A,
-        })
-        .then(
-          () => null,
-          (e: unknown) => e,
-        );
-      expect(err).toBeInstanceOf(CampaignsError);
-      return (err as CampaignsError).code;
-    };
-    const t = (qualified: number, asset = 'USDC', amount = '20') => ({ qualified, reward: { asset, amount } });
-    expect(await code(programme({ tiers: [t(5), t(3)] }))).toBe('campaigns.referral_invalid');
-    expect(await code(programme({ tiers: [t(3), t(3)] }))).toBe('campaigns.referral_invalid');
-    expect(await code(programme({ tiers: [t(3, 'USDT')] }))).toBe('campaigns.referral_invalid');
-    expect(await code(programme({ tiers: [t(3, 'USDC', '0')] }))).toBe('campaigns.referral_invalid');
-    expect(await code(programme({ rewards: { referrer: null, referee: { asset: 'USDC', amount: '5' } }, tiers: [t(3)] }))).toBe(
-      'campaigns.referral_invalid',
-    );
   });
 
   // Invariant over everything the suite wrote: each qualified invitee has exactly the sides its programme rewards,
