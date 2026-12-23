@@ -1,4 +1,3 @@
-import type { Amount } from '@intafaced/ledger-client';
 const TRADE_PUBLIC_TAPE_LIMIT_UNSET = 'trade.public_tape_limit_unset' as const;
 
 const PUBLIC_TAPE_LIMIT_MAX = 500;
@@ -102,8 +101,4 @@ export function publishedOpenOrdersLimit(value: number | undefined | null): numb
     throw new OpenOrdersLimitUnsetError('orders.open limit is unset — refuse to invent 100', TRADE_OPEN_ORDERS_LIMIT_UNSET);
   }
   return value;
-}
-
-export function fillsProveNoFill(filledQty: Amount, fills: { count: number; qty: Amount }): boolean {
-  return fills.count === 0 && fills.qty === 0n && filledQty === 0n;
 }

@@ -28,15 +28,6 @@ export type ReconcileCase =
 
 export type ReconcileAction = 'deleted' | 'released' | 'fail_closed' | 'none';
 
-export interface ReconcileResult {
-  readonly orderId: string;
-  readonly case: ReconcileCase;
-  readonly action: ReconcileAction;
-  readonly holdBefore: string;
-  readonly engineLive: boolean | null;
-  readonly detail: string;
-}
-
 export type MarketZone = 'higher_risk';
 
 export interface Market {

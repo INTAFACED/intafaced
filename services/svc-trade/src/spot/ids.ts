@@ -14,7 +14,3 @@ function derive(namespace: string, name: string): string {
 export function orderIdFor(userId: string, marketId: string, clientOrderId: string): string {
   return derive('intafaced.trade.order', `${userId}:${marketId}:${clientOrderId}`);
 }
-
-export function fillIdFor(marketId: string, sequence: number): string {
-  return derive('intafaced.trade.fill', `${marketId}:${sequence}`);
-}
