@@ -1,11 +1,14 @@
 #![allow(
+    dead_code,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    dead_code,
     reason = "a test harness: each suite uses part of it, and a failure is the point"
 )]
+
+use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -21,9 +24,10 @@ use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::cards::core::{self, IssueAsk};
 use svc_bank::cards::issuer::Issuer;
-use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{NoRankTier, RankTier, Settings, Wiring as CardsWiring};
+use svc_bank::cards::terms::{CashbackRates, PartnerTerms};
+use svc_bank::cards::{RankTier, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
+use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
@@ -38,11 +42,13 @@ use svc_bank::transfers::ports::Bus;
 use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
-pub use crate::support::TestDb;
+pub use support::TestDb;
+use svc_bank::cards::NoRankTier;
 
 pub const SECRET: &str = "a-bank-card-ops-db-edge-secret-long-enough";
 pub const INTERNAL: &str = "a-bank-card-ops-db-internal-secret-long-ok";
 pub const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
+pub const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 pub const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
 pub const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 pub const CUSTOMER: &[&str] = &["bank:read", "bank:write"];
@@ -174,16 +180,6 @@ impl Book {
                 .sum(),
         )
     }
-    pub fn input_of(&self, key: &str) -> Option<Json> {
-        self.0
-            .lock()
-            .unwrap()
-            .booked
-            .iter()
-            .find(|b| b.1 == key)
-            .map(|b| b.2.clone())
-    }
-
     pub fn all_holds(&self, asset: &str) -> String {
         format_amount(
             self.0
@@ -226,6 +222,15 @@ impl Book {
             .iter()
             .find(|b| b.1 == key)
             .map(|b| b.3.clone())
+    }
+    pub fn input_of(&self, key: &str) -> Option<Json> {
+        self.0
+            .lock()
+            .unwrap()
+            .booked
+            .iter()
+            .find(|b| b.1 == key)
+            .map(|b| b.2.clone())
     }
     pub fn fail_on(&self, prefix: &str, f: Fail) {
         self.0.lock().unwrap().fail = Some((prefix.to_owned(), f));
@@ -479,6 +484,24 @@ impl Freeze for Posting {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct Rank(pub Arc<Mutex<Option<&'static str>>>);
+
+impl Rank {
+    pub fn set(&self, tier: Option<&'static str>) {
+        *self.0.lock().unwrap() = tier;
+    }
+}
+
+impl RankTier for Rank {
+    fn card_tier_of(&self, _user: &str) -> Result<String, Refusal> {
+        let tier = *self.0.lock().unwrap();
+        tier.map(str::to_owned).ok_or_else(|| {
+            svc_bank::partner::refuse("bank.rank_unavailable", "IDENTITY_URL is unset")
+        })
+    }
+}
+
 struct NoPeople;
 
 impl Directory for NoPeople {
@@ -508,6 +531,26 @@ impl Default for Opts {
             settings: Settings::default(),
         }
     }
+}
+
+pub fn partner_terms() -> PartnerTerms {
+    PartnerTerms {
+        custody_mode: Some("partner_holds".to_owned()),
+        balances: Some(vec![
+            ("USDT".to_owned(), "100".to_owned()),
+            ("USDC".to_owned(), "500".to_owned()),
+            ("BTC".to_owned(), "1".to_owned()),
+        ]),
+        spend_from: Some(vec!["USDT".to_owned(), "USDC".to_owned(), "BTC".to_owned()]),
+        ..PartnerTerms::nothing_reported()
+    }
+}
+
+pub fn tier_rates(asset: &str) -> CashbackRates {
+    svc_bank::cards::terms::parse_cashback_rates(Some(&format!(
+        r#"{{"assetId":"{asset}","rates":{{"standard":100,"metal":200}}}}"#
+    )))
+    .unwrap()
 }
 
 pub struct Kit {
@@ -729,6 +772,22 @@ pub fn authorize(k: &Kit, card: &str, reference: &str, amount: &str) -> Answer {
     )
 }
 
+pub fn authorize_with(
+    k: &Kit,
+    card: &str,
+    reference: &str,
+    amount: &str,
+    extra: &[(&str, Json)],
+) -> Answer {
+    let mut fields = vec![
+        ("cardId", Json::str(card)),
+        ("authorizationRef", Json::str(reference)),
+        ("amount", Json::str(amount)),
+    ];
+    fields.extend(extra.iter().cloned());
+    op(k, "ops.cardAuthorize", &fields)
+}
+
 pub fn capture(k: &Kit, card: &str, reference: &str, amount: &str) -> Answer {
     op(
         k,
@@ -759,6 +818,19 @@ pub fn resume(k: &Kit, card: &str, reference: &str) -> Answer {
         &[
             ("cardId", Json::str(card)),
             ("authorizationRef", Json::str(reference)),
+        ],
+    )
+}
+
+pub fn fund_pot(k: &Kit, asset: &str, amount: &str) -> Answer {
+    k.ledger.fees(asset, amount);
+    op(
+        k,
+        "ops.fundCashbackPot",
+        &[
+            ("windowId", Json::str(format!("w-{}", uuid()))),
+            ("assetId", Json::str(asset)),
+            ("amount", Json::str(amount)),
         ],
     )
 }

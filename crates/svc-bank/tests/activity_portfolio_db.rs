@@ -8,6 +8,7 @@
 )]
 
 use crate::support;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -51,6 +52,52 @@ type Account = (String, String, String, String);
 struct Book {
     balances: Arc<Mutex<BTreeMap<Account, Amount>>>,
     journal: Arc<Mutex<Vec<Leg>>>,
+}
+
+impl Book {
+    fn leg(
+        &self,
+        tx: &str,
+        (owner_type, owner): (&str, &str),
+        asset: &str,
+        direction: &'static str,
+        amount: &str,
+        at: i64,
+    ) {
+        let a = amt(amount);
+        let key = (
+            owner_type.to_owned(),
+            owner.to_owned(),
+            asset.to_owned(),
+            "available".to_owned(),
+        );
+        *self.balances.lock().unwrap().entry(key).or_default() +=
+            if direction == "debit" { a } else { -a };
+        self.journal.lock().unwrap().push((
+            tx.to_owned(),
+            owner_type.to_owned(),
+            owner.to_owned(),
+            asset.to_owned(),
+            direction,
+            a,
+            at,
+        ));
+    }
+    fn deposit(&self, tx: &str, user: &str, asset: &str, amount: &str, at: i64) {
+        self.leg(tx, ("user", user), asset, "debit", amount, at);
+    }
+    fn transfer(
+        &self,
+        tx: &str,
+        from: (&str, &str),
+        to: (&str, &str),
+        asset: &str,
+        amount: &str,
+        at: i64,
+    ) {
+        self.leg(tx, from, asset, "credit", amount, at);
+        self.leg(tx, to, asset, "debit", amount, at);
+    }
 }
 
 impl Ledger for Book {
@@ -184,8 +231,7 @@ impl CloseSource for NoCandles {
 
 struct Bank {
     door: BankDoor,
-    /// Kept so the database lives as long as the door.
-    _db: TestDb,
+    db: TestDb,
 }
 
 fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
@@ -236,7 +282,7 @@ fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
         },
         ..activity::Wiring::none()
     });
-    Bank { door, _db: db }
+    Bank { door, db }
 }
 
 fn person(user: &str) -> Vec<(String, String)> {
@@ -283,6 +329,17 @@ impl Answer {
             .and_then(|r| r.get("data"))
             .cloned()
             .unwrap_or(Json::Null)
+    }
+    fn trpc(&self) -> String {
+        match self
+            .1
+            .get("error")
+            .and_then(|e| e.get("data"))
+            .and_then(|d| d.get("code"))
+        {
+            Some(Json::String(c)) => c.clone(),
+            _ => "ok".to_owned(),
+        }
     }
 }
 
@@ -354,6 +411,126 @@ fn create(b: &Bank, user: &str, asset: &str, name: &str) -> String {
 
 fn now() -> i64 {
     door::system_now().0
+}
+
+#[test]
+fn the_balance_page_names_each_personal_sends_fee_and_state_other_entries_fee_stays_unknown() {
+    let Some((b, book, _)) = setup() else { return };
+    let t = now();
+    book.deposit("tx-deposit", ADA, "USDT", "100", t - 2 * DAY);
+    book.transfer(
+        "tx-send",
+        ("user", ADA),
+        ("user", BOB),
+        "USDT",
+        "20",
+        t - DAY,
+    );
+    b.db.client()
+        .execute(
+            "INSERT INTO bank.personal_transfers \
+             (transfer_id, ledger_tx_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status, posted_at) \
+             VALUES ('fee-send-1', 'tx-send', $1, gen_random_uuid(), $2, 'USDT', 20, 'posted', now())",
+            &[&ADA, &BOB],
+        )
+        .unwrap();
+
+    let page = call(&b, ADA, "portfolio.balanceEntries", r#"{"assetId":"USDT"}"#).ok();
+    let entries = arr(&page, "entries");
+    let send = entries
+        .iter()
+        .find(|e| text(e, "txId") == "tx-send")
+        .unwrap();
+    let deposit = entries
+        .iter()
+        .find(|e| text(e, "txId") != "tx-send")
+        .unwrap();
+    assert_eq!(
+        (text(send, "state"), text(send, "fee")),
+        ("completed".to_owned(), "0".to_owned())
+    );
+    assert_eq!(
+        (text(deposit, "state"), text(deposit, "fee")),
+        ("completed".to_owned(), "null".to_owned())
+    );
+    assert_eq!(text(page.get("sumCheck").unwrap(), "balance"), "80");
+
+    let bobs = call(&b, BOB, "portfolio.balanceEntries", r#"{"assetId":"USDT"}"#).ok();
+    let entries = arr(&bobs, "entries");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        (
+            text(&entries[0], "txId"),
+            text(&entries[0], "state"),
+            text(&entries[0], "fee")
+        ),
+        ("tx-send".to_owned(), "completed".to_owned(), "0".to_owned())
+    );
+}
+
+#[test]
+fn counts_a_users_space_balances_free_and_locked_with_their_main_balance() {
+    let Some((b, book, _)) = setup() else { return };
+    let t = now();
+    let holiday = create(&b, ADA, "BTC", "Holiday");
+    let bobs = create(&b, BOB, "BTC", "Bobs");
+    book.deposit("tx-1", ADA, "USDT", "100", t);
+    book.deposit("tx-2", ADA, "BTC", "0.5", t);
+    book.transfer(
+        "tx-3",
+        ("user", ADA),
+        ("subaccount", &holiday),
+        "BTC",
+        "0.4",
+        t,
+    );
+    book.deposit("tx-4", BOB, "BTC", "100", t);
+    book.transfer(
+        "tx-5",
+        ("user", BOB),
+        ("subaccount", &bobs),
+        "BTC",
+        "100",
+        t,
+    );
+    let out = call(&b, ADA, "portfolio.summary", "").ok();
+    assert_eq!(text(&out, "totalUsd"), "30100.00");
+    assert_eq!(text(&out, "change24hUsd"), "500.00");
+    let only_space = call(
+        &b,
+        ADA,
+        "portfolio.summary",
+        &format!(r#"{{"scope":"{holiday}"}}"#),
+    )
+    .ok();
+    assert_eq!(text(&only_space, "totalUsd"), "24000.00");
+}
+
+#[test]
+fn refuses_a_space_that_is_not_the_callers_without_reading_it() {
+    let Some((b, _, _)) = setup() else { return };
+    let bobs = create(&b, BOB, "USDT", "Bobs");
+    let summary = call(
+        &b,
+        ADA,
+        "portfolio.summary",
+        &format!(r#"{{"scope":"{bobs}"}}"#),
+    );
+    assert_eq!(summary.trpc(), "NOT_FOUND");
+    let breakdown = call(
+        &b,
+        ADA,
+        "portfolio.balanceBreakdown",
+        &format!(r#"{{"accountId":"{bobs}"}}"#),
+    );
+    assert_eq!(breakdown.trpc(), "NOT_FOUND");
+    let entries = call(
+        &b,
+        ADA,
+        "portfolio.balanceEntries",
+        &format!(r#"{{"assetId":"USDT","accountId":"{bobs}"}}"#),
+    );
+    assert_eq!(entries.trpc(), "BAD_REQUEST");
 }
 
 #[test]

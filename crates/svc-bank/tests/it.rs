@@ -30,22 +30,30 @@ mod card_ops_desk_reads_db;
 mod card_ops_ledger_db;
 #[path = "card_ops_partner_db.rs"]
 mod card_ops_partner_db;
+#[path = "card_ops_product_db.rs"]
+mod card_ops_product_db;
 #[path = "cards_core_db.rs"]
 mod cards_core_db;
 #[path = "cards_own_rules_db.rs"]
 mod cards_own_rules_db;
 #[path = "cards_reads_db.rs"]
 mod cards_reads_db;
+#[path = "closure_body.rs"]
+mod closure_body;
 #[path = "door_callers.rs"]
 mod door_callers;
 #[path = "earn_db.rs"]
 mod earn_db;
+#[path = "env_parity.rs"]
+mod env_parity;
 #[path = "global_send_db.rs"]
 mod global_send_db;
 #[path = "global_sim_db.rs"]
 mod global_sim_db;
 #[path = "guard_grid.rs"]
 mod guard_grid;
+#[path = "input_parity.rs"]
+mod input_parity;
 #[path = "ops_approval_golden.rs"]
 mod ops_approval_golden;
 #[path = "ops_desk_db.rs"]
@@ -68,12 +76,16 @@ mod partner_public_stack;
 mod pay_withdrawal_addresses_keys;
 #[path = "ramps_book_db.rs"]
 mod ramps_book_db;
+#[path = "ramps_offramp_db.rs"]
+mod ramps_offramp_db;
 #[path = "ramps_onramp_db.rs"]
 mod ramps_onramp_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
 #[path = "store_pg.rs"]
 mod store_pg;
+#[path = "test_seed_db.rs"]
+mod test_seed_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
 #[path = "transfers_schedules_db.rs"]

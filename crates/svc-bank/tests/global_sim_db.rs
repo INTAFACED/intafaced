@@ -8,17 +8,23 @@
 )]
 
 use crate::support;
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine as _;
+use hmac::{Hmac, Mac};
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
+use service_kit::time::js_date;
+use sha2::{Digest, Sha256};
 use svc_bank::db::Store;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
+use svc_bank::global::holds::SCREENING_OPERATOR;
 use svc_bank::global::refusals;
 use svc_bank::global::sim::{self, GLOBAL_SIM_RAIL, SimPorts};
 use svc_bank::global::{Settings as GlobalSettings, Wiring as GlobalWiring};
@@ -34,9 +40,6 @@ use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 use svc_bank::transfers::{Settings as TransfersSettings, Wiring as TransfersWiring};
 
-use hmac::{Hmac, Mac};
-use service_kit::time::js_date;
-use sha2::{Digest, Sha256};
 use support::TestDb;
 
 const SECRET: &str = "cccccccccccccccccccccccccccccccc";
@@ -327,7 +330,9 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables { currencies: None },
+        tables: Tables {
+            currencies: None,
+        },
     }
 }
 
@@ -437,16 +442,15 @@ impl Answer {
             _ => "none".to_owned(),
         }
     }
-    fn refused(&self, code: &str) {
-        assert_ne!(self.0, 200, "{}", self.1.compact());
-        assert_eq!(self.cause(), code, "{}", self.1.compact());
-    }
-
     fn message(&self) -> String {
         match self.1.get("error").and_then(|e| e.get("message")) {
             Some(Json::String(m)) => m.clone(),
             _ => String::new(),
         }
+    }
+    fn refused(&self, code: &str) {
+        assert_ne!(self.0, 200, "{}", self.1.compact());
+        assert_eq!(self.cause(), code, "{}", self.1.compact());
     }
 }
 
@@ -1089,6 +1093,80 @@ fn a_send_held_for_review_is_paid_at_the_lock_it_was_confirmed_on_even_when_rele
 }
 
 #[test]
+fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_posted_asked_for_a_file_released_it_posts_once()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    r.ledger.fund(USER, "500");
+    let big = with_field(&fresh(&r.body), "amount", Json::str("500"));
+    let waiting = me.send(&big).ok();
+    matches(&waiting, &[("status", "held"), ("ledgerTxId", "null")]);
+    let id = s(&waiting, "id");
+    assert_eq!(r.ledger.transfers().len(), 0);
+    let ops = Caller::new(&r, OP_A, COMPLIANCE);
+    let queue = items(&ops.get("global.ops.holds", &limit(10)));
+    let mine = queue
+        .iter()
+        .find(|one| s(one, "sendId") == id)
+        .expect("in the queue");
+    matches(
+        mine,
+        &[("heldBy", SCREENING_OPERATOR), ("infoRequest", "null")],
+    );
+    matches(
+        &me.get("global.hold.get", &id_of(&id)),
+        &[("state", "requested"), ("infoRequest", "null")],
+    );
+    matches(
+        &me.send(&big).ok(),
+        &[("id", &id), ("status", "held"), ("ledgerTxId", "null")],
+    );
+    assert_eq!(r.ledger.balance(), "600");
+    matches(&me.send(&r.body).ok(), &[("status", "sent")]);
+    assert_eq!(r.ledger.rail(), "40");
+    ops.get(
+        "global.ops.requestInfo",
+        &Json::obj([
+            ("sendId", Json::str(&id)),
+            ("infoRequest", Json::str("TEST: a bank statement")),
+        ]),
+    );
+    matches(
+        &me.get("global.hold.get", &id_of(&id)),
+        &[
+            ("state", "requested"),
+            ("infoRequest", "TEST: a bank statement"),
+        ],
+    );
+    let file = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4 TEST");
+    matches(
+        &me.get(
+            "global.hold.uploadProof",
+            &Json::obj([
+                ("id", Json::str(&id)),
+                ("name", Json::str("statement.pdf")),
+                ("type", Json::str("application/pdf")),
+                ("contentBase64", Json::str(file)),
+            ]),
+        ),
+        &[("state", "under_review"), ("proofUploaded", "true")],
+    );
+    assert_eq!(r.ledger.transfers().len(), 1);
+    let released = Caller::new(&r, OP_B, COMPLIANCE).get("global.ops.release", &send_id_of(&id));
+    matches(&released, &[("status", "sent")]);
+    is_text(&released, "ledgerTxId");
+    assert_eq!(r.ledger.transfers().len(), 2);
+    assert!(r.ledger.transfers().iter().any(
+        |(k, t)| *k == format!("bank.transfer.rail:{id}:0") && *t == s(&released, "ledgerTxId")
+    ));
+    assert_eq!(r.ledger.rail(), "540");
+    assert_eq!(r.ledger.balance(), "60");
+    matches(&me.send(&big).ok(), &[("id", &id), ("status", "sent")]);
+    assert_eq!(r.ledger.transfers().len(), 2);
+}
+
+#[test]
 fn a_screened_send_whose_balance_was_spent_while_it_waited_fails_on_release_with_nothing_posted() {
     let Some(db) = db() else { return };
     let r = ready(&db, Mount::default());
@@ -1651,6 +1729,44 @@ fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_w
     );
 }
 
+#[test]
+fn names_itself_the_customer_read_and_the_ops_summary_carry_its_test_label_and_no_other_ports_do() {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let label = s(&me.get("global.partner", &Json::Null), "standIn");
+    assert!(label.starts_with("TEST "), "{label}");
+    assert_eq!(
+        me.get("global.partner", &Json::Null).compact(),
+        Json::obj([("standIn", Json::str(&label))]).compact()
+    );
+    let stand_in_only = mount(
+        &db,
+        &Book::default(),
+        &Mount {
+            catalogue: Some(stack_value("BANK_GLOBAL_SIM_JSON")),
+            ..Mount::default()
+        },
+    );
+    let summary = call_raw(&stand_in_only, OP_A, COMPLIANCE, "global.ops.summary", None).ok();
+    let rails = summary.get("rails").unwrap();
+    assert_eq!(s(rails, "corridors"), "live");
+    assert!(
+        s(rails, "standIn").starts_with("TEST "),
+        "{}",
+        rails.compact()
+    );
+    let unset = mount(&db, &Book::default(), &Mount::default());
+    assert_eq!(
+        call_raw(&unset, USER, READ, "global.partner", None)
+            .ok()
+            .compact(),
+        r#"{"standIn":null}"#
+    );
+}
+
+const MISSING: &str = "44444444-4444-4444-8444-444444444444";
+
 type Record = (String, Vec<(String, String)>, Vec<(String, Option<Json>)>);
 
 fn records() -> Vec<Record> {
@@ -1685,6 +1801,20 @@ fn records() -> Vec<Record> {
     out
 }
 
+fn status_of(code: &str) -> u16 {
+    match code {
+        "BAD_REQUEST" => 400,
+        "UNAUTHORIZED" => 401,
+        "FORBIDDEN" => 403,
+        "NOT_FOUND" => 404,
+        "CONFLICT" => 409,
+        "PRECONDITION_FAILED" => 412,
+        "TOO_MANY_REQUESTS" => 429,
+        "SERVICE_UNAVAILABLE" => 503,
+        other => panic!("no status for {other}"),
+    }
+}
+
 const SAMPLER: &[&str] = &["bank:read", "bank:write", "admin:read", "admin:compliance"];
 
 fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {
@@ -1699,6 +1829,99 @@ fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {
             ..Mount::default()
         }),
     )
+}
+
+const RECORD_GAPS: &[&str] = &[
+    "global.ops.failed #0 accept {}: bank.global_list_limit_unset 400",
+    "global.ops.holds #0 accept {}: bank.global_list_limit_unset 400",
+    "global.ops.proof #0 accept {\"sendId\":\"11111111-1111-4111-8111-111111111111\"}: bank.hold_not_found 404",
+    "global.ops.recalls #0 accept {}: bank.global_list_limit_unset 400",
+];
+
+#[test]
+fn svc_banks_global_routes_reach_each_record_samples_verdict() {
+    let Some(db) = db() else { return };
+    let door = samples_bank(&db, false);
+    let store = db.store();
+    space::with(&store, |c| space::ensure_primary(c, USER, "USDT")).unwrap();
+    sql(
+        &db,
+        "UPDATE bank.spaces SET id = 'd5c9e3a4-6f7b-4c8d-8e1f-2a3b4c5d6e7f' WHERE user_id::text = '11111111-1111-4111-8111-111111111111'",
+    );
+    let all = records();
+    assert!(all.len() >= 20, "{} global records", all.len());
+    let mut ran = 0;
+    let mut gaps: Vec<String> = Vec::new();
+    for (path, refusals, samples) in &all {
+        for (i, (verdict, input)) in samples.iter().enumerate() {
+            let label = format!(
+                "{path} #{i} {verdict} {}",
+                input.as_ref().map_or("undefined".to_owned(), Json::compact)
+            );
+            let text = input.as_ref().map(Json::compact);
+            let res = call_raw(&door, USER, SAMPLER, path, text.as_deref());
+            if verdict == "refuse" {
+                assert_eq!(res.0, 400, "{label}: {}", res.1.compact());
+            } else if res.0 != 200 {
+                let code = res.cause();
+                let listed = refusals.iter().find(|(c, _)| *c == code);
+                match listed {
+                    Some((_, http)) => {
+                        assert_eq!(res.0, status_of(http), "{label}: {}", res.1.compact());
+                    }
+                    None => gaps.push(format!("{label}: {code} {}", res.0)),
+                }
+            }
+            ran += 1;
+        }
+    }
+    assert!(ran >= 38, "{ran} samples");
+    assert_eq!(gaps, RECORD_GAPS);
+}
+
+#[test]
+fn global_hold_get_global_cancel_and_global_receipt_send_a_missing_send_as_the_record_lists_it() {
+    let Some(db) = db() else { return };
+    let door = samples_bank(&db, false);
+    let all = records();
+    for path in ["global.hold.get", "global.cancel", "global.receipt"] {
+        let (_, refusals, _) = all.iter().find(|(p, _, _)| p == path).unwrap();
+        let res = call(&door, USER, SAMPLER, path, &id_of(MISSING));
+        assert!(
+            res.1.compact().contains("bank.global_not_found"),
+            "{path}: {}",
+            res.1.compact()
+        );
+        assert!(
+            refusals
+                .iter()
+                .any(|(c, h)| c == "bank.global_not_found" && h == "NOT_FOUND"),
+            "{path}"
+        );
+        assert_eq!(res.0, 404, "{path}: {}", res.1.compact());
+    }
+}
+
+#[test]
+fn global_recall_sends_a_missing_send_as_the_record_lists_it() {
+    let Some(db) = db() else { return };
+    let door = samples_bank(&db, false);
+    let res = call(
+        &door,
+        USER,
+        SAMPLER,
+        "global.recall",
+        &Json::obj([
+            ("id", Json::str(MISSING)),
+            ("reason", Json::str("Wrong account")),
+        ]),
+    );
+    assert!(
+        res.1.compact().contains("bank.global_not_found"),
+        "{}",
+        res.1.compact()
+    );
+    assert_eq!(res.0, 404, "{}", res.1.compact());
 }
 
 #[test]

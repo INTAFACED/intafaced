@@ -135,6 +135,13 @@ impl TestDb {
         self.client().query_one(sql, &[]).unwrap().get(0)
     }
 
+    pub fn regclass(&self, name: &str) -> Option<String> {
+        self.client()
+            .query_one("SELECT to_regclass($1)::text", &[&name])
+            .unwrap()
+            .get(0)
+    }
+
     pub fn store(&self) -> Store {
         db::open(&self.url, "svc-bank", 2, false).unwrap()
     }

@@ -6,6 +6,9 @@
     clippy::too_many_lines,
     reason = "a test: a failure is the point"
 )]
+
+use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -30,11 +33,10 @@ use svc_bank::transfers::ports::{
     AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, PartyHandles,
     RecipientState, RecipientUnavailable, SecurityLock,
 };
-use svc_bank::transfers::step_up::{self, Binding, CreateTransfer, Schedule, payload_hash};
+use svc_bank::transfers::step_up::{self, Binding, CreateTransfer, Schedule, ToUser, payload_hash};
 use svc_bank::transfers::{Approvals, Settings, Wiring as TransfersWiring};
 
-use crate::support::TestDb;
-use svc_bank::transfers::step_up::ToUser;
+use support::TestDb;
 
 const SECRET: &str = "a-bank-step-up-money-out-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-step-up-money-out-internal-secret-long";
@@ -221,19 +223,16 @@ impl RecipientState for Identity {
         self.0.account_of(user_id)
     }
 }
-
 impl SecurityLock for Identity {
     fn read(&self, user_id: &str) -> Result<LockState, svc_bank::errors::Refusal> {
         SecurityLock::read(&*self.0, user_id)
     }
 }
-
 impl PartyHandles for Identity {
     fn handle_of(&self, user_id: &str) -> Result<Option<String>, HandleUnavailable> {
         self.0.handle_of(user_id)
     }
 }
-
 impl ExtraControls for Identity {
     fn read(&self, user_id: &str) -> Result<Extras, svc_bank::errors::Refusal> {
         ExtraControls::read(&*self.0, user_id)
@@ -299,9 +298,11 @@ impl FakeIdentity {
     fn calls(&self) -> usize {
         self.0.lock().unwrap().calls
     }
-
     fn set_down(&self) {
         self.0.lock().unwrap().down = true;
+    }
+    fn set_timeout(&self) {
+        self.0.lock().unwrap().timeout = true;
     }
 }
 
@@ -428,7 +429,9 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables { currencies: None },
+        tables: Tables {
+            currencies: None,
+        },
     }
 }
 
@@ -724,6 +727,40 @@ fn refused(a: &Answer, code: &str, trpc: &str) {
 }
 
 #[test]
+fn transfers_to_user_with_a_note_reaches_personal_pay_and_not_the_space_transfer_path() {
+    let Some(b) = fixture(true) else { return };
+    let id = b.approvals.approve(&to_user_fields(
+        &b,
+        TRANSFER,
+        OTHER,
+        "USDT",
+        "5",
+        Some("October rent"),
+    ));
+    let a = call(
+        &b,
+        "transfers.toUser",
+        &to_user_input(
+            &b,
+            TRANSFER,
+            OTHER,
+            "5",
+            r#","note":"October rent""#,
+            Some(&id),
+        ),
+    )
+    .ok();
+    assert_eq!(text(&a, "note"), "October rent");
+    assert_eq!(text(&a, "reference"), "null");
+    assert_ne!(text(&a, "ledgerTxId"), "null");
+    assert_eq!(
+        b.ledger.keys(),
+        vec![format!("bank.transfer.p2p:{TRANSFER}:0")]
+    );
+    assert_eq!(b.sends(), 1);
+}
+
+#[test]
 fn refuses_without_an_approval_and_never_reaches_the_service() {
     let Some(b) = fixture(true) else { return };
     refused(
@@ -795,6 +832,17 @@ fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_
     assert_eq!(other_session.code(), "bank.step_up_required");
     assert_eq!(b.ledger.posts(), 1);
     assert_eq!(b.sends(), 1);
+}
+
+#[test]
+fn a_timeout_talking_to_identity_is_unavailable_503_and_nothing_posts() {
+    let Some(b) = fixture(true) else { return };
+    let id = b.approvals.approve(&base(&b));
+    b.approvals.set_timeout();
+    let a = to_user(&b, Some(&id));
+    assert_eq!(a.0, 503);
+    refused(&a, "bank.step_up_unavailable", "SERVICE_UNAVAILABLE");
+    b.untouched();
 }
 
 #[test]
@@ -940,6 +988,19 @@ fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
     b.untouched();
 }
 
+#[test]
+fn sending_to_yourself_by_user_id_does_not_prompt() {
+    let Some(b) = fixture(true) else { return };
+    let a = call(
+        &b,
+        "transfers.toUser",
+        &to_user_input(&b, TRANSFER, USER, "5", "", None),
+    )
+    .ok();
+    assert_ne!(text(&a, "ledgerTxId"), "null");
+    assert_eq!(b.approvals.calls(), 0);
+}
+
 fn create_input(b: &Bank, to: &str, approval: Option<&str>) -> String {
     let approval = approval.map_or(String::new(), |a| format!(r#","stepUpApprovalId":"{a}""#));
     format!(
@@ -959,6 +1020,19 @@ fn create_fields(b: &Bank, to: &str) -> Binding {
         note: None,
         reference: None,
     })
+}
+
+#[test]
+fn a_move_between_your_own_spaces_never_prompts() {
+    let Some(b) = fixture(true) else { return };
+    let a = call(&b, "transfers.create", &create_input(&b, &b.own_to, None)).ok();
+    assert_ne!(text(&a, "ledgerTxId"), "null");
+    assert_eq!(
+        b.ledger.keys(),
+        vec![format!("bank.transfer.own:{TRANSFER}:0")]
+    );
+    assert_eq!(b.sends(), 0);
+    assert_eq!(b.approvals.calls(), 0);
 }
 
 #[test]
@@ -1076,6 +1150,21 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     assert_eq!(b.approvals.calls(), asked, "cancel asked identity");
 }
 
+#[test]
+fn a_door_with_the_mode_off_and_no_identity_behaves_the_same() {
+    let Some(b) = fixture(false) else { return };
+    let identity = Identity::default();
+    let plain = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, false);
+    let a = send_on(
+        &plain,
+        "transfers.toUser",
+        &to_user_input(&b, TRANSFER, OTHER, "5", "", None),
+        principal(USER, SID, &["bank:read", "bank:write"]),
+    )
+    .ok();
+    assert_ne!(text(&a, "ledgerTxId"), "null");
+}
+
 const ACTOR: &str = USER;
 const PARITY_TO: &str = "99999999-9999-4999-8999-999999999999";
 
@@ -1092,6 +1181,48 @@ fn parity_to_user(note: Option<&str>, reference: Option<&str>, request: Option<&
         request_id: request,
     });
     payload_hash(b.action_type, &b.fields)
+}
+
+#[test]
+fn to_a_person_with_each_note_reference_and_request() {
+    assert_eq!(
+        parity_to_user(None, None, None),
+        "sha256:5e34247a828f5a2f7d8f952874ee97b85805d398219f3762fba62f2cd4be04b4"
+    );
+    assert_eq!(
+        parity_to_user(Some("Lunch, TEST"), None, None),
+        "sha256:68296efe83076b20a2326efb2382086ea3bd67cff303564cad3f98cb69f74f19"
+    );
+    assert_eq!(
+        parity_to_user(None, Some("INV-0042"), None),
+        "sha256:802491c53aab878246e0a438765747797fda9aae6ab6f296d61f610d908b76ad"
+    );
+    assert_eq!(
+        parity_to_user(
+            Some("Rent"),
+            Some("OCT"),
+            Some("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        ),
+        "sha256:4f1e600105fceedaa09d7fd6e395e7c140d3fafe949b9c4985612c8837e4e3bd"
+    );
+}
+
+#[test]
+fn to_another_persons_space_with_a_note_and_a_reference() {
+    let b = step_up::create_transfer_binding(&CreateTransfer {
+        actor: ACTOR,
+        transfer_id: "transfer:jbank04:1",
+        from_space_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        to_space_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        asset_id: "USDT",
+        amount: "40",
+        note: Some("Split bill"),
+        reference: Some("DIN-7"),
+    });
+    assert_eq!(
+        payload_hash(b.action_type, &b.fields),
+        "sha256:47c97407550b4b038cc39a8ebb1b6375e052fb8fb935c716d5888508f38e0aeb"
+    );
 }
 
 #[test]

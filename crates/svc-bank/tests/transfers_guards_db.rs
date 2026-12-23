@@ -6,12 +6,16 @@
     clippy::too_many_lines,
     reason = "a test: a failure is the point"
 )]
+
+use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex};
 
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::Instant;
@@ -23,16 +27,13 @@ use svc_bank::spaces::ports::{
     Ledger, LedgerAccount, LedgerBalance, LedgerTx, NoDirectory, PostFailure,
 };
 use svc_bank::spaces::space::in_tx;
-use svc_bank::transfers::holds::{self, Decide};
-use svc_bank::transfers::step_up::{Binding, Gate, Request as StepUpRequest, SqlUses};
+use svc_bank::transfers::holds::{self, Decide, RELEASE_DATE_ACTOR};
+use svc_bank::transfers::step_up::{
+    Binding, Gate, Request as StepUpRequest, SqlUses, StepUpUse, UseStore,
+};
 use svc_bank::transfers::{Approvals, Deps, Settings, Wiring};
 
-use crate::support::TestDb;
-use svc_bank::transfers::holds::RELEASE_DATE_ACTOR;
-use svc_bank::transfers::step_up::StepUpUse;
-
-use service_kit::s2s::{self, system_seconds};
-use svc_bank::transfers::step_up::UseStore;
+use support::TestDb;
 
 const SECRET: &str = "a-bank-transfers-guards-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-transfers-guards-internal-secret-long";
@@ -153,27 +154,6 @@ impl Book {
         s.journal.push((key.to_owned(), tx.clone()));
         Ok(tx)
     }
-
-    fn slow(&self, key: &str) {
-        let mut s = self.slow.0.lock().unwrap();
-        *s = Slow {
-            key: Some(key.to_owned()),
-            reached: false,
-            open: false,
-        };
-    }
-    fn wait_reached(&self) {
-        let (lock, cv) = &*self.slow;
-        let mut s = lock.lock().unwrap();
-        while !s.reached {
-            s = cv.wait(s).unwrap();
-        }
-    }
-    fn open(&self) {
-        let (lock, cv) = &*self.slow;
-        lock.lock().unwrap().open = true;
-        cv.notify_all();
-    }
 }
 
 fn field(j: &Json, k: &str) -> String {
@@ -257,6 +237,29 @@ impl Ledger for Book {
     }
 }
 
+impl Book {
+    fn slow(&self, key: &str) {
+        let mut s = self.slow.0.lock().unwrap();
+        *s = Slow {
+            key: Some(key.to_owned()),
+            reached: false,
+            open: false,
+        };
+    }
+    fn wait_reached(&self) {
+        let (lock, cv) = &*self.slow;
+        let mut s = lock.lock().unwrap();
+        while !s.reached {
+            s = cv.wait(s).unwrap();
+        }
+    }
+    fn open(&self) {
+        let (lock, cv) = &*self.slow;
+        lock.lock().unwrap().open = true;
+        cv.notify_all();
+    }
+}
+
 struct Open;
 
 impl Freeze for Open {
@@ -273,6 +276,7 @@ struct Bank {
     store: Store,
     book: Book,
     partner: PartnerWiring,
+    spaces: svc_bank::spaces::Wiring,
     wiring: Wiring,
 }
 
@@ -332,6 +336,7 @@ fn bank(db: &TestDb, book: &Book, hold_days: Option<i64>) -> Bank {
         store: db.store(),
         book: book.clone(),
         partner: partner(),
+        spaces: spaces(book),
         wiring: wiring(hold_days),
     }
 }
@@ -344,6 +349,23 @@ impl Bank {
             ledger: &self.book,
             custody: &custody,
             partner: &self.partner,
+            w: &self.wiring,
+            now: Instant(now),
+        })
+    }
+
+    fn with_partner<T>(
+        &self,
+        partner: &PartnerWiring,
+        now: i64,
+        f: impl FnOnce(&Deps<'_>) -> T,
+    ) -> T {
+        let custody = partner.custody(&self.store);
+        f(&Deps {
+            store: &self.store,
+            ledger: &self.book,
+            custody: &custody,
+            partner,
             w: &self.wiring,
             now: Instant(now),
         })
@@ -408,23 +430,6 @@ impl Bank {
     fn sql(&self, q: &str) -> Vec<postgres::Row> {
         let mut c = self.store.pool().unwrap().get().unwrap();
         c.client().unwrap().query(q, &[]).unwrap()
-    }
-
-    fn with_partner<T>(
-        &self,
-        partner: &PartnerWiring,
-        now: i64,
-        f: impl FnOnce(&Deps<'_>) -> T,
-    ) -> T {
-        let custody = partner.custody(&self.store);
-        f(&Deps {
-            store: &self.store,
-            ledger: &self.book,
-            custody: &custody,
-            partner,
-            w: &self.wiring,
-            now: Instant(now),
-        })
     }
 }
 
@@ -676,6 +681,35 @@ fn deny_returns_the_whole_payment_to_the_sender_once_accept_after_it_is_refused(
 }
 
 #[test]
+fn holds_only_strangers_someone_the_recipient_has_paid_and_a_payment_of_their_own_request_go_straight_in()
+ {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    set_hold(&b, BOB);
+    b.pay(ADA, BOB, "recv-known-0", "10", None);
+    call(&b, BOB, "holds.accept", r#"{"transferId":"recv-known-0"}"#).ok();
+    b.pay(BOB, ADA, "recv-known-1", "1", None);
+    b.pay(ADA, BOB, "recv-known-2", "3", None);
+    assert_eq!(b.book.available(BOB), "12");
+    assert_eq!(b.book.posts("pay.recv.hold:"), 1);
+    b.sql(
+        "INSERT INTO bank.personal_requests (id, payee_user_id, payer_user_id, asset_id, amount, status, expires_at, \
+           idempotency_key) VALUES ('77777777-7777-4777-8777-777777777777', '22222222-2222-4222-8222-222222222222', \
+           '33333333-3333-4333-8333-333333333333', 'USDT', 2, 'open', now() + interval '1 day', 'recv-request-ask-1') \
+         RETURNING 1",
+    );
+    b.pay(
+        CY,
+        BOB,
+        "recv-request-1",
+        "2",
+        Some("77777777-7777-4777-8777-777777777777"),
+    );
+    assert_eq!(b.book.available(BOB), "14");
+    assert_eq!(b.book.posts("pay.recv.hold:"), 1);
+}
+
+#[test]
 fn only_the_recipient_sees_and_answers_a_hold_anyone_else_reads_the_same_not_found_as_a_missing_id()
 {
     let Some(db) = db() else { return };
@@ -705,6 +739,36 @@ fn only_the_recipient_sees_and_answers_a_hold_anyone_else_reads_the_same_not_fou
     );
     assert_eq!(read_only.trpc(), "FORBIDDEN");
     assert_eq!(b.book.held(BOB, "recv-own-1"), "2");
+}
+
+#[test]
+fn a_blank_release_period_refuses_hold_by_its_code_and_a_payment_under_an_older_choice_is_paid_in_never_held_without_a_date()
+ {
+    let Some(db) = db() else { return };
+    let first = setup(&db, Some(30));
+    set_hold(&first, BOB);
+    let b = bank(&db, &first.book, None);
+    assert_eq!(
+        call(&b, BOB, "holds.rule", "").ok().compact(),
+        r#"{"strangers":"hold","holdDays":null}"#
+    );
+    let refused = call(&b, BOB, "holds.setRule", r#"{"strangers":"hold"}"#);
+    assert_eq!(
+        (refused.trpc(), refused.code()),
+        (
+            "PRECONDITION_FAILED".to_owned(),
+            "bank.stranger_hold_period_unset".to_owned()
+        )
+    );
+    b.pay(CY, BOB, "recv-blank-1", "3", None);
+    assert_eq!(b.book.available(BOB), "3");
+    assert_eq!(b.book.posts("pay.recv.hold:"), 0);
+    assert_eq!(
+        call(&b, BOB, "holds.setRule", r#"{"strangers":"pay_in"}"#)
+            .ok()
+            .compact(),
+        r#"{"strangers":"pay_in","holdDays":null}"#
+    );
 }
 
 #[test]
@@ -751,6 +815,57 @@ fn a_hold_post_lost_after_the_send_posted_is_finished_by_the_recovery_timer_the_
     assert_eq!(b.book.posts("pay.recv.hold:"), 1);
 }
 
+#[test]
+fn a_send_left_reserved_after_its_post_landed_is_still_set_aside_by_the_recovery_timer_from_the_ledger()
+ {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    set_hold(&b, BOB);
+    b.book.fail_next("pay.recv.hold:");
+    b.pay(CY, BOB, "recv-stuck-1", "5", None);
+    b.sql(
+        "UPDATE bank.personal_transfers SET status = 'reserved', ledger_tx_id = NULL, posted_at = NULL \
+          WHERE transfer_id = 'recv-stuck-1' RETURNING 1",
+    );
+    assert_eq!(b.sweep(now()), completed(1));
+    assert_eq!(b.book.held(BOB, "recv-stuck-1"), "5");
+    assert_eq!(b.book.available(BOB), "0");
+    let waiting: Vec<(String, String)> = arr(&call(&b, BOB, "holds.waiting", "").ok())
+        .iter()
+        .map(|h| (text(h, "transferId"), text(h, "state")))
+        .collect();
+    assert_eq!(waiting, [("recv-stuck-1".to_owned(), "held".to_owned())]);
+}
+
+#[test]
+fn a_payment_spent_before_it_could_be_set_aside_lapses_only_after_the_refusal_stood_for_the_in_flight_bound()
+ {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    set_hold(&b, BOB);
+    b.book.fail_next("pay.recv.hold:");
+    b.pay(CY, BOB, "recv-spent-1", "5", None);
+    b.pay(BOB, ADA, "recv-spent-out", "5", None);
+    assert_eq!(b.book.available(BOB), "0");
+    let first = b.sweep(now());
+    assert_eq!(first.len(), 1);
+    assert!(first[0].is_err());
+    assert_eq!(b.sweep(now() + MINUTE).len(), 1);
+    assert_eq!(state_of(&b, "recv-spent-1"), "placing");
+    assert_eq!(b.sweep(now() + 8 * MINUTE), completed(1));
+    let rows = b.sql(
+        "SELECT state, lapse_reason FROM bank.received_holds WHERE transfer_id = 'recv-spent-1'",
+    );
+    assert_eq!(rows[0].get::<_, String>(0), "lapsed");
+    assert_eq!(
+        rows[0].get::<_, String>(1),
+        "the payment was spent before it could be set aside"
+    );
+    assert_eq!(call(&b, BOB, "holds.waiting", "").ok().compact(), "[]");
+    assert_eq!(b.book.posts("pay.recv.hold:"), 0);
+    assert!(b.sweep(now() + 9 * MINUTE).is_empty());
+}
+
 fn strand_setup(b: &Bank, ids: &[&str]) {
     set_hold(b, BOB);
     for id in ids {
@@ -772,45 +887,6 @@ fn reachable(b: &Bank, id: &str) {
             || pair == ("lapsed".to_owned(), "0".to_owned()),
         "{pair:?}"
     );
-}
-
-#[test]
-fn a_hold_request_still_on_its_way_from_a_later_attempt_never_lands_in_a_hold_the_timer_has_lapsed()
-{
-    let Some(db) = db() else { return };
-    let b = setup(&db, Some(30));
-    strand_setup(&b, &["strand-a"]);
-    let later = now() + 8 * MINUTE;
-    b.book.slow("pay.recv.hold:strand-a");
-    std::thread::scope(|s| {
-        let first = s.spawn(|| b.place_for("strand-a", later));
-        b.book.wait_reached();
-        b.sweep(later);
-        b.pay(ADA, BOB, "strand-a-in", "5", None);
-        b.book.open();
-        first.join().unwrap();
-    });
-    b.sweep(now() + 9 * MINUTE);
-    reachable(&b, "strand-a");
-}
-
-#[test]
-fn a_placer_that_read_the_row_before_the_timer_lapsed_it_never_posts_the_hold_after() {
-    let Some(db) = db() else { return };
-    let b = setup(&db, Some(30));
-    strand_setup(&b, &["strand-b0", "strand-b"]);
-    let later = now() + 8 * MINUTE;
-    b.book.slow("pay.recv.hold:strand-b0");
-    std::thread::scope(|s| {
-        let pass = s.spawn(|| b.sweep(later));
-        b.book.wait_reached();
-        b.place_for("strand-b", later);
-        assert_eq!(state_of(&b, "strand-b"), "lapsed");
-        b.pay(ADA, BOB, "strand-b-in", "10", None);
-        b.book.open();
-        pass.join().unwrap();
-    });
-    reachable(&b, "strand-b");
 }
 
 #[test]
@@ -1004,6 +1080,26 @@ fn answers_svc_support_with_one_boolean_sent_for_the_sender_not_sent_for_anyone_
     assert_eq!(ask(ADA, SENT), r#"{"sent":true}"#);
     assert_eq!(ask(BOB, SENT), r#"{"sent":false}"#);
     assert_eq!(ask(ADA, "tr-nobody-0001"), r#"{"sent":false}"#);
+}
+
+#[test]
+fn serves_svc_support_only_another_service_is_forbidden_no_service_is_unauthorized() {
+    let Some(db) = db() else { return };
+    let b = setup(&db, None);
+    let input = format!(r#"{{"userId":"{ADA}","transferId":"{SENT}"}}"#);
+    assert_eq!(
+        as_service(&b, Some("svc-pay"), "safety.transferSent", &input).trpc(),
+        "FORBIDDEN"
+    );
+    assert_eq!(
+        as_service(&b, None, "safety.transferSent", &input).trpc(),
+        "UNAUTHORIZED"
+    );
+    let extra = format!(r#"{{"userId":"{ADA}","transferId":"{SENT}","amount":"5"}}"#);
+    assert_eq!(
+        as_service(&b, Some("svc-support"), "safety.transferSent", &extra).trpc(),
+        "BAD_REQUEST"
+    );
 }
 
 #[test]

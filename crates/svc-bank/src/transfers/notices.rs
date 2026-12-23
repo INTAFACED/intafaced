@@ -173,9 +173,6 @@ impl Notices<'_> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
-    use std::sync::Mutex;
-
-    use super::*;
 
     #[derive(Default)]
     struct MemoryBus {
@@ -191,6 +188,8 @@ mod tests {
             Ok(())
         }
     }
+    use super::*;
+use std::sync::Mutex;
 
     #[test]
     fn a_posted_send_goes_out_once_under_its_business_key() {

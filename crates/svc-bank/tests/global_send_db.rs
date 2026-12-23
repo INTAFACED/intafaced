@@ -8,6 +8,7 @@
 )]
 
 use crate::support;
+
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -25,6 +26,7 @@ use svc_bank::global::ports::{
     BicHit, Corridor, EmptyPorts, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, PayoutLookup,
     TravelRuleDecision,
 };
+use svc_bank::global::refusals;
 use svc_bank::global::send::{self as gsend, forward_key, reverse_key};
 use svc_bank::global::{Deps as GlobalDeps, Settings as GlobalSettings, Wiring as GlobalWiring};
 use svc_bank::partner::TestPartner;
@@ -39,7 +41,6 @@ use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 
 use support::TestDb;
-use svc_bank::global::refusals;
 
 const SECRET: &str = "a-bank-global-send-db-edge-secret-long-ok";
 const INTERNAL: &str = "a-bank-global-send-db-internal-secret-ok";
@@ -51,6 +52,7 @@ const OP_B: &str = "44444444-4444-4444-8444-444444444444";
 const WRITE: &[&str] = &["bank:read", "bank:write"];
 const COMPLIANCE: &[&str] = &["admin:read", "admin:compliance"];
 const FOUNDER: &[&str] = &["admin:read"];
+
 const RULES: &str = r#"{"reference":[{"deliveryMethod":"bank","maxLength":18},{"deliveryMethod":"bank","country":"DE","maxLength":12}],"purposeRequired":["INR"],"sourceOfFunds":[{"asset":"USDT","threshold":"50"}]}"#;
 const PAYEE_OK: &str = r#"{"blockedAccounts":[]}"#;
 const ALLOWANCE_NONE: &str = r#"{"exchangeAccounts":[],"windowDays":30,"limits":[]}"#;
@@ -62,6 +64,7 @@ fn amt(s: &str) -> Amount {
 }
 
 type Acct = (String, String, String, String);
+
 type Hook = Arc<dyn Fn(u32, &str, bool) -> Result<(), PostFailure> + Send + Sync>;
 
 #[derive(Default)]
@@ -323,13 +326,16 @@ impl Ports {
         *self.on_submit.lock().unwrap() = Some(hook);
         self
     }
-    fn calls(&self) -> usize {
-        self.seen.lock().unwrap().len()
+    fn with_lookup(self, answer: PayoutLookup) -> Ports {
+        *self.lookup.lock().unwrap() = answer;
+        self
     }
-
     fn payout_unset(mut self) -> Ports {
         self.payout_live = false;
         self
+    }
+    fn calls(&self) -> usize {
+        self.seen.lock().unwrap().len()
     }
 }
 
@@ -526,7 +532,9 @@ fn mount_shared(db: &TestDb, ledger: Book, m: Mount) -> Bank {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables { currencies: None },
+        tables: Tables {
+            currencies: None,
+        },
     })
     .with_global(GlobalWiring {
         ports,
@@ -1412,6 +1420,38 @@ fn holds_a_send_that_has_not_left_shows_the_customer_only_the_request_and_moves_
 }
 
 #[test]
+fn refuses_an_upload_while_no_limits_are_published_and_while_nothing_was_asked_for() {
+    let Some(db) = env() else { return };
+    let Seeded { b, id } = seeded_ruled(&db);
+    hold(&b, OP_A, &id, "hold-key-02", "review", None).ok();
+    upload(&b, &id, "p.pdf", "application/pdf", "AAAA").refused("bank.proof_limits_unset");
+    let w = seeded(
+        &db,
+        Mount {
+            proof_limits: Some(PROOF_LIMITS.to_owned()),
+            ..ruled(live_global())
+        },
+    );
+    hold(&w.b, OP_A, &w.id, "hold-key-03", "review", None).ok();
+    upload(&w.b, &w.id, "p.pdf", "application/pdf", "AAAA").refused("bank.proof_not_requested");
+    call(
+        &w.b,
+        OP_A,
+        COMPLIANCE,
+        "global.ops.requestInfo",
+        &Json::obj([
+            ("sendId", Json::str(&w.id)),
+            ("infoRequest", Json::str("Source of funds, please.")),
+        ]),
+    )
+    .ok();
+    has(
+        &upload(&w.b, &w.id, "p.pdf", "application/pdf", "AAAA").ok(),
+        r#"{"state":"under_review"}"#,
+    );
+}
+
+#[test]
 fn releases_only_by_a_different_person_then_sends_once_a_settled_send_cannot_be_held() {
     let Some(db) = env() else { return };
     let Seeded { b, id } = seeded_ruled(&db);
@@ -1489,6 +1529,25 @@ fn links_an_incoming_reference_to_a_held_send_resumes_it_and_logs_the_link_once(
     link(&second.b, OP_B, &second.id, "PAY-12345").refused("bank.link_reference_conflict");
     assert_eq!(status_of(&second.b, &second.id), "held");
     assert!(second.b.ledger.rail().is_empty());
+}
+
+#[test]
+fn keeps_hold_and_release_to_the_compliance_scope() {
+    let Some(db) = env() else { return };
+    let Seeded { b, id } = seeded_ruled(&db);
+    call(
+        &b,
+        USER,
+        WRITE,
+        "global.ops.hold",
+        &Json::obj([
+            ("sendId", Json::str(&id)),
+            ("holdKey", Json::str("hold-key-07")),
+            ("reason", Json::str("x")),
+        ]),
+    )
+    .rejected();
+    call(&b, USER, WRITE, "global.ops.holds", &j(r#"{"limit":5}"#)).rejected();
 }
 
 #[test]
@@ -2152,6 +2211,45 @@ fn an_accepted_payout_with_no_usable_reference_or_status_is_unknown_not_sent_the
 }
 
 #[test]
+fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
+    let Some(db) = env() else { return };
+    let r = ready(&db, live_global());
+    let older = id_of(&r.send().ok());
+    let next_body = with_field(&r.body, "idempotencyKey", Json::str("send-next-page"));
+    let newer = id_of(&send(&r.b, USER, &next_body).ok());
+
+    let mut sql = r.b.sql();
+    for (id, stamp) in [
+        (&older, "2026-11-20T12:00:00.123100Z"),
+        (&newer, "2026-11-20T12:00:00.123900Z"),
+    ] {
+        sql.execute(
+            "UPDATE bank.global_sends SET created_at = $2::text::timestamptz
+             WHERE id = $1::text::uuid",
+            &[id, &stamp],
+        )
+        .unwrap();
+    }
+
+    let page = |body: &Json| call(&r.b, USER, WRITE, "global.list", body).ok();
+    let ids = |page: &Json| match page.get("items") {
+        Some(Json::Array(rows)) => rows.iter().map(id_of).collect::<Vec<_>>(),
+        _ => panic!("{}", page.compact()),
+    };
+    let first = page(&j(r#"{"limit":1}"#));
+    let second = page(&Json::obj([
+        ("limit", Json::int(1)),
+        ("cursor", first.get("nextCursor").unwrap().clone()),
+    ]));
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    both.sort();
+    let mut want = vec![older, newer];
+    want.sort();
+    assert_eq!(both, want, "{} then {}", first.compact(), second.compact());
+}
+
+#[test]
 fn a_retried_global_send_refused_after_an_earlier_submit_is_unknown_and_never_reversed() {
     let Some(db) = env() else { return };
     let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
@@ -2271,6 +2369,45 @@ fn final_status_update_does_not_report_success_over_an_already_failed_global_sen
     assert_eq!(
         (status.as_str(), failure.as_deref(), tx, provider),
         ("failed", Some("bank.global_payout_refused"), None, None)
+    );
+}
+
+#[test]
+fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_allows_reversal() {
+    let Some(db) = env() else { return };
+    let url = db.url.clone();
+    let seen_attempt = Arc::new(AtomicBool::new(false));
+    let seen_attempt_hook = Arc::clone(&seen_attempt);
+    let ports = live_global()
+        .scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)])
+        .with_lookup(PayoutLookup::NotPaid)
+        .with_on_submit(Arc::new(move |p| {
+            let mut c = Client::connect(&url, NoTls).unwrap();
+            let recorded: bool = c
+                .query_one(
+                    "SELECT submit_attempted_at IS NOT NULL FROM bank.global_sends WHERE id = $1::text::uuid",
+                    &[&p.send_id],
+                )
+                .unwrap()
+                .get(0);
+            if recorded {
+                seen_attempt_hook.store(true, Ordering::SeqCst);
+            }
+        }));
+    let r = ready(&db, ports);
+    r.send().refused("bank.global_outcome_unknown");
+    assert!(
+        seen_attempt.load(Ordering::SeqCst),
+        "submit_attempted_at must be recorded before payout_submit runs"
+    );
+    r.send().refused("bank.global_payout_refused");
+    let id = r.b.ids()[0].clone();
+    assert_eq!(r.b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
+    assert_eq!(r.b.balance(), "100");
+    let (status, failure, tx, _) = r.row();
+    assert_eq!(
+        (status.as_str(), failure.as_deref(), tx),
+        ("failed", Some("bank.global_payout_refused"), None)
     );
 }
 

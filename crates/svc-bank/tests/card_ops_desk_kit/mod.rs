@@ -3,15 +3,19 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    reason = "a test kit: a failure is the point"
+    dead_code,
+    reason = "a test kit: a failure is the point, and not every file uses every helper"
 )]
 
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 
-use service_kit::approvals::random_uuid;
+use service_kit::approvals::{
+    ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding, random_uuid,
+};
 use service_kit::edge;
 use service_kit::json::{self, Json};
+use service_kit::money::Amount;
 use service_kit::money::parse_amount;
 use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
@@ -19,20 +23,24 @@ use service_kit::server::Request;
 use service_kit::time::{Instant, js_date};
 use svc_bank::cards::core::{IssueAsk, issue};
 use svc_bank::cards::issuer::Issuer;
+use svc_bank::cards::reads::{CardHoldBook, Hold, TEST_CARD_HOLD_DAYS, hold_key};
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{Deps, Settings, Wiring as CardsWiring};
+use svc_bank::cards::{Deps, NoRankTier, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
+use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::spaces::Wiring as SpacesWiring;
-use svc_bank::transfers::Wiring as TransfersWiring;
+use svc_bank::transfers::step_up::payload_hash;
+use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
 use crate::support::TestDb;
 
 pub const SECRET: &str = "a-bank-card-ops-desk-edge-secret-long-ok";
 pub const INTERNAL: &str = "a-bank-card-ops-desk-internal-secret-ok";
 pub const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
+pub const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 
 pub fn uuid() -> String {
     random_uuid().unwrap()
@@ -54,6 +62,79 @@ impl Freeze for Open {
             posting_enabled: true,
             cause: None,
         })
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Desk(Arc<Mutex<DeskState>>);
+
+#[derive(Default)]
+pub struct DeskState {
+    issued: BTreeMap<String, (String, String)>,
+    used: BTreeSet<String>,
+    consumed: usize,
+}
+
+impl Desk {
+    pub fn issue(&self, action: &str, fields: &[(&str, &str)]) -> Vec<(&'static str, Json)> {
+        let id = uuid();
+        let fields: Vec<(String, String)> = fields
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        self.0.lock().unwrap().issued.insert(
+            id.clone(),
+            (action.to_owned(), payload_hash(action, &fields)),
+        );
+        vec![
+            ("approvalId", Json::str(id)),
+            ("operationId", Json::str(uuid())),
+        ]
+    }
+
+    pub fn consumed(&self) -> usize {
+        self.0.lock().unwrap().consumed
+    }
+}
+
+impl Approvals for Desk {
+    fn consume(
+        &self,
+        input: &ConsumeInput<'_>,
+        _principal: Option<PrincipalBinding<'_>>,
+    ) -> Result<(Consumed, Facts), ConsumeError> {
+        let mut st = self.0.lock().unwrap();
+        let refused =
+            || ConsumeError::Refused("approval does not match this card and status".to_owned());
+        let (action, hash) = st
+            .issued
+            .get(input.approval_id)
+            .cloned()
+            .ok_or_else(refused)?;
+        if hash != input.payload_hash
+            || input.target_id != action
+            || st.used.contains(input.approval_id)
+        {
+            return Err(refused());
+        }
+        st.used.insert(input.approval_id.to_owned());
+        st.consumed += 1;
+        Ok((
+            Consumed {
+                action_type: action.clone(),
+                target_service: "svc-bank".to_owned(),
+                target_id: action,
+                status: "CONSUMED".to_owned(),
+                requester_id: OPERATOR.to_owned(),
+                approver_id: Some(APPROVER.to_owned()),
+                approver_is_founder: Some(true),
+                requester_is_founder: Some(true),
+            },
+            Facts {
+                kind: None,
+                expires_at: Instant(door::system_now().0 + 60_000).iso(),
+            },
+        ))
     }
 }
 
@@ -131,6 +212,10 @@ impl Bank {
         self.door.cards_deps(self.door.now(), f)
     }
 
+    pub fn count(&self, sql: &str) -> i64 {
+        self.db.count(sql)
+    }
+
     pub fn card(&self, user: &str, asset: &str, per: &str) -> String {
         let id = uuid();
         self.deps(|d| {
@@ -194,6 +279,36 @@ impl Answer {
             .and_then(|r| r.get("data"))
             .cloned()
             .unwrap_or(Json::Null)
+    }
+    pub fn code(&self) -> String {
+        let data = self.1.get("error").and_then(|e| e.get("data"));
+        match (
+            self.0,
+            data.and_then(|d| d.get("cause"))
+                .and_then(|c| c.get("code")),
+            data.and_then(|d| d.get("code")),
+        ) {
+            (200, _, _) => "ok".to_owned(),
+            (_, Some(Json::String(c)), _) | (_, None, Some(Json::String(c))) => c.clone(),
+            (status, _, _) => panic!("no refusal code: {status} {}", self.1.compact()),
+        }
+    }
+    pub fn trpc(&self) -> String {
+        match self
+            .1
+            .get("error")
+            .and_then(|e| e.get("data"))
+            .and_then(|d| d.get("code"))
+        {
+            Some(Json::String(c)) => c.clone(),
+            _ => "ok".to_owned(),
+        }
+    }
+    pub fn message(&self) -> String {
+        match self.1.get("error").and_then(|e| e.get("message")) {
+            Some(Json::String(m)) => m.clone(),
+            _ => String::new(),
+        }
     }
 }
 
@@ -282,4 +397,181 @@ pub fn arr(j: &Json, key: &str) -> Vec<Json> {
         Some(Json::Array(v)) => v.clone(),
         other => panic!("{key}: {other:?}"),
     }
+}
+
+pub fn code_of<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
+    match r {
+        Err(Refusal::Bank(e)) => e.row.code.to_owned(),
+        other => panic!("expected a bank refusal: {other:?}"),
+    }
+}
+
+pub struct Auth<'a> {
+    pub card: &'a str,
+    pub reference: &'a str,
+    pub amount: &'a str,
+    pub decision: &'a str,
+    pub decline: Option<&'a str>,
+    pub book: &'a str,
+    pub status: &'a str,
+    pub merchant_category: Option<&'a str>,
+    pub order: Option<&'a [&'a str]>,
+    pub decided_at: Option<&'a str>,
+}
+
+impl Default for Auth<'_> {
+    fn default() -> Self {
+        Auth {
+            card: "",
+            reference: "",
+            amount: "1",
+            decision: "approved",
+            decline: None,
+            book: "ledger",
+            status: "pending",
+            merchant_category: None,
+            order: None,
+            decided_at: None,
+        }
+    }
+}
+
+pub fn authorize(db: &TestDb, a: &Auth<'_>) -> String {
+    let id = uuid();
+    let approved = a.decision == "approved";
+    let partner = a.book == "partner";
+    let hold_ref = (partner && approved).then(|| format!("TEST-card-partner:{}", hold_key(&id)));
+    let mode = (partner && approved).then_some("partner_holds");
+    let ledger_tx = (!partner && approved).then(|| format!("TEST-hold-{id}"));
+    let order: Option<Vec<String>> = a.order.map(|o| o.iter().map(|s| (*s).to_owned()).collect());
+    db.client()
+        .execute(
+            "INSERT INTO bank.card_authorizations (id, card_id, authorization_ref, amount, decision, decline_code, status, \
+               hold_ledger_tx_id, money_book, partner_hold_ref, partner_mode, merchant_category, pay_from_order, decided_at, \
+               channel) \
+             VALUES ($1::text::uuid, $2::text::uuid, $3, $4::text::numeric, $5::text::bank.card_decision, $6, \
+               $7::text::bank.loan_event_status, $8, $9, $10, $11, $12, $13, COALESCE($14::text::timestamptz, now()), 'online')",
+            &[
+                &id,
+                &a.card,
+                &a.reference,
+                &a.amount,
+                &a.decision,
+                &a.decline,
+                &a.status,
+                &ledger_tx,
+                &a.book,
+                &hold_ref,
+                &mode,
+                &a.merchant_category,
+                &order,
+                &a.decided_at,
+            ],
+        )
+        .unwrap();
+    id
+}
+
+pub fn settle(
+    db: &TestDb,
+    authorization: &str,
+    sequence: i32,
+    kind: &str,
+    amount: &str,
+    book: &str,
+) {
+    let mut c = db.client();
+    let (ledger_tx, partner_ref) = if book == "partner" {
+        (None, Some(format!("TEST-{kind}-{authorization}")))
+    } else {
+        (Some(format!("TEST-{kind}-{authorization}")), None)
+    };
+    c.execute(
+        "INSERT INTO bank.card_settlements (authorization_id, sequence, kind, amount, status, ledger_tx_id, money_book, \
+           partner_ref, settled_at) \
+         VALUES ($1::text::uuid, $2, $3::text::bank.card_settlement_kind, $4::text::numeric, 'settled', $5, $6, $7, now())",
+        &[&authorization, &sequence, &kind, &amount, &ledger_tx, &book, &partner_ref],
+    )
+    .unwrap();
+    if kind == "capture" {
+        c.execute(
+            "UPDATE bank.card_authorizations SET status = 'settled', settled_at = now() WHERE id = $1::text::uuid",
+            &[&authorization],
+        )
+        .unwrap();
+    }
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one argument per column of the row"
+)]
+pub fn convert(
+    db: &TestDb,
+    authorization: &str,
+    settlement: (&str, &str),
+    funding: (&str, &str),
+    rate: &str,
+    quality: &str,
+    as_of: &str,
+) {
+    db.client()
+        .execute(
+            "INSERT INTO bank.card_conversions (authorization_id, settlement_asset_id, settlement_amount, funding_asset_id, \
+               funding_amount, rate, rate_quality, rate_as_of) \
+             VALUES ($1::text::uuid, $2, $3::text::numeric, $4, $5::text::numeric, $6::text::numeric, $7, $8::text::timestamptz)",
+            &[&authorization, &settlement.0, &settlement.1, &funding.0, &funding.1, &rate, &quality, &as_of],
+        )
+        .unwrap();
+}
+
+pub fn refund(db: &TestDb, authorization: &str, amount: &str) {
+    db.client()
+        .execute(
+            "INSERT INTO bank.card_partner_refunds (authorization_id, amount, status, partner_ref, settled_at) \
+             VALUES ($1::text::uuid, $2::text::numeric, 'settled', $3, now())",
+            &[&authorization, &amount, &format!("TEST-refund-{authorization}")],
+        )
+        .unwrap();
+}
+
+pub struct HoldMove<'a> {
+    pub authorization: &'a str,
+    pub user: &'a str,
+    pub asset: &'a str,
+    pub amount: &'a str,
+    pub captured: &'a str,
+    pub released: &'a str,
+    pub refunded: &'a str,
+}
+
+pub fn hold(book: &Mutex<CardHoldBook>, terms: &PartnerTerms, h: &HoldMove<'_>, now: Instant) {
+    let amount = parse_amount(h.amount).unwrap();
+    let captured = parse_amount(h.captured).unwrap();
+    let released = parse_amount(h.released).unwrap();
+    let refunded = parse_amount(h.refunded).unwrap();
+    let key = hold_key(h.authorization);
+    let mut b = book.lock().unwrap();
+    let open = amount - captured - released;
+    let bk = b.book_of(terms, h.user, h.asset).unwrap();
+    bk.available = bk.available - amount + released + refunded;
+    bk.held += open;
+    if open > Amount::ZERO {
+        bk.open.insert(key.clone());
+    }
+    b.holds.insert(
+        key.clone(),
+        Hold {
+            partner_ref: format!("TEST-card-partner:{key}"),
+            user_id: h.user.to_owned(),
+            asset_id: h.asset.to_owned(),
+            mode: "partner_holds".to_owned(),
+            amount,
+            expires_at: Instant(now.0 + TEST_CARD_HOLD_DAYS * 86_400_000),
+            captured,
+            released,
+            expired: false,
+            drawn: false,
+        },
+    );
 }

@@ -1063,6 +1063,11 @@ impl TestPartner {
         })
     }
 
+    pub fn with_send_fee(self, fee: Amount) -> TestPartner {
+        self.lock().send_fee = fee;
+        self
+    }
+
     pub fn for_setting(
         setting: &str,
         app_env: Option<&str>,
@@ -1121,6 +1126,7 @@ mod tests {
             "bank.partner_insufficient_funds",
             "bank.partner_reply_lost",
             "rail.bank",
+            "bank.payment_not_found",
             "bank.test_partner_off",
             "bank.no_partner_bank",
             "bank.posting_frozen",
@@ -1131,7 +1137,22 @@ mod tests {
             "bank.cash_leg_rate_moved",
             "bank.cash_leg_sending",
             "bank.business_not_found",
+            "bank.business_owner_only",
+            "bank.dd_refund_not_collected",
+            "bank.info_request_not_found",
+            "bank.info_request_not_open",
+            "bank.info_request_past_deadline",
+            "bank.review_not_found",
+            "bank.review_not_open",
+            "bank.closure_conflict",
+            "bank.closure_pending",
             "bank.account_closed",
+            "bank.closure_legal_hold",
+            "bank.closure_destination_required",
+            "bank.account_not_closed",
+            "bank.reopen_window_passed",
+            "bank.data_request_conflict",
+            "bank.closure_not_found",
         ] {
             assert!(
                 matches!(refuse(code, "m"), Refusal::Bank(_)),

@@ -8,6 +8,7 @@
 )]
 
 use crate::support;
+
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -15,12 +16,13 @@ use std::sync::{Arc, Mutex};
 use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
+use service_kit::s2s;
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::{Instant, zod_datetime};
 use svc_bank::automations::Wiring as AutomationsWiring;
 use svc_bank::automations::pay_yourself::realised::{Read, Realised, RealisedSource};
-use svc_bank::automations::pay_yourself::{self};
+use svc_bank::automations::pay_yourself::{self, RUN_DUE};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
@@ -30,9 +32,7 @@ use svc_bank::partner::{AccountRef, TestPartner};
 use svc_bank::spaces::Wiring as SpacesWiring;
 use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, LedgerTx, PostFailure};
 
-use service_kit::s2s;
 use support::TestDb;
-use svc_bank::automations::pay_yourself::RUN_DUE;
 
 const SECRET: &str = "bank-pay-yourself-edge-secret-long-enough";
 const INTERNAL: &str = "bank-pay-yourself-internal-secret-long-enough";
@@ -543,6 +543,64 @@ fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirm
 }
 
 #[test]
+fn holds_a_pay_in_pending_while_the_partner_holds_its_answer_and_credits_it_once_the_switch_goes_back()
+ {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    let Json::String(address) = field(&field(&summary(&b, ADA), "payIn"), "address") else {
+        panic!("address")
+    };
+    assert_eq!(
+        call(&b, ADA, "testPartner.set", r#"{"payIn":"held"}"#).0,
+        200
+    );
+    poll(&b);
+    b.chain.transfer(&address, 5_000_000, "0xbbb", OTHER_OWNER);
+    b.chain.mine(CONFIRMATIONS);
+    poll(&b);
+    let held = |b: &Bank| {
+        credits(b, ADA)
+            .iter()
+            .map(|c| (field(c, "status"), field(c, "held")))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(held(&b), vec![(Json::str("pending"), Json::Bool(true))]);
+    assert_eq!(partner_usdc(&b, ADA), Some(Amount::ZERO));
+    assert_eq!(
+        call(&b, ADA, "testPartner.set", r#"{"payIn":"answered"}"#).0,
+        200
+    );
+    poll(&b);
+    assert_eq!(held(&b), vec![(Json::str("available"), Json::Bool(false))]);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("5")));
+}
+
+#[test]
+fn is_the_start_of_the_next_such_day_strictly_after_now() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    let r = set_rule(&b, ADA, "friday", "100").ok();
+    assert_eq!(
+        field(&r, "nextRunAt"),
+        Json::str("2026-11-20T00:00:00.000Z")
+    );
+    let r = set_rule(&b, ADA, "tuesday", "100").ok();
+    assert_eq!(
+        field(&r, "nextRunAt"),
+        Json::str("2026-11-24T00:00:00.000Z")
+    );
+    set_now("2026-11-20T00:00:00Z");
+    let r = set_rule(&b, ADA, "friday", "100").ok();
+    assert_eq!(
+        field(&r, "nextRunAt"),
+        Json::str("2026-11-27T00:00:00.000Z")
+    );
+    assert_eq!(field(&r, "weekday"), Json::str("friday"));
+    assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_rules"), 1);
+}
+
+#[test]
 fn with_no_pay_in_every_write_refuses_pay_in_unset_and_the_summary_says_so_and_never_reads_a_failed_read_as_zero()
  {
     let Some(db) = db() else { return };
@@ -774,4 +832,61 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         1
     );
     assert_eq!(b.ledger.asked(), 0);
+}
+
+#[test]
+fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_for_the_next_pass()
+{
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    assert_eq!(set_rule(&b, ADA, "friday", "100").code(), "ok");
+    assert_eq!(set_rule(&b, BOB, "friday", "100").code(), "ok");
+    set_now("2026-11-20T00:00:00Z");
+    b.trade.answers(Read::Unread("trade.venue_down".to_owned()));
+    assert_eq!(
+        run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
+        json::parse(r#"{"prepared":0,"nothing":0,"unread":2}"#).unwrap()
+    );
+    assert_eq!(
+        db.count(
+            "SELECT count(*) FROM bank.pay_yourself_rules WHERE last_run_at IS NULL AND next_run_at = '2026-11-20T00:00:00Z'"
+        ),
+        2
+    );
+    b.trade.answers(realised("-5", &[(OWNER, "-5")]));
+    assert_eq!(
+        run_due(&b, Some("svc-bank"), r#"{"limit":1}"#).1,
+        json::parse(r#"{"prepared":0,"nothing":1,"unread":0}"#).unwrap()
+    );
+    assert_eq!(
+        run_due(&b, Some("svc-bank"), r#"{"limit":1}"#).1,
+        json::parse(r#"{"prepared":0,"nothing":1,"unread":0}"#).unwrap()
+    );
+    assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_moves"), 0);
+}
+
+#[test]
+fn the_job_door_refuses_an_unsigned_caller_then_a_body_not_in_shape() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    let (status, body) = run_due(&b, None, r#"{"limit":10}"#);
+    assert_eq!(status, 401);
+    assert_eq!(field(&body, "code"), Json::str("bank.unauthenticated"));
+    for bad in [
+        "{}",
+        r#"{"limit":0}"#,
+        r#"{"limit":501}"#,
+        r#"{"limit":2.5}"#,
+        r#"{"limit":1,"x":1}"#,
+    ] {
+        let (status, body) = run_due(&b, Some("svc-bank"), bad);
+        assert_eq!(status, 400, "{bad}");
+        assert_eq!(
+            body,
+            json::parse(r#"{"error":"body not in shape","code":"bank.validation_failed"}"#)
+                .unwrap()
+        );
+    }
+    assert_eq!(run_due(&b, Some("svc-edge"), r#"{"limit":10}"#).0, 401);
 }

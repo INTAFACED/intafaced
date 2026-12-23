@@ -69,6 +69,10 @@ impl Issuer {
         }
     }
 
+    pub fn sim(partner: PartnerTerms) -> Issuer {
+        Issuer::for_setting("card-sim", false, partner)
+    }
+
     pub fn programme(&self) -> Programme {
         match self {
             Issuer::None => Programme {

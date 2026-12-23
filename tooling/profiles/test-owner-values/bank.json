@@ -148,8 +148,8 @@
     },
     "BANK_CARD_SIM_PARTNER_JSON": {
       "service": "bank",
-      "value": "{\"custodyMode\": \"partner_holds\", \"spendFrom\": [\"USDC\", \"BTC\", \"USD\"], \"reserve\": null, \"balances\": {\"USDC\": \"30\", \"BTC\": \"0.01\", \"USD\": \"50\"}, \"figuresAsOf\": null}",
-      "note": "The TEST partner card adapter's switches (CUSTODY-DELTA section 4): the stand-in partner holds the crypto, spends from USDC, BTC and USD and reports TEST 30 USDC, 0.01 BTC and 50 USD spendable for every cardholder; any programme reserve and the partner's time for its figures are not known (null), so the app shows \"not known\". Not a partner's answers. Refused at boot outside dev/test."
+      "value": "{\"custodyMode\": \"partner_holds\", \"spendFrom\": [\"USDC\", \"BTC\", \"USD\"], \"reserve\": null, \"balances\": {\"USDC\": \"30\", \"BTC\": \"0.01\", \"USD\": \"50\"}, \"figuresAsOf\": null, \"rates\": {\"in\": \"USDC\", \"perUnit\": {\"BTC\": \"50000\", \"USD\": \"1\"}}}",
+      "note": "The TEST partner card adapter's switches (CUSTODY-DELTA section 4): the stand-in partner holds the crypto, spends from USDC, BTC and USD and reports TEST 30 USDC, 0.01 BTC and 50 USD spendable for every cardholder, and quotes its own TEST rates in USDC: 50000 USDC for 1 BTC and 1 USDC for 1 USD (USDC in itself is 1), each stamped with its clock at the read; any programme reserve and the partner's time for its figures are not known (null), so the app shows \"not known\". Not a partner's answers. Refused at boot outside dev/test."
     }
   }
 }

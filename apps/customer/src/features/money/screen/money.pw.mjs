@@ -791,7 +791,7 @@ test('Money: Available + In orders + In spaces add up to Amount (USDT 3,795 + 5 
   });
   await open(page);
   const usdt = page.locator('#cash tr[data-asset="USDT"]');
-  expect(await texts(usdt.locator('td[data-col="available"]'))).toEqual(['3,795']);
+  await expect(usdt.locator('td[data-col="available"]')).toHaveText('3,795');
   expect(await texts(usdt.locator('td[data-col="in-orders"]'))).toEqual(['5']);
   expect(await texts(usdt.locator('td[data-col="in-spaces"]'))).toEqual(['300']);
   const btc = page.locator('#crypto tr[data-asset="BTC"]');

@@ -8,19 +8,20 @@
 )]
 
 use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, parse_amount};
+use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{Settings as CardSettings, Wiring as CardsWiring};
+use svc_bank::cards::{NoRankTier, Settings as CardSettings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
@@ -43,8 +44,11 @@ const PARTNER: &str = "62222222-2222-4222-8222-222222222222";
 const VIEWER: &str = "63333333-3333-4333-8333-333333333333";
 const THIRD: &str = "64444444-4444-4444-8444-444444444444";
 const FROZEN: &str = "65555555-5555-4555-8555-555555555555";
+const ADA_CO: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const BOB_CO: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
+
 type Line = (String, String, String, String, Amount);
 
 #[derive(Clone, Default)]
@@ -74,9 +78,29 @@ impl Book {
     fn fund(&self, user: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", amt(amount));
     }
+    fn hold(&self, user: &str, asset: &str, amount: &str) {
+        self.add("user", user, asset, "available", -amt(amount));
+        self.add("user", user, asset, "held", amt(amount));
+    }
     fn fill_pot(&self, user: &str, pot: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", -amt(amount));
         self.add("subaccount", pot, asset, "available", amt(amount));
+    }
+    fn of(&self, owner_type: &str, owner: &str, asset: &str) -> String {
+        format_amount(
+            self.balance(&LedgerAccount {
+                owner_type: if owner_type == "user" {
+                    "user"
+                } else {
+                    "subaccount"
+                },
+                owner_id: owner.to_owned(),
+                asset_id: asset.to_owned(),
+                kind: "available",
+                purpose: None,
+            })
+            .unwrap(),
+        )
     }
 }
 
@@ -174,7 +198,11 @@ struct Owner {
     unlock_wait: Option<&'static str>,
     invite_minutes: Option<&'static str>,
     people_cap: Option<&'static str>,
+    account_terms: Option<String>,
     currencies: Option<&'static str>,
+    plans: Option<String>,
+    fees: Option<String>,
+    dormancy: Option<String>,
 }
 
 struct Bank {
@@ -207,8 +235,8 @@ fn bank(db: &TestDb, ledger: &Book, o: &Owner) -> Bank {
         pay_in: None,
     })
     .with_cards(CardsWiring {
-        issuer: Issuer::Sim(Box::new(PartnerTerms::nothing_reported())),
-        rank: Box::new(svc_bank::cards::NoRankTier),
+        issuer: Issuer::sim(PartnerTerms::nothing_reported()),
+        rank: Box::new(NoRankTier),
         holds: Default::default(),
         settings: CardSettings::default(),
     })
@@ -300,6 +328,12 @@ impl Answer {
         {
             Some(Json::String(c)) => c.clone(),
             _ => "ok".to_owned(),
+        }
+    }
+    fn message(&self) -> String {
+        match self.1.get("error").and_then(|e| e.get("message")) {
+            Some(Json::String(m)) => m.clone(),
+            _ => String::new(),
         }
     }
 }
@@ -455,6 +489,80 @@ fn lists_every_named_space_the_customer_owns_archived_ones_too_and_no_primary_an
     assert!(!got.compact().to_lowercase().contains("balance"));
 }
 
+#[test]
+fn answers_an_empty_list_for_a_customer_with_no_named_space() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(
+        &db,
+        &ledger,
+        &Owner {
+            currencies: Some("BTC"),
+            ..limit5()
+        },
+    );
+    call(&b, BOB, "currencies.add", r#"{"assetId":"BTC"}"#).ok();
+    let got = as_service(
+        &b,
+        Some("svc-tax"),
+        "spaces.ownedAccounts",
+        &format!(r#"{{"userId":"{BOB}"}}"#),
+    )
+    .ok();
+    assert_eq!(got.compact(), r#"{"spaces":[]}"#);
+}
+
+#[test]
+fn serves_svc_tax_only_another_service_is_forbidden_and_no_service_is_unauthorized() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &Book::default(), &limit5());
+    let input = format!(r#"{{"userId":"{ADA}"}}"#);
+    assert_eq!(
+        as_service(&b, Some("svc-pay"), "spaces.ownedAccounts", &input).trpc(),
+        "FORBIDDEN"
+    );
+    assert_eq!(
+        as_service(&b, None, "spaces.ownedAccounts", &input).trpc(),
+        "UNAUTHORIZED"
+    );
+}
+
+#[test]
+fn a_second_space_with_the_same_name_in_the_same_asset_refuses_bank_space_name_taken_409_one_row_stored()
+ {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &Book::default(), &limit5());
+    created(&b, ADA, "USDT", "Holiday");
+    let again = create(&b, ADA, "USDT", "Holiday");
+    assert_eq!(
+        (again.0, again.code().as_str(), again.trpc().as_str()),
+        (409, "bank.space_name_taken", "CONFLICT")
+    );
+    assert_eq!(
+        db.count(&format!("SELECT count(*) FROM bank.spaces WHERE user_id = '{ADA}' AND asset_id = 'USDT' AND name = 'Holiday'")),
+        1
+    );
+    let car = created(&b, ADA, "USDT", "Car");
+    db.client()
+        .execute(
+            "UPDATE bank.spaces SET archived_at = now() WHERE id = $1::text::uuid",
+            &[&car],
+        )
+        .unwrap();
+    assert_eq!(
+        create(&b, ADA, "USDT", "Car").code(),
+        "bank.space_name_taken"
+    );
+    assert_eq!(
+        text(&create(&b, ADA, "BTC", "Holiday").ok(), "name"),
+        "Holiday"
+    );
+    assert_eq!(
+        text(&create(&b, BOB, "USDT", "Holiday").ok(), "name"),
+        "Holiday"
+    );
+}
+
 fn pot(b: &Bank, locked_until: Option<i64>) -> String {
     let lock = locked_until.map_or(String::new(), |t| format!(r#","lockedUntil":"{}""#, iso(t)));
     text(
@@ -475,6 +583,37 @@ fn primary(b: &Bank, user: &str, asset: &str) -> String {
         .find(|s| text(s, "kind") == "primary")
         .map(|s| text(&s, "id"))
         .expect("a primary")
+}
+
+#[test]
+fn sets_changes_and_clears_a_goal_and_refuses_a_goal_of_zero_the_primary_space_and_another_owner() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &Book::default(), &limit5());
+    let holiday = pot(&b, None);
+    let goal = |user: &str, g: &str| {
+        call(
+            &b,
+            user,
+            "spaces.setGoal",
+            &format!(r#"{{"spaceId":"{holiday}","goalTarget":{g}}}"#),
+        )
+    };
+    assert_eq!(text(&goal(ADA, r#""50""#).ok(), "goalTarget"), "50");
+    assert_eq!(text(&goal(ADA, r#""15.5""#).ok(), "goalTarget"), "15.5");
+    assert_eq!(text(&row(&b, ADA, &holiday), "goalTarget"), "15.5");
+    assert_eq!(text(&goal(ADA, "null").ok(), "goalTarget"), "null");
+    assert_eq!(text(&row(&b, ADA, &holiday), "goalTarget"), "null");
+    assert_eq!(goal(ADA, r#""0""#).code(), "bank.space_change_invalid");
+    let main = primary(&b, ADA, "USDT");
+    let on_main = call(
+        &b,
+        ADA,
+        "spaces.setGoal",
+        &format!(r#"{{"spaceId":"{main}","goalTarget":"5"}}"#),
+    );
+    assert_eq!(on_main.code(), "bank.space_change_invalid");
+    assert_eq!(goal(BOB, r#""5""#).code(), "bank.space_not_found");
+    assert_eq!(text(&row(&b, ADA, &holiday), "goalTarget"), "null");
 }
 
 #[test]
@@ -613,6 +752,46 @@ fn refuses_an_early_unlock_with_no_owner_wait_and_writes_nothing_and_refuses_one
     assert_eq!(
         call(&b, BOB, "spaces.requestUnlock", &space_id(&holiday)).code(),
         "bank.space_not_found"
+    );
+}
+
+#[test]
+fn makes_no_lock_while_the_owner_wait_is_blank_so_no_lock_is_made_that_cannot_be_ended_early() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let holiday = pot(&bank(&db, &ledger, &limit5()), None);
+    let b = bank(
+        &db,
+        &ledger,
+        &Owner {
+            unlock_wait: None,
+            ..limit5()
+        },
+    );
+    let until = iso(now() + 100 * 365 * DAY);
+    let lock = call(
+        &b,
+        ADA,
+        "spaces.setLock",
+        &format!(r#"{{"spaceId":"{holiday}","lockedUntil":"{until}"}}"#),
+    );
+    assert_eq!(lock.code(), "bank.space_unlock_rule_unset");
+    let locked = call(
+        &b,
+        ADA,
+        "spaces.create",
+        &format!(r#"{{"assetId":"USDT","name":"TEST locked","lockedUntil":"{until}"}}"#),
+    );
+    assert_eq!(locked.code(), "bank.space_unlock_rule_unset");
+    assert_eq!(text(&row(&b, ADA, &holiday), "lockedUntil"), "null");
+    assert!(
+        !list(&b, ADA, Some("USDT"))
+            .iter()
+            .any(|s| text(s, "name") == "TEST locked")
+    );
+    assert_eq!(
+        text(&create(&b, ADA, "USDT", "TEST unlocked").ok(), "name"),
+        "TEST unlocked"
     );
 }
 
@@ -765,6 +944,12 @@ fn takes_one_of_the_persons_own_live_pots_moves_the_role_between_pots_and_archiv
     assert_eq!(set(&bills, true).code(), "bank.space_archived");
 }
 
+fn test_terms(monthly_fee: &str, overdraft: &str) -> String {
+    format!(
+        r#"{{"tier":"TEST base tier","version":"test-1","currency":"USDT","monthlyFee":"{monthly_fee}","minimumBalance":"0","overdraftFee":{overdraft},"included":["TEST spaces","TEST transfers between your spaces"]}}"#
+    )
+}
+
 fn allowed() -> Owner {
     Owner {
         currencies: Some("USDT, USDC,BTC"),
@@ -790,6 +975,13 @@ fn currencies(b: &Bank, user: &str) -> Json {
     call(b, user, "currencies.list", "").ok()
 }
 
+fn currency_ids(b: &Bank, user: &str) -> Vec<String> {
+    arr(currencies(b, user).get("currencies").unwrap())
+        .iter()
+        .map(|c| text(c, "assetId"))
+        .collect()
+}
+
 fn add(b: &Bank, user: &str, asset: &str) -> Answer {
     call(
         b,
@@ -797,6 +989,33 @@ fn add(b: &Bank, user: &str, asset: &str) -> Answer {
         "currencies.add",
         &format!(r#"{{"assetId":"{asset}"}}"#),
     )
+}
+
+fn remove(b: &Bank, user: &str, asset: &str) -> Answer {
+    call(
+        b,
+        user,
+        "currencies.remove",
+        &format!(r#"{{"assetId":"{asset}"}}"#),
+    )
+}
+
+#[test]
+fn adds_a_currency_from_the_owner_list_once_however_often_it_is_asked() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &Book::default(), &allowed());
+    let first = add(&b, ADA, "usdc").ok();
+    assert_eq!(add(&b, ADA, "USDC").ok(), first);
+    assert_eq!(
+        (text(&first, "assetId"), text(&first, "balance")),
+        ("USDC".to_owned(), "0".to_owned())
+    );
+    assert_eq!(primaries(&db, ADA), vec![("USDC".to_owned(), false)]);
+    assert_eq!(currency_ids(&b, ADA), ["USDC"]);
+    assert_eq!(
+        currencies(&b, ADA).get("addable").unwrap().compact(),
+        r#"["USDT","BTC"]"#
+    );
 }
 
 #[test]
@@ -827,6 +1046,282 @@ fn refuses_an_asset_not_on_the_owner_list_and_every_add_while_the_list_is_blank(
             "bank.account_currencies_unset".to_owned()
         )
     );
+}
+
+#[test]
+fn refuses_bank_currency_in_use_while_the_currency_holds_a_balance_and_moves_nothing() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &allowed());
+    ledger.fund(ADA, "USDT", "100");
+    add(&b, ADA, "USDT").ok();
+    assert_eq!(remove(&b, ADA, "USDT").code(), "bank.currency_in_use");
+    assert_eq!(
+        text(
+            &arr(currencies(&b, ADA).get("currencies").unwrap())[0],
+            "balance"
+        ),
+        "100"
+    );
+    assert_eq!(primaries(&db, ADA), vec![("USDT".to_owned(), false)]);
+    assert_eq!(ledger.of("user", ADA, "USDT"), "100");
+}
+
+#[test]
+fn refuses_while_all_of_it_is_held_for_an_open_order_with_nothing_available() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &allowed());
+    ledger.fund(ADA, "BTC", "1");
+    ledger.hold(ADA, "BTC", "1");
+    add(&b, ADA, "BTC").ok();
+    assert_eq!(remove(&b, ADA, "BTC").code(), "bank.currency_in_use");
+}
+
+#[test]
+fn refuses_while_a_named_space_uses_the_currency_live_and_empty_or_archived_and_funded() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &allowed());
+    add(&b, ADA, "USDC").ok();
+    let trip = created(&b, ADA, "USDC", "Trip");
+    assert_eq!(remove(&b, ADA, "USDC").code(), "bank.currency_in_use");
+    ledger.fund(ADA, "USDC", "30");
+    ledger.fill_pot(ADA, &trip, "USDC", "30");
+    call(&b, ADA, "spaces.archive", &space_id(&trip)).ok();
+    assert_eq!(remove(&b, ADA, "USDC").code(), "bank.currency_in_use");
+}
+
+#[test]
+fn removes_an_empty_currency_shows_it_again_once_money_arrives_and_an_add_brings_back_the_same_space()
+ {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &allowed());
+    let added = add(&b, ADA, "USDC").ok();
+    let space = text(&added, "spaceId");
+    assert_eq!(
+        remove(&b, ADA, "USDC").ok().compact(),
+        r#"{"assetId":"USDC","removed":true}"#
+    );
+    assert_eq!(
+        remove(&b, ADA, "USDC").ok().compact(),
+        r#"{"assetId":"USDC","removed":true}"#
+    );
+    assert!(currency_ids(&b, ADA).is_empty());
+    assert!(list(&b, ADA, None).is_empty());
+
+    ledger.fund(ADA, "USDC", "7");
+    assert_eq!(
+        currencies(&b, ADA).get("currencies").unwrap().compact(),
+        format!(r#"[{{"assetId":"USDC","spaceId":"{space}","balance":"7"}}]"#)
+    );
+    ledger.fund(ADA, "BTC", "0.5");
+    currencies(&b, ADA);
+    db.client()
+        .execute(
+            "UPDATE bank.spaces SET removed_at = now() WHERE user_id = $1 AND asset_id = 'USDC'",
+            &[&ADA],
+        )
+        .unwrap();
+    assert_eq!(
+        list(&b, ADA, None)
+            .iter()
+            .map(|s| text(s, "assetId"))
+            .collect::<Vec<_>>(),
+        ["BTC", "USDC"]
+    );
+    assert_eq!(
+        add(&b, ADA, "USDC").ok().compact(),
+        format!(r#"{{"assetId":"USDC","spaceId":"{space}","balance":"7"}}"#)
+    );
+}
+
+#[test]
+fn never_leaves_a_live_space_under_a_removed_currency_when_a_remove_and_a_create_race() {
+    let Some(db) = db() else { return };
+    let b = bank(
+        &db,
+        &Book::default(),
+        &Owner {
+            space_limit: Some("20"),
+            ..allowed()
+        },
+    );
+    for round in 0..5 {
+        add(&b, ADA, "USDC").ok();
+        std::thread::scope(|s| {
+            s.spawn(|| remove(&b, ADA, "USDC"));
+            s.spawn(|| create(&b, ADA, "USDC", &format!("Race {round}")));
+        });
+        let r = db
+            .client()
+            .query_one(
+                "SELECT p.removed_at IS NOT NULL, (SELECT count(*) FROM bank.spaces n WHERE n.user_id = p.user_id \
+                 AND n.asset_id = p.asset_id AND n.kind = 'named' AND n.archived_at IS NULL) \
+                 FROM bank.spaces p WHERE p.user_id = $1 AND p.asset_id = 'USDC' AND p.kind = 'primary'",
+                &[&ADA],
+            )
+            .unwrap();
+        let (removed, live): (bool, i64) = (r.get(0), r.get(1));
+        assert!(
+            !(live > 0 && removed),
+            "round {round}: a live space under a removed currency"
+        );
+        db.client()
+            .execute(
+                "UPDATE bank.spaces SET archived_at = now() WHERE user_id = $1 AND kind = 'named'",
+                &[&ADA],
+            )
+            .unwrap();
+    }
+}
+
+#[test]
+fn refuses_for_a_person_the_partner_holds_money_for_while_the_partner_reports_a_purchase_hold_or_an_open_order_in_it_with_a_balance_of_0()
+ {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &Book::default(), &allowed());
+    call(&b, ADA, "testPartner.set", r#"{"custody":"off"}"#).ok();
+    add(&b, ADA, "USDC").ok();
+    assert_eq!(
+        text(
+            &arr(currencies(&b, ADA).get("currencies").unwrap())[0],
+            "balance"
+        ),
+        "0"
+    );
+    call(&b, ADA, "testPartner.set", r#"{"openOrder":"USDC"}"#).ok();
+    assert_eq!(remove(&b, ADA, "USDC").code(), "bank.currency_in_use");
+    call(&b, ADA, "testPartner.set", r#"{"openOrder":"BTC"}"#).ok();
+    let partner = b.door.partner().partner.as_ref().unwrap();
+    {
+        let mut state = partner.lock();
+        state
+            .purchase_credit(
+                ADA,
+                &svc_bank::partner::desks::Purchase {
+                    key: "p1".to_owned(),
+                    asset_id: "USDC".to_owned(),
+                    amount: amt("3"),
+                    paid_by: "card".to_owned(),
+                },
+                Instant(now()),
+            )
+            .unwrap();
+        state
+            .book
+            .add(&svc_bank::partner::AccountRef::main(ADA, "USDC"), -amt("3"))
+            .unwrap();
+    }
+    assert_eq!(remove(&b, ADA, "USDC").code(), "bank.currency_in_use");
+    assert_eq!(primaries(&db, ADA), vec![("USDC".to_owned(), false)]);
+    partner.lock().purchases = svc_bank::partner::desks::PurchaseDesk::default();
+    assert_eq!(
+        remove(&b, ADA, "USDC").ok().compact(),
+        r#"{"assetId":"USDC","removed":true}"#
+    );
+}
+
+#[test]
+fn touches_only_the_callers_own_currencies() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &Book::default(), &allowed());
+    add(&b, BOB, "USDC").ok();
+    remove(&b, ADA, "USDC").ok();
+    assert_eq!(primaries(&db, BOB), vec![("USDC".to_owned(), false)]);
+}
+
+#[test]
+fn refuses_bank_space_limit_unset_while_the_limit_is_blank_and_makes_no_space() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    for limit in [
+        None,
+        Some(""),
+        Some("0"),
+        Some("-1"),
+        Some("2.5"),
+        Some("ten"),
+    ] {
+        let b = bank(
+            &db,
+            &ledger,
+            &Owner {
+                space_limit: limit,
+                ..Owner::default()
+            },
+        );
+        assert_eq!(
+            create(&b, ADA, "USDT", "Trip").code(),
+            "bank.space_limit_unset"
+        );
+    }
+    assert_eq!(db.count("SELECT count(*) FROM bank.spaces"), 0);
+}
+
+#[test]
+fn makes_one_space_when_two_creates_race_for_the_last_place() {
+    let Some(db) = db() else { return };
+    let b = bank(
+        &db,
+        &Book::default(),
+        &Owner {
+            space_limit: Some("1"),
+            ..Owner::default()
+        },
+    );
+    let answers: Vec<Answer> = std::thread::scope(|s| {
+        let one = s.spawn(|| create(&b, ADA, "USDT", "One"));
+        let two = s.spawn(|| create(&b, ADA, "USDT", "Two"));
+        vec![one.join().unwrap(), two.join().unwrap()]
+    });
+    assert_eq!(answers.iter().filter(|a| a.0 == 200).count(), 1);
+    assert_eq!(
+        answers.iter().find(|a| a.0 != 200).unwrap().code(),
+        "bank.space_limit_reached"
+    );
+    assert_eq!(
+        db.count(&format!(
+            "SELECT count(*) FROM bank.spaces WHERE user_id = '{ADA}' AND kind = 'named'"
+        )),
+        1
+    );
+}
+
+fn business(db: &TestDb, id: &str, name: &str, owner: &str) {
+    let mut c = db.client();
+    c.execute(
+        "INSERT INTO bank.business_accounts (id, name, asset_id, spend_threshold, owner_user_id) VALUES ($1::text::uuid, $2, 'USDT', 10, $3)",
+        &[&id, &name, &owner],
+    )
+    .unwrap();
+    c.execute(
+        "INSERT INTO bank.business_members (account_id, user_id, role) VALUES ($1::text::uuid, $2, 'admin')",
+        &[&id, &owner],
+    )
+    .unwrap();
+}
+
+fn profiled() -> Owner {
+    Owner {
+        account_terms: Some(test_terms("0", "null")),
+        currencies: Some("USDT,USDC"),
+        ..Owner::default()
+    }
+}
+
+fn footprint(db: &TestDb) -> (i64, i64, i64, i64) {
+    (
+        db.count("SELECT count(*) FROM bank.spaces"),
+        db.count("SELECT count(*) FROM bank.spaces WHERE removed_at IS NOT NULL"),
+        db.count("SELECT count(*) FROM bank.business_accounts"),
+        db.count("SELECT count(*) FROM bank.business_members"),
+    )
+}
+
+fn with_profile(profile: &str, rest: &str) -> String {
+    format!(r#"{{{rest}"profile":"{profile}"}}"#)
 }
 
 fn joint(minutes: Option<&'static str>, cap: Option<&'static str>) -> Owner {
@@ -1033,6 +1528,29 @@ fn an_invite_past_its_lifetime_refuses_bank_invite_expired_and_nobody_joins() {
 }
 
 #[test]
+fn a_pot_shared_with_the_cap_open_invites_included_refuses_another_invite() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &joint(Some("60"), Some("2")));
+    let pot = shared_pot(&b, &ledger);
+    let first = invited(&b, &pot, "Pia_Partner", "contributor");
+    invited(&b, &pot, "Vic_Viewer", "viewer");
+    refused(
+        &invite(&b, &pot, "Tom_Third", "viewer"),
+        "bank.shared_pot_full",
+        "CONFLICT",
+    );
+    answer(&b, PARTNER, "sharedPots.accept", &first).ok();
+    refused(
+        &invite(&b, &pot, "Tom_Third", "viewer"),
+        "bank.shared_pot_full",
+        "CONFLICT",
+    );
+    call(&b, PARTNER, "sharedPots.leave", &space_id(&pot)).ok();
+    invite(&b, &pot, "Tom_Third", "viewer").ok();
+}
+
+#[test]
 fn the_same_invite_id_returns_the_same_invite_a_different_invite_under_it_yourself_a_member_a_frozen_or_unknown_person_refuse()
  {
     let Some(db) = db() else { return };
@@ -1190,6 +1708,35 @@ fn the_log_names_who_invited_joined_declined_left_and_was_removed_newest_first_f
         "NOT_FOUND",
     );
     assert_eq!(shared_list(&b, OWNER).get("owned").unwrap().compact(), "[]");
+}
+
+#[test]
+fn blank_owner_values_refuse_bank_joint_unset_and_the_list_says_they_are_not_set_a_blank_page_size_refuses()
+ {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &joint(None, None));
+    let pot = shared_pot(&b, &ledger);
+    refused(
+        &invite(&b, &pot, "Pia_Partner", "viewer"),
+        "bank.joint_unset",
+        "PRECONDITION_FAILED",
+    );
+    assert_eq!(
+        shared_list(&b, OWNER).get("terms").unwrap().compact(),
+        r#"{"inviteMinutes":null,"peopleCap":null}"#
+    );
+    refused(
+        &call(&b, OWNER, "sharedPots.list", "{}"),
+        "bank.shared_pots_list_limit_unset",
+        "BAD_REQUEST",
+    );
+    refused(
+        &log(&b, OWNER, &pot, ""),
+        "bank.shared_pots_list_limit_unset",
+        "BAD_REQUEST",
+    );
+    assert_eq!(db.count("SELECT count(*) FROM bank.shared_pot_invites"), 0);
 }
 
 #[test]
@@ -1441,6 +1988,45 @@ fn issued(b: &Bank, user: &str) -> (String, String) {
 }
 
 #[test]
+fn closing_a_linked_card_unlinks_it_in_the_log_with_who_closed_it() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &joint(Some("60"), Some("2")));
+    let pot = shared_pot(&b, &ledger);
+    let (card_id, _) = issued(&b, OWNER);
+    call(
+        &b,
+        OWNER,
+        "sharedPots.linkCard",
+        &format!(r#"{{"spaceId":"{}","cardId":"{card_id}"}}"#, pot),
+    )
+    .ok();
+    call(
+        &b,
+        OWNER,
+        "cards.setStatus",
+        &format!(r#"{{"cardId":"{card_id}","status":"closed"}}"#),
+    )
+    .ok();
+    assert_eq!(shared_list(&b, OWNER).get("owned").unwrap().compact(), "[]");
+    let kinds: Vec<_> = arr(&log(&b, OWNER, &pot, r#","limit":50"#).ok())
+        .iter()
+        .map(|e| text(e, "kind"))
+        .collect();
+    assert_eq!(kinds, ["card_unlinked", "card_linked"]);
+    refused(
+        &call(
+            &b,
+            OWNER,
+            "sharedPots.linkCard",
+            &format!(r#"{{"spaceId":"{}","cardId":"{card_id}"}}"#, pot),
+        ),
+        "bank.card_not_active",
+        "BAD_REQUEST",
+    );
+}
+
+#[test]
 fn one_card_is_linked_to_one_pot_even_when_asked_twice_at_once_and_a_card_from_another_programme_is_never_linked()
  {
     let Some(db) = db() else { return };
@@ -1472,5 +2058,331 @@ fn one_card_is_linked_to_one_pot_even_when_asked_twice_at_once_and_a_card_from_a
         &link(&third, &foreign),
         "bank.card_not_active",
         "BAD_REQUEST",
+    );
+}
+
+const RULES: &str =
+    r#"[{"assetId":"USDT","fee":"5","inactiveDays":365,"noticeLeadDays":30,"version":"test-1"}]"#;
+
+struct Dormant {
+    b: Bank,
+    user: String,
+}
+
+fn dormant(db: &TestDb) -> Dormant {
+    let b = bank(
+        db,
+        &Book::default(),
+        &Owner {
+            dormancy: Some(RULES.to_owned()),
+            ..Owner::default()
+        },
+    );
+    let user = held(&b);
+    Dormant { b, user }
+}
+
+fn held(b: &Bank) -> String {
+    let id = uuid();
+    call(b, &id, "testPartner.set", r#"{"custody":"off"}"#).ok();
+    id
+}
+
+impl Dormant {
+    fn partner(&self) -> &TestPartner {
+        self.b.door.partner().partner.as_ref().unwrap()
+    }
+    fn fund(&self, amount: &str) {
+        call(
+            &self.b,
+            &self.user,
+            "testPartner.fund",
+            &format!(
+                r#"{{"fundId":"{}","assetId":"USDT","amount":"{amount}"}}"#,
+                uuid()
+            ),
+        )
+        .ok();
+    }
+    fn balance(&self) -> String {
+        let account = svc_bank::partner::AccountRef::main(&self.user, "USDT");
+        self.partner()
+            .lock()
+            .report(&account, Instant(now()))
+            .amount
+            .map_or("none".to_owned(), format_amount)
+    }
+    fn spend(&self, amount: &str) {
+        self.partner()
+            .lock()
+            .move_raw(
+                &svc_bank::partner::MoveRequest {
+                    key: format!("spend:{}", uuid()),
+                    from: svc_bank::partner::AccountRef::main(&self.user, "USDT"),
+                    to: svc_bank::partner::AccountRef::main(&uuid(), "USDT"),
+                    amount: amt(amount),
+                    payees: None,
+                },
+                Instant(now()),
+            )
+            .unwrap();
+    }
+    fn run(&self, at: i64, users: &[&str]) -> Answer {
+        let ids: Vec<Json> = users.iter().map(|u| Json::str(*u)).collect();
+        let input =
+            Json::obj([("at", Json::str(iso(at))), ("userIds", Json::Array(ids))]).compact();
+        as_service(&self.b, Some("svc-bank"), "ops.runDormancy", &input)
+    }
+    fn mine(&self, at: i64) -> Json {
+        self.run(at, &[&self.user]).ok()
+    }
+    fn notices(&self) -> Vec<Json> {
+        arr(&call(&self.b, &self.user, "dormancy.notices", "").ok())
+    }
+    fn charged(&self, at: i64) -> Option<svc_bank::partner::Move> {
+        self.partner()
+            .lock()
+            .book
+            .by_key(&format!(
+                "fee:bank.dormancy:{}:USDT:{}",
+                self.user,
+                debit_day(at)
+            ))
+            .cloned()
+    }
+}
+
+fn quiet_until() -> i64 {
+    now() + 366 * DAY
+}
+
+fn debit_day(at: i64) -> String {
+    iso(at + 30 * DAY)[..10].to_owned()
+}
+
+fn due(at: i64) -> i64 {
+    ms(&format!("{}T00:01:00Z", debit_day(at)))
+}
+
+fn outcomes(j: &Json) -> Vec<String> {
+    arr(j.get("settled").unwrap())
+        .iter()
+        .map(|s| text(s, "outcome"))
+        .collect()
+}
+
+#[test]
+fn notices_a_quiet_account_once_naming_the_fee_and_the_debit_date() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("20");
+    let at = quiet_until();
+    assert_eq!(
+        d.mine(at).get("noticed").unwrap().compact(),
+        format!(
+            r#"[{{"userId":"{}","assetId":"USDT","fee":"5","debitDate":"{}"}}]"#,
+            d.user,
+            debit_day(at)
+        )
+    );
+    assert_eq!(d.mine(at).get("noticed").unwrap().compact(), "[]");
+    let n = d.notices();
+    assert_eq!(
+        (
+            n.len(),
+            text(&n[0], "state"),
+            text(&n[0], "fee"),
+            text(&n[0], "debitDate")
+        ),
+        (1, "noticed".to_owned(), "5".to_owned(), debit_day(at))
+    );
+    assert_eq!(d.mine(at + DAY).get("settled").unwrap().compact(), "[]");
+}
+
+#[test]
+fn gives_no_notice_to_an_account_active_within_the_rule_or_one_that_never_moved() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("20");
+    assert_eq!(
+        d.mine(now() + 100 * DAY).get("noticed").unwrap().compact(),
+        "[]"
+    );
+    let never = held(&d.b);
+    assert_eq!(
+        d.run(quiet_until(), &[&never])
+            .ok()
+            .get("noticed")
+            .unwrap()
+            .compact(),
+        "[]"
+    );
+}
+
+#[test]
+fn takes_no_fee_after_a_full_withdrawal_a_zero_balance_on_the_debit_date_is_skipped_zero() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("20");
+    let at = quiet_until();
+    d.mine(at);
+    d.spend("20");
+    assert_eq!(d.balance(), "0");
+    assert_eq!(
+        d.mine(due(at)).get("settled").unwrap().compact(),
+        format!(
+            r#"[{{"userId":"{}","assetId":"USDT","debitDate":"{}","outcome":"skipped_zero"}}]"#,
+            d.user,
+            debit_day(at)
+        )
+    );
+    assert_eq!(d.balance(), "0");
+    assert!(d.charged(at).is_none());
+    let n = &d.notices()[0];
+    assert_eq!(
+        (text(n, "state"), text(n, "partnerMoveId")),
+        ("skipped_zero".to_owned(), "null".to_owned())
+    );
+}
+
+#[test]
+fn cancels_the_notice_on_activity_after_it() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    let at = now() - HOUR;
+    d.fund("20");
+    d.mine(at);
+    assert_eq!(outcomes(&d.mine(due(at))), ["cancelled"]);
+    assert_eq!(d.balance(), "20");
+    assert!(d.charged(at).is_none());
+}
+
+#[test]
+fn skips_a_balance_below_the_fee_on_the_debit_date_without_part_charging() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("6");
+    let at = quiet_until();
+    d.mine(at);
+    d.spend("3");
+    assert_eq!(outcomes(&d.mine(due(at))), ["skipped_insufficient"]);
+    assert_eq!(d.balance(), "3");
+}
+
+#[test]
+fn gives_no_notice_to_an_account_holding_less_than_the_fee() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("4.99");
+    assert_eq!(
+        d.mine(quiet_until()).get("noticed").unwrap().compact(),
+        "[]"
+    );
+}
+
+#[test]
+fn decides_nothing_on_a_figure_the_partner_has_not_given_no_notice_and_an_open_notice_waits() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("20");
+    let at = quiet_until();
+    call(&d.b, &d.user, "testPartner.set", r#"{"figures":"unknown"}"#).ok();
+    assert_eq!(d.mine(at).get("noticed").unwrap().compact(), "[]");
+    call(&d.b, &d.user, "testPartner.set", r#"{"figures":"live"}"#).ok();
+    d.mine(at);
+    call(&d.b, &d.user, "testPartner.set", r#"{"figures":"stale"}"#).ok();
+    assert_eq!(d.mine(due(at)).get("settled").unwrap().compact(), "[]");
+    assert_eq!(text(&d.notices()[0], "state"), "noticed");
+    call(&d.b, &d.user, "testPartner.set", r#"{"figures":"live"}"#).ok();
+    assert_eq!(d.balance(), "20");
+}
+
+#[test]
+fn adopts_a_fee_the_partner_already_took_under_the_notice_key_so_a_crash_before_the_row_was_settled_never_re_judges_it()
+ {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("7");
+    let at = quiet_until();
+    d.mine(at);
+    let taken = d
+        .partner()
+        .lock()
+        .move_raw(
+            &svc_bank::partner::MoveRequest {
+                key: format!("fee:bank.dormancy:{}:USDT:{}", d.user, debit_day(at)),
+                from: svc_bank::partner::AccountRef::main(&d.user, "USDT"),
+                to: svc_bank::partner::fees_account("USDT"),
+                amount: amt("5"),
+                payees: None,
+            },
+            Instant(now()),
+        )
+        .unwrap();
+    assert_eq!(outcomes(&d.mine(due(at))), ["charged"]);
+    assert_eq!(d.balance(), "2");
+    let n = &d.notices()[0];
+    assert_eq!(
+        (text(n, "state"), text(n, "partnerMoveId")),
+        ("charged".to_owned(), taken.id)
+    );
+}
+
+#[test]
+fn survives_a_lost_reply_the_fee_is_taken_once_and_the_next_run_settles_it() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("20");
+    let at = quiet_until();
+    d.mine(at);
+    call(&d.b, &d.user, "testPartner.set", r#"{"nextReply":"lost"}"#).ok();
+    assert_eq!(d.run(due(at), &[&d.user]).code(), "bank.partner_reply_lost");
+    assert_eq!(text(&d.notices()[0], "state"), "noticed");
+    assert_eq!(outcomes(&d.mine(due(at))), ["charged"]);
+    assert_eq!(d.balance(), "15");
+}
+
+#[test]
+fn has_the_partner_take_the_noticed_fee_once_under_its_key_and_a_replay_takes_nothing_more() {
+    let Some(db) = db() else { return };
+    let d = dormant(&db);
+    d.fund("20");
+    let at = quiet_until();
+    d.mine(at);
+    assert_eq!(outcomes(&d.mine(due(at))), ["charged"]);
+    assert_eq!(d.mine(due(at)).get("settled").unwrap().compact(), "[]");
+    assert_eq!(d.balance(), "15");
+    let taken = d.charged(at).expect("the fee is under its key");
+    assert_eq!(
+        (taken.amount, taken.to.clone()),
+        (amt("5"), svc_bank::partner::fees_account("USDT"))
+    );
+    let n = &d.notices()[0];
+    assert_eq!(
+        (text(n, "state"), text(n, "partnerMoveId")),
+        ("charged".to_owned(), taken.id)
+    );
+}
+
+const TABLE: &str = r#"{"defaultPlanId":"standard","plans":[{"id":"standard","name":"TEST Standard","tier":"standard","price":"0","assetId":"USDT","period":"month"},{"id":"plus","name":"TEST Plus","tier":"plus","price":"4.990","assetId":"USDT","period":"month"}]}"#;
+
+#[test]
+fn hands_on_a_network_contract_and_its_links_as_the_registry_publishes_them() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    let b = bank(&db, &ledger, &Owner::default());
+    assert_eq!(
+        call(&b, ADA, "assets.list", "").code(),
+        "bank.asset_registry_unavailable"
+    );
+    let row = json::parse(
+        r#"{"id":"TESTCOIN","kind":"crypto","precision":6,"networks":[{"networkId":"test-a","label":"TEST A","contract":"0x7e57","links":[{"label":"TEST explorer","url":"https://example.com/a"}]},{"networkId":"test-b","label":"TEST B"}],"defaultNetworkId":"test-a","allowedActions":["deposit","withdraw"],"state":"active","revision":1,"updatedAt":"2026-11-12T00:00:00.000Z"}"#,
+    )
+    .unwrap();
+    *ledger.assets.lock().unwrap() = Some(vec![row]);
+    let asset = &arr(call(&b, ADA, "assets.list", "").ok().get("assets").unwrap())[0];
+    assert_eq!(
+        asset.get("networks").unwrap().compact(),
+        r#"[{"networkId":"test-a","label":"TEST A","contract":"0x7e57","links":[{"label":"TEST explorer","url":"https://example.com/a"}]},{"networkId":"test-b","label":"TEST B","contract":null,"links":[]}]"#
     );
 }

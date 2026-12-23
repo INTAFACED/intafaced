@@ -1,11 +1,5 @@
 #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
 
-// A rule on a card that this build no longer applies stops the payment, and the money stays where it was.
-use crate::card_ops_kit::{
-    CardAsk, HOLDER, Kit, Opts, authorize, capture, issue, kit, op, resume, reverse, text, uuid,
-};
-use service_kit::json::Json;
-
 fn funded() -> Option<(Kit, String)> {
     let k = kit(Opts::default())?;
     k.ledger.fund(HOLDER, "USDT", "100");
@@ -16,6 +10,20 @@ fn funded() -> Option<(Kit, String)> {
 fn sql(k: &Kit, statement: &str) {
     k.db.client().batch_execute(statement).unwrap();
 }
+
+// What a person set on their own card stops a purchase, and their money stays where it was.
+use crate::card_ops_kit::{
+    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, authorize_with, call, issue, kit, text, uuid,
+};
+
+use service_kit::json::Json;
+use svc_bank::cards::Settings;
+use svc_bank::cards::issuer::Issuer;
+use svc_bank::cards::terms::PartnerTerms;
+use crate::card_ops_kit::capture;
+use crate::card_ops_kit::op;
+use crate::card_ops_kit::resume;
+use crate::card_ops_kit::reverse;
 
 fn said(k: &Kit, card: &str, amount: &str) -> (String, String) {
     let a = authorize(k, card, &uuid(), amount).ok();

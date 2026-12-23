@@ -7,6 +7,7 @@
 )]
 
 use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -47,6 +48,9 @@ struct Memory {
 impl Memory {
     fn asked(&self) -> usize {
         self.book.lock().unwrap().asked.len()
+    }
+    fn last(&self) -> pay::AddressRequest {
+        self.book.lock().unwrap().asked.last().cloned().unwrap()
     }
 }
 
@@ -254,6 +258,13 @@ fn code(answer: &(u16, Json)) -> String {
     }
 }
 
+fn message(answer: &(u16, Json)) -> String {
+    match answer.1.get("error").and_then(|e| e.get("message")) {
+        Some(Json::String(m)) => m.clone(),
+        _ => String::new(),
+    }
+}
+
 fn field(v: &Json, key: &str) -> Json {
     v.get(key).cloned().unwrap_or(Json::Null)
 }
@@ -297,6 +308,130 @@ fn db() -> Option<TestDb> {
 }
 
 #[test]
+fn a_blank_cap_or_expiry_window_refuses_by_name_before_custody_is_asked_and_the_list_says_both_are_unpublished()
+ {
+    let Some(db) = db() else { return };
+    let custody = Memory::default();
+    for (cap, days, want) in [
+        (None, Some("30"), "bank.deposit_address_cap_unset"),
+        (Some(" "), Some("30"), "bank.deposit_address_cap_unset"),
+        (Some("0"), Some("30"), "bank.deposit_address_cap_unset"),
+        (Some("3"), None, "bank.deposit_address_expiry_unset"),
+        (Some("3"), Some("1.5"), "bank.deposit_address_expiry_unset"),
+    ] {
+        let b = door(&db, &custody, cap, days, "active");
+        assert_eq!(code(&create(&b, HOLDER, r#","label":"Savings""#)), want);
+    }
+    assert_eq!(custody.asked(), 0);
+    assert_eq!(count(&db), 0);
+    let b = door(&db, &custody, None, None, "active");
+    assert_eq!(
+        data(query(&b, HOLDER, "deposits.addresses.list", None)).compact(),
+        r#"{"items":[],"cap":null,"expiryDays":null}"#
+    );
+}
+
+#[test]
+fn lists_the_first_address_and_each_extra_one_with_its_label_and_expiry_numbered_without_reuse() {
+    let Some(db) = db() else { return };
+    let custody = Memory::default();
+    let b = owned(&db, &custody);
+    first(&b, HOLDER);
+    let savings = data(create(&b, HOLDER, r#","label":"  Savings ""#));
+    assert_eq!(field(&savings, "addressIndex"), Json::int(1));
+    assert_eq!(field(&savings, "address"), Json::str("test-addr-1111-1"));
+    assert_eq!(field(&savings, "label"), Json::str("Savings"));
+    assert_eq!(
+        field(&savings, "expiresAt"),
+        Json::str("2098-11-23T12:00:00.000Z")
+    );
+    assert_eq!(field(&savings, "state"), Json::str("active"));
+    assert_eq!(
+        custody.last(),
+        pay::AddressRequest {
+            user_id: HOLDER.into(),
+            asset_id: "USDT".into(),
+            network_id: "testnet".into(),
+            address_index: Some(1),
+            expires_at: Some("2098-11-23T12:00:00.000Z".into()),
+        }
+    );
+    data(create(&b, HOLDER, ""));
+    let list = data(query(
+        &b,
+        HOLDER,
+        "deposits.addresses.list",
+        Some(r#"{"assetId":"USDT"}"#),
+    ));
+    assert_eq!(field(&list, "cap"), Json::int(3));
+    assert_eq!(field(&list, "expiryDays"), Json::int(30));
+    let rows: Vec<String> = items(&list)
+        .iter()
+        .map(|r| {
+            Json::Array(vec![
+                field(r, "addressIndex"),
+                field(r, "label"),
+                field(r, "expiresAt"),
+                field(r, "state"),
+            ])
+            .compact()
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            r#"[0,null,null,"active"]"#,
+            r#"[2,null,"2098-11-23T12:00:00.000Z","active"]"#,
+            r#"[1,"Savings","2098-11-23T12:00:00.000Z","active"]"#,
+        ]
+    );
+    assert_eq!(
+        field(&first(&b, HOLDER), "address"),
+        Json::str("test-addr-1111-0")
+    );
+    assert!(items(&data(query(&b, OTHER, "deposits.addresses.list", None))).is_empty());
+}
+
+#[test]
+fn refuses_beyond_the_cap_with_the_cap_named_asks_custody_for_nothing_and_an_expired_address_frees_a_place()
+ {
+    let Some(db) = db() else { return };
+    let custody = Memory::default();
+    let b = owned(&db, &custody);
+    first(&b, HOLDER);
+    data(create(&b, HOLDER, ""));
+    data(create(&b, HOLDER, ""));
+    let before = custody.asked();
+    let over = create(&b, HOLDER, "");
+    assert_eq!(code(&over), "bank.deposit_address_cap_reached");
+    assert!(message(&over).contains("at most 3"), "{}", message(&over));
+    assert_eq!(custody.asked(), before);
+    assert_eq!(count(&db), 3);
+
+    db.client()
+        .execute(
+            "UPDATE bank.deposit_addresses SET expires_at = now() - interval '1 minute' WHERE address_index = 1",
+            &[],
+        )
+        .unwrap();
+    let third = data(create(&b, HOLDER, ""));
+    assert_eq!(field(&third, "addressIndex"), Json::int(3));
+    let states: Vec<String> = items(&data(query(&b, HOLDER, "deposits.addresses.list", None)))
+        .iter()
+        .map(|r| Json::Array(vec![field(r, "addressIndex"), field(r, "state")]).compact())
+        .collect();
+    assert_eq!(
+        states,
+        [
+            r#"[0,"active"]"#,
+            r#"[3,"active"]"#,
+            r#"[2,"active"]"#,
+            r#"[1,"expired"]"#
+        ]
+    );
+}
+
+#[test]
 fn counts_the_first_address_in_the_cap_even_before_it_is_asked_for_and_refuses_once_every_number_is_used()
  {
     let Some(db) = db() else { return };
@@ -330,6 +465,25 @@ fn counts_the_first_address_in_the_cap_even_before_it_is_asked_for_and_refuses_o
 }
 
 #[test]
+fn makes_at_most_the_cap_under_concurrent_requests() {
+    let Some(db) = db() else { return };
+    let custody = Memory::default();
+    let b = owned(&db, &custody);
+    first(&b, HOLDER);
+    let made = std::thread::scope(|s| {
+        let runs: Vec<_> = (0..6)
+            .map(|_| s.spawn(|| create(&b, HOLDER, "").0))
+            .collect();
+        runs.into_iter()
+            .map(|r| r.join().unwrap())
+            .filter(|status| *status == 200)
+            .count()
+    });
+    assert_eq!(made, 2);
+    assert_eq!(count(&db), 3);
+}
+
+#[test]
 fn gives_no_extra_address_for_a_switched_off_pair_one_the_supported_list_does_not_allow_or_when_custody_will_not_issue()
  {
     let Some(db) = db() else { return };
@@ -357,6 +511,20 @@ fn gives_no_extra_address_for_a_switched_off_pair_one_the_supported_list_does_no
     );
     assert_eq!(off.asked(), 0);
     assert_eq!(retired.asked(), 0);
+    assert_eq!(count(&db), 0);
+}
+
+#[test]
+fn a_custody_answer_with_no_expiry_for_an_extra_address_is_not_stored() {
+    let Some(db) = db() else { return };
+    let no_expiry = Memory {
+        no_expiry: true,
+        ..Memory::default()
+    };
+    assert_eq!(
+        code(&create(&owned(&db, &no_expiry), HOLDER, "")),
+        "bank.deposit_catalogue_invalid"
+    );
     assert_eq!(count(&db), 0);
 }
 
@@ -407,4 +575,24 @@ fn sets_keeps_and_clears_a_label_refuses_a_bad_one_and_anyone_elses_address() {
         .map(|r| (r.get(0), r.get(1)))
         .collect();
     assert_eq!(rows, [(0, Some("Main".to_owned())), (1, None)]);
+}
+
+#[test]
+fn refuses_at_the_table_an_index_outside_0_to_9999_an_expiry_that_does_not_match_the_index_and_an_untrimmed_label()
+ {
+    let Some(db) = db() else { return };
+    let insert = |index: i32, expires: Option<&str>, label: Option<&str>| {
+        db.client().execute(
+            "INSERT INTO bank.deposit_addresses (user_id, asset_id, network_id, address_index, address, expires_at, label) \
+             VALUES ($1, 'USDT', 'testnet', $2, $3, $4::text::timestamptz, $5)",
+            &[&HOLDER, &index, &format!("addr-{index}"), &expires, &label],
+        )
+    };
+    let padded = " padded";
+    let long = "y".repeat(41);
+    assert!(insert(10000, Some("2026-11-24T00:00:00Z"), None).is_err());
+    assert!(insert(1, None, None).is_err());
+    assert!(insert(0, Some("2026-11-24T00:00:00Z"), None).is_err());
+    assert!(insert(0, None, Some(padded)).is_err());
+    assert!(insert(0, None, Some(&long)).is_err());
 }

@@ -94,6 +94,14 @@ pub struct ServiceAuth {
 }
 
 impl ServiceAuth {
+    pub fn unwired() -> ServiceAuth {
+        ServiceAuth {
+            secret: None,
+            keys: None,
+            trpc_bind: BodyBind::Require,
+        }
+    }
+
     pub fn service(&self, req: &Request<'_>, bind: BodyBind, now: i64) -> Option<String> {
         let incoming = Incoming {
             method: req.method,
@@ -532,6 +540,11 @@ impl BankDoor {
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::Business))),
         }
+    }
+
+    pub fn handle(&self, req: &Request<'_>) -> Response {
+        let id = self.requests.next();
+        self.handle_as(req, &id)
     }
 
     pub fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response {

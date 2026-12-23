@@ -175,7 +175,7 @@ mod tests {
     use crate::partner::{Funding, MoveRequest};
     use service_kit::json;
     use service_kit::money::parse_amount;
-    use service_kit::time::Instant;
+use service_kit::time::Instant;
 
     const ADA: &str = "11111111-1111-4111-8111-111111111111";
     const BOB: &str = "22222222-2222-4222-8222-222222222222";
@@ -232,5 +232,124 @@ mod tests {
                 r#"{"label":"TEST","value":[{"asset":"USDT","spaceId":null,"amount":"30"},{"asset":"USDC","spaceId":null,"amount":"0"},{"asset":"USDT","spaceId":"space-1","amount":"20"}]}"#.to_owned()
             )
         );
+    }
+
+    fn set(p: &TestPartner, owner: &str, change: &str) {
+        let mut state = p.lock();
+        let next = state
+            .board
+            .get(owner)
+            .with(&Value::from_json(&json::parse(change).unwrap()));
+        state.board.set(owner, next);
+    }
+
+    #[test]
+    fn mounts_every_path_the_journeys_read() {
+        for path in [
+            "/balances",
+            "/accounts",
+            "/moves",
+            "/open-orders",
+            "/onboarding",
+            "/account-details",
+        ] {
+            assert!(ROUTES.contains(&("POST", path)), "{path}");
+        }
+    }
+
+    #[test]
+    fn answers_every_account_it_holds_for_one_person_main_balances_and_spaces_a_currency_it_opened_once_and_its_open_orders()
+     {
+        let p = TestPartner::new().unwrap();
+        fund(&p, ADA, "USDT", "50");
+        p.lock().open_currency(ADA, "USDC", NOW).unwrap();
+        p.lock().open_currency(ADA, "USDC", NOW).unwrap();
+        let space = AccountRef {
+            user_id: ADA.to_owned(),
+            asset_id: "USDT".to_owned(),
+            space_id: Some("space-1".to_owned()),
+        };
+        p.lock()
+            .move_raw(
+                &MoveRequest {
+                    key: "k-space".to_owned(),
+                    from: AccountRef::main(ADA, "USDT"),
+                    to: space,
+                    amount: parse_amount("20").unwrap(),
+                    payees: None,
+                },
+                NOW,
+            )
+            .unwrap();
+        fund(&p, BOB, "USDT", "7");
+        assert_eq!(
+            ask(&p, "POST", "/accounts", &account(ADA)),
+            (
+                200,
+                r#"{"label":"TEST","value":[{"asset":"USDT","spaceId":null,"amount":"30"},{"asset":"USDC","spaceId":null,"amount":"0"},{"asset":"USDT","spaceId":"space-1","amount":"20"}]}"#.to_owned()
+            )
+        );
+        assert_eq!(
+            ask(&p, "POST", "/open-orders", &account(ADA)),
+            (200, r#"{"label":"TEST","value":[]}"#.to_owned())
+        );
+        set(&p, ADA, r#"{"openOrder":"USDC"}"#);
+        assert_eq!(
+            ask(&p, "POST", "/open-orders", &account(ADA)),
+            (
+                200,
+                format!(
+                    r#"{{"label":"TEST","value":[{{"id":"TEST-order:{ADA}:USDC","asset":"USDC"}}]}}"#
+                )
+            )
+        );
+        assert_eq!(
+            ask(&p, "POST", "/open-orders", &account(BOB)).1,
+            r#"{"label":"TEST","value":[]}"#
+        );
+    }
+
+    #[test]
+    fn answers_the_account_details_it_issued_one_person_with_the_holder_name_it_keeps_and_none_before_it_issues_them()
+     {
+        let p = TestPartner::new().unwrap();
+        let details = |owner: &str, currency: &str| {
+            let a = account(owner);
+            let body = format!("{},{}", &a[..a.len() - 1], currency);
+            ask(&p, "POST", "/account-details", &format!("{body}}}"))
+        };
+        assert_eq!(
+            details(ADA, r#""currency":"USD""#),
+            (
+                200,
+                r#"{"label":"TEST","value":{"issued":false,"holderName":null,"sets":[]}}"#
+                    .to_owned()
+            )
+        );
+        set(
+            &p,
+            ADA,
+            r#"{"accountDetails":"issued","holderName":"TEST Ada"}"#,
+        );
+        let number = format!("TEST-USD-{}", ADA.replace('-', "").to_uppercase());
+        let issued = format!(
+            r#"{{"label":"TEST","value":{{"issued":true,"holderName":"TEST Ada","sets":[{{"id":"test-partner:{ADA}:USD","accountNumber":"{number}","sortCode":null,"routingNumber":null,"bsb":null,"iban":null,"bic":null,"partnerBank":"TEST partner bank","restrictions":["TEST details: no real account exists and nothing can be received"]}}]}}}}"#
+        );
+        assert_eq!(details(ADA, r#""currency":"USD""#), (200, issued.clone()));
+        set(
+            &p,
+            ADA,
+            r#"{"accountDetails":"issued","holderName":"TEST Ada","down":true}"#,
+        );
+        assert_eq!(details(ADA, r#""currency":"USD""#), (200, issued));
+        assert_eq!(
+            details(BOB, r#""currency":"USD""#).1,
+            r#"{"label":"TEST","value":{"issued":false,"holderName":null,"sets":[]}}"#
+        );
+        assert_eq!(details(ADA, r#""x":1"#).0, 400);
+        assert_eq!(details(ADA, r#""currency":"usd""#).0, 400);
+        assert_eq!(ask(&p, "GET", "/account-details", "null").0, 405);
+        assert_eq!(ask(&p, "GET", "/open-orders", "null").0, 405);
+        assert_eq!(ask(&p, "GET", "/accounts", "null").0, 405);
     }
 }

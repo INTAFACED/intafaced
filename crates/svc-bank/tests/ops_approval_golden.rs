@@ -51,6 +51,18 @@ fn golden() -> Json {
             "bank.ops.setCardStatus",
             pairs(&[("cardId", CARD), ("status", "active")]),
         ),
+        (
+            "bank.ops.requestCardProgrammeFunding",
+            pairs(&[("kind", "fund"), ("amount", "1000"), ("threshold", "")]),
+        ),
+        (
+            "bank.ops.requestCardProgrammeFunding",
+            pairs(&[
+                ("kind", "auto_reload"),
+                ("amount", "1000"),
+                ("threshold", "500"),
+            ]),
+        ),
     ];
     let hashes = vectors
         .iter()

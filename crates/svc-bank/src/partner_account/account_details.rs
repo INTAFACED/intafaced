@@ -399,6 +399,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn lists_nothing_and_says_why_while_the_owner_has_published_no_currencies() {
+        assert_eq!(
+            code(currencies(&wiring(None, None))),
+            "bank.account_details_currencies_unset"
+        );
+        assert_eq!(
+            code(currencies(&wiring(Some("GBP,EURO"), None))),
+            "bank.account_details_currencies_unset"
+        );
+        assert_eq!(
+            currencies(&wiring(Some(" gbp, EUR,GBP"), None)).unwrap(),
+            vec!["GBP", "EUR"]
+        );
+    }
+
     const RULES: &str = r#"{"countries":["GB","DE"],"entityTypes":["individual","company"],"productRestrictions":[{"product":"crypto","restriction":"TEST: held as crypto, not as cash"}]}"#;
 
     #[test]
@@ -422,11 +438,64 @@ mod tests {
     }
 
     #[test]
+    fn is_readable_before_sign_up_and_returns_the_owners_rules_as_published() {
+        let out = eligibility(&wiring(None, Some(RULES)), None).unwrap();
+        assert_eq!(
+            out.compact(),
+            format!(r#"{{"rules":{RULES},"verdict":null}}"#)
+        );
+    }
+
+    #[test]
     fn a_us_region_is_told_the_bank_is_not_available_there_and_which_rule_says_so() {
         let out = eligibility(&wiring(None, Some(RULES)), Some("us")).unwrap();
         assert_eq!(
             out.get("verdict").unwrap().compact(),
             r#"{"region":"US","status":"blocked","minTier":"full","notes":"The United States is not served at launch.","source":"JURISDICTION_MATRIX","listed":false}"#
         );
+    }
+
+    #[test]
+    fn a_listed_open_region_is_open_and_listed_an_unlisted_open_region_is_open_but_not_listed() {
+        let w = wiring(None, Some(RULES));
+        let verdict = |r| {
+            eligibility(&w, Some(r))
+                .unwrap()
+                .get("verdict")
+                .unwrap()
+                .compact()
+        };
+        assert_eq!(
+            verdict("DE"),
+            r#"{"region":"DE","status":"open","minTier":"full","notes":null,"source":"JURISDICTION_MATRIX","listed":true}"#
+        );
+        assert!(
+            verdict("FR").contains(r#""status":"open""#)
+                && verdict("FR").contains(r#""listed":false"#)
+        );
+        assert!(
+            verdict("xx").contains(r#""status":"blocked","minTier":"institutional","notes":null"#)
+        );
+    }
+
+    #[test]
+    fn the_business_blocks_are_the_matrixs() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/config/src/jurisdiction.ts");
+        let Ok(text) = std::fs::read_to_string(file) else {
+            return;
+        };
+        for (region, reason) in SHIPPED_BUSINESS_BLOCKS {
+            assert!(
+                text.contains(&format!(
+                    "region: '{region}',\n    blocked: true,\n    reason: '{reason}'"
+                )),
+                "{region}"
+            );
+        }
+        assert!(text.contains("  bank: OPEN_FULL,"));
+        assert!(text.contains(&format!(
+            "TEST_BUSINESS_BLOCK_REASON = '{TEST_BLOCK_REASON}'"
+        )));
     }
 }

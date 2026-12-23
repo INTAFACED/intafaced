@@ -9,15 +9,20 @@
 )]
 
 use crate::support;
-use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, parse_amount};
-use service_kit::s2s_verify::BodyBind;
-use service_kit::time::{Instant, js_date};
+
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+
+use service_kit::edge;
+use service_kit::json::{self, Json};
+use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::s2s;
+use service_kit::s2s_verify::BodyBind;
+use service_kit::server::Request;
+use service_kit::time::{Instant, js_date};
 use svc_bank::db::Store;
-use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
+use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
@@ -31,18 +36,12 @@ use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 use svc_bank::transfers::personal::{self, Withdrawal};
 use svc_bank::transfers::ports::{
-    AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, PartyHandles,
-    RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
+    AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, NoIdentity,
+    PartyHandles, RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
 };
 use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring};
 
-use service_kit::edge;
-use service_kit::json::{self};
-use service_kit::s2s;
-use service_kit::server::Request;
 use support::TestDb;
-use svc_bank::door::Kind;
-use svc_bank::transfers::ports::NoIdentity;
 
 const SECRET: &str = "a-bank-withdrawal-db-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-withdrawal-db-internal-secret-long-enough";
@@ -141,6 +140,12 @@ impl Book {
     fn available(&self, user: &str) -> String {
         self.of("user", user, "USDT")
     }
+    fn pot(&self, space: &str) -> String {
+        self.of("subaccount", space, "USDT")
+    }
+    fn posts(&self) -> usize {
+        self.0.lock().unwrap().journal.len()
+    }
     fn keys(&self) -> Vec<String> {
         self.0
             .lock()
@@ -152,6 +157,9 @@ impl Book {
     }
     fn poison(&self, prefix: &str) {
         self.0.lock().unwrap().poison = Some(prefix.to_owned());
+    }
+    fn total(&self) -> String {
+        format_amount(self.0.lock().unwrap().balances.values().sum())
     }
 }
 
@@ -288,19 +296,16 @@ impl RecipientState for Identity {
         self.0.account_of(user_id)
     }
 }
-
 impl SecurityLock for Identity {
     fn read(&self, user_id: &str) -> Result<LockState, svc_bank::errors::Refusal> {
         SecurityLock::read(&*self.0, user_id)
     }
 }
-
 impl PartyHandles for Identity {
     fn handle_of(&self, user_id: &str) -> Result<Option<String>, HandleUnavailable> {
         self.0.handle_of(user_id)
     }
 }
-
 impl ExtraControls for Identity {
     fn read(&self, user_id: &str) -> Result<Extras, svc_bank::errors::Refusal> {
         ExtraControls::read(&*self.0, user_id)
@@ -382,7 +387,9 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables { currencies: None },
+        tables: Tables {
+            currencies: None,
+        },
     }
 }
 
@@ -444,6 +451,9 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
+    fn reopened(&self, o: Owner) -> BankDoor {
+        door_for(&self.db, &self.ledger, &self.identity, &o)
+    }
     fn store(&self) -> Store {
         self.db.store()
     }
@@ -454,10 +464,6 @@ impl Bank {
                 .unwrap_or_else(|| e.to_string())
         })
     }
-    fn count(&self, sql: &str) -> i64 {
-        self.db.count(sql)
-    }
-
     fn status(&self, schedule: &str) -> String {
         self.db
             .client()
@@ -467,6 +473,9 @@ impl Bank {
             )
             .unwrap()
             .get(0)
+    }
+    fn count(&self, sql: &str) -> i64 {
+        self.db.count(sql)
     }
 }
 
@@ -654,6 +663,7 @@ fn settle_on(
     amount: &str,
 ) -> Result<Json, Refusal> {
     let partner = partner_wiring();
+    let spaces = spaces_wiring(&b.ledger);
     let store = b.store();
     let custody = partner.custody(&store);
     let d = transfers::Deps {

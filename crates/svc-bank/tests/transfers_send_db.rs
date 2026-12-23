@@ -8,6 +8,7 @@
 )]
 
 use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -36,6 +37,7 @@ use svc_bank::transfers::ports::{
     PartyHandles, RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
 };
 use svc_bank::transfers::requests::{self, NewRequest};
+use svc_bank::transfers::safety;
 use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring, moves};
 
 use support::TestDb;
@@ -48,6 +50,7 @@ const CY: &str = "33333333-3333-4333-8333-333333333333";
 const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const RW: &[&str] = &["bank:read", "bank:write"];
 const READ: &[&str] = &["bank:read"];
+const WRITE: &[&str] = &["bank:write"];
 const EXPIRES: &str = "2099-12-01T00:00:00.000Z";
 
 fn at(iso: &str) -> Instant {
@@ -159,6 +162,9 @@ impl Book {
     fn hide(&self, prefix: Option<&str>) {
         self.0.lock().unwrap().hide = prefix.map(str::to_owned);
     }
+    fn total(&self) -> String {
+        format_amount(self.0.lock().unwrap().balances.values().sum())
+    }
     fn book(&self, key: &str, from: &LedgerAccount, to: &LedgerAccount, amount: &str) -> LedgerTx {
         let input = Json::obj([
             ("from", from.json()),
@@ -166,10 +172,6 @@ impl Book {
             ("amount", Json::str(amount)),
         ]);
         self.post_recipe("bankTransfer", &input, key).unwrap()
-    }
-
-    fn total(&self) -> String {
-        format_amount(self.0.lock().unwrap().balances.values().sum())
     }
 }
 
@@ -301,19 +303,16 @@ impl RecipientState for Identity {
         self.0.account_of(user_id)
     }
 }
-
 impl SecurityLock for Identity {
     fn read(&self, user_id: &str) -> Result<LockState, Refusal> {
         SecurityLock::read(&*self.0, user_id)
     }
 }
-
 impl PartyHandles for Identity {
     fn handle_of(&self, user_id: &str) -> Result<Option<String>, HandleUnavailable> {
         self.0.handle_of(user_id)
     }
 }
-
 impl ExtraControls for Identity {
     fn read(&self, user_id: &str) -> Result<Extras, Refusal> {
         ExtraControls::read(&*self.0, user_id)
@@ -337,6 +336,9 @@ impl Bus for Recorder {
 }
 
 impl Recorder {
+    fn fail(&self, down: bool) {
+        self.0.lock().unwrap().1 = down;
+    }
     fn of(&self, subject: &str) -> Vec<Json> {
         self.0
             .lock()
@@ -347,16 +349,11 @@ impl Recorder {
             .map(|(_, p)| p.clone())
             .collect()
     }
-
-    fn created(&self) -> Vec<Json> {
-        self.of("intafaced.bank.personal_request.created")
-    }
-
-    fn fail(&self, down: bool) {
-        self.0.lock().unwrap().1 = down;
-    }
     fn posted(&self) -> Vec<Json> {
         self.of("intafaced.bank.personal_transfer.posted")
+    }
+    fn created(&self) -> Vec<Json> {
+        self.of("intafaced.bank.personal_request.created")
     }
 }
 
@@ -387,6 +384,7 @@ struct Owner {
     review: Option<&'static str>,
     remind: Option<&'static str>,
     bus: bool,
+    partner_send_fee: Option<&'static str>,
     custody_layer: &'static str,
 }
 
@@ -395,6 +393,7 @@ fn pay_owner() -> Owner {
         review: None,
         remind: Some(r#"{"cap":2,"windowSeconds":86400}"#),
         bus: true,
+        partner_send_fee: None,
         custody_layer: "on",
     }
 }
@@ -404,6 +403,7 @@ fn review_owner() -> Owner {
         review: Some(r#"{"USDT":"50"}"#),
         remind: None,
         bus: true,
+        partner_send_fee: None,
         custody_layer: "on",
     }
 }
@@ -418,8 +418,12 @@ struct Bank {
 }
 
 fn partner_wiring(o: &Owner) -> PartnerWiring {
+    let partner = TestPartner::new().unwrap();
     PartnerWiring {
-        partner: Some(TestPartner::new().unwrap()),
+        partner: Some(match o.partner_send_fee {
+            Some(fee) => partner.with_send_fee(amt(fee)),
+            None => partner,
+        }),
         freeze: Box::new(Open),
         custody_layer: o.custody_layer.to_owned(),
         cash_legs: None,
@@ -441,7 +445,9 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables { currencies: None },
+        tables: Tables {
+            currencies: None,
+        },
     }
 }
 
@@ -538,6 +544,7 @@ impl Bank {
         f: impl FnOnce(&transfers::Deps<'_>) -> T,
     ) -> T {
         let partner = partner_wiring(o);
+        let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, &self.bus, o);
         let store = self.store();
         let custody = partner.custody(&store);
@@ -565,7 +572,6 @@ impl Bank {
         }
         from
     }
-
     fn owed(&self) -> Vec<String> {
         self.rows(
             "SELECT transfer_id FROM bank.personal_transfers WHERE status = 'posted' AND announced_at IS NULL \
@@ -899,6 +905,75 @@ fn a_shared_pots_viewer_moves_no_money_in_or_out_a_contributor_adds_and_only_the
 }
 
 #[test]
+fn tells_both_people_a_send_posted_with_the_facts_of_the_posting_and_a_lost_publish_never_fails_the_send()
+ {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    let sent = to_user(&b, ADA, &send_of("send-notice-1", &from, BOB, "12.50")).ok();
+    let notices = b.bus.posted();
+    assert_eq!(notices.len(), 1);
+    let n = &notices[0];
+    for (k, v) in [
+        ("transferId", "send-notice-1"),
+        ("senderUserId", ADA),
+        ("recipientUserId", BOB),
+        ("amount", "12.5"),
+        ("assetId", "USDT"),
+        ("ledgerTxId", s(&sent, "ledgerTxId").as_str()),
+        ("partnerMoveId", "null"),
+    ] {
+        assert_eq!(s(n, k), v, "{k}");
+    }
+    assert!(js_date(&s(n, "postedAt")).is_some());
+
+    assert_ne!(
+        to_user(&b, ADA, &send_of("send-notice-2", &from, BOB, "1000")).0,
+        200
+    );
+    assert_eq!(b.bus.posted().len(), 1);
+
+    b.bus.fail(true);
+    let quiet = to_user(&b, ADA, &send_of("send-notice-3", &from, BOB, "1")).ok();
+    assert!(matches!(quiet.get("ledgerTxId"), Some(Json::String(_))));
+    assert_eq!(b.ledger.available(BOB), "13.5");
+    assert_eq!(b.bus.posted().len(), 1);
+    assert_eq!(b.owed(), ["send-notice-3"]);
+}
+
+#[test]
+fn a_retried_send_whose_notice_was_lost_announces_it_then_and_once_announced_never_again() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    let send = send_of("send-notice-retry", &from, BOB, "5");
+    b.bus.fail(true);
+    let first = to_user(&b, ADA, &send).ok();
+    assert_eq!(b.owed(), ["send-notice-retry"]);
+
+    b.bus.fail(false);
+    let again = to_user(&b, ADA, &send).ok();
+    assert_eq!(s(&again, "ledgerTxId"), s(&first, "ledgerTxId"));
+    let notices: Vec<(String, String)> = b
+        .bus
+        .posted()
+        .iter()
+        .map(|n| (s(n, "transferId"), s(n, "ledgerTxId")))
+        .collect();
+    assert_eq!(
+        notices,
+        [("send-notice-retry".to_owned(), s(&first, "ledgerTxId"))]
+    );
+    assert!(b.owed().is_empty());
+    assert_eq!(b.ledger.available(BOB), "5");
+
+    to_user(&b, ADA, &send).ok();
+    assert_eq!(b.bus.posted().len(), 1);
+}
+
+#[test]
 fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_owed_and_leaves_young_ones_alone()
  {
     let Some(b) = bank_with(pay_owner()) else {
@@ -946,6 +1021,72 @@ fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_ow
 }
 
 #[test]
+fn a_posted_send_records_its_own_fee_and_the_network_fee_its_book_stated() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    b.svc(|d| service_send(d, ADA, "send-fees-own-book", &from, BOB, "4", None))
+        .unwrap();
+    assert_eq!(
+        b.rows(
+            "SELECT fee::text, network_fee::text FROM bank.personal_transfers \
+              WHERE transfer_id = 'send-fees-own-book'"
+        ),
+        [[
+            Some("0.000000000000000000".to_owned()),
+            Some("0.000000000000000000".to_owned())
+        ]]
+    );
+}
+
+#[test]
+fn with_no_notices_wired_a_send_still_posts_and_its_notice_stays_owed() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    let unwired = Owner {
+        bus: false,
+        ..pay_owner()
+    };
+    b.with(&unwired, None, |d| {
+        service_send(d, ADA, "send-notice-unwired", &from, BOB, "4", None)
+    })
+    .unwrap();
+    assert_eq!(b.ledger.available(BOB), "4");
+    assert_eq!(b.owed(), ["send-notice-unwired"]);
+    b.sql("UPDATE bank.personal_transfers SET posted_at = now() - interval '5 minutes'");
+    assert_eq!(
+        b.with(&unwired, None, |d| personal::announce_unannounced(d, 50))
+            .unwrap(),
+        [Err("bank.transfer_notice_failed".to_owned())]
+    );
+}
+
+#[test]
+fn refuses_a_control_character_note_and_posts_nothing() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    call(
+        &b,
+        ADA,
+        WRITE,
+        "transfers.toUser",
+        &with_field(
+            &send_of("send-bad-note", &from, BOB, "1"),
+            "note",
+            Json::str("hi\nthere"),
+        )
+        .compact(),
+    )
+    .refused("BAD_REQUEST", "bank.personal_note_invalid");
+    assert!(b.ledger.p2p().is_empty());
+}
+
+#[test]
 fn refuses_a_send_when_no_limits_are_published_nothing_reserved_nothing_posted() {
     let Some(b) = bank_with(pay_owner()) else {
         return;
@@ -963,6 +1104,51 @@ fn refuses_a_send_when_no_limits_are_published_nothing_reserved_nothing_posted()
     assert!(b.ledger.p2p().is_empty());
     assert_eq!(b.ledger.available(ADA), "100");
     assert_eq!(b.ledger.available(BOB), "0");
+}
+
+#[test]
+fn a_quote_names_the_network_fee_the_partner_holding_the_money_reports_and_null_when_it_says_none()
+{
+    let Some(b) = bank_with(Owner {
+        partner_send_fee: Some("0.5"),
+        custody_layer: "on",
+        ..pay_owner()
+    }) else {
+        return;
+    };
+    b.sql(
+        "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
+         VALUES ('EUR', 1000, 5000, 0)",
+    );
+    let quote = |b: &Bank| {
+        call(
+            b,
+            ADA,
+            RW,
+            "transfers.quote",
+            r#"{"assetId":"EUR","amount":"25"}"#,
+        )
+        .ok()
+    };
+    let set = |input: &str| call(&b, ADA, RW, "testPartner.set", input).ok();
+    set(r#"{"custody":"off"}"#);
+    let held = quote(&b);
+    assert_eq!(
+        held.get("networkFee"),
+        Some(&Json::str("0.5")),
+        "{}",
+        held.compact()
+    );
+    assert_eq!(held.get("withinPerTransfer"), Some(&Json::Bool(true)));
+    set(r#"{"fee":"unknown"}"#);
+    let unknown = quote(&b);
+    assert_eq!(
+        unknown.get("networkFee"),
+        Some(&Json::Null),
+        "{}",
+        unknown.compact()
+    );
+    assert!(b.ledger.p2p().is_empty());
 }
 
 #[test]
@@ -1413,6 +1599,88 @@ fn j_identity_14_2_the_posting_freeze_proved_not_posted_refuses_as_ledger_frozen
 }
 
 #[test]
+fn reminders_stop_at_the_owner_cap_in_the_window_name_the_next_allowed_time_and_a_retried_reminder_is_not_counted_twice()
+ {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let opened = ask(&b, ADA, BOB, "3", None, "request-remind-cap").ok();
+    let rid = req_id(&opened);
+    let remind = |key: &str, when: &str| {
+        b.with(&pay_owner(), Some(at(when)), |d| {
+            requests::remind(d, ADA, &rid, key)
+        })
+    };
+    let t0 = "2026-11-06T10:00:00.000Z";
+    let t1 = "2026-11-06T11:00:00.000Z";
+    let first = remind("remind-cap-1", t0).unwrap();
+    assert_eq!(
+        first.get("reminder").unwrap().compact(),
+        r#"{"sentInWindow":1,"cap":2,"windowSeconds":86400,"nextAllowedAt":null}"#
+    );
+    let again = remind("remind-cap-1", t1).unwrap();
+    assert_eq!(s(again.get("reminder").unwrap(), "sentInWindow"), "1");
+    let second = remind("remind-cap-2", t1).unwrap();
+    assert_eq!(
+        second.get("reminder").unwrap().compact(),
+        r#"{"sentInWindow":2,"cap":2,"windowSeconds":86400,"nextAllowedAt":"2026-11-07T10:00:00.000Z"}"#
+    );
+    let capped = remind("remind-cap-3", t1).unwrap_err();
+    assert_eq!(code_of(&capped), "bank.personal_request_remind_capped");
+    assert!(format!("{capped:?}").contains("2026-11-07T10:00:00.000Z"));
+    let seqs: Vec<String> = b
+        .bus
+        .created()
+        .iter()
+        .filter(|n| s(n, "requestId") == rid)
+        .map(|n| s(n, "sequence"))
+        .collect();
+    assert_eq!(seqs, ["1", "2", "3"]);
+    let later = remind("remind-cap-3", "2026-11-07T10:00:01.000Z").unwrap();
+    assert_eq!(s(later.get("reminder").unwrap(), "sentInWindow"), "2");
+    let a = call(
+        &b,
+        BOB,
+        RW,
+        "personalRequest.reminders",
+        &format!(r#"{{"requestId":"{rid}"}}"#),
+    );
+    assert!(
+        a.message().contains("bank.personal_request_not_payee"),
+        "{}",
+        a.1.compact()
+    );
+}
+
+#[test]
+fn with_no_reminder_rule_published_a_reminder_refuses_bank_reminder_policy_unset_and_nothing_is_sent()
+ {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let opened = ask(&b, ADA, BOB, "3", None, "request-remind-unset").ok();
+    let rid = req_id(&opened);
+    let unset = Owner {
+        remind: None,
+        ..pay_owner()
+    };
+    let refused = b
+        .with(&unset, None, |d| {
+            requests::remind(d, ADA, &rid, "remind-unset-1")
+        })
+        .unwrap_err();
+    assert_eq!(code_of(&refused), "bank.reminder_policy_unset");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.personal_request_reminds WHERE request_id = '{rid}'"
+        )),
+        0
+    );
+}
+
+#[test]
 fn report_and_block_declined_one_case_the_block_active_the_asker_sees_only_declined_and_cannot_ask_again()
  {
     let Some(b) = bank_with(pay_owner()) else {
@@ -1583,6 +1851,92 @@ fn a_request_paid_under_its_own_key_twice_posts_once_and_answers_the_first_recei
     );
     assert_eq!(b.ledger.available(BOB), "18");
     assert_eq!(s(&request_get(&b, ADA, &rid), "status"), "paid");
+}
+
+#[test]
+fn a_blocked_asker_cannot_remind_about_another_open_request_and_an_expired_request_can_still_be_reported_and_blocked()
+ {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let t0 = at("2026-11-06T10:00:00.000Z");
+    let noon = at("2026-11-06T12:00:00.000Z");
+    let create = |amount: &str, expires: &str, key: &str| {
+        b.with(&pay_owner(), Some(t0), |d| {
+            requests::create(
+                d,
+                &NewRequest {
+                    payee_user_id: ADA,
+                    payer_user_id: BOB,
+                    asset_id: "USDT",
+                    amount: amt(amount),
+                    note: None,
+                    expires_at: at(expires),
+                    idempotency_key: key,
+                },
+            )
+        })
+        .unwrap()
+    };
+    let other = create("2", EXPIRES, "request-block-other");
+    let short = create("3", "2026-11-06T11:00:00.000Z", "request-block-short");
+    let reported = b
+        .with(&pay_owner(), Some(noon), |d| {
+            requests::report(d, BOB, &req_id(&short), "harassment", true)
+        })
+        .unwrap();
+    assert_eq!(s(reported.get("request").unwrap(), "status"), "expired");
+    let safety = reported.get("safety").unwrap();
+    assert_eq!(
+        (s(safety, "reason"), s(safety, "blocked")),
+        ("harassment".to_owned(), "true".to_owned())
+    );
+    let refused = b
+        .with(&pay_owner(), Some(noon), |d| {
+            requests::remind(d, ADA, &req_id(&other), "remind-after-block")
+        })
+        .unwrap_err();
+    assert_eq!(code_of(&refused), "bank.personal_request_unavailable");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.personal_request_reminds WHERE request_id = '{}'",
+            req_id(&other)
+        )),
+        0
+    );
+    assert_eq!(s(&request_get(&b, BOB, &req_id(&other)), "status"), "open");
+}
+
+#[test]
+fn a_reminder_whose_notice_could_not_go_out_does_not_use_up_the_window() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let opened = ask(&b, ADA, BOB, "3", None, "request-remind-lost").ok();
+    let rid = req_id(&opened);
+    let when = at("2026-11-06T10:00:00.000Z");
+    let failing = Owner {
+        remind: Some(r#"{"cap":1,"windowSeconds":86400}"#),
+        ..pay_owner()
+    };
+    b.bus.fail(true);
+    let lost = b
+        .with(&failing, Some(when), |d| {
+            requests::remind(d, ADA, &rid, "remind-lost-1")
+        })
+        .unwrap();
+    b.bus.fail(false);
+    assert_eq!(s(lost.get("notice").unwrap(), "delivered"), "false");
+    assert_eq!(s(lost.get("reminder").unwrap(), "sentInWindow"), "0");
+    let sent = b
+        .with(&pay_owner(), Some(when), |d| {
+            requests::remind(d, ADA, &rid, "remind-lost-2")
+        })
+        .unwrap();
+    assert_eq!(s(sent.get("notice").unwrap(), "delivered"), "true");
+    assert_eq!(s(sent.get("reminder").unwrap(), "sentInWindow"), "1");
 }
 
 fn held(a: &Answer, id: &str) {
@@ -1811,6 +2165,36 @@ fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_t
         .svc(|d| personal::reject_held(d, "held-send-4", "operator-1"))
         .unwrap_err();
     assert_eq!(code_of(&refused), "bank.held_send_decided");
+}
+
+#[test]
+fn a_send_held_for_review_reads_sent_by_its_sender_until_rejected_and_a_released_one_reads_sent() {
+    let Some(b) = bank_with(review_owner()) else {
+        return;
+    };
+    let sent = |user: &str, id: &str| b.svc(|d| safety::sent_by(d, user, id)).unwrap();
+    let from = b.ready(true);
+    held(
+        &to_user(&b, ADA, &send_of("held-sent-1", &from, BOB, "60")),
+        "held-sent-1",
+    );
+    held(
+        &to_user(&b, ADA, &send_of("held-sent-2", &from, BOB, "60")),
+        "held-sent-2",
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
+    assert!(sent(ADA, "held-sent-1"));
+    assert!(!sent(BOB, "held-sent-1"));
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'releasing', decided_by = 'operator-1' WHERE transfer_id = 'held-sent-2'");
+    assert!(sent(ADA, "held-sent-2"));
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'in_review', decided_by = NULL WHERE transfer_id = 'held-sent-2'");
+    b.svc(|d| personal::reject_held(d, "held-sent-1", "operator-1"))
+        .unwrap();
+    assert!(!sent(ADA, "held-sent-1"));
+    b.svc(|d| personal::release_held(d, "held-sent-2", "operator-1"))
+        .unwrap();
+    assert!(sent(ADA, "held-sent-2"));
+    assert!(!sent(BOB, "held-sent-2"));
 }
 
 #[test]

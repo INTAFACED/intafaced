@@ -6,8 +6,11 @@
     clippy::too_many_lines,
     reason = "a test: a failure is the point"
 )]
+
+use crate::support;
+
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 
 use service_kit::approvals::{ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding};
 use service_kit::edge;
@@ -17,18 +20,19 @@ use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{Settings as CardSettings, Wiring as CardsWiring};
+use svc_bank::cards::{NoRankTier, Settings as CardSettings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Settings as TransfersSettings, Wiring as TransfersWiring};
 
-use crate::support::TestDb;
+use support::TestDb;
 
 const SECRET: &str = "a-bank-cards-core-db-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-cards-core-db-internal-secret-long-enough";
 const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "33333333-3333-4333-8333-333333333333";
 const SID: &str = "99999999-9999-4999-8999-999999999999";
+const ADDRESS: &str = r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","city":"London","postalCode":"SW1A 1AA","country":"GB"}"#;
 
 struct Approval {
     user_id: String,
@@ -211,7 +215,19 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-
+    fn code(&self) -> String {
+        let cause = self
+            .1
+            .get("error")
+            .and_then(|e| e.get("data"))
+            .and_then(|d| d.get("cause"))
+            .and_then(|c| c.get("code"));
+        match (self.0, cause) {
+            (200, _) => "ok".to_owned(),
+            (_, Some(Json::String(c))) => c.clone(),
+            (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
+        }
+    }
     fn trpc(&self) -> String {
         match self
             .1
@@ -227,20 +243,6 @@ impl Answer {
         match self.1.get("error").and_then(|e| e.get("message")) {
             Some(Json::String(m)) => m.clone(),
             _ => String::new(),
-        }
-    }
-
-    fn code(&self) -> String {
-        let cause = self
-            .1
-            .get("error")
-            .and_then(|e| e.get("data"))
-            .and_then(|d| d.get("cause"))
-            .and_then(|c| c.get("code"));
-        match (self.0, cause) {
-            (200, _) => "ok".to_owned(),
-            (_, Some(Json::String(c))) => c.clone(),
-            (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
         }
     }
 }
@@ -332,6 +334,38 @@ fn list(b: &BankDoor, user: &str) -> Vec<Json> {
 }
 
 #[test]
+fn issues_a_card_that_says_it_is_simulated_and_no_card_number_exists_anywhere() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, sim());
+    let card = issue(&b, HOLDER, &uuid(), "100").ok();
+    assert_eq!(card.get("simulated"), Some(&Json::Bool(true)));
+    assert_eq!(text(&card, "issuer"), "card-sim");
+    let tail = text(&card, "panTail");
+    assert!(
+        tail.len() == 4 && tail.bytes().all(|c| c.is_ascii_digit()),
+        "{tail}"
+    );
+    let names: Vec<String> = db
+        .client()
+        .query(
+            "SELECT column_name::text FROM information_schema.columns WHERE table_schema = 'bank' AND table_name = 'cards'",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert!(!names.iter().any(|n| n == "pan" || n == "card_number"));
+    assert!(
+        !names.iter().any(|n| {
+            let n = n.to_lowercase();
+            n.contains("balance") || n.contains("spendable") || n.contains("available")
+        }),
+        "{names:?}"
+    );
+}
+
+#[test]
 fn is_idempotent_on_the_card_id_a_retried_issue_is_one_card_not_two_on_one_balance() {
     let Some(db) = db() else { return };
     let b = bank(&db, sim());
@@ -348,6 +382,29 @@ fn is_idempotent_on_the_card_id_a_retried_issue_is_one_card_not_two_on_one_balan
 }
 
 #[test]
+fn composition_root_with_no_cards_option_still_has_no_programme_and_refuses_to_issue_writing_nothing()
+ {
+    let Some(db) = db() else { return };
+    let b = bank(
+        &db,
+        Setup {
+            issuer: Issuer::None,
+            ..sim()
+        },
+    );
+    assert_eq!(
+        call(&b, HOLDER, "cards.programme", "").ok().compact(),
+        r#"{"id":"none","simulated":true,"displayName":"No card programme"}"#
+    );
+    refused(
+        &issue(&b, HOLDER, &uuid(), "100"),
+        "bank.no_card_issuer",
+        "PRECONDITION_FAILED",
+    );
+    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
+}
+
+#[test]
 fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue_zero_card_rows() {
     let Some(db) = db() else { return };
     let b = bank(
@@ -356,6 +413,10 @@ fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue
             issuer: Issuer::for_setting("card-sim", true, PartnerTerms::nothing_reported()),
             ..sim()
         },
+    );
+    assert_eq!(
+        call(&b, HOLDER, "cards.programme", "").ok().compact(),
+        r#"{"id":"card-sim","simulated":true,"displayName":"Simulated card (no card programme)"}"#
     );
     let issued = issue(&b, HOLDER, &uuid(), "100");
     assert_eq!(issued.0, 412);
@@ -393,6 +454,47 @@ fn module_kill_refuses_issue_through_the_router() {
         "SERVICE_UNAVAILABLE",
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
+}
+
+#[test]
+fn issues_a_simulated_physical_card_only_with_a_delivery_address() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, sim());
+    let physical = |card_id: &str, address: &str| {
+        call(
+            &b,
+            HOLDER,
+            "cards.issue",
+            &format!(
+                r#"{{"cardId":"{card_id}","assetId":"USDT","perAuthorizationLimit":"25","cardType":"physical"{address}}}"#
+            ),
+        )
+    };
+    let missing = physical(&uuid(), "");
+    assert!(
+        missing
+            .message()
+            .contains("bank.card_shipping_address_required")
+            || missing.code() == "bank.card_shipping_address_required",
+        "{}",
+        missing.1.compact()
+    );
+    let card_id = uuid();
+    let with_address = format!(r#","shippingAddress":{ADDRESS}"#);
+    let issued = physical(&card_id, &with_address).ok();
+    assert_eq!(text(&issued, "cardType"), "physical");
+    assert_eq!(issued.get("simulated"), Some(&Json::Bool(true)));
+    assert_eq!(text(&issued, "issuer"), "card-sim");
+    assert_eq!(
+        issued.get("shippingAddress").unwrap().compact(),
+        r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","line2":null,"city":"London","region":null,"postalCode":"SW1A 1AA","country":"GB"}"#
+    );
+    assert_eq!(text(&physical(&card_id, &with_address).ok(), "id"), card_id);
+    refused(
+        &issue(&b, HOLDER, &card_id, "25"),
+        "bank.card_issue_conflict",
+        "CONFLICT",
+    );
 }
 
 #[test]

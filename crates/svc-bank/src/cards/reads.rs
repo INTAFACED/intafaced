@@ -6,7 +6,7 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::CallSigner;
 use service_kit::schema::Value;
-use service_kit::time::Instant;
+use service_kit::time::{Instant, js_date};
 
 use super::core::text;
 use super::terms::{CARD_TIERS, PartnerTerms, is_decimal};
@@ -76,9 +76,18 @@ impl HoldReport {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quote {
+    pub rate: String,
+    pub as_of: String,
+}
+
 pub trait HoldReads {
     fn figures(&self, user_id: &str, asset_id: &str) -> Result<Figures, Refusal>;
     fn hold_state(&self, hold_key: &str) -> Result<Option<HoldReport>, Refusal>;
+    fn quote(&self, _asset_id: &str, _settlement: &str) -> Option<Result<Option<Quote>, Refusal>> {
+        None
+    }
 }
 
 pub fn hold_key(authorization_id: &str) -> String {
@@ -179,6 +188,15 @@ impl CardFunds<'_> {
 }
 
 impl CardHoldBook {
+    pub fn book_of(
+        &mut self,
+        terms: &PartnerTerms,
+        user_id: &str,
+        asset_id: &str,
+    ) -> Option<&mut Book> {
+        self.book_at(terms, user_id, asset_id, None)
+    }
+
     pub fn book_at(
         &mut self,
         terms: &PartnerTerms,
@@ -404,6 +422,28 @@ impl HoldReads for TestCardHolds<'_> {
         book.run_out(hold_key, self.now, switch_expired, &funds)?;
         Ok(book.holds.get(hold_key).map(Hold::report))
     }
+
+    fn quote(&self, asset_id: &str, settlement: &str) -> Option<Result<Option<Quote>, Refusal>> {
+        let quoted = self
+            .terms
+            .rates
+            .as_ref()
+            .filter(|r| r.in_asset == settlement)
+            .and_then(|r| {
+                if asset_id == settlement {
+                    return Some("1".to_owned());
+                }
+                r.per_unit
+                    .iter()
+                    .find(|(a, _)| a == asset_id)
+                    .map(|(_, v)| v.clone())
+            })
+            .and_then(|raw| parse_amount(&raw).ok());
+        Some(Ok(quoted.map(|rate| Quote {
+            rate: format_amount(rate),
+            as_of: self.now.iso(),
+        })))
+    }
 }
 
 pub fn test_card_holds<'a>(
@@ -497,6 +537,49 @@ pub fn assert_pay_from_order(order: &[String], rows: &[PayFromAsset]) -> Result<
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mark {
+    pub price: Amount,
+    pub as_of: Instant,
+}
+
+pub const CONVERSION_MAX_AGE_SECONDS: i64 = 60;
+
+pub fn acceptable_for_marking(price: Amount, as_of: Instant, now: Instant) -> bool {
+    if price <= Amount::ZERO {
+        return false;
+    }
+    let age_ms = now.0 - as_of.0;
+    (-30_000..=CONVERSION_MAX_AGE_SECONDS * 1000).contains(&age_ms)
+}
+
+pub fn partner_quotes(
+    holds: Option<&dyn HoldReads>,
+    assets: &[String],
+    settlement: &str,
+    now: Instant,
+) -> BTreeMap<String, Mark> {
+    let mut out = BTreeMap::new();
+    let Some(holds) = holds else {
+        return out;
+    };
+    for asset in assets {
+        let Some(Ok(Some(q))) = holds.quote(asset, settlement) else {
+            continue;
+        };
+        if !is_decimal(&q.rate) {
+            continue;
+        }
+        let (Some(as_of), Ok(price)) = (js_date(&q.as_of), parse_amount(&q.rate)) else {
+            continue;
+        };
+        if acceptable_for_marking(price, as_of, now) {
+            out.insert(asset.clone(), Mark { price, as_of });
+        }
+    }
+    out
+}
+
 fn partner_balances(
     terms: &PartnerTerms,
     holds: Option<&dyn HoldReads>,
@@ -565,18 +648,23 @@ pub fn pay_from(
         [one] => Some((*one).clone()),
         _ => None,
     };
+    let marks = settlement
+        .as_deref()
+        .map(|s| partner_quotes(holds, &offered, s, d.now()))
+        .unwrap_or_default();
     let balances = partner_balances(&terms, holds, user_id, &offered);
     let assets = states
         .iter()
         .map(|a| {
             let offered = a.state == "offered";
+            let mark = marks.get(&a.asset_id).filter(|_| offered);
             let balance = balances.get(&a.asset_id).filter(|_| offered).cloned();
             Json::obj([
                 ("assetId", Json::str(a.asset_id.clone())),
                 ("state", Json::str(a.state)),
                 ("partnerBalance", opt_str(balance)),
-                ("rate", Json::Null),
-                ("rateAsOf", Json::Null),
+                ("rate", opt_str(mark.map(|m| format_amount(m.price)))),
+                ("rateAsOf", opt_str(mark.map(|m| m.as_of.iso()))),
             ])
         })
         .collect();
@@ -885,7 +973,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
 
 #[cfg(test)]
 mod tests {
-
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
     use crate::cards::terms::{CUSTODY_MODES, sim_partner_for};
@@ -981,6 +1068,32 @@ mod tests {
     }
 
     #[test]
+    fn a_quote_is_fresh_for_its_window_and_never_from_more_than_30_s_ahead() {
+        let now = Instant(1_000_000_000);
+        assert!(acceptable_for_marking(
+            Amount::from_scaled(1),
+            Instant(now.0 - 60_000),
+            now
+        ));
+        assert!(!acceptable_for_marking(
+            Amount::from_scaled(1),
+            Instant(now.0 - 61_000),
+            now
+        ));
+        assert!(!acceptable_for_marking(
+            Amount::from_scaled(1),
+            Instant(now.0 + 120_000),
+            now
+        ));
+        assert!(acceptable_for_marking(
+            Amount::from_scaled(1),
+            Instant(now.0 + 30_000),
+            now
+        ));
+        assert!(!acceptable_for_marking(Amount::ZERO, now, now));
+    }
+
+    #[test]
     fn rank_perks_need_the_whole_body_in_shape() {
         let ok = r#"{"feeDiscountBps":0,"p2pLimitMultiplier":1,"copyFollowerCap":0,"lobbyHostRights":false,"cardTier":"metal","otcAccess":false,"launchpadTier":0}"#;
         assert_eq!(
@@ -1063,7 +1176,6 @@ mod tests {
     }
 
     mod drawn {
-
         use super::*;
         use crate::cards::terms::PartnerTerms;
         use crate::partner::{Funding, card_holds_account};

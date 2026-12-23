@@ -20,13 +20,17 @@ use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::refuse;
 use svc_bank::partner_account::Wiring;
-use svc_bank::partner_account::ledger::{AccountRef, Balance, BankTransfer, Ledger, PostError};
 use svc_bank::partner_account::recovery::identity::{
     Estate, IdentityRecovery, Unconfigured, Verdict,
 };
 use svc_bank::partner_account::recovery::{self, recovery_claim_id, recovery_claim_message};
 
 use support::TestDb;
+use svc_bank::partner_account::ledger::AccountRef;
+use svc_bank::partner_account::ledger::Balance;
+use svc_bank::partner_account::ledger::BankTransfer;
+use svc_bank::partner_account::ledger::Ledger;
+use svc_bank::partner_account::ledger::PostError;
 
 const SECRET: &str = "a-bank-recovery-claims-edge-secret-long-0";
 const OWNER: &str = "71111111-1111-4111-8111-111111111111";

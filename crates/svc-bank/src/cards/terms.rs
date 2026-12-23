@@ -17,6 +17,12 @@ pub enum FiguresAsOf {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartnerRates {
+    pub in_asset: String,
+    pub per_unit: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartnerTerms {
     pub test: bool,
     pub custody_mode: Option<String>,
@@ -24,6 +30,7 @@ pub struct PartnerTerms {
     pub reserve: Option<Reserve>,
     pub balances: Option<Vec<(String, String)>>,
     pub figures_as_of: Option<FiguresAsOf>,
+    pub rates: Option<PartnerRates>,
 }
 
 impl PartnerTerms {
@@ -35,6 +42,7 @@ impl PartnerTerms {
             reserve: None,
             balances: None,
             figures_as_of: None,
+            rates: None,
         }
     }
 
@@ -95,6 +103,13 @@ fn nullable<'a>(v: &'a Json, key: &str) -> Result<Option<&'a Json>, String> {
         None => Err(format!("{key}: Required")),
         Some(Json::Null) => Ok(None),
         Some(x) => Ok(Some(x)),
+    }
+}
+
+fn optional<'a>(v: &'a Json, key: &str) -> Option<&'a Json> {
+    match v.get(key) {
+        None | Some(Json::Null) => None,
+        Some(x) => Some(x),
     }
 }
 
@@ -172,6 +187,15 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
             "reserve",
             "balances",
             "figuresAsOf",
+            "rates",
+            // No longer read, and still named in settings written before they went.
+            "lossLiability",
+            "funder",
+            "programmeFigures",
+            "fundingAssetId",
+            "fundingOffers",
+            "secrets",
+            "disputeRules",
         ],
     )?;
     let custody_mode = nullable(v, "custodyMode")?
@@ -243,6 +267,16 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
             }
         })
         .transpose()?;
+    let rates = optional(v, "rates")
+        .map(|x| {
+            let f = obj(x).ok_or("rates: Expected object")?;
+            strict(f, &["in", "perUnit"])?;
+            Ok::<_, String>(PartnerRates {
+                in_asset: asset(x.get("in").unwrap_or(&Json::Null), "in")?,
+                per_unit: decimal_record(x.get("perUnit").unwrap_or(&Json::Null), "perUnit", true)?,
+            })
+        })
+        .transpose()?;
     Ok(PartnerTerms {
         test: true,
         custody_mode,
@@ -250,6 +284,7 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
         reserve,
         balances,
         figures_as_of,
+        rates,
     })
 }
 
@@ -332,5 +367,17 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn cashback_rates_need_a_tier_and_a_known_one() {
+        assert_eq!(
+            parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{"metal":100}}"#))
+                .unwrap()
+                .rate("metal"),
+            Some(100)
+        );
+        assert!(parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{}}"#)).is_none());
+        assert!(parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{"gold":1}}"#)).is_none());
     }
 }

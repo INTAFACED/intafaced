@@ -1,0 +1,1449 @@
+{
+  "cases": [
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - TRANSFER_BATCH_SIZE: Invalid input: expected number, received NaN"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": ""
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - TRANSFER_BATCH_SIZE: Invalid input: expected number, received NaN"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "0"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - TRANSFER_BATCH_SIZE: Too small: expected number to be >=1"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "1.5"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - TRANSFER_BATCH_SIZE: Invalid input: expected int, received number"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": " 10000 "
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 10000,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "SCHEDULED_TRANSFERS_ENABLED": "FALSE",
+        "INTEREST_ACCRUAL_ENABLED": "Off",
+        "BANK_CARDS_ENABLED": "",
+        "AUTO_INVEST_ENABLED": "nope"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": false,
+          "INTEREST_ACCRUAL_ENABLED": false,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": false,
+        "interestAccrual": false,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_CARD_ISSUER": "card-sim",
+        "BANK_TEST_PARTNER": "test",
+        "BANK_TAX_EFFECTS": "test",
+        "BANK_ONRAMP_RATES": "ramp-sim",
+        "BANK_ONRAMP_PARTNER": "payin-sim",
+        "BANK_STEP_UP_MONEY_OUT": "required",
+        "BANK_GLOBAL_PARTNER": "global-sim"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "card-sim",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "test",
+          "BANK_TAX_EFFECTS": "test",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "ramp-sim",
+          "BANK_ONRAMP_PARTNER": "payin-sim",
+          "BANK_STEP_UP_MONEY_OUT": "required",
+          "BANK_GLOBAL_PARTNER": "global-sim",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "card-sim",
+          "simulated": true,
+          "displayName": "Simulated card (no card programme)"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_CARD_ISSUER": "",
+        "BANK_TEST_PARTNER": "on",
+        "BANK_TAX_EFFECTS": "x",
+        "BANK_ONRAMP_RATES": "x",
+        "BANK_ONRAMP_PARTNER": "x",
+        "BANK_STEP_UP_MONEY_OUT": "x",
+        "BANK_GLOBAL_PARTNER": "x"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - BANK_CARD_ISSUER: Invalid option: expected one of \"none\"|\"card-sim\"\n  - BANK_TEST_PARTNER: Invalid option: expected one of \"off\"|\"test\"\n  - BANK_TAX_EFFECTS: Invalid option: expected one of \"off\"|\"test\"\n  - BANK_ONRAMP_RATES: Invalid option: expected one of \"none\"|\"ramp-sim\"\n  - BANK_ONRAMP_PARTNER: Invalid option: expected one of \"none\"|\"payin-sim\"\n  - BANK_STEP_UP_MONEY_OUT: Invalid option: expected one of \"off\"|\"required\"\n  - BANK_GLOBAL_PARTNER: Invalid option: expected one of \"none\"|\"global-sim\""
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "LEDGER_CUSTODY_LAYER": " ON "
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "on",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "LEDGER_CUSTODY_LAYER": ""
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "LEDGER_CUSTODY_LAYER": "true"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - LEDGER_CUSTODY_LAYER: LEDGER_CUSTODY_LAYER must be \"on\" or \"off\", got \"true\""
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_STRANGER_HOLD_DAYS": " 365 "
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_STRANGER_HOLD_DAYS": " 365 ",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_STRANGER_HOLD_DAYS": "0"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - BANK_STRANGER_HOLD_DAYS: BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_STRANGER_HOLD_DAYS": "1000"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - BANK_STRANGER_HOLD_DAYS: BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_STRANGER_HOLD_DAYS": ""
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_STRANGER_HOLD_DAYS": "",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_STRANGER_HOLD_DAYS": "007"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_STRANGER_HOLD_DAYS": "007",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_RECOVERY_JOBS_INTERVAL_MS": "",
+        "BANK_RECOVERY_JOBS_BATCH_LIMIT": " "
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": null,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": null
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_RECOVERY_JOBS_INTERVAL_MS": " 5000 ",
+        "BANK_RECOVERY_JOBS_BATCH_LIMIT": "1000"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 5000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 1000
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_RECOVERY_JOBS_INTERVAL_MS": "4999",
+        "BANK_RECOVERY_JOBS_BATCH_LIMIT": "0"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - BANK_RECOVERY_JOBS_INTERVAL_MS: BANK_RECOVERY_JOBS_INTERVAL_MS must be an integer 5000–3600000, or empty to disable\n  - BANK_RECOVERY_JOBS_BATCH_LIMIT: BANK_RECOVERY_JOBS_BATCH_LIMIT must be an integer 1–1000, or empty to disable"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_RECOVERY_JOBS_INTERVAL_MS": "1e4",
+        "BANK_RECOVERY_JOBS_BATCH_LIMIT": "-1"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - BANK_RECOVERY_JOBS_INTERVAL_MS: BANK_RECOVERY_JOBS_INTERVAL_MS must be an integer 5000–3600000, or empty to disable\n  - BANK_RECOVERY_JOBS_BATCH_LIMIT: BANK_RECOVERY_JOBS_BATCH_LIMIT must be an integer 1–1000, or empty to disable"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_RECOVERY_JOBS_INTERVAL_MS": "0005000"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 5000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "LEDGER_URL": "not a url",
+        "IDENTITY_URL": "",
+        "PAY_URL": "x",
+        "TRADE_URL": ""
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - LEDGER_URL: Invalid URL\n  - IDENTITY_URL: Invalid URL\n  - PAY_URL: Invalid URL\n  - TRADE_URL: Invalid URL"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "LEDGER_URL": "  https://ledger.test:4001/x  ",
+        "IDENTITY_URL": "http://identity.test",
+        "PAY_URL": "http://pay.test",
+        "TRADE_URL": "http://trade.test"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "https://ledger.test:4001/x",
+          "IDENTITY_URL": "http://identity.test",
+          "PAY_URL": "http://pay.test",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://trade.test",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "SERVICE_NAME": "",
+        "TOKEN_ASSET_ID": "",
+        "HTTP_PORT": "abc"
+      },
+      "answer": {
+        "refused": "Invalid environment for :\n  - HTTP_PORT: Invalid input: expected number, received NaN"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "SERVICE_NAME": "svc-bank-2",
+        "TOKEN_ASSET_ID": "USD",
+        "HTTP_PORT": ""
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank-2",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 0,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "USD",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "HTTP_PORT": "4010.5"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - HTTP_PORT: Invalid input: expected int, received number"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_ONRAMP_SIM_JSON": "{}",
+        "BANK_TEST_CASH_LEG_RATES": "a",
+        "BANK_TEST_CASH_LEG_VENUE_URL": "b",
+        "BANK_TEST_PAY_IN_RPC_URL": "c",
+        "BANK_TEST_PAY_IN_CHAIN_ID": "d",
+        "BANK_TEST_PAY_IN_TOKEN": "placeholder-token",
+        "BANK_PAYIN_SIM_JSON": "f",
+        "BANK_PAYIN_SIM_PAGE_URL": "g",
+        "BANK_PAYIN_SIM_RETURN_URL": "h",
+        "BANK_PAYIN_SIM_DELIVER_URL": "i",
+        "BANK_PERSONAL_SEND_REVIEW_JSON": "j",
+        "BANK_REQUEST_REMIND_POLICY_JSON": "k"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_SIM_JSON": "{}",
+          "BANK_TEST_CASH_LEG_RATES": "a",
+          "BANK_TEST_CASH_LEG_VENUE_URL": "b",
+          "BANK_TEST_PAY_IN_RPC_URL": "c",
+          "BANK_TEST_PAY_IN_CHAIN_ID": "d",
+          "BANK_TEST_PAY_IN_TOKEN": "placeholder-token",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_PAYIN_SIM_JSON": "f",
+          "BANK_PAYIN_SIM_PAGE_URL": "g",
+          "BANK_PAYIN_SIM_RETURN_URL": "h",
+          "BANK_PAYIN_SIM_DELIVER_URL": "i",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_PERSONAL_SEND_REVIEW_JSON": "j",
+          "BANK_REQUEST_REMIND_POLICY_JSON": "k",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_OFFRAMP_COOLING_HOURS": "1",
+        "BANK_GLOBAL_HOLD_CANCEL_HOURS": "4",
+        "BANK_GLOBAL_REFUND_FEE": "5",
+        "BANK_ADDRESS_BOOK_CAP": "9",
+        "BANK_DESTINATION_SANCTIONS": "10",
+        "BANK_DEPOSIT_ADDRESS_CAP": "11",
+        "BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS": "12",
+        "BANK_WALLET_PROOF_WINDOW_MINUTES": "13",
+        "BANK_ADDRESS_APPROVAL_LINK_MINUTES": "14",
+        "BANK_WALLET_PROOF_VALID_DAYS": "15",
+        "BANK_ACCOUNT_DETAILS_CURRENCIES": "16",
+        "BANK_ELIGIBILITY_JSON": "17",
+        "BANK_CARD_CASHBACK_RATES_JSON": "23"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_OFFRAMP_COOLING_HOURS": "1",
+          "BANK_GLOBAL_HOLD_CANCEL_HOURS": "4",
+          "BANK_GLOBAL_REFUND_FEE": "5",
+          "BANK_ADDRESS_BOOK_CAP": "9",
+          "BANK_DESTINATION_SANCTIONS": "10",
+          "BANK_DEPOSIT_ADDRESS_CAP": "11",
+          "BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS": "12",
+          "BANK_WALLET_PROOF_WINDOW_MINUTES": "13",
+          "BANK_ADDRESS_APPROVAL_LINK_MINUTES": "14",
+          "BANK_WALLET_PROOF_VALID_DAYS": "15",
+          "BANK_ACCOUNT_DETAILS_CURRENCIES": "16",
+          "BANK_ELIGIBILITY_JSON": "17",
+          "BANK_CARD_CASHBACK_RATES_JSON": "23",
+          "BANK_GLOBAL_PARTNER": "none",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "BANK_CARD_SIM_PARTNER_JSON": "a",
+        "BANK_CARD_SPEND_ASSETS": "b",
+        "BANK_ACCOUNT_CURRENCIES": "l",
+        "BANK_SPACE_LIMIT": "m",
+        "BANK_SPACE_UNLOCK_WAIT_HOURS": "n",
+        "BANK_INCOME_SORTER_MIN_CREDIT": "o",
+        "BANK_SHARED_POT_INVITE_MINUTES": "p",
+        "BANK_SHARED_POT_PEOPLE_CAP": "r",
+        "BANK_SEND_FIELD_RULES_JSON": "s",
+        "BANK_GLOBAL_SIM_JSON": "t",
+        "BANK_PAYEE_CONTROLS_JSON": "v",
+        "BANK_PROOF_LIMITS_JSON": "w",
+        "BANK_EXCHANGE_ALLOWANCE_JSON": "x",
+        "BANK_ACTIVITY_TEST_FAULT": "z"
+      },
+      "answer": {
+        "ok": {
+          "NODE_ENV": "development",
+          "APP_ENV": "test",
+          "LOG_LEVEL": "info",
+          "SERVICE_NAME": "svc-bank",
+          "LAUNCH_DROP": "0",
+          "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+          "DATABASE_POOL_MAX": 4,
+          "DATABASE_SSL": false,
+          "REDIS_URL": "redis://localhost:6379",
+          "NATS_URL": "nats://localhost:4222",
+          "NATS_STREAM_PREFIX": "INTAFACED",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+          "OTEL_ENABLED": true,
+          "HTTP_HOST": "0.0.0.0",
+          "HTTP_PORT": 4009,
+          "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+          "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+          "INTERNAL_SERVICE_BODY_BIND": "accept-both",
+          "S2S_AUTH_MODE": "off",
+          "LEDGER_URL": "http://localhost:4001",
+          "TOKEN_ASSET_ID": "IFC",
+          "SCHEDULED_TRANSFERS_ENABLED": true,
+          "INTEREST_ACCRUAL_ENABLED": true,
+          "TRANSFER_BATCH_SIZE": 200,
+          "TRADE_URL": "http://localhost:4004",
+          "BANK_CARD_ISSUER": "none",
+          "BANK_CARDS_ENABLED": true,
+          "BANK_TEST_PARTNER": "off",
+          "BANK_TAX_EFFECTS": "off",
+          "LEDGER_CUSTODY_LAYER": "off",
+          "BANK_ONRAMP_RATES": "none",
+          "BANK_ONRAMP_PARTNER": "none",
+          "BANK_STEP_UP_MONEY_OUT": "off",
+          "BANK_CARD_SIM_PARTNER_JSON": "a",
+          "BANK_CARD_SPEND_ASSETS": "b",
+          "BANK_ACCOUNT_CURRENCIES": "l",
+          "BANK_SPACE_LIMIT": "m",
+          "BANK_SPACE_UNLOCK_WAIT_HOURS": "n",
+          "BANK_INCOME_SORTER_MIN_CREDIT": "o",
+          "BANK_SHARED_POT_INVITE_MINUTES": "p",
+          "BANK_SHARED_POT_PEOPLE_CAP": "r",
+          "BANK_SEND_FIELD_RULES_JSON": "s",
+          "BANK_GLOBAL_PARTNER": "none",
+          "BANK_GLOBAL_SIM_JSON": "t",
+          "BANK_PAYEE_CONTROLS_JSON": "v",
+          "BANK_PROOF_LIMITS_JSON": "w",
+          "BANK_EXCHANGE_ALLOWANCE_JSON": "x",
+          "AUTO_INVEST_ENABLED": true,
+          "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
+          "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50,
+          "BANK_ACTIVITY_TEST_FAULT": "z"
+        }
+      },
+      "ready": {
+        "ready": true,
+        "scheduledTransfers": true,
+        "interestAccrual": true,
+        "autoInvest": true,
+        "cards": true,
+        "autoInvestConvertWired": true,
+        "cardProgramme": {
+          "id": "none",
+          "simulated": true,
+          "displayName": "No card programme"
+        }
+      }
+    },
+    {
+      "env": {
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - EDGE_PRINCIPAL_SECRET: Invalid input: expected string, received undefined"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-short",
+        "APP_ENV": "test",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "S2S_AUTH_MODE": "x"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - INTERNAL_SERVICE_SECRET: Too small: expected string to have >=32 characters\n  - S2S_AUTH_MODE: Invalid option: expected one of \"off\"|\"dual\"|\"keypair\""
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "production",
+        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
+        "DATABASE_POOL_MAX": "4",
+        "TRANSFER_BATCH_SIZE": "200",
+        "NODE_ENV": "production"
+      },
+      "answer": {
+        "refused": "DEVELOPMENT MATERIAL IS NOT ALLOWED HERE (APP_ENV=production, config.dev_material_in_production_posture). Refusing to start.\nOnly APP_ENV exactly \"dev\" or \"test\" may run on dev keys, the Anvil chain or published passwords.\n  - DATABASE_URL uses a connection password that is published in this repo (or equals the user name)\n  - INTERNAL_SERVICE_BODY_BIND must be exactly \"require\" where INTERNAL_SERVICE_SECRET is set: any other value (or none) leaves signed service calls replayable against any body for 300 seconds. Fix: set INTERNAL_SERVICE_BODY_BIND=require (docs/decisions/s2s-body-bind.md)"
+      }
+    },
+    {
+      "env": {
+        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
+        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
+        "APP_ENV": "test",
+        "DATABASE_POOL_MAX": "7",
+        "TRANSFER_BATCH_SIZE": "200",
+        "OTEL_ENABLED": "true",
+        "DATABASE_SSL": "true",
+        "REDIS_URL": "redis://r:6379",
+        "NATS_URL": "nats://n:4222"
+      },
+      "answer": {
+        "refused": "Invalid environment for process:\n  - DATABASE_URL: Invalid input: expected string, received undefined"
+      }
+    }
+  ]
+}

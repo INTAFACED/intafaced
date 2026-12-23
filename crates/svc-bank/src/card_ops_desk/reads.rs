@@ -61,3 +61,8 @@ pub fn customer_cards(
         ),
     ]))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+}

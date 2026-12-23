@@ -73,6 +73,47 @@ mod tests {
     }
 
     #[test]
+    fn the_default_deploy_has_no_card_or_ramp_programme_and_says_each_is_simulated() {
+        assert_eq!(
+            body(&env(&[])).compact(),
+            concat!(
+                r#"{"ready":true,"scheduledTransfers":true,"interestAccrual":true,"loanAccrual":true,"#,
+                r#""loanRiskSweep":false,"autoInvest":true,"loans":true,"cards":true,"autoInvestConvertWired":true,"#,
+                r#""cardProgramme":{"id":"none","simulated":true,"displayName":"No card programme"},"#,
+                r#""rampProgramme":{"id":"none","simulated":true,"displayName":"No bank ramp programme","#,
+                r#""cryptoRail":null,"fiatLeg":"socket.psp-partners","fiatVia":"svc-pay.RailAdapter"}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn a_job_switch_and_its_product_kill_are_reported_apart() {
+        let b = body(&env(&[
+            ("BANK_LOANS_ENABLED", "false"),
+            ("LOAN_RISK_SWEEP_ENABLED", "true"),
+        ]));
+        assert_eq!(b.get("loanAccrual"), Some(&Json::Bool(true)));
+        assert_eq!(b.get("loans"), Some(&Json::Bool(false)));
+        assert_eq!(b.get("loanRiskSweep"), Some(&Json::Bool(true)));
+    }
+
+    #[test]
+    fn the_simulators_are_named_as_simulators() {
+        let b = body(&env(&[
+            ("BANK_CARD_ISSUER", "card-sim"),
+            ("BANK_RAMP_MODE", "crypto-ledger"),
+        ]));
+        assert_eq!(
+            b.get("cardProgramme").unwrap().compact(),
+            r#"{"id":"card-sim","simulated":true,"displayName":"Simulated card (no card programme)"}"#
+        );
+        assert_eq!(
+            b.get("rampProgramme").unwrap().get("cryptoRail"),
+            Some(&Json::str("bank-crypto-ledger"))
+        );
+    }
+
+    #[test]
     fn only_an_http_url_with_a_host_wires_the_convert_port() {
         assert!(usable_trade_convert_url(Some("http://svc-trade:4004")));
         assert!(usable_trade_convert_url(Some("https://trade.example")));

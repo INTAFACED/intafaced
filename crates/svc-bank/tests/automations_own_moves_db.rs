@@ -8,6 +8,7 @@
 )]
 
 use crate::support;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -486,15 +487,13 @@ fn record_deposit(b: &Bank, user: &str, move_id: &str, deposit: &str) -> Answer 
 }
 
 fn get(b: &Bank, user: &str, move_id: &str) -> Json {
-    let listed = call(b, user, "ownMoves.list", r#"{"limit":50}"#).ok();
-    let Json::Array(moves) = &listed else {
-        panic!("{}", listed.compact())
-    };
-    moves
-        .iter()
-        .find(|m| field(m, "id") == Json::str(move_id))
-        .cloned()
-        .unwrap()
+    call(
+        b,
+        user,
+        "ownMoves.get",
+        &format!(r#"{{"moveId":"{move_id}"}}"#),
+    )
+    .ok()
 }
 
 fn list(b: &Bank, user: &str) -> Json {
@@ -553,6 +552,23 @@ fn sends_the_amount_from_the_main_balance_to_the_wallet_once_and_the_ledger_post
         Some(amt("600"))
     );
     assert_eq!(b.ledger.asked(), 0);
+}
+
+#[test]
+fn asked_again_with_the_same_id_sends_nothing_more_and_answers_the_first_move() {
+    let Some(db) = db() else { return };
+    let b = wired(&db, Options::default());
+    let input = ask("600");
+    let first = to_wallet(&b, ADA, &input).ok();
+    let (again, third) = std::thread::scope(|s| {
+        let x = s.spawn(|| to_wallet(&b, ADA, &input));
+        let y = s.spawn(|| to_wallet(&b, ADA, &input));
+        (x.join().unwrap(), y.join().unwrap())
+    });
+    assert_eq!(again.ok(), first);
+    assert_eq!(third.ok(), first);
+    assert_eq!(b.sends.count(), 1);
+    assert_eq!(balance(&b), Some(amt("400")));
 }
 
 #[test]
@@ -717,6 +733,24 @@ fn a_frozen_or_locked_account_or_one_whose_lock_cannot_be_read_is_refused_by_nam
 }
 
 #[test]
+fn with_no_partner_send_to_a_wallet_refuses_by_name_and_keeps_nothing() {
+    let Some(db) = db() else { return };
+    let b = wired(
+        &db,
+        Options {
+            deliver: false,
+            ..Options::default()
+        },
+    );
+    assert_eq!(
+        to_wallet(&b, ADA, &ask("10")).code(),
+        "bank.own_move_rail_unset"
+    );
+    assert_eq!(balance(&b), Some(amt("1000")));
+    assert_eq!(rows(&db), 0);
+}
+
+#[test]
 fn records_the_wallets_own_deposit_once_the_same_again_is_the_same_another_is_a_conflict() {
     let Some(db) = db() else { return };
     let b = wired(&db, Options::default());
@@ -738,6 +772,74 @@ fn records_the_wallets_own_deposit_once_the_same_again_is_the_same_another_is_a_
         "bank.own_move_not_found"
     );
     assert_eq!(b.ledger.asked(), 0);
+}
+
+#[test]
+fn a_deposit_hash_the_chain_was_never_asked_about_is_recorded_as_claimed_and_never_reads_as_confirmed()
+ {
+    let Some(db) = db() else { return };
+    let b = wired(&db, Options::default());
+    let m = to_wallet(&b, ADA, &ask("600")).ok();
+    assert_eq!(field(&m, "depositConfirmed"), Json::Bool(false));
+    let Json::String(id) = field(&m, "id") else {
+        panic!("id")
+    };
+    let unknown = tx(0xbad);
+    let kept = record_deposit(&b, ADA, &id, &unknown).ok();
+    assert_eq!(field(&kept, "depositTx"), Json::str(unknown.clone()));
+    assert_eq!(field(&kept, "depositConfirmed"), Json::Bool(false));
+    let got = get(&b, ADA, &id);
+    assert_eq!(field(&got, "depositTx"), Json::str(unknown.clone()));
+    assert_eq!(field(&got, "depositConfirmed"), Json::Bool(false));
+    let Json::Array(listed) = list(&b, ADA) else {
+        panic!("list")
+    };
+    assert_eq!(field(&listed[0], "depositTx"), Json::str(unknown));
+    assert_eq!(field(&listed[0], "depositConfirmed"), Json::Bool(false));
+}
+
+#[test]
+fn a_deposit_leg_reads_confirmed_only_when_the_chain_read_finds_this_moves_own_transfer() {
+    let Some(db) = db() else { return };
+    let chain = Chain {
+        on_chain: tx(0xc0),
+        asked: Arc::default(),
+    };
+    let b = wired(
+        &db,
+        Options {
+            deposits: Some(chain.clone()),
+            ..Options::default()
+        },
+    );
+    let m = to_wallet(&b, ADA, &ask("600")).ok();
+    assert_eq!(field(&m, "depositConfirmed"), Json::Bool(false));
+    assert!(chain.asked.lock().unwrap().is_empty());
+    let Json::String(id) = field(&m, "id") else {
+        panic!("id")
+    };
+    let confirmed = record_deposit(&b, ADA, &id, &tx(0xc0)).ok();
+    assert_eq!(field(&confirmed, "depositConfirmed"), Json::Bool(true));
+    assert_eq!(
+        chain.asked.lock().unwrap().last().cloned(),
+        Some((tx(0xc0), WALLET.to_owned(), "USDC".to_owned(), amt("600")))
+    );
+    let other = to_wallet(&b, ADA, &ask("5")).ok();
+    let Json::String(other_id) = field(&other, "id") else {
+        panic!("id")
+    };
+    let claimed = record_deposit(&b, ADA, &other_id, &tx(0xc1)).ok();
+    assert_eq!(field(&claimed, "depositConfirmed"), Json::Bool(false));
+    let Json::Array(listed) = list(&b, ADA) else {
+        panic!("list")
+    };
+    let by_id: BTreeMap<String, Json> = listed
+        .iter()
+        .map(|m| (field(m, "id").compact(), field(m, "depositConfirmed")))
+        .collect();
+    assert_eq!(by_id.len(), 2);
+    assert_eq!(by_id[&Json::str(id).compact()], Json::Bool(true));
+    assert_eq!(by_id[&Json::str(other_id).compact()], Json::Bool(false));
 }
 
 #[test]
