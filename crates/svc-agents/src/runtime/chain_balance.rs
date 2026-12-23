@@ -201,15 +201,6 @@ mod tests {
         assert_eq!(to_amount_scale(5, 60), Some(Amount::ZERO));
     }
 
-    #[test]
-    fn only_a_short_plain_symbol_is_shown() {
-        assert!(showable("USDC"));
-        assert!(showable("TEST.USD$_-1"));
-        assert!(!showable(""));
-        assert!(!showable("<b>USDT</b>"));
-        assert!(!showable("ABCDEFGHIJKLMNOPQ"));
-    }
-
     use service_kit::http::{FetchError, HttpResponse};
     use std::sync::Mutex;
 

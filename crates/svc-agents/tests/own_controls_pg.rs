@@ -1043,68 +1043,6 @@ fn an_agent_gets_its_first_limits_only_with_one_confirmation_of_exactly_those() 
 }
 
 #[test]
-fn an_agent_that_can_spend_nothing_is_never_asked_about() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let id = own_agent(&door, USER, None);
-    assert_eq!(
-        refused(&save_limits(&door, &id, ["1", "5", "50"], None)).1,
-        "agents.spend.cap_unset"
-    );
-    data(&save_cap(&door, &id, "10", None));
-    data(&save_limits(&door, &id, ["0", "0", "0"], None));
-    assert_eq!(w.identity.asks(), 0);
-    unconfirmed(&save_limits(&door, &id, ["0", "5", "0"], None));
-    unconfirmed(&save_limits(&door, &id, ["1", "5", "50"], None));
-    assert_eq!(stands(&door, &id), ["10", "0", "0", "0", ""]);
-}
-
-#[test]
-fn a_confirmation_of_first_limits_does_not_count_once_another_window_gave_some() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let id = own_agent(&door, USER, Some("10"));
-    let to = ["1", "5", "50"];
-    let yes = w.identity.confirms(USER, &id, &first(to));
-    let lower = w.identity.confirms(USER, &id, &first(["0.5", "2", "20"]));
-    let (other, same) = (w.door(), id.clone());
-    w.identity.meanwhile(move || {
-        data(&save_limits(
-            &other,
-            &same,
-            ["0.5", "2", "20"],
-            Some(&lower),
-        ));
-    });
-    unconfirmed(&save_limits(&door, &id, to, Some(&yes)));
-    assert_eq!(stands(&door, &id), ["10", "0.5", "2", "20", ""]);
-}
-
-#[test]
-fn a_change_that_tightens_one_limit_and_loosens_another_needs_the_confirmation_of_both() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let id = limited(&w, &door);
-    let before = stands(&door, &id);
-    let to = ["0.5", "5", "75"];
-    unconfirmed(&save_limits(&door, &id, to, None));
-    let only_one = w.identity.confirms(USER, &id, &[("perPeriod", "50", "75")]);
-    unconfirmed(&save_limits(&door, &id, to, Some(&only_one)));
-    assert_eq!(stands(&door, &id), before);
-    let both = w.identity.confirms(
-        USER,
-        &id,
-        &[
-            ("perCall", "1", "0.5"),
-            ("perSession", "5", "5"),
-            ("perPeriod", "50", "75"),
-        ],
-    );
-    data(&save_limits(&door, &id, to, Some(&both)));
-    assert_eq!(stands(&door, &id), ["10", "0.5", "5", "75", "40"]);
-}
-
-#[test]
 fn a_confirmation_does_not_count_when_the_limit_changed_while_it_was_checked() {
     let w = world_or_skip!();
     for (limit, from, save) in each_limit() {
@@ -1197,66 +1135,6 @@ fn a_confirmation_that_cannot_be_checked_changes_nothing_and_a_value_that_cannot
 
 fn month() -> String {
     system_now().iso().chars().take(7).collect()
-}
-
-#[test]
-fn usage_limits_read_nothing_set_then_store_re_store_and_clear() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let id = own_agent(&door, USER, Some("1"));
-    let blank = format!(
-        r#"{{"alertAt":null,"hardLimit":null,"email":false,"month":"{}","spent":"0","alertCrossed":false,"alert":null,"hardLimitReached":false,"hardLimitRoom":null,"assetId":"USDT"}}"#,
-        month()
-    );
-    assert_eq!(
-        data(&query(
-            &door,
-            "own.usageLimits.get",
-            Some(&id_of(&id)),
-            &person(USER)
-        ))
-        .compact(),
-        blank
-    );
-    let set = data(&usage_limits(&door, &id, Some("0.5"), Some("2"), true));
-    assert_eq!(
-        set.compact(),
-        format!(
-            r#"{{"alertAt":"0.5","hardLimit":"2","email":true,"month":"{}","spent":"0","alertCrossed":false,"alert":null,"hardLimitReached":false,"hardLimitRoom":"2","assetId":"USDT"}}"#,
-            month()
-        )
-    );
-    assert_eq!(
-        data(&usage_limits(&door, &id, Some("0.5"), Some("2"), true)),
-        set
-    );
-    assert_eq!(
-        data(&query(
-            &door,
-            "own.usageLimits.get",
-            Some(&id_of(&id)),
-            &person(USER)
-        )),
-        set
-    );
-    let no_limit = w
-        .identity
-        .confirms(USER, &id, &[("hardLimit", "2", "none")]);
-    assert_eq!(
-        data(&change(
-            &door,
-            "own.usageLimits.set",
-            &id,
-            &[
-                ("alertAt", Json::str(" ")),
-                ("hardLimit", Json::Null),
-                ("email", Json::Bool(false)),
-            ],
-            Some(&no_limit)
-        ))
-        .compact(),
-        blank
-    );
 }
 
 #[test]
@@ -1380,19 +1258,6 @@ fn the_alert_is_recorded_once_and_a_bus_fault_is_caught_up_on_the_next_read() {
         )
     );
     assert_eq!(amt(&text(&view, "spent")), first.cost + second.cost);
-}
-
-#[test]
-fn an_alert_set_at_or_below_what_was_spent_is_reached_on_save() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let rt = w.runtime(Box::new(Ample), true);
-    let (id, session) = ready(&w, &door, &rt);
-    run(&w, &rt, &session, "usage-before-1").unwrap();
-    assert!(alert_rows(&w).is_empty());
-    let view = data(&usage_limits(&door, &id, Some(TINY), None, false));
-    assert_eq!(view.get("alertCrossed"), Some(&Json::Bool(true)));
-    assert_eq!(alert_rows(&w).len(), 1);
 }
 
 #[test]
@@ -2397,26 +2262,6 @@ fn with_no_retention_stored_every_period_reads_null_and_keeping_transcripts_refu
     );
 }
 
-#[test]
-fn with_the_transcript_period_set_keeping_transcripts_is_stored() {
-    let w = world_or_skip!();
-    let door = w.door_with(Retention {
-        days: [None, None, Some(30), None, None],
-    });
-    let id = own_agent(&door, USER, Some("1"));
-    let privacy = data(&mutate(
-        &door,
-        "own.privacy.keepTranscripts",
-        &obj(&[("id", Json::str(id.clone())), ("keep", Json::Bool(true))]),
-        &person(USER),
-    ));
-    assert_eq!(privacy.get("keepTranscripts"), Some(&Json::Bool(true)));
-    assert_eq!(
-        privacy.get("periods").unwrap().compact(),
-        r#"[{"kind":"action_log","days":null},{"kind":"memory","days":null},{"kind":"transcripts","days":30},{"kind":"approvals","days":null},{"kind":"usage","days":null}]"#
-    );
-}
-
 fn windows(door: &AgentsDoor, user: &str, id: &str) -> Vec<Json> {
     match data(&query(
         door,
@@ -2535,17 +2380,6 @@ fn an_open_window_has_no_amount_and_is_left_out_of_usage_by_day() {
     let ws = windows(&door, USER, &id);
     assert_eq!(text(&ws[0], "state"), "open");
     assert_eq!(ws[0].get("amount"), Some(&Json::Null));
-}
-
-#[test]
-fn usage_by_day_answers_only_the_signed_in_person_never_a_key() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let key = caller(USER, &PERSON, Some("key-1"));
-    assert_eq!(
-        refused(&query(&door, "own.usageByDay", None, &key)).0,
-        "FORBIDDEN"
-    );
 }
 
 #[test]

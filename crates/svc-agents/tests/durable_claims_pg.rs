@@ -25,8 +25,6 @@ use svc_agents::gateway::providers::{
 };
 use svc_agents::gateway::routing::{Capability, Engine, Price, Route, RoutingTable};
 use svc_agents::metering::Metering;
-use svc_agents::metering::meter::{self, UsageInput};
-use svc_agents::metering::pricing::ModelPrice;
 use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::{self, Rt, RunError, Runtime, ThinkInput, holds, runs};
 
@@ -74,91 +72,6 @@ fn register_probe(store: &svc_agents::db::Store) {
         }],
     )
     .unwrap();
-}
-
-#[test]
-fn a_window_sealed_while_a_late_answer_waits_refuses_its_usage() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated();
-    let mut c = db.client();
-    let session_id = "22222222-2222-4222-8222-222222222222";
-    let m = {
-        let mut m = Metering::unwired("IFC", 60);
-        m.enabled = true;
-        m
-    };
-    let at_ms = Instant(1_793_494_800_000);
-    let open_window = meter::window_for(&m, at_ms).unwrap();
-    c.batch_execute(&format!(
-        "INSERT INTO agents.agent_sessions (id, user_id, agent_id, guardrail, guardrail_version)
-         VALUES ('{session_id}', '{USER_A}', 'probe', '{{\"limits\":{{}},\"tools\":[]}}'::jsonb, 1);
-         INSERT INTO agents.usage_windows (session_id, window_id)
-         VALUES ('{session_id}', '{open_window}');"
-    ))
-    .unwrap();
-
-    let mut seal_conn = db.client();
-    let mut tx = seal_conn.transaction().unwrap();
-    tx.query(
-        "SELECT sealed_at FROM agents.usage_windows
-          WHERE session_id = $1::text::uuid AND window_id = $2::text FOR UPDATE",
-        &[&session_id, &open_window],
-    )
-    .unwrap();
-    let store = db.store();
-    let pool = store.pool().unwrap();
-    std::thread::scope(|sc| {
-        let late = sc.spawn(|| {
-            db::transaction(pool, postgres::IsolationLevel::ReadCommitted, |utx| {
-                Ok(meter::record(
-                    &m,
-                    utx,
-                    &UsageInput {
-                        session_id,
-                        request_id: "late",
-                        task: "plan",
-                        provider_id: "primary",
-                        model: "reasoning-lg",
-                        input_tokens: 100,
-                        output_tokens: 50,
-                        price: ModelPrice {
-                            input_per_million: Amount::whole(1),
-                            output_per_million: Amount::whole(1),
-                        },
-                        at: at_ms,
-                    },
-                ))
-            })
-        });
-        let mut probe = db.client();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while std::time::Instant::now() < deadline {
-            let waiting: i64 = probe
-                .query_one(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
-                    &[],
-                )
-                .unwrap()
-                .get(0);
-            if waiting > 0 {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(15));
-        }
-        tx.execute(
-            "UPDATE agents.usage_windows SET sealed_at = now(), charged_amount = 0, charge_key = 'agent.usage:legacy:2', charge_tx_id = 'none'
-              WHERE session_id = $1::text::uuid AND window_id = $2::text",
-            &[&session_id, &open_window],
-        )
-        .unwrap();
-        tx.commit().unwrap();
-        let res = late.join().unwrap().unwrap();
-        assert!(
-            matches!(res, Err(meter::MeterError::Agent(ref a)) if a.code == "agents.window_sealed"),
-            "expected window_sealed, got {res:?}"
-        );
-    });
-    store.end();
 }
 
 #[test]

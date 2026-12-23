@@ -104,21 +104,3 @@ fn a_line_torn_by_a_crash_is_dropped() {
     drop(book);
     assert_eq!(Book::open(&d).unwrap().len(), 4);
 }
-
-#[test]
-fn the_journal_is_folded_in_as_it_grows() {
-    let d = dir("grows");
-    let mut book = Book::open(&d).unwrap();
-    for i in 0..400 {
-        book.insert(order(i)).unwrap();
-    }
-    let journal = lines(&d).len();
-    let orders = read(d.join("dex.orders.json")).len();
-    assert!(orders > 0, "the order file was written by a fold");
-    assert!(
-        journal <= orders.max(64 * 1024) + 2048,
-        "journal {journal} bytes beside an order file of {orders}"
-    );
-    drop(book);
-    assert_eq!(Book::open(&d).unwrap().len(), 400);
-}

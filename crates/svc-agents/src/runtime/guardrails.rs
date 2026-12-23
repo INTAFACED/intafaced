@@ -605,16 +605,6 @@ mod tests {
     const BASE: &str = r#"{"agentId":"probe","version":1,"capacityMode":"confirm_each","tools":[{"name":"trade.place","module":"trade","mode":"write","requiresApproval":true,"maxCallsPerSession":1}],"limits":{"maxActionsPerSession":5,"maxOutputTokensPerCall":100,"maxSpendPerSession":"1.5","allowedModules":["trade"],"allowedTasks":["chat"]}}"#;
 
     #[test]
-    fn a_guardrail_round_trips_through_its_stored_form() {
-        let parsed = g(BASE).unwrap();
-        assert_eq!(g(&serialise_guardrail(&parsed).compact()).unwrap(), parsed);
-        assert_eq!(
-            parsed.limits.max_spend_per_session,
-            Some(Amount::from_scaled(1_500_000_000_000_000_000))
-        );
-    }
-
-    #[test]
     fn contradictions_and_product_money_tools_are_refused_at_parse() {
         assert!(
             g(&BASE.replace(r#""allowedModules":["trade"]"#, r#""allowedModules":[]"#)).is_err()

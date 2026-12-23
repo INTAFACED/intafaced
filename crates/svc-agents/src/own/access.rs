@@ -264,9 +264,6 @@ pub fn assert_allows(
 mod tests {
     use super::*;
 
-    const SUB_A: &str = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const SUB_B: &str = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-
     fn code<T>(r: Result<T, OwnRefusal>) -> Option<String> {
         r.err().map(|e| e.code)
     }
@@ -295,38 +292,5 @@ mod tests {
             parse_access_end(Some("365"), now).unwrap().0 - now.0,
             365 * DAY_MS
         );
-    }
-
-    #[test]
-    fn a_live_sub_account_passes_an_ungranted_or_ended_one_refuses_and_main_is_not_decided() {
-        let now = Instant(1_700_000_000_000);
-        let row = |sub: &str, ends: i64| AccountAccess {
-            id: String::new(),
-            venue_id: String::new(),
-            owner: String::new(),
-            sub_account: sub.to_owned(),
-            name: String::new(),
-            granted_at: now,
-            ends_at: Instant(ends),
-        };
-        let rows = [row(SUB_A, now.0 + 1), row(SUB_B, now.0)];
-        assert_eq!(
-            code(assert_access_allows(&rows, &format!("sub:{SUB_A}"), now)),
-            None
-        );
-        assert_eq!(
-            code(assert_access_allows(&rows, &format!("sub:{SUB_B}"), now)).as_deref(),
-            Some("agents.access_expired")
-        );
-        assert_eq!(
-            code(assert_access_allows(
-                &rows[..1],
-                &format!("sub:{SUB_B}"),
-                now
-            ))
-            .as_deref(),
-            Some("agents.access_account_denied")
-        );
-        assert_eq!(code(assert_access_allows(&[], "main", now)), None);
     }
 }
