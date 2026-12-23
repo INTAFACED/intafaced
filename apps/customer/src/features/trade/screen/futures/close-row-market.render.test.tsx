@@ -567,21 +567,37 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect([words('venue-close-unanswered'), words('venue-read-back')]).toEqual([null, null]);
   });
 
-  // Catches: an answer that ends below the edge of its panel, because only one that was read back later came into view (#16702).
-  it.each([
-    ['refused', { kind: 'refused', code: 'trade.TEST', message: 'TEST: this press sent nothing.', beforeWallet: true }, 'TEST: this press'],
-    ['unknown', LOST, 'Not known'],
-  ])('an answer that comes at once (%s) brings itself into view', async (_kind, answer, said) => {
+  function broughtIntoView() {
     const shownAt: (string | undefined)[] = [];
     const real = Element.prototype.scrollIntoView;
     onTestFinished(() => void (Element.prototype.scrollIntoView = real));
     Element.prototype.scrollIntoView = function (this: HTMLElement) {
       shownAt.push(this.dataset.testid);
     };
+    return shownAt;
+  }
+
+  // Catches: an answer that ends below the edge of its panel, because only one that was read back later came into view (#16702).
+  it.each([
+    ['refused', { kind: 'refused', code: 'trade.TEST', message: 'TEST: this press sent nothing.', beforeWallet: true }, 'TEST: this press'],
+    ['unknown', LOST, 'Not known'],
+  ])('an answer that comes at once (%s) brings itself into view', async (_kind, answer, said) => {
+    const shownAt = broughtIntoView();
     run.mockResolvedValueOnce(answer);
     await press();
     expect(words('venue-close-outcome')).toContain(said);
     expect(shownAt).toContain('venue-close-outcome');
+  });
+
+  // Catches: a second press whose answer says the same as the first, left below the edge because its words are not new (#16702).
+  it('the same answer to a second press brings itself into view again, with what the venue says now', async () => {
+    run.mockResolvedValueOnce(LOST).mockResolvedValueOnce(LOST);
+    await press();
+    await closeAgain('40');
+    const shownAt = broughtIntoView();
+    await press();
+    expect(words('venue-close-outcome')).toContain('Not known');
+    expect(shownAt).toEqual(expect.arrayContaining(['venue-close-outcome', 'venue-read-back']));
   });
 
   // Catches: a trader held to an order the venue has already answered for.

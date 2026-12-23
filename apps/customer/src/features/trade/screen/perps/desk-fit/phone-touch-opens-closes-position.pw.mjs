@@ -153,3 +153,22 @@ test('desk at 390x844 with touch: Long opens the ticket and sends one order, and
   expect(sent.orders).toHaveLength(2);
   expect(sent.previews).toHaveLength(2);
 });
+
+// Catches: a long answer to a close that runs off the right edge on one line, so a person reads "our own service ga" (#16702). A short one fits either way.
+test('desk at 390x844 with touch: an answer longer than the phone is wide wraps, and all of it can be read', async ({ page }) => {
+  const sent = { previews: [], orders: [] };
+  await openDesk(page, 390, 844, async () => {
+    await answerDoor(page, sent);
+    await page.route(/\/api\/v1\/venue\/prepare(\?|$)/, (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>TEST another version starts</title>' }),
+    );
+  });
+  await tapWhole(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }), 'Positions');
+  const close = page.getByTestId('perps-blotter').locator('tr[data-symbol="BTC-PERP"] [data-testid="venue-close"]');
+  await tapWhole(close.getByRole('button', { name: /^Close \d+%$/ }), 'Close');
+  await tapWhole(page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }), 'Confirm close');
+  const outcome = close.getByTestId('venue-close-outcome');
+  await expect(outcome).toContainText('This press sent nothing: our own service gave no answer that could be read. Try again in a moment.');
+  await expect.poll(() => hiddenText(outcome), { message: 'the whole answer can be read without scrolling' }).toEqual([]);
+  expect(sent.orders).toEqual([]);
+});

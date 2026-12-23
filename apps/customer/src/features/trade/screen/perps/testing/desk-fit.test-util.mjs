@@ -312,7 +312,8 @@ export const hiddenText = (locator) =>
     const range = document.createRange();
     range.selectNodeContents(el);
     return [...range.getClientRects()].flatMap((line) => {
-      const spots = [line.top + 1, line.bottom - 1].map((y) => document.elementFromPoint(line.left + line.width / 2, y));
+      const across = [line.left + 1, line.left + line.width / 2, line.right - 1];
+      const spots = across.flatMap((x) => [line.top + 1, line.bottom - 1].map((y) => document.elementFromPoint(x, y)));
       const over = spots.find((top) => !top || !el.contains(top));
       return over === undefined
         ? []

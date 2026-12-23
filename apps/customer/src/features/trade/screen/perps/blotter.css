@@ -193,6 +193,7 @@
 
 .pd-close-notes {
   display: contents;
+  white-space: normal; /* Its sentences wrap on a phone too, where the row's cells keep their figures on one line. */
 }
 /* The panel is the box, so its lists start at its title. */
 .pd-panel-body .pd-blotter {

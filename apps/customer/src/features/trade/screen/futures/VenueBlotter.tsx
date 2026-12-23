@@ -844,7 +844,7 @@ function closePart(percent: string): number | null {
   return part >= 1 && part <= 100 ? part : null;
 }
 
-/** What became of a close. It stands under its row, where it can end below the edge of the panel, so each new one brings itself into view. */
+/** What became of a close. It stands under its row, where it can end below the edge of the panel, so each new one brings itself into view. A press that gets the same words again is a new one: its key says so. */
 function CloseSays({ children, ...line }: { children: string; role: string; className?: string; 'data-testid': string }) {
   const reveal = useReveal<HTMLParagraphElement>(children, { onMount: true });
   return (
@@ -883,7 +883,7 @@ export function CloseControl({
   const opening = useAppProduct() === 'desktop' ? '100' : '40';
   const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
   const part = closePart(percent);
-  const [result, setResult] = useState<{ key: string; amount: string; asset: string; result: ActionResult } | null>(null);
+  const [result, setResult] = useState<{ key: string; press: number; amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const waitStop = useRef<AbortController | null>(null);
@@ -940,7 +940,7 @@ export function CloseControl({
       const { intent, asset, market, part } = facts;
       const answer = await sendClose(run, owner, facts);
       if (sessionRefused(answer)) return setReopens({ market, part });
-      setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
+      setResult((was) => ({ key: intent.clientOrderKey, press: (was?.press ?? 0) + 1, amount: intent.amount, asset, result: answer }));
       onDone();
     },
     noAnswer: t('Close refused', { detail: '' }),
@@ -1054,7 +1054,7 @@ export function CloseControl({
         </p>
       ) : null}
       {result ? (
-        <CloseSays role="status" data-testid="venue-close-outcome">
+        <CloseSays key={result.press} role="status" data-testid="venue-close-outcome">
           {t('Close sent', {
             amount: shown(displayAmount(result.amount)),
             asset: result.asset,
@@ -1080,6 +1080,7 @@ export function CloseControl({
             )}
             {one.clientOrderId ? (
               <ReadBack
+                key={one.intent.clientOrderKey === saidNow ? result?.press : undefined}
                 inView
                 owner={owner}
                 clientOrderId={one.clientOrderId}
