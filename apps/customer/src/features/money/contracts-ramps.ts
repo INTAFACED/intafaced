@@ -1,23 +1,4 @@
 import { z } from 'zod';
-import { decimalSchema as money } from '../../shared/money';
-
-const rampBase = z.object({
-  id: z.string(),
-  assetId: z.string(),
-  amount: money,
-  kind: z.enum(['crypto', 'fiat']),
-  rail: z.string(),
-  simulated: z.boolean(),
-  status: z.string(),
-  createdAt: z.string(),
-});
-export const onrampSchema = rampBase.extend({ railRef: z.string(), ledgerTxId: z.string().nullable() });
-export const offrampSchema = rampBase.extend({
-  destinationRef: z.string(),
-  clientRef: z.string(),
-  holdLedgerTxId: z.string().nullable(),
-  settleLedgerTxId: z.string().nullable(),
-});
 
 const destinationSchema = z.object({
   destinationId: z.string(),

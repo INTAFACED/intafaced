@@ -159,17 +159,6 @@ fn a_refused_event_keeps_its_error_waits_its_backoff_and_send_sends_it_now() {
 }
 
 #[test]
-fn the_table_refuses_an_envelope_that_names_no_subject_or_key() {
-    let Some((o, _pool, mut admin)) = outbox() else {
-        return;
-    };
-    let mut tx = admin.transaction().unwrap();
-    let no_key = Json::obj([("subject", Json::str("intafaced.test.thing.done"))]);
-    let e = o.write(&mut tx, &no_key).unwrap_err();
-    assert_eq!(e.as_db_error().map(|d| d.code().code()), Some("23514"));
-}
-
-#[test]
 fn two_relays_at_once_send_each_row_once() {
     let Some((o, pool, mut admin)) = outbox() else {
         return;

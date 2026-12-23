@@ -708,9 +708,7 @@
     "bulkPolicy": null,
     "bulkUpdate": {
       "batchKey": "xxxxxxxx",
-      "ticketIds": [
-        "33333333-3333-4333-8333-333333333333"
-      ],
+      "ticketIds": ["33333333-3333-4333-8333-333333333333"],
       "change": {
         "kind": "assign",
         "assigneeId": "33333333-3333-4333-8333-333333333333"
@@ -788,12 +786,8 @@
           "askAtOrBelow": 0
         },
         "sendAfterMinutes": 0,
-        "channels": [
-          "in_app"
-        ],
-        "requestTypes": [
-          "question"
-        ]
+        "channels": ["in_app"],
+        "requestTypes": ["question"]
       },
       "reason": "x"
     },

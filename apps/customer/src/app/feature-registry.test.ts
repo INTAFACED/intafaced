@@ -21,16 +21,9 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   });
   it('keeps the old dead ends and the live rooms reachable, never hidden', () => {
     for (const path of [
-      '/uc/recharge',
-      '/uc/withdraw',
-      '/uc/withdraw/address',
-      '/portfolio/BTC/repeat-buy',
       '/bank',
-      '/bank/earn',
-      '/pay/request',
       '/p2p',
-      '/pay/merchant',
-      '/identbusiness',
+      '/pay/developer',
       '/notice/42',
       '/home',
       '/money',
@@ -41,9 +34,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/trade/convert',
       '/coin/BTC',
       '/portfolio/BTC',
-      '/pay',
-      '/pay/send',
-      '/pay/receive',
       '/more',
       '/help',
       '/support',
@@ -54,12 +44,11 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/view',
       '/login',
       '/',
-      '/pay/checkout',
     ])
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    for (const id of ['deposit', 'withdraw', 'repeat-buy']) expect(featureById(id)?.status, id).toBe('blocked');
+    for (const id of ['simulated-markets', 'strategy-subaccounts']) expect(featureById(id)?.status, id).toBe('blocked');
     expect(featureById('business-pay')?.status, 'business-pay opens from the signed-in session').toBe('live');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
@@ -71,8 +60,8 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     expect(hiddenFeatureFor('/trade', '')).toBeUndefined();
   });
   it('names the landing page of each tab, and none of those homes is hidden', () => {
-    expect(tabHome(featureById('deposit')!)).toBe('/money');
-    expect(tabHome(featureById('business-pay')!)).toBe('/pay');
+    expect(tabHome(featureById('bank-overview')!)).toBe('/money');
+    expect(tabHome(featureById('business-pay')!)).toBe('/p2p');
     expect(tabHome(featureById('agents')!)).toBe('/more');
     expect(tabHome(featureById('notices')!)).toBe('/');
     expect(tabHome(featureById('official-channels')!)).toBe('/');
@@ -124,7 +113,7 @@ describe('top-bar menus link rooms that open', () => {
   it("puts each room under the tab it lives in: Pay's under Money, More's and the person rooms under Account", () => {
     expect(appTab('Home', '/home')).toBe('home');
     expect(appTab('Trade', '/trade/buy')).toBe('trade');
-    expect(appTab('Pay', '/pay/send')).toBe('money');
+    expect(appTab('Pay', '/p2p')).toBe('money');
     expect(appTab('More', '/more')).toBe('account');
     expect(appTab(undefined, '/uc/safe')).toBe('account');
     expect(appTab(undefined, '/help')).toBe('account');

@@ -1,7 +1,5 @@
-import { mergeRooms } from './rooms-model';
-import { catalogRooms } from './catalog/rooms';
-import { moneyRooms } from './money/rooms';
-import { paymentsRooms } from './payments/rooms';
-import { settingsRooms } from './settings/rooms';
+import type { RoomDef } from './rooms-model';
+import type { PortalRoom } from './routes';
+import { developersRooms } from './settings/developers/rooms';
 
-export const rooms = mergeRooms(moneyRooms, paymentsRooms, settingsRooms, catalogRooms);
+export const rooms: Record<PortalRoom, RoomDef> = developersRooms;

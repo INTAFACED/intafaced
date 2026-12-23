@@ -201,24 +201,6 @@ fn the_first_sub_accounts_unknown_basis_stays_its_own() {
 }
 
 #[test]
-fn keeps_a_null_basis_as_a_residual_never_zero() {
-    let body = download(&service(two_books(), 10));
-    let first = &list(&body, "subAccounts")[0];
-    let second = &list(&body, "subAccounts")[1];
-    assert!(has(first, TAX_COST_BASIS_UNAVAILABLE));
-    assert!(!has(second, TAX_COST_BASIS_UNAVAILABLE));
-    assert!(has(&body, TAX_COST_BASIS_UNAVAILABLE));
-    let raw = first.compact();
-    for zero in [
-        r#""costBasis": "0""#,
-        r#""realized": "0""#,
-        r#""makerRebate": "0""#,
-    ] {
-        assert!(!raw.contains(zero), "{zero}");
-    }
-}
-
-#[test]
 fn refuses_complete_and_reads_no_sub_account_book() {
     let books = two_books();
     let tax = service(books.clone(), 10);

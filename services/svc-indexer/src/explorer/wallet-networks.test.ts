@@ -28,6 +28,18 @@ interface Moved {
   units: bigint;
   token?: string;
 }
+/** ETH in one block: sent straight, or by a contract that a friend called, which no transaction or log says. */
+interface Paid {
+  block: number;
+  from: string;
+  to: string;
+  wei: bigint;
+  failed?: true;
+  byContract?: true;
+}
+const FEE = 7n;
+const HELD_BEFORE = 1_000n;
+const CONTRACT = `0x${'cc'.repeat(20)}`;
 const hex = (n: number | bigint) => `0x${n.toString(16)}`;
 const word = (value: string) => `0x${value.replace(/^0x/, '').padStart(64, '0')}`;
 const REQUEST = z.object({ id: z.number(), method: z.string(), params: z.array(z.unknown()).default([]) });
@@ -38,12 +50,16 @@ const LOG_FILTER = z.object({
   toBlock: z.string(),
 });
 const hashOf = (block: number) => word(hex(block));
+const ethHashOf = (block: number) => `0xe${hashOf(block).slice(3)}`;
 
 /** A TEST node with the limits of the real one: `RANGE` blocks for one contract, 100,000 for several. */
 class TestNode {
   head = 1_200_000;
   down = false;
   moved: Moved[] = [];
+  paid: Paid[] = [];
+  /** The node for old balances, at `/old`. */
+  oldDown = false;
   readonly asked: Array<{ from: number; to: number }> = [];
   server: Server | undefined;
 
@@ -52,10 +68,11 @@ class TestNode {
       let body = '';
       req.on('data', (part) => (body += part));
       req.on('end', () => {
-        if (this.down) return void res.writeHead(503).end('{}');
-        const { id, method, params } = REQUEST.parse(JSON.parse(body));
+        if (this.down || (this.oldDown && req.url === '/old')) return void res.writeHead(503).end('{}');
+        const asked = z.union([REQUEST, z.array(REQUEST)]).parse(JSON.parse(body));
+        const answers = [asked].flat().map(({ id, method, params }) => ({ jsonrpc: '2.0', id, ...this.answer(method, params) }));
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ jsonrpc: '2.0', id, ...this.answer(method, params) }));
+        res.end(JSON.stringify(Array.isArray(asked) ? answers : answers[0]));
       });
     });
     await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve));
@@ -65,7 +82,21 @@ class TestNode {
   answer(method: string, params: unknown[]): { result: unknown } | { error: unknown } {
     if (method === 'eth_chainId') return { result: hex(CHAIN) };
     if (method === 'eth_blockNumber') return { result: hex(this.head) };
-    if (method === 'eth_getBlockByNumber') return { result: { timestamp: hex(Number(params[0]) * 10) } };
+    if (method === 'eth_getBlockByNumber') return { result: this.block(Number(params[0])) };
+    if (method === 'eth_getCode') return { result: '0x' };
+    if (method === 'eth_getTransactionReceipt') {
+      const failed = this.paid.some((one) => one.failed && ethHashOf(one.block) === params[0]);
+      return { result: { status: failed ? '0x0' : '0x1', gasUsed: hex(FEE), effectiveGasPrice: '0x1', contractAddress: null } };
+    }
+    if (method === 'eth_getBalance' || method === 'eth_getTransactionCount') {
+      if (Number(params[1]) > this.head) return { error: { code: -32000, message: 'header not found' } };
+      const past = this.paid.filter(({ block }) => block <= Number(params[1]));
+      const sent = past.filter(({ from }) => from === params[0]);
+      if (method === 'eth_getTransactionCount') return { result: hex(sent.length) };
+      const sum = (list: Paid[]) => list.reduce((total, { wei, failed }) => total + (failed ? 0n : wei), 0n);
+      const fees = FEE * BigInt(sent.length);
+      return { result: hex(HELD_BEFORE + sum(past.filter(({ to }) => to === params[0])) - sum(sent) - fees) };
+    }
     if (method === 'eth_call') return { result: word(hex(6)) };
     const { address, topics, fromBlock, toBlock } = LOG_FILTER.parse(params[0]);
     const [from, to] = [Number(fromBlock), Number(toBlock)];
@@ -89,9 +120,22 @@ class TestNode {
       }));
     return { result: logs.filter((log) => topics.every((topic, i) => !topic || log.topics[i] === topic)) };
   }
+
+  block(height: number) {
+    const transactions = this.paid
+      .filter((one) => one.block === height)
+      .map(({ from, to, wei, byContract }) => ({
+        hash: ethHashOf(height),
+        transactionIndex: '0x1',
+        type: '0x2',
+        ...(byContract ? { from: FRIEND, to: CONTRACT, value: '0x0' } : { from, to, value: hex(wei) }),
+      }));
+    return { hash: hashOf(height + 1), timestamp: hex(height * 10), transactions };
+  }
 }
 
 let node: TestNode | undefined;
+const units = (row: { native: Array<{ direction: string; amount: string }> }) => row.native.map((m) => `${m.direction} ${m.amount}`);
 afterEach(() => void node?.server?.close());
 
 async function open() {
@@ -100,7 +144,9 @@ async function open() {
   const store = new MemoryProjectionStore(FOLLOWED);
   const indexer = new Indexer({ source: new NullChainSource(FOLLOWED), store, finalityDepth: 1, ingestEnabled: () => true });
   const tokens = [USDC, OTHER_USDC].map((address) => ({ address, symbol: 'USDC' }));
-  const network = { chainId: CHAIN, rpcUrl: await node.start(), startHeight: START, logRange: RANGE, readsPerSecond: 1_000, tokens };
+  const rpcUrl = await node.start();
+  const coin = { symbol: 'ETH', rpcUrl: `${rpcUrl}/old`, readsPerSecond: 1_000 };
+  const network = { chainId: CHAIN, rpcUrl, startHeight: START, logRange: RANGE, readsPerSecond: 1_000, tokens, coin };
   const unused = async () => [];
   const router = createIndexerRouter({
     store,
@@ -135,7 +181,7 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
       { block: 1_199_990, from: WALLET, to: WALLET, units: 1n, token: OTHER_USDC },
     ];
     const first = await look();
-    expect(first).toMatchObject({ asOfHeight: 1_200_000, nextCursor: null, coverage: { tokens: ['USDC'], since: START * 10 } });
+    expect(first).toMatchObject({ asOfHeight: 1_200_000, nextCursor: null, coverage: { tokens: ['ETH', 'USDC'], since: START * 10 } });
     expect(first.rows.map((row) => row.blockHeight)).toEqual([1_199_990, 160_000]);
     expect(first.rows[1]).toMatchObject({
       chainId: CHAIN,
@@ -168,5 +214,67 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
     node.down = false;
     clock.now += 60_000;
     expect((await look()).rows).toHaveLength(1);
+  });
+
+  // Catches: ETH that arrived or left with no line (#16945), one that a failed transaction gave back shown as sent, and ETH from a
+  // contract missing without a word. A node lists none of them, so each wrong answer looks like a right one.
+  it('lists the ETH that was sent and received among the coins, and says when a contract moved some', async () => {
+    const { node, clock, look } = await open();
+    node.moved = [{ block: 700_000, from: FRIEND, to: WALLET, units: 5n }];
+    node.paid = [
+      { block: START - 1, from: FRIEND, to: WALLET, wei: 1n },
+      { block: START, from: FRIEND, to: WALLET, wei: 40n },
+      { block: 700_001, from: WALLET, to: FRIEND, wei: 30n },
+      { block: 700_002, from: WALLET, to: FRIEND, wei: 20n, failed: true },
+      { block: 1_200_000, from: FRIEND, to: WALLET, wei: 2n ** 80n },
+    ];
+    const first = await look();
+    expect(first.rows.map((row) => [row.blockHeight, units(row)])).toEqual([
+      [1_200_000, [`in ${2n ** 80n}`]],
+      [700_001, ['out 30']],
+    ]);
+    expect(first.rows[0]).toMatchObject({ hash: ethHashOf(1_200_000), timestamp: 12_000_000, transfers: [] });
+    expect(first).toMatchObject({ traced: true, coverage: { tokens: ['ETH', 'USDC'] } });
+    const older = await look({ cursor: first.nextCursor });
+    expect(older.rows.map((row) => [row.blockHeight, row.transfers.length, units(row)])).toEqual([
+      [700_000, 1, []],
+      [START, 0, ['in 40']],
+    ]);
+
+    node.head = 1_200_050;
+    node.paid.push({ block: 1_200_020, from: CONTRACT, to: WALLET, wei: 3n, byContract: true });
+    node.paid.push({ block: 1_200_030, from: FRIEND, to: WALLET, wei: 4n });
+    clock.now += 60_000;
+    const next = await look();
+    expect(next.rows.map((row) => [row.blockHeight, units(row)])).toEqual([
+      [1_200_030, ['in 4']],
+      [1_200_000, [`in ${2n ** 80n}`]],
+    ]);
+    expect(next.traced).toBe(false);
+  });
+
+  // Catches: the node for old balances failing and the wallet looking as if no ETH ever moved there, or losing its USDC lines too.
+  it('does not claim ETH while its node is down, keeps the other coins, and goes on once it answers', async () => {
+    const { node, clock, look } = await open();
+    node.moved = [{ block: 700_000, from: FRIEND, to: WALLET, units: 5n }];
+    node.paid = [{ block: 700_001, from: FRIEND, to: WALLET, wei: 40n }];
+    node.oldDown = true;
+    const without = await look();
+    expect(without.rows.map((row) => row.blockHeight)).toEqual([700_000]);
+    expect(without).toMatchObject({ traced: false, coverage: { tokens: ['USDC'] } });
+
+    node.oldDown = false;
+    clock.now += 60_000;
+    expect((await look()).rows.map((row) => row.blockHeight)).toEqual([700_001, 700_000]);
+
+    // Down again: what was found stays, and the answer says up to which block it holds.
+    node.oldDown = true;
+    node.head = 1_200_050;
+    clock.now += 60_000;
+    expect(await look()).toMatchObject({
+      rows: [{ blockHeight: 700_001 }, {}],
+      asOfHeight: 1_200_000,
+      coverage: { tokens: ['ETH', 'USDC'] },
+    });
   });
 });

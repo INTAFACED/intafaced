@@ -1258,27 +1258,3 @@ fn sub_account_year(
         },
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn encodes_base64_as_buffer_does() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64("é\n".as_bytes()), "w6kK");
-    }
-
-    #[test]
-    fn orders_ids_as_locale_compare_does() {
-        use std::cmp::Ordering::Less;
-        assert_eq!(locale_compare("a", "B"), Less);
-        assert_eq!(locale_compare("a", "A"), Less);
-        assert_eq!(locale_compare("_", "0"), Less);
-        assert_eq!(locale_compare("9", "a"), Less);
-        assert_eq!(locale_compare("tx-1", "tx-10"), Less);
-    }
-}

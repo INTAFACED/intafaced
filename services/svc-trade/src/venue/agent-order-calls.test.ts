@@ -2,7 +2,7 @@ import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { AgentKeyCalls } from '@intafaced/contracts';
 import { StepUpCheckError } from '@intafaced/contracts';
-import { VenueRefusalError, VenueWireError } from '@intafaced/venue-contracts';
+import { VenueRefusalError, VenueWireError, type VenueRefusal } from '@intafaced/venue-contracts';
 import { AgentAccountError } from './agent-account.js';
 import { refusalCodeOf } from './agent-account-rest.js';
 import { AgentVenueRefusal } from './agent-orders.js';
@@ -242,6 +242,14 @@ describe('AgentActivity (J-agents-21 #11)', () => {
     expect(lines[1]).toBe('2026-11-13T10:00:04.000Z,place_order,Refused,422,,,,r4');
     expect(lines[4]).toBe("2026-11-13T10:00:01.000Z,place_order,Accepted,200,,buy-1,'=v-9,r1");
   });
+});
+
+// Catches: an assistant told that the exchange refused an order our own service never sent (#16862).
+it('says the venue refused an order only when the venue did', () => {
+  const said = (refusal: VenueRefusal) => new AgentVenueRefusal(refusal, 'TEST venue', 'k').message;
+  const venueId = 'test-venue-sim';
+  expect(said({ venueId, code: 'never_sent', detail: 'it expired' })).toBe('the order was not sent: it expired');
+  expect(said({ venueId, code: 'order_final', detail: 'already filled' })).toBe('TEST venue refused the order: already filled');
 });
 
 describe('refusalCodeOf (J-agents-21 #11): the code a refused order call is answered with is the code its Activity row keeps', () => {

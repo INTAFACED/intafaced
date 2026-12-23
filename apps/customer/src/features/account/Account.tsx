@@ -54,7 +54,7 @@ import { EligibilityStatement } from '../money';
 import { accountScreenCopy } from './screen/copy';
 import { AppPanel, ProfilePanel, SecurityPanel, SignOut, ToolsPanel, useVerificationLevel } from './screen/hub';
 import { OverviewDesk } from './desk/OverviewDesk';
-import { useIdentity } from '../pay';
+import { useIdentity } from './identity-state';
 import { featureById } from '../../app/feature-registry';
 import { usePreferences } from '../../shared/preferences';
 import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';

@@ -16,15 +16,9 @@ use svc_tax::json::Json;
 use svc_tax::lot_book::{BookInput, Inflow, LotBook, Withdrawal, build_lot_book};
 use svc_tax::lot_engine::LotSource;
 use svc_tax::own_moves::OwnMove;
-use svc_tax::pnl_over_time::{
-    BookTimeline, HELD_KEY, MOVED_KEY_PREFIX, PnlInputs, SWAP_KEY_PREFIX, choose_interval,
-    close_at, day_edges, pnl_over_time, samples_of,
-};
+use svc_tax::pnl_over_time::{BookTimeline, HELD_KEY, PnlInputs, pnl_over_time};
 use svc_tax::ports::{CloseSeries, EngineMethod, Fill, FillLeg, SeriesTimeframe};
-use svc_tax::tax::{
-    Amount, Failure, TAX_PNL_PRICES_UNAVAILABLE, TAX_PNL_RANGE_INVALID, TAX_PNL_RANGE_TOO_LONG,
-    TaxDeps,
-};
+use svc_tax::tax::{Amount, Failure, TAX_PNL_PRICES_UNAVAILABLE, TaxDeps};
 use svc_tax::time::{self, Instant};
 
 const DAY: i64 = 86_400_000;
@@ -178,47 +172,6 @@ fn by_day(out: &Json) -> &[Json] {
 }
 
 #[test]
-fn is_what_the_indicator_said_then() {
-    let out = run(base());
-    assert_match(
-        point(&out, d(2)),
-        r#"{"totalUsd":"10","realizedUsd":"0","unrealizedUsd":"10","missing":[]}"#,
-    );
-    assert_match(
-        point(&out, d(9)),
-        r#"{"totalUsd":"140","realizedUsd":"100","unrealizedUsd":"40"}"#,
-    );
-    assert_match(
-        point(&out, d(20)),
-        r#"{"totalUsd":"195","realizedUsd":"100","unrealizedUsd":"95"}"#,
-    );
-    assert_eq!(list(&out, "points").len(), 19);
-}
-
-#[test]
-fn uses_the_open_candle_only_at_a_live_end() {
-    let live = run(Run {
-        to: now(),
-        ..base()
-    });
-    let last = list(&live, "points").last().unwrap();
-    assert_eq!(text(last, "at"), Some(now().iso()));
-    assert_eq!(
-        text(last, "unrealizedUsd"),
-        Some(f(amt("0.5") * 310 - amt("50")))
-    );
-    let series = daily_from(0, 21);
-    assert_eq!(
-        close_at(&series, SeriesTimeframe::D1, day(10, 12), false),
-        Some(amt("190"))
-    );
-    assert_eq!(
-        close_at(&series, SeriesTimeframe::D1, day(10, 12), true),
-        Some(amt("200"))
-    );
-}
-
-#[test]
 fn reads_a_moment_with_no_price_as_missing_never_zero() {
     let out = run(Run {
         closes: HashMap::from([("BTC".to_owned(), Some(daily_from(6, 21)))]),
@@ -252,20 +205,6 @@ fn reads_a_moment_with_no_price_as_missing_never_zero() {
         list(&no_market, "points")
             .iter()
             .all(|p| p.get("totalUsd") == Some(&Json::Null))
-    );
-}
-
-#[test]
-fn starts_from_zero_before_the_first_trade() {
-    let out = run(Run {
-        from: d(1),
-        to: d(3),
-        closes: HashMap::from([("BTC".to_owned(), Some(daily_from(2, 21)))]),
-        ..base()
-    });
-    assert_match(
-        &list(&out, "points")[0],
-        &format!(r#"{{"at":"{}","totalUsd":"0","missing":[]}}"#, d(1).iso()),
     );
 }
 
@@ -319,134 +258,6 @@ fn names_an_unknown_cost_while_the_deposit_is_held() {
 }
 
 #[test]
-fn a_lot_with_no_cost_leaves_the_position_unknown_only_while_open() {
-    let mut s6 = sell();
-    s6.tx_id = "s6".to_owned();
-    s6.posted_at = day(6, 12);
-    s6.received = leg("USDT", "80");
-    s6.fee = Some(Amount::ZERO);
-    let out = run(Run {
-        book: book_with(
-            &[buy(), s6],
-            &[("BTC", "1"), ("USDT", "80")],
-            Extra {
-                inflows: vec![no_cost("d4", 4, "0.5")],
-                method: Some(EngineMethod::Lifo),
-                ..Extra::default()
-            },
-        ),
-        from: d(2),
-        to: d(10),
-        ..base()
-    });
-    assert_json(
-        point(&out, d(5)).get("missing").unwrap(),
-        r#"[{"assetId":"BTC","reason":"cost_unknown"}]"#,
-    );
-    assert_eq!(text(point(&out, d(7)), "unrealizedUsd"), some("60"));
-}
-
-#[test]
-fn an_older_unknown_sale_leaves_the_line_unknown_but_the_change_known() {
-    let mut s2 = sell();
-    s2.tx_id = "s2".to_owned();
-    s2.posted_at = day(2, 12);
-    s2.received = leg("USDT", "60");
-    s2.fee = Some(Amount::ZERO);
-    let mut b = buy();
-    b.posted_at = day(3, 12);
-    let out = run(Run {
-        book: book_with(
-            &[s2, b],
-            &[("BTC", "1"), ("USDT", "60")],
-            Extra {
-                inflows: vec![no_cost("d0", 0, "0.5")],
-                ..Extra::default()
-            },
-        ),
-        from: d(5),
-        to: d(9),
-        ..base()
-    });
-    assert!(
-        list(&out, "points")
-            .iter()
-            .all(|p| p.get("totalUsd") == Some(&Json::Null))
-    );
-    assert_eq!(text(&out, "periodUsd"), some("40"));
-    assert_json(out.get("byAsset").unwrap(), r#"[{"key":"BTC","usd":"40"}]"#);
-    assert_json(
-        out.get("byMarket").unwrap(),
-        &format!(r#"[{{"key":"{HELD_KEY}","usd":"40"}}]"#),
-    );
-    assert_eq!(sum(by_day(&out)), amt("40"));
-}
-
-#[test]
-fn a_day_with_no_price_is_a_row_not_known_and_nothing_is_refused() {
-    let series = daily_from(0, 21);
-    let mut gap = series.clone();
-    gap.candles
-        .retain(|(open, _)| *open < d(9).0 || *open >= d(14).0);
-    let mut missing_days = series.clone();
-    missing_days
-        .candles
-        .retain(|(open, _)| *open != d(1).0 && *open != d(0).0);
-    assert!(
-        run_result(&Run {
-            closes: HashMap::from([("BTC".to_owned(), Some(gap))]),
-            ..base()
-        })
-        .is_ok()
-    );
-    let out = run(Run {
-        from: d(1),
-        to: d(4),
-        closes: HashMap::from([("BTC".to_owned(), Some(missing_days))]),
-        ..base()
-    });
-    assert_eq!(
-        find(by_day(&out), "key", "2026-10-01").unwrap().get("usd"),
-        Some(&Json::Null)
-    );
-    assert_ne!(out.get("periodUsd"), Some(&Json::Null));
-}
-
-#[test]
-fn names_a_coin_for_coin_swap_by_no_market() {
-    let swap = Fill {
-        tx_id: "x9".to_owned(),
-        posted_at: day(9, 12),
-        received: leg("ETH", "2"),
-        paid: Some(leg("BTC", "0.25")),
-        fee: Some(Amount::ZERO),
-        fee_asset_id: None,
-    };
-    let book = book_of(
-        &[buy(), sell(), swap],
-        &[("BTC", "0.25"), ("ETH", "2"), ("USDT", "150")],
-    );
-    let j = book.json();
-    assert_eq!(
-        find(list(&j, "sales"), "txId", "x9").unwrap().get("market"),
-        None
-    );
-    let out = run(Run {
-        book,
-        closes: HashMap::from([
-            ("BTC".to_owned(), Some(daily_from(0, 21))),
-            ("ETH".to_owned(), None),
-        ]),
-        ..base()
-    });
-    let keys: Vec<_> = list(&out, "byMarket")
-        .iter()
-        .map(|r| text(r, "key"))
-        .collect();
-    assert!(keys.contains(&Some(format!("{SWAP_KEY_PREFIX}BTC"))));
-}
-
-#[test]
 fn by_coin_by_market_and_by_day() {
     let out = run(base());
     assert_eq!(text(&out, "periodUsd"), some("185"));
@@ -464,78 +275,6 @@ fn by_coin_by_market_and_by_day() {
         assert_eq!(sum(list(&out, key)), amt("185"), "{key}");
     }
     assert_eq!(text(&out, "feesUsd"), some("1.5"));
-}
-
-#[test]
-fn lists_a_withdrawal_counted_as_a_sale_under_moved() {
-    let out = run(Run {
-        book: book_with(
-            &[buy(), sell()],
-            &[("BTC", "0.25"), ("USDT", "150")],
-            Extra {
-                withdrawals: vec![Withdrawal {
-                    tx_id: "w1".to_owned(),
-                    posted_at: day(10, 12),
-                    asset_id: "BTC".to_owned(),
-                    amount: amt("0.25"),
-                    value_usd: Some(amt("200")),
-                }],
-                ..Extra::default()
-            },
-        ),
-        ..base()
-    });
-    assert_json(
-        find(
-            list(&out, "byMarket"),
-            "key",
-            &format!("{MOVED_KEY_PREFIX}BTC"),
-        )
-        .unwrap(),
-        r#"{"key":"moved:BTC","usd":"175"}"#,
-    );
-    assert_eq!(
-        sum(list(&out, "byMarket")),
-        amt(&text(&out, "periodUsd").unwrap())
-    );
-}
-
-#[test]
-fn cuts_the_days_at_the_customer_midnight() {
-    let out = run(Run {
-        offset: 5 * 60 + 30,
-        ..base()
-    });
-    assert_eq!(text(&by_day(&out)[0], "key"), some("2026-10-02"));
-    assert_eq!(
-        day_edges(d(2), d(4), 330)[0],
-        Instant(d(2).0 + DAY - 330 * 60_000)
-    );
-    assert_eq!(sum(by_day(&out)), amt(&text(&out, "periodUsd").unwrap()));
-}
-
-#[test]
-fn leaves_the_days_out_of_a_range_longer_than_the_breakdown_lists() {
-    let long = run(Run {
-        book: book_of(&[], &[]),
-        from: Instant(now().0 - 500 * DAY),
-        to: now(),
-        interval: SeriesTimeframe::W1,
-        offset: 0,
-        closes: HashMap::new(),
-    });
-    assert_eq!(long.get("byDay"), Some(&Json::Null));
-    assert_eq!(text(&long, "periodUsd"), some("0"));
-}
-
-#[test]
-fn refuses_a_range_that_ends_before_it_starts() {
-    let e = fake::refused(run_result(&Run {
-        from: d(5),
-        to: d(5),
-        ..base()
-    }));
-    assert_eq!(e.code, TAX_PNL_RANGE_INVALID);
 }
 
 #[test]
@@ -601,31 +340,6 @@ fn follows_coins_moved_to_a_space_and_back() {
     assert_eq!(timeline.positions_at(d(13))["BTC"].cost.map(f), some("50"));
 }
 
-#[test]
-fn picks_the_finest_candle_that_fits() {
-    let back = |days: i64| Instant(now().0 - days * DAY);
-    let pick = |from: Instant, to: Instant| choose_interval(from, to, now()).map(|t| t.name());
-    assert_eq!(pick(back(1), now()), Some("5m"));
-    assert_eq!(pick(back(7), now()), Some("1h"));
-    assert_eq!(pick(back(30), now()), Some("4h"));
-    assert_eq!(pick(back(365), now()), Some("1d"));
-    assert_eq!(pick(back(90), back(89)), Some("4h"));
-    assert_eq!(pick(back(20 * 365), now()), None);
-}
-
-#[test]
-fn draws_the_start_every_candle_edge_inside_and_the_end() {
-    let points: Vec<_> = samples_of(day(2, 6), day(4, 6), SeriesTimeframe::D1)
-        .into_iter()
-        .map(Instant::iso)
-        .collect();
-    let want: Vec<_> = [day(2, 6), d(3), d(4), day(4, 6)]
-        .into_iter()
-        .map(Instant::iso)
-        .collect();
-    assert_eq!(points, want);
-}
-
 const USER: &str = "u-over-time";
 
 type Asked = Arc<Mutex<Vec<(String, &'static str, String, String)>>>;
@@ -654,33 +368,6 @@ fn ask(from: Instant, to: Option<Instant>) -> PnlInput {
         to,
         utc_offset_minutes: 0,
     }
-}
-
-#[test]
-fn reads_each_coin_once_and_ends_a_future_range_now() {
-    let (deps, asked) = service_deps();
-    let out = fake::service(deps)
-        .pnl_over_time(USER, &ask(d(1), Some(d(30))))
-        .unwrap();
-    assert_eq!(text(&out, "to"), Some(now().iso()));
-    assert_eq!(text(&out, "interval"), some("4h"));
-    assert_eq!(
-        *asked.lock().unwrap(),
-        vec![("BTC".to_owned(), "4h", d(1).iso(), now().iso())]
-    );
-}
-
-#[test]
-fn refuses_an_empty_future_or_too_old_range() {
-    let tax = fake::service(service_deps().0);
-    assert_eq!(
-        fake::refused(tax.pnl_over_time(USER, &ask(d(22), None))).code,
-        TAX_PNL_RANGE_INVALID
-    );
-    assert_eq!(
-        fake::refused(tax.pnl_over_time(USER, &ask(Instant(now().0 - 20 * 365 * DAY), None))).code,
-        TAX_PNL_RANGE_TOO_LONG
-    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setDisplayLocale } from '@intafaced/i18n/display';
-import { payTimeText } from './components';
+import { payTimeText } from './pay-time';
 
 const NOW = Date.parse('2026-10-18T04:00:00Z');
 

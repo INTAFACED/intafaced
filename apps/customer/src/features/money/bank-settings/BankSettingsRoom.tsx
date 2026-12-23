@@ -4,12 +4,8 @@ import { SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { t as copyText } from '../copy';
 import { BankTabs } from '../bank-frame/BankFrame';
-import type { bankRooms } from '../bank-frame/bank-rooms';
-
-type BankRoom = (typeof bankRooms)[number];
 
 export function BankSettingsRoom({
-  room,
   title,
   description,
   state,
@@ -20,7 +16,6 @@ export function BankSettingsRoom({
   explain,
   children,
 }: {
-  room: BankRoom;
   title: string;
   description: string;
   state: RoomState;
@@ -43,11 +38,11 @@ export function BankSettingsRoom({
           <Button tone="secondary" onClick={retry}>
             {ui.t('retry')}
           </Button>
-        ) : room !== 'Ramps' ? (
+        ) : (
           <a className="lt-button lt-button-secondary" href="/bank">
             {copyText('rooms.bank.overview')}
           </a>
-        ) : undefined
+        )
       }
       index={
         (state.kind === 'ready' && sections.length > 0) || index ? (
