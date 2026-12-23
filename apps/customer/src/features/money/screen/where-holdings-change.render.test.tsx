@@ -68,5 +68,5 @@ it('says what was held seven days ago, or that it is not known, and never less t
   expect((await card({ total: '11.356739', giftDaysAgo: 20 })).cells).toEqual([['USDC', '25 USDC', '11.356739 USDC', '−13.643261 USDC']]);
   const missing = await card({ total: '9.356739', giftDaysAgo: 4 });
   expect(missing.cells).toEqual([['USDC', 'Not known', '9.356739 USDC', 'Not known']]);
-  expect(missing.note).toContain('didn’t list everything');
+  expect(missing.note).toContain('isn’t in the lists we read');
 });
