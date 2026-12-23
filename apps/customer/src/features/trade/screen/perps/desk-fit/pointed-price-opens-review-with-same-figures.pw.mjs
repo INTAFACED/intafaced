@@ -1,13 +1,13 @@
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
-import { openTradingDesk } from '../testing/trading-venue.test-util.mjs';
+import { openTradingDesk, signInWallet } from '../testing/trading-venue.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
 const line = (sheet, name) => sheet.locator(`[data-line="${name}"]`);
 
-// Catches: a press on the chart whose review holds another price, size or result than the tag under the pointer said, or that sends by itself; the tag and the review each work their figures out, and only a drawn chart turns a pointer into a price.
-test('desk at 1710x980: what the chart says at a price is what its review opens with, and nothing is sent', async ({ page }) => {
+// Catches: a press on the chart whose review holds another price, size or result than the tag under the pointer said, that sends by itself, or a confirmed target that leaves as a stop or for the whole position; the tag, the review and the order each take their part, and only a drawn chart turns a pointer into a price.
+test('desk at 1710x980: what the chart says at a price is what its review opens with, and only Confirm sends it', async ({ page }) => {
   const { venue, review } = await openTradingDesk(page, 1710, 980, '/trade/futures/ETH-PERP');
   const tag = page.getByTestId('pointed-price');
   const plot = await page.locator('.chart-body').first().boundingBox();
@@ -40,11 +40,15 @@ test('desk at 1710x980: what the chart says at a price is what its review opens 
   await expect(line(exit, 'to')).toHaveAttribute('data-value', target.price);
   await expect(line(exit, 'size')).toContainText('1.5 ETH');
   expect(Number(await line(exit, 'result').getAttribute('data-value'))).toBeCloseTo(Number(target.net) / 2, 6);
-  await page.keyboard.press('Escape');
-  await expect(exit).toHaveCount(0);
+  expect(venue.sent).toEqual([]);
+  await exit.getByRole('button', { name: 'Confirm target' }).click();
+  await signInWallet(page, venue, async () => (await page.getByTestId('exit-line-target').count()) > 0);
+  expect(venue.sent).toHaveLength(1);
+  expect(venue.sent[0]).toMatchObject({ role: 'take_profit', side: 'buy', quantity: '1.5', triggerPrice: target.price });
 
   // With nothing held, the same press is the stop of a new trade that loses no more than the amount at risk.
   venue.positions = venue.positions.filter((held) => held.symbol !== 'ETH-PERP');
+  venue.orders = venue.orders.filter((order) => !order.trigger);
   await expect(async () => {
     await pointAt(0.3, 'sell');
     await expect(tag).toContainText('Short, risk 200 USDC', { timeout: 1_000 });
@@ -55,5 +59,5 @@ test('desk at 1710x980: what the chart says at a price is what its review opens 
   const lost = Number(await line(review, 'risk-loss').getAttribute('data-loss'));
   expect(lost).toBeGreaterThan(199);
   expect(lost).toBeLessThanOrEqual(200);
-  expect(venue.sent).toEqual([]);
+  expect(venue.sent).toHaveLength(1);
 });
