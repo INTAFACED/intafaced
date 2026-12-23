@@ -70,7 +70,7 @@ const SCOPES = ['trade:read', 'trade:write'] as const;
 describe('convert settle B7 hitch (source)', () => {
   it('router.ts has no convert/settle recut', () => {
     const convert = tradeRouterPaths().filter((path) => path.startsWith('convert.'));
-    expect(convert).toEqual(expect.arrayContaining(['convert.accept', 'convert.execute', 'convert.quote']));
+    expect(convert).toEqual(expect.arrayContaining(['convert.accept', 'convert.quote']));
     expect(tradeRouterPaths().filter((path) => /settle/i.test(path) && /convert/i.test(path))).toEqual([]);
   });
 

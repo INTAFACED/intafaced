@@ -19,23 +19,15 @@ use std::time::{Duration, Instant};
 
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
-use service_kit::s2s::{legacy_headers, system_seconds};
-use service_kit::s2s_verify::BodyBind;
-use service_kit::server::Request;
-use svc_matching::approval::Stub;
 use svc_matching::book::order_book::OrderBook;
-use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
-use svc_matching::door::{DoorConfig, MatchingDoor, Outcome};
-use svc_matching::engine::liquidity::{MassQuote, MassQuoteResult};
+use svc_matching::book::types::{EngineOrder, OrderType, Side, Tif};
 use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, MemoryEventBus, Published};
-use svc_matching::env::parse_operator_ids;
 use svc_matching::journal::replay::MemorySnapshotSink;
 use svc_matching::journal::{
-    EngineJournal, FileJournal, JOURNAL_LOCKED, JournalCommand, JournalError, MemoryJournal,
+    EngineJournal, FileJournal, JOURNAL_LOCKED, JournalCommand, JournalError,
 };
 
 const MARKET: &str = "BTC-USDT";
-const SECRET: &str = "matching-native-recovery-secret-at-least-32";
 const START_MS: i64 = 1_791_676_800_000;
 
 fn id(n: u32) -> String {
@@ -101,10 +93,6 @@ impl Bus {
             .map(|e| (e.payload.clone(), e.key.clone()))
             .collect()
     }
-
-    fn published(&self) -> usize {
-        self.seen.lock().unwrap().len()
-    }
 }
 
 fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine {
@@ -116,7 +104,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -151,68 +138,6 @@ fn submits(engine: &MatchingEngine) -> usize {
 
 fn code(r: Option<&svc_matching::book::types::Reject>) -> Option<&str> {
     r.map(|r| r.code.as_str())
-}
-
-fn contract(n: u32, account: &str, side: Side) -> EngineOrder {
-    let mut o = order(n, account, side);
-    o.price = Some(a("10"));
-    o.strike = Opt::Some(a("100"));
-    o.expiry = Opt::Some("2026-12-31T00:00:00Z".to_owned());
-    o
-}
-
-#[test]
-fn assignment_preserves_fill_order_across_writers_with_the_same_attribution_after_reload() {
-    let dir = temp_dir("matching-option-native-");
-    let path = dir.join("journal.ndjson");
-    let bus = Bus::default();
-    let mut engine = live(&path, bus.clone());
-    for (sell, buy, writer) in [
-        (51, 52, "writer-a"),
-        (53, 54, "writer-b"),
-        (55, 56, "writer-a"),
-    ] {
-        let maker = engine
-            .submit(MARKET, &contract(sell, writer, Side::Sell), None)
-            .unwrap();
-        let taker = engine
-            .submit(MARKET, &contract(buy, "holder", Side::Buy), None)
-            .unwrap();
-        assert!(
-            maker.accepted && taker.accepted && taker.fills.len() == 1,
-            "option contract not admitted: {:?} {:?}",
-            maker.rejected,
-            taker.rejected
-        );
-    }
-    let mut exercise = contract(57, "holder", Side::Sell);
-    exercise.price = None;
-    exercise.exercise = true;
-    exercise.qty = a("2");
-    let applied = engine.submit(MARKET, &exercise, None).unwrap();
-    assert!(applied.accepted, "{:?}", applied.rejected);
-    let makers: Vec<String> = applied
-        .fills
-        .iter()
-        .map(|f| f.maker_order_id.clone())
-        .collect();
-    assert_eq!(makers, [id(51), id(53)]);
-
-    let before = engine.serialize();
-    drop(engine);
-    let recovered_bus = Bus::default();
-    let recovered = reloaded(&path, recovered_bus.clone());
-    assert_eq!(recovered.serialize(), before);
-    let payloads = |b: &Bus| -> Vec<Json> {
-        b.emitted("orderFilled")
-            .into_iter()
-            .map(|(p, _)| p)
-            .collect()
-    };
-    assert!(!payloads(&bus).is_empty());
-    assert_eq!(payloads(&recovered_bus), payloads(&bus));
-    drop(recovered);
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -397,12 +322,6 @@ fn fok_cannot_count_the_sibling_removed_by_its_first_print() {
     assert_eq!(book.to_state().compact(), before);
 }
 
-fn client(mut o: EngineOrder, client_order_id: &str) -> EngineOrder {
-    o.client_order_id = Some(client_order_id.to_owned());
-    o.environment = Some("paper".to_owned());
-    o
-}
-
 fn lost_publication(path: &Path) -> (MatchingEngine, String) {
     let mut engine = live(path, Bus::default());
     engine
@@ -410,11 +329,7 @@ fn lost_publication(path: &Path) -> (MatchingEngine, String) {
         .unwrap();
     drop(engine);
     let mut first = reloaded(path, Bus::failing("publication ACK lost"));
-    let Err(e) = first.submit(
-        MARKET,
-        &client(order(12, "taker", Side::Buy), "accepted-client"),
-        None,
-    ) else {
+    let Err(e) = first.submit(MARKET, &order(12, "taker", Side::Buy), None) else {
         panic!("a lost publication was reported as delivered")
     };
     (first, e.to_string())
@@ -442,143 +357,6 @@ fn a_lost_fill_publication_is_returned_and_the_durable_fill_survives_reload() {
     assert_eq!(fills[0].0.get("takerOrderId"), Some(&Json::str(id(12))));
     drop(recovered);
     let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn defect_a_lost_fill_publication_keeps_the_accepted_client_id_claimed_including_after_reload() {
-    let dir = temp_dir("matching-recovery-native-");
-    let path = dir.join("journal.ndjson");
-    let (mut first, _) = lost_publication(&path);
-    let retry = first.submit(
-        MARKET,
-        &client(order(13, "taker", Side::Buy), "accepted-client"),
-        None,
-    );
-    let retry = retry.unwrap_or_else(|e| panic!("the retry was admitted and then failed: {e}"));
-    assert_eq!(code(retry.rejected.as_ref()), Some("client_order_id_reuse"));
-    assert_eq!(submits(&first), 2);
-    drop(first);
-    let mut recovered = reloaded(&path, Bus::default());
-    let again = recovered
-        .submit(
-            MARKET,
-            &client(order(14, "taker", Side::Buy), "accepted-client"),
-            None,
-        )
-        .unwrap();
-    assert_eq!(code(again.rejected.as_ref()), Some("client_order_id_reuse"));
-    drop(recovered);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-fn statuses(r: &MassQuoteResult) -> Vec<&'static str> {
-    r.results
-        .iter()
-        .map(|s| if s.applied { "APPLIED" } else { "REFUSED" })
-        .collect()
-}
-
-#[test]
-fn a_quote_leg_that_already_filled_remains_applied_when_the_other_side_refuses() {
-    let dir = temp_dir("matching-recovery-native-");
-    let path = dir.join("journal.ndjson");
-    let bus = Bus::default();
-    let mut engine = live(&path, bus.clone());
-    engine
-        .submit(MARKET, &order(21, "maker", Side::Sell), None)
-        .unwrap();
-    let mut ask = order(23, "taker", Side::Sell);
-    ask.price = None;
-    let result = engine
-        .mass_quote(&MassQuote {
-            set_id: "quote".to_owned(),
-            market_id: MARKET.to_owned(),
-            one_sided: false,
-            bid: Some(order(22, "taker", Side::Buy)),
-            ask: Some(ask),
-            lifecycle_proof: None,
-        })
-        .unwrap();
-    assert_eq!(statuses(&result), ["APPLIED", "REFUSED"]);
-    assert_eq!(bus.emitted("orderFilled").len(), 1);
-    let before = engine.serialize();
-    drop(engine);
-    let recovered = reloaded(&path, Bus::default());
-    assert_eq!(recovered.serialize(), before);
-    drop(recovered);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-fn now_ms() -> i64 {
-    system_seconds() * 1000
-}
-
-#[test]
-fn strict_mass_quote_requests_refuse_unsigned_and_changed_signed_bytes_before_journal_or_order_effects()
- {
-    let bus = Bus::default();
-    let engine = engine_on(Box::new(MemoryJournal::new()), bus.clone());
-    let door = MatchingDoor::new(
-        DoorConfig {
-            internal_secret: SECRET.to_owned(),
-            body_bind: BodyBind::Require,
-            keys: None,
-            edge_secret: None,
-            edge_key: None,
-            clock: now_ms,
-            approvals: Box::new(Stub {
-                approver_id: "ops-confirm".to_owned(),
-                requester_id: "ops-1".to_owned(),
-            }),
-            operator_ids: parse_operator_ids(Some("ops-1, ops-confirm")),
-        },
-        engine,
-    )
-    .unwrap();
-    let payload = Json::obj([
-        ("setId", Json::str("quote")),
-        ("accountId", Json::str("a")),
-        (
-            "bid",
-            Json::obj([
-                ("orderId", Json::str(id(31))),
-                ("type", Json::str("limit")),
-                ("qty", Json::str("1")),
-                ("price", Json::str("100")),
-                ("tif", Json::str("GTC")),
-            ]),
-        ),
-    ])
-    .compact();
-    let url = format!("/markets/{MARKET}/mass-quote");
-    let post = |body: &str, signed_over: Option<&str>| -> u16 {
-        let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
-        if let Some(signed) = signed_over {
-            headers.extend(legacy_headers("svc-trade", SECRET, signed, system_seconds()).unwrap());
-        }
-        match door.decide(&Request {
-            method: "POST",
-            url: &url,
-            headers: &headers,
-            body,
-        }) {
-            Outcome::Answer(r) => r.status,
-            Outcome::Owed(s) => panic!("mass-quote is owed by {}", s.name()),
-        }
-    };
-
-    assert_eq!(post(&payload, None), 401, "unsigned");
-    let changed = payload.replace("\"100\"", "\"101\"");
-    assert_ne!(changed, payload);
-    assert_eq!(post(&changed, Some(&payload)), 401, "changed signed bytes");
-    assert_eq!(
-        post(&payload, Some(&payload)),
-        400,
-        "missing lifecycle proof"
-    );
-    assert!(door.engine().journal().is_empty());
-    assert_eq!(door.engine().resting_order_count(), 0);
-    assert_eq!(bus.published(), 0);
 }
 
 fn fake_nats() -> u16 {

@@ -3,10 +3,9 @@ use std::collections::HashSet;
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
-use super::{EngineError, MatchingEngine, cancelled_event};
+use super::{EngineError, MatchingEngine};
 use crate::approval::{dual_control_refuse, operator_refuse, read_operator_id};
-use crate::book::rules::read_session_id;
-use crate::book::types::{CancelledRef, Reject, SurveillanceCase};
+use crate::book::types::{Reject, SurveillanceCase};
 use crate::journal::record::JournalRecord;
 use crate::rulebook::refuse;
 
@@ -215,14 +214,6 @@ fn sorted(mut cases: Vec<SurveillanceCase>) -> Vec<SurveillanceCase> {
     cases
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SessionDeadResult {
-    pub accepted: bool,
-    pub session_id: Option<String>,
-    pub cancellations: Vec<CancelledRef>,
-    pub rejected: Option<Reject>,
-}
-
 impl MatchingEngine {
     pub fn mode_state(&self, switch: Switch, market_id: &str) -> bool {
         let m = &self.modes;
@@ -382,50 +373,6 @@ impl MatchingEngine {
                 m.delisted.insert(id);
             }
         }
-    }
-
-    pub fn session_dead(
-        &mut self,
-        session_id: Option<&str>,
-    ) -> Result<SessionDeadResult, EngineError> {
-        let Some(session) = read_session_id(session_id) else {
-            return Ok(SessionDeadResult {
-                accepted: false,
-                session_id: None,
-                cancellations: Vec::new(),
-                rejected: Some(Reject::new(
-                    "missing_session",
-                    "session identity is required; the engine does not invent a session",
-                )),
-            });
-        };
-        let at = self.now_iso((self.clock)());
-        self.append(Json::obj([
-            ("kind", Json::str("session_dead")),
-            ("at", Json::str(at)),
-            ("sessionId", Json::str(session.clone())),
-        ]))?;
-        self.modes.dead_sessions.insert(session.clone());
-        let mut cancellations = Vec::new();
-        let mut events = Vec::new();
-        for market in self.markets() {
-            let Some(book) = self.books.get_mut(&market) else {
-                continue;
-            };
-            for c in book.cancel_session(&session) {
-                events.push(cancelled_event(&market, &c));
-                cancellations.push(c);
-            }
-            self.drop_if_never_traded(&market);
-        }
-        self.emit(events)?;
-        self.maybe_snapshot();
-        Ok(SessionDeadResult {
-            accepted: true,
-            session_id: Some(session),
-            cancellations,
-            rejected: None,
-        })
     }
 
     pub(super) fn keep_cases(&mut self, market_id: &str, opened: &[SurveillanceCase]) {

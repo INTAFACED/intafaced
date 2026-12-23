@@ -1,12 +1,11 @@
 use std::cmp::Ordering;
-use std::collections::HashSet;
 
 use service_kit::json::Json;
 use service_kit::time::v8_date_parse;
 
-use super::record::{JournalRecord, js_string, prop};
+use super::record::{JournalRecord, js_string};
 
-pub const ENGINE_CONTROL_KINDS: [&str; 20] = [
+pub const ENGINE_CONTROL_KINDS: [&str; 19] = [
     "halt",
     "resume",
     "reduce_only",
@@ -25,7 +24,6 @@ pub const ENGINE_CONTROL_KINDS: [&str; 20] = [
     "clear_split_brain",
     "in_flight",
     "open_surveillance",
-    "spread_list",
     "rulebook_version",
 ];
 
@@ -42,7 +40,6 @@ pub trait ReplayBooks {
     fn mark(&mut self, market_id: &str, record: &JournalRecord);
     fn mass_cancel(&mut self, market_id: &str, record: &JournalRecord);
     fn cancel(&mut self, market_id: &str, record: &JournalRecord, why: ReplayCancel<'_>);
-    fn session_dead(&mut self, session_id: &Json);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,25 +101,12 @@ fn market(record: &JournalRecord) -> Result<&str, ReplayError> {
 
 fn walk<'r>(
     records: impl IntoIterator<Item = &'r JournalRecord>,
-    dead: &mut HashSet<String>,
     books: &mut impl ReplayBooks,
     mode: Mode,
 ) -> Result<(), ReplayError> {
     for record in records {
         let kind = record.kind().unwrap_or("");
-        if kind == "session_dead" {
-            let session = record.field("sessionId").unwrap_or(&Json::Null);
-            if let Json::String(id) = session {
-                dead.insert(id.clone());
-            }
-            books.session_dead(session);
-            continue;
-        }
         if kind == "submit" {
-            let session = prop(record.field("order"), "sessionId");
-            if matches!(session, Some(Json::String(id)) if !id.is_empty() && dead.contains(id)) {
-                continue;
-            }
             books.submit(market(record)?, record, journal_clock(record.field("at")));
             continue;
         }
@@ -155,21 +139,11 @@ pub fn replay_journal(
     records: &[JournalRecord],
     books: &mut impl ReplayBooks,
 ) -> Result<(), ReplayError> {
-    walk(records, &mut HashSet::new(), books, Mode::Full)
-}
-
-pub fn replay_after(
-    dead_sessions: impl IntoIterator<Item = String>,
-    records: &[JournalRecord],
-    books: &mut impl ReplayBooks,
-) -> Result<(), ReplayError> {
-    let mut dead: HashSet<String> = dead_sessions.into_iter().collect();
-    walk(records, &mut dead, books, Mode::Full)
+    walk(records, books, Mode::Full)
 }
 
 pub fn replay_from(
     journal_seq: usize,
-    dead_sessions: &[String],
     records: &[JournalRecord],
     books: &mut impl ReplayBooks,
 ) -> Result<(), ReplayError> {
@@ -178,15 +152,10 @@ pub fn replay_from(
         reason = "a journal's length is far below 2^53"
     )]
     let after = journal_seq as f64;
-    let mut dead: HashSet<String> = dead_sessions
-        .iter()
-        .filter(|id| !id.is_empty())
-        .cloned()
-        .collect();
     let tail = records
         .iter()
         .filter(|record| js_number(record.field("seq")).is_some_and(|seq| seq > after));
-    walk(tail, &mut dead, books, Mode::Tail)
+    walk(tail, books, Mode::Tail)
 }
 
 pub fn js_sort_cmp(a: &str, b: &str) -> Ordering {
@@ -197,23 +166,14 @@ pub fn js_sort_cmp(a: &str, b: &str) -> Ordering {
 pub struct EngineSnapshot<S> {
     pub journal_seq: usize,
     pub books: Vec<S>,
-    pub dead_sessions: Vec<String>,
 }
 
 impl<S> EngineSnapshot<S> {
-    pub fn of(
-        mut books: Vec<(String, S)>,
-        journal_seq: usize,
-        dead: impl IntoIterator<Item = String>,
-    ) -> Self {
+    pub fn of(mut books: Vec<(String, S)>, journal_seq: usize) -> Self {
         books.sort_by(|(a, _), (b, _)| js_sort_cmp(a, b));
-        let mut dead: Vec<String> = dead.into_iter().filter(|id| !id.is_empty()).collect();
-        dead.sort_by(|a, b| js_sort_cmp(a, b));
-        dead.dedup();
         EngineSnapshot {
             journal_seq,
             books: books.into_iter().map(|(_, state)| state).collect(),
-            dead_sessions: dead,
         }
     }
 
@@ -224,16 +184,6 @@ impl<S> EngineSnapshot<S> {
                 Json::int(i64::try_from(self.journal_seq).unwrap_or(i64::MAX)),
             ),
             ("books", Json::Array(self.books.iter().map(state).collect())),
-            (
-                "deadSessions",
-                Json::Array(
-                    self.dead_sessions
-                        .iter()
-                        .cloned()
-                        .map(Json::String)
-                        .collect(),
-                ),
-            ),
         ])
     }
 }

@@ -5,13 +5,14 @@ import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { PrivateOrderHub } from './hub.js';
 import { createPrivateWebSocketGateway, PRIVATE_STREAM_PATH, type PrivateWebSocketGateway } from './gateway.js';
-import { CodController } from './cod.js';
 import type { LiveCredentialPort } from './live-credential.js';
 
 const SECRET = 'test-access-secret-at-least-32-chars!!';
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SESSION = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const tokens: TokenConfig = { secret: SECRET, issuer: 'intafaced', audience: 'intafaced.api', accessTtlSeconds: 900 };
+
+const subscribe = (id: string) => JSON.stringify({ op: 'subscribe', id, channels: [{ ch: 'orders' }] });
 
 describe('L1073 private stream inbound order', () => {
   let server: Server;
@@ -23,7 +24,7 @@ describe('L1073 private stream inbound order', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it('handles inbound COD text in arrival order even when the first live check settles last', async () => {
+  it('answers inbound text in arrival order even when the first live check settles last', async () => {
     let slowNext = false;
     let markFirstEntered!: () => void;
     let releaseFirst!: () => void;
@@ -46,10 +47,7 @@ describe('L1073 private stream inbound order', () => {
         return null;
       },
     };
-    const seen: string[] = [];
-    vi.spyOn(CodController.prototype, 'handleText').mockImplementation(function (_ws: unknown, text: string) {
-      seen.push(text);
-    } as never);
+    const seen: unknown[] = [];
 
     const hub = new PrivateOrderHub({ highWaterBytes: 1_000_000, maxLagTicks: 5, maxConnections: 10, maxConnectionsPerUser: 10 });
     server = createServer((_req, res) => {
@@ -68,18 +66,21 @@ describe('L1073 private stream inbound order', () => {
       tokens,
       authority: TEST_AUTHORITY,
       liveCredential: live,
-      codRange: { minTtlMs: 50, maxTtlMs: 60_000 },
     });
     const access = (await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:write'] }, tokens)).token;
     const socket = new WebSocket(`ws://127.0.0.1:${addr.port}${PRIVATE_STREAM_PATH}?access_token=${access}`);
+    socket.on('message', (data) => {
+      const frame = JSON.parse(String(data)) as { op?: string; id?: string };
+      if (frame.op === 'ack') seen.push(frame.id);
+    });
     await new Promise<void>((resolve, reject) => {
       socket.once('message', () => resolve());
       socket.once('error', reject);
     });
     slowNext = true;
-    socket.send('{"type":"cod.arm","commandId":"first"}');
+    socket.send(subscribe('first'));
     await firstEntered;
-    socket.send('{"type":"cod.disarm","commandId":"second"}');
+    socket.send(subscribe('second'));
     await new Promise<void>((resolve, reject) => {
       socket.once('pong', () => resolve());
       socket.once('error', reject);
@@ -87,11 +88,11 @@ describe('L1073 private stream inbound order', () => {
     });
     releaseFirst();
     await vi.waitFor(() => expect(seen.length).toBe(2), { timeout: 2_000 });
-    expect(seen.map((t) => (JSON.parse(t) as { commandId: string }).commandId)).toEqual(['first', 'second']);
+    expect(seen).toEqual(['first', 'second']);
     socket.close();
   });
 
-  it('does not hand a queued frame to handleText after an inbound live-check failure closes the socket (Break F1)', async () => {
+  it('answers no queued frame after an inbound live-check failure closes the socket (Break F1)', async () => {
     let failNext = false;
     const live: LiveCredentialPort = {
       async getSession() {
@@ -105,10 +106,7 @@ describe('L1073 private stream inbound order', () => {
         return null;
       },
     };
-    const seen: Array<{ cmd: string; state: number }> = [];
-    vi.spyOn(CodController.prototype, 'handleText').mockImplementation(function (ws: WebSocket, text: string) {
-      seen.push({ cmd: (JSON.parse(text) as { commandId: string }).commandId, state: ws.readyState });
-    } as never);
+    const seen: unknown[] = [];
 
     const hub = new PrivateOrderHub({ highWaterBytes: 1_000_000, maxLagTicks: 5, maxConnections: 10, maxConnectionsPerUser: 10 });
     server = createServer((_req, res) => {
@@ -127,18 +125,21 @@ describe('L1073 private stream inbound order', () => {
       tokens,
       authority: TEST_AUTHORITY,
       liveCredential: live,
-      codRange: { minTtlMs: 50, maxTtlMs: 60_000 },
     });
     const access = (await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:write'] }, tokens)).token;
     const socket = new WebSocket(`ws://127.0.0.1:${addr.port}${PRIVATE_STREAM_PATH}?access_token=${access}`);
+    socket.on('message', (data) => {
+      const frame = JSON.parse(String(data)) as { op?: string; id?: string };
+      if (frame.op === 'ack') seen.push(frame.id);
+    });
     await new Promise<void>((resolve, reject) => {
       socket.once('message', () => resolve());
       socket.once('error', reject);
     });
     const closed = new Promise<number>((resolve) => socket.once('close', (code) => resolve(code)));
     failNext = true;
-    socket.send('{"type":"cod.arm","commandId":"first"}');
-    socket.send('{"type":"cod.arm","commandId":"second"}');
+    socket.send(subscribe('first'));
+    socket.send(subscribe('second'));
     await closed;
     await gateway.close('drain');
     for (let i = 0; i < 8; i += 1) await Promise.resolve();

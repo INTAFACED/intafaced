@@ -41,7 +41,6 @@ export interface AdlActionDisclosureEvent {
 export interface AdlDisclosureEventStore {
   record(event: AdlActionDisclosureEvent): Promise<void>;
   listForUser(userId: string, limit: number): Promise<readonly AdlActionDisclosureEvent[]>;
-  listForBankrupt(bankruptPositionId: string): Promise<readonly AdlActionDisclosureEvent[]>;
 }
 
 export interface AdlReducePort {
@@ -182,9 +181,6 @@ export function memoryAdlDisclosureEventStore(): AdlDisclosureEventStore {
         .sort((a, b) => b.at.getTime() - a.at.getTime())
         .slice(0, limit);
     },
-    async listForBankrupt(bankruptPositionId) {
-      return rows.filter((r) => r.bankruptPositionId === bankruptPositionId);
-    },
   };
 }
 
@@ -253,27 +249,6 @@ export function sqlAdlDisclosureEventStore(sql: Sql): AdlDisclosureEventStore {
          WHERE candidate_user_id = ${userId}
          ORDER BY at DESC
          LIMIT ${limit}
-      `;
-      return rows.map(rowFromSql);
-    },
-    async listForBankrupt(bankruptPositionId) {
-      const rows = await sql<
-        {
-          event_id: string;
-          at: Date;
-          version: string;
-          bankrupt_position_id: string;
-          candidate_position_id: string;
-          candidate_user_id: string;
-          size_to_reduce: string;
-          before_action: boolean;
-        }[]
-      >`
-        SELECT event_id, at, version, bankrupt_position_id, candidate_position_id,
-               candidate_user_id, size_to_reduce::text AS size_to_reduce, before_action
-          FROM trade.adl_action_disclosures
-         WHERE bankrupt_position_id = ${bankruptPositionId}
-         ORDER BY at DESC
       `;
       return rows.map(rowFromSql);
     },

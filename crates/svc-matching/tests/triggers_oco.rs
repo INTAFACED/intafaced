@@ -311,10 +311,6 @@ impl ReplayBooks for Books {
     fn cancel(&mut self, _market_id: &str, _record: &JournalRecord, _why: ReplayCancel<'_>) {
         panic!("these tapes hold only submits");
     }
-
-    fn session_dead(&mut self, _session_id: &Json) {
-        panic!("these tapes hold only submits");
-    }
 }
 
 fn replay(records: &[JournalRecord]) -> Books {
@@ -981,16 +977,6 @@ fn oco_cancel_does_not_invent_a_sibling_id_when_only_one_side_is_named() {
 
 #[test]
 fn oco_cancel_read_helpers_treat_a_missing_pair_as_not_set() {
-    let mut book = OrderBook::new(MARKET);
-    let plain = submit(
-        &mut book,
-        &spec(PARENT, Side::Sell, "1").price("110").cancel(),
-    );
-    assert!(!plain.accepted);
-    assert_eq!(code(&plain), Some("missing_strike"));
-    assert!(plain.cancellations.is_empty());
-    assert_eq!(live_ids(&book), Vec::<String>::new());
-
     // wantsOcoCancel({ oco: true, cancel: true }) === true, and readOcoPair(book, { cancel: true }) with nothing named
     // or linked is null: the linked cancel refuses `order_not_found` (ocoCancelRefuse(0)) rather than read an OCO's
     // missing take-profit.

@@ -16,7 +16,7 @@ import {
 import { depthNotionalSourceFromDepth, markSourceFromDepth } from './mark-from-depth.js';
 import type { MarkBookResolver } from './mark-from-spot-index.js';
 import { markSourcePrefer } from './mark-from-venue.js';
-import { memoryFundingRateBook, preferFundingRateSource, type FundingRateEntry } from './funding-rate-source.js';
+import { memoryFundingRateBook, type FundingRateEntry } from './funding-rate-source.js';
 import {
   indexProviderFromFeed,
   indexHealthFromProvider,
@@ -83,7 +83,6 @@ export interface FuturesJobsDeps {
   venueMarkSource?: MarkSource | null;
   markBookFor?: MarkBookResolver | null;
   stampDepthReads?: boolean;
-  seedFundingRate?: (entry: FundingRateEntry) => void;
   indexFeed?: IndexFeed | null;
   venueHealth?: () => VenueLatencyHealth;
   markConstruction?: {
@@ -110,7 +109,6 @@ export interface FuturesJobsDeps {
 
 export interface FuturesJobsHandle {
   host: JobHost;
-  publishFundingRate: (entry: FundingRateEntry) => void;
   getPublishedRate: (marketId: string) => FundingRateEntry | null;
   markPrice: (marketId: string, at?: Date) => Promise<string | null>;
   publicMark: (marketId: string, symbol: string, at?: Date) => Promise<{ price: string; source: FuturesMarkProvenance } | null>;
@@ -203,13 +201,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
     setIntervalFn: deps.setIntervalFn,
     clearIntervalFn: deps.clearIntervalFn,
   });
-  const rates = memoryFundingRateBook({ now: () => (deps.now ?? (() => new Date()))().getTime() });
-
-  const publishFundingRate = (entry: FundingRateEntry) => {
-    rates.set(entry);
-    deps.seedFundingRate?.(entry);
-  };
-
+  const rates = memoryFundingRateBook({ now: () => (deps.now ?? (() => new Date()))().getTime(), policy: { maxAgeMs: 0 } });
   const getPublishedRate = (marketId: string) => rates.peek(marketId);
 
   const markBook = async (marketId: string): Promise<string | null> => (deps.markBookFor ? deps.markBookFor(marketId) : marketId);
@@ -247,7 +239,6 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
   if (!deps.config.enabled) {
     return {
       host,
-      publishFundingRate,
       getPublishedRate,
       markPrice,
       publicMark,
@@ -325,8 +316,6 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
   });
 
   const computerPollMs = deps.config.fundingComputerPollMs ?? null;
-  const computedRates = memoryFundingRateBook({ now: () => (deps.now ?? (() => new Date()))().getTime(), policy: { maxAgeMs: 0 } });
-  const fundingSource = computerPollMs != null ? preferFundingRateSource(computedRates.source(), rates.source()) : rates.source();
   if (computerPollMs != null) {
     const indexProvider = indexProviderFromFeed({
       feed: deps.indexFeed ?? notConnectedIndexFeed(),
@@ -340,7 +329,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
       indexHealth: indexHealthFromProvider(indexProvider),
       index: indexProvider,
       marks,
-      publish: (entry: FundingRateEntry) => computedRates.set(entry),
+      publish: (entry: FundingRateEntry) => rates.set(entry),
       maxAbsRate: deps.config.fundingMaxAbsRate,
       now: deps.now,
     };
@@ -359,7 +348,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
       host.every(`futures.funding.${marketId}`, fundingIntervalMs, async () => {
         const result = await runFundingTick(
           {
-            rates: fundingSource,
+            rates: rates.source(),
             positions: fundLoader,
             periods,
             ledger: deps.ledger,
@@ -391,7 +380,6 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
 
   return {
     host,
-    publishFundingRate,
     getPublishedRate,
     markPrice,
     publicMark,

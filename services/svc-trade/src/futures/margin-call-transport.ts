@@ -16,8 +16,6 @@ export interface MarginCallStore {
   recordDelivered(input: { positionId: string; userId: string; marketId: string; healthBps: number; at: Date }): Promise<MarginCallRecord>;
 
   getOpenForPosition(positionId: string): Promise<MarginCallRecord | null>;
-
-  listOpenForUser(userId: string): Promise<MarginCallRecord[]>;
 }
 
 export interface MarginCallWire {
@@ -167,38 +165,6 @@ export function sqlMarginCallStore(sql: Sql): MarginCallStore {
         deliveredAt: row.delivered_at instanceof Date ? row.delivered_at : new Date(row.delivered_at),
         clearedAt: null,
       };
-    },
-
-    async listOpenForUser(userId) {
-      const rows = await sql<
-        {
-          position_id: string;
-          user_id: string;
-          market_id: string;
-          sequence: number;
-          health_bps: number;
-          called_at: Date;
-          delivered_at: Date;
-          cleared_at: Date | null;
-        }[]
-      >`
-        SELECT position_id, user_id, market_id, sequence, health_bps,
-               called_at, delivered_at, cleared_at
-          FROM trade.position_margin_calls
-         WHERE user_id = ${userId}::uuid
-           AND cleared_at IS NULL
-         ORDER BY called_at ASC
-      `;
-      return rows.map((row) => ({
-        positionId: row.position_id,
-        userId: row.user_id,
-        marketId: row.market_id,
-        sequence: row.sequence,
-        healthBps: row.health_bps,
-        calledAt: row.called_at instanceof Date ? row.called_at : new Date(row.called_at),
-        deliveredAt: row.delivered_at instanceof Date ? row.delivered_at : new Date(row.delivered_at),
-        clearedAt: null,
-      }));
     },
   };
 }

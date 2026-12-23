@@ -136,11 +136,6 @@
       "value": "full",
       "note": "TEST verification level for creating a bot: full, the level the journeys verify to, so an unverified account is refused (trade.bots_verification_insufficient)."
     },
-    "TRADE_OPS_METRICS_WINDOW_SECONDS": {
-      "service": "trade",
-      "value": "86400",
-      "note": "TEST window for the operator module counts of quotes requested and settled. Blank refuses trade.ops_metrics_window_not_set."
-    },
     "TRADE_CHART_FEED_FALLBACK_SOURCES": {
       "service": "trade",
       "value": "test-backup",

@@ -1,7 +1,7 @@
 import { TradingControlError } from '../../controls/trading-controls.js';
 import { businessPayload } from '../../controls/business-payload.js';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, refusedWith, userAvailable, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, type Amount } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { assertMarketOpen, assertQty, assertSettlementRails, assertSpotSurface, assertTradable } from '../risk.js';
 import { assertEmailProved } from '../email-proof.js';
@@ -24,7 +24,7 @@ import { convertSettleIdsFor } from '../../convert/ids.js';
 import { convertCustomerHoldKey, planConvertSettle, postConvertSettle, releaseStrandedHouseHold } from '../../convert/settle.js';
 import { bindConvertClientId, markConvertRefusal } from '../../convert/convert-history.js';
 import { TradeError, type TradeErrorCode } from '../types.js';
-import type { ConvertExecuteRequest, ConvertQuoteRequest, PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
+import type { ConvertExecuteRequest, ConvertQuoteRequest, TradeServiceInternal } from '../trade-service.js';
 
 export async function convertQuoteFor(svc: TradeServiceInternal, userId: string, input: ConvertQuoteRequest) {
   const quote = await svc.buildConvertQuote(userId, input);
@@ -176,17 +176,6 @@ export async function convertExecuteFor(
       return presentBoundConvertFill(bound, { ...ids, settledAt: settledAt.toISOString() });
     },
   );
-}
-
-export function scalePorts(svc: TradeServiceInternal) {
-  return {
-    sql: svc.sql,
-    placeOrder: (principal: Principal, input: PlaceOrderInput) => svc.placeOrder(principal, input),
-    cancelOrder: (principal: Principal, orderId: string) => svc.cancelOrder(principal, orderId),
-    findClientOrder: (principal: Principal, input: { marketId: string; clientOrderId: string }) => svc.findClientOrder(principal, input),
-    marketBySymbol: (symbol: string) => svc.marketBySymbol(symbol),
-    available: async (userId: string, assetId: string) => (await svc.ledger.balance(userAvailable(userId, assetId))).amount,
-  };
 }
 
 export async function buildConvertQuote(svc: TradeServiceInternal, userId: string, input: ConvertQuoteRequest) {

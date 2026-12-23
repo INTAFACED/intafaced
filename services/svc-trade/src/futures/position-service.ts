@@ -1883,21 +1883,6 @@ export class PositionService {
     );
   }
 
-  async recoverAdmittedPosition(userId: string, positionId: string): Promise<Position | null> {
-    if (!this.deps.accountAdmission) throw new TradingControlError('authority.unavailable');
-    const original = await this.deps.accountAdmission.resolve(userId, `position:${positionId}`);
-    if (!original) return null;
-    const evidence = original.payload as Record<string, unknown>;
-    const wire = evidence.request as Record<string, unknown>;
-    if (wire.userId !== userId || evidence.positionId !== positionId) throw new TradingControlError('operation.conflict');
-    const input = {
-      ...wire,
-      size: parseAmount(String(wire.size)),
-      leverage: parseAmount(String(wire.leverage)),
-    } as unknown as OpenPositionInput;
-    return this.executeAdmittedPosition(input, evidence);
-  }
-
   async setLeverage(input: SetLeverageInput, principal?: Principal): Promise<Position> {
     const leverageCheck = checkLeverage(input.leverage, this.requireLeverageCap());
     if (!leverageCheck.ok) {

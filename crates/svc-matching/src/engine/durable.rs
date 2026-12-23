@@ -3,9 +3,9 @@
 //!
 //! A snapshot holds:
 //! - every book whole ([`OrderBook::to_durable`]), its layer rows included;
-//! - the records the rest of the cold start reads, carried forward ([`Carry`]): every market mode, venue switch and dead
-//!   session, spread listing, surveillance evidence and rulebook version, each in journal order; the `in_flight`
-//!   records no later amend or cancel of their order resolved; and every journalled submit's client order id claim.
+//! - the records the rest of the cold start reads, carried forward ([`Carry`]): every market mode and venue switch,
+//!   surveillance evidence and rulebook version, each in journal order; the `in_flight`
+//!   records no later amend or cancel of their order resolved.
 //!
 //! The cold start runs the same rebuilders over the carried records and then the journal's tail, so it rebuilds what a
 //! replay of the whole journal would, and replays only the tail through the books.
@@ -14,19 +14,17 @@ use std::collections::{HashMap, HashSet};
 
 use service_kit::json::Json;
 
-use super::client_ids::{self, ClientIdKey, ClientIds};
 use crate::book::order_book::OrderBook;
 use crate::journal::record::JournalRecord;
 use crate::journal::replay::{ENGINE_CONTROL_KINDS, js_sort_cmp};
 
-pub const SNAPSHOT_FORMAT: i64 = 1;
+pub const SNAPSHOT_FORMAT: i64 = 2;
 
 #[derive(Debug, Default, Clone)]
 pub(super) struct Carry {
     control: Vec<JournalRecord>,
     in_flight: Vec<JournalRecord>,
     in_flight_true: HashSet<String>,
-    claims: ClientIds,
 }
 
 fn order_id(record: &JournalRecord) -> Option<&str> {
@@ -53,11 +51,6 @@ impl Carry {
                     self.in_flight.retain(|r| order_id(r) != Some(id));
                 }
             }
-            "submit" => {
-                self.claims
-                    .extend(client_ids::claims_in(std::slice::from_ref(record)));
-            }
-            "session_dead" => self.control.push(record.clone()),
             _ if ENGINE_CONTROL_KINDS.contains(&kind) => self.control.push(record.clone()),
             _ => {}
         }
@@ -71,23 +64,8 @@ impl Carry {
             .collect()
     }
 
-    pub(super) fn dead_sessions(&self) -> Vec<String> {
-        self.control
-            .iter()
-            .filter(|r| r.kind() == Some("session_dead"))
-            .filter_map(|r| match r.field("sessionId") {
-                Some(Json::String(id)) => Some(id.clone()),
-                _ => None,
-            })
-            .collect()
-    }
-
     pub(super) fn in_flight_true(&self, id: &str) -> bool {
         self.in_flight_true.contains(id)
-    }
-
-    pub(super) fn claims(&self) -> &ClientIds {
-        &self.claims
     }
 
     fn to_json(&self) -> Json {
@@ -98,8 +76,6 @@ impl Carry {
             .filter(|id| carried.contains(id.as_str()))
             .collect();
         marked.sort_by(|a, b| js_sort_cmp(a, b));
-        let mut claims: Vec<&ClientIdKey> = self.claims.iter().collect();
-        claims.sort();
         let records = |rs: &[JournalRecord]| Json::Array(rs.iter().map(|r| r.0.clone()).collect());
         Json::obj([
             ("control", records(&self.control)),
@@ -107,21 +83,6 @@ impl Carry {
             (
                 "inFlightTrue",
                 Json::Array(marked.into_iter().cloned().map(Json::String).collect()),
-            ),
-            (
-                "claims",
-                Json::Array(
-                    claims
-                        .into_iter()
-                        .map(|(a, e, c)| {
-                            Json::Array(vec![
-                                Json::str(a.clone()),
-                                Json::str(e.clone()),
-                                Json::str(c.clone()),
-                            ])
-                        })
-                        .collect(),
-                ),
             ),
         ])
     }
@@ -138,16 +99,6 @@ impl Carry {
             Json::String(s) => Ok(s.clone()),
             _ => Err("the snapshot's carry holds a value that is not text".to_owned()),
         };
-        let claims = list("claims")?
-            .iter()
-            .map(|row| match row {
-                Json::Array(parts) => match parts.as_slice() {
-                    [a, e, c] => Ok((text(a)?, text(e)?, text(c)?)),
-                    _ => Err("a client order id claim is not three texts".to_owned()),
-                },
-                _ => Err("a client order id claim is not a list".to_owned()),
-            })
-            .collect::<Result<ClientIds, String>>()?;
         Ok(Carry {
             control: records("control")?,
             in_flight: records("inFlight")?,
@@ -155,7 +106,6 @@ impl Carry {
                 .iter()
                 .map(text)
                 .collect::<Result<_, _>>()?,
-            claims,
         })
     }
 }

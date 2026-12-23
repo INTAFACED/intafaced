@@ -32,7 +32,7 @@ function persisted(overrides: Partial<OrderRecord> = {}): OrderRecord {
 describe('place command idempotency fingerprint', () => {
   it('returns the persisted order for an exact retry', () => {
     const row = persisted();
-    expect(assertSamePlaceCommand(row, input, 'limit', 'GTC', false)).toBe(row);
+    expect(assertSamePlaceCommand(row, input, 'limit', 'GTC')).toBe(row);
   });
 
   it.each([
@@ -41,11 +41,10 @@ describe('place command idempotency fingerprint', () => {
     ['price', { price: (input.price ?? 0n) + 1n }],
     ['time in force', { tif: 'IOC' }],
     ['subaccount', { subAccountId: '22222222-2222-4222-8222-222222222222' }],
-    ['seed origin', { seeded: true }],
     ['replacement origin', { replacementOf: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }],
   ] as const)('refuses reused identity with different %s', (_label, overrides) => {
     try {
-      assertSamePlaceCommand(persisted(overrides), input, 'limit', 'GTC', false);
+      assertSamePlaceCommand(persisted(overrides), input, 'limit', 'GTC');
       throw new Error('expected conflict');
     } catch (error) {
       expect(error).toBeInstanceOf(TradeError);

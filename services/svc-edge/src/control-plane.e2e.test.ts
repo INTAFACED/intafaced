@@ -669,7 +669,7 @@ describe('money modules — same kill surface (D26-P2-10)', () => {
   const MONEY_MODULES = ['trade', 'pay', 'bank', 'p2p', 'token', 'market', 'agents'] as const;
 
   const SAMPLE_DOOR: Record<(typeof MONEY_MODULES)[number], string> = {
-    trade: '/api/trade/trpc/convert.execute',
+    trade: '/api/trade/trpc/convert.accept',
     pay: '/api/pay/v1/payments',
     bank: '/api/bank/trpc/loans.open',
     p2p: '/api/p2p/trpc/disputes.open',
