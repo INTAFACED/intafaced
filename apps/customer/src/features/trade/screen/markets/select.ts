@@ -1,6 +1,6 @@
 import { fmtAmount, fmtPct, marketName, num, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
 import { add, compareDecimal, dec, ratio, signOf, str, sub } from '../../../../data/decimal';
-import { marketVenue } from '../../../../data/market-name';
+import { onCoinPage } from '../../../../data/market-name';
 import { coinHref, normalizePair } from '../../../../app/navigation';
 
 export type TickerMap = Record<string, TickerRow> | undefined;
@@ -209,12 +209,10 @@ export function coinTarget(entry: Entry, mode: Mode, isHidden: (path: string) =>
   return (signedIn || mode === 'pro' ? null : coinPageOf(entry, isHidden)) ?? entryTarget(entry, mode, isHidden, signedIn);
 }
 
-/** The coin page shows open markets of our main venue: a coin's future, or its spot price in a dollar coin. */
 export function coinPageOf(entry: Entry, isHidden: (path: string) => boolean): string | null {
   const { market } = entry;
   const spot = !isPerp(entry);
-  if (!market.orderable || marketVenue(market.symbol) !== null || isHidden('/coin/:asset')) return null;
-  if (spot && market.quote !== 'USDC' && market.quote !== 'USDT') return null;
+  if (!market.orderable || !onCoinPage(market.symbol, market.quote, !spot) || isHidden('/coin/:asset')) return null;
   return coinHref(market.base) + (spot && market.venue ? `?quote=${encodeURIComponent(market.quote)}` : '');
 }
 

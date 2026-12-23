@@ -221,36 +221,3 @@ export const erc20ReadAbi = [
     outputs: [{ type: 'uint256' }],
   },
 ] as const satisfies readonly ({ readonly type: 'function'; readonly stateMutability: 'view' | 'pure' } & Record<string, unknown>)[];
-
-export const erc20ApprovalAbi = [
-  {
-    type: 'function',
-    name: 'allowance',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'owner', type: 'address' },
-      { name: 'spender', type: 'address' },
-    ],
-    outputs: [{ type: 'uint256' }],
-  },
-  {
-    type: 'function',
-    name: 'approve',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'spender', type: 'address' },
-      { name: 'amount', type: 'uint256' },
-    ],
-    outputs: [{ type: 'bool' }],
-  },
-] as const;
-
-export const erc20ApprovalEvent = {
-  type: 'event',
-  name: 'Approval',
-  inputs: [
-    { name: 'owner', type: 'address', indexed: true },
-    { name: 'spender', type: 'address', indexed: true },
-    { name: 'value', type: 'uint256', indexed: false },
-  ],
-} as const;

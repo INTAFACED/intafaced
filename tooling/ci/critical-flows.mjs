@@ -37,7 +37,7 @@ export const CRITICAL = [
       money('(move/|[^/]*(deposit|withdraw))'),
       trade('(account/move|venue/)'),
       wallet('(venue|venue-wallet|embedded-wallet)/(?!profit)'),
-      'services/svc-protocol/src/([^/]*$|(accounts|address-book|chain|db|embedded-wallet|networks|session|venue[^/]*|wallet-tx)/)',
+      'services/svc-protocol/src/([^/]*$|(accounts|address-book|chain|db|embedded-wallet|networks|session|venue[^/]*)/)',
       'packages/venue-(contracts|hyperliquid|sim)/src/',
       contracts('protocol-(embedded|sessions|trading-session|venue|wallet)'),
     ],

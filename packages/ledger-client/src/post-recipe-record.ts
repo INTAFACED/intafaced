@@ -1367,7 +1367,6 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       'svc-bank',
       'svc-campaigns',
       'svc-identity',
-      'svc-market',
       'svc-ops',
       'svc-p2p',
       'svc-pay',

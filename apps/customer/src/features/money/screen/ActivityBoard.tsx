@@ -76,6 +76,10 @@ export type BoardRead = {
   readonly state: 'reading' | 'ready' | 'unread' | { readonly refused: Refused };
   /** The accounts that couldn't be read in full. One that isn't open yet is not among them. */
   readonly unread: readonly Place[];
+  /** The networks of the wallet that failed to answer, when the wallet is among `unread` and others did answer. */
+  readonly unreadNetworks?: readonly string[];
+  /** The networks of the wallet nothing here reads. */
+  readonly elsewhere?: readonly string[];
   readonly part: boolean;
   readonly retry: () => void;
   readonly feed: ActivityFeed | null;
@@ -251,7 +255,14 @@ export function ActivityBoard({
   if (whole) kept.current = monthFigures(entries, unit, thisMonth);
   const readMonth = partial && !read.narrowed && !read.connect && !monthOpen && read.state === 'ready';
   const figures = kept.current ?? (readMonth ? knownPart(monthFigures(entries, unit, thisMonth)) : null);
-  const unreadWords = partial ? d('Some sources unread', { places: read.unread.map((place) => placeWord(place, t)).join(', ') }) : null;
+  const unreadPlace = (place: Place) =>
+    place === 'wallet' && read.unreadNetworks?.length ? `${placeWord(place, t)} (${read.unreadNetworks.join(', ')})` : placeWord(place, t);
+  const unreadWords = partial ? d('Some sources unread', { places: read.unread.map(unreadPlace).join(', ') }) : null;
+  const elsewhere = read.elsewhere?.length ? (
+    <p className="app-pline" data-testid="money-wallet-elsewhere">
+      {t('Wallet unlisted', { networks: read.elsewhere.join(', ') })}
+    </p>
+  ) : null;
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
   const clear = () => {
@@ -587,6 +598,7 @@ export function ActivityBoard({
           >
             {deskList}
             {read.refused && typeof read.state !== 'object' ? <RefusedPart {...read.refused} /> : null}
+            {elsewhere}
             {read.connect && read.state === 'ready' ? <ConnectNote /> : null}
           </DeskLedger>
         </DeskFrame>
@@ -673,6 +685,7 @@ export function ActivityBoard({
           {list}
           {foot}
           {read.refused && typeof read.state !== 'object' ? <RefusedPart {...read.refused} /> : null}
+          {elsewhere}
           {read.connect && read.state === 'ready' ? <ConnectNote /> : null}
         </section>
       </Col>

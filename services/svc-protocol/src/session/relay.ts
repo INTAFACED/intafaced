@@ -44,13 +44,4 @@ export class SessionRelay {
       summary: `Revoke session key ${sessionKey}`,
     };
   }
-
-  buildRevokeAllSessions(account: Address): UnsignedCall {
-    return {
-      to: account,
-      data: encodeFunctionData({ abi: smartAccountAbi, functionName: 'bumpSessionEpoch' }),
-      value: 0n,
-      summary: 'Revoke every session key on this account',
-    };
-  }
 }

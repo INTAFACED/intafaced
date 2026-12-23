@@ -64,7 +64,6 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
       relay: new SessionRelay(),
       relayEnabled: () => true,
       ammFactoryAddress: () => '0x0000000000000000000000000000000000000000',
-      swapSlippageBps: () => null,
       now: () => chainClock,
     });
     anonCaller = router.createCaller(anonymousContext());
@@ -104,7 +103,6 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
       relay: new SessionRelay(),
       relayEnabled: () => true,
       ammFactoryAddress: () => '0x0000000000000000000000000000000000000000',
-      swapSlippageBps: () => null,
     });
     await expect(router.createCaller(anonymousContext()).chainStatus()).resolves.toMatchObject({
       reachable: true,
@@ -226,7 +224,7 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
     });
     await expect(isLive(account, sessionKey)).resolves.toBe(true);
 
-    const revoke = await anonCaller.buildRevokeAllSessions({ account });
+    const revoke = await anonCaller.buildSessionRevoke({ account, sessionKey });
     await clients.publicClient.waitForTransactionReceipt({
       hash: await clients.walletClient.sendTransaction({
         to: revoke.to as Address,
