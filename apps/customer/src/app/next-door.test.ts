@@ -14,12 +14,13 @@ const session = (more: object) =>
 const reload = vi.fn();
 let calls: string[] = [];
 
-function server(refresh: () => Response) {
+function server(refresh: () => Response, visitors: 'next' | null = null) {
   calls = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input instanceof Request ? input.url : input);
+      if (path.includes('visitorFront')) return json({ result: { data: { front: visitors } } });
       calls.push(path.includes('logout') ? 'logout' : 'refresh');
       return path.includes('logout') ? json({ result: { data: { ok: true } } }) : refresh();
     }),
@@ -62,4 +63,18 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(calls).toEqual(['refresh', 'logout', 'reload']);
   expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
+});
+
+// Catches: a visitor kept out where our server lets visitors in, or an account that is not on the list let in as one.
+it('opens for somebody without an account only where our server says visitors may see it', async () => {
+  server(refused, 'next');
+  await (await import('./next-door')).askForNext();
+  expect(opened).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+});
+it('sends an account that is not on the list back, whatever visitors may see', async () => {
+  server(() => session({}), 'next');
+  await (await import('./next-door')).askForNext();
+  expect(opened).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledOnce();
 });

@@ -181,6 +181,7 @@ import {
   IDENTITY_AUTH_LOGIN,
   IDENTITY_AUTH_REGISTER,
   IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
+  IDENTITY_AUTH_VISITOR_FRONT,
   IDENTITY_AUTH_REFRESH,
   IDENTITY_AUTH_LOGOUT,
   IDENTITY_AUTH_WALLET_CHALLENGE,
@@ -1228,6 +1229,7 @@ export function createIdentityRouter(
     registrationOpen?: boolean;
     registrationAllowlist?: ReadonlySet<string>;
     nextFrontUserIds?: ReadonlySet<string>;
+    nextFrontForEveryone?: boolean;
     directRegister?: boolean;
     signInChallenge?: SignInChallengeService;
     founderEnrolment?: { invites?: FounderEnrolmentConfig | undefined; now?: () => Date };
@@ -1285,7 +1287,7 @@ export function createIdentityRouter(
       accessToken: session.accessToken,
       expiresAt: session.expiresAt.toISOString(),
       userId: session.userId,
-      ...(options.nextFrontUserIds?.has(session.userId) ? { front: 'next' as const } : {}),
+      ...(options.nextFrontForEveryone || options.nextFrontUserIds?.has(session.userId) ? { front: 'next' as const } : {}),
       ...(session.recoveryCodesLeft !== undefined ? { recoveryCodesLeft: session.recoveryCodesLeft } : {}),
     };
     if (bag?.browser) return wire;
@@ -1729,6 +1731,12 @@ export function createIdentityRouter(
             throw toTrpcError(err);
           }
         },
+        kycProfileRefusal,
+      ),
+
+      visitorFront: mountRecord(
+        IDENTITY_AUTH_VISITOR_FRONT,
+        async () => ({ front: options.nextFrontForEveryone ? ('next' as const) : null }),
         kycProfileRefusal,
       ),
 
