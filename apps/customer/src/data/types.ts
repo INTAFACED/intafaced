@@ -39,6 +39,8 @@ export interface TickerRow {
   symbol: string;
   last: Decimal | null;
   lastAt?: string | null;
+  /** The price the venue values positions at. Alerts and waiting orders are judged on it, not on the last trade. */
+  mark?: Decimal | null;
   bid: Decimal | null;
   ask: Decimal | null;
   open24h: Decimal | null;

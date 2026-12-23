@@ -5,6 +5,7 @@ import type { ActivityItem } from '../../../data/activity';
 import { marketName } from '../../../data/market-name';
 import { collateralPar } from './standing';
 import type { LineType } from './activity-filter';
+import { withdrawalLate } from '@intafaced/contracts/protocol-venue-account';
 
 export type SourceKind = 'wallet' | 'venue' | 'partner';
 export type LineKind =
@@ -108,6 +109,9 @@ export interface SourceLine {
         txHash: string | null;
         fee: { known: true; value: string } | { known: false };
         networkFee: { known: true; value: string } | { known: false };
+        network?: string;
+        /** Why it is still under way: the venue hasn't answered, or it takes much longer than usual. */
+        slow?: 'unanswered' | 'late';
       }
     | { kind: 'space'; name: string }
     | { kind: 'sent_to'; address: string }
@@ -619,7 +623,16 @@ export interface VenueWithdrawalRead {
   networkFee: { known: true; value: string } | { known: false };
   txHash?: string;
   requestedAt?: string;
+  arrivesOn?: { network: string };
+  arrivalSeconds?: number | null;
+  unanswered?: true;
   askedAt: string;
+}
+
+function slowness(w: VenueWithdrawalRead, now: number): 'unanswered' | 'late' | null {
+  if (w.status !== 'pending') return null;
+  if (w.unanswered) return 'unanswered';
+  return withdrawalLate(w.arrivalSeconds, w.askedAt, now) ? 'late' : null;
 }
 
 const WITHDRAWAL_STATE = { pending: 'pending', done: 'completed', failed: 'failed' } as const satisfies Record<
@@ -627,7 +640,7 @@ const WITHDRAWAL_STATE = { pending: 'pending', done: 'completed', failed: 'faile
   LineState
 >;
 
-export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[], venue: string): SourceLine[] {
+export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[], venue: string, now = Date.now()): SourceLine[] {
   return withdrawals.map((w) => ({
     id: `venue:withdrawal:${w.nonce}`,
     source: 'venue',
@@ -639,7 +652,15 @@ export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[]
     at: w.requestedAt ?? w.askedAt,
     ref: w.txHash ?? w.nonce,
     state: WITHDRAWAL_STATE[w.status],
-    detail: { kind: 'withdrawal', destination: w.destination, txHash: w.txHash ?? null, fee: w.fee, networkFee: w.networkFee },
+    detail: {
+      kind: 'withdrawal',
+      destination: w.destination,
+      txHash: w.txHash ?? null,
+      fee: w.fee,
+      networkFee: w.networkFee,
+      ...(w.arrivesOn ? { network: w.arrivesOn.network } : {}),
+      ...(slowness(w, now) ? { slow: slowness(w, now)! } : {}),
+    },
   }));
 }
 

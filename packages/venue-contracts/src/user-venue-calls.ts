@@ -34,7 +34,7 @@ export const USER_VENUE_READS = {
   fills: { path: '/fills', args: ['account', 'since'] },
   positions: { path: '/positions', args: ['account'] },
   withdrawal: { path: '/withdrawal', args: ['account', 'nonce'] },
-  withdrawalTerms: { path: '/withdrawal-terms', args: ['asset'] },
+  withdrawalTerms: { path: '/withdrawal-terms', args: ['asset', 'account'] },
   depositRoutes: { path: '/deposit-routes', args: [] },
   deposits: { path: '/deposits', args: ['account'] },
   arrivals: { path: '/arrivals', args: ['account'] },

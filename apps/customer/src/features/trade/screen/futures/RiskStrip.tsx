@@ -2,6 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { deskName } from '../../venue/desk-name';
 import { onDesk, signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt, type Uncovered, type Unknown, type WhyUnknown } from './risk-strip';
@@ -50,7 +51,9 @@ export function RiskStrip({
         <span data-testid={`${testid}-part`}>
           {' · '}
           {part
-            .map((u) => t('Exits cover part', { covers: shown(u.covers), of: shown(u.of), symbol: u.symbol, rest: shown(u.rest) }))
+            .map((u) =>
+              t('Exits cover part', { covers: shown(u.covers), of: shown(u.of), symbol: deskName(u.symbol), rest: shown(u.rest) }),
+            )
             .join('; ')}
         </span>
       ) : null}
@@ -67,13 +70,13 @@ export function RiskStrip({
       {r.noStop.length > 0 ? (
         <>
           {' '}
-          · <span data-testid="venue-risk-no-stop">{t('No stop on', { symbols: r.noStop.join(', ') })}</span>
+          · <span data-testid="venue-risk-no-stop">{t('No stop on', { symbols: r.noStop.map(deskName).join(', ') })}</span>
         </>
       ) : null}
       {r.noTarget.length > 0 && r.noTarget.length < r.count ? (
         <>
           {' '}
-          · <span data-testid="venue-risk-no-target">{t('No target on', { symbols: r.noTarget.join(', ') })}</span>
+          · <span data-testid="venue-risk-no-target">{t('No target on', { symbols: r.noTarget.map(deskName).join(', ') })}</span>
         </>
       ) : null}
     </p>
@@ -89,7 +92,7 @@ export function RiskStrip({
           <dt aria-label={summit ? t('If every stop hits') : undefined}>{t(summit ? 'Stops compact' : 'If every stop hits')}</dt>
           {r.noStop.length > 0 ? (
             <dd data-testid="venue-risk-stops" data-value="">
-              {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.join(', ') })}
+              {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.map(deskName).join(', ') })}
             </dd>
           ) : r.ifStops === null ? (
             unknown('venue-risk-stops', r.unknownBecause.ifStops)

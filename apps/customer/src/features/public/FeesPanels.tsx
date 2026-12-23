@@ -29,7 +29,7 @@ import { DESK_PATH } from '../../app/way-in';
 import { navigate } from '../../app/location';
 import { Stamp } from '../../shared/Stamp';
 import { shortAddress } from '../protocol';
-import { WalletBar, bpsToPercent, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
+import { WalletBar, bpsToPercent, perpetualsDiffer, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import {
   EXAMPLE,
   PAID_DAYS,
@@ -579,6 +579,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
     <div id="fees-markets" data-fees="markets">
       <PLine>
         {t('marketsLead')} {t(byTier ? 'marketsByTier' : 'marketsNew')}
+        {!byTier && perpetualsDiffer(fees.value) ? ` ${t('marketsOwnRate')}` : null}
       </PLine>
       <OnlyOn on="phone">
         <div>
