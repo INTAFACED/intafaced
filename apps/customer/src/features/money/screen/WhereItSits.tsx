@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Coin,
@@ -506,7 +507,7 @@ function Read({
                             <Shown text={num.money('0')} hidden={false} />
                           )
                         ) : raw ? (
-                          <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
+                          <Shown text={num.coin(raw.amount) + ' ' + coinName(raw.asset)} hidden={false} />
                         ) : (
                           t('Not valued')
                         );
@@ -709,7 +710,7 @@ export function MovingLine({ deposits, standing, hidden, t }: { deposits: Deposi
     for (const p of standing.parts) for (const row of p.rows) if (row.asset === asset && row.priceUsd !== null) return row.priceUsd;
     return null;
   };
-  const unpriced = [...new Set(moving.filter((d) => price(d.asset) === null).map((d) => d.asset))];
+  const unpriced = [...new Set(moving.filter((d) => price(d.asset) === null).map((d) => coinName(d.asset)))];
   if (unpriced.length > 0)
     return <span data-testid="assets-moving-line"> · {t('Line moving unpriced', { assets: unpriced.join(', ') })}</span>;
   const total = moving.reduce((sum, d) => sum + mul(parseAmount(d.amount), parseAmount(price(d.asset) ?? '0'), 'half-up'), 0n);
@@ -795,7 +796,7 @@ function AssetCell({
         <span className="app-row__main">
           <span className="app-row__name">
             <strong>{label ?? asset}</strong>
-            {entries ? <EntriesLink href={entries.href} asset={asset} source={entries.source} t={t} /> : null}
+            {entries ? <EntriesLink href={entries.href} asset={label ?? asset} source={entries.source} t={t} /> : null}
           </span>
           {name && name !== (label ?? asset) ? <span className="app-row__sub">{name}</span> : null}
         </span>
@@ -1034,7 +1035,7 @@ function WalletOn({
         >
           {data.rows.map((row) => {
             const source = t('Source wallet', { network, block: data.block });
-            const href = row.token === null ? null : entriesHrefOf(valued, row.symbol);
+            const href = entriesHrefOf(valued, row.symbol);
             return (
               <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
                 <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />

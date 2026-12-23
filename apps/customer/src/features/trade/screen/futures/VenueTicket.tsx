@@ -57,7 +57,7 @@ import { REVIEW_SETTLE_MS } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { refusedText } from '../../venue/venue-words';
 import { futuresVenueCopy } from './venue-copy';
-import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { newOrdersStopped, slippageLimit, valueOf, valuedAt, type NewOrdersStopped } from '../desk/venue-desk';
 import { REVIEWED_INSTEAD, bestIsFresh } from '../desk/at-once';
 import type { useInstantPlacement } from '../desk/instant';
 import { PERP_ONE_CLICK_MAX_QUOTE } from '@intafaced/contracts/trade-instant-preferences';
@@ -182,6 +182,15 @@ const EXIT_TYPES = [
 ] as const satisfies readonly ProtectionKind[];
 const isExitType = (x: string): x is (typeof EXIT_TYPES)[number] => (EXIT_TYPES as readonly string[]).includes(x);
 const ORDER_LABEL = /^[A-Za-z0-9._:-]{1,36}$/;
+
+const STOPPED_WORDS = {
+  delisted_here: 'Stopped delisted here',
+  close_only: 'Stopped close only',
+  routing_stopped: 'Stopped routing stopped',
+  delisted: 'Stopped delisted',
+  halted: 'Stopped halted',
+} as const satisfies Record<NewOrdersStopped, string>;
+const STILL_CLOSES: ReadonlySet<NewOrdersStopped> = new Set(['delisted_here', 'close_only']);
 
 export function percentOf(fraction: string): string {
   const negative = fraction.startsWith('-');
@@ -505,6 +514,7 @@ export function Ticket({
   const sizeId = useId();
   const shortId = useId();
   const awayId = useId();
+  const stoppedId = useId();
   const away = usePricesAway(market.symbol);
   const exitPosition = heldPosition && parseAmount(heldPosition.size) > 0n ? heldPosition : null;
   const leverageDraft = draft.leverage;
@@ -804,6 +814,16 @@ export function Ticket({
     if (!renews) tierTick.clear();
   }
 
+  const stopped = newOrdersStopped(market);
+  const stillCloses = stopped !== null && STILL_CLOSES.has(stopped);
+  const orderStopped = stopped !== null && !(stillCloses && reduceOnly);
+  const stoppedText =
+    stopped === null
+      ? null
+      : [
+          t(STOPPED_WORDS[stopped], { symbol: deskName(market.symbol), venue: status.venue.displayName }),
+          ...(stillCloses && !reduceOnly && waiting === null ? [t('Stopped turn on reduce-only')] : []),
+        ].join(' ');
   const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true } | null>(null);
   const feesStillRead = feeWait !== null && feeWait.detail === null;
   useWhenSet(wholeOrder?.byRisk && feesStillRead ? null : wholeOrder, () => void openReview());
@@ -1010,6 +1030,7 @@ export function Ticket({
   }
 
   async function requestReview(load: (id: number) => Promise<unknown>, split = false) {
+    if (orderStopped) return;
     if (review?.request === request.current || routed || splitReview || pendingReview.current === request.current) return;
     setReview(null);
     const id = split ? request.current : ++request.current;
@@ -1080,6 +1101,7 @@ export function Ticket({
     let { size, sized } = asked;
     const ticketChangedSincePress = () => id !== request.current;
     clearChecks(sameOrder);
+    if (orderStopped) return setProblem(stoppedText);
     if (!sameOrder) {
       writesOfThePress.current = true;
       setReviews((n) => n + 1);
@@ -1786,27 +1808,30 @@ export function Ticket({
     also: AtOnceAsked,
   ): boolean => {
     const tier = said?.perpetual?.riskTier ?? tierOf(order, order.amount);
-    return sendsAtOnce({
-      order,
-      best: { bid: best.data?.value.bid ?? null, fresh: bestIsFresh(best.data) },
-      review: {
-        routed: status.routes === true,
-        pricesAway: away !== null,
-        sessionNeeded: approval !== null,
-        feeNotAllowed: feeNotAllowed(said),
-        positionUnread: account.positions.data === null,
-        positionChanged: heldNow !== also.press.held,
-        leverageNotSet: chosenLeverage !== null,
-        termsUnread: tier === 'unread' || (said !== null && !said.perpetual),
-        tierToAccept: tier !== null && tier !== 'unread' && tier.confirmRequired,
-        limitReached: !order.reduceOnly && limitReached,
-        limitUnread: !order.reduceOnly && limitUnread,
-        checklist: holdsOrder(checklist, order),
-        exits: also.exits,
-        sizedFromRisk: also.sizedFromRisk,
-        priceMoved: also.priceMoved,
-      },
-    });
+    return (
+      !orderStopped &&
+      sendsAtOnce({
+        order,
+        best: { bid: best.data?.value.bid ?? null, fresh: bestIsFresh(best.data) },
+        review: {
+          routed: status.routes === true,
+          pricesAway: away !== null,
+          sessionNeeded: approval !== null,
+          feeNotAllowed: feeNotAllowed(said),
+          positionUnread: account.positions.data === null,
+          positionChanged: heldNow !== also.press.held,
+          leverageNotSet: chosenLeverage !== null,
+          termsUnread: tier === 'unread' || (said !== null && !said.perpetual),
+          tierToAccept: tier !== null && tier !== 'unread' && tier.confirmRequired,
+          limitReached: !order.reduceOnly && limitReached,
+          limitUnread: !order.reduceOnly && limitUnread,
+          checklist: holdsOrder(checklist, order),
+          exits: also.exits,
+          sizedFromRisk: also.sizedFromRisk,
+          priceMoved: also.priceMoved,
+        },
+      })
+    );
   };
   mayGoAtOnce.current = goesAtOnce;
   const needsTierConfirm = reviewTier?.confirmRequired === true;
@@ -1960,7 +1985,7 @@ export function Ticket({
     if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]'))
       return;
     event.preventDefault();
-    if (short === null && away === null && !addFunds) pressKey();
+    if (short === null && away === null && !orderStopped && !addFunds) pressKey();
   };
   const riskFields = (
     <>
@@ -2040,9 +2065,9 @@ export function Ticket({
     <Button
       tone="primary"
       data-lit-order-side={side}
-      disabled={short !== null || away !== null || pressStage === 'sent'}
+      disabled={short !== null || away !== null || orderStopped || pressStage === 'sent'}
       busy={armed && pressStage === 'checking'}
-      aria-describedby={away !== null ? awayId : short !== null ? shortId : undefined}
+      aria-describedby={orderStopped ? stoppedId : away !== null ? awayId : short !== null ? shortId : undefined}
       data-sends={armed ? 'at-once' : undefined}
       onKeyDown={(event) => {
         if (armed && event.repeat) event.preventDefault();
@@ -2632,6 +2657,17 @@ export function Ticket({
           </p>
         </div>
         {marginShort(shortId)}
+        {stoppedText !== null ? (
+          <p
+            className={orderStopped ? 'lt-note lt-note-bad' : 'lt-note'}
+            role="status"
+            id={stoppedId}
+            data-testid="venue-ticket-stopped"
+            data-stopped={stopped}
+          >
+            {stoppedText}
+          </p>
+        ) : null}
         <PricesAway away={away} id={awayId} />
         {desktop && oneClick.on ? <OneClickSays waits={oneClickWaits} /> : null}
         <div className="pdt-keys">
@@ -2680,7 +2716,7 @@ export function Ticket({
           </p>
           <Button
             tone="primary"
-            disabled={bandRefusal !== null || away !== null}
+            disabled={bandRefusal !== null || away !== null || orderStopped}
             onClick={() => void requestReview(() => openSplitReview(), true)}
           >
             {r('Split button', { count: String(offer.parts.length) })}

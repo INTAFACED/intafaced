@@ -92,7 +92,7 @@ export function NightRoom({ night, whose, change, example }: Props) {
         : null;
   const level = (id: string) => answer?.why.find((reason) => reason.market === id)?.price ?? null;
   const offer = regular && !example && answer?.is === 'not yet';
-  const repairs = offer && !old ? answer.why.filter((r) => r.what !== 'quiet') : [];
+  const repairs = offer && !old ? answer.why.filter((r) => r.what !== 'quiet' && r.what !== 'history') : [];
   const replay = old ? null : nights;
   const goToDay = (d: number) => {
     pick(d);
