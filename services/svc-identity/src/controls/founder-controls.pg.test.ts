@@ -361,6 +361,21 @@ if (!available) {
       });
     });
 
+    it('checks live founder authority before reading identity state and bounded history', async () => {
+      const lookup = { target: { area: 'identity' as const, userId: target } };
+      expect(await controls.getState(first, lookup)).toEqual({ ...lookup, version: '0', restricted: false });
+      expect(await controls.getState(first, { target: { area: 'identity', userId: randomUUID() } })).toBeNull();
+      const frozen = await controls.change(first, command());
+      const restored = await controls.change(second, await approvedRestore(second, first.principal!.userId, '1'));
+      expect(await controls.getState(second, lookup)).toEqual({ ...lookup, version: '2', restricted: false });
+      expect(await controls.history(second, { ...lookup, limit: 1 })).toEqual([restored]);
+      expect(await controls.history(second, { ...lookup, limit: 2 })).toEqual([restored, frozen]);
+      await expect(controls.getState(ordinary, lookup)).rejects.toMatchObject({ code: 'operator.denied' });
+      await db.sql`UPDATE sessions SET revoked = true WHERE id = ${first.principal!.sid}`;
+      await expect(controls.getState(first, lookup)).rejects.toMatchObject({ code: 'operator.denied' });
+      await expect(controls.history(first, { ...lookup, limit: 1 })).rejects.toMatchObject({ code: 'operator.denied' });
+    });
+
     it('pins the original pair and preserves revoked entitlements across restart', async () => {
       const revoked = await controls.changeEntitlement(first, {
         requestId: randomUUID(),
@@ -386,6 +401,31 @@ if (!available) {
       const changedPair = new FounderControls(db.sql, parseFounderPair(first.principal!.userId, ordinary.principal!.userId));
       expect(await changedPair.bootstrap()).toBe(false);
       expect(await changedPair.change(first, command())).toMatchObject({ code: 'operator.denied' });
+    });
+
+    it('isLiveFounder: the pair with an enabled entitlement and an active account, nobody else, fresh on every call', async () => {
+      const firstId = first.principal!.userId;
+      const secondId = second.principal!.userId;
+      expect(await controls.isLiveFounder(firstId)).toBe(true);
+      expect(await controls.isLiveFounder(secondId.toUpperCase())).toBe(true);
+      expect(await controls.isLiveFounder(ordinary.principal!.userId)).toBe(false);
+      expect(await controls.isLiveFounder('not-a-uuid')).toBe(false);
+      expect(await controls.isLiveFounder(randomUUID())).toBe(false);
+      await controls.changeEntitlement(first, {
+        requestId: randomUUID(),
+        userId: secondId,
+        action: 'revoke',
+        expectedVersion: '1',
+        reason: 'Lost operator device',
+      });
+      expect(await controls.isLiveFounder(secondId)).toBe(false);
+      expect(await controls.isLiveFounder(firstId)).toBe(true);
+      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${firstId}`;
+      expect(await controls.isLiveFounder(firstId)).toBe(false);
+      const unconfigured = new FounderControls(db.sql, null);
+      expect(await unconfigured.isLiveFounder(firstId)).toBe(false);
+      const neverBooted = new FounderControls(db.sql, parseFounderPair(firstId, secondId));
+      expect(await neverBooted.isLiveFounder(secondId)).toBe(false);
     });
 
     it("the founder's own status answers while a command holds the founder-controls lock and the founder's rows (#8299)", async () => {

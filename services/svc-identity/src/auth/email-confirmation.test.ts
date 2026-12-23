@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { issueMerchantOnboardingScope, verifyAccessToken } from '@intafaced/auth';
+import { issueAccessToken, issueMerchantOnboardingScope, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -322,6 +322,25 @@ if (!available) {
       expect(await verifiedAt(guesser.userId)).toBeNull();
       await api.auth.confirmEmail({ token: sent[1]!.code });
       expect(await verifiedAt(guesser.userId)).not.toBeNull();
+    });
+
+    it('refuses an API key', async () => {
+      const user = await register();
+      const { token } = await issueAccessToken(
+        {
+          userId: user.userId,
+          sessionId: '44444444-4444-4444-8444-444444444444',
+          scopes: ['identity:read'],
+          tier: 'none',
+          mfa: false,
+          apiKeyId: '55555555-5555-4555-8555-555555555555',
+        },
+        tokenConfig,
+      );
+      const principal = await verifyAccessToken(token, tokenConfig);
+      const api = router.createCaller({ principal, service: null, region: 'DE', requestId: 'req-key' });
+      await expect(api.auth.requestEmailConfirmation()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(sent).toHaveLength(0);
     });
   });
 }
