@@ -1,6 +1,7 @@
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VenueArrival, VenueBalance, VenueFill } from '../../trade';
+import { PAR_ASSETS, collateralPar } from './standing';
 
 export interface VenueMarketSides {
   symbol: string;
@@ -14,11 +15,21 @@ export interface VenueVaultEquity {
   equity: string;
 }
 
-interface VenueChangeRow {
+/** Everything the venue lists for one account, from the account's beginning. */
+export interface VenueHistory {
+  arrivals: readonly Pick<VenueArrival, 'asset' | 'amount' | 'arrivedAt'>[];
+  fills: readonly VenueFill[];
+  funding: readonly { asset: string; amount: string; periodAt: string }[];
+  /** What left, with what the venue kept for it on top of the amount. */
+  departures: readonly { asset: string; amount: string; fee: string; leftAt: string }[];
+}
+
+export interface VenueChangeRow {
   assetId: string;
-  startAmount: string;
+  /** `null`: not known. */
+  startAmount: string | null;
   endAmount: string;
-  change: string;
+  change: string | null;
   startPriceUsd: string | null;
   endPriceUsd: string | null;
   startValueUsd: string | null;
@@ -31,6 +42,23 @@ export interface VenueHoldingsChange {
   rows: VenueChangeRow[];
 }
 
+interface Movement {
+  at: number;
+  by: Amount;
+  /** The futures market this trade was in, and what it added to the position there. */
+  position?: { symbol: string; by: Amount };
+}
+
+/** Per coin, the movements that once added up to its whole balance, and when. What was held before that moment can't change any more. */
+export type ProvenHistory = Map<string, { at: number; movements: readonly Movement[] }>;
+
+/** External: the last decimal Hyperliquid rounds each figure to: 6 for its futures dollars, 8 for the finest spot coin. */
+const ROUNDED_DOLLAR = parseAmount('0.000001');
+const ROUNDED_COIN = parseAmount('0.00000001');
+
+/** Futures dollars (`USDC-PERP`) are USDC: a move between the two accounts isn't listed, and a futures fill names plain USDC. */
+const coinOf = (asset: string): string => collateralPar(asset) ?? asset;
+
 function marketSides(
   fill: VenueFill,
   markets: ReadonlyMap<string, VenueMarketSides>,
@@ -42,78 +70,110 @@ function marketSides(
   return { base, quote, kind: 'spot' };
 }
 
+function movementsByCoin(history: VenueHistory, markets: ReadonlyMap<string, VenueMarketSides>): Map<string, Movement[]> {
+  const byCoin = new Map<string, Movement[]>();
+  const move = (asset: string, at: string, by: Amount, position?: Movement['position']) => {
+    if (by === 0n && !position) return;
+    const movement: Movement = { at: Date.parse(at), by, ...(position ? { position } : {}) };
+    const known = byCoin.get(coinOf(asset));
+    if (known) known.push(movement);
+    else byCoin.set(coinOf(asset), [movement]);
+  };
+  for (const a of history.arrivals) move(a.asset, a.arrivedAt, parseAmount(a.amount));
+  for (const d of history.departures) move(d.asset, d.leftAt, -(parseAmount(d.amount) + parseAmount(d.fee)));
+  for (const f of history.funding) move(f.asset, f.periodAt, parseAmount(f.amount));
+  for (const fill of history.fills) {
+    const { base, quote, kind } = marketSides(fill, markets);
+    const qty = parseAmount(fill.amount);
+    const signed = fill.side === 'buy' ? qty : -qty;
+    if (kind === 'spot') {
+      const notional = mul(parseAmount(fill.price), qty, 'ceil');
+      move(base, fill.filledAt, signed);
+      move(quote, fill.filledAt, fill.side === 'buy' ? -notional : notional);
+    } else {
+      move(quote, fill.filledAt, parseAmount(fill.realisedPnl ?? '0'), { symbol: fill.symbol, by: signed });
+    }
+    move(fill.feeAsset, fill.filledAt, -(parseAmount(fill.venueFee) + parseAmount(fill.builderFee)));
+  }
+  return byCoin;
+}
+
+const total = (movements: readonly Movement[]): Amount => movements.reduce((sum, m) => sum + m.by, 0n);
+
+function nothingButRounding(coin: string, left: Amount, movements: readonly Movement[]): boolean {
+  const most = (PAR_ASSETS.has(coin) ? ROUNDED_DOLLAR : ROUNDED_COIN) * BigInt(movements.length);
+  return (left < 0n ? -left : left) <= most;
+}
+
+/** What was held at `fromMs`; `null` while a futures position was open then, because its result at that moment isn't published. */
+function heldAt(coin: string, movements: readonly Movement[], fromMs: number): Amount | null {
+  const before = movements.filter((m) => m.at < fromMs);
+  const open = new Map<string, Amount>();
+  for (const { position } of before) if (position) open.set(position.symbol, (open.get(position.symbol) ?? 0n) + position.by);
+  if ([...open.values()].some((size) => size !== 0n)) return null;
+  const held = total(before);
+  if (nothingButRounding(coin, held, before)) return 0n;
+  return held < 0n ? null : held;
+}
+
+/**
+ * What was held then is what the venue lists up to then. A venue leaves movements out (Hyperliquid: a move to a sub-account or a vault, a
+ * withdrawal made elsewhere), so a coin's list counts only once all of it adds up to the coin's balance now. Until then it is not known.
+ */
 export function venueHoldingsChange(input: {
   fromIso: string;
   toIso: string;
   balances: readonly VenueBalance[];
   vaults?: readonly VenueVaultEquity[];
+  /** The futures positions open now: some venues count their result in the balance. */
+  positions?: readonly { symbol: string; unrealisedPnl: string }[];
   markets: readonly VenueMarketSides[];
-  fills: readonly VenueFill[];
-  arrivals: readonly VenueArrival[];
+  history: VenueHistory;
   prices: ValuationPrices | null;
+  proven?: ProvenHistory;
 }): VenueHoldingsChange {
   const fromMs = Date.parse(input.fromIso);
-  const endByAsset = new Map<string, Amount>();
+  const proven: ProvenHistory = input.proven ?? new Map();
+  const markets = new Map(input.markets.map((m) => [m.symbol, m]));
+
+  const endByCoin = new Map<string, Amount>();
   const addEnd = (asset: string, qty: Amount) => {
-    if (qty === 0n) return;
-    endByAsset.set(asset, (endByAsset.get(asset) ?? 0n) + qty);
+    if (qty !== 0n) endByCoin.set(coinOf(asset), (endByCoin.get(coinOf(asset)) ?? 0n) + qty);
   };
   for (const b of input.balances) addEnd(b.asset, parseAmount(b.total));
   for (const v of input.vaults ?? []) addEnd(v.asset, parseAmount(v.equity));
 
-  const deltaByAsset = new Map<string, Amount>();
-  const addDelta = (asset: string, by: Amount) => {
-    if (by === 0n) return;
-    deltaByAsset.set(asset, (deltaByAsset.get(asset) ?? 0n) + by);
-  };
-
-  for (const arrival of input.arrivals) {
-    if (Date.parse(arrival.arrivedAt) < fromMs) continue;
-    addDelta(arrival.asset, parseAmount(arrival.amount));
+  const unrealised = new Map<string, Amount>();
+  for (const p of input.positions ?? []) {
+    const coin = coinOf(markets.get(p.symbol)?.quoteAsset ?? 'USDC');
+    unrealised.set(coin, (unrealised.get(coin) ?? 0n) + parseAmount(p.unrealisedPnl));
   }
 
-  const marketMap = new Map(input.markets.map((m) => [m.symbol, m]));
-  for (const fill of input.fills) {
-    if (Date.parse(fill.filledAt) < fromMs) continue;
-    const { base, quote, kind } = marketSides(fill, marketMap);
-    const fee = parseAmount(fill.venueFee) + parseAmount(fill.builderFee);
-    if (kind === 'spot') {
-      const qty = parseAmount(fill.amount);
-      const notional = mul(parseAmount(fill.price), qty, 'ceil');
-      if (fill.side === 'buy') {
-        addDelta(base, qty);
-        addDelta(quote, -notional);
-      } else {
-        addDelta(base, -qty);
-        addDelta(quote, notional);
-      }
-      addDelta(fill.feeAsset, -fee);
-    } else {
-      addDelta(fill.feeAsset, -fee);
-      if (fill.realisedPnl !== null) addDelta(quote, parseAmount(fill.realisedPnl));
-    }
-  }
-
+  const listed = movementsByCoin(input.history, markets);
   const published = input.prices?.published ? input.prices : null;
   const priceOf = new Map((published?.prices ?? []).map((row) => [row.asset, parseAmount(row.usd)]));
 
-  const assets = [...new Set([...endByAsset.keys(), ...deltaByAsset.keys()])].sort((a, b) => a.localeCompare(b));
+  const coins = [...new Set([...endByCoin.keys(), ...listed.keys()])].sort((a, b) => a.localeCompare(b));
   const rows: VenueChangeRow[] = [];
-  for (const asset of assets) {
-    const end = endByAsset.get(asset) ?? 0n;
-    const change = deltaByAsset.get(asset) ?? 0n;
-    const start = end - change;
+  for (const coin of coins) {
+    const end = endByCoin.get(coin) ?? 0n;
+    const movements = listed.get(coin) ?? [];
+    const left = end - total(movements);
+    if (nothingButRounding(coin, left, movements) || nothingButRounding(coin, left - (unrealised.get(coin) ?? 0n), movements))
+      proven.set(coin, { at: Date.parse(input.toIso), movements });
+    const proof = proven.get(coin);
+    const start = proof && proof.at >= fromMs ? heldAt(coin, proof.movements, fromMs) : null;
     if (start === 0n && end === 0n) continue;
-    const endPrice = priceOf.get(asset) ?? null;
-    const startPrice = asset === 'USDT' || asset === 'USDC' ? (priceOf.get(asset) ?? null) : null;
+    const endPrice = priceOf.get(coin) ?? null;
+    const startPrice = coin === 'USDT' || coin === 'USDC' ? endPrice : null;
     rows.push({
-      assetId: asset,
-      startAmount: formatAmount(start),
+      assetId: coin,
+      startAmount: start === null ? null : formatAmount(start),
       endAmount: formatAmount(end),
-      change: formatAmount(change),
+      change: start === null ? null : formatAmount(end - start),
       startPriceUsd: startPrice === null ? null : formatAmount(startPrice),
       endPriceUsd: endPrice === null ? null : formatAmount(endPrice),
-      startValueUsd: startPrice === null ? null : formatAmount(mul(start, startPrice)),
+      startValueUsd: start === null || startPrice === null ? null : formatAmount(mul(start, startPrice)),
       endValueUsd: endPrice === null ? null : formatAmount(mul(end, endPrice)),
     });
   }
