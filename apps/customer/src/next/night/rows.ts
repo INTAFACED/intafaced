@@ -170,7 +170,8 @@ function fitted(pot: Pot, fits: Facts['fits']): Pot {
   const rows = pot.rows.map((r) => {
     const size = fits.get(r.open.market);
     if (size === undefined || (r.what === null && !isCovered(r))) return r;
-    const cost = mul(mul(r.pos.size - size, r.mark), THIN + feeOf(r.market));
+    // The fee counts at the worst price it's sold at. For a short that is a higher one.
+    const cost = mul(mul(r.pos.size - size, r.mark), THIN + mul(feeOf(r.market), ONE + THIN));
     money = (r.pos.iso === null ? money : (money * size) / r.pos.size) - cost;
     return { ...r, pos: { ...r.pos, size } };
   });

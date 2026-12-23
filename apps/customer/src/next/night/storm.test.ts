@@ -453,6 +453,16 @@ test('a position the market can’t take gets a size, a price and the size of ea
   });
   expect(y.ask()).toMatchObject({ is: 'go', why: [], doubts: [] });
   expect(attack(y, 60)).toBeNull();
+  // A short is bought back above today's price, and the fee is paid on that. What it says to add covers it, to the dollar.
+  const short = new Exchange('vault');
+  short.hours = 0;
+  short.held = [coin('cash:GOLD', -558_746, 7.72, { book: book.map(([, size], i) => [7.72 + i * 0.01, size]), leverage: 10 })];
+  short.stops = [{ id: 'cash:GOLD', at: 7.9, size: 0, whole: true, worst: 7.9 * 1.1, time: 1, type: 'market', target: null }];
+  short.cash = { cash: 400_000 };
+  const said = short.ask();
+  expect(said.why.map(({ todo }) => todo)).toEqual([expect.stringMatching(/^Add about [\d,]+ USDT, or make it smaller\.$/)]);
+  expect(said.doubts).toMatchObject([{ id: 'thin:cash:GOLD', todo: 'Make it smaller: 374,000 GOLD at the most.' }]);
+  expect(followed(short, said).ask()).toMatchObject({ is: 'go', why: [], doubts: [] });
 });
 
 // Catches: "set a stop loss for the whole position" with no price and no reason why there is none.
