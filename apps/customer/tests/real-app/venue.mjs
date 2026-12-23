@@ -256,7 +256,9 @@ export async function testDeposit(owner, asset, amount, depositRef) {
 }
 
 /** A TEST key for another TEST trader, derived from a public name: it holds nothing outside the TEST venue's memory. */
-export const otherTraderKey = (name) => privateKeyToAccount(keccak256(toHex(`intafaced TEST venue journey trader ${name}`)));
+export const otherTraderKey = (name) => privateKeyToAccount(otherTraderSecret(name));
+/** That key itself, for a browser TEST wallet whose account was made ready by `otherTraderRun` before its person came to the desk. */
+export const otherTraderSecret = (name) => keccak256(toHex(`intafaced TEST venue journey trader ${name}`));
 
 /** The other TEST trader signs and sends one action on the TEST venue directly, as an outside participant would. */
 export async function otherTraderRun(name, intent) {
