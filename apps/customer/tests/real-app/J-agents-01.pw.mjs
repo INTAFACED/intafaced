@@ -236,7 +236,7 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
   const catalogue = page.waitForResponse((r) => r.ok() && new URL(r.url()).pathname.endsWith('/api/agents/trpc/agent.catalogue'));
   await openAgents(page, agents);
   await expect(main(page).getByRole('heading', { name: 'Agent catalogue' })).toBeVisible();
-  const storedList = (await (await catalogue).json())?.result?.data ?? [];
+  const storedList = ((await (await catalogue).json())?.result?.data ?? []).filter((row) => row.agentId !== 'coach');
   expect(storedList.length, 'the stack publishes agents').toBeGreaterThan(0);
   const LABEL = {
     navigator: 'Navigator',
@@ -244,7 +244,6 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
     scanner: 'Market scanner',
     merchant: 'Merchant watcher',
     'copy-intel': 'Copy intelligence',
-    coach: 'Curriculum coach',
     launch: 'Launch check',
     growth: 'Growth drafts',
     portfolio: 'Portfolio planner',
@@ -279,7 +278,7 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
   // The kind filter keeps only the stored agents of that kind: metered sessions hide the room agents, and the room
   // filter shows only them.
   const SESSION = ['Navigator', 'Support helper', 'Market scanner', 'Merchant watcher', 'Copy intelligence'];
-  const ROOM = ['Curriculum coach', 'Launch check', 'Growth drafts'];
+  const ROOM = ['Launch check', 'Growth drafts'];
   // The drawn filter is a row of chips; it narrows the same stored cards.
   const kind = main(page).getByRole('group', { name: 'How it is used' });
   await kind.getByRole('button', { name: 'Metered session', exact: true }).click();

@@ -68,6 +68,7 @@ export function VenueFunding({
 function FundingNow({ market }: { market: VenueMarket }) {
   const { t } = venueFundingCopy.useCopy();
   const funding = market.funding.known ? market.funding.value : null;
+  const unread = !market.funding.known && market.funding.unread === true;
   const inputs = funding?.inputs?.known ? funding.inputs.value : null;
   const now = useNow(1_000);
   const left = funding ? countdown(funding.nextFundingAt, now) : null;
@@ -135,7 +136,9 @@ function FundingNow({ market }: { market: VenueMarket }) {
           ) : null}
         </dl>
       ) : (
-        <p data-testid="venue-funding-unpublished">{t('Funding unpublished')}</p>
+        <p data-testid={unread ? 'venue-funding-unread' : 'venue-funding-unpublished'}>
+          {t(unread ? 'Funding unread' : 'Funding unpublished')}
+        </p>
       )}
       {funding && !inputs ? <p data-testid="venue-funding-inputs-unpublished">{t('Inputs unpublished')}</p> : null}
     </section>

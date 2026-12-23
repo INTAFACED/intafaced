@@ -841,7 +841,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -961,7 +960,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -1087,7 +1085,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -1209,7 +1206,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -1257,7 +1253,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -1285,7 +1280,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -1327,7 +1321,6 @@
           "payUrlConfigured": false,
           "supportUrlConfigured": false,
           "identityUrlConfigured": false,
-          "academyUrlConfigured": true,
           "copyLeaderPlaneOpenConfigured": true,
           "copyLeaderAllowlistCount": 3,
           "storesMayStillRefuse": true
@@ -1911,7 +1904,6 @@
   "livePlanesEnv": {
     "TRADE_URL": "http://trade",
     "PAY_URL": "  ",
-    "ACADEMY_URL": "http://academy",
     "LIVE_TRADE_COPY_LEADER_PLANE_OPEN": " true ",
     "LIVE_TRADE_COPY_LEADER_IDS": " a, ,b,c "
   }

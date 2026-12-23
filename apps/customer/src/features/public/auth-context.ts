@@ -12,7 +12,7 @@ export function publicAuthContext(path: string, search: string): AuthContext {
   const invitation = z
     .string()
     .guid()
-    .safeParse(params.get(path === '/invite' ? 'token' : 'invite'));
+    .safeParse(params.get('invite') ?? (path === '/register' ? params.get('token') : null));
   let requested = params.get('redirect');
   if (!requested && path.startsWith('/login/returnUrl/')) {
     try {

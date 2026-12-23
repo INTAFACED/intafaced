@@ -47,6 +47,7 @@ export interface ScaleProps {
 }
 const percent = (x: number) => x / 10 + '%';
 const n1 = (n: number) => Math.round(n * 10) / 10;
+const LABEL_PX = 20;
 const Foil = memo(function Foil({
   model,
   chart,
@@ -324,6 +325,7 @@ export function ScaleChart({
   const plot = useRef<HTMLDivElement | null>(null);
   const [armed, arm] = useState(false);
   const [width, resize] = useState(270);
+  const [height, stretch] = useState(0);
   const size = useCallback(
     (element: HTMLDivElement | null) => {
       plot.current = element;
@@ -331,6 +333,7 @@ export function ScaleChart({
       const read = () => {
         const span = element.clientWidth;
         if (span > 0) resize(span);
+        stretch(element.clientHeight);
       };
       read();
       return observeResize(element, read);
@@ -483,6 +486,8 @@ export function ScaleChart({
   const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
   const tight = !model.flat && format(high) === format(low);
+  // The high and the low give way only where their label would run into the current one.
+  const apart = height > 0 ? Math.min(16, (100 * LABEL_PX) / height) : 16;
   const railCh =
     Math.max(
       9,
@@ -596,7 +601,7 @@ export function ScaleChart({
           tight
             ? marks
             : new Set([
-                ...marks.filter((v) => top === null || Math.abs(y(v) - top) >= 16),
+                ...marks.filter((v) => top === null || Math.abs(y(v) - top) >= apart),
                 ...(current.value === null ? [] : [current.value]),
               ]),
         )
@@ -641,7 +646,7 @@ export function ScaleChart({
         <div id={id}>
           {!model.timed
             ? words.order
-            : model.average
+            : model.average && !candles
               ? words.average
               : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>

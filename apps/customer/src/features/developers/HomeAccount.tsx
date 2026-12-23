@@ -10,7 +10,6 @@ import { liveCopy } from './developers-live-copy';
 import { readStreamTiming } from './developers-streams';
 import { shortDay, utcToday } from './home-format';
 import { readRateTiers } from './rate-limits/rate-limits-api';
-import { readSandboxes } from './sandbox/sandbox-api';
 import { useRead, type Read } from './use-read';
 
 const SHOWN = 3;
@@ -184,7 +183,7 @@ function Answering({ read }: { read: Read<unknown> }) {
   );
 }
 
-export function StatusPanel({ signedIn }: { signedIn: boolean }) {
+export function StatusPanel() {
   const { t } = homeCopy.useCopy();
   return (
     <Panel
@@ -203,14 +202,6 @@ export function StatusPanel({ signedIn }: { signedIn: boolean }) {
         </li>
         <li>
           <Row size="one" href="/developers/status" name={t('statusStreams')} trailing={<StreamState />} />
-        </li>
-        <li>
-          <Row
-            size="one"
-            href="/developers/sandbox"
-            name={t('statusSandbox')}
-            trailing={signedIn ? <SandboxState /> : <StatusWord>{t('statusNeedsAccount')}</StatusWord>}
-          />
         </li>
       </Rows>
     </Panel>
@@ -232,11 +223,5 @@ function RestState() {
 
 function StreamState() {
   const { read } = useRead((signal) => readStreamTiming(signal), ['streams']);
-  return <Answering read={read} />;
-}
-
-function SandboxState() {
-  const { api } = useSession();
-  const { read } = useRead((signal) => readSandboxes(api, signal), [api, 'sandbox']);
   return <Answering read={read} />;
 }

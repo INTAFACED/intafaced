@@ -65,14 +65,12 @@ export function AgentsCatalogue({
   compareAsked,
   onCompareClosed,
   onSession,
-  onCoach,
   onChain,
 }: {
   log: Resource<ActionRow[]>;
   compareAsked: boolean;
   onCompareClosed: () => void;
   onSession: (agentId: string) => void;
-  onCoach: () => void;
   onChain: () => void;
 }) {
   const { t } = agentsCatalogueCopy.useCopy();
@@ -235,7 +233,6 @@ export function AgentsCatalogue({
           modeWords={modeWords}
           refusalWords={refusalWords}
           onSession={onSession}
-          onCoach={onCoach}
           onChain={onChain}
           onClose={() => setSelected(null)}
         />
@@ -323,12 +320,6 @@ export function agentRefusal(message: string): { words: string; code: string | n
   const code = message.trim();
   return { words: knownRefusalWords(code) ?? agentsCatalogueCopy.t('refusal_other'), code };
 }
-export function coachReasonWords(
-  reason: 'curriculum_empty' | 'library_import_pending' | 'invented_library' | 'positions_not_decided' | 'advice_forbidden',
-): string {
-  return agentsCatalogueCopy.t(`coach_${reason}`);
-}
-
 function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: string) => string }) {
   const api = useApi();
   const { t } = agentsCatalogueCopy.useCopy();

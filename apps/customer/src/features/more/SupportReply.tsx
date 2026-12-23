@@ -6,8 +6,6 @@ import { SUPPORT_COMMENT } from '@intafaced/contracts/support-customer-procedure
 import { useResource } from '../../shared/resource';
 import { useApi, useSession } from '../session';
 import { AppFailure, AppRead, type Failed } from './agents-room/app-parts';
-import { paperRefusal } from './action-state';
-import { usePaperMode } from './paper-context';
 import { fileSizeLabel, readAttachment } from './support-attach';
 import { attachLimitsView, limitsValues, precheckFile } from './support-attachments';
 import { attachFile, rateRequest, readAttachLimits, readRating, readTicketFiles } from './support-calls';
@@ -41,7 +39,6 @@ export function SupportReply({
   const product = useAppProduct();
   const api = useApi(),
     { userId } = useSession();
-  const paper = usePaperMode();
   const id = ticket.id;
   const [words, setWords] = useState(''),
     [picked, setPicked] = useState<readonly Picked[]>([]),
@@ -121,7 +118,6 @@ export function SupportReply({
     const body = words.trim();
     if (busy || (!body && picked.length === 0)) return;
     setProblem(null);
-    if (paper) return setFailure(paperRefusal());
     setFailure(null);
     setBusy(true);
     try {
@@ -226,7 +222,6 @@ export function SupportRate({
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
-  const paper = usePaperMode();
   const [score, setScore] = useState<string | null>(null),
     [note, setNote] = useState(''),
     [failure, setFailure] = useState<Failed | null>(null),
@@ -234,7 +229,6 @@ export function SupportRate({
   const held = busy || score === null;
   const send = async () => {
     if (held) return;
-    if (paper) return setFailure(paperRefusal());
     setFailure(null);
     setBusy(true);
     const result = await rateRequest(api, {
