@@ -1,8 +1,6 @@
 pub mod book;
-pub mod liquidity;
 pub mod operator;
 pub mod rulebook;
-pub mod spreads;
 pub mod venue;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +16,7 @@ use service_kit::server::{Door, Request, RequestIds, Response};
 use service_kit::time::Instant;
 
 use crate::approval::Approvals;
+use crate::book::wire;
 use crate::engine::MatchingEngine;
 use crate::errors;
 use crate::refines::MatchingRefines;
@@ -28,9 +27,7 @@ pub enum Slice {
     Book,
     Serve,
     Triggers,
-    Liquidity,
     Venue,
-    Spreads,
     Rulebook,
     Operator,
 }
@@ -41,9 +38,7 @@ impl Slice {
             Slice::Book => "book",
             Slice::Serve => "serve",
             Slice::Triggers => "triggers",
-            Slice::Liquidity => "liquidity",
             Slice::Venue => "venue",
-            Slice::Spreads => "spreads",
             Slice::Rulebook => "rulebook",
             Slice::Operator => "operator",
         }
@@ -140,9 +135,9 @@ const fn proof(param: &'static str, action: &'static str, what: &'static str) ->
     })
 }
 
-use Slice::{Book, Liquidity, Operator, Rulebook, Serve, Spreads, Triggers, Venue};
+use Slice::{Book, Operator, Rulebook, Serve, Triggers, Venue};
 
-pub const ROUTES: [Route; 45] = [
+pub const ROUTES: [Route; 37] = [
     open("/metrics", Input::None, Serve),
     open("/health", Input::None, Serve),
     open("/ready", Input::None, Serve),
@@ -201,25 +196,10 @@ pub const ROUTES: [Route; 45] = [
         Input::Body("massCancel", None),
         Book,
     ),
-    trade(
-        "/markets/:marketId/mass-quote",
-        Input::Body(
-            "massQuote",
-            proof("marketId", "PLACE", "for this quote set"),
-        ),
-        Liquidity,
-    ),
     venue("/markets/:marketId/halt"),
     venue("/markets/:marketId/resume"),
     venue("/halt-all"),
     venue("/resume-all"),
-    route(
-        "POST",
-        "/session/dead",
-        Guard::Service(TRADE_ONLY),
-        Input::Body("sessionDead", None),
-        Venue,
-    ),
     venue("/markets/:marketId/reduce-only"),
     venue("/markets/:marketId/reduce-only/resume"),
     venue("/markets/:marketId/post-only"),
@@ -239,21 +219,6 @@ pub const ROUTES: [Route; 45] = [
     ),
     trade("/reconcile", Input::Body("reconcile", None), Book),
     open("/markets", Input::None, Book),
-    open("/spreads", Input::None, Spreads),
-    open("/spreads/:spreadId/book", Input::Limit(L2), Spreads),
-    trade(
-        "/spreads/:spreadId/list",
-        Input::Body("spreadList", None),
-        Spreads,
-    ),
-    trade(
-        "/spreads/:spreadId/orders",
-        Input::Body(
-            "spreadOrder",
-            proof("spreadId", "PLACE", "for a spread order"),
-        ),
-        Spreads,
-    ),
     open("/rulebook", Input::None, Rulebook),
     open("/rulebook/versions", Input::None, Rulebook),
     route(
@@ -263,8 +228,6 @@ pub const ROUTES: [Route; 45] = [
         Input::Limit(CASES),
         Venue,
     ),
-    trade("/surveillance/adjudicate", Input::None, Venue),
-    trade("/surveillance/fine", Input::None, Venue),
     route(
         "GET",
         "/operator/in-flight",
@@ -680,14 +643,6 @@ impl MatchingDoor {
         };
         let mut engine = self.engine.lock().unwrap_or_else(PoisonError::into_inner);
         match route.slice {
-            Slice::Liquidity => liquidity::serve(route, &param, &parsed, &mut engine),
-            Slice::Spreads => {
-                let approvals = spreads::Approvals {
-                    consumer: self.cfg.approvals.as_ref(),
-                    operator_ids: &self.cfg.operator_ids,
-                };
-                spreads::serve(route, req, &param, &parsed, &mut engine, &approvals)
-            }
             Slice::Venue => venue::serve(&self.cfg, route, req, &param, &parsed, &mut engine),
             Slice::Operator => operator::serve(
                 &self.cfg,
@@ -843,6 +798,9 @@ fn input(
             }
         }
         Input::Body(name, rule) => {
+            if let Body::Parsed(raw) = body {
+                gone_refuse(name, raw)?;
+            }
             let parsed = checked(name, body.value())?;
             if name == "submit" {
                 post_only(&parsed)?;
@@ -883,6 +841,20 @@ fn checked(name: &str, value: Value) -> Result<Value, Response> {
         )),
         Err(thrown) => Err(errors::thrown(&thrown)),
     }
+}
+
+fn gone_refuse(name: &str, raw: &Json) -> Result<(), Response> {
+    let keys = match name {
+        "submit" => wire::GONE,
+        "massCancel" => &["sessionId"],
+        _ => return Ok(()),
+    };
+    wire::gone(raw, keys).map_or(Ok(()), |key| {
+        Err(errors::bad_request(vec![format!(
+            "{key}: {}",
+            wire::GONE_WHY
+        )]))
+    })
 }
 
 fn post_only(parsed: &Value) -> Result<(), Response> {

@@ -105,7 +105,6 @@ describe('owner pre-trade limits never block reducing risk (#4725, PG-hard)', ()
     trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
-      seedPlaceEnabled: true,
       marketSlippageCapBps: 150,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
     });
@@ -159,18 +158,11 @@ describe('owner pre-trade limits never block reducing risk (#4725, PG-hard)', ()
     expect(admission).toHaveBeenCalledTimes(1);
   });
 
-  it('a reduce-only or a seeded spot order above TRADE_MAX_ORDER is not sized against it; the same plain order is refused', async () => {
+  it('a reduce-only spot order above TRADE_MAX_ORDER is not sized against it; the same plain order is refused', async () => {
     setLimits({ order: '100', position: BIG, loss: BIG });
     const sell = { marketId: spot.id, side: 'sell' as const, type: 'limit' as const, qty: amt('2'), price: amt('100') };
     const reduce = await trade.placeOrder(principal, { ...sell, reduceOnly: true, clientOrderId: 'ex-ro' } as PlaceOrderInput);
     expect(reduce.status).not.toBe('rejected');
-    const seeded = await trade.placeOrder(principal, {
-      ...sell,
-      price: amt('101'),
-      seeded: true,
-      clientOrderId: 'ex-seed',
-    } as PlaceOrderInput);
-    expect(seeded.status).not.toBe('rejected');
     await expect(trade.placeOrder(principal, { ...sell, clientOrderId: 'ex-plain' } as PlaceOrderInput)).rejects.toMatchObject({
       code: limits.LIMIT_MAX_ORDER,
     });

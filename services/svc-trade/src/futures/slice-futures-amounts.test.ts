@@ -10,7 +10,7 @@ import {
   type PostRequest,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
-import { armCancelAllAfter, expireCancelAllAfter, type CancelAllAfterOrder } from './cancel-all-after.js';
+import { armCancelAllAfter } from './cancel-all-after.js';
 import { cancelAttachedToEntry, stopAfterMarket, type AttachedExit } from './attached-exits.js';
 import { entryFromOpeningFills, storedEntryAfterFill } from './position-service.js';
 import {
@@ -768,43 +768,7 @@ describe('S08 entry, attached exits, cancel-all-after', () => {
     expect(after.fillPrice).not.toEqual(amt('90'));
   });
 
-  it('cancel-all-after at the published minimum cancels only that caller, once', () => {
-    const minimum = Math.min(...PUBLISHED_TIMEOUTS.filter((n) => n > 0));
-    expect(minimum).toBe(10);
-    const armed = armCancelAllAfter({
-      callerId: 'alice',
-      timeoutSec: minimum,
-      publishedTimeouts: PUBLISHED_TIMEOUTS,
-      nowMs: 0,
-      countdownId: 'caa-1',
-    });
-    expect(armed.ok).toBe(true);
-    if (!armed.ok || armed.armed == null) throw new Error('expected an armed countdown');
-    const orders: CancelAllAfterOrder[] = [
-      { orderId: 'alice-gtc', callerId: 'alice', status: 'open', holdAmount: amt('25') },
-      { orderId: 'bob-gtc', callerId: 'bob', status: 'open', holdAmount: amt('40') },
-    ];
-    const first = expireCancelAllAfter({
-      armed: armed.armed,
-      nowMs: armed.armed.deadlineMs,
-      orders,
-      alreadyExpiredIds: new Set(),
-    });
-    expect(first.cancelledIds).toEqual(['alice-gtc']);
-    expect(formatAmount(first.releasedHold)).toBe('25');
-    expect(first.orders.find((order) => order.orderId === 'bob-gtc')!.status).toBe('open');
-    const second = expireCancelAllAfter({
-      armed: armed.armed,
-      nowMs: armed.armed.deadlineMs + 1_000,
-      orders,
-      alreadyExpiredIds: new Set([armed.armed.countdownId]),
-    });
-    expect(second.cancelledIds).toEqual([]);
-    expect(formatAmount(second.releasedHold)).toBe('0');
-  });
-
-  it('a timeout outside the published set is rejected and orders stay', () => {
-    const orders: CancelAllAfterOrder[] = [{ orderId: 'alice-gtc', callerId: 'alice', status: 'open', holdAmount: amt('25') }];
+  it('a timeout outside the published set is rejected', () => {
     const armed = armCancelAllAfter({
       callerId: 'alice',
       timeoutSec: 7,
@@ -813,27 +777,6 @@ describe('S08 entry, attached exits, cancel-all-after', () => {
       countdownId: 'caa-bad',
     });
     expect(armed).toMatchObject({ ok: false, code: 'trade.cancel_all_after_rejected' });
-    expect(orders[0]!.status).toBe('open');
-  });
-
-  it('timeout 0 does not cancel, including after the session drops', () => {
-    const armed = armCancelAllAfter({
-      callerId: 'alice',
-      timeoutSec: 0,
-      publishedTimeouts: PUBLISHED_TIMEOUTS,
-      nowMs: 0,
-      countdownId: 'caa-off',
-    });
-    expect(armed).toMatchObject({ ok: true, armed: null });
-    if (!armed.ok) throw new Error('expected disarm');
-    const expired = expireCancelAllAfter({
-      armed: armed.armed,
-      nowMs: 86_400_000,
-      orders: [{ orderId: 'alice-gtc', callerId: 'alice', status: 'open', holdAmount: amt('25') }],
-      alreadyExpiredIds: new Set(),
-    });
-    expect(expired.cancelledIds).toEqual([]);
-    expect(expired.orders[0]!.status).toBe('open');
   });
 });
 

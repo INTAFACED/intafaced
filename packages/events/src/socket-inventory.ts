@@ -96,7 +96,6 @@ export const EVENT_BUS_MATRIX = {
   orderFilled: { kind: 'live' },
   orderCancelled: { kind: 'live' },
   orderTriggered: { kind: 'live' },
-  spreadFilled: { kind: 'socket', socketClass: 'A' },
   orderUpdated: { kind: 'live' },
   fillSettled: { kind: 'live' },
   positionUpdated: { kind: 'live' },

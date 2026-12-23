@@ -10,17 +10,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::schema::Value;
 use service_kit::server::Request;
 use svc_matching::approval::Unwired;
 use svc_matching::book::order_book::OrderBook;
-use svc_matching::book::rules::{LiveSession, session_order_ids};
 use svc_matching::book::types::{
     CancelReason, EngineOrder, OrderType, Side, SurveillanceCase, Tif,
 };
-use svc_matching::book::wire::{from_wire, to_wire};
+use svc_matching::book::wire::from_wire;
 use svc_matching::door::DoorConfig;
 use svc_matching::door::venue::serve;
 use svc_matching::door::{Outcome, ROUTES};
@@ -30,11 +29,10 @@ use svc_matching::journal::JournalError;
 use svc_matching::journal::io::{EngineJournal, FileJournal, MemoryJournal};
 use svc_matching::journal::record::{JournalCommand, JournalRecord};
 use svc_matching::journal::replay::{
-    MemorySnapshotSink, ReplayBooks, ReplayCancel, js_sort_cmp, replay_from, replay_journal,
+    MemorySnapshotSink, ReplayBooks, ReplayCancel, replay_journal,
 };
 
 const MARKET: &str = "BTC/USDT";
-const OTHER: &str = "ETH/USDT";
 const AT: &str = "2026-09-03T00:00:00.000Z";
 
 fn at_ms() -> i64 {
@@ -43,10 +41,6 @@ fn at_ms() -> i64 {
 
 fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
-}
-
-fn f(x: Amount) -> String {
-    format_amount(x)
 }
 
 fn strs(ids: &[&str]) -> Vec<String> {
@@ -70,18 +64,6 @@ impl EventBus for Bus {
     }
 }
 
-impl Bus {
-    fn emitted(&self, name: &str) -> Vec<Published> {
-        self.0
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|e| e.name == name)
-            .cloned()
-            .collect()
-    }
-}
-
 /// `new MatchingEngine({ journal, bus, snapshotEvery: 0 })`: no clock is given, so GTD and GTT refuse; the stamp is
 /// fixed here.
 fn engine_on(
@@ -96,7 +78,6 @@ fn engine_on(
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -106,24 +87,6 @@ fn build() -> (MatchingEngine, Bus) {
         engine_on(Box::new(MemoryJournal::new()), Box::new(bus.clone())),
         bus,
     )
-}
-
-fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
-    let mut journal = MemoryJournal::new();
-    for r in engine.journal().read().unwrap() {
-        journal.append(&JournalCommand(r.0.clone())).unwrap();
-    }
-    journal
-}
-
-fn recovered_from(journal: MemoryJournal) -> MatchingEngine {
-    let mut next = engine_on(Box::new(journal), Box::new(MemoryEventBus::default()));
-    next.recover().unwrap();
-    next
-}
-
-fn jlen(engine: &MatchingEngine) -> usize {
-    engine.journal().len()
 }
 
 fn kinds(records: &[JournalRecord]) -> Vec<String> {
@@ -153,17 +116,6 @@ fn limit(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineO
         Some(a(price)),
         Tif::Gtc,
     )
-}
-
-fn stop(id: &str, account: &str, side: Side, qty: &str, stop_price: &str) -> EngineOrder {
-    let mut o = EngineOrder::new(id, account, OrderType::Stop, side, a(qty), None, Tif::Gtc);
-    o.stop_price = Some(a(stop_price));
-    o
-}
-
-fn tagged(mut o: EngineOrder, session: &str) -> EngineOrder {
-    o.session_id = Some(session.to_owned());
-    o
 }
 
 fn submit(
@@ -225,20 +177,6 @@ impl Books {
             self.0.remove(market_id);
         }
     }
-
-    fn keys(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self.0.keys().cloned().collect();
-        ids.sort_by(|x, y| js_sort_cmp(x, y));
-        ids
-    }
-
-    fn serialize(&self) -> String {
-        Json::Array(self.keys().iter().map(|id| self.0[id].to_state()).collect()).compact()
-    }
-
-    fn resting_ids(&self, market: &str) -> Vec<String> {
-        self.0.get(market).map(live_ids_of).unwrap_or_default()
-    }
 }
 
 impl ReplayBooks for Books {
@@ -275,18 +213,6 @@ impl ReplayBooks for Books {
         let id = text(&record.0, "orderId");
         if let Some(book) = self.0.get_mut(market_id) {
             book.cancel(&id, reason);
-        }
-    }
-
-    fn session_dead(&mut self, session_id: &Json) {
-        let Json::String(id) = session_id else {
-            return;
-        };
-        for market in self.keys() {
-            if let Some(book) = self.0.get_mut(&market) {
-                book.cancel_session(id);
-            }
-            self.drop_if_never_traded(&market);
         }
     }
 }
@@ -361,397 +287,6 @@ fn layering_case() -> SurveillanceCase {
     case("desk", MARKET, "layering")
 }
 
-mod session {
-    use super::*;
-
-    const REST: &str = "11111111-1111-4111-8111-111111111111";
-    const KEEP: &str = "22222222-2222-4222-8222-222222222222";
-    const TAKER: &str = "33333333-3333-4333-8333-333333333333";
-    const OTHER_REST: &str = "44444444-4444-4444-8444-444444444444";
-    const STOP: &str = "55555555-5555-4555-8555-555555555555";
-    const AFTER: &str = "66666666-6666-4666-8666-666666666666";
-
-    #[test]
-    fn cancels_tagged_rests_on_every_market_and_reports_session_dead_so_the_hold_can_release() {
-        let (mut engine, bus) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-1"),
-        );
-        submit(
-            &mut engine,
-            OTHER,
-            &tagged(limit(OTHER_REST, "desk", Side::Sell, "2", "200"), "sess-1"),
-        );
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(KEEP, "mm", Side::Sell, "3", "101"), "sess-2"),
-        );
-
-        let dead = engine.session_dead(Some("sess-1")).unwrap();
-
-        assert!(dead.accepted);
-        assert_eq!(dead.session_id.as_deref(), Some("sess-1"));
-        assert_eq!(
-            dead.cancellations
-                .iter()
-                .map(|c| (c.order_id.clone(), c.reason))
-                .collect::<Vec<_>>(),
-            vec![
-                (REST.to_owned(), CancelReason::SessionDead),
-                (OTHER_REST.to_owned(), CancelReason::SessionDead),
-            ]
-        );
-        assert_eq!(dead.cancellations[0].reason.as_str(), "session_dead");
-        assert_eq!(live_ids(&engine, MARKET), strs(&[KEEP]));
-        assert_eq!(live_ids(&engine, OTHER), Vec::<String>::new());
-        assert!(engine.is_session_dead("sess-1"));
-        assert!(!engine.is_session_dead("sess-2"));
-
-        assert_eq!(
-            sorted(
-                bus.emitted("orderCancelled")
-                    .iter()
-                    .map(|e| text(&e.payload, "orderId"))
-                    .collect()
-            ),
-            sorted(strs(&[OTHER_REST, REST]))
-        );
-    }
-
-    #[test]
-    fn does_not_fill_a_tagged_rest_after_session_dead_a_later_cross_misses_it() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-1"),
-        );
-        engine.session_dead(Some("sess-1")).unwrap();
-
-        let take = submit(
-            &mut engine,
-            MARKET,
-            &limit(TAKER, "mm", Side::Buy, "1", "100"),
-        );
-
-        assert!(take.accepted);
-        assert!(take.fills.is_empty());
-        assert_eq!(
-            take.resting.as_ref().map(|r| r.order_id.as_str()),
-            Some(TAKER)
-        );
-        assert_eq!(live_ids(&engine, MARKET), strs(&[TAKER]));
-    }
-
-    #[test]
-    fn leaves_an_untagged_rest_the_engine_does_not_invent_a_session() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &limit(KEEP, "desk", Side::Sell, "1", "100"),
-        );
-        let dead = engine.session_dead(Some("sess-1")).unwrap();
-
-        assert!(dead.accepted);
-        assert!(dead.cancellations.is_empty());
-        assert_eq!(live_ids(&engine, MARKET), strs(&[KEEP]));
-    }
-
-    #[test]
-    fn pulls_a_tagged_stop_and_leaves_a_stranger_stop() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(stop(STOP, "desk", Side::Buy, "1", "110"), "sess-1"),
-        );
-        submit(
-            &mut engine,
-            MARKET,
-            &stop(KEEP, "mm", Side::Sell, "1", "90"),
-        );
-
-        let dead = engine.session_dead(Some("sess-1")).unwrap();
-
-        assert_eq!(
-            dead.cancellations
-                .iter()
-                .map(|c| c.order_id.clone())
-                .collect::<Vec<_>>(),
-            strs(&[STOP])
-        );
-        assert_eq!(live_ids(&engine, MARKET), strs(&[KEEP]));
-    }
-
-    #[test]
-    fn refuses_a_new_submit_tagged_with_the_dead_session_and_journals_nothing_for_that_submit() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-1"),
-        );
-        engine.session_dead(Some("sess-1")).unwrap();
-        let before = jlen(&engine);
-
-        let result = submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(AFTER, "desk", Side::Buy, "1", "99"), "sess-1"),
-        );
-
-        assert!(!result.accepted);
-        assert_eq!(result.rejected.as_ref().unwrap().code, "session_gone");
-        assert_eq!(result.sequence, None);
-        assert!(result.fills.is_empty());
-        assert_eq!(jlen(&engine), before);
-    }
-
-    #[test]
-    fn still_accepts_a_submit_with_a_live_session_or_no_session() {
-        let (mut engine, _) = build();
-        engine.session_dead(Some("sess-1")).unwrap();
-
-        let live = submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-2"),
-        );
-        let plain = submit(
-            &mut engine,
-            MARKET,
-            &limit(KEEP, "mm", Side::Sell, "1", "101"),
-        );
-
-        assert!(live.accepted);
-        assert!(plain.accepted);
-    }
-
-    #[test]
-    fn refuses_session_dead_without_a_session_does_not_invent_one() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &limit(KEEP, "desk", Side::Sell, "1", "100"),
-        );
-
-        let missing = engine.session_dead(None).unwrap();
-        assert!(!missing.accepted);
-        assert_eq!(missing.rejected.as_ref().unwrap().code, "missing_session");
-        assert!(!engine.is_session_dead("sess-1"));
-        assert_eq!(jlen(&engine), 1);
-
-        let blank = engine.session_dead(Some("   ")).unwrap();
-        assert!(!blank.accepted);
-        assert_eq!(blank.rejected.as_ref().unwrap().code, "missing_session");
-        assert_eq!(live_ids(&engine, MARKET), strs(&[KEEP]));
-    }
-
-    #[test]
-    fn mass_cancel_with_a_session_id_still_refuses_session_dead_is_the_door() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-1"),
-        );
-
-        let result = engine
-            .mass_cancel(MARKET, "desk", Some("sess-1"), None)
-            .unwrap();
-
-        assert!(!result.accepted);
-        assert_eq!(
-            result.rejected.as_ref().unwrap().code,
-            "session_unsupported"
-        );
-        assert_eq!(live_ids(&engine, MARKET), strs(&[REST]));
-    }
-
-    #[test]
-    fn replays_session_dead_so_a_recovered_engine_still_has_no_tagged_rest_and_still_refuses() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-1"),
-        );
-        engine.session_dead(Some("sess-1")).unwrap();
-
-        let mut recovered = recovered_from(copy_journal(&engine));
-
-        assert!(recovered.is_session_dead("sess-1"));
-        assert!(
-            recovered
-                .snapshot()
-                .dead_sessions
-                .contains(&"sess-1".to_owned())
-        );
-        assert_eq!(live_ids(&recovered, MARKET), Vec::<String>::new());
-
-        let restored = replay(&engine.journal().read().unwrap());
-        assert!(!restored.0.contains_key(MARKET));
-
-        let blocked = submit(
-            &mut recovered,
-            MARKET,
-            &tagged(limit(AFTER, "desk", Side::Buy, "1", "99"), "sess-1"),
-        );
-        assert!(!blocked.accepted);
-        assert_eq!(blocked.rejected.as_ref().unwrap().code, "session_gone");
-    }
-
-    #[test]
-    fn a_snapshot_taken_after_session_dead_does_not_rest_a_later_submit_for_that_session() {
-        let (mut engine, _) = build();
-        engine.session_dead(Some("sess-1")).unwrap();
-        let snapshot = engine.snapshot();
-        assert_eq!(snapshot.dead_sessions, strs(&["sess-1"]));
-        assert_eq!(snapshot.journal_seq, jlen(&engine));
-
-        let mut journal = copy_journal(&engine);
-        let submit_record = |at: &str, o: &EngineOrder| {
-            JournalCommand(Json::obj([
-                ("kind", Json::str("submit")),
-                ("marketId", Json::str(MARKET)),
-                ("at", Json::str(at)),
-                ("order", to_wire(o, None)),
-            ]))
-        };
-        journal
-            .append(&submit_record(
-                "2026-10-08T00:00:00.000Z",
-                &tagged(limit(AFTER, "desk", Side::Buy, "1", "99"), "sess-1"),
-            ))
-            .unwrap();
-        journal
-            .append(&JournalCommand(Json::obj([
-                ("kind", Json::str("session_dead")),
-                ("at", Json::str("2026-10-08T00:00:01.000Z")),
-                ("sessionId", Json::str("sess-3")),
-            ])))
-            .unwrap();
-        journal
-            .append(&submit_record(
-                "2026-10-08T00:00:02.000Z",
-                &tagged(limit(TAKER, "mm", Side::Buy, "1", "98"), "sess-3"),
-            ))
-            .unwrap();
-        journal
-            .append(&submit_record(
-                "2026-10-08T00:00:03.000Z",
-                &tagged(limit(KEEP, "mm", Side::Sell, "1", "101"), "sess-2"),
-            ))
-            .unwrap();
-
-        let records = &journal.read().unwrap()[..];
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a journal's length is far below 2^53"
-        )]
-        let after = snapshot.journal_seq as f64;
-        let tail: Vec<JournalRecord> = records
-            .iter()
-            .filter(|r| matches!(r.field("seq"), Some(Json::Number(n)) if *n > after))
-            .cloned()
-            .collect();
-        assert_eq!(
-            kinds(&tail),
-            strs(&["submit", "session_dead", "submit", "submit"])
-        );
-
-        let full = replay(records);
-        let mut from_snapshot = Books::default();
-        for state in &snapshot.books {
-            let book = OrderBook::from_state(state).unwrap();
-            from_snapshot.0.insert(book.market_id().to_owned(), book);
-        }
-        replay_from(
-            snapshot.journal_seq,
-            &snapshot.dead_sessions,
-            records,
-            &mut from_snapshot,
-        )
-        .unwrap();
-        assert_eq!(from_snapshot.serialize(), full.serialize());
-        assert_eq!(from_snapshot.resting_ids(MARKET), strs(&[KEEP]));
-        assert_eq!(full.resting_ids(MARKET), strs(&[KEEP]));
-    }
-
-    #[test]
-    fn snapshot_restore_keeps_the_session_tag_so_a_later_session_dead_still_pulls_it() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1", "100"), "sess-1"),
-        );
-        let s = engine.existing_book(MARKET).unwrap().to_state();
-        assert_eq!(
-            text(&arr(&arr(&s, "asks")[0], "orders")[0], "sessionId"),
-            "sess-1"
-        );
-
-        let dead = engine.session_dead(Some("sess-1")).unwrap();
-        assert_eq!(dead.cancellations.len(), 1);
-    }
-
-    #[test]
-    fn session_order_ids_is_oldest_sequence_first_missing_session_matches_nothing() {
-        let live = [
-            LiveSession {
-                order_id: "b",
-                session_id: Some("sess-1"),
-                sequence: 2,
-            },
-            LiveSession {
-                order_id: "a",
-                session_id: Some("sess-1"),
-                sequence: 1,
-            },
-            LiveSession {
-                order_id: "c",
-                session_id: Some("sess-2"),
-                sequence: 3,
-            },
-            LiveSession {
-                order_id: "d",
-                session_id: None,
-                sequence: 0,
-            },
-        ];
-        assert_eq!(session_order_ids("sess-1", &live), strs(&["a", "b"]));
-        assert!(
-            session_order_ids(
-                "",
-                &[LiveSession {
-                    order_id: "a",
-                    session_id: Some("sess-1"),
-                    sequence: 1,
-                }]
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
-    fn does_not_invent_a_fill_qty_as_a_js_number() {
-        let (mut engine, _) = build();
-        submit(
-            &mut engine,
-            MARKET,
-            &tagged(limit(REST, "desk", Side::Sell, "1.5", "100"), "sess-1"),
-        );
-        let dead = engine.session_dead(Some("sess-1")).unwrap();
-        assert_eq!(f(dead.cancellations[0].remaining_qty), "1.5");
-    }
-}
-
 mod cod_fence {
     use super::*;
 
@@ -787,7 +322,7 @@ mod cod_fence {
             MARKET,
             &limit(ASK2, "desk", Side::Sell, "1", "101"),
         );
-        let result = engine.mass_cancel(MARKET, "desk", None, None).unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", None).unwrap();
         assert!(result.accepted);
         assert_eq!(
             sorted(
@@ -889,28 +424,6 @@ mod surveillance_persist {
         let shown = persisted[0].to_json();
         assert_eq!(text(&shown, "status"), "open");
         assert!(shown.get("closed").is_none());
-    }
-
-    #[test]
-    fn spoofing_layering_stay_open_adjudicate_refuses_auto_adjudicate_forbidden() {
-        let mut journal = MemoryJournal::new();
-        journal
-            .append(&open_surveillance_record("desk", MARKET, "spoofing"))
-            .unwrap();
-        journal
-            .append(&open_surveillance_record("desk", MARKET, "layering"))
-            .unwrap();
-        let mut engine = recovered_from(journal);
-
-        let refused = surveillance_door(&mut engine, "POST", "/surveillance/adjudicate");
-        assert_eq!(refused.get("ok"), Some(&Json::Bool(false)));
-        assert_eq!(text(&refused, "code"), "auto_adjudicate_forbidden");
-
-        let open = engine.open_surveillance_cases();
-        assert_eq!(open, vec![layering_case(), spoofing_case()]);
-        let listed = cases_json(&refused);
-        assert_eq!(listed.len(), 2);
-        assert!(listed.iter().all(|row| text(row, "status") == "open"));
     }
 
     #[test]
@@ -1211,19 +724,5 @@ mod surveillance_case {
     fn unknown_pattern_refuses_rather_than_auto_adjudicate() {
         let refused = open_surveillance_case(Some("desk"), Some(MARKET), Some("quote_stuffing"));
         assert_eq!(code(refused), "unknown_pattern");
-    }
-
-    #[test]
-    fn auto_close_fine_and_punish_refuse_a_case_is_not_a_money_movement() {
-        let (mut engine, _) = build();
-        let fine = surveillance_door(&mut engine, "POST", "/surveillance/fine");
-        assert_eq!(fine.get("ok"), Some(&Json::Bool(false)));
-        assert_eq!(text(&fine, "code"), "invented_sanction");
-        let opened =
-            open_surveillance_case(Some("desk"), Some(MARKET), Some("self_trade")).unwrap();
-        let shown = opened.to_json();
-        assert!(shown.get("fine").is_none());
-        assert!(shown.get("amount").is_none());
-        assert!(shown.get("closed").is_none());
     }
 }

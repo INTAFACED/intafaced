@@ -78,11 +78,3 @@ export function fixedFundingRateSource(quote: FundingRateQuote | null): FundingR
 export function periodIdFor(marketId: string, periodStartIso: string): string {
   return `${marketId}:${periodStartIso}`;
 }
-
-export function preferFundingRateSource(primary: FundingRateSource, fallback: FundingRateSource): FundingRateSource {
-  return {
-    async quote(input) {
-      return (await primary.quote(input)) ?? fallback.quote(input);
-    },
-  };
-}

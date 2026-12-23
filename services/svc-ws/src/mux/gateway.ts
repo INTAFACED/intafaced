@@ -106,7 +106,7 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
         socket.destroy();
         return;
       }
-      const feedRefuse = marketDataFeedRefuse(url.searchParams, { allowNativeL3: false });
+      const feedRefuse = marketDataFeedRefuse(url.searchParams);
       if (feedRefuse) return writeMarketDataFeedRefuse(socket, feedRefuse);
 
       wss.handleUpgrade(request, socket, head, (ws) => {

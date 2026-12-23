@@ -44,7 +44,6 @@ fn engine() -> MatchingEngine {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -1023,7 +1022,6 @@ fn svc_edge_proxy_may_call_surveillance_and_halt_doors() {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     let door = MatchingDoor::new(
         DoorConfig {

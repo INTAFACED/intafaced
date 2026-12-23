@@ -97,13 +97,10 @@ export interface FundingPeriodStore {
   freezeRate(periodId: string, rate: string): Promise<string>;
   peekRate(periodId: string): Promise<string | null>;
   recordSkip?(periodId: string, meta: { marketId: string; reason: FundingSkipReason }): Promise<void>;
-  lastSkip?(periodId: string): Promise<{ reason: FundingSkipReason; marketId: string } | null>;
-  settledLegCount?(periodId: string): Promise<number | null>;
   listUnsettledForMarket?(marketId: string): Promise<readonly UnsettledFundingPeriod[]>;
   getAttemptState?(periodId: string): Promise<{ frozenAt: Date; lastAttemptAt: Date | null } | null>;
   markAttempted?(periodId: string, at: Date): Promise<void>;
   recordShortfalls?(shortfalls: readonly FundingShortfallRecord[]): Promise<void>;
-  listShortfalls?(periodId: string): Promise<readonly FundingShortfallRecord[]>;
 }
 
 export interface FundingMarginApplier {
@@ -416,12 +413,10 @@ export function memoryFundingMarginApplier(): FundingMarginApplier & {
 
 export function memoryFundingPeriodStore(): FundingPeriodStore {
   const settled = new Map<string, number>();
-  const skips = new Map<string, { reason: FundingSkipReason; marketId: string }>();
   const membership = new Map<string, readonly FundingOpenPosition[]>();
   const frozenAt = new Map<string, Date>();
   const lastAttemptAt = new Map<string, Date>();
   const rates = new Map<string, string>();
-  const shortfallsByPeriod = new Map<string, Map<string, FundingShortfallRecord>>();
   return {
     async isSettled(periodId) {
       return settled.has(periodId);
@@ -454,15 +449,7 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
     async peekRate(periodId) {
       return rates.get(periodId) ?? null;
     },
-    async recordSkip(periodId, meta) {
-      skips.set(periodId, { reason: meta.reason, marketId: meta.marketId });
-    },
-    async lastSkip(periodId) {
-      return skips.get(periodId) ?? null;
-    },
-    async settledLegCount(periodId) {
-      return settled.has(periodId) ? (settled.get(periodId) ?? 0) : null;
-    },
+    async recordSkip() {},
     async listUnsettledForMarket(marketId) {
       const out: UnsettledFundingPeriod[] = [];
       for (const [periodId, members] of membership.entries()) {
@@ -488,19 +475,6 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
     async markAttempted(periodId, at) {
       lastAttemptAt.set(periodId, at);
     },
-    async recordShortfalls(shortfalls) {
-      for (const s of shortfalls) {
-        let map = shortfallsByPeriod.get(s.periodId);
-        if (!map) {
-          map = new Map();
-          shortfallsByPeriod.set(s.periodId, map);
-        }
-        const key = `${s.payerPositionId}:${s.payeePositionId}:${s.reason}`;
-        if (!map.has(key)) map.set(key, s);
-      }
-    },
-    async listShortfalls(periodId) {
-      return [...(shortfallsByPeriod.get(periodId)?.values() ?? [])];
-    },
+    async recordShortfalls() {},
   };
 }

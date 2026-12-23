@@ -19,16 +19,12 @@ const SPY = {
   './spot/affiliate-payout.js': ['createAffiliatePayoutClient'],
   './spot/order-preview-rest.js': ['registerSpotOrderPreviewRest'],
   './algo/algo-jobs.js': ['startAlgoJobs'],
-  './mm/seed-jobs.js': ['startMmSeedJobs'],
-  './spot/options-exercise-jobs.js': ['startOptionsExerciseJobs'],
 } as const;
 
 const ON = {
   INTERNAL_SERVICE_BODY_BIND: 'accept-both',
   TRADE_ALGO_ENABLED: 'true',
   TRADE_ALGO_JOBS_ENABLED: 'true',
-  TRADE_MM_SEED_ENABLED: 'true',
-  TRADE_OPTIONS_JOBS_ENABLED: 'true',
   TRADE_OPTIONS_SETTLEMENT_FIXING: 'TEST owner fixing source',
   TRADE_CONVERT_QUOTE_TTL_MS: '15000',
   TRADE_FEE_SCHEDULE: FEE_SCHEDULE,
@@ -40,8 +36,6 @@ const OFF = {
   INTERNAL_SERVICE_BODY_BIND: 'require',
   TRADE_ALGO_ENABLED: 'false',
   TRADE_ALGO_JOBS_ENABLED: 'false',
-  TRADE_MM_SEED_ENABLED: 'false',
-  TRADE_OPTIONS_JOBS_ENABLED: 'false',
   TRADE_OPTIONS_SETTLEMENT_FIXING: undefined,
   TRADE_CONVERT_QUOTE_TTL_MS: undefined,
   TRADE_FEE_SCHEDULE: undefined,
@@ -69,7 +63,7 @@ let on: BootedTrade;
 let off: BootedTrade;
 
 function stopJobs(boot: BootedTrade): void {
-  for (const name of ['startAlgoJobs', 'startMmSeedJobs', 'startOptionsExerciseJobs']) {
+  for (const name of ['startAlgoJobs']) {
     for (const handle of (boot.results[name] ?? []) as Array<{ stop(): void }>) handle.stop();
   }
 }

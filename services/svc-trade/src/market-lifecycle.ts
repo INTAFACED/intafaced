@@ -79,14 +79,6 @@ function stableId(namespace: string, value: string): string {
   return `${namespace}:${createHash('sha256').update(value).digest('hex').slice(0, 32)}`;
 }
 
-export function lifecycleTransitionId(marketId: string, expectedState: string, requestedState: string, idempotencyKey: string): string {
-  return stableId('trade.lifecycle.transition', `${marketId}|${expectedState}|${requestedState}|${idempotencyKey}`);
-}
-
-function lifecycleReconciliationKey(marketId: string, transitionId: string): string {
-  return stableId('trade.lifecycle.reconcile', `${marketId}|${transitionId}`);
-}
-
 export const marketLifecyclePublicationSchema = z
   .object({
     marketId: z.string().trim().min(1),
@@ -736,23 +728,6 @@ export class SqlMarketLifecycleEvidenceStore {
     const stored = await this.readStored(evidenceId, parsed);
     if (!stored) throw new MarketLifecyclePublicationConflict();
     return stored;
-  }
-
-  async appendTransition(record: MarketTransitionRecord): Promise<MarketTransitionRecord> {
-    const parsed = marketTransitionRecordSchema.parse(record);
-    const reconciliationKey =
-      parsed.outcome.outcome === 'OUTCOME_UNKNOWN' || parsed.outcome.outcome === 'PARTIAL'
-        ? lifecycleReconciliationKey(parsed.marketId, parsed.transitionId)
-        : null;
-    await this.sql`
-      INSERT INTO trade.market_lifecycle_evidence
-        (evidence_id, market_id, evidence_kind, transition, correction, causal_predecessor_id, reconciliation_key, observed_at)
-      VALUES
-        (${parsed.transitionId}, ${parsed.marketId}, 'TRANSITION', ${JSON.stringify(parsed)}::text::jsonb, NULL,
-         ${parsed.authorityRef}, ${reconciliationKey}, ${parsed.requestedAt}::timestamptz)
-      ON CONFLICT (evidence_id) DO NOTHING
-    `;
-    return parsed;
   }
 
   async appendCorrection(correction: CorrectionLink): Promise<CorrectionLink> {

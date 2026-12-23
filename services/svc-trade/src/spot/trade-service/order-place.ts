@@ -24,7 +24,6 @@ import {
 import { slippageToleranceFor } from '../slippage-tolerance.js';
 import { assertMarketOpenOrders, assertOperatorRiskOnPlace, currentRisk } from '../../admin/risk.js';
 import { refusedBeforeEngine } from '../../ledger-public-code.js';
-import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineSubmitRequest } from '../matching-client.js';
@@ -68,19 +67,11 @@ export async function placeOrderInner(
   requireScope(principal, 'trade:write');
   const attribution = attributionFromPrincipal(principal);
   const userId = principal.userId;
-  if (isBuybackUser(userId)) {
-    throw new TradeError('the token buyback places only through its service door', BUYBACK_INVALID);
-  }
 
   const door = openOrderDoor(input);
 
   if (!svc.spotEnabled && !svc.futuresEnabled) {
     throw new TradeError('spot trading is disabled by the operator kill-switch', 'trade.spot_disabled');
-  }
-
-  const seeded = input.seeded === true;
-  if (seeded && !svc.seedPlaceEnabled) {
-    throw new TradeError('seed/mm place is disabled by the operator kill-switch', 'trade.seed_disabled');
   }
 
   const market = await svc.requireMarket(input);
@@ -89,15 +80,14 @@ export async function placeOrderInner(
     throw new TradeError('clientOrderId is required (1–64 chars) so a retry cannot open a second hold', 'trade.client_order_id_required');
   }
   const orderType: OrderType = requireSupportedType(input.type);
-  let tif: TimeInForce = input.seeded === true ? 'PO' : (input.tif ?? 'GTC');
+  const tif: TimeInForce = input.tif ?? 'GTC';
   if (tif === 'MOC') {
     throw new TradeError('maker-or-cancel is not yet accepted by the trade service', 'trade.invalid_tif');
   }
-  const expectedSeeded = market.paper ? false : seeded;
   const orderId = orderIdFor(userId, market.id, input.clientOrderId);
   const existing = await svc.findOrder(orderId);
   if (existing) {
-    assertSamePlaceCommand(existing, input, orderType, tif, expectedSeeded);
+    assertSamePlaceCommand(existing, input, orderType, tif);
     assertSameFeeCurrency(existing, input, market);
     if (existing.status === 'hold_unknown') return svc.resumeHoldUnknown(existing, 'retry');
     return existing;
@@ -128,9 +118,6 @@ export async function placeOrderInner(
   if (market.kind === 'spot' && !svc.spotEnabled) {
     throw new TradeError('spot trading is disabled by the operator kill-switch', 'trade.spot_disabled');
   }
-  if (seeded && orderType !== 'limit') {
-    throw new TradeError('seed/mm orders must be limit post-only (liquidity provision only)', 'trade.seed_must_make');
-  }
   if (tif === 'PO' && orderType !== 'limit') {
     throw new TradeError('post-only requires a limit price', 'trade.invalid_price');
   }
@@ -145,17 +132,15 @@ export async function placeOrderInner(
   assertOutsideOpeningWindow(market, orderType, svc.now());
   assertZoneOrder(market, { type: orderType, price: input.price ?? null, qty: input.qty });
 
-  const feeTier =
-    seeded || input.subAccountId != null || market.kind !== 'spot' || market.paper ? REGULAR_FEE_TIER : await svc.feeTierAt(userId);
-  const tierVolume = !seeded && input.subAccountId == null && kind !== 'copy.mirror' && !isPlacedForThem(input.clientOrderId);
+  const feeTier = input.subAccountId != null || market.kind !== 'spot' || market.paper ? REGULAR_FEE_TIER : await svc.feeTierAt(userId);
+  const tierVolume = input.subAccountId == null && kind !== 'copy.mirror' && !isPlacedForThem(input.clientOrderId);
 
   await svc.assertOwnerFeeSchedulePublished(market, undefined, feeTier);
 
   const feeIfc = await ifcFeeAtPlacement(
     input.feeCurrency,
     input.side === 'buy' ? market.baseAsset : market.quoteAsset,
-    !seeded &&
-      input.subAccountId == null &&
+    input.subAccountId == null &&
       market.kind === 'spot' &&
       !market.paper &&
       kind !== 'copy.mirror' &&
@@ -194,16 +179,6 @@ export async function placeOrderInner(
     () => svc.touch(market.id),
     !svc.allowUnpublishedPairRules,
   );
-
-  if (seeded) {
-    if (orderType !== 'limit') {
-      throw new TradeError('seed/mm orders must be limit post-only (liquidity provision only)', 'trade.seed_must_make');
-    }
-    tif = 'PO';
-  }
-  if (tif === 'PO' && orderType !== 'limit') {
-    throw new TradeError('post-only requires a limit price', 'trade.invalid_price');
-  }
 
   let fundingPrice: Amount | null = null;
   let protectionPrice: Amount | null = null;
@@ -252,8 +227,8 @@ export async function placeOrderInner(
     marketSellLimitPrice = bid != null && bid > floor ? bid : floor;
   }
 
-  let checks: RiskChecks = seeded ? { door, limits: 'seeded' } : 'reduces';
-  if (!seeded && (input as { reduceOnly?: boolean }).reduceOnly !== true) {
+  let checks: RiskChecks = 'reduces';
+  if ((input as { reduceOnly?: boolean }).reduceOnly !== true) {
     const limits = await svc.assertOwnerOrderLimit(market, input.qty, fundingPrice ?? marketSellLimitPrice ?? protectionPrice);
     checks = { door, limits };
     if (addsRestingOrder(orderType, tif, input)) {
@@ -279,7 +254,6 @@ export async function placeOrderInner(
     tierVolume,
     feeIfc,
     protectionPrice,
-    seeded,
     attribution,
     lifecycleProof,
     engineRequest: svc.toEngineRequest(orderId, userId, input, orderType, tif, protectionPrice, lifecycleProof),
@@ -301,7 +275,7 @@ async function insertWithinOpenOrderCaps<T>(
   const clientOrderId = input.clientOrderId ?? '';
   if (!addsRestingOrder(order.orderType, order.tif, input)) return insert(svc.sql);
   const reduces = 'reduceOnly' in input && input.reduceOnly === true;
-  const personCap = input.seeded === true || reduces ? null : await svc.openOrdersCapFor(userId, clientOrderId);
+  const personCap = reduces ? null : await svc.openOrdersCapFor(userId, clientOrderId);
   const throttle = (await currentRisk(svc.sql, marketId))?.throttle ?? null;
   const marketCap =
     throttle !== null && input.side === 'sell' && (await svc.isPendingBracketExit(userId, clientOrderId, { entryDone: true, marketId }))
@@ -373,22 +347,19 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
   const hold = { assetId: rawHold.assetId, amount: parseAmount(rawHold.amount) };
   const perks = evidence.perks as { feeDiscountBps: number };
   const protectionPrice = evidence.protectionPrice == null ? null : parseAmount(String(evidence.protectionPrice));
-  const seeded = evidence.seeded === true;
   const attribution = evidence.attribution as AuthAttribution;
   const lifecycleProof = evidence.lifecycleProof as LifecycleAdmissionProof;
   const engineRequest = evidence.engineRequest as EngineSubmitRequest;
   if (!(await svc.findOrder(orderId))) await svc.refuseRestartedEngineSequence(market);
   const feeTier = typeof evidence.feeTier === 'string' ? evidence.feeTier : REGULAR_FEE_TIER;
   const tierVolume =
-    typeof evidence.tierVolume === 'boolean'
-      ? evidence.tierVolume
-      : !seeded && input.subAccountId == null && !isPlacedForThem(input.clientOrderId);
+    typeof evidence.tierVolume === 'boolean' ? evidence.tierVolume : input.subAccountId == null && !isPlacedForThem(input.clientOrderId);
   const feeIfc = readFeeIfc(evidence.feeIfc);
   const insertOrder = async (db: Queryable) => db<Array<{ id: string; created_at: Date }>>`
     INSERT INTO trade.orders (
       id, user_id, sub_account_id, market_id, client_order_id, side, type,
       price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, fee_currency, fee_ifc_discount_bps,
-      protection_price, seeded, lifecycle_proof, engine_request, replacement_of, replacement_request_hash, session_id, api_key_id, tag
+      protection_price, lifecycle_proof, engine_request, replacement_of, replacement_request_hash, session_id, api_key_id, tag
     ) VALUES (
       ${orderId}, ${userId}, ${input.subAccountId ?? null}, ${market.id}, ${input.clientOrderId!},
       ${input.side}, ${orderType},
@@ -397,7 +368,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${perks.feeDiscountBps}, ${feeTier}, ${tierVolume},
       ${feeIfc?.tokenAsset ?? null}, ${feeIfc?.discountBps ?? null},
       ${protectionPrice === null ? null : formatAmount(protectionPrice)}::numeric,
-      ${seeded}, ${JSON.stringify(lifecycleProof)}::text::jsonb, ${JSON.stringify(engineRequest)}::text::jsonb,
+      ${JSON.stringify(lifecycleProof)}::text::jsonb, ${JSON.stringify(engineRequest)}::text::jsonb,
       ${input.replacementOf ?? null}, ${input.replacementRequestHash ?? null},
       ${attribution.sessionId}, ${attribution.apiKeyId}, ${input.tag ?? null}
     )
@@ -412,7 +383,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
     const raced = await svc.findOrder(orderId);
     if (raced) {
       assertSameFeeCurrency(raced, input, market);
-      return assertSamePlaceCommand(raced, input, orderType, tif, seeded);
+      return assertSamePlaceCommand(raced, input, orderType, tif);
     }
     throw new TradeError(`order ${orderId} vanished between insert and read`, 'trade.order_not_found');
   }
@@ -487,13 +458,13 @@ export async function placePaperOrderIsolated(
   const holdAsset = input.side === 'buy' ? market.quoteAsset : market.baseAsset;
   const orderId = orderIdFor(userId, market.id, input.clientOrderId as string);
   const existing = await svc.findOrder(orderId);
-  if (existing) return assertSamePlaceCommand(existing, input, orderType, tif, false);
+  if (existing) return assertSamePlaceCommand(existing, input, orderType, tif);
 
   const insertOrder = (db: Queryable) =>
     db`
     INSERT INTO trade.orders (
       id, user_id, sub_account_id, market_id, client_order_id, side, type,
-      price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, protection_price, seeded, lifecycle_proof,
+      price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, protection_price, lifecycle_proof,
       replacement_of, replacement_request_hash, session_id, api_key_id, tag
     ) VALUES (
       ${orderId}, ${userId}, ${input.subAccountId ?? null}, ${market.id}, ${input.clientOrderId as string},
@@ -502,7 +473,7 @@ export async function placePaperOrderIsolated(
       ${formatAmount(input.qty)}::numeric, ${startSpotOrder('paper')}, ${tif},
       ${holdAsset}, ${formatAmount(0n)}::numeric, 0,
       null,
-      false, ${JSON.stringify(lifecycleProof)}::text::jsonb,
+      ${JSON.stringify(lifecycleProof)}::text::jsonb,
       ${input.replacementOf ?? null}, ${input.replacementRequestHash ?? null},
       ${attribution.sessionId}, ${attribution.apiKeyId}, ${input.tag ?? null}
     )
@@ -526,14 +497,14 @@ export async function placePaperOrderIsolated(
     });
     const placed = await svc.findOrder(orderId);
     if (!placed) throw new TradeError(`order ${orderId} vanished during paper place`, 'trade.order_not_found');
-    if (!wrote) return assertSamePlaceCommand(placed, input, orderType, tif, false);
+    if (!wrote) return assertSamePlaceCommand(placed, input, orderType, tif);
     await svc.publishOrderUpdated(placed);
     return placed;
   }
   const inserted = await insertOrder(svc.sql);
   if (inserted.length === 0) {
     const raced = await svc.findOrder(orderId);
-    if (raced) return assertSamePlaceCommand(raced, input, orderType, tif, false);
+    if (raced) return assertSamePlaceCommand(raced, input, orderType, tif);
     throw new TradeError(`order ${orderId} vanished between insert and read`, 'trade.order_not_found');
   }
   const settled = await svc.findOrder(orderId);

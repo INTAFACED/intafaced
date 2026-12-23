@@ -24,10 +24,7 @@ export function openOrderDoor(
 }
 
 export type RiskChecks =
-  | { readonly door: OpenDoor; readonly limits: WithinLimits | 'seeded' }
-  | 'reduces'
-  | 'replays_stored_admission'
-  | 'not_an_order_on_our_book';
+  { readonly door: OpenDoor; readonly limits: WithinLimits } | 'reduces' | 'replays_stored_admission' | 'not_an_order_on_our_book';
 
 export interface RiskPass {
   readonly kind: TradingOperationKind;

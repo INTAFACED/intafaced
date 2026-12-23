@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { heldReadSeconds, type OrderIntent, type VenueApi, type VenueOrder, type VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
+import { shownOnDesk } from '../../venue/send-memory';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import type { CloseQuote } from './FlattenReviewSheet';
@@ -30,7 +31,9 @@ async function settledClose(
     elsewhere === null ? venue.orderByClientId(owner, clientOrderId) : venue.ordersByClientIdOn(elsewhere, owner, clientOrderId)
   ).catch(() => null);
   const order = back?.ok ? back.data.value : null;
-  return order && SETTLED_STATUSES.includes(order.status) ? order : null;
+  if (!order || !SETTLED_STATUSES.includes(order.status)) return null;
+  shownOnDesk(owner, clientOrderId);
+  return order;
 }
 
 export async function closeUnanswered(
@@ -110,7 +113,8 @@ export async function sendClose(
       lostClosesOf(owner, position).flatMap((one) => (one.intent.clientOrderKey === key ? (to(one) ?? []) : one)),
     );
   if (!sentBefore) putLost(owner, position, [...lostClosesOf(owner, position), { intent, part, clientOrderId: null, state: 'sending' }]);
-  const answer = await run(intent, sentBefore ? { resendLostWithSameSignature: true } : undefined).catch(() => NO_ANSWER);
+  const opts = { ...(part === 100 && { whole: true }), ...(sentBefore && { resendLostWithSameSignature: true }) };
+  const answer = await run(intent, opts).catch(() => NO_ANSWER);
   if (answer.kind === 'unknown' || answer.kind === 'waiting') {
     const id = answer.kind === 'unknown' ? answer.clientOrderId : null;
     update((was) => ({ ...was, clientOrderId: id ?? was.clientOrderId, state: 'unanswered' }));

@@ -2,7 +2,6 @@ import type { EventBus } from '@intafaced/events';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
-import { recoverMatchingAccountId } from '../../mm/fill-account.js';
 import { TradeError, type OrderRecord, type OrderStatus } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { keepEngineLeft } from './fill-booking.js';
@@ -64,14 +63,8 @@ export async function settleFillEvent(
   if (!taker) throw new TradeError(`order ${input.takerOrderId} not found`, 'trade.order_not_found');
 
   const makerRow = await svc.findOrder(settlementOrderId(input.makerOrderId));
-  const makerAccountId = recoverMatchingAccountId({
-    eventAccountId: input.makerAccountId,
-    orderUserId: makerRow?.userId,
-  });
-  const takerAccountId = recoverMatchingAccountId({
-    eventAccountId: input.takerAccountId,
-    orderUserId: taker.userId,
-  });
+  const makerAccountId = input.makerAccountId?.trim() || makerRow?.userId || '';
+  const takerAccountId = input.takerAccountId?.trim() || taker.userId;
 
   await withMoneySpan(
     'trade.settleFillEvent',

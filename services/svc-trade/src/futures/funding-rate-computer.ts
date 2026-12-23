@@ -119,7 +119,6 @@ export interface FundingRatePeriodStore {
   get(periodId: string): Promise<FundingRatePeriodRecord | null>;
   save(row: FundingRatePeriodWrite): Promise<FundingRatePeriodRecord>;
   recent(input: { marketId: string | null; limit: number }): Promise<readonly FundingRatePeriodRecord[]>;
-  latestPublishedEnd(marketId: string): Promise<Date | null>;
   overlappingPublished(marketId: string, start: Date, end: Date): Promise<FundingRatePeriodRecord | null>;
 }
 
@@ -201,11 +200,6 @@ export function sqlFundingRatePeriodStore(sql: Sql): FundingRatePeriodStore {
          ORDER BY computed_at DESC, period_id DESC
          LIMIT ${limit}`;
       return rows.map(presentPeriod);
-    },
-    async latestPublishedEnd(marketId) {
-      const [row] = await sql<{ end: Date | null }[]>`
-        SELECT max(period_end) AS end FROM trade.funding_rate_periods WHERE market_id = ${marketId} AND status = 'published'`;
-      return row?.end ?? null;
     },
     async overlappingPublished(marketId, start, end) {
       const [row] = await sql<PeriodRow[]>`

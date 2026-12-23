@@ -65,13 +65,7 @@ function samePlacementExtras(params: {
   return true;
 }
 
-export function assertSamePlaceCommand(
-  order: OrderRecord,
-  input: PlaceOrderInput,
-  orderType: OrderType,
-  tif: TimeInForce,
-  seeded: boolean,
-): OrderRecord {
+export function assertSamePlaceCommand(order: OrderRecord, input: PlaceOrderInput, orderType: OrderType, tif: TimeInForce): OrderRecord {
   const same =
     order.clientOrderId === input.clientOrderId &&
     order.subAccountId === (input.subAccountId ?? null) &&
@@ -80,7 +74,6 @@ export function assertSamePlaceCommand(
     order.qty === input.qty &&
     order.price === (input.price ?? null) &&
     order.tif === tif &&
-    order.seeded === seeded &&
     order.replacementOf === (input.replacementOf ?? null) &&
     order.replacementRequestHash === (input.replacementRequestHash ?? null) &&
     (order.engineRequest == null || samePlacementExtras({ stored: order.engineRequest, input, orderType, tif }));
