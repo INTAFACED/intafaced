@@ -842,7 +842,6 @@
       "src/auth/webauthn-ml-dsa.test.ts": 2328,
       "src/auth/webauthn-new-device.test.ts": 1865,
       "src/auth/webauthn.test.ts": 2287,
-      "src/blueprint-profile.test.ts": 6677,
       "src/callers.test.ts": 2219,
       "src/closure/account-closure.pg.test.ts": 10612,
       "src/controls/account-archive.pg.test.ts": 7395,

@@ -982,20 +982,6 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       calledAt: ts(),
       graceExpiresAt: ts(),
     },
-    blueprintCreated: {
-      blueprintId: uid(),
-      userId: uid(),
-      engineVersion: '1',
-      visibility: 'private',
-    },
-    blueprintDeleted: { blueprintId: uid(), userId: uid(), erasedAt: ts() },
-    crewMemberCreated: {
-      crewId: uid(),
-      userId: uid(),
-      role: 'anchor',
-      crewSize: 2,
-      matchRunId: uid(),
-    },
     orderAccepted: { orderId: uid(), marketId: 'btc-usdt', sequence: 1 },
     orderFilled: {
       marketId: 'btc-usdt',

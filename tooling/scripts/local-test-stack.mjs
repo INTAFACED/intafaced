@@ -20,7 +20,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-matching · svc-trade · svc-pay · svc-bank · the services behind the Customer's
  *   More door, Notifications and P2P (svc-token, -p2p, -academy, -support, -market,
- *   -notify, -agents, -blueprint, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
+ *   -notify, -agents, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -136,7 +136,6 @@ import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
-import blueprint from './local-stack-services/blueprint.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
@@ -259,7 +258,6 @@ const SCHEMAS = [
   'academy',
   'support',
   'market',
-  'blueprint',
   'quant',
   'tax',
   'mining_pool',
@@ -787,7 +785,6 @@ const BACKEND_PKGS = [
   'svc-notify',
   'svc-support',
   'svc-market',
-  'svc-blueprint',
   'svc-quant',
   'svc-mining-pool',
   'svc-ops',
@@ -1449,7 +1446,6 @@ const EDGE_UPSTREAMS = {
   TOKEN_URL: 'token',
   AGENTS_URL: 'agents',
   P2P_URL: 'p2p',
-  BLUEPRINT_URL: 'blueprint',
   NOTIFY_URL: 'notify',
   ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
@@ -1479,7 +1475,6 @@ const SERVICES = [
   market,
   notify,
   agents,
-  blueprint,
   quant,
   tax,
   miningPool,
