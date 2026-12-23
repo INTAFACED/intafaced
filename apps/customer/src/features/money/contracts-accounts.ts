@@ -38,19 +38,6 @@ const eligibilitySchema = z.object({
     .nullable(),
 });
 export type Eligibility = z.infer<typeof eligibilitySchema>;
-const accountTermsSchema = z.object({
-  tier: z.string(),
-  version: z.string(),
-  currency: z.string(),
-  monthlyFee: money,
-  minimumBalance: money,
-  overdraftFee: money.nullable(),
-  included: z.array(z.string()),
-  overdraftBlocker: z.literal('bank.overdraft_switched_off').nullable().optional(),
-});
-export type AccountTerms = z.infer<typeof accountTermsSchema>;
-const accountCurrencySchema = z.object({ assetId: z.string(), spaceId: z.string(), balance: money });
-export type AccountCurrency = z.infer<typeof accountCurrencySchema>;
 const ADD_MONEY_METHODS = ['bank_transfer', 'pay_by_bank', 'card', 'wallet_pay'] as const;
 export type AddMoneyMethod = (typeof ADD_MONEY_METHODS)[number];
 const addMoneyQuoteSchema = z.object({
@@ -110,20 +97,6 @@ export const addMoneyRequestSchema = z.object({
   deliveryTx: z.string().nullable().default(null),
 });
 export type AddMoneyRequest = z.infer<typeof addMoneyRequestSchema>;
-export const linkedAccountSchema = z.object({
-  accountId: z.string(),
-  label: z.string(),
-  holderName: z.string(),
-  ibanMasked: z.string(),
-  country: z.string(),
-  state: z.enum(['unverified', 'verified']),
-  usable: z.boolean(),
-  blocker: z.enum(['bank.linked_account_unverified', 'bank.offramp_cooling_unset', 'bank.offramp_cooling_active']).nullable(),
-  verificationRail: z.literal('rail.bank').nullable(),
-  linkedAt: z.string(),
-  coolingOffEndsAt: z.string().nullable(),
-});
-export type LinkedAccount = z.infer<typeof linkedAccountSchema>;
 
 const incomingLineSchema = z.object({
   id: z.string(),
@@ -175,28 +148,3 @@ const recoverySweepSchema = z.object({
   refusalCode: z.string().nullable(),
 });
 export type RecoverySweep = z.infer<typeof recoverySweepSchema>;
-const salaryCreditSchema = z.object({
-  networkId: z.string(),
-  assetId: z.string(),
-  amount: money,
-  originatorName: z.string(),
-  state: z.enum(['pending', 'received', 'returned', 'reversed']),
-  refusalCode: z.string().nullable(),
-  creditMoveId: z.string().nullable(),
-  reversalMoveId: z.string().nullable(),
-  createdAt: z.string(),
-  receivedAt: z.string().nullable(),
-  reversedAt: z.string().nullable(),
-  legs: z.array(
-    z.object({
-      position: z.number().int(),
-      spaceId: z.string(),
-      amount: money,
-      status: z.enum(['pending', 'settled', 'rejected', 'unsplit']),
-      moveId: z.string().nullable(),
-      rejectionCode: z.string().nullable(),
-      unsplitMoveId: z.string().nullable(),
-    }),
-  ),
-});
-export type SalaryCredit = z.infer<typeof salaryCreditSchema>;

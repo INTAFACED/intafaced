@@ -95,7 +95,6 @@ vi.mock('./control/guards.js', seen.w(['setOverCapNoticeLogger']));
 vi.mock('./control/over-cap-signal.js', seen.w(['onCapturedOverCap']));
 vi.mock('./capture-reconcile-routes.js', seen.w(['registerCaptureReconcileRoutes']));
 vi.mock('./agents/merchant-watch-metrics-routes.js', seen.w(['registerMerchantWatchMetricsRoutes']));
-vi.mock('./subscriptions/index.js', seen.w(['registerSubscriptionCycleRoutes', 'SubscriptionService']));
 vi.mock('@intafaced/contracts/raw-body', seen.w(['retainRawBody']));
 vi.mock('./payout-reconciler.js', seen.w(['startPayoutReconciler']));
 vi.mock('./router.js', seen.w(['createPayRouter']));

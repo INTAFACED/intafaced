@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
 import type { Space } from '../client';
-import type { sorterListSchema, sorterRunSchema } from '../contracts';
+import type { sorterListSchema } from '../contracts';
+import type { BANK_SORTER_RUNS } from '@intafaced/contracts/bank-sorter-procedures';
 import type { z } from 'zod';
 import { IncomeSorter } from './IncomeSorter';
 
 let list: z.infer<typeof sorterListSchema>;
-let runs: z.infer<typeof sorterRunSchema>[] = [];
+let runs: z.infer<(typeof BANK_SORTER_RUNS)['output']> = [];
 const resourceOverride = (_load: unknown, key: string) => ({
   resource: { status: 'ready' as const, data: key.includes(':sorter.list:') ? list : runs },
   reload: () => undefined,

@@ -10,16 +10,11 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import {
   PayError,
   PayService,
-  assertDueSubscriptionsBatchLimit,
   assertDueWebhookDeliveriesBatchLimit,
-  assertCycleListLimit,
-  assertExecutionListLimit,
-  assertMandateListLimit,
   assertPaymentHistoryLimit,
   assertPaymentLinkListLimit,
   assertPaymentListLimit,
   assertSettlementListLimit,
-  assertSubscriptionListLimit,
   assertWebhookDeliveryListLimit,
   assertWebhookEndpointListLimit,
   assertWithdrawalListLimit,
@@ -37,14 +32,12 @@ import {
 import { FraudReviewError, MemoryFraudReviewQueue, assertFraudReviewListLimit, defaultFraudReviewQueue } from './fraud/review-queue.js';
 import { UserMoneyService } from './user-money-service.js';
 import { MemoryMerchantWebhookStore, MerchantWebhookService } from './merchant-webhooks.js';
-import { SubscriptionService } from './subscriptions/subscription-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { createPayRouter } from './router.js';
 import { createKybPspRouter } from './kyb-router.js';
 import { createMerchantStateRouter } from './merchant-state-router.js';
 import type { MerchantAccountControls } from './merchant-account-controls.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
-import { createSubscriptionRouter } from './subscription-router.js';
 import { scriptedSql, type SqlCall } from './scripted-sql.testkit.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -89,29 +82,9 @@ describe('svc-pay list/history limit unset refuse', () => {
     }
   });
 
-  it('webhook/subscription list asserts refuse blank / NaN / 0 — never invent 50', () => {
+  it('webhook list asserts refuse blank / NaN / 0 — never invent 50', () => {
     refusePay(assertWebhookDeliveryListLimit, 'pay.webhook_delivery_list_limit_unset');
     refusePay(assertWebhookEndpointListLimit, 'pay.webhook_endpoint_list_limit_unset');
-    refusePay(assertMandateListLimit, 'pay.subscription_mandate_list_limit_unset');
-    refusePay(assertSubscriptionListLimit, 'pay.subscription_list_limit_unset');
-    refusePay(assertExecutionListLimit, 'pay.subscription_execution_list_limit_unset');
-    refusePay(assertCycleListLimit, 'pay.subscription_cycle_list_limit_unset');
-  });
-
-  it('runDueSubscriptions worker batch refuses blank / NaN — never invent 50; owner may pass 50', () => {
-    refusePay(assertDueSubscriptionsBatchLimit, 'pay.due_subscriptions_batch_limit_unset');
-    expect(assertDueSubscriptionsBatchLimit(50)).toBe(50);
-    expect(assertDueSubscriptionsBatchLimit(1)).toBe(1);
-    expect(assertDueSubscriptionsBatchLimit(500)).toBe(500);
-    expect(() => assertDueSubscriptionsBatchLimit(0)).toThrow(PayError);
-    expect(() => assertDueSubscriptionsBatchLimit(501)).toThrow(PayError);
-    try {
-      assertDueSubscriptionsBatchLimit(10_000);
-      throw new Error('expected refuse');
-    } catch (e) {
-      expect(e).toBeInstanceOf(PayError);
-      expect((e as PayError).code).toBe('pay.validation_failed');
-    }
   });
 
   it('processDue worker batch refuses blank / NaN — never invent 25; owner may pass 25', () => {
@@ -145,12 +118,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     expect(assertWebhookDeliveryListLimit(50)).toBe(50);
     expect(assertWebhookEndpointListLimit(50)).toBe(50);
     expect(assertWebhookEndpointListLimit(201)).toBe(200);
-    expect(assertMandateListLimit(50)).toBe(50);
-    expect(assertSubscriptionListLimit(50)).toBe(50);
-    expect(assertExecutionListLimit(50)).toBe(50);
-    expect(assertCycleListLimit(50)).toBe(50);
-    expect(assertCycleListLimit(1)).toBe(1);
-    expect(assertCycleListLimit(201)).toBe(200);
     expect(assertPaymentListLimit(1)).toBe(1);
     expect(assertPaymentListLimit(200)).toBe(200);
     expect(assertPaymentListLimit(201)).toBe(200);
@@ -249,32 +216,7 @@ describe('svc-pay list/history limit unset refuse', () => {
       pricing: { feeBps: 100 },
       settlement_prefs: {},
     };
-    const subscriptionRow = {
-      id: '44444444-4444-4444-8444-444444444444',
-      mandate_id: '55555555-5555-4555-8555-555555555555',
-      merchant_id: MERCHANT,
-      customer_id: 'customer-1',
-      next_run_at: new Date(TEST_NOW_MS),
-      status: 'active',
-      cancelled_at: null,
-      path: 'crypto_invoice',
-      created_at: new Date(TEST_NOW_MS),
-      anchor_at: new Date(TEST_NOW_MS),
-      anchor_occurrence: 0,
-      paused_at: null,
-      resumed_at: null,
-      stalled_at: null,
-      stall_reason: null,
-      price_id: null,
-    };
-    const db = () =>
-      scriptedSql<Sql>((call) =>
-        call.text.includes('FROM pay.merchants')
-          ? [merchantRow]
-          : call.text.includes('FROM pay.subscriptions WHERE id')
-            ? [subscriptionRow]
-            : [],
-      );
+    const db = () => scriptedSql<Sql>((call) => (call.text.includes('FROM pay.merchants') ? [merchantRow] : []));
     const sentLimit = (calls: readonly SqlCall[]): unknown => {
       for (const call of calls) {
         const at = call.text.split('$?').findIndex((part) => /LIMIT\s*$/.test(part));
@@ -323,18 +265,6 @@ describe('svc-pay list/history limit unset refuse', () => {
       'pay.submerchant_permission_history_limit_unset',
     );
 
-    const subs = (sql: Sql) => new SubscriptionService(sql);
-    await omitted((sql) => subs(sql).listMandates(MERCHANT), 'pay.subscription_mandate_list_limit_unset');
-    await given((sql) => subs(sql).listMandates(MERCHANT, { limit: 7 }), 8);
-    await omitted((sql) => subs(sql).listSubscriptions(MERCHANT), 'pay.subscription_list_limit_unset');
-    await given((sql) => subs(sql).listSubscriptions(MERCHANT, { limit: 7 }), 8);
-    await omitted((sql) => subs(sql).listCycles(MERCHANT), 'pay.subscription_cycle_list_limit_unset');
-    await given((sql) => subs(sql).listCycles(MERCHANT, { limit: 7 }), 7);
-    await omitted((sql) => subs(sql).listExecutions(subscriptionRow.id), 'pay.subscription_execution_list_limit_unset');
-    await given((sql) => subs(sql).listExecutions(subscriptionRow.id, { limit: 7 }), 7);
-    await omitted((sql) => subs(sql).runDueSubscriptions(), 'pay.due_subscriptions_batch_limit_unset');
-    await given((sql) => subs(sql).runDueSubscriptions({ limit: 7 }), 7);
-
     expect(() => new MemoryFraudReviewQueue().listOpen(MERCHANT)).toThrow(
       expect.objectContaining({ code: 'pay.fraud_review_list_limit_unset' }),
     );
@@ -370,7 +300,6 @@ describe('svc-pay list/history limit unset refuse', () => {
   it('routers pass an omitted page size on as omitted, so the service refuses it', async () => {
     const USER = '33333333-3333-4333-8333-333333333333';
     const MERCHANT = '11111111-1111-4111-8111-111111111111';
-    const SUB = '44444444-4444-4444-8444-444444444444';
     const ctx = (scopes: string[]): Context => ({
       principal: {
         userId: USER,
@@ -498,28 +427,5 @@ describe('svc-pay list/history limit unset refuse', () => {
       refusedWith('pay.submerchant_permission_history_limit_unset'),
     );
     expect(tree.argsOf('permissionHistory')).toEqual([MERCHANT, MERCHANT, undefined]);
-
-    const subs = recording<SubscriptionService>({
-      getSubscription: async () => ({ id: SUB, merchantId: MERCHANT }),
-      listMandates: async (_m: string, o: { limit?: number }) => assertMandateListLimit(o.limit),
-      listSubscriptions: async (_m: string, o: { limit?: number }) => assertSubscriptionListLimit(o.limit),
-      listExecutions: async (_s: string, o: { limit?: number }) => assertExecutionListLimit(o.limit),
-      listCycles: async (_s: string, o: { limit?: number }) => assertCycleListLimit(o.limit),
-    });
-    const subCaller = createSubscriptionRouter(subs.service, pay.service).createCaller(ctx(['pay:read']));
-    await expect(subCaller.mandate.list({ merchantId: MERCHANT })).rejects.toSatisfy(
-      refusedWith('pay.subscription_mandate_list_limit_unset'),
-    );
-    expect(subs.argsOf('listMandates')[1]).toMatchObject({ limit: undefined });
-    await expect(subCaller.subscription.list({ merchantId: MERCHANT })).rejects.toSatisfy(refusedWith('pay.subscription_list_limit_unset'));
-    expect(subs.argsOf('listSubscriptions')[1]).toMatchObject({ limit: undefined });
-    await expect(subCaller.subscription.listExecutions({ subscriptionId: SUB })).rejects.toSatisfy(
-      refusedWith('pay.subscription_execution_list_limit_unset'),
-    );
-    expect(subs.argsOf('listExecutions')[1]).toEqual({ limit: undefined });
-    await expect(subCaller.subscription.cycles({ subscriptionId: SUB })).rejects.toSatisfy(
-      refusedWith('pay.subscription_cycle_list_limit_unset'),
-    );
-    expect(subs.argsOf('listCycles')[1]).toEqual({ limit: undefined });
   });
 });

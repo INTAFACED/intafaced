@@ -175,7 +175,7 @@ export async function founderRecordCall<R extends TrpcCallRecord>(
   return founderAskedCall(ctx, record, input, options);
 }
 
-export async function founderAskedCall<R extends TrpcCallRecord>(
+async function founderAskedCall<R extends TrpcCallRecord>(
   ctx: FounderCallContext,
   record: R,
   input: unknown,

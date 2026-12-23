@@ -42,30 +42,18 @@ describe('payload hash equals the owning service’s own function', () => {
   });
 });
 
-describe('card funding hashes equal svc-bank’s own function', () => {
-  it('bank.ops.requestCardProgrammeFunding binds the kind, amount and threshold as svc-bank consumes them; the reason is not in it (J-bank-26 #6)', () => {
-    const fund = {
-      kind: 'bank.card.funding',
-      fundingKind: 'fund',
-      amount: '1000',
-      threshold: '',
-      reason: 'TEST top up for the month',
-    } as const;
-    expect(payloadHashFor(fund)).toBe(
-      bankActionPayloadHash('bank.ops.requestCardProgrammeFunding', { kind: 'fund', amount: '1000', threshold: '' }),
+describe('card freeze hashes equal svc-bank’s own function', () => {
+  // Catches: an approved freeze of a stolen card that svc-bank refuses, because the console hashed it another way.
+  it('bank.ops.setCardStatus binds the card and its new status as svc-bank consumes them; the reason is not in it', () => {
+    const cardId = '9f8e7d6c-1111-4222-8333-444455556666';
+    const freeze = { kind: 'bank.card.status', cardId, status: 'frozen', reason: 'TEST the card was stolen' } as const;
+    expect(payloadHashFor(freeze)).toBe(bankActionPayloadHash('bank.ops.setCardStatus', { cardId, status: 'frozen' }));
+    expect(payloadHashFor({ ...freeze, status: 'active' })).toBe(
+      bankActionPayloadHash('bank.ops.setCardStatus', { cardId, status: 'active' }),
     );
-    expect(payloadHashFor({ ...fund, reason: 'a different reason entirely' })).toBe(payloadHashFor(fund));
-    expect(payloadHashFor({ ...fund, amount: '1001' })).not.toBe(payloadHashFor(fund));
-    expect(payloadHashFor({ ...fund, fundingKind: 'defund' })).not.toBe(payloadHashFor(fund));
-    const reload = { ...fund, fundingKind: 'auto_reload', threshold: '500' } as const;
-    expect(payloadHashFor(reload)).toBe(
-      bankActionPayloadHash('bank.ops.requestCardProgrammeFunding', { kind: 'auto_reload', amount: '1000', threshold: '500' }),
-    );
-    expect(proposeInputFor(fund)).toMatchObject({
-      actionType: 'bank.ops.requestCardProgrammeFunding',
-      targetService: 'svc-bank',
-      targetId: 'bank.ops.requestCardProgrammeFunding',
-    });
+    expect(payloadHashFor({ ...freeze, reason: 'a different reason entirely' })).toBe(payloadHashFor(freeze));
+    expect(payloadHashFor({ ...freeze, cardId: '5a3b9c10-1111-4222-8333-444455556666' })).not.toBe(payloadHashFor(freeze));
+    expect(proposeInputFor(freeze)).toMatchObject({ actionType: 'bank.ops.setCardStatus', targetService: 'svc-bank' });
   });
 });
 

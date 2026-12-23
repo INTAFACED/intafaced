@@ -4,7 +4,6 @@ import {
   BookOpen,
   Bell,
   Bot,
-  Building2,
   CalendarClock,
   ChartNoAxesColumn,
   ChartPie,
@@ -89,7 +88,6 @@ export const TILES: readonly Tile[] = [
   { id: 'agents', href: '/agents', icon: Bot, title: 'Agents tile', line: 'Agents line', section: 'Learn and build' },
   { id: 'bank', href: '/bank', icon: Landmark, title: 'Bank tile', line: 'Bank line', section: 'Money and pay' },
   { id: 'spaces', href: bankPath('spaces'), icon: Wallet, title: 'Spaces tile', line: 'Spaces line', section: 'Money and pay' },
-  { id: 'merchant', href: '/pay/merchant', icon: Building2, title: 'Merchant tile', line: 'Merchant line', section: 'Money and pay' },
   { id: 'p2p', href: '/p2p', icon: Users, title: 'P2P tile', line: 'P2P line', section: 'Money and pay' },
   { id: 'help', href: '/support', icon: CircleHelp, title: 'Help tile', line: 'Help line', section: 'Help' },
   {
@@ -147,7 +145,7 @@ interface ServiceGroup {
 const GROUP_ORDER: readonly ServiceGroupId[] = ['Home', 'Money', 'Trade', 'Pay', 'More', 'Web3', 'Account', 'Information'];
 function groupOf(room: Room): ServiceGroupId | undefined {
   if (room.alias || room.hidden || /[:*]/.test(room.path)) return undefined;
-  if (room.business && room.path !== '/pay/merchant' && room.path !== '/bank/business') return undefined;
+  if (room.business) return undefined;
   if (room.area === 'public') return 'Information';
   if (room.area === 'web3') return 'Web3';
   if (room.area === 'person') return 'Account';

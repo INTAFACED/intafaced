@@ -15,7 +15,6 @@ const en = {
   business: 'Business',
   businessNamed: '{name} · Business',
   subAccounts: 'Sub-accounts',
-  openBusiness: 'Open a business account',
   businessUnread: 'Business accounts could not be read. Only Personal is shown.',
   businessRetry: 'Try again',
   businessGone: 'That business is not one of your accounts, so Personal is shown.',
