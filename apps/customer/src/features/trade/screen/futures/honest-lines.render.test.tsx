@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPractice } from '../../../../shared/practice';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
-import { accountOf, forgetAccountLasts, LINE_WITHIN_MS, pastDays, type OrderAsked } from './account-lasts';
+import { accountOf, forgetAccountLasts, LINE_WITHIN_MS, pastDays, type OrderAsked } from './account-lasts-read';
 import { replay, type ReplayAsk } from './account-replay';
 import { AccountLastsRow, HomeShutRow } from './HonestLines';
 
