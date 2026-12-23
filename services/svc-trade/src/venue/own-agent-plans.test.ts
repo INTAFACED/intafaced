@@ -8,7 +8,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { OwnAgentRules } from '@intafaced/contracts/trade-own-agents-procedures';
 import { createTestDatabase } from '@intafaced/db';
-import { compare, mul, parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import { compare, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   subAccountTransferAssetOf,
   VenueRefusalError,
@@ -32,7 +32,7 @@ import { InMemoryPlanStore, SqlPlanStore, type PlanRecord } from './own-agent-pl
 import { OwnAgentPlans, planOrderId } from './own-agent-plans.js';
 import type { OwnAgentPolicy, OwnAgentPolicyAnswer } from './own-agent-policy-client.js';
 import { InMemoryRebalanceStore, OwnAgentRebalance } from './own-agent-rebalance.js';
-import { ownAgentResults } from './own-agent-results.js';
+import { fillResults, ownAgentResults } from './own-agent-results.js';
 import { OwnAgentTrading } from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { ProtectionError, type ProtectionCreated, type VenueProtections } from './protections.js';
@@ -223,11 +223,41 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   const later = (ms: number) => (clock = new Date(clock.getTime() + ms));
   const plan = async () => (await store.find(USER, AGENT))!;
   const fills = async () => (await sim.fills(subA, new Date(0))).value;
+  const btc = async () => (await sim.balances(subA)).value.find((b) => b.asset === 'BTC')?.total ?? ZERO;
   const results = async () =>
     (await ownAgentResults({ venue, allowances, plans: store, events: store, now: () => clock }, person, [AGENT])).agents[0]!;
 
   const GRID: OwnAgentRules = { kind: 'grid', base: 'BTC', lower: '58000', upper: '62000', grids: 2, perGrid: '20' };
   const DCA: OwnAgentRules = { kind: 'dca', base: 'BTC', amount: '20', every: 'daily' };
+
+  // Catches: a grid selling a step it never bought, or its result leaving out the cost or a fee: every amount is valid, so only the sums show it.
+  it('a grid buys at its line, sells what it bought at the next, and its result is the sale less its cost and fees', async () => {
+    await running(GRID);
+    await plans.tick();
+    expect(await fills()).toEqual([]);
+    await moveTestLadder(sim, 'BTC-USDC', a('59900'));
+    await plans.tick();
+    await plans.tick();
+    const [bought, ...more] = await fills();
+    expect(more).toEqual([]);
+    expect(bought).toMatchObject({ side: 'buy', amount: a('0.0003') });
+    clock = new Date(clock.getTime() + 1_000);
+    vi.setSystemTime(clock);
+    await moveTestLadder(sim, 'BTC-USDC', a('62100'));
+    await plans.tick();
+    await plans.tick();
+    const all = await fills();
+    expect(all.map((f) => f.side).sort()).toEqual(['buy', 'sell']);
+    const seen = await results();
+    const made = fillResults(all, 'USDC').reduce((s, r) => s + r.made!, ZERO);
+    expect(seen.today).toEqual({ made: formatAmount(made), orders: 2, refused: 0 });
+    expect(compare(made, ZERO)).toBe(1);
+    expect(seen.recent.filter((e) => e.kind === 'order').map((e) => [e.side, e.state])).toEqual([
+      ['sell', 'filled'],
+      ['buy', 'filled'],
+    ]);
+    expect(await btc()).toBeLessThan(a('0.0001'));
+  });
 
   // Catches: the switch read only before the quote: the order signs after the pause, and its allowance stays held.
   it('a pause that lands while an order is being prepared stops it before it is signed, and gives its room back', async () => {
@@ -294,6 +324,53 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     later(86_400_000);
     await plans.tick();
     expect(await fills()).toEqual([]);
+  });
+
+  // Catches: a rebalance that trades the wrong way or leaves the drift, with every order valid by itself.
+  it('a rebalancer brings the coins back to the shares set', async () => {
+    await running({ kind: 'rebalance', targets: [{ asset: 'BTC', percent: '30' }], every: 'weekly' });
+    await plans.tick();
+    const [bought] = await fills();
+    expect(bought).toMatchObject({ side: 'buy', symbol: 'BTC-USDC' });
+    await plans.tick();
+    expect(await fills()).toHaveLength(1);
+  });
+
+  // Catches: a second pass setting a second stop on one position, or a stop on the wrong side of the entry price.
+  it('a stop guard sets one stop on a position opened after it started, for its whole size, and none on one it was started over', async () => {
+    const open = (size: string, tag: string) =>
+      own(main(), {
+        kind: 'place_order',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        type: 'market',
+        amount: a(size),
+        price: a('70000'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:${tag}`,
+        builderFee: null,
+      });
+    await own(main(), { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' });
+    await open('0.001', 'before');
+    await running({ kind: 'stop', owner, distancePct: '5' });
+    await plans.tick();
+    expect(stops).toEqual([]);
+    await open('0.002', 'after');
+    stopRefusal = new ProtectionError('trade.protection_agent_unapproved', 'TEST refusal', 409);
+    await plans.tick();
+    expect(stops).toEqual([]);
+    expect((await plan()).lastCode).toBe('trade.protection_agent_unapproved');
+    stopRefusal = null;
+    later(60_000);
+    await plans.tick();
+    later(60_000);
+    await plans.tick();
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toMatchObject({ owner, symbol: 'BTC-PERP', kind: 'stop_market', side: 'sell', quantity: '0.002' });
+    const entry = (await sim.positions(main())).value[0]!.entryPrice;
+    expect(compare(a(stops[0]!.triggerPrice as string), entry)).toBe(-1);
+    expect(compare(sub(entry, a(stops[0]!.triggerPrice as string)), mul(entry, a('0.06'), 'ceil'))).toBe(-1);
   });
 });
 

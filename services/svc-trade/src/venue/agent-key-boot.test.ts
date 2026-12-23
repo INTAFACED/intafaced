@@ -4,6 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keccak256, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import { encodeVenueWire, type UserVenueAgent, type UserVenueDescriptor } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
 
@@ -12,6 +14,9 @@ const TRADE_PROFILE = JSON.parse(readFileSync(resolve(HERE, '../../../../tooling
   values: { TRADE_AGENT_KEY_SEED: { value: string } };
 };
 const PUBLIC_TEST_SEED = TRADE_PROFILE.values.TRADE_AGENT_KEY_SEED.value;
+const MINTED_SECRET_SEED = 'a'.repeat(64);
+const USER_ID = '11111111-1111-4111-8111-111111111111';
+const OWNER = '0x00000000000000000000000000000000000000a1';
 
 interface MockApprovalRow {
   user_id: string;
@@ -184,6 +189,66 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     });
     await expect(bootWith({ venueUrl: venue.url, seed: PUBLIC_TEST_SEED, appEnv: 'prod' })).rejects.toMatchObject({
       code: 'trade.public_agent_key_seed',
+    });
+  });
+
+  // Catches: svc-trade waiting for the venue's answer about old test keys before it serves (45 seconds at every start of
+  // the beta), or a start that no longer reports a key anyone can sign with; both only show on a venue that answers late.
+  it('reports any public-seed agent key still live on a non-simulator venue for revocation, without holding the start', async () => {
+    const publicProtectionAddr = privateKeyToAccount(
+      keccak256(toHex(`intafaced protection key\u0000${PUBLIC_TEST_SEED}\u0000${USER_ID}\u0000${OWNER}`)),
+    ).address.toLowerCase();
+    const lines: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      lines.push(String(chunk));
+      return true;
+    });
+
+    let started = () => {};
+    const liveVenue = await startStubVenue(
+      {
+        id: 'hyperliquid-testnet',
+        displayName: 'TEST venue (testnet)',
+        kind: 'external-dex',
+        sequencedDepth: false,
+        proofLevel: 'partner-sandbox',
+      },
+      [{ address: publicProtectionAddr, name: 'protections', validUntil: null }],
+      new Promise<void>((ok) => (started = ok)),
+    );
+    servers.push(liveVenue.close);
+
+    await bootWith({
+      venueUrl: liveVenue.url,
+      seed: MINTED_SECRET_SEED,
+      appEnv: 'dev',
+      approvalRows: [
+        {
+          user_id: USER_ID,
+          business_key: `protection-agent:${OWNER}:${publicProtectionAddr}`,
+          owner: OWNER,
+          sub_account: null,
+          agent_address: publicProtectionAddr,
+          agent_name: 'protections',
+        },
+      ],
+    });
+
+    started();
+
+    const warning = await vi.waitFor(() => {
+      const line = lines.find((l) => l.includes('"trade.public_agent_key_still_approved"'));
+      expect(line).toBeDefined();
+      return JSON.parse(line!) as Record<string, unknown>;
+    });
+    expect(warning).toMatchObject({
+      level: 'warn',
+      venueId: 'hyperliquid-testnet',
+      owner: OWNER,
+      agentAddress: publicProtectionAddr,
+      agentName: 'protections',
+      kind: 'protections',
+      action: 'revoke_agent',
     });
   });
 });
