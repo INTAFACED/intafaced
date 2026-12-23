@@ -6,7 +6,6 @@ export const helpDeskCopy = defineCopy('public.help-desk', {
   more: 'More from Help',
   officialChannels: 'Official channels and scam guides',
   mulePolicy: 'Money mule policy',
-  learn: 'Learn the basics',
   getApp: 'Get the app',
   status: 'Platform status',
   notices: 'Notices',

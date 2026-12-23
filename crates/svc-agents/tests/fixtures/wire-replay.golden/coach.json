@@ -4,21 +4,6 @@
       "path": "coach.journal",
       "type": "mutation",
       "caller": "scope"
-    },
-    {
-      "path": "coach.policy",
-      "type": "query",
-      "caller": "public"
-    },
-    {
-      "path": "coach.runSession",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "coach.session",
-      "type": "query",
-      "caller": "scope"
     }
   ],
   "inputs": {
@@ -26,13 +11,7 @@
       "question": "x",
       "owner": "x",
       "requestId": "x"
-    },
-    "coach.policy": null,
-    "coach.runSession": {
-      "question": "x",
-      "requestId": "x"
-    },
-    "coach.session": {}
+    }
   },
   "answers": {
     "401 {\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journal\",\"requestId\":\"<request>\"}}}": "coach.journal valid anon | coach.journal absent anon | coach.journal wrong-type anon | coach.journal empty anon | coach.journal extra-key anon",
@@ -41,18 +20,6 @@
     "403 {\"error\":{\"message\":\"Scope \\\"agents:execute\\\" requires an interactive session and cannot be used from an API key\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"coach.journal\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.interactive_only\",\"cause\":{\"code\":\"scope.interactive_only\"}}}}": "coach.journal valid key | coach.journal absent key | coach.journal wrong-type key | coach.journal empty key | coach.journal extra-key key",
     "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.journal\",\"requestId\":\"<request>\"}}}": "coach.journal absent execute",
     "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.journal\",\"requestId\":\"<request>\"}}}": "coach.journal wrong-type execute",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"question\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"owner\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"requestId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.journal\",\"requestId\":\"<request>\"}}}": "coach.journal empty execute",
-    "200 {\"result\":{\"data\":{\"notAdvice\":true,\"positionsReferencedForbidden\":true,\"licensedLibraryNeverInvented\":true,\"emptyCatalogRefuses\":true,\"refuseReasons\":[\"curriculum_empty\",\"library_import_pending\",\"invented_library\",\"positions_not_decided\",\"advice_forbidden\"],\"userMessageKey\":\"agents.error.capability_unavailable\",\"allowedTasks\":[],\"inventsLibraryTitles\":false,\"inventsLessonBodies\":false,\"inventsPositions\":false,\"inventsTradeRecommendations\":false}}}": "coach.policy valid anon | coach.policy valid read | coach.policy valid execute | coach.policy valid admin | coach.policy valid key | coach.policy absent anon | coach.policy absent read | coach.policy absent execute | coach.policy absent admin | coach.policy absent key | coach.policy wrong-type anon | coach.policy wrong-type read | coach.policy wrong-type execute | coach.policy wrong-type admin | coach.policy wrong-type key | coach.policy empty anon | coach.policy empty read | coach.policy empty execute | coach.policy empty admin | coach.policy empty key | coach.policy extra-key anon | coach.policy extra-key read | coach.policy extra-key execute | coach.policy extra-key admin | coach.policy extra-key key",
-    "401 {\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\"}}}": "coach.runSession valid anon | coach.runSession absent anon | coach.runSession wrong-type anon | coach.runSession empty anon | coach.runSession extra-key anon",
-    "403 {\"error\":{\"message\":\"agents.execute_scope_unset\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\"}}}": "coach.runSession valid read | coach.runSession valid admin | coach.runSession absent read | coach.runSession absent admin | coach.runSession wrong-type read | coach.runSession wrong-type admin | coach.runSession empty read | coach.runSession empty admin | coach.runSession extra-key read | coach.runSession extra-key admin",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_format\\\",\\n    \\\"format\\\": \\\"regex\\\",\\n    \\\"pattern\\\": \\\"/^[A-Za-z0-9:_-]{8,200}$/\\\",\\n    \\\"path\\\": [\\n      \\\"requestId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid string: must match pattern /^[A-Za-z0-9:_-]{8,200}$/\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\"}}}": "coach.runSession valid execute | coach.runSession extra-key execute",
-    "403 {\"error\":{\"message\":\"Scope \\\"agents:execute\\\" requires an interactive session and cannot be used from an API key\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.interactive_only\",\"cause\":{\"code\":\"scope.interactive_only\"}}}}": "coach.runSession valid key | coach.runSession absent key | coach.runSession wrong-type key | coach.runSession empty key | coach.runSession extra-key key",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\"}}}": "coach.runSession absent execute",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\"}}}": "coach.runSession wrong-type execute",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"question\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"requestId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.runSession\",\"requestId\":\"<request>\"}}}": "coach.runSession empty execute",
-    "401 {\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.session\",\"requestId\":\"<request>\"}}}": "coach.session valid anon | coach.session absent anon | coach.session wrong-type anon | coach.session empty anon | coach.session extra-key anon",
-    "500 {\"error\":{\"message\":\"coach grounding is unset in the wire replay\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"coach.session\",\"requestId\":\"<request>\"}}}": "coach.session valid read | coach.session valid execute | coach.session valid admin | coach.session valid key | coach.session empty read | coach.session empty execute | coach.session empty admin | coach.session empty key | coach.session extra-key read | coach.session extra-key execute | coach.session extra-key admin | coach.session extra-key key",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.session\",\"requestId\":\"<request>\"}}}": "coach.session absent read | coach.session absent execute | coach.session absent admin | coach.session absent key",
-    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.session\",\"requestId\":\"<request>\"}}}": "coach.session wrong-type read | coach.session wrong-type execute | coach.session wrong-type admin | coach.session wrong-type key"
+    "400 {\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"question\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"owner\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"requestId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"coach.journal\",\"requestId\":\"<request>\"}}}": "coach.journal empty execute"
   }
 }

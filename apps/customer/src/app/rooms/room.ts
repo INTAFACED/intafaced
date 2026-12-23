@@ -25,7 +25,7 @@ export type Room = {
   gone?: string;
 };
 
-export type Area = 'public' | 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'team' | 'web3';
+export type Area = 'public' | 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'web3';
 export type RoomIn<A extends Area> = Room & { area: A };
 
 export function areaRooms<A extends Area, const T extends Record<string, string>>(

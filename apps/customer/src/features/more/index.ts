@@ -11,5 +11,4 @@ export {
   ticketReference,
 } from './support-desk';
 export { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
-export { LearnPart } from './learn/LearnRoom';
 export { type AgentAccount, readAgentConnections } from './agent-connect-api';

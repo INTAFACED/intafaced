@@ -17,7 +17,6 @@ const PLACES = [
   { href: '/trade/buy', icon: 'money', name: 'buy', sub: 'buySub' },
   { href: '/trade/convert', icon: 'swap', name: 'convert', sub: 'convertSub' },
   { href: DESK_PATH, icon: 'desk', name: 'desk', sub: 'deskSub' },
-  { href: '/learn', icon: 'book', name: 'learn', sub: 'learnSub' },
   { href: '/help', icon: 'help', name: 'help', sub: 'helpSub' },
 ] as const satisfies readonly { href: string; icon: IconName; name: string; sub: string }[];
 
