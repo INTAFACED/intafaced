@@ -69,6 +69,7 @@ import {
 } from './agents-own.js';
 import { ownAgentUsageLimitsInputSchema, ownAgentUsageLimitsSchema } from './agents-usage-limits.js';
 import { idInput, ownBackgroundRunSchema } from './agents-call-schemas.js';
+import { stepUpApprovalField } from './bank-call-schemas.js';
 
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
@@ -210,6 +211,7 @@ export const AGENTS_OWN_SAVE = defineProcedure({
     instructions: z.string().max(20_000),
     tools: z.array(z.string().max(120)).max(50),
     perSessionCap: z.string().max(64).nullable(),
+    stepUpApprovalId: stepUpApprovalField,
   }),
   output: ownAgentSchema,
   samples: [
@@ -289,6 +291,7 @@ export const AGENTS_OWN_LIMITS_SET = defineProcedure({
     perCall: z.string().max(64).nullable(),
     perSession: z.string().max(64).nullable(),
     perPeriod: z.string().max(64).nullable(),
+    stepUpApprovalId: stepUpApprovalField,
   }),
   output: ownAgentLimitsSchema,
   samples: [

@@ -334,9 +334,9 @@ const idOf = (order: VenueOrder) => order.venueClientOrderId;
 const notOurs = (coin: string) => no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be changed here.`);
 
 const nameOf = (role: ExitLeg[0]) => (role === 'stop_loss' ? 'stop' : 'target');
-/** An old one that goes because a new one stands in its place: that is one change, not two. */
+/** An old one that goes because another stands in its place: that is one change, not two. */
 const replaced = (one: ExitChange, all: readonly ExitChange[]) =>
-  one.kind === 'drop' && all.some((other) => other.kind === 'place' && other.role === one.role);
+  one.kind === 'drop' && all.some((other) => other.kind !== 'drop' && other.role === one.role);
 function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role)} of your ${coin} ${position.side}`;
