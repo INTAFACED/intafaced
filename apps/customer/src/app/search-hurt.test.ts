@@ -10,10 +10,14 @@ import { searchHurtCopy } from './search-hurt-copy';
 
 type Own = { orders?: readonly VenueOrder[] | null; protections?: OwnRisk['account']['protections'] } & Partial<OwnRisk>;
 
-function ask(name: Parameters<typeof hurtFixture>[0] | 'nothing', typed: string, over: Own & { hidden?: boolean } = {}) {
-  const { hidden = false, orders = [], protections = [], ...own } = over;
+function ask(
+  name: Parameters<typeof hurtFixture>[0] | 'nothing',
+  typed: string,
+  over: Own & { hidden?: boolean; unlisted?: boolean } = {},
+) {
+  const { hidden = false, unlisted = false, orders = [], protections = [], ...own } = over;
   const base = hurtFixture(name === 'nothing' ? 'isolated' : name);
-  const account = { ...base, orders, protections, positions: name === 'nothing' ? [] : base.positions };
+  const account = { ...base, orders, protections, positions: name === 'nothing' ? [] : base.positions, ...(unlisted && { markets: null }) };
   const markets = base.markets!.map(({ symbol }) => {
     const coin = symbol.replace(/^xyz:|-PERP$/g, '');
     return { symbol, name: symbol, coin, coinName: coin, perp: true, last: '1', lot: '0.001', desk: `/trade/futures/${symbol}` };
@@ -123,6 +127,21 @@ it('an index and a share that close at another minute each keep their own hours,
     ['No outside price from 2026-12-24T18:15 to 2026-12-27T23:00', 'XYZ100'],
   ]);
   expect(ask('mixed', 'what can hurt me').note).toContain('is not known for: GOLD.');
+});
+
+// Catches: a read that failed told as "no stop on the way" or as nothing to worry about, so that a person puts a second stop or sleeps on a share.
+it('what did not load is named as unknown, never as nothing there', () => {
+  const move = ask('isolated', 'what if everything rises 1%', { orders: null });
+  expect(move.note).toContain('Your stops didn’t load');
+  expect(move.rows.map(({ hint }) => hint)).toEqual(['']);
+  const crash = ask('isolated', 'what can hurt me', { protections: null }).rows.find((row) => row.key === 'crash:5');
+  expect(crash!.hint).toBe('Whether a stop would close anything is not known.');
+  expect(ask('nothing', 'weekend', { orders: null }).note).toBe('Your waiting orders didn’t load, so which of them can fill is not known.');
+  expect(ask('isolated', 'weekend', { unlisted: true }).note).toContain('is not known for: HOOD.');
+  expect(ask('isolated', 'what if stocks fall 5%', { unlisted: true })).toMatchObject({
+    rows: [],
+    note: expect.stringContaining('didn’t load'),
+  });
 });
 
 it('going offline: what waits at the exchange, what needs our server, and what auto-cancel would take away', () => {

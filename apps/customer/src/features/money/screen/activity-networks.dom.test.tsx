@@ -10,6 +10,7 @@ const OWNER = '0x00000000000000000000000000000000000000aa';
 const VENUE_CHAIN = 421614;
 const STATUS = { available: true, test: true, chainId: VENUE_CHAIN, venue: { id: 'test-venue', displayName: 'TEST venue' } };
 
+const venue = vi.hoisted(() => ({ unread: false }));
 vi.mock('../../../data/activity', async (original) => ({
   ...(await original<typeof import('../../../data/activity')>()),
   useActivity: () => ({ status: 'refused', code: 'bank.capability_required' }),
@@ -17,15 +18,20 @@ vi.mock('../../../data/activity', async (original) => ({
 vi.mock('../../trade', async (original) => ({
   ...(await original<typeof import('../../trade')>()),
   WalletBar: () => null,
-  useTradingAddress: () => '0x00000000000000000000000000000000000000aa',
-  useVenueMode: () => ({
-    mode: 'on',
-    status: { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } },
-  }),
+  // The venue's network isn't known while its status is unread, so the wallet's own guard says no to trading.
+  useTradingAddress: () => (venue.unread ? null : '0x00000000000000000000000000000000000000aa'),
+  useVenueMode: () =>
+    venue.unread
+      ? { mode: 'off', unread: true }
+      : {
+          mode: 'on',
+          status: { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } },
+        },
 }));
 
 import Activity from './Activity';
 import { NO_FILTERS } from './activity-filter';
+import MoneyScreen from './index';
 import { SourceActivity } from './SourceActivity';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,6 +75,7 @@ afterEach(() => {
   act(() => root?.unmount());
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  venue.unread = false;
 });
 
 async function open(product: 'desktop' | 'phone', screen: ReactNode, onVenue: unknown, onApp: unknown) {
@@ -130,5 +137,29 @@ describe.each(['desktop', 'phone'] as const)('Activity on the %s reads both netw
     expect(lines[0]).toContain('Your wallet on Base Sepolia');
     expect(text).toContain('Your wallet’s token transfers on Base Sepolia, read from the chain at block 16.');
     expect(text).toContain('Your wallet’s token transfers on Arbitrum Sepolia couldn’t be read from the chain right now');
+  });
+
+  // Catches: the wallet's own lines gone while the trading account's status can't be read, or that gap not said (#16810);
+  // every branch is a valid page, so types and lint can't tell them apart.
+  it('the records behind a coin stay when the trading account can’t be read, and say so only where it matters', async () => {
+    venue.unread = true;
+    const records = (source: string) => (
+      <MoneyScreen path="/money/balance/TESTUSD" search={`?source=${source}`} params={{ asset: 'TESTUSD' }} />
+    );
+    const UNREAD = 'Your trading account can’t be read right now.';
+    for (const source of ['wallet', 'all']) {
+      const { text, lines } = await open(product, records(source), FAILED, ON_BASE);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('Your wallet on Base Sepolia');
+      expect(text).toContain(`${UNREAD} If it uses another network, your wallet’s transfers there aren’t listed.`);
+      act(() => root?.unmount());
+      document.body.replaceChildren();
+    }
+    const none = await open(product, records('wallet'), FAILED, page([]));
+    expect(none.text).toContain('Couldn’t load');
+    expect(none.text).not.toContain('No matches');
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+    expect((await open(product, records('partner'), FAILED, ON_BASE)).text).not.toContain(UNREAD);
   });
 });

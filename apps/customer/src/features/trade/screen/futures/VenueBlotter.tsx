@@ -250,13 +250,6 @@ export function Blotter({
         {t('What can hurt me')}
       </Button>
     );
-  const headed =
-    hurtKey || venuesKey ? (
-      <>
-        {hurtKey}
-        {venuesKey}
-      </>
-    ) : null;
   const empty = (kind: DeskEmptyKind, text: string) => ({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? deskName(market.baseAsset)} onTrade={desk.onTrade} />,
   });
@@ -286,8 +279,14 @@ export function Blotter({
           label={t('Positions')}
         />
       )}
-      {summit && !only ? <div className="pd-tabs-side" ref={setSide} /> : null}
-      {headed && headKeys ? createPortal(headed, headKeys) : headKeys === undefined ? headed : null}
+      {summit && !only ? (
+        <div className="pd-tabs-side" ref={setSide}>
+          {hurtKey}
+        </div>
+      ) : (
+        hurtKey
+      )}
+      {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
       {tab === 'venues' ? desk.allVenues : null}
       {drop.review}
       {tab === 'funding' ? <VenueFunding market={market} markets={perps} owner={owner} venueName={status.venue.displayName} /> : null}

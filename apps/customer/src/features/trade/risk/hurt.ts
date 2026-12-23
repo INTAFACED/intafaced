@@ -398,7 +398,7 @@ export function weekendOf(account: HurtAccount): Weekend {
     }),
     unknown: symbols.filter((symbol) => {
       const market = marketOf(account, symbol);
-      return followsOutside(market) && closeOf(market) === null;
+      return market === null || (followsOutside(market) && closeOf(market) === null);
     }),
   };
 }

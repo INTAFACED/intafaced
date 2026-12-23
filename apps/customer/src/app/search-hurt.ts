@@ -179,6 +179,9 @@ function withoutStop(world: World): VenuePosition[] {
     .sort((a, b) => (costs(b) > costs(a) ? 1 : costs(b) < costs(a) ? -1 : 0));
 }
 
+/** Without both reads a stop may be there that nobody here knows of. */
+const exitsUnread = ({ own }: World) => own.account.orders === null || own.account.protections === null;
+
 const stopsUnread = (world: World) =>
   !world.own.reading && world.own.account.positions.some((position) => stopState(world, position).kind === 'unread');
 const stopsNote = (world: World, bare: readonly VenuePosition[]) =>
@@ -281,6 +284,7 @@ function closeWords({ t, when, now }: World, { closesAt, reopensAt }: LongClose)
 
 const weekendUnread = (world: World, unknown: readonly string[]) =>
   unknown.length > 0 &&
+  !(world.own.reading && world.own.account.markets === null) &&
   world.t('Weekend unknown', {
     names: namesOf(
       unknown.map((symbol) => coinOf(world, symbol)),
@@ -322,11 +326,7 @@ function weekend(world: World): Answer {
       label: nameOf(world, position),
       hint: sentence(
         from(close),
-        close.bandMoves === 0
-          ? t('Band fixed', { band })
-          : close.bandMoves === 1
-            ? t('Band once', { band })
-            : t('Band more', { band, count: close.bandMoves }),
+        close.bandMoves === 0 ? t('Band fixed', { band }) : t('Band moves', { band, count: close.bandMoves }),
         inside && position.liquidationPrice.known && t('Liquidation near', { price: num.price(position.liquidationPrice.value) }),
         stop.kind === 'set' && t('Stop can fill', { price: num.price(stop.price) }),
       ),
@@ -348,7 +348,8 @@ function weekend(world: World): Answer {
     rows: [...held, ...waiting],
     note: sentence(
       shared,
-      !positions.length && !orders.length && !unknown.length && !own.reading && t('Weekend none'),
+      !positions.length && !orders.length && !unknown.length && !own.reading && own.account.orders !== null && t('Weekend none'),
+      !own.reading && own.account.orders === null && t('Orders unread'),
       weekendUnread(world, unknown),
     ),
     choose: true,
@@ -376,7 +377,7 @@ function closesWords(world: World, { closes, unknown }: MoveResult): string {
       out.length > 0 && t('Liquidates', { names: namesOf(out, t) }),
       stopped.length > 0 && t('Stops close', { names: namesOf(stopped, t) }),
       reached.length > 0 && t('Targets close', { names: namesOf(reached, t) }),
-    ) || t(unknown.length ? 'Closing unknown' : 'Closes nothing')
+    ) || t(unknown.length ? 'Closing unknown' : exitsUnread(world) ? 'Stopping unknown' : 'Closes nothing')
   );
 }
 
@@ -415,6 +416,8 @@ function moved(ask: MoveAsk, world: World): Answer {
     if (ask.group) return ask.group === 'stocks' ? isStock(marketOf(symbol)) : isCoin(marketOf(symbol));
     return listed(world, symbol)?.coin === ask.coin;
   };
+  if ((ask.group === 'stocks' || ask.group === 'crypto') && account.markets === null)
+    return say(t(own.reading ? 'Reading' : 'Markets unread'));
   const coin = ask.coin ? (window.markets.find((one) => one.coin === ask.coin)?.coinName ?? ask.coin) : '';
   const held = account.positions.filter((position) => moves(position.symbol));
   if (!held.length) return say(t('No position in', { what: ask.coin ? coin : t(ask.group === 'stocks' ? 'stocks' : 'coins') }));
@@ -439,7 +442,7 @@ function moved(ask: MoveAsk, world: World): Answer {
       return {
         key: `move:${position.symbol}:${position.side}`,
         label: nameOf(world, position),
-        hint: sentence(...closes.map((one) => closingWords(one, t)), !closes.length && hurts && t('Stays open')),
+        hint: sentence(...closes.map((one) => closingWords(one, t)), !closes.length && hurts && !exitsUnread(world) && t('Stays open')),
         icon: 'pulse',
         ...(change === null ? {} : { value: changeOf(world, change) }),
         ...(hurts ? fixOf(world, position) : { tag: t('Open'), act: openAct(world, position.symbol) }),
@@ -450,6 +453,7 @@ function moved(ask: MoveAsk, world: World): Answer {
     note: sentence(
       t('Move total', { what, money: changeOf(world, result.change).text }),
       result.closes.some((one) => one.by === 'liquidation') && t('All it holds'),
+      !own.reading && exitsUnread(world) && t('Stops unread'),
       unknownNote(world, result),
       result.reached.length > 0 && t('Orders on the way', { count: result.reached.length }),
     ),
