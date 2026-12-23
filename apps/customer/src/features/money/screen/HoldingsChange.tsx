@@ -119,27 +119,40 @@ export function ChangeTable({
       </thead>
       <tbody>
         {data.rows.map((row) => {
-          const none = (dec(row.startAmount) ?? 0n) === 0n;
+          const unknown = row.startAmount === null;
+          const none = row.startAmount !== null && (dec(row.startAmount) ?? 0n) === 0n;
           return (
             <tr
               key={row.assetId}
               data-change-asset={row.assetId}
-              data-start={row.startAmount}
+              data-start={row.startAmount ?? undefined}
               data-end={row.endAmount}
-              data-change={row.change}
+              data-change={row.change ?? undefined}
             >
               <th scope="row">{row.assetId}</th>
               <td data-align="end" data-label={t('Change then')}>
-                {none ? t('No holding yet') : <Shown slot="amount" text={`${num.coin(row.startAmount)} ${row.assetId}`} hidden={hidden} />}
+                {row.startAmount === null ? (
+                  t('Not known')
+                ) : none ? (
+                  t('No holding yet')
+                ) : (
+                  <Shown slot="amount" text={`${num.coin(row.startAmount)} ${row.assetId}`} hidden={hidden} />
+                )}
               </td>
               <td data-align="end" data-label={t('Change now')}>
                 <Shown slot="amount" text={`${num.coin(row.endAmount)} ${row.assetId}`} hidden={hidden} />
               </td>
               <td data-align="end" data-label={t('Change amount')}>
-                <Shown slot="amount" text={signedAmount(row.change, row.assetId)} hidden={hidden} />
+                {row.change === null ? (
+                  t('Not known')
+                ) : (
+                  <Shown slot="amount" text={signedAmount(row.change, row.assetId)} hidden={hidden} />
+                )}
               </td>
               <td data-align="end" data-label={t('Change value then')}>
-                {none ? (
+                {unknown ? (
+                  t('Not known')
+                ) : none ? (
                   '—'
                 ) : row.startValueUsd === null ? (
                   t('Not priced')
