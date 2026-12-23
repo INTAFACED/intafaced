@@ -1,4 +1,4 @@
-import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, routeDeskSettings, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -89,3 +89,41 @@ for (const [width, height] of [
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/phone-parts-${width}.png` });
   });
 }
+
+// Catches: the positions address opening a phone on the chart, or falling back to it when the person's saved layout lands
+// after the desk opened (#16797); types and the tab tests don't see the address, and the journeys open it on a desktop.
+test('desk at 390x844: /trade/positions opens on Positions, also when the saved layout lands late, until another layout is pressed', async ({
+  page,
+}) => {
+  const panel = (type, x, w) => ({ id: type, type, settings: {}, grid: { x, y: 0, w, h: 24 } });
+  const desk = { v: 2, columns: 24, panels: [panel('chart', 0, 18), panel('positions', 18, 6)] };
+  const saved = ['Mine', 'Other'].map((name) => ({ id: name.toLowerCase(), name, savedAt: '2026-01-01T00:00:00.000Z', desk }));
+  const value = { layouts: [], active: null, deleted: [], perps: { active: 'mine', layouts: saved } };
+  let land = () => {};
+  const landed = new Promise((resolve) => (land = resolve));
+  await openDesk(
+    page,
+    390,
+    844,
+    async () => {
+      await routeDeskSettings(page, 'trade.desk.layouts', value);
+      await page.route(/\/preferences\.get(\?|$)/, async (route) => {
+        await landed;
+        await route.fallback();
+      });
+    },
+    '/trade/positions',
+  );
+  const frame = page.getByTestId('perps-frame');
+  const layouts = page.getByTestId('perps-layouts');
+  const mine = layouts.getByRole('button', { name: 'Mine', exact: true });
+  await expect(frame).toHaveAttribute('data-tab', 'positions');
+  await expect(page.getByTestId('perps-blotter')).toBeInViewport();
+  await expect(mine).toHaveCount(0);
+  land();
+  await expect(mine).toHaveAttribute('aria-current', 'true');
+  await expect(frame).toHaveAttribute('data-tab', 'positions');
+
+  await layouts.getByRole('button', { name: 'Other', exact: true }).click();
+  await expect(frame).toHaveAttribute('data-tab', 'chart');
+});
