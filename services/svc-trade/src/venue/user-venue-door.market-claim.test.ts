@@ -110,6 +110,19 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([]);
   });
 
+  // Catches: a close that waits for an account read while the venue answers none, so a person can't get out just when the venue is overloaded.
+  it('closes a position while the venue answers no account read', async () => {
+    const unread = () => Promise.reject(new Error('TEST: the venue answers no account read'));
+    const connect = async (): Promise<UserVenue> =>
+      new Proxy(await kit.connect(), {
+        get: (target, prop) => (prop === 'positions' || prop === 'openOrders' ? unread : Reflect.get(target, prop)),
+      });
+    const overloaded = kit.door({ connect });
+    await unanswered(close('close:claim:part', '0.4'), 'answer lost');
+    expect(await kit.send(overloaded, close('close:claim:rest', '0.6'))).toMatchObject({ accepted: true });
+    expect(await kit.positions()).toEqual([]);
+  });
+
   // Catches: the full close let through on a venue that has not said it holds an order to reduce-only.
   it('keeps a full close waiting where the venue does not say how it treats an oversized reduce-only order', async () => {
     const connect = async (): Promise<UserVenue> => {

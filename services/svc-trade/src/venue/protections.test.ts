@@ -10,6 +10,7 @@ import {
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
+  type UserVenueFill,
 } from '@intafaced/venue-contracts';
 import { triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -17,7 +18,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
-import { ENGINE_LABEL, ProtectionError, VenueProtections } from './protections.js';
+import { ENGINE_LABEL, positionEnded, ProtectionError, VenueProtections } from './protections.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
@@ -335,6 +336,35 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect((await p.list(person, owner)).find((v) => v.id === old.id)).toMatchObject({ status: 'cancelled' });
       await p.tick();
       expect(await position()).toMatchObject({ side: 'long', size: a('1') });
+    });
+
+    it("an opening fill the venue stamps after the stop's own clock is the position the stop was set on, never a close", () => {
+      const armed = new Date('2026-12-04T15:54:04.000Z');
+      const fill = (side: 'buy' | 'sell', amount: string, ms: number) =>
+        ({ symbol: ETH, side, amount: a(amount), filledAt: new Date(armed.getTime() + ms) }) as UserVenueFill;
+      const row = { symbol: ETH, side: 'sell' as const, createdAt: armed };
+      const held = (fills: UserVenueFill[] | null, size = '1') => ({ signed: new Map([[ETH, a(size)]]), fills });
+      expect(positionEnded(row, held([fill('buy', '1', 5)]))).toBe(false);
+      expect(positionEnded(row, held([fill('buy', '1', 5), fill('buy', '1', 9)], '2'))).toBe(false);
+      expect(positionEnded(row, held([fill('sell', '1', 5), fill('buy', '1', 9)]))).toBe(true);
+      expect(positionEnded(row, held([fill('sell', '2', 5), fill('buy', '2', 9)]))).toBe(true);
+      expect(positionEnded(row, held(null))).toBe(false);
+      expect(positionEnded(row, { signed: new Map(), fills: null })).toBe(true);
+      expect(positionEnded(row, { signed: new Map([[ETH, -a('1')]]), fills: [] })).toBe(true);
+    });
+
+    it("a venue whose fills can't be read never holds back a stop whose price has crossed", async () => {
+      const stop = await trailing('50');
+      const fills = vi.spyOn(sim, 'fills').mockRejectedValue(new Error('TEST: the fills read is down'));
+      try {
+        sim.setMark(ETH, a('2940'));
+        await p.tick();
+        expect(fills).toHaveBeenCalled();
+      } finally {
+        fills.mockRestore();
+      }
+      expect((await store.get(USER, stop.id))!.status).toBe('fired');
+      expect(await position()).toBeUndefined();
     });
   });
 
