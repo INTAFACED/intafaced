@@ -82,7 +82,7 @@ interface Subscription {
         readonly interval?: string;
         readonly dex?: string;
       }
-    | (AccountSubscription & { readonly coin?: undefined; readonly c?: undefined; readonly interval?: undefined });
+    | (AccountSubscription & { readonly c?: undefined; readonly interval?: undefined });
   liveSinceMs: number | null;
   askedMs: number;
   subscribedMs: number;

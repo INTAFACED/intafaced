@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AccountMove } from './account-feed.js';
 import type { FetchLike, Json } from './core.js';
 import { IDLE_MS, type MarketStreamSocket } from './market-stream.js';
@@ -132,6 +133,45 @@ describe("the trader's own account, as the venue pushes it", () => {
     expect(await d.reader.read({ ...FILLS, startTime: 1_000 })).toEqual([]);
     expect(await d.reader.read({ ...FILLS, startTime: 0 })).toEqual([]);
     expect(d.askedSince(from)).toEqual(['userFillsByTime']);
+  });
+
+  // Catches: the most an order may be read once and shown for minutes after a fill changed it, or read again every two seconds at a
+  // weight of 20; and a stream opened for every market whose leverage the order list asks for. Each answer has the right shape.
+  it('the opening room comes from the pushes, is read again after an own order, and a leverage read opens no stream (#16689)', async () => {
+    const room = (size: string) => ({
+      user: USER,
+      coin: 'BTC',
+      leverage: { type: 'cross', value: 20 },
+      maxTradeSzs: [size, size],
+      availableToTrade: ['1', '1'],
+      markPx: '10',
+    });
+    const d = desk();
+    Object.assign(d.rest, {
+      meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+      spotMeta: { tokens: [], universe: [] },
+      activeAssetData: room('1'),
+    });
+    const account = { venueId: 'hyperliquid-testnet', owner: USER, subAccount: null };
+    const largest = async () => (await d.reader.openingRoom(account, 'BTC-PERP')).value!.buy.size;
+    const rooms = () => d.asked.filter((type) => type === 'activeAssetData').length;
+    await d.reader.leverage(account, 'BTC-PERP');
+    expect(d.sockets).toHaveLength(0);
+    expect(await largest()).toBe(parseAmount('1'));
+    d.socket().goesLive();
+    expect(d.socket().sent).toContainEqual({ method: 'subscribe', subscription: { type: 'activeAssetData', user: USER, coin: 'BTC' } });
+    d.socket().push('activeAssetData', room('2'));
+    d.pass(5_000);
+    expect(await largest()).toBe(parseAmount('2'));
+    await d.reader.leverage(account, 'BTC-PERP');
+    expect(rooms()).toBe(1);
+    d.rest.activeAssetData = room('3');
+    d.reader.forgetOwnReads('order');
+    expect(await largest()).toBe(parseAmount('3'));
+    expect(rooms()).toBe(2);
+    d.pass(11_000);
+    expect(await largest()).toBe(parseAmount('3'));
+    expect(rooms()).toBe(3);
   });
 
   // Catches: a push made before a fill drawn after it, so a position the trader just opened vanishes or never shows until the
