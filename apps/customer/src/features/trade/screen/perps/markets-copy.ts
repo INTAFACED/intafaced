@@ -110,6 +110,7 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   Deposit: 'Deposit',
   Equity: 'Equity',
   Today: 'Today',
+  'Today since': 'P&L since {time}',
   'Today unknown': 'Today’s P&L isn’t available.',
   'Today reading': 'Loading today’s P&L…',
   'Today unread': 'Today’s P&L didn’t load.',
