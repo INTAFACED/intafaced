@@ -135,36 +135,79 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => node?.close());
 
-for (const figure of FIGURES) {
-  // Catches: one figure (margin held, free margin, equity, net worth, a balance, a position's value, result or mark)
-  // shown with one value in one room and another value, or none, in another room that names the same figure, as when
-  // Home's Locked in trades read 0 while Money and the desk showed the perp account's margin.
-  test(`${figure.name} is one value in every room that shows it`, async ({ page }) => {
-    test.setTimeout(150000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
-    const read = {};
+// Catches: any of the 11 figures (margin held, free margin, equity, net worth, spot USDC free, or BTC/ETH position
+// value, open result or mark) shown with one value in one room and another value, or none, in another room that names
+// the same figure. Visits each of the 5 rooms once (instead of 35 separate navigations) while asserting every figure.
+test('every figure is one value across every room that shows it', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
+
+  const byRoom = new Map();
+  for (const figure of FIGURES) {
     for (const [path, how] of Object.entries(figure.rooms)) {
-      await page.goto(path);
-      // At most five seconds: the trading desk asks for prices as long as it is open, so its network never falls silent.
-      await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
-      await connectDemoWallet(page, { signedIn: true });
-      const key = how.press && page.locator(how.press);
-      if (key && !(await key.evaluate((node) => node.closest('details')?.open === true))) await key.click();
-      let last = null;
+      const list = byRoom.get(path) ?? [];
+      list.push({ figure: figure.name, how });
+      byRoom.set(path, list);
+    }
+  }
+
+  const readings = Object.fromEntries(FIGURES.map((f) => [f.name, {}]));
+  for (const [path, items] of byRoom) {
+    await page.goto(path);
+    // At most five seconds: the trading desk asks for prices as long as it is open, so its network never falls silent.
+    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
+    await connectDemoWallet(page, { signedIn: true });
+
+    // Group reads within the room by optional toggle (`press`) so opening a modal/sheet never obscures base reads.
+    const groups = new Map();
+    for (const item of items) {
+      const key = item.how.press ?? '';
+      const list = groups.get(key) ?? [];
+      list.push(item);
+      groups.set(key, list);
+    }
+    const orderedGroups = [...groups.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)));
+
+    for (const [press, group] of orderedGroups) {
+      if (press) {
+        const key = page.locator(press);
+        if (!(await key.evaluate((el) => el.closest('details')?.open === true))) await key.click();
+      }
+      const last = new Map();
       const settled = async () => {
-        const now = amount(await shown(page, how), how.pick);
-        const same = now !== null && now.text === last?.text;
-        last = now;
-        return same;
+        let allSame = true;
+        for (const { figure, how } of group) {
+          const now = amount(await shown(page, how), how.pick);
+          const prev = last.get(figure) ?? null;
+          if (now === null || now.text !== prev?.text) allSame = false;
+          last.set(figure, now);
+        }
+        return allSame;
       };
       await expect
         .poll(settled, { timeout: 20000, intervals: [1000] })
         .toBe(true)
         .catch(() => {});
-      read[path] = last;
+      for (const { figure } of group) readings[figure][path] = last.get(figure) ?? null;
+      // Close any modal/sheet toggled by `press` before opening another sheet on the same room (e.g. /home).
+      if (press && orderedGroups.length > 1) {
+        const isDetails = await page
+          .locator(press)
+          .evaluate((el) => el.closest('details') !== null)
+          .catch(() => false);
+        if (!isDetails) await page.keyboard.press('Escape');
+      }
     }
-    const said = Object.fromEntries(Object.entries(read).map(([path, v]) => [path, v?.text ?? 'not shown']));
-    expect(disagree(read) ? said : 'one value', `${figure.name} as each room shows it`).toBe('one value');
-  });
-}
+  }
+
+  const mismatches = [];
+  for (const figure of FIGURES) {
+    const read = readings[figure.name];
+    if (disagree(read)) {
+      const said = Object.fromEntries(Object.entries(read).map(([path, v]) => [path, v?.text ?? 'not shown']));
+      mismatches.push(`${figure.name}: ${JSON.stringify(said)}`);
+    }
+  }
+  expect(mismatches, 'every figure as each room shows it').toEqual([]);
+});

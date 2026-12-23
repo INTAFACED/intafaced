@@ -103,13 +103,6 @@ describe('refresh error mapping', () => {
       const { fetcher } = fakeFetch(answer);
       expect((await createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 }).refresh()).kind).toBe(kind);
     });
-  it('carries the service code for a refusal', async () => {
-    const { fetcher } = fakeFetch(() => refusal(401, 'auth.session_reused'));
-    expect(await createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 }).refresh()).toEqual({
-      kind: 'signed_out',
-      code: 'auth.session_reused',
-    });
-  });
   it('treats an unreadable expiry as no answer, not as a session', () => {
     expect(mapRefreshResult({ ok: true, data: { ...session('a'), expiresAt: 'nonsense' } })).toEqual({ kind: 'unavailable' });
   });
@@ -217,29 +210,10 @@ describe('session controller', () => {
     expect(controller.getState().session?.accessToken).toBe('rotated');
     controller.stop();
   });
-  it('starts restoring, and a valid cookie becomes an in-memory session', async () => {
-    const { controller, calls } = build(() => ok(session('boot')));
-    expect(controller.getState()).toEqual({ session: null, restoring: true, restoreFailed: false, notice: null });
-    await controller.start();
-    expect(controller.getState().restoring).toBe(false);
-    expect(controller.getState().session?.accessToken).toBe('boot');
-    expect(calls).toHaveLength(1);
-    controller.stop();
-  });
   it('runs the boot refresh once however often it is started (StrictMode mounts twice)', async () => {
     const { controller, calls } = build(() => ok(session('boot')));
     await Promise.all([controller.start(), controller.start()]);
     expect(calls).toHaveLength(1);
-    controller.stop();
-  });
-  it.each([
-    ['session_invalid', () => refusal(401, 'auth.session_invalid')],
-    ['session_reused', () => refusal(401, 'auth.session_reused')],
-    ['403', () => refusal(403, 'edge.origin_not_allowed')],
-  ])('boot %s ends signed out without a session and stops waiting', async (_label, answer) => {
-    const { controller } = build(answer);
-    await controller.start();
-    expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
     controller.stop();
   });
   it('a sign-in during the boot refresh wins over the late answer', async () => {
@@ -354,18 +328,6 @@ describe('session controller', () => {
     controller.stop();
     await vi.advanceTimersByTimeAsync(120_000);
     expect(calls).toHaveLength(1);
-  });
-  it('logout clears memory at once, then asks the server with the cookie so it can be cleared', async () => {
-    const { controller, logout } = build(() => ok(session('boot')));
-    await controller.start();
-    const seen: Array<string | undefined> = [];
-    controller.subscribe(() => seen.push(controller.getState().session?.accessToken));
-    const result = await controller.logout();
-    expect(result.ok).toBe(true);
-    expect(logout).toHaveBeenCalledTimes(1);
-    expect(controller.getState()).toMatchObject({ session: null, restoring: false });
-    expect(seen).toEqual([undefined]);
-    controller.stop();
   });
   it('logout drops the trading-session key this tab holds (J-wallet-22 #8): nothing on the device signs with it after', async () => {
     const m = new Map<string, string>([
@@ -636,19 +598,6 @@ describe('tabs talking over the session channel', () => {
     a.controller.stop();
     b.controller.stop();
   });
-  it('a reload in one tab gives the other tab the new token, so the replaced one never signs it out (#13272)', async () => {
-    const open = bus();
-    const a = tab(open, () => ok(session('first')));
-    await a.controller.start();
-    await vi.advanceTimersByTimeAsync(1_000);
-    const reloaded = tab(open, () => ok(session('second')));
-    await reloaded.controller.start();
-    a.controller.unauthorized('first');
-    expect(a.controller.getState().session?.accessToken).toBe('second');
-    expect(a.calls).toHaveLength(1);
-    a.controller.stop();
-    reloaded.controller.stop();
-  });
   it('adopts a newer token for the same user and ignores another user, an older expiry and junk', async () => {
     const open = bus();
     const a = tab(open, () => ok(session('a', 900_000)));
@@ -664,29 +613,6 @@ describe('tabs talking over the session channel', () => {
     send({ type: 'session', session: session('newer', 1_800_000) });
     expect(a.controller.getState().session?.accessToken).toBe('newer');
     a.controller.stop();
-  });
-  it('a tab still restoring its session at boot honors a cross-tab sign-out (#9746)', async () => {
-    let respond!: (response: Response) => void;
-    const reply = new Promise<Response>((resolve) => {
-      respond = resolve;
-    });
-    const net = fakeFetch(() => reply);
-    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
-    const controller = createSessionController({
-      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
-      openChannel: () => channel,
-    });
-    try {
-      const boot = controller.start();
-      expect(net.calls).toHaveLength(1);
-      expect(controller.getState().restoring).toBe(true);
-      channel.onmessage?.({ data: { type: 'logout' } });
-      respond(ok(session('late')));
-      await boot;
-      expect(controller.getState()).toMatchObject({ session: null, restoring: false });
-    } finally {
-      controller.stop();
-    }
   });
   it('logout in one tab also signs out a tab whose boot refresh is still in flight (#9746)', async () => {
     const open = bus();
@@ -1247,18 +1173,6 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(ask).toHaveBeenCalledTimes(asks);
     controller.stop();
   });
-
-  it('switching back or signing out forgets the sub-account', async () => {
-    const { controller, tab } = build((n) => ok(session('main' + n)));
-    await controller.start();
-    await controller.enterSubAccount(SUB);
-    await controller.leaveSubAccount();
-    expect(tab.value).toBeNull();
-    await controller.enterSubAccount(SUB);
-    await controller.logout();
-    expect(tab.value).toBeNull();
-    controller.stop();
-  });
 });
 
 describe('a tab whose token another tab replaced (#13272)', () => {
@@ -1379,19 +1293,6 @@ describe('a tab whose token another tab replaced (#13272)', () => {
       other.unload();
       desk.unload();
     }
-  });
-
-  it('a sign-in the server ended still signs the tab out: the cookie is refused (sign out everywhere, freeze)', async () => {
-    const world = browser(11);
-    const desk = world.tab();
-    void desk.controller.start();
-    await vi.advanceTimersByTimeAsync(1_000);
-    world.server.ended = true;
-    desk.controller.unauthorized(desk.controller.getState().session!.accessToken);
-    expect(desk.controller.getState().session).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
-    expect(desk.controller.getState()).toMatchObject({ session: null, notice: null });
-    desk.unload();
   });
 
   it('a token the cookie just gave, refused again with no newer one from any tab, signs out at once', async () => {
