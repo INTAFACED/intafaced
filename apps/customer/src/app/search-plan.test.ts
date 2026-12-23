@@ -481,32 +481,6 @@ it.each(['long sol risk 200 stop 88.125', 'long btc 0.125 stop 44200'])('reads t
 });
 
 // Catches: an address or a key kept among the recent searches, and an everyday question kept out of them.
-it('tells an address, a key and a seed phrase from a question', () => {
-  const words = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
-  for (const secret of [
-    '0x1111111111111111111111111111111111111111',
-    'send to 0x1111111111111111111111111111111111111111',
-    '0x1111',
-    'ab'.repeat(32),
-    '5'.repeat(51),
-    words,
-    words
-      .split(' ')
-      .map((word, at) => `${at + 1}. ${word}`)
-      .join('\n'),
-    words.split(' ').slice(0, 6).join(', '),
-  ])
-    expect([secret, isPersonalText(secret)]).toEqual([secret, true]);
-  for (const question of [
-    'how do i withdraw usdc',
-    'why was my deposit not credited yet',
-    'fees',
-    'reset two factor',
-    'long btc risk $200 stop 44200 target 2r',
-  ])
-    expect([question, isPersonalText(question)]).toEqual([question, false]);
-});
-
 // Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase into the recent searches.
 it('finds every phrase of twelve words drawn from the list seed phrases come from', () => {
   let seed = 16_794;

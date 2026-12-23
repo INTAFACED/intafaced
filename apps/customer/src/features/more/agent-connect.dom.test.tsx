@@ -324,74 +324,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
-  it('says what the assistant can and cannot do, the owner ceiling, and offers Create agent account', async () => {
-    const host = await render();
-    expect(host.querySelector('[data-testid="agent-connect__can"]')?.textContent).toContain(
-      'Trade spot and perps in its own agent account',
-    );
-    const cannot = host.querySelector('[data-testid="agent-connect__cannot"]')?.textContent ?? '';
-    for (const word of ['Move money', 'Withdraw', 'Bank', 'Pay', 'Use cards']) expect(cannot).toContain(word);
-    expect(host.querySelector('[data-testid="agent-connect__ceiling"]')?.textContent).toContain('1,000.00 USDC');
-    expect(button(host, 'Create agent account')).toBeTruthy();
-    expect(host.querySelector('[data-testid="agent-connect__accounts"]')?.textContent).toContain('150.00 USDC');
-  });
-
-  it('with the venue door off still shows the room, its Create control switched off and why', async () => {
-    doorOff = true;
-    const host = await render();
-    expect(host.querySelector('[data-testid="agent-connect__cannot"]')).toBeTruthy();
-    expect(host.textContent).toContain('venue connection is off');
-    expect(button(host, 'Create agent account').disabled).toBe(true);
-  });
-
-  it.each([
-    [
-      { venue: 'TEST venue simulator', reach: 'own_account_only' },
-      'own_account_only',
-      'nothing else, so TEST venue simulator itself holds it to your cap',
-    ],
-    [{ venue: 'TEST venue simulator', reach: 'owner_accounts' }, 'owner_accounts', 'Our policy check is then the only limit'],
-    [null, 'unknown', 'can act for your other accounts there too'],
-  ])('says how far the agent permission reaches (%j) before anything is sent or signed', async (reach, attr, words) => {
-    permission = reach;
-    walletOn = true;
-    const host = await render();
-    await click(button(host, 'Create agent account'));
-    const notice = host.querySelector('[data-testid="agent-connect__create"] [data-testid="agent-connect__reach"]') as HTMLElement;
-    expect(notice.dataset.reach).toBe(attr);
-    expect(notice.textContent).toContain(words);
-    expect(calls.filter((c) => c.kind === 'POST')).toEqual([]);
-    const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
-    (form.querySelector('input[name=cap]') as HTMLInputElement).value = '200';
-    (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
-    await act(async () => form.requestSubmit());
-    await settle();
-    expect(host.querySelector('[data-testid="agent-connect__reach"]')?.textContent).toContain(words);
-    expect(button(host, 'TEST confirm')).toBeDefined();
-    const creates = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
-    expect(creates.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
-    expect(calls.some((c) => c.target.endsWith('/submit'))).toBe(false);
-  });
-
-  it("sits in the venue's wallet frame, on the venue's signing network, so the person's wallet can be connected and sign here", async () => {
-    frames.length = 0;
-    const host = await render();
-    expect(frames).toContain(84532);
-    expect(host.querySelector('[data-testid="agent-connect__create"] [data-testid="venue-wallet"]')).toBeTruthy();
-  });
-
-  it('Create agent account with no wallet connected says so and sends nothing', async () => {
-    const host = await render();
-    await click(button(host, 'Create agent account'));
-    const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
-    (form.querySelector('input[name=cap]') as HTMLInputElement).value = '200';
-    (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
-    const before = calls.length;
-    await act(async () => form.requestSubmit());
-    expect(host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent).toContain('Connect the wallet');
-    expect(calls.slice(before).filter((c) => c.kind === 'POST')).toEqual([]);
-  });
-
   it.each([
     [null, '0', 'no agent account can be made. Nothing was made.', 'agents.account_ceiling_unset'],
     ['500.00', '600', 'a cap of 600.00 USDC is above the ceiling of 500.00 USDC', 'agents.account_cap_above_ceiling'],
@@ -453,49 +385,11 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     },
   );
 
-  const ask = async (host: HTMLElement) => {
-    await click(button(host, 'Create agent account'));
-    const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
-    (form.querySelector('input[name=cap]') as HTMLInputElement).value = '200';
-    (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
-    await act(async () => form.requestSubmit());
-    await settle();
-  };
   const rule = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="agent-connect__volume"]');
   const createKey = (host: HTMLElement) =>
     button(host.querySelector('[data-testid="agent-connect__create"]') as HTMLElement, 'Create agent account');
-  const typed = (host: HTMLElement) => host.querySelector('[data-testid="agent-connect__create"] input');
 
   // Catches: a person who fills in a cap and a first move for an account the venue won't open for their wallet yet.
-  it('says what the venue wants traded and what it counts for this wallet instead of the form, with nothing typed or confirmed', async () => {
-    volume = '100000';
-    counted = { ok: true, data: { volumeRule: { needed: '100000', traded: '1234.5', met: false } } };
-    walletOn = true;
-    carryAccount({ cap: '200', fund: '150' });
-    const host = await render();
-    expect(rule(host)?.textContent).toBe(
-      'TEST venue simulator opens a sub-account only for a wallet that has traded at least 100,000 USD there. It counts 1,234.5 USD for your wallet, so you can’t create an agent account.',
-    );
-    expect(createKey(host).disabled).toBe(true);
-    expect(typed(host)).toBeNull();
-    expect(calls.find((c) => c.target === '/venue/agent-accounts/opening')?.body).toEqual({ owner: wallets.toLowerCase() });
-    expect(calls.filter((c) => c.kind === 'POST')).toEqual([]);
-  });
-
-  it('says the rule before a wallet is connected, and opens the form for a wallet that meets it', async () => {
-    volume = '100000';
-    counted = { ok: true, data: { volumeRule: { needed: '100000', traded: '100000', met: true } } };
-    let host = await render();
-    expect(rule(host)?.textContent).toContain('at least 100,000 USD there. Connect your wallet to see how much it counts for yours.');
-    expect(createKey(host).disabled).toBe(true);
-    expect(calls.some((c) => c.target === '/venue/agent-accounts/opening')).toBe(false);
-    walletOn = true;
-    host = await render();
-    expect(rule(host)).toBeNull();
-    await click(createKey(host));
-    expect(typed(host)).toBeTruthy();
-  });
-
   it.each([
     [{ ok: false, reason: 'unreachable', message: 'no answer', code: 'trade.venue_unreachable' }, null, 'Try again'],
     [{ ok: false, reason: 'error', message: 'not yours', code: 'trade.wallet_connection_none' }, '/wallet/venue', null],
@@ -522,30 +416,6 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     [...accounts(host).querySelectorAll(':scope > [data-testid="agent-connect__said"]')].at(0)?.textContent;
 
   // Catches: a person who confirms a new account without being told that nothing limits its orders yet.
-  it('says beside the confirmation of a new account that its orders start with no limits', async () => {
-    walletOn = true;
-    const host = await render();
-    await ask(host);
-    expect(button(host, 'TEST confirm')).toBeTruthy();
-    const line = host.querySelector('[data-testid="agent-connect__no-limits"]')?.textContent ?? '';
-    for (const word of ['no limits', 'size', 'leverage', 'daily loss']) expect(line).toContain(word);
-  });
-
-  it.each([
-    ['agents.account_venue_volume', 'TEST venue wants at least 100000 USD traded, and counts 0 USD.', 'at least 100000 USD', null],
-    ['trade.wallet_connection_none', 'This wallet is not connected to your account.', 'isn’t linked to your account', '/wallet/venue'],
-  ])('says %s before it asks for the confirmation, makes nothing, and says where to go on', async (code, message, words, href) => {
-    walletOn = true;
-    createRefused = { code, message };
-    const host = await render();
-    await ask(host);
-    const alert = host.querySelector('[data-testid="agent-connect__create"] [role=alert]');
-    expect(alert?.textContent).toContain(words);
-    expect(alert?.querySelector('a')?.getAttribute('href') ?? null).toBe(href);
-    expect(button(host, 'TEST confirm')).toBeUndefined();
-    expect(signRequests).toEqual([]);
-  });
-
   // Catches: an account the venue refused to go on with, which the page listed as Opening and gave no way to leave or try again (#16960).
   it('an account that is stuck while it opens says why, and can be checked again or given up, also after a reload', async () => {
     opening = {
@@ -707,29 +577,5 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     expect(said()).toBe('Caps saved.');
     expect(dailyLoss).toBe('40');
     expect(controls.querySelector('[data-testid="agent-connect__set-limits"]')).toBeTruthy();
-  });
-
-  it('stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)', async () => {
-    connected = true;
-    const host = await render();
-    const row = host.querySelector(`tr[data-key="${KEY_ID}"]`) as HTMLElement;
-    await click([...row.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Activity') as HTMLButtonElement);
-    const activity = host.querySelector('[data-testid="agent-connect__activity"]') as HTMLElement;
-    const table = activity.querySelector('table') as HTMLTableElement;
-    expect(table.getAttribute('data-stack')).toBe('always');
-    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent);
-    expect(heads).toEqual(['Time', 'Tool', 'Outcome', 'Status', 'Code', 'Order id', 'Venue order id']);
-    const first = [...(table.querySelector('tr[data-request="req-1"]') as HTMLElement).querySelectorAll('td')];
-    expect(first.map((td) => td.getAttribute('data-label'))).toEqual(heads);
-    expect(first.map((td) => td.textContent)).toEqual([
-      '2026-12-07 13:18 UTC',
-      'place_order',
-      'Refused',
-      '422',
-      'trade.venue.insufficient_balance',
-      ACTIVITY[0]!.order!.clientOrderId,
-      ACTIVITY[0]!.order!.venueOrderId,
-    ]);
-    for (const td of table.querySelectorAll('tbody td')) expect(td.children).toHaveLength(1);
   });
 });

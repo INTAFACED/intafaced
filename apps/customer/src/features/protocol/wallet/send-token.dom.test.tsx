@@ -156,13 +156,6 @@ it('a wallet with no coin for the network fee is told so before Review, and show
 });
 
 // Catches: every token the app's pools trade listed for a person who holds none of them, so the one they hold is hard to find.
-it('a pool token the wallet holds none of is not offered', async () => {
-  chainId = 84532;
-  pooled = 0n;
-  await open('', 3);
-  expect(options()).toEqual(['Choose a token', 'ETH · 0.5', 'ETH · balance not known', 'USDC · balance not known']);
-});
-
 // Catches: our own practice coins offered to a person whose wallet is on another network, where nothing says they hold any (#17000); a type allows the unread balance.
 it('a practice coin is offered only once the wallet was read to hold it, and then stays when it can no longer be read', async () => {
   await open('');

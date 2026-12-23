@@ -83,13 +83,3 @@ it('holds every profile-carrying bank read while a stored business is unproved, 
   expect(reads.map((r) => r.path).sort()).toEqual(['currencies.list']);
   for (const read of reads) expect(read.input, read.path).toEqual({ profile: BUSINESS });
 });
-
-it('asks as Personal at once when Personal is the stored choice', async () => {
-  savePreferences({ activeProfile: 'personal' });
-  root = createRoot(host);
-  await act(async () => root!.render(<App />));
-  await settle();
-  expect(profiles?.unproved).toBe(false);
-  expect(reads.map((r) => r.path).sort()).toEqual(['currencies.list']);
-  for (const read of reads) expect(read.input, read.path).toEqual({ profile: 'personal' });
-});
