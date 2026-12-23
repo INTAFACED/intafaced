@@ -3,7 +3,16 @@ import { partial } from '@intafaced/service-kit/testing';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type AsOf, type UserVenue, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  VenueRefusalError,
+  type AsOf,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenueMarket,
+  type UserVenueOrderRecord,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
@@ -192,6 +201,97 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     refuse = null;
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 1 });
     expect(published).toMatchObject([{ asset: 'USDC', source: 'other', change: '25', total: '125' }]);
+  });
+
+  describe('a fill that made a position smaller', () => {
+    const NOW = Date.UTC(2026, 11, 22, 2, 56, 58);
+    const account: UserVenueAccount = { venueId: 'test-venue', owner: '0x00000000000000000000000000000000000000e1', subAccount: null };
+    const asOf = <T>(value: T): AsOf<T> => ({ venueId: account.venueId, value, asOf: new Date(NOW) });
+    const part = (over: Partial<UserVenueFill>): UserVenueFill => ({
+      fillId: 'f-1',
+      venueClientOrderId: '0xaa',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: a('45109'),
+      amount: a('0.001'),
+      role: 'taker',
+      venueFee: a('0.02'),
+      builderFee: a('0.01'),
+      feeAsset: 'USDC',
+      realisedPnl: a('-0.2'),
+      filledAt: new Date(NOW),
+      positionBefore: a('0.003'),
+      ...over,
+    });
+    const stop = partial<UserVenueOrderRecord>({
+      placedAt: new Date(NOW - 3_600_000),
+      order: partial<UserVenueOrderRecord['order']>({
+        venueClientOrderId: '0xaa',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        trigger: { price: a('45115'), source: 'mark', role: 'stop_loss', state: 'triggered', triggeredAt: new Date(NOW), failure: null },
+      }),
+    });
+    async function told(fills: UserVenueFill[], orderHistory: NonNullable<UserVenue['orderHistory']>, later = 0) {
+      let total = a('100');
+      let now = NOW;
+      const notices: VenueFillNotice[] = [];
+      const watch = new VenueBalanceWatch({
+        venue: async () =>
+          partial<UserVenue>({
+            venue: partial<UserVenue['venue']>({ id: account.venueId }),
+            markets: async () => asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })]),
+            fills: async () => asOf(total === a('100') ? [] : fills),
+            balances: async () => asOf([{ asset: 'USDC', free: total, locked: a('0'), total }]),
+            orderHistory,
+          }),
+        accounts: async () => [{ userId: USER, owner: account.owner, subAccount: null }],
+        store: new InMemoryBalanceWatchStore(),
+        publish: async () => {},
+        publishFill: async (_userId, notice) => void notices.push(notice),
+        now: () => new Date(now),
+      });
+      await watch.tick();
+      total = a('99');
+      const second = await watch.tick();
+      const atOnce = notices.length;
+      if (later > 0) {
+        now += later;
+        await watch.tick();
+      }
+      return { notices, atOnce, second };
+    }
+
+    // Catches: a stop that fired told as an ordinary sale, once per piece the venue filled it in, or called closed while part is open; every field is optional to the schema.
+    it('says the stop fired, once for all its pieces, with what it made or cost and what is still open', async () => {
+      const second = part({ fillId: 'f-2', price: a('45107'), positionBefore: a('0.002'), filledAt: new Date(NOW + 1) });
+      const { notices } = await told([part({}), second], async () => asOf([stop]));
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        amount: '0.002',
+        price: '45108',
+        exit: { as: 'stop_loss', trigger: '45115' },
+        result: '-0.4',
+        fee: '0.06',
+        asset: 'USDC',
+        stillOpen: '0.001',
+      });
+    });
+
+    // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.
+    it('without the venue’s orders gives the fill and no reason after a minute, and waits when the venue only asks to slow down', async () => {
+      const closing = part({ amount: a('0.003') });
+      const { notices, atOnce } = await told([closing], async () => Promise.reject(new Error('TEST no history')), 61_000);
+      expect(atOnce).toBe(0);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ amount: '0.003', result: '-0.2', stillOpen: '0' });
+      expect(notices[0]!.exit).toBeUndefined();
+      const slow = await told([closing], async () => Promise.reject(new Error('info historicalOrders answered HTTP 429')));
+      expect(slow.notices).toEqual([]);
+      expect(slow.second).toMatchObject({ failed: 1 });
+    });
   });
 
   it('tells each person whose wallet signed for the account, and no one else', async () => {

@@ -426,6 +426,51 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       expect(await t.position()).toMatchObject({ size: a('1') });
       expect((await t.resting()).filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(1);
     });
+
+    // Catches: an exit the venue has no record of reported as standing, or reported missing in the first seconds, while the venue's
+    // reads still trail its fills.
+    it('landed with an exit the venue has no record of: unknown first, then said missing, never standing', async () => {
+      const t = await trader();
+      const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: group(t.base) });
+      const signature = await t.sign(made.prepared, t.session);
+      t.hidden.add(venueClientOrderId(sim.venue.id, `${t.base}:stop_loss`).toLowerCase());
+      t.plan.push('land_then_lose', 'lose');
+      await t.door.submit(t.person, made.actionKey, signature);
+      clock += 31_000;
+      vi.setSystemTime(clock);
+      expect((await t.door.submit(t.person, made.actionKey, signature)).outcome).toMatchObject({ definite: false });
+      clock += 61_000;
+      vi.setSystemTime(clock);
+      const [entry, stop, target] = legsOf((await t.door.submit(t.person, made.actionKey, signature)).outcome);
+      expect(entry).toMatchObject({ accepted: true });
+      expect(stop).toMatchObject({ accepted: false, refusal: { code: 'unknown_order' } });
+      expect(target).toMatchObject({ accepted: true });
+    });
+
+    // Catches: a stop that stands recorded for good as refused because the wallet was asked most of a minute before the send: the venue's
+    // read of it still trails, and the wrong answer is a well-typed one that every later Confirm repeats.
+    it('landed after a long wallet prompt: the exits get their minute from the send, not from the review', async () => {
+      const t = await trader();
+      const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: group(t.base) });
+      const signature = await t.sign(made.prepared, t.session);
+      const stop = venueClientOrderId(sim.venue.id, `${t.base}:stop_loss`).toLowerCase();
+      const before = t.sent.length;
+      clock += 55_000;
+      vi.setSystemTime(clock);
+      t.hidden.add(stop);
+      t.plan.push('land_then_lose');
+      await t.confirm(made.actionKey, signature);
+      clock += 6_000;
+      vi.setSystemTime(clock);
+      expect((await t.confirm(made.actionKey, signature)).outcome).toMatchObject({ definite: false });
+      expect(t.sent.length - before).toBe(1);
+      t.hidden.delete(stop);
+      expect(legsOf((await t.confirm(made.actionKey, signature)).outcome)).toMatchObject([
+        { accepted: true },
+        { accepted: true },
+        { accepted: true },
+      ]);
+    });
   });
 
   describe('a limit entry that rests', () => {
