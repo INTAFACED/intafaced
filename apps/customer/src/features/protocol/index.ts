@@ -10,12 +10,15 @@ export {
   venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
+  FAST_WITHDRAWAL_FOLLOW_EVERY_MS,
   WITHDRAWAL_FOLLOW_EVERY_MS,
   WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
   type VenueWithdrawal,
   type VenueWithdrawalTerms,
+  type WithdrawalRoute,
 } from './venue-wallet/venue-account-api';
+export { walletHides } from './wallet/wallet-networks';
 export { WalletAccountLink } from './venue-wallet/AccountLink';
 export { codeOf, useConnectWallet, type WalletConnected } from './venue-wallet/connect-wallet';
 export {

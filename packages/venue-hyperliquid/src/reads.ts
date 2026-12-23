@@ -34,6 +34,7 @@ import {
   type UserVenueOrderRecord,
   type UserVenuePosition,
   type UserVenueScheduledCancel,
+  type UserVenueFastWithdrawal,
   type UserVenueWithdrawal,
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
@@ -68,6 +69,7 @@ import {
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
   HL_TESTNET_BRIDGE_CHAIN_ID,
+  HL_TESTNET_BRIDGE_PAYS,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
   WITHDRAWAL_ARRIVAL_SECONDS,
@@ -89,6 +91,14 @@ import {
   type OpenMarketStream,
   type Json,
 } from './core.js';
+import {
+  fastWithdrawalChain,
+  OPENING_FEE,
+  owesOpeningFee,
+  USDC_SYSTEM_ADDRESS,
+  type FastWithdrawalArrival,
+  type FastWithdrawals,
+} from './fast-withdrawal.js';
 import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
@@ -1290,14 +1300,29 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * bridge's payout transaction and its `usdc` what that transaction paid, its `fee` what the venue kept (10 asked: usdc 9.0, fee 1.0,
    * intafaced#15457). So the amount is what left the account, `usdc` plus `fee`, and the fee is the network fee `withdrawalTerms`
    * names, taken out of what arrives. Until then the venue reports nothing, so the read is null.
+   *
+   * External: a fast withdrawal is listed at once, as a `send` to the USDC system address under the signed nonce itself. That says it left
+   * the account and no more: it is done only once the network it goes to shows the money in the wallet (`FastWithdrawals.arrival`).
    */
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
     const startTime = Math.max(0, Number(nonce) - 60_000);
+    const chainId = this.fastWithdrawalChains.get(nonce);
+    // Asked first: it costs the venue nothing, and an arrival needs no more proof.
+    const arrived = chainId === undefined ? null : await this.fastArrival(account, nonce, chainId);
     const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: this.user(account), startTime }), 'ledger updates');
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
+      if (delta.type === 'send' && String(delta.nonce) === nonce && String(delta.destination).toLowerCase() === USDC_SYSTEM_ADDRESS) {
+        const leftAt = new Date(int(e.time, 'send time'));
+        const fee: MaybeKnown<Amount> =
+          typeof delta.fee === 'string' && (delta.feeToken === undefined || delta.feeToken === PERP_QUOTE)
+            ? { known: true, value: amt(delta.fee, 'send fee') }
+            : { known: false };
+        const landed = arrived ?? (await this.fastArrival(account, nonce, chainId));
+        return this.asOf(await this.fastWithdrawal({ nonce, chainId, amount: amt(delta.amount, 'send amount'), fee, leftAt, landed }));
+      }
       if (delta.type !== 'withdraw' || String(delta.nonce) !== `${nonce}000`) continue;
       const txHash = str(e.hash, 'withdraw hash').toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: withdraw hash ${txHash} is not a 32-byte hash`);
@@ -1314,14 +1339,81 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           networkFee: kept === null ? { known: false } : { known: true, value: kept },
           txHash,
           requestedAt: new Date(Number(nonce)),
+          arrivesOn: HL_TESTNET_BRIDGE_PAYS,
+          arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
         },
         typeof e.time === 'number' ? e.time : undefined,
       );
     }
+    if (arrived !== null)
+      return this.asOf(await this.fastWithdrawal({ nonce, chainId, amount: arrived.amount, fee: { known: false }, landed: arrived }));
     return this.asOf(null);
   }
 
-  async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
+  private async fastArrival(account: UserVenueAccount, nonce: string, chainId: number | undefined): Promise<FastWithdrawalArrival | null> {
+    return (
+      (await this.fastWithdrawals?.arrival({ from: this.user(account), nonce, ...(chainId === undefined ? {} : { chainId }) })) ?? null
+    );
+  }
+
+  private async fastWithdrawal(of: {
+    readonly nonce: string;
+    readonly chainId: number | undefined;
+    readonly amount: Amount;
+    readonly fee: MaybeKnown<Amount>;
+    readonly leftAt?: Date;
+    readonly landed: FastWithdrawalArrival | null;
+  }): Promise<UserVenueWithdrawal> {
+    const { nonce, landed } = of;
+    const to = landed?.chain ?? (of.chainId === undefined ? null : fastWithdrawalChain(of.chainId));
+    return {
+      nonce,
+      asset: PERP_COLLATERAL_ASSET,
+      amount: of.amount,
+      destination: landed?.recipient ?? this.withdrawalDestinations.get(nonce) ?? null,
+      status: landed === null ? 'pending' : 'done',
+      fee: of.fee,
+      networkFee: landed === null ? { known: false } : { known: true, value: landed.networkFee },
+      ...(landed === null ? {} : { txHash: landed.txHash, arrivedAt: landed.arrivedAt }),
+      requestedAt: new Date(Number(nonce)),
+      ...(of.leftAt === undefined ? {} : { leftAt: of.leftAt }),
+      ...(to === null ? {} : { arrivesOn: { chainId: to.chainId, network: to.network, token: to.token, tokenDecimals: to.tokenDecimals } }),
+      arrivalSeconds: this.fastWithdrawals?.usualSeconds(to?.chainId ?? null) ?? null,
+    };
+  }
+
+  /**
+   * The fast ways out open to this account now. None while Circle has them paused, and null when any figure a person must see first can't be
+   * read: either way the bridge's own withdrawal stays.
+   */
+  private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
+    try {
+      const user = this.user(account);
+      const [open, updates, mids] = await Promise.all([
+        ways.open(),
+        this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }),
+        this.info({ type: 'allMids' }),
+      ]);
+      if (open.length === 0) return [];
+      const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
+      const openingFee = owesOpeningFee(arr(updates, 'ledger updates'), user) ? OPENING_FEE : ZERO;
+      return open.map(({ chain, networkFee, arrivalSeconds }) => ({
+        chainId: chain.chainId,
+        network: chain.network,
+        token: chain.token,
+        tokenDecimals: chain.tokenDecimals,
+        networkFee,
+        openingFee,
+        sendFee,
+        arrivalSeconds,
+      }));
+    } catch (error) {
+      this.warn(`fast withdrawal: not offered now: ${messageOf(error)}`);
+      return null;
+    }
+  }
+
+  async withdrawalTerms(asset: string, account?: UserVenueAccount): Promise<AsOf<UserVenueWithdrawalTerms>> {
     if (asset !== PERP_QUOTE && asset !== PERP_COLLATERAL_ASSET)
       throw refusal(
         this.venue.id,
@@ -1333,6 +1425,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       fee: { known: false },
       networkFee: { known: true, value: WITHDRAWAL_FEE },
       arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
+      arrivesOn: HL_TESTNET_BRIDGE_PAYS,
+      ...(account && account.subAccount === null && this.fastWithdrawals
+        ? { fast: await this.fastRoutes(this.fastWithdrawals, account) }
+        : {}),
     });
   }
 
