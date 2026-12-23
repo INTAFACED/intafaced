@@ -306,6 +306,7 @@
     "src/features/trade/screen/perps/ticket-zero-price.render.test.tsx",
     "src/features/trade/screen/perps/trading-keys.render.test.tsx",
     "src/features/trade/screen/summit/desktop.render.test.tsx",
+    "src/features/trade/screen/summit/share-names.render.test.tsx",
     "src/features/trade/screen/trade-otc-copy.render.test.tsx",
     "src/features/trade/use-venue-mode.render.test.tsx",
     "src/features/trade/vaults/move-form.dom.test.tsx",
