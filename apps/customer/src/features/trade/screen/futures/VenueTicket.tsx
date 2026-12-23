@@ -110,6 +110,7 @@ import {
 } from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis, type ExitKind } from './ticket-exits';
+import { roomMargin, roomSize, roomTaken, type RoomFor } from './opening-room';
 import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder } from './margin-short';
@@ -304,6 +305,11 @@ export function Ticket({
     `lev:${owner}:${market.symbol}`,
     VENUE_POLL_MS,
   );
+  const roomNow = useVenueRead(
+    (signal) => venue.openingRoom(owner, market.symbol, signal),
+    `room:${owner}:${market.symbol}`,
+    VENUE_POLL_MS,
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [problemCode, setProblemCode] = useState<string | null>(null);
   const [problemAt, setProblemAt] = useState<TicketPart | null>(null);
@@ -487,14 +493,22 @@ export function Ticket({
   const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
   const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
   const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
-  const free =
-    !marginAssetTaken || balances === null || backing === null
+  const exchangeRoom = marginAssetTaken ? (roomNow.data?.value ?? null) : null;
+  /** The exchange's own figures for one side. Without them the ticket works from the balance, which is never more. */
+  const roomFor = (on: 'buy' | 'sell'): RoomFor | null =>
+    exchangeRoom && { room: exchangeRoom, side: on, leverageBps: inUse?.leverageBps ?? exchangeRoom.leverageBps, held: heldPosition };
+  const ownRoom = roomFor(side);
+  const free = ownRoom
+    ? roomMargin(ownRoom)
+    : !marginAssetTaken || balances === null || backing === null
       ? null
       : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
   const totalOf = (figures: { margin: string | null; fee: string | null } | null) =>
     figures?.margin != null && figures.fee !== null ? sumDecimals([figures.margin, figures.fee]) : null;
-  const largestFor = (on: 'buy' | 'sell', kind: 'limit' | 'market', at: string | null, book: Quotes | null) =>
-    largestSize({
+  const largestFor = (on: 'buy' | 'sell', kind: 'limit' | 'market', at: string | null, book: Quotes | null) => {
+    const own = reduceOnly ? null : roomFor(on);
+    if (own) return roomSize(own, { type: kind, price: at, waits: waiting !== null }, market.lotSize);
+    return largestSize({
       free,
       price: at,
       leverage: inUse ? String(inUse.leverageBps / 10_000) : null,
@@ -504,6 +518,7 @@ export function Ticket({
       against: heldPosition && (heldPosition.side === 'long') !== (on === 'buy') ? heldPosition.size : null,
       costOf: (amount) => totalOf(figuresOf(on, kind, amount, at, book)),
     });
+  };
   const largest = ladder ? null : largestFor(side, type, sizeAt, quotes);
   const shared = share === null ? null : sizeOfShare(share, largest, market.lotSize);
   const size = bought ? (bought.ok ? bought.size : '') : shared ? (shared.ok ? shared.size : '') : sizeOf(sized);
@@ -534,14 +549,22 @@ export function Ticket({
   const ownWallet = useEmbeddedWalletAddress();
   const costs = ladder ? ladderSums : summary;
   const marginPlusOpeningFee = totalOf(costs);
-  const lacks = marginShortfall({
-    cost: marginPlusOpeningFee,
-    free,
-    reduceOnly,
-    side,
-    size,
-    position: heldPosition,
-  });
+  const roomOrders = ladder
+    ? ladderPlan?.ok
+      ? ladderPlan.rungs.map((rung) => ({ type: 'limit' as const, price: rung.price, waits: false, size: rung.size }))
+      : null
+    : [{ type, price: sizeAt, waits: waiting !== null, size }];
+  const fits = ownRoom !== null && largest !== null && !isAbove(size, largest);
+  const lacks = fits
+    ? null
+    : marginShortfall({
+        cost: ownRoom ? roomOrders && roomTaken(ownRoom, roomOrders) : marginPlusOpeningFee,
+        free,
+        reduceOnly,
+        side,
+        size,
+        position: heldPosition,
+      });
   const short = waiting ? null : lacks;
 
   function chooseEntry(kind: EntryKind) {
