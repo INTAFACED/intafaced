@@ -148,7 +148,6 @@ fn the_venue_a_quote_reads_is_this_one() {
         ("EDGE_PRINCIPAL_SECRET", "ssssssssssssssssssssssssssssssss"),
         ("INDEXER_URL", "http://indexer.test"),
         ("QUOTE_MAX_AGE_MS", "2000"),
-        ("DEX_INTERNAL_BOOK_ENABLED", "false"),
     ]
     .iter()
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -157,7 +156,7 @@ fn the_venue_a_quote_reads_is_this_one() {
     for (as_of, priced) in [(1, true), (2, false)] {
         let replies = indexer(2, Some(1), Some(as_of), vec![level("101", "2")]);
         let fetch: Arc<dyn Fetch> = Arc::clone(&replies) as Arc<dyn Fetch>;
-        let venues = venues_for(&env, Some((5, amt("0.1"))), &fetch, "DE").unwrap();
+        let venues = venues_for(&env, Some((5, amt("0.1"))), &fetch, "DE");
         assert_eq!(venues.len(), 1);
         assert_eq!(venues[0].id(), "intachain-clob");
         let got = venues[0].fetch_depth("IFC-USD", 10);

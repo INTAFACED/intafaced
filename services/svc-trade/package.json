@@ -12,8 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/migrate.ts",
-    "clean": "rimraf dist .turbo",
-    "order-path-smoke": "node ./scripts/order-path-smoke.mjs"
+    "clean": "rimraf dist .turbo"
   },
   "dependencies": {
     "@intafaced/auth": "workspace:*",

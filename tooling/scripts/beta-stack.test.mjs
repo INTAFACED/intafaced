@@ -30,7 +30,7 @@ test("the beta runs every service the launch desk's walks use (#13674)", async (
   const launch = journeys.filter((j) => j.order === 1 && !notOnBeta.includes(j.id)).map((j) => j.id);
   const dir = path.join(ROOT, 'apps/customer/tests/real-app');
   const walks = readdirSync(dir).filter(
-    (f) => f.endsWith('.pw.mjs') && !f.endsWith('-custodial.pw.mjs') && launch.some((id) => f === `${id}.pw.mjs` || f.startsWith(`${id}-`)),
+    (f) => f.endsWith('.pw.mjs') && launch.some((id) => f === `${id}.pw.mjs` || f.startsWith(`${id}-`)),
   );
   const missing = (off) =>
     walks.flatMap((f) => {

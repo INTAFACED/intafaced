@@ -62,17 +62,19 @@ export async function openOwnRequest(page, subject) {
   await expect(page).toHaveURL(/\/support\/tickets\/[0-9a-f-]{36}$/);
 }
 
-/** svc-support's own database, as its own role (the role the service writes with), on the journey stack. */
-export async function supportDb() {
+/** A service's own database, as its own role (the role the service writes with), on the journey stack. */
+export async function serviceDb(role) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
   const postgres = createRequire(path.join(ROOT, 'services', 'svc-support', 'package.json'))('postgres');
   const port = ctx.marker.ports.postgres ?? STACK_PORTS.postgres;
-  return postgres(`postgres://svc_support:${encodeURIComponent(ctx.secrets.pgService)}@127.0.0.1:${port}/intafaced_local_test`, {
+  return postgres(`postgres://${role}:${encodeURIComponent(ctx.secrets.pgService)}@127.0.0.1:${port}/intafaced_local_test`, {
     max: 1,
     onnotice: () => {},
   });
 }
+
+export const supportDb = () => serviceDb('svc_support');
 
 /** The guest verification mails svc-notify wrote to the stack's LOCAL TEST outbox for this address, oldest first. */
 function guestVerifyMail(email) {

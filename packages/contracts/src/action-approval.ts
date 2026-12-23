@@ -190,13 +190,7 @@ export const PROTECTIVE_OPERATOR_APPROVALS: readonly {
   readonly actionType: string;
   readonly targetService: string;
   readonly targetVerb: string;
-}[] = [
-  { actionType: 'matching.halt', targetService: 'svc-matching', targetVerb: 'halt' },
-  { actionType: 'matching.halt_all', targetService: 'svc-matching', targetVerb: 'halt_all' },
-  { actionType: 'matching.reduce_only', targetService: 'svc-matching', targetVerb: 'reduce_only' },
-  { actionType: 'matching.post_only', targetService: 'svc-matching', targetVerb: 'post_only' },
-  { actionType: 'ledger.freeze', targetService: 'svc-ledger', targetVerb: 'posting_freeze' },
-];
+}[] = [{ actionType: 'ledger.freeze', targetService: 'svc-ledger', targetVerb: 'posting_freeze' }];
 
 export type FounderApprovalSubject = {
   readonly actionType: string;

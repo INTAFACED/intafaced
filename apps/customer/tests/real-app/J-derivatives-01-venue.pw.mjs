@@ -299,7 +299,7 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
 
 // Step 3 was "reads and accepts the risk agreement and margin terms". Deferred until launch prep (owner decision
 // 2026-10-27): this step proves nothing asks for an agreement, a knowledge check or the auto-deleveraging notice before
-// an open on the person's own venue account, as J-derivatives-01-custodial.pw.mjs checks it on our own ledger.
+// an open on the person's own venue account.
 test(`${J} #3 nothing asks for a risk agreement, a knowledge check or a notice before an open`, async ({ page, stepPicture }) => {
   const { account, owner } = await desk(page);
   const me = await api(account);

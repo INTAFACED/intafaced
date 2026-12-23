@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The launch list (docs/roadmap/journeys.json) shrinks only by the owner's decision: a journey or step that leaves it, or a
 // step newly marked `waits`, needs a line in the pull request's body that names the decision. So does a journey that leaves
-// order 1, because its walks then run with customers' money held (launch-custody.mjs). A step that stops being about money
+// order 1, because the launch no longer waits for it. A step that stops being about money
 // needs a reason there.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';

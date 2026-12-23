@@ -42,17 +42,17 @@ describe('ActionApprovalService', () => {
   });
 });
 
-describe('S10 matching.open is two people (TRD-0003)', () => {
+describe('S10 ledger.unfreeze is two people (TRD-0003)', () => {
   const openBook = {
-    actionType: 'matching.open',
-    targetService: 'svc-matching',
-    targetId: 'open:BTC-USDT',
+    actionType: 'ledger.unfreeze',
+    targetService: 'svc-ledger',
+    targetId: 'posting_unfreeze',
     expectedVersion: '1',
-    payloadHash: 'sha256:matching-open',
+    payloadHash: 'sha256:ledger-unfreeze',
     policyVersion: 'v1',
   };
 
-  it('refuses when the proposer then approves their own matching.open', async () => {
+  it('refuses when the proposer then approves their own ledger.unfreeze', async () => {
     const { service } = svc();
     const pending = await service.propose(A, openBook);
     await expect(service.approve(A, pending.approvalId, openBook.payloadHash)).rejects.toMatchObject({

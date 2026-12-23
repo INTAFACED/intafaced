@@ -12,7 +12,7 @@ import {
   readPauseRequest,
 } from '@/lib/trade-ops/copy-bots-pauses-calls';
 import type { TradeCtx } from '@/lib/trade-ops/edge';
-import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
+import { readApproval } from '@/lib/trade-ops/approval-read';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 
 export const dynamic = 'force-dynamic';
@@ -65,7 +65,7 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
         409,
       );
     }
-    const approval = await readMatchingApproval(ctx, r.approvalId);
+    const approval = await readApproval(ctx, r.approvalId);
     if (approval.kind !== 'ok') return approval;
     if (approval.data.actionType !== actionTypeOf(r.op) || approval.data.targetId !== r.id) {
       return refused('approval_mismatch', 'The approval on this request was filed for something else. Nothing was changed.', 409);

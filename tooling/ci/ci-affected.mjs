@@ -75,9 +75,6 @@ const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_
 const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
 const NO_SCREEN = /\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
 export const reachesMoneyScreens = (files) => files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f));
-// What the order-path run loads.
-const ORDER_PATH =
-  /^(?:services\/svc-(?:trade|identity|pay)|crates\/(?:svc-matching|svc-ledger|svc-bank|service-kit)|packages\/(?:contracts|ledger-client|events|config|money-math|exchange-contract)|apps\/customer\/(?:src\/features\/trade|tests\/journeys))\/|^apps\/customer\/(?:src\/shared\/api\.ts|vitest\.journeys\.config\.ts)$|^tooling\/scripts\/(?:order-path-|journey-fund\.mjs)/;
 
 const RUST_ROOT_FILES = new Set(['Cargo.lock', 'rust-toolchain.toml', 'clippy.toml', 'rustfmt.toml', 'deny.toml']);
 export const isRustFile = (file) => {
@@ -104,7 +101,6 @@ const RUST_READS = new Set([
   'docker-compose.apps.yml',
   'packages/events/src/catalog.ts',
   'tooling/infra/prometheus.yaml',
-  'docs/adr/2026-09-18-matching-shared-conformance.md',
   'packages/exchange-contract/src/schemas.ts',
   '.env.example',
   'packages/config/src/jurisdiction.ts',
@@ -348,7 +344,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
   // Every version of main runs them: the beta takes only one they passed on.
   flags.money_screens = process.env.GITHUB_EVENT_NAME !== 'pull_request' || reachesMoneyScreens(files);
-  flags.order_path = forceFull || files.some((f) => ORDER_PATH.test(f));
   if (args.includes('--github-output')) {
     const ws = loadWorkspace();
     const crossReads = scanFileExactCrossReads(undefined, ws);

@@ -37,7 +37,7 @@ import { api, toUnits } from './stack.mjs';
 
 // J-support-public-20 on the venue model (docs/roadmap/journeys.json): a support agent handles a customer's "my deposit
 // or withdrawal is missing" request without moving money, lifting a restriction or reading what they are not entitled
-// to. This file proves #1 to #8 custody off, as launch runs; the Later step #9 is J-support-public-20-custodial.pw.mjs's.
+// to. This file proves #1 to #9 custody off, as launch runs.
 //
 // #1: the records a request links to are the customer's own on the launch desk, each named by its key and checked with
 // svc-trade (support/venue-reads.ts venueLinks): an order and a withdrawal their own wallet signed on their venue account
@@ -52,6 +52,9 @@ import { api, toUnits } from './stack.mjs';
 // #7: a support agent asks, from a customer's request, that the customer's account be frozen. svc-identity records it as
 // the account's trading restriction with an audit row; the app refuses the customer's new orders and their agent
 // permissions are stopped; their own wallet and venue funds are untouched; a request status change never lifts it.
+//
+// #9: a support agent asks, from a customer's request, that their withdrawals be frozen. svc-identity records it as the
+// account's security lock, set by support, with one audit row.
 //
 // Each customer is verified and funded nowhere on our ledger: INTAFACED holds none of their money. Their own TEST wallet
 // is connected in the app and its own account on the stack's TEST venue simulator holds TEST USDC (svc-trade's
@@ -992,4 +995,89 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   await checkAgain();
   await expect(line).toHaveAttribute('data-state', 'ended');
   await expect(rows).toHaveCount(2);
+});
+
+test(`${J} #9 a withdrawal freeze asked from the request is recorded by the identity service with its audit row; no credit is posted, a status change never lifts it, and a closed request takes no new freeze`, async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  // Its own customer, so the freeze touches no other step's account.
+  const page = await visitor(browser);
+  const who = await signUp(page, 'j20f');
+  await verify(page, who);
+  await page.context().close();
+  const client = await api(who);
+  const made = await client.post('/api/support/trpc/create', {
+    category: 'deposit_withdraw',
+    subject: `TEST ${J} ${RUN} withdrawal missing, freeze`,
+    body: 'TEST My withdrawal never arrived and I think someone else is in my account.',
+    clientRequestId: `j20f:${RUN}`,
+  });
+  expect(made.status, JSON.stringify(made.body).slice(0, 300)).toBe(200);
+  const ticket = made.body.result.data;
+  await lead('mutation', 'claim', { ticketId: ticket.id }).catch(() => null);
+  const lockOf = async () => (await client.get('/api/identity/trpc/securityLock.read')).body.result.data;
+  const before = await client.balances();
+  expect((await lockOf()).locked).toBe(false);
+
+  // The customer can't ask it for themselves through the desk's door.
+  const self = await client.post('/api/support/trpc/requestWithdrawalFreeze', { ticketId: ticket.id, reason: 'TEST' });
+  expect(self.status, JSON.stringify(self.body).slice(0, 300)).not.toBe(200);
+  expect((await lockOf()).locked).toBe(false);
+
+  // The desk asks; svc-identity records it as the account's security lock, set by support, with its audit row.
+  const res = await asDesk('lead', 'mutation', 'requestWithdrawalFreeze', { ticketId: ticket.id, reason: `TEST ${J} #9` });
+  expect(res.status, `requestWithdrawalFreeze: ${res.text.slice(0, 300)}`).toBe(200);
+  const frozen = res.json.result.data;
+  expect(frozen).toMatchObject({
+    recordedBy: 'svc-identity',
+    changed: true,
+    lock: { userId: client.userId, locked: true, setBy: 'support' },
+  });
+  expect(frozen.auditId).toMatch(/^[0-9a-f-]{36}$/);
+  // Asking again from the same request answers the first record.
+  const again = (await asDesk('lead', 'mutation', 'requestWithdrawalFreeze', { ticketId: ticket.id, reason: `TEST ${J} #9` })).json.result
+    .data;
+  expect(again).toMatchObject({ changed: false, auditId: frozen.auditId });
+  expect(await lockOf()).toMatchObject({ locked: true, setBy: 'support', unlocksAt: null });
+
+  // The audit row, read back from svc-identity through the desk: one row for this request, the one the freeze answered,
+  // naming the request, the agent and the reason, and that this ask set the lock.
+  const audit = async () => lead('query', 'withdrawalFreezeRecords', { ticketId: ticket.id });
+  expect(await audit()).toEqual({
+    recordedBy: 'svc-identity',
+    records: [
+      {
+        id: frozen.auditId,
+        ticketId: ticket.id,
+        operatorId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        reason: `TEST ${J} #9`,
+        lockSet: true,
+        recordedAt: frozen.recordedAt,
+      },
+    ],
+  });
+  // The customer can't read it through the desk's door.
+  const peek = await client.get(query('withdrawalFreezeRecords', { ticketId: ticket.id }));
+  expect(peek.status, JSON.stringify(peek.body).slice(0, 300)).not.toBe(200);
+
+  // No credit is posted: what our own ledger says of the customer is as it was.
+  expect(await client.balances()).toEqual(before);
+
+  // Moving the request through pending, on hold and closed never lifts it (a deposit or withdrawal request can't be
+  // marked resolved: that would claim a payout, #4), and a closed request takes no new freeze.
+  // The walk starts from wherever the request stands now (a new request may already be pending), since asking for the
+  // status it already has is refused as no change.
+  const walk = ['pending', 'on_hold', 'closed'];
+  const now = (await lead('query', 'get', { ticketId: ticket.id })).status;
+  expect(['open', ...walk.slice(0, -1)]).toContain(now);
+  for (const status of walk.slice(walk.indexOf(now) + 1)) {
+    const note = status === 'on_hold' ? `TEST ${J} #9 waiting on the customer's identity check` : undefined;
+    expect((await lead('mutation', 'setStatus', { ticketId: ticket.id, status, ...(note ? { note } : {}) })).status).toBe(status);
+    expect(await lockOf()).toMatchObject({ locked: true, setBy: 'support' });
+  }
+  expect(await refused('mutation', 'requestWithdrawalFreeze', { ticketId: ticket.id, reason: 'TEST' })).toContain('support.ticket_closed');
+  expect(await client.balances()).toEqual(before);
+  // The record is unchanged by the walk and the refused ask: still the one row.
+  expect((await audit()).records.map((row) => row.id)).toEqual([frozen.auditId]);
 });

@@ -4,17 +4,6 @@ import { isPublishedHighWaterBytes } from '../high-water-bytes.js';
 import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { ORDERS_ENGINE_UNAVAILABLE } from '../gateway-policy.js';
-import {
-  confirmsTradingResume,
-  type MatchingTradingResumeEvidence,
-  ORDERS_MARKET_HALTED,
-  ORDERS_VENUE_HALTED,
-  ordersCodeForDepth,
-  ordersMatchingTradingFrame,
-  ordersSubmitsResumedFrame,
-  type DepthMatchingTradingCode,
-  type OrdersMatchingTradingCode,
-} from '../matching-trading.js';
 import { encodePrivateFillFrame, encodePrivateOrderFrame } from './order-facts.js';
 import { encodePrivatePositionFrame, encodePrivatePositionsSnapshotFrame } from './private-positions-payload-freeze.js';
 
@@ -128,7 +117,7 @@ function isLiveZeroBlotterFrame(frame: string): boolean {
 
 class PrivateNoBlotterError extends Error {
   constructor(readonly userId: string) {
-    super(`${userId}: matching holds no blotter`);
+    super(`${userId}: the source holds no blotter`);
     this.name = 'PrivateNoBlotterError';
   }
 }
@@ -176,7 +165,6 @@ export class PrivateOrderHub {
   #evictions = 0;
   #updates = 0;
   #engineUnavailable = false;
-  readonly #trading = new Map<string, OrdersMatchingTradingCode>();
   readonly #balanceSeen = new Map<string, Set<string>>();
   readonly #fillSeen = new Map<string, Set<string>>();
 
@@ -277,7 +265,6 @@ export class PrivateOrderHub {
     };
     this.#subscriptions.add(sub);
     if (this.#engineUnavailable) this.#queueOrWriteUnavailable(sub);
-    else this.#queueOrWriteTrading(sub);
     if ((this.#options.seedOrders || this.#options.seedPositions) && channel !== 'balances') {
       void this.#seed(sub);
     }
@@ -347,7 +334,7 @@ export class PrivateOrderHub {
           if (err instanceof PrivateNoBlotterError) {
             this.#log.warn(
               { userId: sub.userId, err: err.message },
-              'ws-private: order seed — matching holds no blotter (absence, not engine-down)',
+              'ws-private: order seed — the source holds no blotter (absence, not engine-down)',
             );
           } else {
             this.markEngineUnavailable();
@@ -414,62 +401,6 @@ export class PrivateOrderHub {
 
   noteEngineUp(): void {
     this.#engineUnavailable = false;
-  }
-
-  noteMatchingTrading(
-    marketId: string,
-    depthCode: DepthMatchingTradingCode | null,
-    confirmedOpen: MatchingTradingResumeEvidence = false,
-  ): void {
-    const key = marketId;
-    if (depthCode === null) {
-      const prev = this.#trading.get(key);
-      if (prev === undefined || !confirmsTradingResume(confirmedOpen, prev === ORDERS_VENUE_HALTED || key === '*')) return;
-      this.#trading.delete(key);
-      if (prev === ORDERS_MARKET_HALTED || prev === ORDERS_VENUE_HALTED) {
-        const resumedMarketId = prev === ORDERS_VENUE_HALTED || key === '*' ? undefined : key;
-        for (const sub of this.#subscriptions) {
-          if (sub.closed) continue;
-          this.#queueOrWriteSubmitsResumed(sub, resumedMarketId);
-        }
-      }
-      return;
-    }
-    const code = ordersCodeForDepth(depthCode);
-    if (this.#trading.get(key) === code) return;
-    this.#trading.set(key, code);
-    for (const sub of this.#subscriptions) {
-      if (sub.closed) continue;
-      this.#queueOrWriteTradingFrame(sub, code, key === '*' ? undefined : key);
-    }
-  }
-
-  #queueOrWriteTrading(sub: Subscription): void {
-    for (const [marketId, code] of this.#trading) {
-      this.#queueOrWriteTradingFrame(sub, code, marketId === '*' ? undefined : marketId);
-    }
-  }
-
-  #queueOrWriteTradingFrame(sub: Subscription, code: OrdersMatchingTradingCode, marketId: string | undefined): void {
-    if (!carriesEngineFrames(sub.channel)) return;
-    const channel = sub.channel === 'fills' ? 'fills' : 'orders';
-    const frame = ordersMatchingTradingFrame(sub.userId, code, marketId, channel);
-    if (!sub.hydrated) {
-      sub.pending.push({ frame, channel: null, liveId: null });
-      return;
-    }
-    this.#write(sub, frame);
-  }
-
-  #queueOrWriteSubmitsResumed(sub: Subscription, marketId: string | undefined): void {
-    if (!carriesEngineFrames(sub.channel)) return;
-    const channel = sub.channel === 'fills' ? 'fills' : 'orders';
-    const frame = ordersSubmitsResumedFrame(sub.userId, channel, marketId);
-    if (!sub.hydrated) {
-      sub.pending.push({ frame, channel: null, liveId: null });
-      return;
-    }
-    this.#write(sub, frame);
   }
 
   #engineUnavailableFrame(sub: Subscription): string | null {

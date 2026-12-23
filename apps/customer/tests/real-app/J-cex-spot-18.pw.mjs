@@ -20,9 +20,6 @@ import { otherTraderKey, otherTraderRun, testDeposit, venueForThisFile, venueInf
 // reads it from the venue by the customer's own address, the customer's own order page agrees, and the lookup's audit
 // row is in the customer's own access list. INTAFACED holds none of it: the customer holds nothing on our ledger, so the
 // file runs custody off, as launch does.
-//
-// #3 #4 (Later: they work only while INTAFACED holds customer money, on our own book, the custodial layer) are in
-// J-cex-spot-18-custodial.pw.mjs, which keeps today's custody switch.
 const J = 'J-cex-spot-18';
 const AMOUNT = '0.001';
 const RUN = Date.now().toString(36);

@@ -329,8 +329,6 @@ pub fn source_quote(
     };
 
     let door = honesty::Door {
-        internal_book_enabled: venues.iter().any(|v| v.kind() == Kind::Internal),
-        internal_book_priced: Some(priced.iter().any(|p| p.venue.kind() == Kind::Internal)),
         amm_venue_wired: venues.iter().any(|v| v.kind() == Kind::Amm),
         external_venue_wired: venues
             .iter()
