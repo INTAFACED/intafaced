@@ -15,11 +15,11 @@ import {
   baseName,
   displayName,
   entryTarget,
-  fundingPlaces,
   isAnnounced,
   isPaused,
   isPerp,
   leverageText,
+  shortFundingPlaces,
   spreadRatio,
   spreadText,
   type Entry,
@@ -233,7 +233,7 @@ export function RoomTable({
       ({ perp }) => perp?.funding1h ?? null,
       (entry) =>
         isPerp(entry) ? (
-          <Pct value={entry.perp?.funding1h} places={fundingPlaces(entry.perp?.funding1h)} />
+          <Pct value={entry.perp?.funding1h} places={shortFundingPlaces(entry.perp?.funding1h)} />
         ) : (
           <Dash said={t('Spot pays no funding')} />
         ),
