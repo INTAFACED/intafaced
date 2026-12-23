@@ -30,7 +30,6 @@ function routerFor(chain: ProtocolChain) {
     relay: new SessionRelay(),
     relayEnabled: () => true,
     ammFactoryAddress: () => ZERO,
-    swapSlippageBps: () => null,
   }).createCaller(anonymous());
 }
 

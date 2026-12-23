@@ -195,6 +195,14 @@ describe('what the desk says about the session', () => {
     expect(t('Session line unsigned')).not.toContain('no answer from the venue');
     expect(t('Session line unsigned')).not.toContain('same approval');
   });
+  // Catches: words that say the approval went out, or that the wallet never signed, when our service never answered; both were on the desk
+  // at once while seven signed approvals had never left it (#16746).
+  it('an approval without an answer is never said to be sent, nor to be unsigned (#16746)', () => {
+    const { t } = venueCopy.forLocale('en');
+    expect(t('Session unknown')).toContain("isn't known whether");
+    expect(t('Session unknown')).not.toMatch(/was sent/);
+    expect(t('Session line unsigned')).not.toMatch(/hasn't signed/);
+  });
   it('ended, expired, superseded or refused: says which, and offers a new start', () => {
     for (const state of ['ended', 'expired', 'replaced', 'refused'] as const)
       expect(sessionLine(view(AGENT, state), live)).toEqual({ line: state, offer: 'start' });
