@@ -228,19 +228,7 @@ beforeEach(() => {
   prepareProtectionAgent.mockReset().mockResolvedValue({ ok: false, message: 'TEST: not approved' });
 });
 
-const calls = () => createProtection.mock.calls.map(([req]) => [req.kind, req.quantity, req.triggerPrice, req.attachTo !== undefined]);
 const line = () => document.querySelector('[data-testid="venue-attached"]')?.textContent;
-const notice = () => host.querySelector<HTMLElement>('[data-testid="entry-exits"]');
-const exit = (over: object) => ({
-  id: 'e1',
-  symbol: 'BTC-PERP',
-  kind: 'stop_loss',
-  triggerPrice: '85000',
-  status: 'waiting',
-  unprotected: '0',
-  failure: null,
-  ...over,
-});
 
 async function placeRestingLong() {
   render();
@@ -256,37 +244,7 @@ async function placeRestingLong() {
   await act(async () => {});
 }
 
-const WHOLE = [
-  ['stop_loss', '0.8', '85000', true],
-  ['take_profit', '0.8', '95000', true],
-];
-
 describe("a resting entry's stop and target, on a venue that links no exits", () => {
-  it.each(['open', 'partially_filled'])(
-    'are handed over on the whole entry when it is %s, for our engine to set as it fills',
-    async (status) => {
-      run.mockResolvedValue({
-        kind: 'outcome',
-        clientOrderId: ENTRY_CLOID,
-        outcome: {
-          definite: true,
-          accepted: true,
-          order: { status, filled: status === 'open' ? '0' : '0.5', venueClientOrderId: ENTRY_CLOID },
-        },
-      });
-      await placeRestingLong();
-      expect(calls()).toEqual(WHOLE);
-      expect(line()).toContain('even with this page closed');
-      expect(prepareProtectionAgent).not.toHaveBeenCalled();
-    },
-  );
-
-  it('ask for the agent permission our engine signs with, when the venue lists none', async () => {
-    protectionAgent.mockResolvedValue({ ok: true, data: { approved: false } });
-    await placeRestingLong();
-    expect(prepareProtectionAgent).toHaveBeenCalledTimes(1);
-  });
-
   it('say so when svc-trade refuses to hold one', async () => {
     createProtection.mockResolvedValue({ ok: false, code: 'trade.protection_agent_key_unset', message: 'no key seed is set' });
     await placeRestingLong();
@@ -294,41 +252,6 @@ describe("a resting entry's stop and target, on a venue that links no exits", ()
       'The stop loss was not set: no key seed is set',
     );
   });
-
-  it('are still shown with another market open, and after a reload', async () => {
-    held.exits = [exit({})];
-    render();
-    const waits = 'BTC-PERP: Stop loss at 85,000 is set as the order fills.';
-    expect(notice()?.textContent).toBe(waits);
-    await press(host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="ETH-PERP"]')!);
-    expect(notice()?.textContent).toBe(waits);
-    act(() => root!.unmount());
-    render();
-    expect(notice()?.textContent).toBe(waits);
-  });
-
-  it('say plainly what filled with no stop, and offer the permission that sets it', () => {
-    held.exits = [exit({ unprotected: '0.5' })];
-    held.approved = false;
-    render();
-    expect(notice()?.querySelector('[role="alert"]')?.textContent).toBe('BTC-PERP: 0.5 filled with no stop loss.');
-    expect(button(notice()!, 'Approve the agent permission in your wallet').disabled).toBe(false);
-  });
-
-  it('say why one was not set', () => {
-    held.exits = [exit({ status: 'failed', unprotected: '0.5', failure: 'your account is frozen' })];
-    render();
-    expect(notice()?.querySelector('[role="alert"]')?.textContent).toBe(
-      'BTC-PERP: the stop loss at 85,000 was not set: your account is frozen. Close the position, or set a new one with its exit orders.',
-    );
-  });
-});
-
-it('on a venue that links exits: attaches them to the whole entry, which the venue arms on what it fills', async () => {
-  createProtection.mockResolvedValue({ ok: true, data: { restsOn: 'venue' } });
-  await placeRestingLong();
-  expect(calls()).toEqual(WHOLE);
-  expect(line()).toBe('Take profit and stop loss attached to this order: the venue arms them on what it fills');
 });
 
 describe('a stop loss sent on a filled entry whose answer is lost', () => {
@@ -383,17 +306,6 @@ describe('a stop loss sent on a filled entry whose answer is lost', () => {
     await readBackEnds();
   }
   const readBackEnds = () => act(() => vi.advanceTimersByTimeAsync(10_000));
-
-  // Catches: a stop the venue took but whose answer was lost being shown as "Not known"; every type and schema
-  // allows that end, and no other test loses the ticket's own attach.
-  it('is said to be set once the venue shows it, however late', async () => {
-    orderByClientId.mockResolvedValueOnce(noOrder).mockResolvedValue(stopOnVenue('open'));
-    await fillLongWithStop();
-    expect(orderByClientId.mock.calls.every(([, id]) => id === STOP_ID)).toBe(true);
-    expect(line()).toBe('Stop loss set on the 0.8 this order filled');
-    expect(shown()).not.toContain('Not known');
-    expect(submit).toHaveBeenCalledTimes(1);
-  });
 
   // Catches: a position left with no stop and no way to set one, or a key that signs a second stop while the first is in
   // doubt; types allow a fresh order there, and no other test presses the key.

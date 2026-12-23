@@ -4,7 +4,7 @@
 use super::{Access, Call, Kind, Post, Pre, Scoped, Slice};
 
 /// The 196 calls.
-pub const CALLS: [Call; 196] = [
+pub const CALLS: [Call; 194] = [
     Call {
         path: "agent.catalogue",
         kind: Kind::Query,
@@ -2832,40 +2832,6 @@ pub const CALLS: [Call; 196] = [
         },
         slice: Slice::Runtime,
         has_input: false,
-    },
-    Call {
-        path: "spend.limits.get",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "agents:read",
-            person: false,
-            module: true,
-        }),
-        pre: Pre::None,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Metering,
-        has_input: false,
-    },
-    Call {
-        path: "spend.limits.set",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "agents:read",
-            person: true,
-            module: true,
-        }),
-        pre: Pre::None,
-        post: Post {
-            key: true,
-            sub_account: true,
-            lacks_identity_write: true,
-        },
-        slice: Slice::Metering,
-        has_input: true,
     },
     Call {
         path: "support.answerOrEscalate",

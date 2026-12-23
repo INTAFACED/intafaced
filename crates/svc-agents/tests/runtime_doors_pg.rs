@@ -33,7 +33,6 @@ use svc_agents::gateway::routing::{RoutingTable, parse_routing_table, unpriced};
 use svc_agents::metering::Metering;
 use svc_agents::metering::meter;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
-use svc_agents::metering::spend;
 use svc_agents::ops::Ops;
 use svc_agents::ops::log::{log_read_key, purge_expired_transcripts};
 use svc_agents::runtime::funds::{Funds, Reading, Rows, Unread};
@@ -954,20 +953,7 @@ fn owner107_two_runs_at_once_over_the_balance_exactly_one_starts() {
 fn owner107_the_agents_cap_applies_under_a_higher_own_limit_the_lower_wins() {
     let w = world_or_skip!();
     let worst = worst();
-    let some = |s: &str| Some(s.to_owned());
-    spend::set(
-        w.pool(),
-        USER_A,
-        &spend::SetInput {
-            asset_id: some("IFC"),
-            per_call: some("100"),
-            per_session: some("100"),
-            per_period: some("100"),
-            period: some("month"),
-            idempotency_key: some("own-high"),
-        },
-    )
-    .unwrap();
+    support::user_limit(&mut w.db.client(), USER_A, "IFC", ["100"; 3], "month");
     let cap = worst + worst / 2;
     register(w.pool(), "lower", true, Some(&format_amount(cap)));
     let m = w.metering(true);

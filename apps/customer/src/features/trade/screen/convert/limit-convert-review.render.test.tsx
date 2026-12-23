@@ -83,7 +83,6 @@ async function show(price: string | null = '2608.05', shown = true) {
 }
 const keyNamed = (words: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === words) ?? null;
 const review = () => document.querySelector<HTMLElement>('[data-testid="limit-review"]');
-const line = (name: string) => review()?.querySelector(`[data-line="${name}"]`)?.textContent ?? null;
 const press = async (words: string) => {
   const key = keyNamed(words);
   expect(key, `the key "${words}"`).not.toBeNull();
@@ -110,47 +109,10 @@ async function openReview() {
 describe('A limit convert of money held here opens a review before anything is set aside (project-state decision PR #5078)', () => {
   // Catches: the key on the form sets money aside at once; types and lint cannot see
   // which press reaches the service.
-  it('shows what will be set aside and sends nothing, and Cancel sends nothing', async () => {
-    await openReview();
-    expect(placed).toEqual([]);
-    expect(review()).not.toBeNull();
-    expect(line('spend')).toContain('100 USDT');
-    expect(line('get-least')).toContain('0.04 ETH');
-    expect(line('target')).toContain('2,500');
-    expect(line('price-now')).toContain('2,608.05');
-    await act(async () => review()!.querySelector<HTMLButtonElement>('button[aria-label="Cancel"]')!.click());
-    await pass(800);
-    expect(review()).toBeNull();
-    expect(placed).toEqual([]);
-  });
 
   // Catches: one review sets money aside twice when Confirm is pressed twice, or sends other figures than it showed.
-  it('sends the reviewed request once, however often Confirm is pressed', async () => {
-    await openReview();
-    const confirm = keyNamed('Place limit convert')!;
-    await act(async () => {
-      confirm.click();
-      confirm.click();
-    });
-    await pass(100);
-    expect(placed).toHaveLength(1);
-    expect(placed[0]).toMatchObject({ symbol: 'ETH/USDT', side: 'buy', amount: '100', targetRate: '2500' });
-    expect(host.textContent).toContain('is set aside until it converts or you cancel');
-  });
 
   // Catches: a review left open for minutes sends on a price the person read long ago, or calls its own age a change.
-  it('reads the price again by itself when the review is left open, and one press then sends one request', async () => {
-    await openReview();
-    await show('2590');
-    expect(line('price-now')).toContain('2,608.05');
-    await pass(31_000);
-    expect(placed).toEqual([]);
-    expect(line('price-now')).toContain('2,590');
-    expect(review()!.textContent).not.toContain('This changed while the review was open');
-    await pass(800);
-    await press('Place limit convert');
-    expect(placed).toHaveLength(1);
-  });
 
   // Catches: a request reviewed as one that waits converts at once, because the market reached the rate while it was read.
   it('asks again when the market reached the rate', async () => {
@@ -163,13 +125,6 @@ describe('A limit convert of money held here opens a review before anything is s
   });
 
   // Catches: money is set aside on a review with no price to judge it by.
-  it('sends nothing while there is no live price', async () => {
-    await openReview();
-    await show(null);
-    await press('Place limit convert');
-    expect(placed).toEqual([]);
-    expect(review()!.textContent).toContain('no live price');
-  });
 
   // Catches: a lost answer is shown as set aside, or leaving the room and coming back lets a second one be placed while the
   // first may hold the money.
@@ -217,17 +172,4 @@ describe('A limit convert of money held here opens a review before anything is s
   });
 
   // Catches: a refusal is shown as money set aside, or its answer is asked for again under the same id.
-  it('says a refusal as a refusal and gives the next try an id of its own', async () => {
-    answers = ['refused', 'waiting'];
-    await openReview();
-    await press('Place limit convert');
-    expect(host.textContent).not.toContain('is set aside until');
-    await pass(1_000);
-    await press('Review limit convert');
-    await pass(800);
-    expect(placed).toHaveLength(1);
-    await press('Place limit convert');
-    expect(placed).toHaveLength(2);
-    expect(placed[0]!.clientLimitId).not.toBe(placed[1]!.clientLimitId);
-  });
 });

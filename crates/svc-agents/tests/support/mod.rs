@@ -89,6 +89,19 @@ fn template(admin: &str) -> &'static str {
     })
 }
 
+/// A person's limit over all their agents. Runs still count against one that is stored; nothing in the service writes it.
+pub fn user_limit(c: &mut Client, user: &str, asset: &str, caps: [&str; 3], period: &str) {
+    c.execute(
+        "INSERT INTO agents.user_spend_limits (user_id, asset_id, per_call, per_session, per_period, period)
+         VALUES ($1, $2, $3::text::numeric, $4::text::numeric, $5::text::numeric, $6)
+         ON CONFLICT (user_id) DO UPDATE
+            SET asset_id = EXCLUDED.asset_id, per_call = EXCLUDED.per_call, per_session = EXCLUDED.per_session,
+                per_period = EXCLUDED.per_period, period = EXCLUDED.period",
+        &[&user, &asset, &caps[0], &caps[1], &caps[2], &period],
+    )
+    .unwrap();
+}
+
 pub struct TestDb {
     pub url: String,
     admin: String,

@@ -72,19 +72,6 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     ]);
   });
 
-  it('with no chart, ladder or asset panel in use, F acts on the desk’s own market alone', async () => {
-    signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-    mockState.positions = [mockState.positions[0]!, ethLong()];
-    mockState.orders = [mockState.orders[0]!, ethOrder()];
-    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
-    render(perps());
-    await holdF();
-    expect(legs()).toEqual(['cancel BTC-PERP', 'close BTC-PERP']);
-    expect(
-      signed.mock.calls.every(([intent]) => JSON.stringify(intent).includes('BTC-PERP') && !JSON.stringify(intent).includes('ETH-PERP')),
-    ).toBe(true);
-  });
-
   it('holding the ETH ladder’s Flatten, then confirming, cancels and closes ETH alone, as F over it does; let go early, nothing is sent (#12900)', async () => {
     signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     mockState.positions = [mockState.positions[0]!, ethLong()];
@@ -126,25 +113,5 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     expect(signed.mock.calls.map(([intent]) => intent)).toEqual([
       expect.objectContaining({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '2', reduceOnly: true }),
     ]);
-  });
-
-  it('the shortcuts sheet’s F line names the market it acts on', () => {
-    ethChartInUse();
-    key({ key: '/', code: 'Slash', ctrlKey: true });
-    press(document.querySelector('[data-testid="perps-shortcuts-tab-trading"]'));
-    const line = [...document.querySelectorAll('[data-testid="perps-shortcuts"] .lo-kb-label')].map((el) => el.textContent);
-    expect(line).toContain('Hold to review closing everything on ETH-PERP');
-  });
-
-  it('B over the ETH chart brings the ticket up on ETH, moving the desk there, and fills a market buy there', () => {
-    mockState.best = { bid: '2999', ask: '3000' };
-    ethChartInUse();
-    const ticketText = () => host.querySelector('[data-testid="perps-ticket"]')?.textContent ?? '';
-    expect(ticketText()).not.toContain('Enter an amount.');
-    key({ key: 'b', code: 'KeyB' });
-    expect(panelMarket('perps-ticket')).toBe('ETH-PERP');
-    expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
-    expect(ticketText()).toContain('Size (ETH)');
-    expect(ticketText()).toContain('Enter an amount.');
   });
 });

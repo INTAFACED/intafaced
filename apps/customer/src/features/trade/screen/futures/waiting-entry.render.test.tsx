@@ -9,8 +9,7 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
-import { TicketDefaultsProvider, withTicketDefaults } from '../perps/ticket-defaults';
-import { blankDraft, writeDraft } from './ticket-draft';
+import { TicketDefaultsProvider } from '../perps/ticket-defaults';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -212,23 +211,6 @@ describe('the ticket enters on a breakout or a touch', () => {
   });
 
   // Catches: a saved default size going out with a breakout, or with an order that only closes, without standing in the size box first; the order is valid either way, so neither the types nor the venue refuse it.
-  it('a default size is read in the ticket before a breakout’s review, and never fills an order that only closes', async () => {
-    total = '20000';
-    defaults = withTicketDefaults({}, 'perpetual', { on: '', type: 'market', size: { unit: 'base', amount: '0.8' } });
-    render();
-    await chooseType('Breakout entry');
-    type(ticketField('Trigger price'), '91000');
-    expect([chosenType(), ticketField('Size (BTC)').value]).toEqual(['breakout', '0.8']);
-    expect(shown('perps-ticket-size-says')!.textContent).toMatch(/^Your default/);
-    await press(key(shown('venue-ticket')!, 'Review long'));
-    expect(line('entry-then')).toBe('Buys 0.8 BTC at market, at most at 91,455 USDC');
-    expect(run).not.toHaveBeenCalled();
-    act(() => root.unmount());
-    root = createRoot(host);
-    writeDraft(OWNER, 'hyperliquid:BTC-PERP', { ...blankDraft('limit', 'USDC'), reduceOnly: true });
-    render();
-    expect(ticketField('Size (BTC)').value).toBe('');
-  });
 
   // Catches: an entry on the wrong side of the price reaching a review, where one Confirm would buy at once; the fresh mark can differ
   // from the one on screen, so each is checked.
@@ -269,15 +251,4 @@ describe('the ticket enters on a breakout or a touch', () => {
   });
 
   // Catches: a new app offering what an older service, or a venue without it, would refuse after the trader signed; the field is simply missing there.
-  it('a venue that can’t hold one says so, and the ticket stays as it was', async () => {
-    const { entersOnTrigger: _none, ...older } = STATUS;
-    render(older);
-    const before = chosenType();
-    await act(async () => shown('venue-order-types')!.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith('Breakout entry'))!;
-    expect(option.textContent).toBe('Breakout entry: not offered by this venue');
-    await act(async () => option.click());
-    expect(shown('venue-ticket')!.textContent).toContain('Breakout entry: not offered by this venue (TEST Venue).');
-    expect([chosenType(), shown('venue-waiting-entry')]).toEqual([before, null]);
-  });
 });

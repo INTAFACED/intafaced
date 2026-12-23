@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use postgres::{Client, NoTls};
 
+use crate::support::user_limit;
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -1226,97 +1227,21 @@ fn usage_still_waiting_when_the_window_seals_is_refused_as_sealed() {
     );
 }
 
-fn caps(call: &str, session: &str, period_cap: &str, key: &str) -> spend::SetInput {
-    let some = |s: &str| Some(s.to_owned());
-    spend::SetInput {
-        asset_id: some("IFC"),
-        per_call: some(call),
-        per_session: some(session),
-        per_period: some(period_cap),
-        period: some("week"),
-        idempotency_key: some(key),
-    }
-}
-
 #[test]
-fn an_unset_cap_reads_as_none_never_zero() {
+fn a_limit_over_all_agents_reads_as_stored_and_none_is_never_zero() {
     let db = db_or_skip!();
-    let store = db.store();
-    assert_eq!(spend::get(store.pool().unwrap(), USER).unwrap(), None);
-}
-
-#[test]
-fn an_explicit_zero_is_stored_and_the_same_request_replays_as_one_write() {
-    let db = db_or_skip!();
-    let store = db.store();
-    let pool = store.pool().unwrap();
-    let (first, replayed) = spend::set(pool, USER, &caps("0", "0.0", "0", "set-caps")).unwrap();
-    assert!(!replayed);
-    assert_eq!(
-        first.to_json().compact(),
-        r#"{"assetId":"IFC","perCall":"0","perSession":"0","perPeriod":"0","period":"week"}"#
-    );
-    let (again, replayed) = spend::set(pool, USER, &caps("0.00", "0", "0.0", "set-caps")).unwrap();
-    assert!(replayed);
-    assert_eq!(again.per_call, Amount::ZERO);
     let mut c = db.client();
-    let n = |c: &mut Client, sql: &str| -> i64 { c.query_one(sql, &[&USER]).unwrap().get(0) };
+    assert_eq!(spend::read_limit(&mut c, USER).unwrap(), None);
+    user_limit(&mut c, USER, "IFC", ["0", "0.5", "2.0"], "week");
+    let stored = spend::read_limit(&mut c, USER).unwrap().unwrap();
+    assert_eq!(stored.per_call, Amount::ZERO);
+    assert_eq!(stored.per_session, amt("0.5"));
+    assert_eq!(stored.per_period, amt("2"));
     assert_eq!(
-        n(
-            &mut c,
-            "SELECT count(*) FROM agents.user_spend_limits WHERE user_id = $1::text"
-        ),
-        1
+        (stored.asset_id.as_str(), stored.period.as_str()),
+        ("IFC", "week")
     );
-    assert_eq!(
-        n(
-            &mut c,
-            "SELECT count(*) FROM agents.spend_limit_requests WHERE user_id = $1::text"
-        ),
-        1
-    );
-}
-
-#[test]
-fn the_same_key_with_another_body_is_refused_and_the_stored_cap_stays() {
-    let db = db_or_skip!();
-    let store = db.store();
-    let pool = store.pool().unwrap();
-    spend::set(pool, USER, &caps("2", "3", "4", "set-caps")).unwrap();
-    match spend::set(pool, USER, &caps("9", "3", "4", "set-caps")) {
-        Err(spend::SpendError::Agent(a)) => assert_eq!(a.code, "agents.spend_idempotency_conflict"),
-        other => panic!("expected a conflict, got {other:?}"),
-    }
-    assert_eq!(spend::get(pool, USER).unwrap().unwrap().per_call, amt("2"));
-}
-
-#[test]
-fn two_identical_concurrent_sets_leave_one_row() {
-    let db = db_or_skip!();
-    let store = db.store();
-    let pool = store.pool().unwrap();
-    let (a, b) = std::thread::scope(|s| {
-        let a = s.spawn(|| {
-            spend::set(pool, USER, &caps("2", "3", "4", "set-caps"))
-                .unwrap()
-                .1
-        });
-        let b = s.spawn(|| {
-            spend::set(pool, USER, &caps("2", "3", "4", "set-caps"))
-                .unwrap()
-                .1
-        });
-        (a.join().unwrap(), b.join().unwrap())
-    });
-    let mut both = [a, b];
-    both.sort_unstable();
-    assert_eq!(both, [false, true]);
-    let n: i64 = db
-        .client()
-        .query_one("SELECT count(*) FROM agents.user_spend_limits", &[])
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 1);
+    assert_eq!(spend::read_limit(&mut c, OTHER).unwrap(), None);
 }
 
 struct Caller<'a> {
@@ -1466,105 +1391,18 @@ fn error_of(answer: &(u16, Json)) -> (u16, String, Option<String>) {
 }
 
 #[test]
-fn the_door_refuses_a_blank_cap_and_reads_only_the_callers_own() {
-    let db = db_or_skip!();
-    let (door, _, db) = door_of(World::new(db, PartnerDoor::new(Amount::ZERO), true));
-    let me = principal(&person(USER));
-    let set = |key: &str, call: &str| {
-        Json::obj([
-            ("idempotencyKey", Json::str(key)),
-            ("assetId", Json::str("IFC")),
-            ("perCall", Json::str(call)),
-            ("perSession", Json::str("1")),
-            ("perPeriod", Json::str("1")),
-            ("period", Json::str("day")),
-        ])
-    };
-    assert_eq!(
-        error_of(&mutate(
-            &door,
-            "spend.limits.set",
-            &set("door", ""),
-            me.clone()
-        )),
-        (
-            403,
-            "agents.refused.spend_limit_unset".to_owned(),
-            Some("agents.spend_limit_unset".to_owned())
-        )
-    );
-    assert_eq!(
-        data(&query(&door, "spend.limits.get", &Json::Null, &me)).compact(),
-        r#"{"limits":null}"#
-    );
-    let set_ok = data(&mutate(
-        &door,
+fn no_limit_over_all_agents_and_no_hold_is_a_public_call() {
+    for path in [
+        "spend.limits.get",
         "spend.limits.set",
-        &set("door-2", "1"),
-        me.clone(),
-    ));
-    assert_eq!(set_ok.get("replayed"), Some(&Json::Bool(false)));
-    assert_eq!(
-        data(&query(&door, "spend.limits.get", &Json::Null, &me)).compact(),
-        r#"{"limits":{"assetId":"IFC","perCall":"1","perSession":"1","perPeriod":"1","period":"day"}}"#
-    );
-    assert_eq!(
-        spend::get(door.store().pool().unwrap(), OTHER).unwrap(),
-        None
-    );
-    drop(db);
-}
-
-#[test]
-fn only_the_person_sets_a_cap_and_no_hold_is_a_public_call() {
-    let db = db_or_skip!();
-    let (door, _, _db) = door_of(World::new(db, PartnerDoor::new(Amount::ZERO), true));
-    let raise = Json::obj([
-        ("idempotencyKey", Json::str("agent-raise")),
-        ("assetId", Json::str("IFC")),
-        ("perCall", Json::str("9")),
-        ("perSession", Json::str("9")),
-        ("perPeriod", Json::str("9")),
-        ("period", Json::str("day")),
-    ]);
-    let refused = |c: Caller<'_>| mutate(&door, "spend.limits.set", &raise, principal(&c)).0;
-    assert_eq!(
-        refused(Caller {
-            user: USER,
-            scopes: &["agents:execute"],
-            kid: None
-        }),
-        403
-    );
-    assert_eq!(
-        refused(Caller {
-            user: USER,
-            scopes: &["agents:execute", "agents:read"],
-            kid: None
-        }),
-        403
-    );
-    assert_eq!(
-        refused(Caller {
-            user: USER,
-            scopes: &["agents:read", "identity:write", "agents:execute"],
-            kid: Some("66666666-6666-4666-8666-666666666666"),
-        }),
-        403
-    );
-    assert_eq!(
-        spend::get(door.store().pool().unwrap(), USER).unwrap(),
-        None
-    );
-    for hold in [
+        "spend.limits.release",
         "spend.reserve",
         "spend.commit",
         "spend.release",
-        "spend.limits.release",
     ] {
         assert!(
-            svc_agents::door::call(hold).is_none(),
-            "{hold} is not a call"
+            svc_agents::door::call(path).is_none(),
+            "{path} is not a call"
         );
     }
 }
