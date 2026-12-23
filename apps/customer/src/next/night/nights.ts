@@ -32,7 +32,6 @@ import { clockOf, some } from './words';
 
 type Candles = ReadonlyMap<MarketId, readonly PublicCandle[]>;
 
-const MOST_MARKETS = 12;
 const DAYS = 30;
 /** So many hours of past prices are needed, back from now. */
 export const NEEDS = (DAYS + 2) * 24;
@@ -42,11 +41,11 @@ const NIGHT = 8 * HOUR;
 /** Before this hour of the morning it is night. */
 const MORNING = 5;
 
+/** What is open, the largest first: its past prices are read first too. */
 export const biggest = ({ places, look }: Pick<Facts, 'places' | 'look'>): MarketId[] =>
   places
     .flatMap(({ pos }) => pos.map((p) => ({ id: p.market, value: valueAt(p, markOf(p, look)) })))
     .sort((a, b) => (a.value > b.value ? -1 : 1))
-    .slice(0, MOST_MARKETS)
     .map(({ id }) => id);
 
 const still = (openMs: Time, price: Amount): PublicCandle => ({ openMs, open: price, high: price, low: price, close: price });
@@ -211,40 +210,60 @@ export function nightsOf(f: Facts, marks: Calls['marks'], candles: Candles): Nig
   return step.value;
 }
 
-/** The live room can give the screen back between any two nights. */
+const daysOf = (candles: Candles, ids: readonly MarketId[]): Nights['day'] =>
+  Object.fromEntries(
+    ids.map((id) => [
+      id,
+      candles
+        .get(id)!
+        .slice(-25)
+        .map(({ close }) => drawn(close)),
+    ]),
+  );
+
+/**
+ * The live room can give the screen back between any two nights. A market that isn't in `candles` is still being read: until then no night
+ * is counted, because without it each of them would look better than it was. An empty list means that the exchange has no past prices.
+ */
 export function* eachNight(f: Facts, marks: Calls['marks'], candles: Candles): Generator<void, Nights> {
   const { look } = f;
   const tonight = tonightOf(f);
   const noun = everyHour(tonight).some((at) => new Date(at).getHours() < MORNING) ? 'night' : 'day';
   const wanted = biggest(f);
   const have = wanted.filter((id) => (candles.get(id)?.length ?? 0) > 0);
+  const reading = wanted.filter((id) => !candles.has(id));
   const open = f.places.flatMap(({ pos }) => pos);
   const past = new Map(have.map((id) => [id, new Map(candles.get(id)!.map((c) => [c.openMs, c]))]));
   const nights: OneNight[] = [];
   const late: Record<MarketId, number> = {};
+  let tried = 0;
   const far: Record<MarketId, Dec[]> = Object.fromEntries(have.map((id) => [id, []]));
-  for (let day = 1; have.length > 0 && day <= DAYS; day += 1) {
+  for (let day = 1; have.length > 0 && reading.length === 0 && day <= DAYS; day += 1) {
     const back = day * DAY;
     const prices = new Map<MarketId, PublicCandle[]>();
     for (const [id, bars] of past) {
       const then = moved(bars, tonight, back, look.mark(id) ?? 0n);
       if (then !== null) prices.set(id, then);
     }
-    // On that night one of them had no price, and nobody knows what it would have done.
-    if (prices.size < have.length) {
+    if (prices.size === 0) {
       yield;
       continue;
     }
+    // On that night one of them had no price, and nobody knows what it would have done. It isn't shown. But what the others did is enough to
+    // speak against a ring, or one new coin would hide every night on which it came too late.
+    const complete = prices.size === have.length;
     for (const { market, dir } of open) {
       const then = prices.get(market);
       if (then === undefined) prices.set(market, standing(tonight, look.mark(market) ?? 0n));
-      else far[market]!.push(text(dir === 1 ? then.map(({ low }) => low).reduce(min) : then.map(({ high }) => high).reduce(max)));
+      else if (complete)
+        far[market]!.push(text(dir === 1 ? then.map(({ low }) => low).reduce(min) : then.map(({ high }) => high).reduce(max)));
     }
     const runs = f.places
       .filter(({ pos }) => pos.length > 0)
       .map((place) => runOf(place, look, tonight, new Map(place.pos.map(({ market }) => [market, prices.get(market)!])), marks));
     for (const run of runs) for (const id of tooLate(run, marks)) late[id] = (late[id] ?? 0) + 1;
-    nights.push(nightOf(runs, tonight, back));
+    tried += 1;
+    if (complete) nights.push(nightOf(runs, tonight, back));
     yield;
   }
   const count = (what: NightEvent['what']): number => nights.filter(({ events }) => events.some((e) => e.what === what)).length;
@@ -258,6 +277,7 @@ export function* eachNight(f: Facts, marks: Calls['marks'], candles: Candles): G
     stopped: count('stop'),
     forced: count('forced'),
     late,
+    tried,
     worst: textOf(ends[0]),
     best: textOf(ends.at(-1)),
     middle: textOf(middle),
@@ -269,20 +289,13 @@ export function* eachNight(f: Facts, marks: Calls['marks'], candles: Candles): G
             noun,
             open.some(({ market }) => marks[market] !== undefined),
           ),
-    without: open.map(({ market }) => market).filter((id) => !have.includes(id)),
-    read: { have: have.length, of: wanted.length },
+    without: wanted.filter((id) => candles.get(id)?.length === 0),
+    reading,
+    read: { have: wanted.length - reading.length, of: wanted.length },
     touched: Object.fromEntries(
       have.map((id) => [id, nights.filter(({ events }) => events.some((e) => e.market === id && e.what !== 'ring')).length]),
     ),
     far,
-    day: Object.fromEntries(
-      have.map((id) => [
-        id,
-        candles
-          .get(id)!
-          .slice(-25)
-          .map(({ close }) => drawn(close)),
-      ]),
-    ),
+    day: daysOf(candles, have),
   };
 }

@@ -493,13 +493,13 @@ function SearchData({
   const saved = useSavedLines();
   const ask = useMemo(() => {
     const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins, saved) : null;
-    return desktop || read?.verb === 'risk' ? read : null;
+    return desktop || read?.verb === 'risk' || read?.verb === 'wait' ? read : null;
   }, [desktop, index, props.query, saved]);
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
   const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
-  const own = useOwnAccount(props.values, (desktop && signedIn) || asksRisk);
+  const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
   const tradeFacts = useTradeFacts(planned && !second && signedIn ? planned.symbol : null, own.owner);
