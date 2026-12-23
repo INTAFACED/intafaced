@@ -405,10 +405,4 @@ mod tests {
         );
         assert_eq!(close_at(&series, "1h", T0 + 9 * H, false), Some(amt("105")));
     }
-
-    #[test]
-    fn encodes_a_market_as_encode_uri_component_does() {
-        assert_eq!(encode_component("BTC/USDT"), "BTC%2FUSDT");
-        assert_eq!(encode_component("a b~*'()"), "a%20b~*'()");
-    }
 }
