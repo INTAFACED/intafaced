@@ -110,7 +110,7 @@ fn a_shared_secret_caller_posting_a_recipe_it_holds_no_grant_for_is_refused() {
     let Some((_db, k)) = production() else { return };
     seed(&k);
     let (status, body) = k.shared(
-        "svc-mining-pool",
+        "svc-p2p",
         "/trpc/post",
         &sweep("test:claimed-names:sweep-1"),
     );
@@ -140,7 +140,7 @@ fn the_service_that_holds_the_grant_still_posts_it_under_the_shared_secret() {
 fn a_shared_secret_caller_other_than_svc_ops_may_not_reverse() {
     let Some((_db, k)) = production() else { return };
     let original = seed(&k);
-    let (status, body) = reverse(&k, "svc-mining-pool", &original);
+    let (status, body) = reverse(&k, "svc-p2p", &original);
     assert_eq!(status, 403, "{}", body.compact());
     assert_eq!(code(&body), CALLER_FORBIDDEN);
     assert!(k.tx(&format!("ops:reversal:{original}:1")).is_none());
@@ -161,12 +161,12 @@ fn outside_production_posture_the_shared_secret_post_is_still_served_and_counted
     let Some((_db, k)) = local() else { return };
     seed(&k);
     let (status, body) = k.shared(
-        "svc-mining-pool",
+        "svc-p2p",
         "/trpc/post",
         &sweep("test:claimed-names:sweep-3"),
     );
     assert_eq!(status, 200, "{}", body.compact());
     assert!(k.tx("test:claimed-names:sweep-3").is_some());
-    let (status, body) = reverse(&k, "svc-mining-pool", &k.tx(SEED_KEY).unwrap().0);
+    let (status, body) = reverse(&k, "svc-p2p", &k.tx(SEED_KEY).unwrap().0);
     assert_ne!(code(&body), CALLER_FORBIDDEN, "{status} {}", body.compact());
 }

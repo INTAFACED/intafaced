@@ -13,12 +13,11 @@ describe('route resolution', () => {
 });
 
 describe('service /internal/ is not a public path', () => {
-  it('resolves pay/identity/token/academy/support internals to a service remainder', () => {
+  it('resolves pay/identity/token/support internals to a service remainder', () => {
     for (const path of [
       '/api/pay/internal/jobs/run-due-subscriptions',
       '/api/identity/internal/rank/u/perks',
       '/api/token/internal/emissions/mint-next',
-      '/api/academy/internal/anything',
       '/api/support/internal/anything',
     ]) {
       const r = resolve(path);

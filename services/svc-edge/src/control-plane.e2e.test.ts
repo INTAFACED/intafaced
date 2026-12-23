@@ -312,7 +312,6 @@ describe('service /internal/ is not a public door', () => {
       '/api/token/internal/stake/11111111-1111-4111-8111-111111111111',
       '/api/identity/internal/rank/11111111-1111-4111-8111-111111111111/perks',
       '/api/pay/internal/jobs/run-due-subscriptions',
-      '/api/academy/internal/anything',
       '/api/support/internal/anything',
     ]) {
       const res = await h.app.inject({ method: 'POST', url });
@@ -486,7 +485,7 @@ describe('the console cannot arm a kill the edge cannot enforce', () => {
 
   it('still arms every module the edge CAN enforce', async () => {
     const h = await edge();
-    for (const module of ['identity', 'trade', 'protocol', 'pay', 'academy']) {
+    for (const module of ['identity', 'trade', 'protocol', 'pay', 'support']) {
       const res = await flip(h, module, true, `drill halt of ${module} during the reachability audit`);
       expect(res.statusCode, module).toBe(200);
     }

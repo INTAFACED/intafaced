@@ -45,6 +45,10 @@ describe('the partner read on Assets', () => {
     expect(partlyRead(part(kyc))).toBe(false);
     // The Money page said “couldn’t be read” and “Not known” for the same account (beta, 23 Dec 2026).
     expect(part(kyc).standing.parts.find((p) => p.id === 'partner')).toMatchObject({ state: 'unread', unopened: true });
+    // And “opens once you’re verified” to someone verified at Basic, without the level it needs (#16621).
+    const gap = { needs: 'full' as const, held: 'basic' as const };
+    const atBasic = part({ ...kyc, messageCopy: { key: 'verifyFirst', gap } });
+    expect(atBasic.standing.parts.find((p) => p.id === 'partner')).toMatchObject({ unopened: true, needs: 'full' });
     const silent = part({ ok: false, reason: 'unreachable', status: 502, message: 'bad gateway' });
     expect(partlyRead(silent)).toBe(true);
     expect(silent.standing.parts.find((p) => p.id === 'partner')).not.toHaveProperty('unopened');
