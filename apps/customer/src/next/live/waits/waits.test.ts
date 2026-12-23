@@ -48,6 +48,7 @@ function world() {
     held: [long('0.25')] as readonly Held[] | null,
     /** What the exchange says when a review asks it, where the list still shows something older. */
     exchange: null as readonly Held[] | null,
+    target: null as string | null,
     /** As the engine: a close is an amount, by what the exchange holds now. */
     review: (draft: Draft): Reviewed | Refused =>
       ({
@@ -132,7 +133,7 @@ function world() {
             lev: 5n * ONE,
             iso: null,
             stop: null,
-            target: null,
+            target: state.target === null ? null : ({ price: amount(state.target) } as never),
           })),
           unread: state.held === null,
           coins: [],
@@ -212,6 +213,38 @@ describe('what the service is asked to keep', () => {
     expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 no stop', 'BTC-PERP')?.effect).toBe(
       '0.1 BTC at 47,000. No stop.',
     );
+  });
+
+  // Catches: "Makes 189.24" for a close at 60,000 while the price stood at 50,000, and a stop over the market it would buy at.
+  it('works out a candle’s close at the price now when that is past the line already, and at the line when it isn’t', async () => {
+    const { state, page } = world();
+    const at: string[] = [];
+    const tab = page({
+      previewAt: (_draft, _market, price) => {
+        at.push(price);
+        return { problems: [] } as never;
+      },
+    });
+    // the price is 46,000: 2 % under it is 45,080, where 2 % under the line would be 49,000
+    await typed(tab, 'if btc closes the hour below 50k, long btc $500 stop 2%');
+    expect(state.rows[0]!.wait!.plan).toEqual({ do: 'order', symbol: 'BTC-PERP', side: 'buy', value: '500', stop: '45080' });
+    await typed(tab, 'if btc closes the hour above 42k, close half');
+    listed(tab);
+    expect(new Set(at)).toEqual(new Set(['46000']));
+    at.length = 0;
+    state.rows = [];
+    await typed(tab, HALF);
+    listed(tab);
+    expect(new Set(at)).toEqual(new Set(['44000']));
+  });
+
+  // Catches: "Your target comes first" said of a price that is never crossed on the way.
+  it('says that an exit comes first only when it lies between the price and where this would happen', () => {
+    const { state, page } = world();
+    state.target = '48000';
+    const warns = (line: string) => page().waits.look(line, 'BTC-PERP')?.warns;
+    expect(warns('if btc closes the hour above 49k, close half')).toBe('Your target at 48,000 comes first and closes it.');
+    expect(warns('if btc closes the hour below 50k, close half')).toBeNull();
   });
 
   // Catches: a side, a price, a stop or a size that is not the one that was typed.
