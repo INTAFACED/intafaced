@@ -61,7 +61,8 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
     (signal) => (ready ? reads.departures(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
     `pq-activity-out:${owner}:${ready ? 'on' : 'off'}:${moved}`,
   );
-  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
+  const coins = (figure: string, coin = 'USDC') => `${plainDecimal(figure)} ${coin}`;
+  const mark = (figure: string) => coins(figure);
   const sign = (direction: string, figure: string) => (dec(plainDecimal(figure)) === ZERO ? '' : direction);
   const at = (iso: string) => when(new Date(iso));
   const done = (iso: string) => `${at(iso)} · ${t('doneWord')}`;
@@ -93,32 +94,38 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
       });
   }
   for (const send of departures.resource.status === 'ready' ? (departures.resource.data?.value ?? []) : []) {
-    const toEvm = send.destination.toLowerCase() === USDC_SYSTEM_ADDRESS;
+    const to = send.destination?.toLowerCase();
     lines.push({
       key: `out:${send.departureId}`,
       at: send.leftAt,
       icon: 'withdraw',
-      name: toEvm ? t('movedToEvm') : t('withdrawnTo', { to: short(send.destination) }),
+      name:
+        to === USDC_SYSTEM_ADDRESS
+          ? t('movedToEvm')
+          : send.destination
+            ? t('withdrawnTo', { to: short(send.destination) })
+            : t('totalsOut'),
       sub: done(send.leftAt),
       sign: sign(MINUS, send.amount),
       value: mark(send.amount),
       note: send.accountFee ? (
         <>
-          {t('feeWord')} <span data-pq-send-fee>{mark(send.accountFee)}</span>
+          {t('feeWord')} <span data-pq-send-fee>{coins(send.accountFee, send.accountFeeAsset)}</span>
         </>
       ) : undefined,
-      marks: { 'data-pq-departure': send.destination.toLowerCase() },
+      marks: { 'data-pq-departure': to ?? '' },
       valueMarks: { 'data-pq-sent': true },
     });
   }
   lines.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const ins = arrivals.resource.status === 'ready' ? (arrivals.resource.data?.value ?? null) : null;
   const outs = departures.resource.status === 'ready' ? (departures.resource.data?.value ?? null) : null;
-  const toEvm = (destination: string) => destination.toLowerCase() === USDC_SYSTEM_ADDRESS;
+  const toEvm = (destination: string | null) => destination?.toLowerCase() === USDC_SYSTEM_ADDRESS;
   const movedIn = ins ? total(ins.map((c) => c.amount)) : null;
   const withdrawn = outs ? total(outs.filter((s) => !toEvm(s.destination)).map((s) => s.amount)) : null;
   const evm = outs ? total(outs.filter((s) => toEvm(s.destination)).map((s) => s.amount)) : null;
-  const fees = outs ? total(outs.map((s) => s.accountFee)) : null;
+  // The totals are dollars: a fee paid in another coin stands on its own line only.
+  const fees = outs ? total(outs.map((s) => (s.accountFeeAsset ? undefined : s.accountFee))) : null;
   const left = [withdrawn, evm, fees].reduce<bigint | null>(
     (sum, part) => (sum === null || part === null ? null : sub(sum, part)),
     movedIn,
