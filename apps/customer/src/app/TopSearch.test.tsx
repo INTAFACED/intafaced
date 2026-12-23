@@ -37,6 +37,7 @@ const PUBLISHED = [
 const dialogRoot = () => document.body.querySelector<HTMLElement>('.finder-portal') ?? host;
 const input = () => document.body.querySelector<HTMLInputElement>('input[name="global-search"]')!;
 const panel = () => document.body.querySelector('.tb-search-panel');
+const rowNames = () => Array.from(document.body.querySelectorAll('[role="option"] .app-row__name')).map((name) => name.textContent);
 async function openBox() {
   if (!document.body.querySelector('input[name="global-search"]'))
     await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
@@ -123,6 +124,41 @@ it('opening it drops what was asked for before and hasn’t opened yet', async (
 
 describe('header search: where a page lives and the Help group', () => {
   // Catches: “No results” for a question our published help answers, because its article is stored on the server or doesn't hold the whole sentence.
+  it.each([
+    [
+      'the published list',
+      PUBLISHED,
+      [
+        ['liquidation', 'How your liquidation price is set'],
+        ['how do I withdraw money', 'Withdraw to your wallet', 'When does my beta money arrive?'],
+        ['how can I withdraw my beta money', 'Withdraw to your wallet', 'When does my beta money arrive?'],
+        ['when does my money arrive', 'When does my beta money arrive?'],
+        ['fees', 'What you pay on each order'],
+        ['what is funding', 'When funding is paid'],
+      ],
+    ],
+    [
+      'the articles in the app when the list can’t be read',
+      null,
+      [
+        ['how do I withdraw money', 'Deposits and withdrawals'],
+        ['i cannot sign in', 'Sign-in and account access'],
+      ],
+    ],
+  ] as const)('J-home-ia-02 #5: answers a question from %s, and never says it found nothing', async (_, list, questions) => {
+    published = list && [...list];
+    await mount(3);
+    for (const [question, title, after] of questions as readonly (readonly [string, string, string?])[]) {
+      await type(question);
+      await vi.waitFor(async () => {
+        await act(async () => undefined);
+        expect(rowNames()).toEqual(expect.arrayContaining([title, 'Open Help']));
+        if (after) expect(rowNames().indexOf(title)).toBeLessThan(rowNames().indexOf(after));
+      });
+      expect(dialogRoot().textContent).not.toContain('No results for');
+    }
+  });
+
   // Catches: an address, a key or a recovery phrase leaving the browser, or staying in its recent searches, whether it is pasted or typed by hand with a pause after every letter.
   it.each([
     ['an address', `0x${'1a2b3c4d5e'.repeat(4)}`],
