@@ -14,6 +14,7 @@ import {
   mul,
   parse,
   shortName,
+  sizeStep,
   sum,
   type Amount,
   type Dir,
@@ -26,7 +27,7 @@ import {
   type Time,
 } from './sums';
 import { num, some } from './words';
-import { THIN, pushOf, type Other } from './worst';
+import { THIN, fitsIn, pushOf, type Other } from './worst';
 
 /** The exchange may take a moment to pay the funding of an hour that is over. */
 const PAYS_WITHIN = 60_000;
@@ -97,6 +98,8 @@ export interface Facts {
   places: readonly Place[];
   look: Look;
   positions: readonly Open[];
+  /** Of each position that is more than the market would take: how much of it would fit. */
+  fits: ReadonlyMap<MarketId, Amount>;
   /** Orders that wait. Those for an outcome market count only where they take dollars from behind a position. */
   orders: readonly PublicOrder[];
   /** Orders that are worked off piece by piece and may add to a position. */
@@ -190,6 +193,17 @@ export const atOnce = (m: Rules | null): Amount | null => {
   return best === undefined ? null : parse(AT_ONCE.find(([from]) => best >= from)![1]);
 };
 
+/** In how many orders so much of it has to be closed at this price, and how much each of them closes. Null: one is enough, or nobody knows. */
+export function inParts(m: Rules | null, size: Amount, price: Amount): { parts: number; each: Amount } | null {
+  const most = atOnce(m);
+  if (m === null || most === null || mul(size, price) <= most) return null;
+  const step = sizeStep(m);
+  for (let parts = mul(size, price) / most; ; parts += 1n) {
+    const each = ((size + parts * step - 1n) / (parts * step)) * step;
+    if (parts > 1n && (mul(each, price) <= most || each === step)) return { parts: Number(parts), each };
+  }
+}
+
 /** The exchange shows its own forced closes. Ours have to be the same, at the prices it worked them out with. */
 export function odd(place: Place, look: Look, shown: readonly Open[]): Open | null {
   const marks = new Map(shown.map((p) => [p.market, p.mark]));
@@ -237,7 +251,7 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
       doubt(
         'unread',
         `${shortName(market)} is full. The exchange may turn a stop down there.`,
-        'Make it smaller, or stay with it.',
+        'Close it, or stay with it.',
         `full:${market}`,
       ),
     );
@@ -246,7 +260,8 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   };
   if (marginMode === 'one for all' && terms.dollars === null && open.length > 0)
     unread('dollars', 'I couldn’t read the dollars behind this account.');
-  if (fullMarkets === null) unread('full', 'I couldn’t read which markets are full.');
+  // Where nothing is open, no stop can be turned down and no margin called in.
+  if (fullMarkets === null && open.length > 0) unread('full', 'I couldn’t read which markets are full.');
   if (loans === null) unread('loans', 'I couldn’t read whether there is a loan.');
   else if (loans > 0n)
     out.push(doubt('margin', 'There is a loan on this account, and that can be called in too.', 'Check it at the exchange.', 'loan'));
@@ -255,8 +270,8 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   if (role === 'never traded') out.push(doubt('no account', 'This address has never traded there.', 'Check the address.'));
   if (role === 'trading key')
     out.push(doubt('no account', 'This address is a trading key, not an account.', 'Use the address of the account.'));
-  if (marginMode === null) unread('mode', 'I couldn’t read how this account counts its margin.');
-  if (marginMode === 'portfolio' || marginMode === 'unknown') {
+  if (marginMode === null && open.length > 0) unread('mode', 'I couldn’t read how this account counts its margin.');
+  if ((marginMode === 'portfolio' || marginMode === 'unknown') && open.length > 0) {
     const words =
       marginMode === 'portfolio' ? 'This account uses portfolio margin. I can’t judge that.' : 'I don’t know this kind of margin.';
     out.push(doubt('margin', words, 'Check it at the exchange.', 'mode'));
@@ -264,14 +279,13 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   if (tradingKeys === null) unread('programs', 'I couldn’t read which programs may trade this account.');
   else {
     const live = tradingKeys.filter(({ untilMs }) => untilMs === null || untilMs > atMs);
+    const one = live.length === 1;
+    const might =
+      open.length === 0
+        ? `${one ? 'It' : 'They'} can open something while you’re away.`
+        : `I can’t know what ${one ? 'it does' : 'they do'}, or whether ${one ? 'it cancels' : 'they cancel'} your stops at a set time.`;
     if (live.some(({ id }) => !known.has(id)))
-      out.push(
-        doubt(
-          'keys',
-          `${some(live.length, 'program')} may trade this account. I can’t know what ${live.length === 1 ? 'it does' : 'they do'}, or whether ${live.length === 1 ? 'it cancels' : 'they cancel'} your stops at a set time.`,
-          'Say that you know them.',
-        ),
-      );
+      out.push(doubt('keys', `${some(live.length, 'program')} may trade this account. ${might}`, 'Say that you know them.'));
   }
   if ((role === 'vault' || role === 'sub-account') && !known.has(RUN_BY_OTHERS))
     out.push(
@@ -296,6 +310,7 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
   const positions = piles.flatMap(({ mine }) => mine);
   const money = piles.every(({ cash }) => cash !== null);
   const doubts: Reason<Doubt>[] = [];
+  const fits = new Map<MarketId, Amount>();
   let seen = account.atMs;
   let spare = 0n;
 
@@ -311,17 +326,23 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
     else if (at === null || isOld(at) || look.live(market) === null) stale.push(name);
     if (at !== null) seen = Math.min(seen, at);
     const levels = book(market);
-    const far = levels === null ? null : pushOf(dir, size, levels, look.mark(market) ?? 0n);
+    const mark = look.mark(market);
+    const far = levels === null || mark === null ? null : pushOf(dir, size, levels, mark);
     if (levels === null) doubts.push(doubt('unread', `I haven’t seen the order book of ${name} yet.`, null, `book:${market}`));
-    else if (far === null || far > THIN)
-      doubts.push(doubt('unread', `Your ${name} is more than the market would take right now.`, 'Make it smaller.', `thin:${market}`));
-    const most = atOnce(look.market(market));
-    if (most !== null && exits.some((x) => x.kind === 'stop' && !x.limited && mul(x.size, x.price) > most))
+    else if (mark !== null && (far === null || far > THIN)) {
+      const rules = look.market(market);
+      const fit = rules === null ? 0n : fitsIn(dir, size, levels, mark, sizeStep(rules));
+      fits.set(market, fit);
+      const todo = fit > 0n ? `Make it smaller: ${num(fit)} ${name} at the most.` : 'Close it, or stay with it.';
+      doubts.push(doubt('unread', `Your ${name} is more than the market would take right now.`, todo, `thin:${market}`));
+    }
+    const [large] = exits.flatMap((x) => (x.kind === 'stop' && !x.limited ? (inParts(look.market(market), x.size, x.price) ?? []) : []));
+    if (large !== undefined)
       doubts.push(
         doubt(
           'unread',
-          `One stop for ${name} is bigger than the ${num(most)} the exchange sells in one order. I can’t say whether all of it fills.`,
-          'Split it into smaller stops.',
+          `One stop for ${name} is bigger than the ${num(atOnce(look.market(market))!)} the exchange sells in one order. I can’t say whether all of it fills.`,
+          `Split it into ${large.parts} stops of ${num(large.each)} ${name}.`,
           `large:${market}`,
         ),
       );
@@ -371,6 +392,7 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
     places,
     look,
     positions,
+    fits,
     orders: account.orders.filter(({ coin, side }) => !coin.startsWith('#') || (unified && side === 'buy' && positions.length > 0)),
     works: account.slicedOrders.filter((x) => !x.closesOnly).map(({ id, coin }) => ({ id: `sliced:${id}`, market: coin })),
     crowded: account.orders.length >= MOST_ORDERS,

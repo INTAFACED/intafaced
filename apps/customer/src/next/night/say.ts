@@ -14,6 +14,7 @@ export const WORDS = {
     'not yet': 'Not yet.',
     'cant tell': 'I can’t tell.',
   } satisfies Record<Answer['is'], string>,
+  nothing: 'Nothing is open.',
   quiet: { words: 'The sound is off, so you wouldn’t hear me.', todo: null },
   market: 'A stop sells at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.',
   works: { todo: 'Stop it, or wait until it is done.' },
@@ -38,19 +39,27 @@ function whatIsWrong(r: Row): string {
   }
 }
 
+/** Why no price for a stop can be named, and the markets it hangs on. `stuck`: the market takes nothing of it near this price. */
+export interface Block {
+  why: 'margin' | 'book' | 'stuck';
+  who: readonly MarketId[];
+}
 interface About {
   /** All positions of the account: two of them can have the same short name. */
   among: readonly MarketId[];
   /** The stop that would repair it. Null: none does, or nobody can say. */
   repair: Repair | null;
-  /** With these stops so much money is still missing for a crash. */
+  /** With these stops so much money is still missing for a crash. Zero: none. Null: nobody can say. */
   short: Amount | null;
+  block: Block | null;
+  /** It is more than the market would take, and so much of it would fit. */
+  fit: Amount | null;
   /** It stands on money of its own. */
   alone: boolean;
   /** The exchange takes no new stop, because too many orders wait. */
   crowded: boolean;
-  /** In so many orders: one alone would be bigger than the exchange takes. */
-  parts: number;
+  /** In so many orders: one alone would be bigger than the exchange takes. Null: one is enough. */
+  parts: { parts: number; each: Amount } | null;
   /** So near is its forced close that no ring helps. */
   near: Amount | null;
   /** No ring can promise to come first, because of what its stops, the others or waiting orders may cost before. */
@@ -66,19 +75,32 @@ function called(id: MarketId, among: readonly MarketId[]): string {
 }
 /** Rounded up to a whole one: "1,240 USDC". */
 const about = (a: Amount, { market }: Row): string => `${num((a / ONE + 1n) * ONE, 0)} ${market.money}`;
-function whatToDo(r: Row, { among, repair, short, alone, crowded, parts }: About): string {
+function cantSay(r: Row, which: string, block: Block | null): string {
+  const can = `I can’t say at which price a stop on ${which}`;
+  if (block === null) return `${can} holds. Check it at the exchange.`;
+  const all = names(block.who);
+  if (block.why === 'margin') return `${can} holds, because I can’t judge its margin. Check it at the exchange.`;
+  if (block.why === 'book') return `${can} holds until I’ve read the order book of ${all}.`;
+  if (!block.who.includes(r.open.market)) return `${can} holds while you hold ${all}. Close that first, or stay with it.`;
+  return `Close ${which}, or stay with it. The market takes too little of it, so ${can} fills.`;
+}
+function whatToDo(r: Row, { among, repair, short, block, fit, alone, crowded, parts }: About): string {
   const which = `your ${called(r.open.market, among)} ${r.pos.dir === 1 ? 'long' : 'short'}`;
   const first = crowded ? 'With 1,000 orders waiting the exchange takes no new stop, so cancel some. Then on' : 'On';
-  const split = parts > 1 ? `, split into ${parts} orders` : '';
+  const split = parts === null ? '' : `, split into ${parts.parts} orders`;
   const smaller = alone ? 'make it smaller' : 'make one of them smaller';
-  const more = short === null ? '' : `about ${about(short, r)}${r.pos.iso === null ? '' : ' to its own margin'}`;
-  if (repair === null)
-    return short === null
-      ? `${first} ${which}, set a stop loss for the whole position${split}. I can’t say at which price.`
-      : `Add ${more}, or ${smaller}.`;
+  const holds = short === null || short === 0n;
+  const more = holds ? '' : `about ${about(short, r)}${r.pos.iso === null ? '' : ' to its own margin'}`;
+  if (repair === null) return holds ? cantSay(r, which, block) : `Add ${more}, or ${smaller}.`;
   const old = r.loose.length + r.outs.length > 1 ? 'the old ones' : 'the old one';
+  if (fit !== null) {
+    const name = shortName(r.open.market);
+    const each = parts === null ? '' : `${split} of ${num(parts.each)} ${name}`;
+    const cancel = `${crowded ? 'cancel some of the 1,000 waiting orders, and ' : ''}`;
+    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set a stop loss for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price a stop fills.`;
+  }
   const set = `${which}, set a stop loss for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
-  if (short === null) return `${first} ${set}`;
+  if (holds) return `${first} ${set}`;
   // Without the money the exchange would close it before this stop.
   if (r.forced !== null && BigInt(r.pos.dir) * (repair.price - r.forced) <= 0n)
     return `First add ${more}, or ${smaller}. Then on ${set}${crowded ? ' With 1,000 orders waiting the exchange takes no new stop, so cancel some.' : ''}`;
@@ -113,6 +135,7 @@ export function opensWords(orders: readonly PublicOrder[]): string {
   const who = orders.length === 1 ? `An order for ${all} waits and` : `${orders.length} orders wait (${all}) and`;
   return `${who} can open something while you’re away.`;
 }
+export const readingWords = (unread: ReadonlySet<MarketId>): string => `I’m still reading the past prices of ${names([...unread])}.`;
 export const worksWords = (works: readonly { market: MarketId }[]): string =>
   `${works.length === 1 ? 'An order is' : `${works.length} orders are`} still being worked in ${names(works.map(({ market }) => market))} and can add to a position.`;
 
@@ -131,20 +154,23 @@ interface Line {
   /** How many positions are open, and how many of them have a stop in time. */
   open: number;
   covered: number;
+  /** How many need none, because they can't be closed by force. */
+  safe: number;
   /** Orders to buy coins: they can't cost more than their price. */
   waits: readonly PublicOrder[];
   /** What it rings for. */
   keep: Calls;
 }
-export function lineOf({ is, why, doubts, open, covered, waits, keep }: Line): string {
+export function lineOf({ is, why, doubts, open, covered, safe, waits, keep }: Line): string {
   switch (is) {
     case 'cant tell':
       return doubts[0]!.words;
     case 'not yet':
       return missingLine(why);
     case 'ring':
-      return ringLine(open, covered, keep);
+      return ringLine(open, covered, safe, keep);
     case 'go':
+      if (safe > 0) return safeLine(open, covered, safe);
       return open === 1
         ? 'Your position has a stop in time, even if it fills at the worst price the exchange allows.'
         : `All ${open} positions have a stop in time, even if each fills at the worst price the exchange allows.`;
@@ -160,14 +186,25 @@ function missingLine(why: readonly Reason[]): string {
   const more = why.length - (several ? bare.length : 1);
   return more === 0 ? `${said}.` : `${said}, and ${some(more, 'more thing')} ${more === 1 ? 'is' : 'are'} missing.`;
 }
-function ringLine(open: number, covered: number, { marks, orders }: Calls): string {
-  if (covered === open) {
+/** What a yes without a stop has to say: that no price can force a close, and that all of it can still be lost. */
+function safeLine(open: number, covered: number, safe: number): string {
+  if (open === 1)
+    return 'Your position can’t be closed by force, even if its price falls to zero. Without a stop you can still lose all it’s worth.';
+  if (covered === 0)
+    return `None of your ${open} positions can be closed by force, even if every price falls to zero. Without a stop you can still lose all they’re worth.`;
+  return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} a stop in time. The other ${safe === 1 ? 'one' : safe} can’t be closed by force, even at a price of zero. Without a stop you can still lose all ${safe === 1 ? 'it’s' : 'they’re'} worth.`;
+}
+function ringLine(open: number, covered: number, safe: number, { marks, orders }: Calls): string {
+  if (covered + safe === open) {
     const rings = [
       ...(Object.keys(marks).length > 0 ? ['a price comes too far'] : []),
       ...(orders.length > 0 ? ['a waiting order opens something'] : []),
     ];
-    return `${open > 0 ? 'Every position has a stop in time' : 'Nothing is open'}. I ring if ${rings.join(' or ')}.`;
+    const each = `Every position has a stop in time${safe > 0 ? ' or can’t be closed by force' : ''}`;
+    return `${open > 0 ? each : 'Nothing is open'}. I ring if ${rings.join(' or ')}.`;
   }
+  if (safe > 0)
+    return `${safe} of ${open} positions can’t be closed by force${covered > 0 ? `, and ${covered} ${covered === 1 ? 'has' : 'have'} a stop in time` : ''}. For the rest I ring.`;
   if (covered > 0) return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} a stop in time. For the rest I ring.`;
   return open === 1
     ? 'Your position has no stop in time, so I ring for it.'
