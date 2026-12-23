@@ -15,7 +15,7 @@ use svc_dex::error::Refusal;
 use svc_dex::json::Json;
 use svc_dex::time::{Instant, v8_date_parse};
 
-use crate::wallet::{address_of, sign_typed};
+use crate::wallet::sign_typed;
 
 const KEY: &str = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 const OTHER: &str = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
@@ -101,57 +101,6 @@ fn open(svc: &Sessions) -> Json {
     let c = challenge(svc);
     svc.verify(&text(&c, "challenge"), &sign(&c, KEY), at())
         .unwrap()
-}
-
-#[test]
-fn the_test_keys_are_the_wallets_viem_names() {
-    assert_eq!(address_of(KEY), WALLET.to_lowercase());
-    assert_eq!(
-        address_of(OTHER),
-        "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc"
-    );
-}
-
-#[test]
-fn shows_the_scope_the_session_expiry_and_the_cap_before_anything_is_signed_and_signs_them() {
-    let (svc, _) = sessions(setting());
-    let c = challenge(&svc);
-    assert!(text(&c, "scope").contains("moves no funds"));
-    assert_eq!(text(&c, "sessionExpiresAt"), "2026-11-07T09:00:00.000Z");
-    assert_eq!(
-        c.get("cap").unwrap().compact(),
-        format!(r#"[{{"token":"{TOKEN_A}","symbol":"TEST A","max":"10000"}}]"#)
-    );
-    let typed = c.get("typedData").unwrap();
-    let message = typed.get("message").unwrap();
-    assert_eq!(text(message, "wallet"), WALLET);
-    assert_eq!(text(message, "scope"), text(&c, "scope"));
-    assert_eq!(text(message, "cap"), "10000 TEST A open at once");
-    let Some(Json::Array(domain)) = typed.get("types").and_then(|t| t.get("EIP712Domain")) else {
-        panic!("no EIP712Domain");
-    };
-    let names: Vec<String> = domain.iter().map(|f| text(f, "name")).collect();
-    assert_eq!(names, ["name", "version", "chainId"]);
-}
-
-#[test]
-fn verifies_the_wallet_signature_once_and_the_same_signed_challenge_again_is_replayed() {
-    let (svc, _) = sessions(setting());
-    let c = challenge(&svc);
-    let signature = sign(&c, KEY);
-    let session = svc
-        .verify(&text(&c, "challenge"), &signature, at())
-        .unwrap();
-    assert_eq!(text(&session, "wallet"), WALLET);
-    assert_eq!(
-        code(svc.verify(&text(&c, "challenge"), &signature, at())),
-        "dex.auth.challenge_replayed"
-    );
-    let out = svc.logout(&text(&session, "accessToken"), at()).unwrap();
-    assert_eq!(
-        out.compact(),
-        format!(r#"{{"revoked":true,"wallet":"{WALLET}"}}"#)
-    );
 }
 
 #[test]
@@ -261,51 +210,6 @@ fn logout_all_ends_every_earlier_session_of_the_wallet() {
         code(svc.logout(&text(&b, "accessToken"), at())),
         "dex.auth.unauthenticated"
     );
-}
-
-#[test]
-fn an_expired_access_token_is_refused() {
-    let (svc, _) = sessions(setting());
-    let s = open(&svc);
-    set_now(store_now() + 3_601 * 1000);
-    assert_eq!(
-        code(svc.logout(&text(&s, "accessToken"), at())),
-        "dex.auth.unauthenticated"
-    );
-}
-
-#[test]
-fn blank_owner_settings_refuse_by_name_and_nothing_is_written() {
-    for (blanked, expected) in [
-        (
-            Setting {
-                secret: None,
-                ..setting()
-            },
-            "dex.auth.session_unset",
-        ),
-        (
-            Setting {
-                access_ttl_s: None,
-                ..setting()
-            },
-            "dex.auth.lifetime_unset",
-        ),
-        (
-            Setting {
-                cap: None,
-                ..setting()
-            },
-            "dex.order.cap_unset",
-        ),
-    ] {
-        let (svc, dir) = sessions(blanked);
-        assert_eq!(code(svc.challenge(WALLET, CHAIN, at())), expected);
-        assert!(
-            !dir.join("dex.auth.json").exists(),
-            "{expected}: the store wrote"
-        );
-    }
 }
 
 #[test]

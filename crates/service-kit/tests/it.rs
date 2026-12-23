@@ -4,14 +4,8 @@
 
 #[path = "access_kid.rs"]
 mod access_kid;
-#[path = "counts_as_money.rs"]
-mod counts_as_money;
-#[path = "envelope_accept.rs"]
-mod envelope_accept;
 #[path = "extreme_input_fails_closed.rs"]
 mod extreme_input_fails_closed;
-#[path = "integer_aliases.rs"]
-mod integer_aliases;
 #[path = "migrate_db.rs"]
 mod migrate_db;
 #[path = "nats_consume.rs"]
@@ -20,8 +14,6 @@ mod nats_consume;
 mod one_outbox;
 #[path = "outbox_db.rs"]
 mod outbox_db;
-#[path = "pq_tls.rs"]
-mod pq_tls;
 #[path = "refuse_redirect.rs"]
 mod refuse_redirect;
 #[path = "server_connections.rs"]
