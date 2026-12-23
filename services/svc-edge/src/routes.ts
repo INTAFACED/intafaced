@@ -42,10 +42,10 @@ export interface Resolved {
   readonly path: string;
 }
 
-export function resolve(pathname: string): Resolved | null {
-  const candidates = [...UPSTREAMS].sort((a, b) => b.prefix.length - a.prefix.length);
+const SORTED_UPSTREAMS: readonly Upstream[] = [...UPSTREAMS].sort((a, b) => b.prefix.length - a.prefix.length);
 
-  for (const upstream of candidates) {
+export function resolve(pathname: string): Resolved | null {
+  for (const upstream of SORTED_UPSTREAMS) {
     if (pathname === upstream.prefix || pathname.startsWith(`${upstream.prefix}/`)) {
       if (upstream.preservePath) {
         return { upstream, path: pathname };

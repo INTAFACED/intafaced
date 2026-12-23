@@ -125,7 +125,7 @@ export interface SourceLine {
 export interface IndexedTx {
   hash: string;
   timestamp: number;
-  from: string;
+  from: string | null;
   to: string | null;
   status: 'success' | 'failed';
   transfers: readonly {

@@ -12,6 +12,8 @@ export const ticketPreviewCopy = defineCopy('trade.futures.venue.preview', {
   'Liquidation gap not-published': 'Not published: the venue gives no maintenance rate',
   'Next step': 'To place it, connect your wallet, then start a trading session: your wallet signs once, and the session signs each order.',
   'Next step wallet': 'To place it, connect your wallet: it signs each order.',
+  'Plan needs wallet':
+    'Connect your wallet first, then type that line again. Nothing was filled in, so its stop and target can’t get lost.',
   'Make wallet go': 'Make a wallet to trade',
   'Connect go': 'Use {name} to trade',
   'Switch go': 'Switch your wallet to the venue’s network to trade',
