@@ -5,6 +5,7 @@ import type { VenueDeposit, VenueWithdrawal, VenueWithdrawalNetwork } from '@int
 import { useResource } from '../../../shared/resource';
 import {
   sameMove,
+  coveredOn,
   venueLines,
   walletHoldings,
   walletRowKey,
@@ -12,6 +13,7 @@ import {
   useStanding,
   useWalletTransfers,
   venueWithdrawalLines,
+  type Covered,
   type SourceLine,
   type WalletNetwork,
 } from '../../money';
@@ -227,6 +229,7 @@ export type WalletMoves =
       lines: WalletMove[];
       /** The networks whose transfers were not read, so none of them are in `lines`. */
       unread: string[];
+      covered: Covered[];
       depositing: VenueDeposit | null;
       withdrawing: VenueWithdrawal | null;
     };
@@ -283,6 +286,7 @@ export function useWalletMoves(address: string, chainId: number, venueOn: boolea
     state: 'read',
     lines,
     unread: networks.filter((network) => network.state === 'unread' || network.state === 'unlisted').map((network) => network.name),
+    covered: coveredOn(networks),
     depositing: deposits.find((deposit) => deposit.status === 'confirming') ?? null,
     withdrawing: withdrawals.find((w) => w.status === 'pending' && w.destination?.toLowerCase() === address.toLowerCase()) ?? null,
   };
