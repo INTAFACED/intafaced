@@ -3,7 +3,7 @@ import { num } from '../data/figures';
 import { isWholeTrade, type DeskAsk } from '../shared/desk-ask';
 import { parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
-import type { Answer, AnswerMarket, AnswerRow, AnswerWorld } from './search-answers';
+import { watchedPrice, type Answer, type AnswerMarket, type AnswerRow, type AnswerWorld } from './search-answers';
 import type { SearchAsk, WaitAsk } from './search-ask';
 
 const SAID_FRAME: Readonly<Record<WaitFrame, string>> = { '1h': 'the hour', '4h': '4 hours', '1d': 'the day' };
@@ -52,11 +52,12 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: SearchA
   if (price === null) return halfTyped(t('Wait needs price'));
   const market = markets.find((one) => one.coin === coin && one.perp);
   if (!market) return none(t('Wait only futures', { coin: markets.find((one) => one.coin === coin)?.coinName ?? coin }));
-  const far = market.last === null ? null : parseAmount(price) - parseAmount(market.last);
+  const last = ask.closes ? market.last : watchedPrice(market);
+  const far = last === null ? null : parseAmount(price) - parseAmount(last);
   const crosses = ask.crosses ?? (ask.closes || far === null || far === 0n ? null : far > 0n ? 'above' : 'below');
   if (crosses === null && ask.closes) return halfTyped(t('Wait needs side'));
-  const already = market.last !== null && (far === 0n || (crosses !== null && (crosses === 'above') !== far! > 0n));
-  if (!ask.closes && already) return none(t('Wait already', { coin: market.coinName, price: num.price(market.last!) }));
+  const already = last !== null && (far === 0n || (crosses !== null && (crosses === 'above') !== far! > 0n));
+  if (!ask.closes && already) return none(t('Wait already', { coin: market.coinName, price: num.price(last!) }));
   if (crosses === null) return none(t('Wait no price', { coin: market.coinName }));
   if (act === null) return halfTyped(t('Wait needs act'));
   if (act.verb === 'stop' && act.price === null)
@@ -111,7 +112,7 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: SearchA
       };
     }),
   );
-  const now = market.last === null ? [] : [t('Price now', { coin: market.coinName, price: num.price(market.last) })];
+  const now = last === null ? [] : [t('Price now', { coin: market.coinName, price: num.price(last) })];
   const note =
     frames.length > 1 ? t('Wait which candle') : rows.length > 1 ? (inner.note ?? t('Which order')) : [...now, t('Wait says')].join(' ');
   return { rows, note, choose: rows.length > 1 };

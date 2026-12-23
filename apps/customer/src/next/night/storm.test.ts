@@ -300,3 +300,66 @@ test('an account with 900 stops is judged quickly', () => {
   // It takes a twentieth of a second. It was seconds once.
   expect(performance.now() - before).toBeLessThan(1_000);
 });
+
+test('dollars that were withdrawn a moment ago don’t pay for a waiting order', () => {
+  const x = new Exchange('one for all');
+  x.hours = 0;
+  x.held = [btc({ mark: 100_000, entry: 100_000, leverage: 40 })];
+  x.stops = [stop(55_000, 0, { id: 'BTC', whole: true, worst: 49_500 })];
+  x.cash = { USDC: 170_000 };
+  x.buys = [{ id: 'PURR/USDC', size: 60_000, price: 1 }];
+  expect(x.ask().is).toBe('go');
+  // The exchange shows no forced close with 105,000 either, so nothing but a new reading can say that they are gone.
+  x.dollarsAt = NOW - 3 * 60_000;
+  expect(x.ask().is).toBe('not yet');
+});
+
+test('a short that a stop covers only in part pays its funding up to the ring', () => {
+  const x = new Exchange('person');
+  x.hours = 24;
+  x.held = [btc({ id: 'ETH', size: -100, mark: 100, entry: 100, leverage: 20, funding: -0.002, book: [[100.01, 50_000]] })];
+  x.stops = [stop(101, 0, { id: 'ETH', size: 0.1, worst: 111.1 })];
+  x.cash = { '': 3_638.75 };
+  const agreed = { marks: { ETH: { price: 120n * 10n ** 18n, up: true, half: false } }, orders: [] };
+  expect(x.ask(agreed).is).toBe('not yet');
+});
+
+test('funding is counted on the price of other exchanges where that is higher', () => {
+  const x = new Exchange('person');
+  x.hours = 24;
+  x.held = [btc({ size: 100, mark: 100, entry: 100, leverage: 20, funding: 0.002, index: 105, book: [[99.99, 100_000]] })];
+  x.stops = [stop(95, 0, { id: 'BTC', whole: true, worst: 85.5 })];
+  const yes = edge(x, (y) => y.ask().is === 'go')!;
+  yes.cash['']! -= 100 * 105 * 1.05 * (24 * 0.005 + 0.0035);
+  yes.held[0]!.mark = 85.5;
+  expect(yes.forced()).toEqual([]);
+});
+
+test('a stop and the money it names are enough when the exchange rounds the last price of that stop', () => {
+  const x = new Exchange('person');
+  x.hours = 4;
+  const gold = { size: -183.06, mark: 3_371.51, entry: 3_458.09, leverage: 9, shared: false, own: 29_528.66, funding: 0.002 };
+  x.held = [market({ ...gold, book: [[3_372, 100_000]] })];
+  const [why] = x.ask().why;
+  x.stops = [stop(Number(why!.price), 0, { whole: true, worst: 3_798.5 })];
+  expect(Number(why!.price) * 1.1).toBeLessThan(3_798.5);
+  x.held[0]!.own += Number(/add about ([\d,]+)/i.exec(why!.todo!)![1]!.replaceAll(',', ''));
+  expect(x.ask().is).toBe('go');
+});
+
+test('cancelling a waiting order is only named where the stops hold together without it', () => {
+  const x = new Exchange('one for all');
+  x.hours = 0;
+  x.held = [
+    btc({ mark: 100_000, entry: 100_000, leverage: 40 }),
+    btc({ id: 'ETH', size: 25, mark: 2_000, entry: 2_000, book: [[1_999.9, 50_000]] }),
+  ];
+  x.stops = [stop(95_000, 0, { id: 'BTC', whole: true, worst: 85_500 }), stop(1_900, 0, { id: 'ETH', whole: true, worst: 1_710 })];
+  x.cash = { USDC: 20_000 };
+  x.buys = [{ id: 'PURR/USDC', size: 6_000, price: 1 }];
+  expect(x.ask().why[0]!.todo).not.toMatch(/cancel/);
+  x.cash = { USDC: 26_000 };
+  expect(x.ask().why[0]!.todo).toMatch(/Or cancel that order/);
+  x.buys = [];
+  expect(x.ask().is).toBe('go');
+});

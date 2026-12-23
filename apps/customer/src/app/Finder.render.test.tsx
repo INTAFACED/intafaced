@@ -783,6 +783,34 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       });
     }
   });
+  // Catches: a pasted address that finds nothing, or one that leaves the desk or stands where a server reads it.
+  it('opens "Can I walk away?" beside the desk, by its name or for a pasted address', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const address = `0x${'aB'.repeat(20)}`;
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <Screen mounted />
+        </TestSessionProvider>,
+      );
+    });
+    for (const [typed, label, opened] of [
+      ['walk away', 'Can I walk away?', '/walk-away'],
+      ['/walk', '/walk', '/walk-away'],
+      [address, 'Can 0xaBaB…aBaB be left alone tonight?', `/walk-away#${address}`],
+    ] as const) {
+      await openViaKey();
+      await typeInFinder(typed);
+      expect(dialog()?.querySelector('[role="option"]')?.getAttribute('aria-label')).toBe(label);
+      await act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+      expect(open).toHaveBeenLastCalledWith(opened, '_blank', 'noopener,noreferrer');
+      expect(window.location.pathname).toBe('/home');
+    }
+    expect(open).toHaveBeenCalledTimes(3);
+    open.mockRestore();
+  });
   // Catches: opening a second modal over a payment sheet or trapping keyboard users in the search box.
   it('respects the open sheet and leaves Tab navigation available on screen results', async () => {
     const view = (sheet: boolean) => (
