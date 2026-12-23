@@ -76,8 +76,8 @@ packages/greeks-adapter/native/*.node
 
 # Infra journal — one record per external-dependency probe, written by
 # packages/db/src/infra-journal.ts and read by tooling/ci/infra-verdict.mjs so
-# `pnpm verify` can name the suites that did not run. Per-run and per-worktree
-# on purpose: two agents verifying at once must not read each other's skips.
+# CI can name the suites that did not run. Per-run and per-worktree
+# on purpose: two agents testing at once must not read each other's skips.
 .intafaced-run/
 
 # Python bytecode from local SDK runs

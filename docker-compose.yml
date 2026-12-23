@@ -149,7 +149,7 @@ services:
   #
   # `restart: unless-stopped` means this container does not start — it runs for
   # days. So the chain a laptop tests against accumulates every block every
-  # `pnpm verify` has ever produced, while CI's is minutes old. That difference
+  # `pnpm test` has ever produced, while CI's is minutes old. That difference
   # is invisible until it is not: it timed out svc-pay's live rail suite (a
   # rescan whose cost is the chain's whole history) and it makes `chain:deploy`
   # land somewhere other than the addresses named in docker-compose.apps.yml.
@@ -209,7 +209,7 @@ services:
   # suites deploy contracts to `evm` and then read them back. If those two ran at
   # the same time, svc-indexer would rewind svc-protocol's factory out of
   # existence mid-test, and svc-protocol would go red for a reason nobody could
-  # find in its own diff. `pnpm verify` runs package tasks in parallel, so "they
+  # find in its own diff. `pnpm test` runs package tasks in parallel, so "they
   # will not overlap" is not something anyone gets to assume.
   #
   # One extra dev container is a cheap price for never debugging that.

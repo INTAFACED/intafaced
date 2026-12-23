@@ -30,8 +30,6 @@
     "platform:ps": "docker compose -f docker-compose.apps.yml ps",
     "platform:reset": "docker compose -f docker-compose.apps.yml down -v && docker compose -f docker-compose.apps.yml up -d --build",
     "gates": "node tooling/ci/gates.mjs",
-    "test:gate-tools": "node tooling/scripts/gate-tools.test.mjs",
-    "verify": "node tooling/ci/verify.mjs",
     "verify:verdict": "node tooling/ci/infra-verdict.mjs",
     "scan:brand": "node tooling/ci/brand-scan.mjs",
     "scan:custody": "node tooling/ci/custody-scan.mjs",

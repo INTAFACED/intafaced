@@ -38,7 +38,7 @@ export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
 // Tests of the factory's own conveniences: they go, or lose a case, without a line (Nino, 23 Dec 2026, project-state#5338).
 // Each was read and guards no money, sign-in, permission, secret, launch journey or merge.
 const CONVENIENCE =
-  /^tooling\/(?:ci\/(?:look-gate\/[\w-]+|look-base|why-red|open-flaky|stack-log-window)|lint\/(?:kit-ceilings|deep-entries)|scripts\/(?:agent-models|build-beside|git-mode|stack-rule|static-encoding|tool-spawn|tsc|verify-app)|uiproof\/playwright-browsers|vitest\/[\w-]+)\.test\.mjs$/;
+  /^tooling\/(?:ci\/why-red|lint\/deep-entries|scripts\/(?:stack-rule|static-encoding)|uiproof\/playwright-browsers|vitest\/budget)\.test\.mjs$/;
 export const goesFreely = (path) => CONVENIENCE.test(path);
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
