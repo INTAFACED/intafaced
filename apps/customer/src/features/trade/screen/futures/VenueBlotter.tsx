@@ -1027,13 +1027,16 @@ export function CloseControl({
       quote,
     };
   }
+  /** Only the whole position or half of it goes without a review. A hold on any other part opens the review, as a tap does. */
+  const holdSends = part === 100 || part === 50;
   const press = useHeldPress({
     onTap: () => {
       setByHold(false);
       reviewClose();
     },
     onHold: () => {
-      setByHold(true);
+      if (!holdSends) press.end();
+      setByHold(holdSends);
       reviewClose();
     },
     onLetGo: () => {
@@ -1308,7 +1311,7 @@ export function CloseControl({
               tone="secondary"
               className="xd-hold"
               data-holding={(press.held && ready !== null) || undefined}
-              title={t('Hold hint')}
+              title={holdSends ? t('Hold hint') : undefined}
               disabled={market === null || part === null || (!press.held && (waiting !== null || reading)) || review.stage === 'sending'}
               {...press.keys}
             />

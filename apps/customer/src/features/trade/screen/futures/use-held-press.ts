@@ -29,8 +29,8 @@ const within = (area: DOMRect | null, { clientX, clientY }: PointerEvent) =>
  * A button that is tapped for one thing and held for another. Only a finger, a pen or the main mouse button can hold it: a key press is
  * always a tap, however long it is held down, and so is each half of a double tap.
  *
- * Holding Close on a position sends it without a review, because it can only make a position smaller. Every other way to move money
- * keeps its one review.
+ * Holding Close on a position sends it, or half of it, without a review, because that can only make the position smaller. Every other
+ * way to move money keeps its one review.
  */
 export function useHeldPress({ onTap, onHold, onLetGo }: { onTap: () => void; onHold: () => void; onLetGo: () => void }): HeldPress {
   const [press, setPress] = useState<object | null>(null);

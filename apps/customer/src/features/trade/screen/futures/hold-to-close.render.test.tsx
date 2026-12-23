@@ -137,6 +137,17 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: a hold that sends any other part without the review that part keeps.
+  it.each(['1', '40', '49', '51', '93'])('a hold on Close at %s percent opens the review and sends nothing', async (part) => {
+    await percent(part);
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    await pass(LONG_ENOUGH);
+    expect(seen('venue-close-review')).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   // Catches: a tap that sends, or that no longer opens the review.
   it('a tap opens the review and sends nothing', async () => {
     await pointer('pointerdown');
