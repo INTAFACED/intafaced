@@ -128,15 +128,89 @@ fn spaces_list(
 ) -> Result<Json, Refusal> {
     let page = space::spaces_list_limit(input.get("limit").as_number())?;
     let asset = opt_text(input, "assetId");
-    space::ensure_held_primaries(store, money, user_id, asset);
-    let spaces = space::list(store, money, user_id, asset, page)?;
     let partner = money.held(user_id);
+    // Fetch user ledger balances once and reuse for both ensure_held_primaries and every primary space,
+    // eliminating 1 + N sequential /trpc/balance round trips to svc-ledger.
+    let ledger_user_balances = if partner.is_some() {
+        space::ensure_held_primaries(store, money, user_id, asset);
+        None
+    } else {
+        let fetched = money.ledger.balances("user", user_id);
+        let held = match &fetched {
+            Ok(rows) => Ok(rows
+                .iter()
+                .filter(|b| {
+                    b.kind == "available"
+                        && b.amount > service_kit::money::Amount::ZERO
+                        && asset.is_none_or(|a| a == b.asset_id)
+                })
+                .map(|b| (b.asset_id.clone(), b.amount))
+                .collect()),
+            Err(err) => Err(Refusal::Other(err.clone())),
+        };
+        space::ensure_held_primaries_result(store, user_id, held);
+        Some(fetched)
+    };
+    let spaces = space::list(store, money, user_id, asset, page)?;
     let reports = partner
         .as_ref()
         .map(|p| p.balances(user_id, money.now))
         .unwrap_or_default();
-    let mut views = Vec::new();
-    for s in spaces {
+    let primary_balances: Option<
+        Result<std::collections::HashMap<&str, service_kit::money::Amount>, &str>,
+    > = ledger_user_balances.as_ref().map(|res| match res {
+        Ok(rows) => {
+            let mut by_asset = std::collections::HashMap::with_capacity(rows.len());
+            for b in rows {
+                if b.kind == "available" && b.purpose.is_empty() {
+                    by_asset.insert(b.asset_id.as_str(), b.amount);
+                }
+            }
+            Ok(by_asset)
+        }
+        Err(err) => Err(err.as_str()),
+    });
+    let sub_spaces: Vec<(usize, &space::Space)> = if partner.is_none() {
+        spaces
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.primary())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut sub_balances: std::collections::HashMap<usize, service_kit::money::Amount> =
+        std::collections::HashMap::with_capacity(sub_spaces.len());
+    if sub_spaces.len() > 1 {
+        let fetched: Vec<(usize, Result<service_kit::money::Amount, Refusal>)> =
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = sub_spaces
+                    .iter()
+                    .map(|&(idx, s)| scope.spawn(move || (idx, money.balance_of(s))))
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| {
+                        h.join().unwrap_or_else(|_| {
+                            (
+                                0,
+                                Err(Refusal::Other(
+                                    "sub-account balance worker panicked".to_owned(),
+                                )),
+                            )
+                        })
+                    })
+                    .collect()
+            });
+        for (idx, res) in fetched {
+            sub_balances.insert(idx, res?);
+        }
+    } else if let Some(&(idx, s)) = sub_spaces.first() {
+        sub_balances.insert(idx, money.balance_of(s)?);
+    }
+
+    let mut views = Vec::with_capacity(spaces.len());
+    for (idx, s) in spaces.into_iter().enumerate() {
         let (balance, held_at) = if let Some(p) = &partner {
             let f = space::held_figure(p, &reports, &s, money.now)?;
             let figure = format_amount(f.amount);
@@ -156,8 +230,22 @@ fn spaces_list(
                 ),
             ]);
             (figure, Some(held))
+        } else if s.primary() {
+            let amount = match &primary_balances {
+                Some(Ok(map)) => map
+                    .get(s.asset_id.as_str())
+                    .copied()
+                    .unwrap_or(service_kit::money::Amount::ZERO),
+                Some(Err(err)) => return Err(Refusal::Other((*err).to_owned())),
+                None => money.balance_of(&s)?,
+            };
+            (format_amount(amount), None)
         } else {
-            (format_amount(money.balance_of(&s)?), None)
+            let amount = match sub_balances.get(&idx) {
+                Some(&v) => v,
+                None => money.balance_of(&s)?,
+            };
+            (format_amount(amount), None)
         };
         views.push((s, balance, held_at));
     }
