@@ -195,16 +195,18 @@ export function uiMessage(message: UiMessage, locale: UiLocale = currentPreferen
 type UiT = ReturnType<typeof uiCopy.forLocale>['t'];
 const LEVEL_KEY = { basic: 'levelBasic', full: 'levelFull', institutional: 'levelInstitutional' } as const;
 
+export const levelName = (t: UiT, level: VerificationGap['needs']): string => t(LEVEL_KEY[level]);
+
 /** The level the person holds, in a sentence; null for someone not verified yet, or when it isn't known. */
 export function heldLevelWords(t: UiT, held: HeldLevel | null): string | null {
   if (held === null || held === 'none') return null;
-  return held === 'trading' ? t('verifyHaveTrading') : t('verifyHave', { level: t(LEVEL_KEY[held]) });
+  return held === 'trading' ? t('verifyHaveTrading') : t('verifyHave', { level: levelName(t, held) });
 }
 
 /** What a verification gate says: the level it needs and the level held. `short`: the body says it all without the title. */
 export function verifyWords(t: UiT, gap: VerificationGap | undefined): { title: string; body: string; short: boolean } {
   if (!gap) return { title: t('verifyFirstTitle'), body: t('verifyFirst'), short: true };
-  const level = t(LEVEL_KEY[gap.needs]);
+  const level = levelName(t, gap.needs);
   const held = heldLevelWords(t, gap.held);
   return held === null
     ? { title: t('verifyFirstTitle'), body: t('verifyNeeds', { level }), short: true }

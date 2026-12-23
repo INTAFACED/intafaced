@@ -4,7 +4,7 @@ import { Button } from '../../shared/ui';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { refusalCopy } from '../../data/refusals';
 import type { VerifyRefusal } from '../../shared/verify-first';
-import { uiMessage } from '../../shared/ui-copy';
+import { levelName, uiCopy } from '../../shared/ui-copy';
 import { displayAmount } from '../../shared/money';
 import { useSession } from '../session';
 import { CopyButton } from '../account';
@@ -44,6 +44,7 @@ type Props = {
 
 export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, reload }: Props) {
   const { t } = depositCopy.useCopy();
+  const ui = uiCopy.useCopy().t;
   const why = useId();
   const networks = catalogue.status === 'ready' ? networksFor(catalogue.data, asset) : [];
   const halted = catalogue.status === 'ready' ? haltedFor(catalogue.data, asset) : [];
@@ -57,7 +58,7 @@ export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, r
             ? t('registryUnavailable')
             : needsVerification(catalogue)
               ? catalogue.failure.messageCopy?.gap
-                ? uiMessage(catalogue.failure.messageCopy)
+                ? t('networkNeedsLevel', { level: levelName(ui, catalogue.failure.messageCopy.gap.needs) })
                 : t('networkVerify')
               : t('networkLoadFailed')
         : networks.length === 0
