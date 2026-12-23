@@ -27,6 +27,7 @@ function rig(limits: Partial<AlertLimits> = {}) {
       mark: { kind: 'ok', price: '99', at: at ?? after(0) },
       sides: new Map(asked.map((side) => [side, { kind: 'ok', price: SIDES[side], at: at ?? after(0) }])),
     }),
+    candles: async () => ({ kind: 'unavailable', detail: 'no candles here' }),
   };
   const inbox = new MemoryNotifyStore();
   const log = new MemoryAlertTriggerLog();
