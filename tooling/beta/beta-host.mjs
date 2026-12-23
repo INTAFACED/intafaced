@@ -873,6 +873,18 @@ function ensureCheckout(paths) {
   return add.status === 0 ? null : `could not make the checkout: ${add.stderr.trim()}`;
 }
 
+// Files the beta never runs or builds from: tests, the pages for agents and people, and GitHub's own settings.
+const NOT_SERVED = /^(?:docs|\.github|\.claude|apps\/customer\/tests)\/|^[^/]+\.md$|\.(?:test|pw)\.(?:tsx?|mjs)$/;
+
+/** Between these two versions nothing changed that the beta runs, so moving needs no build and no closing. */
+export function servesTheSame(gitWith, checkout, from, to) {
+  const diff = gitWith(checkout, 'diff', '--name-only', '--no-renames', from, to);
+  const files = String(diff.stdout ?? '')
+    .split('\n')
+    .filter(Boolean);
+  return diff.status === 0 && files.length > 0 && files.every((file) => NOT_SERVED.test(file));
+}
+
 const walksNow = (sha) => ofMain(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`)));
 const BUILT_PARTS = ['packages', 'services', 'crates'];
 const BUILT_FROM = [...BUILT_PARTS, 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
@@ -1164,6 +1176,14 @@ export async function round(paths = betaPaths(), io = {}) {
       log(paths, `${failed}; launching ${back.slice(0, 9)}, the commit that works`);
       why = `${failed}; the beta stays on ${back.slice(0, 9)} and the next round tries main again`;
       return end(await bring(back, { move: back !== head, updatedAt: prev.updatedAt }));
+    }
+    const stampFile = path.join(paths.state, 'build-stamp.json');
+    const stamp = readJson(stampFile, {}) ?? {};
+    if (beside && head === prev.sha && head === good && stamp.head === head && servesTheSame(git, paths.checkout, head, target)) {
+      // The build is this version's too, so no later round makes it again.
+      fs.writeFileSync(stampFile, JSON.stringify({ ...stamp, head: target }, null, 2), { mode: 0o600 });
+      log(paths, `serve: main ${target.slice(0, 9)} changes only tests and pages, so the beta stays open on what it runs`);
+      return end({ state: 'up', sha: target, updatedAt: prev.updatedAt, mainAt, upSince: prev.upSince, check: prev.check });
     }
     const updatedAt = new Date(now()).toISOString();
     if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0) {
