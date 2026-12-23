@@ -83,7 +83,7 @@ describe('a person not yet verified reads one plain ask, never the gate', () => 
   // Catches: a person approved at Basic reads "Verify your identity first" and can't tell what is still wanted (#16621).
   it.each([
     ['Basic', { tier: 'basic', trd: true }, 'You have Basic.'],
-    ['trading only', { tier: 'none', trd: true }, 'Your Basic covers trading only.'],
+    ['trading only', { tier: 'none', trd: true }, 'You’re verified for trading only.'],
   ])('someone who holds %s reads the level it needs and the one they have, in every form of the ask', async (_name, claims, have) => {
     const result = await refusedBy(GATE_REPLY, 403, claims);
     expect(result.message).toBe(`Needs Full verification. ${have}`);

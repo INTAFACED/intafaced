@@ -614,6 +614,46 @@
 .pd-stop-part {
   color: var(--lit-warn-text);
 }
+/* A stop being moved: the price it would go to, and what that gives in the place of the row's keys. Neither may widen its
+   column, or every figure in the table would jump as it is picked up. */
+.pd-stop-to {
+  position: relative;
+  font-weight: 600;
+}
+.pd-stop-to::before {
+  position: absolute;
+  inset-inline-end: calc(100% + 0.25rem);
+  content: '→' / '';
+}
+.pd-stop-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* The tabs' line says which coin is being moved and why a change was dropped, so it stays in sight when the list scrolls.
+   Its ground is the panel's own, and it reaches the panel's edges because the table does. */
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {
+  z-index: 2;
+  align-self: stretch;
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  background: linear-gradient(var(--ds-summit-panel), var(--ds-summit-panel)), var(--ds-summit-ground);
+}
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > .pd-tabs-side {
+  position: sticky;
+  inset-block-start: 0;
+}
+@container blotter (width >= 56rem) {
+  .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :has(+ .pd-tabs-side) {
+    position: sticky;
+    inset-block-start: 0;
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+  }
+}
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) tbody tr {
+  scroll-margin-block: 2.5rem 0.5rem;
+}
 /* Drawn beside the liquidation price and read aloud after it, but no part of the price's own words. */
 .pd-liq-away {
   color: var(--lit-text-2);
