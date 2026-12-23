@@ -13,6 +13,7 @@ import { UserVenueDoor, UserVenueDoorError } from '../venue/user-venue-door.js';
 import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
+import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
 import { GridError } from './errors.js';
 import { gridTrpcError } from './router.js';
 import { gridClientOrderId } from './types.js';
@@ -78,6 +79,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
   let listings: MemoryVenueListingStore;
   let grid: VenueGrid;
   let freeze: MemoryFreezeRead;
+  let pauses: PauseSnapshot = NO_PAUSES;
   const connection = new MemoryWalletConnectionGate();
   connection.connect(USER, owner);
   let n = 0;
@@ -160,6 +162,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       now: () => new Date(TEST_NOW_MS),
     } as never);
     freeze = new MemoryFreezeRead();
+    pauses = NO_PAUSES;
     grid = new VenueGrid({
       door,
       store: new InMemoryVenueGridStore(),
@@ -168,6 +171,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       keySeed: SEED,
       liveTier: async () => 'full',
       freeze,
+      platformPauses: async () => pauses,
       now: () => new Date(TEST_NOW_MS),
     });
     for (const [who, asset, amount] of [
@@ -455,6 +459,32 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     await grid.tickAll();
     expect((await ourOpen()).filter((o) => o.side === 'buy').length).toBeLessThanOrEqual(before);
     expect((await grid.get(person, made.botId)).orders.filter((o) => o.side === 'buy')).toHaveLength(5);
+  });
+
+  // Catches: a new bot that starts while the platform has paused its type or its market.
+  it('starts no bot while the platform has paused its type or its market, and starts one after', async () => {
+    await approveBuilder();
+    pauses = { ...NO_PAUSES, botTypes: new Set(['grid']) };
+    expect((await refused(create())).code).toBe('trade.bots_paused_by_platform');
+    pauses = { ...NO_PAUSES, symbols: new Set([`${BASE}/USDC`]) };
+    expect((await refused(create())).code).toBe('trade.bots_paused_by_platform');
+    expect(await ourOpen()).toEqual([]);
+    pauses = { ...NO_PAUSES, symbols: new Set(['OTHER/USDC']), botTypes: new Set(['twap']) };
+    expect((await sign(await create())).status).toBe('running');
+  });
+
+  // Catches: a running bot that goes on ordering in a market the platform has paused.
+  it('a running bot stops in a paused market: its open orders are cancelled and no new one is sent', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    expect(await ourOpen()).toHaveLength(5);
+    pauses = { ...NO_PAUSES, symbols: new Set([`${BASE}/USDC`]) };
+    await grid.tickAll();
+    expect(await grid.get(person, made.botId)).toMatchObject({ status: 'stopped' });
+    expect(await ourOpen()).toEqual([]);
+    pauses = NO_PAUSES;
+    await grid.tickAll();
+    expect(await ourOpen()).toEqual([]);
   });
 
   it('refuses a withdrawal through the bot: its agent permission can’t withdraw, and nothing moves', async () => {

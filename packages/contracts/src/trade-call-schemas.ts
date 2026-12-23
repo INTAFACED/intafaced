@@ -347,8 +347,6 @@ export const algoScheduleHonestySchema = {
   scheduler: algoSchedulerOutputSchema,
 };
 
-export const MAX_ALGO_SEED = 0xffff_ffff;
-
 export const signedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'signed amounts are decimal strings with at most 18 decimal places');
 
 export const otcMaker = z.object({
