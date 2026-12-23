@@ -154,4 +154,15 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     await expect(approve({ ...late, by: 'main', signature: lateSignature })).rejects.toThrow(/^protocol\.pq_account_expired:/);
     expect(sent).toHaveLength(before);
   }, 240_000);
+
+  it('refuses an approval that ends in the past or more than 180 days ahead, before anything is signed', async () => {
+    const key = privateKeyToAccount(generatePrivateKey()).address;
+    const now = await chainNow();
+    await expect(tradingKeyToSign({ chain, chainId, account, key, validUntil: String(now.getTime() - 1), now })).rejects.toThrow(
+      /^protocol\.pq_trading_key_expiry:/,
+    );
+    await expect(
+      tradingKeyToSign({ chain, chainId, account, key, validUntil: String(now.getTime() + 181 * 86_400_000), now }),
+    ).rejects.toThrow(/^protocol\.pq_trading_key_expiry:/);
+  });
 });
