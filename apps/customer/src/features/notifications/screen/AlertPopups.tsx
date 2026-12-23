@@ -4,9 +4,10 @@ import { useAppProduct } from '@intafaced/ui/product';
 import { pageShown, useInterval, usePageShown, useWhenSet } from '../../../shared/outside';
 import { currentPreferences } from '../../../shared/preferences';
 import { ALERT_SOUNDS, playTone } from '../../../shared/tone';
+import { navigate } from '../../../app/location';
 import { useDataEnv, useSource } from './data';
-import { listNotifications, type Notification } from './notify-api';
-import { bodyInZone } from './notify-view';
+import { announceChange, answerWait, listNotifications, markRead, type Notification } from './notify-api';
+import { bodyInZone, linkFor } from './notify-view';
 import { alertPopupsCopy } from './alert-popups-copy';
 import {
   ALERT_FIRED_HERE,
@@ -17,8 +18,10 @@ import {
   claimPopup,
   firedWhileAway,
   isFiredAlert,
+  isWaitNotice,
   markLooked,
   popupCandidates,
+  waitNotices,
   withThousands,
 } from './alert-popups';
 
@@ -31,6 +34,7 @@ export function AlertPopups() {
 
 interface Look {
   fired: Notification[];
+  waits: Notification[];
   lookedAt: number | null;
 }
 
@@ -42,12 +46,14 @@ function FiredAlertWatch({ userId }: { userId: string }) {
   const shown = usePageShown();
   const newest = useRef<string | null>(null);
   const held = useRef<Notification[]>([]);
+  const heldWaits = useRef<Notification[]>([]);
   const look = useMemo(
     () => async (signal?: AbortSignal) => {
       const result = await listNotifications(env.api, { limit: 10, unreadOnly: true }, signal);
       if (!result.ok) return { ok: false as const, reason: result.reason, code: result.code, status: result.status };
       const lookedAt = markLooked(userId, pageShown(), Date.now());
-      return { ok: true as const, data: { fired: result.data.items.filter(isFiredAlert), lookedAt } satisfies Look };
+      const { items } = result.data;
+      return { ok: true as const, data: { fired: items.filter(isFiredAlert), waits: items.filter(isWaitNotice), lookedAt } satisfies Look };
     },
     [env, userId],
   );
@@ -66,26 +72,58 @@ function FiredAlertWatch({ userId }: { userId: string }) {
       timeout: 0,
     });
   };
+  const ask = (notice: Notification) => {
+    const { waitId, standing } = notice.params;
+    const href = linkFor(notice);
+    const answered = () => void markRead(env.api, [notice.id]).then(announceChange);
+    const asks = notice.kind === 'trade.wait.ready' && standing !== 'gone' && typeof waitId === 'string' && href !== null;
+    toast.add({
+      title: notice.title,
+      description: words(notice),
+      timeout: 0,
+      actions: asks
+        ? [
+            {
+              label: t('Review order'),
+              onPress: () => {
+                answered();
+                navigate(href);
+              },
+            },
+            {
+              label: t('Let it pass'),
+              onPress: () => {
+                answered();
+                void answerWait(env.api, waitId, 'passed');
+              },
+            },
+          ]
+        : undefined,
+    });
+  };
   const mine = async (alerts: readonly Notification[]) => {
     const claimed = await Promise.all(alerts.map((alert) => claimPopup(alert.id)));
     return alerts.filter((_, index) => claimed[index]);
   };
   const ring = () => void playTone(ALERT_SOUNDS[currentPreferences().alertSound]);
 
-  const take = async ({ fired, lookedAt }: Look) => {
-    const latest = fired[0]?.id ?? null;
+  const take = async ({ fired, waits, lookedAt }: Look) => {
+    const latest = [fired[0]?.id, waits[0]?.id].filter(Boolean).join() || null;
     if (latest !== null && latest !== newest.current) window.dispatchEvent(new Event(ALERT_FIRED_HERE));
     newest.current = latest;
     const now = Date.now();
     const fresh = await mine(popupCandidates(fired, now));
     const missed = desktop ? await mine(firedWhileAway(fired, lookedAt, now)) : [];
-    if (fresh.length + missed.length === 0) return;
+    const questions = await mine(waitNotices(waits, now));
+    if (fresh.length + missed.length + questions.length === 0) return;
     ring();
     if (!pageShown()) {
       held.current.push(...missed, ...fresh);
+      heldWaits.current.push(...questions);
       return;
     }
     if (missed.length > 0) sayAway(missed);
+    questions.forEach(ask);
     for (const alert of fresh) toast.add({ title: alert.title, description: words(alert), timeout: ALERT_POPUP_SHOW_MS });
   };
 
@@ -101,6 +139,7 @@ function FiredAlertWatch({ userId }: { userId: string }) {
   useWhenSet(shown ? shown : null, () => {
     const waiting = held.current.splice(0);
     if (waiting.length > 0) sayAway(waiting);
+    heldWaits.current.splice(0).forEach(ask);
   });
   return null;
 }

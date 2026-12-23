@@ -59,8 +59,10 @@ const order = (id: string, symbol: string, side: 'buy' | 'sell', over: Partial<V
   reduceOnly: false,
   ...over,
 });
+const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: OwnAccount = {
   connected: true,
+  owner: OWNER,
   hidden: false,
   positions: [position('BTC-PERP', 'long', '0.25'), position('ETH-PERP', 'short', '3')],
   orders: [order('1', 'ETH-PERP', 'buy'), order('2', 'ETH-PERP', 'sell', { reduceOnly: true }), order('3', 'BTC-PERP', 'buy')],
@@ -75,6 +77,7 @@ function ask(typed: string, over: Partial<AnswerWorld> = {}) {
     account: ACCOUNT,
     onFutures: true,
     spotForm: false,
+    signedIn: true,
     typed,
     top: ['BTC', 'ETH'],
     here: null,
@@ -215,5 +218,80 @@ describe('what the command window offers for a sentence', () => {
     const hidden = { account: { ...ACCOUNT, hidden: true } };
     expect(ask('close btc', hidden).rows[0]!.hint).not.toContain('0.25');
     expect(ask('cancel my eth orders', hidden).rows[1]!.label).not.toContain('1.5');
+  });
+});
+
+const waiting = (typed: string, over?: Partial<AnswerWorld>) =>
+  ask(typed, over).rows.flatMap((row) => (row.act.do === 'wait' ? [row.act.wait] : []));
+
+describe('an order that waits', () => {
+  // Catches: another candle, side, part or account saved than the row and the sentence say.
+  it('saves the sentence with what it means', () => {
+    const typed = 'if btc closes the hour below 44k, close half';
+    const [row, ...more] = ask(typed).rows;
+    expect(more).toEqual([]);
+    expect(row!.label).toBe('When Bitcoin closes an hour below 44,000.00: Close half of your Bitcoin long');
+    expect(waiting(typed)).toEqual([
+      {
+        symbol: 'BTC-PERP',
+        direction: 'below',
+        targetPrice: '44000',
+        wait: {
+          sentence: typed,
+          frame: '1h',
+          plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+          owner: OWNER,
+          held: '0.25',
+        },
+      },
+    ]);
+    expect(waiting('if btc hits 55k move my stop to 54k')).toMatchObject([
+      { direction: 'above', wait: { frame: null, plan: { do: 'stop', side: 'long', price: '54000' } } },
+    ]);
+    expect(waiting('if btc falls to 44k, buy eth $50 at 1900')).toMatchObject([
+      { symbol: 'BTC-PERP', wait: { plan: { do: 'order', symbol: 'ETH-PERP', side: 'buy', value: '50', price: '1900' }, held: null } },
+    ]);
+  });
+
+  // Catches: a candle, an account or a size chosen for the person in silence.
+  it('asks for what the sentence leaves open', () => {
+    const open = ask('if btc closes below 44k, close half');
+    expect([open.choose, open.note]).toEqual([
+      true,
+      'Which candle decides? Choose one. When it happens you are asked, and nothing is sent by itself.',
+    ]);
+    expect(waiting('if btc closes below 44k, close half').map((one) => one.wait.frame)).toEqual(['1h', '4h', '1d']);
+    expect(ask('if btc hits 44k, buy 5 eth').choose).toBe(true);
+    for (const half of [
+      'if',
+      'if btc',
+      'if btc closes',
+      'if btc closes the hour below 44k',
+      'if btc hits 44k, buy eth',
+      'if btc hits 44k, move my stop',
+    ]) {
+      const { rows } = ask(half);
+      expect([half, rows.every((row) => row.act.do === 'type')]).toEqual([half, true]);
+    }
+  });
+
+  // Catches: a wait that is already over, one for a position that is not there, and a stop on the wrong side of the price it waits for.
+  it.each([
+    ['if btc rises to 44k, close half', 'already happened'],
+    ['if btc hits 50000, close half', 'already happened'],
+    ['if purr hits 1, buy purr $20', 'no futures market'],
+    ['if btc hits 44k, move my stop to 45k', 'would be about 44,000.00 then'],
+    ['if btc doubles, close half', 'doubles'],
+  ])('%s: %s', (typed, words) => {
+    expect(waiting(typed)).toEqual([]);
+    expect(ask(typed).note).toContain(words);
+  });
+
+  it('needs a person who is signed in, and a position to close', () => {
+    expect(ask('if btc hits 44k, buy btc $50', { signedIn: false })).toMatchObject({ rows: [], note: 'Sign in to let an order wait.' });
+    expect(ask('if btc hits 44k, close half', { account: { ...ACCOUNT, positions: [] } })).toMatchObject({
+      rows: [],
+      note: 'You have no open Bitcoin position.',
+    });
   });
 });

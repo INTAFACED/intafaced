@@ -3,8 +3,9 @@ import type { AlertMarket } from '../../../notifications';
 
 export const ALERTS_PAGE = '/notifications?view=alerts';
 
-const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status'>): boolean =>
-  alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped');
+/** A line can be dragged to another price; an order that waits keeps the price its sentence says, so it has no line. */
+const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status' | 'wait'>): boolean =>
+  alert.kind === 'price' && !alert.wait && (alert.status === 'active' || alert.status === 'stopped');
 
 export const alertsOnVenueMarket = (alerts: readonly PriceAlert[], symbol: string, userId: string): PriceAlert[] =>
   alerts.filter(

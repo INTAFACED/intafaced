@@ -40,6 +40,7 @@ import { dayTime } from '../features/home/screen/clock';
 import { copyText } from '../features/pay/screen/share';
 import { savePreferences, usePreferences } from '../shared/preferences';
 import { useProduct } from '../shared/product';
+import { stamp } from '../shared/time';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
@@ -50,6 +51,8 @@ import { searchCopy } from './search-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
+import { useToastIfAny } from '@intafaced/ui/lit';
+import { createWait, settleFailure, type NewWait } from '../features/notifications';
 
 import { askDesk } from '../shared/desk-ask';
 import { searchAnswerCopy } from './search-answer-copy';
@@ -124,6 +127,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Go on': 'Go on',
   Review: 'Review',
   'Fill the ticket': 'Fill in the ticket',
+  'Let it wait': 'Let it wait',
   'Open the alert': 'Open the alert',
   Choose: 'Choose',
   Buy: 'Buy',
@@ -476,7 +480,7 @@ const understood = (ask: SearchAsk | null) =>
     ask.verb === 'cancel' ||
     ask.verb === 'close' ||
     ask.verb === 'stop' ||
-    (ask.verb === 'alert' && ask.price !== null));
+    ((ask.verb === 'alert' || ask.verb === 'wait') && ask.price !== null));
 
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
   const typed = props.query.trim();
@@ -560,6 +564,8 @@ function SearchPanel({
   const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
   const loading = source.status === 'loading';
   const api = useApi();
+  const toast = useToastIfAny();
+  const settingWait = useRef(false);
   const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
 
   const [range, setRange] = useState<CardRange>('1D');
@@ -570,8 +576,38 @@ function SearchPanel({
     setActive(0);
     inputRef.current?.focus();
   }
+  /** Writing an order that waits sends nothing: it is set, and the person is asked when it happens. */
+  async function letWait(wait: NewWait) {
+    if (settingWait.current || userId === null) return;
+    settingWait.current = true;
+    const result = await createWait(api, wait, userId);
+    settingWait.current = false;
+    if (result.ok) {
+      setQuery('');
+      close();
+      inputRef.current?.blur();
+      const { expiresAt } = result.data.alert;
+      toast?.add({
+        title: answers.t('Now waits'),
+        description: answers.t('Now waits until', { when: expiresAt ? stamp(expiresAt, timeZone) : '' }),
+      });
+      return;
+    }
+    const settled = settleFailure(result);
+    const why =
+      settled.kind === 'unknown'
+        ? 'Waits unsure'
+        : settled.refusal === 'quotaReached'
+          ? 'Waits too many'
+          : settled.refusal === 'signedOut'
+            ? 'Wait sign in'
+            : 'Waits refused';
+    toast?.add({ title: answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting'), description: answers.t(why), timeout: 0 });
+  }
   function doAct(act: AnswerAct) {
     switch (act.do) {
+      case 'wait':
+        return void letWait(act.wait);
       case 'type':
         return type(act.text);
       case 'open':
@@ -594,6 +630,7 @@ function SearchPanel({
     if (act.do === 'type') return fc.t('Go on');
     if (act.do === 'open') return t('Open');
     if (act.do === 'spot') return fc.t('Go on');
+    if (act.do === 'wait') return fc.t('Let it wait');
     if (act.ask.kind === 'alert') return fc.t('Open the alert');
     if (act.ask.kind === 'cancel') return fc.t('Review');
     if (act.ask.kind === 'close') return fc.t('Review');
@@ -616,6 +653,7 @@ function SearchPanel({
     onFutures: futures,
     spotForm: canBuySpot,
     typed: trimmed,
+    signedIn,
     top: [...new Set(index?.byVolume.map((market) => marketCoin(market.coin)))].slice(0, TOP_COINS),
     near: (word) => (index ? nearestCoin(word, index.coins) : null),
     t: answers.t,
@@ -1861,7 +1899,7 @@ function sentences(index: MarketIndex, own: OwnFigures): string[] {
     `buy ${second} $50`,
     ...(holding ? [`sell half my ${holding}`] : []),
     ...(waiting ? [`cancel my ${waiting} orders`] : []),
-    ...(futuresFirst[0]?.perp ? [`tell me when ${first} hits `] : []),
+    ...(futuresFirst[0]?.perp ? [`tell me when ${first} hits `, `if ${first} closes the hour below `] : []),
   ];
 }
 
