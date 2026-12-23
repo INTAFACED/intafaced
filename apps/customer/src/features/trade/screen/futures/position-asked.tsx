@@ -9,6 +9,7 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import { saidBy } from '../../venue/last-said';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
+import { endLostClosesOfGone } from './closes-asked';
 import { CloseControl } from './VenueBlotter';
 import { ProtectDialog } from './VenueProtect';
 import { BreakevenTyped, FlipTyped } from './typed-exits';
@@ -44,6 +45,7 @@ export function PositionAsked({
   const [found, setFound] = useState(now);
   if (!found && now) setFound(now);
   useWhenSet(data ? ask : null, () => onRead?.());
+  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
   const position = found ?? now;
   const market = perps.find((one) => one.symbol === ask.symbol) ?? null;
   const venueName = status.venue.displayName;
