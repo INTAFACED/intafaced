@@ -1143,12 +1143,15 @@ function SearchPanel({
             },
           ]
         : [];
+      const meant = answer.rows.filter(({ act }) => act.do !== 'type').map((one) => rowOf(one, 'Understood'));
       const past = understood(ask) ? [] : activityList;
       const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
         ...(named ? past : []),
-        ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
-        ...see,
+        ...meant,
+        ...(meant.length ? see : []),
+        ...answer.rows.filter(({ act }) => act.do === 'type').map((one) => rowOf(one, 'Try')),
+        ...(meant.length ? [] : see),
         ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...paymentList, ...(named ? [] : past)]),
       ];
     }
