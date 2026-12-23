@@ -14,7 +14,7 @@ import { hyperliquidForThisFile, openVenueDesk, sameDecimal, venueBalance, venue
 // the simulator, which lists no PURR-USDC: the stack's TEST listing seed (tooling/scripts/local-stack-services/trade.mjs)
 // lists no BTC-USDC on the test network.
 //
-// Simulator-only, in J-cex-spot-04-venue.pw.mjs: #2 (the test network publishes no price band and no largest order:
+// Not walked here: #2 (the test network publishes no price band and no largest order:
 // packages/venue-hyperliquid/src/market-terms.ts), #5 (the test network's cap is 1000 open orders), #6 (its owner branch
 // blanks the stack's own settings, and its pairs are the simulator's TEST markets) and #7 (it rests a TEST order, which
 // needs a funded venue account). Every figure is TEST.

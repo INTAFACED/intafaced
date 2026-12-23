@@ -53,7 +53,6 @@
     "local:founder:test": "node --test tooling/scripts/local-founder-seed.test.mjs",
     "local:seed": "node tooling/scripts/local-test-seed.mjs",
     "local:seed:test": "node --test tooling/scripts/local-test-seed.test.mjs",
-    "db:generate": "turbo run db:generate",
     "db:migrate": "turbo run db:migrate",
     "db:check": "node tooling/ci/migration-check.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,mjs,js,md,json,yml,yaml}\"",

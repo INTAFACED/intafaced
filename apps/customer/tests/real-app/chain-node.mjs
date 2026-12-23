@@ -74,9 +74,3 @@ export async function chainTransfers(txHash) {
     .filter((l) => l.topics[0] === TRANSFER_TOPIC)
     .map((l) => ({ token: l.address.toLowerCase(), to: `0x${l.topics[2].slice(26)}`, value: BigInt(l.data) }));
 }
-
-/** A decimal TEST USD amount in the token's base units (6 decimals), exactly. */
-export const tokenUsdUnits = (amount) => {
-  const [w, f = ''] = amount.split('.');
-  return BigInt(w + f.padEnd(TOKEN_USD.decimals, '0'));
-};

@@ -8,6 +8,7 @@ import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit'
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { VENUE_POLL_MS } from '../../venue/poll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,8 +129,8 @@ beforeEach(() => {
         kind: 'perpetual',
         lock: { asset: 'USDC', amount: '0' },
         role: 'taker',
-        venueFee: { known: true, value: { asset: 'USDC', amount: '0.018837' } },
-        builderFee: { known: true, value: { asset: 'USDC', amount: '0.006279' } },
+        venueFee: { known: true, value: { asset: 'USDC-PERP', amount: '0.018837' } },
+        builderFee: { known: true, value: { asset: 'USDC-PERP', amount: '0.006279' } },
         perpetual: null,
       },
     },
@@ -279,8 +280,9 @@ describe('a position close is sent only after its review is confirmed', () => {
     expect(sent).toMatchObject({ amount: '0.021', side: 'sell', reduceOnly: true, symbol: 'ETH-PERP' });
     expect(line('worst-price').dataset.value).toBe(sent.price);
     expect(line('worst-price').textContent).toContain('USDC');
-    expect(line('venue-fee').textContent).toContain('0.018837 USDC');
-    expect(line('builder-fee').textContent).toContain('0.006279 USDC');
+    // The venue calls the coin USDC-PERP; its trader knows it as USDC (#16702).
+    expect(line('venue-fee').textContent).toBe('0.018837 USDC');
+    expect(line('builder-fee').textContent).toBe('0.006279 USDC');
     const keys = [...(review.closest('dialog') ?? review).querySelectorAll('button')].map((b) => b.textContent?.trim());
     expect(keys).toEqual(['Cancel', 'Confirm close']);
 
@@ -545,6 +547,24 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     await press();
     expect(run).toHaveBeenCalledTimes(2);
     sentAgain(1);
+  });
+
+  // Catches: "Not known …" left standing over the good news, which pushed it out of the panel (#16702), and a close that filled in part called filled.
+  it.each([
+    [{ status: 'filled', amount: '0.021', filled: '0.021' }, 'Close of 0.021 ETH: Filled on the venue.'],
+    [
+      { status: 'canceled', amount: '0.021', filled: '0.01' },
+      'Close of 0.021 ETH: Filled 0.01 of 0.021 on the venue. The other 0.011 did not fill and is cancelled.',
+    ],
+    [{ status: 'rejected', amount: '0.021', filled: '0' }, 'Close of 0.021 ETH: Read back from the venue: Rejected'],
+  ])('once a lost close is read back as %o, its answer takes the place of "not known"', async (order, said) => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    expect(words('venue-close-outcome')).toContain('Not known');
+    orderByClientId.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: order } });
+    await pass(VENUE_POLL_MS);
+    expect(words('venue-close-outcome')).toBe(said);
+    expect([words('venue-close-unanswered'), words('venue-read-back')]).toEqual([null, null]);
   });
 
   // Catches: a trader held to an order the venue has already answered for.

@@ -75,7 +75,6 @@ try {
 const serviceDir = join(here, 'local-stack-services');
 const source = [
   script,
-  join(here, 'local-test-mining-rig.mjs'),
   ...readdirSync(serviceDir)
     .filter((f) => f.endsWith('.mjs'))
     .map((f) => join(serviceDir, f)),
