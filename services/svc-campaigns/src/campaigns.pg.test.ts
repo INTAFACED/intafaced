@@ -116,6 +116,7 @@ if (!db) {
         [{ reward: null }, 'campaigns.reward_unset'],
         [{ type: 'gift_card' }, 'owner.decision'],
         [{ type: 'points' }, 'owner.decision'],
+        [{ type: 'milestone' }, 'owner.decision'],
         [{ type: 'competition' }, 'owner.decision'],
         [{ type: 'draw' }, 'owner.decision'],
         [{ type: 'pool' }, 'owner.decision'],

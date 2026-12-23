@@ -19,6 +19,7 @@ export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
 export const PARKED_CAMPAIGN_TYPES = [
   'gift_card',
   'points',
+  'milestone',
   'competition',
   'draw',
   'pool',
