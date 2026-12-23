@@ -8,6 +8,7 @@ import { Permissions, Storage } from 'happy-dom';
 import { TestSessionProvider } from '../features/session';
 import { createApiClient } from '../shared/api';
 import { createPoller, setDefaultPoller } from '../data/poll';
+import { barSlot } from '../shared/bar-slots';
 import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
@@ -380,6 +381,33 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await act(async () => money!.click());
     expect(window.location.pathname).toBe('/money');
     expect(dialog()).toBeNull();
+  });
+
+  // Catches: a market found by search with no logo beside its name, or logos coming back on the trading desk, which names its markets without them.
+  it('shows the logo beside a market it finds, and none while the trading desk is open (project-state decision PR #5123)', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', ctrlKey: true });
+    const logos = () => [...dialog()!.querySelectorAll('[data-asset] img')].map((img) => img.getAttribute('src'));
+    await vi.waitFor(() => expect(logos()).toContain('/coins/btc.svg'));
+    await typeInFinder('gold');
+    await vi.waitFor(() => expect(dialog()!.querySelector('.finder-card__title img')?.getAttribute('src')).toBe('/coins/gold.svg'));
+
+    const leave: (void | (() => void))[] = [];
+    await act(async () => {
+      for (const place of Object.values(barSlot)) leave.push(place(document.createElement('div')));
+    });
+    expect(dialog()!.querySelector('.finder-card')).not.toBeNull();
+    expect(logos()).toEqual([]);
+    await typeInFinder('');
+    await vi.waitFor(() => expect(widgets()).not.toBeNull());
+    expect(logos()).toEqual([]);
+    await act(async () => leave.forEach((go) => go?.()));
   });
 
   // Catches: watchlist pagination breaking on ⋮ button click or ⌘⇧↑↓ shortcuts, leaving pages stuck or skipping markets; types do not verify modular page wrapping or keyboard chord handling.
