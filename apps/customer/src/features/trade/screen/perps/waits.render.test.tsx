@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NOTIFY_ANSWER_WAIT, NOTIFY_ALERTS, NOTIFY_SET_ALERT_ACTIVE } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_ALERTS, NOTIFY_SET_ALERT_ACTIVE } from '@intafaced/contracts/notify-notify-procedures';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
 import { TestSessionProvider } from '../../../session';
@@ -111,8 +111,8 @@ it('opens the review from the address once, and only fills it in', async () => {
   window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
   await show([row('w1', { status: 'fired' }, { fired })]);
   await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull()));
-  expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 });
-  expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'opened' }]]);
+  expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50, wait: 'w1' });
+  expect(asked).toEqual([]);
   expect(window.location.search).toBe('?symbol=BTC-PERP');
 });
 
@@ -130,7 +130,8 @@ it('keeps the order in the address until it was read, however slow the start', a
   await act(async () => await vi.waitFor(() => expect(toast()).toContain('We keep trying')));
   expect(window.location.search).toContain('wait=w1');
   await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull(), { timeout: 8_000 }));
-  expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'opened' }]]);
+  expect(deskAskWaiting()?.wait).toBe('w1');
+  expect(asked).toEqual([]);
   expect(window.location.search).toBe('?symbol=BTC-PERP');
 }, 15_000);
 
