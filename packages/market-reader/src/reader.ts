@@ -71,8 +71,13 @@ const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
 /** External: a bar of up to a day starts at a whole multiple of its length. A week or a month does not, so trades can't start one. */
 const LIVE_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d'] as const;
-/** The live trades keep a chart's newest bars right between two reads, so an open chart costs one read a minute. */
-const LIVE_FRESH_MS = 60_000;
+const HOUR_MS = 3_600_000;
+/**
+ * The live trades keep a chart's newest bars right between two reads, and a break in them has the bars read again. So an
+ * open chart is read once a minute, and one with bars of an hour or more once an hour: it is what pages show of many
+ * markets at once, and every read takes from the few that one address may make.
+ */
+const liveFreshOf = (barMs: number): number => (barMs < HOUR_MS ? 60_000 : HOUR_MS);
 
 export interface MarketReaderOptions {
   readonly events: MarketReaderEvents;
@@ -261,7 +266,7 @@ export class MarketReader {
       endMs,
       settleMs: barMs + 5_000,
       longestGapMs: barMs * (CANDLES_PER_READ - 1_000),
-      ...(this.tradesReach(coin) && LIVE_INTERVALS.some((one) => one === interval) ? { liveFreshMs: LIVE_FRESH_MS } : {}),
+      ...(this.tradesReach(coin) && LIVE_INTERVALS.some((one) => one === interval) ? { liveFreshMs: liveFreshOf(barMs) } : {}),
       read: async (fromMs, toMs) =>
         this.rowsOf('candles', await this.info.ask({ type: 'candleSnapshot', coin, interval, startMs: fromMs, endMs: toMs }), candleOf),
     });

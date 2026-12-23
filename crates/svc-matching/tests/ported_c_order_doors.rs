@@ -9,8 +9,8 @@
 use crate::ported_c_common;
 
 use ported_c_common::{
-    Answer, Body, ORDERS, at, first_order, levels, live_ids, mount, post, proof, side_ids, state,
-    text,
+    Answer, Body, ORDERS, at, first_order, kinds, levels, live_ids, mount, patch, post, proof,
+    side_ids, state, text,
 };
 use service_kit::json::Json;
 use svc_matching::door::MatchingDoor;
@@ -541,4 +541,60 @@ fn collar_true_with_min_max_inside_the_band_takes() {
     );
     taken(&res);
     assert_eq!(first_fill_qty(&res), "2");
+}
+
+fn bad_request(door: &MatchingDoor, a: &Answer, issue: &str) {
+    let body = a.body.compact();
+    assert_eq!(a.status, 400, "{body}");
+    assert!(body.contains(issue), "{issue} not in {body}");
+    assert!(kinds(door).is_empty(), "the engine was called: {body}");
+}
+
+#[test]
+fn post_only_with_a_tif_that_fills_at_once_is_refused_and_nothing_is_placed() {
+    let door = mount();
+    for tif in ["IOC", "FOK"] {
+        let order = post_only().s("tif", tif).set("postOnly", Json::Bool(true));
+        let res = submit(&door, &order);
+        bad_request(
+            &door,
+            &res,
+            "postOnly cannot rest an immediate time-in-force",
+        );
+    }
+}
+
+#[test]
+fn a_proof_of_another_action_or_market_is_refused_at_each_order_door_and_nothing_is_placed() {
+    let door = mount();
+    let with = |body: Body, action: &str| {
+        body.set(
+            "lifecycleProof",
+            proof(action, &["PLACE", "PLACE_POST_ONLY", "AMEND"]),
+        )
+        .json()
+    };
+    let close = || Body::empty().s("orderId", ONE).s("accountId", "desk");
+    let must_be = |action: &str| format!("lifecycleProof.action: must be {action} for this order");
+    for wrong in ["PLACE_POST_ONLY", "AMEND"] {
+        let res = post(&door, ORDERS, &with(Body::order(), wrong));
+        bad_request(&door, &res, &must_be("PLACE"));
+        let res = post(
+            &door,
+            "/markets/BTC-USDT/positions/close",
+            &with(close(), wrong),
+        );
+        bad_request(&door, &res, &must_be("PLACE"));
+    }
+    let res = post(&door, ORDERS, &with(post_only(), "PLACE"));
+    bad_request(&door, &res, &must_be("PLACE_POST_ONLY"));
+    let amend = Body::empty()
+        .set("expectedVersion", Json::int(1))
+        .s("qty", "1");
+    let res = patch(&door, ONE, &with(amend, "PLACE"));
+    bad_request(&door, &res, &must_be("AMEND"));
+
+    let res = post(&door, "/markets/ETH-USDT/orders", &Body::order().json());
+    let other = "lifecycleProof.snapshot.marketId: must match the route marketId";
+    bad_request(&door, &res, other);
 }

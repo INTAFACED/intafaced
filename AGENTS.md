@@ -30,7 +30,7 @@ You may push branches, open pull requests and delete files through one. One pull
 
 - Copy the examples in [shape.md](docs/agents/shape.md), not the nearest file. Before you edit a service, read its `README.md`. A new journey step: [build-slice.md](docs/agents/build-slice.md).
 - When the same thing is worked out in two places, fix it in one shared place.
-- Run the tests beside your change; CI runs the rest. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
+- Here, run only the test files you changed, by name, never a folder. Then push: CI runs every test your change touches, side by side, in about eight minutes. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
 - Open the pull request ready, with squash auto-merge on. It lands by itself when CI and the one CI review pass; ask for no other review. A changed customer screen gets the label `design`, and somebody other than you looks at its pictures.
 - A red check: `node tooling/ci/why-red.mjs <PR>`. If it looks random, re-run it once; if it then passes, `node tooling/ci/open-flaky.mjs`. A step that moves a balance, sends a payment or handles an order is never waved through like that: find its cause first.
 - A new check has to pass on a good state and fail on a planted fault, on every way in that it closes.

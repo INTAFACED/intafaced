@@ -1,5 +1,4 @@
 import { Amount, ChooseField, Coin, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
-import { HIDDEN_MASK } from '@intafaced/ui/app';
 import { classifyRefusal, num, type MarketRow } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { normalizePair } from '../../../../app/navigation';
@@ -92,7 +91,7 @@ export function BuyTicket(props: BuyFormProps) {
     ? null
     : m.available.state === 'ready'
       ? t('Available {value}', {
-          value: m.hideBalances ? HIDDEN_MASK : `${num.coin(m.available.value)} ${m.spendAsset}`,
+          value: `${m.own(num.coin(m.available.value))} ${m.spendAsset}`,
         })
       : t('Available loading');
   const name = `${m.coinLabel ? `${m.coinLabel} · ` : ''}${m.coin.base}`;
@@ -176,7 +175,7 @@ export function BuyTicket(props: BuyFormProps) {
                   onPress: () => typed(preset),
                 }))
               : []),
-            m.available.state === 'ready' && !m.signedOut
+            m.available.state === 'ready' && !m.signedOut && !m.hidden
               ? { id: 'max', label: t('Max'), disabled: busy === 'max', onPress: () => void m.onMax() }
               : null,
           ]}

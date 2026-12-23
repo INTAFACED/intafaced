@@ -2474,3 +2474,106 @@ fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_
     );
     assert_eq!(b.ledger.keys(), before, "nothing may reach svc-ledger");
 }
+
+#[test]
+fn a_request_is_read_only_by_the_two_people_in_it() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let rid = req_id(&ask(&b, ADA, BOB, "9", None, "request-read-1").ok());
+    for who in [ADA, BOB] {
+        assert_eq!(req_id(&request_get(&b, who, &rid)), rid);
+    }
+    let stranger = call(
+        &b,
+        CY,
+        RW,
+        "personalRequest.get",
+        &format!(r#"{{"requestId":"{rid}"}}"#),
+    );
+    assert!(
+        stranger
+            .message()
+            .contains("bank.personal_request_not_found"),
+        "{}",
+        stranger.1.compact()
+    );
+}
+
+#[test]
+fn a_move_into_an_account_in_another_currency_is_refused_and_moves_nothing() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    let euro = space::with(&b.store(), |c| space::ensure_primary(c, ADA, "EUR"))
+        .unwrap()
+        .id;
+    let before = b.ledger.keys();
+    let refused = b
+        .svc(|d| {
+            moves::move_between(
+                d,
+                &moves::MoveAsk {
+                    transfer_id: "move-other-currency",
+                    from_space_id: &from,
+                    to_space_id: &euro,
+                    amount: amt("10"),
+                    note: None,
+                    reference: None,
+                    key_space: "bank.transfer",
+                },
+                true,
+            )
+        })
+        .map(|m| format_amount(m.amount));
+    assert_eq!(
+        refused.map_err(|r| code_of(&r)),
+        Err("bank.asset_mismatch".to_owned())
+    );
+    assert_eq!(b.ledger.keys(), before);
+    assert_eq!(b.ledger.available(ADA), "100");
+}
+
+#[test]
+fn a_request_that_is_over_before_it_starts_is_refused_and_none_is_written() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let noon = at("2026-11-06T12:00:00.000Z");
+    let create = |expires: &str, key: &str| {
+        b.with(&pay_owner(), Some(noon), |d| {
+            requests::create(
+                d,
+                &NewRequest {
+                    payee_user_id: ADA,
+                    payer_user_id: BOB,
+                    asset_id: "USDT",
+                    amount: amt("3"),
+                    note: None,
+                    expires_at: at(expires),
+                    idempotency_key: key,
+                },
+            )
+        })
+        .map(|r| s(&r, "status"))
+        .map_err(|r| code_of(&r))
+    };
+    for (expires, key) in [
+        ("2026-11-06T11:59:59.999Z", "request-over-before"),
+        ("2026-11-06T12:00:00.000Z", "request-over-now"),
+    ] {
+        assert_eq!(
+            create(expires, key),
+            Err("bank.personal_request_expired".to_owned()),
+            "{expires}"
+        );
+    }
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 0);
+    assert_eq!(
+        create("2026-11-06T12:00:00.001Z", "request-just-open"),
+        Ok("open".to_owned())
+    );
+}

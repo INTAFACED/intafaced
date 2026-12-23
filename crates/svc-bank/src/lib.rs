@@ -3,7 +3,7 @@
 //! made this one serve; read it in git history; `README.md` holds the port notes).
 //!
 //! The door (`door`) holds every call the TypeScript router served and the REST doors its `index.ts` mounted: who may
-//! call each, and its input check, held to the TypeScript's recorded answers by `tests/wire_replay.rs`. Past those
+//! call each (held by `tests/guard_grid.rs`), and its input check. Past those
 //! checks a call is its slice's (`door::Slice`). `env` is the environment,
 //! `errors` the refusals and how the router's guard answers them. Each ported slice is its own module
 //! (`credit_previews`, `partner`, `spaces`, `transfers`, `earn`, `loans`, `activity`, `cards`, `card_programme`, `ramps`, `automations`, `bills`, `global`, `bank_api`, `business`, `business_team`, `business_spend`; the TEST age door, `test_age`, is the partner slice's). The store: `db` (the pool and the schema check), `migrate` (the `bank` schema's migrations),

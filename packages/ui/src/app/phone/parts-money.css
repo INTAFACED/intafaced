@@ -518,6 +518,21 @@
 .app-pnlhero .app-balance .app-hero {
   margin: 0;
 }
+.app-pnlhero .app-balance .app-hero > small {
+  letter-spacing: normal;
+}
+.app-pnlhero .app-figs dd[data-part='known'] {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  white-space: normal;
+}
+.app-pnlhero .app-figs dd[data-part='known'] > * {
+  white-space: nowrap;
+}
+/* one column can hold a second line, so every column starts at the top */
+.app-pnlhero .app-figs > div {
+  align-content: start;
+}
 .app-pnlhero__reason {
   margin: 0;
   font-size: var(--app-t-head);
@@ -533,6 +548,7 @@
 }
 .app-pnlhero .app-figs dt {
   display: flex;
+  min-block-size: var(--app-mark-s);
   align-items: center;
   gap: var(--app-sp-1);
 }
@@ -669,6 +685,7 @@
   flex: none;
   inline-size: var(--app-mark);
 }
+.app-pnlhero .app-balance > .app-pline,
 .app-pnlhero__notes > .app-pline,
 .app-pnl-time > .app-pline,
 .app-pnl-time > .app-pnl-row,

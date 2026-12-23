@@ -116,6 +116,7 @@ import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
 import {
   hlSource,
+  practiceAccountsFile,
   serveTestVenue,
   testVenueChainId,
   testVenueId,
@@ -1098,8 +1099,23 @@ function swapBuild(next, dist) {
   fs.rmSync(old, { recursive: true, force: true });
 }
 
+/** The page GitHub built beside this version's walks, taken only when it is this very version on this stack's own settings. */
+function testedFront(app) {
+  const from = process.env.LOCAL_STACK_FRONTS_PREBUILT;
+  if (!from || !fs.existsSync(path.join(from, 'build-stamp.json')) || !fs.existsSync(path.join(from, app, 'index.html'))) return null;
+  const stamp = readJson(path.join(from, 'build-stamp.json'));
+  return stamp.head === gitHead() && ownCustomerDistOk(stamp, { indexExists: true }) ? path.join(from, app) : null;
+}
+
 function buildBeside(app, dist, env = {}) {
   const next = `${dist}-next`;
+  const tested = testedFront(app);
+  if (tested) {
+    say(`  build: ${app}: the files GitHub built for this version`);
+    fs.rmSync(next, { recursive: true, force: true });
+    fs.cpSync(tested, next, { recursive: true });
+    return swapBuild(next, dist);
+  }
   if (process.env.LOCAL_STACK_BACKEND_PREBUILT !== '1')
     runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
   runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
@@ -2094,6 +2110,7 @@ function venueAnswersFor(healthText, kind, hl, strict = false) {
     parsed = null;
   }
   const source = parsed?.source ?? null;
+  if (kind === 'practice') return source?.kind === 'practice';
   if (kind !== 'hl-recorded' && kind !== 'hl-testnet') return source === null && (parsed?.strict === true) === strict;
   return source !== null && source.kind === kind && source.recording === hl.recording && source.trader === hl.trader;
 }
@@ -4661,6 +4678,7 @@ async function runCli() {
       kind: testVenueKind(process.env.TEST_VENUE_KIND),
       strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
       hl: hlSource(process.env),
+      practiceFile: practiceAccountsFile(STATE),
     });
   else if (cmd === '__serve-test-venue-b')
     await serveTestVenue({

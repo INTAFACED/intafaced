@@ -263,7 +263,7 @@ it('markets: listed, with open interest, with their margin tiers', async () => {
 
 // Catches: a few open charts spending all the reads one address may make, a chart whose price stands still between two reads,
 // and a bar that lost the trades made while the connection was gone.
-it('the live trades keep an open chart right, and it is read again once a minute or when trades were missed', async () => {
+it('the live trades keep an open chart right, and it is read again once a minute, once an hour for long bars, or when trades were missed', async () => {
   const MINUTE = 60_000;
   let bars = [{ t: START - MINUTE, o: '100.0', h: '101.0', l: '99.0', c: '100.0', v: '3.0', n: 1 }];
   const { reader, last, sockets, calls } = await following(['BTC'], [], (body) => (body.type === 'candleSnapshot' ? bars : listings(body)));
@@ -309,4 +309,10 @@ it('the live trades keep an open chart right, and it is read again once a minute
   real(last());
   await chart();
   expect(reads()).toBe(3);
+
+  const hours = () => reader.candles({ coin: 'BTC', interval: '1h', startMs: START - 60 * MINUTE, endMs: Date.now() });
+  await hours();
+  await pass(3 * MINUTE);
+  await hours();
+  expect(reads()).toBe(4);
 });

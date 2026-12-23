@@ -1,6 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { StateBlock } from '@intafaced/ui/lit';
-import { ListSelect, type KeyValueRow } from '@intafaced/ui/lit/templates';
+import { type KeyValueRow } from '@intafaced/ui/lit/templates';
 import { UNKNOWN } from '../rooms/ui';
 import { Refusal } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
@@ -38,35 +38,4 @@ export interface KvItem {
 
 export function kvRows(rows: readonly KvItem[]): KeyValueRow[] {
   return rows.map((r) => ({ label: r.label, value: r.value ?? UNKNOWN, note: r.hint, ltr: r.mono }));
-}
-
-export function PickField<V extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  size = 'md',
-  className,
-}: {
-  label: string;
-  value: V;
-  options: ReadonlyArray<{ value: V; label: string }>;
-  onChange: (value: V) => void;
-  size?: 'sm' | 'md';
-  className?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="lt-field">
-      <span id={`${id}-label`}>{label}</span>
-      <ListSelect
-        labelledBy={`${id}-label`}
-        size={size}
-        className={className}
-        options={options}
-        value={value}
-        onChange={(next) => onChange(next as V)}
-      />
-    </div>
-  );
 }

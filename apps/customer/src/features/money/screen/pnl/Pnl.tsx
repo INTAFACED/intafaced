@@ -22,7 +22,7 @@ import {
 } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { moneyCopy } from '../copy';
-import { navigate, refusalCopy, useTickers, num, marketName, marketCoin, sharedNames, venueNote } from '../deps';
+import { dec, navigate, refusalCopy, useTickers, num, marketName, marketCoin, sharedNames, venueNote } from '../deps';
 import { MissingCost, basisRefusalWords } from './MissingCost';
 import { ChooseField, TextField } from '@intafaced/ui/app';
 import { Amount, Card, ErrorNote, Pressed, RefusedNote, TableBox } from './parts';
@@ -45,7 +45,9 @@ import {
   saleFeesUsd,
   viewFromQuery,
   PNL_VIEWS,
+  addFigures,
   type AssetPnl,
+  type PnlFigure,
   type PnlFigures,
   type PnlViewName,
   type LotBook,
@@ -66,16 +68,16 @@ import {
   type BasisOutcome,
   type LotChoice,
 } from '../pnl-source';
-import { PnlBreakdownCard, PnlTimePart, usePnlTime } from './PnlOverTime';
+import { PnlBreakdownCard, PnlTimePart, usePnlTime, type PerpsBeside } from './PnlOverTime';
 import { firstActivity } from '../pnl-time-model';
 import { ChangeInValueCard, ValueOverTimeCard, useValueTime } from './ValueOverTime';
-import { PERP_WINDOW_DAYS, plusKnown, plusPerps, type PerpBook, type PerpClosed, type PerpOpen } from '../pnl-perps';
+import { PERP_WINDOW_DAYS, perpFigures, withPerps, type PerpBook, type PerpClosed, type PerpOpen, type PerpState } from '../pnl-perps';
 import { useVenueFunding, useVenuePerps } from '../pnl-perps-source';
-import { NONE, UNKNOWN, coinResults, fundingTotal, orKnown, partOf, plus, type Part } from '../pnl-desk-model';
+import { NONE, UNKNOWN, coinResults, fundingTotal, knownPart, partOf, partOfFigure, type CoinResult, type Part } from '../pnl-desk-model';
 import { ByCoin, PaneNote, PnlDeskFrame, ResultStatement, type StatementParts } from './PnlDesk';
 import { pnlDeskCopy } from './pnl-desk-copy';
 import { DeskResult } from './DeskResult';
-import { FigureText, VIEW_COPY, VIEW_RULE, showView } from './result-words';
+import { FigureText, LeftOut, VIEW_COPY, VIEW_RULE, showView } from './result-words';
 import { useMoneyPortfolio } from '../portfolio-source';
 import { stamp, utcDay } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
@@ -150,6 +152,18 @@ const RESIDUAL_COPY: Record<
   'tax.price_at_time_unavailable': 'Residual price at time',
 };
 
+const NO_SPOT: PnlFigures = {
+  all: { kind: 'none', reason: 'no_trades' },
+  realised: { kind: 'none', reason: 'no_trades' },
+  unrealised: { kind: 'none', reason: 'no_open_lots' },
+  last: { trade: null, figure: { kind: 'none', reason: 'no_trades' } },
+  day: { kind: 'none', reason: 'no_open_lots' },
+};
+const UNREAD: PnlFigure = { kind: 'unknown', reason: 'spot_unread', missing: [{ part: 'spot' }] };
+const SPOT_UNREAD: PnlFigures = { all: UNREAD, realised: UNREAD, unrealised: UNREAD, last: { trade: null, figure: UNREAD }, day: UNREAD };
+
+const wholeUsd = (figure: PnlFigure): string | null => (figure.kind === 'value' ? figure.usd : null);
+
 type Save = (choice: LotChoice) => Promise<boolean>;
 
 const CHOICE_REFUSAL: Record<string, 'Pick refused' | 'Choices not saved here' | 'Method not offered'> = {
@@ -211,6 +225,32 @@ function MethodSwitch({ method, onChange, copy }: { method: LotMethod | null; on
   );
 }
 
+function HeadSum({ name, figure, hidden }: { name: string; figure: PnlFigure; hidden: boolean }) {
+  const { t: d } = pnlDeskCopy.useCopy();
+  const part = knownPart(figure);
+  const sum = part?.usd ?? wholeUsd(figure);
+  return sum === null ? null : (
+    <span className="app-label app-t2">
+      {name}{' '}
+      <span className={`app-num${trendOf(sum, hidden)}`}>
+        <Amount value={num.moneyChange(sum)} hidden={hidden} />
+      </span>
+      {part === null ? null : ` ${d('Known part')}`}
+    </span>
+  );
+}
+
+/** Under a key figure whose whole is not known: the part that is. */
+function KnownBelow({ figure, hidden }: { figure: PnlFigure; hidden: boolean }) {
+  const { t: d } = pnlDeskCopy.useCopy();
+  const part = knownPart(figure);
+  return part === null ? null : (
+    <dd className="app-label app-t2" data-part="known">
+      {d('Known part')} <Amount value={num.moneyChange(part.usd)} hidden={hidden} />
+    </dd>
+  );
+}
+
 type Tip = 'realised' | 'unrealised' | null;
 
 function TipKey({ tip, open, label, onToggle }: { tip: Exclude<Tip, null>; open: Tip; label: string; onToggle: (tip: Tip) => void }) {
@@ -241,7 +281,8 @@ function ResultHero({
   figures: PnlFigures | null;
   view: PnlViewName;
   search: string;
-  saleFees: string | null;
+  /** Absent when there is no sale to pay a fee on. */
+  saleFees: string | null | undefined;
   hidden: boolean;
   copy: Copy;
   keyFigures: ReactNode;
@@ -252,6 +293,8 @@ function ResultHero({
   const { timeZone } = usePreferences();
   const figure = figures === null ? null : view === 'last' ? figures.last.figure : figures[view];
   const trade = figures === null ? null : figures.last.trade;
+  const { t: d } = pnlDeskCopy.useCopy();
+  const part = figure === null ? null : knownPart(figure);
   return (
     <HeroBalance testId="money-card" chartClass="app-pnlhero" label={t('Result view')}>
       <div className="app-balance">
@@ -259,6 +302,11 @@ function ResultHero({
           <h2 className="app-label">{t('Result view')}</h2>
           <Tag>{t('Pnl indicator tag')}</Tag>
         </div>
+        {part !== null ? (
+          <p className="app-hero app-num" data-part="known">
+            <Amount value={num.moneyChange(part.usd)} hidden={hidden} /> <small className="app-label app-t2">{d('Known part')}</small>
+          </p>
+        ) : null}
         {figure !== null ? (
           <p
             data-testid="money-total"
@@ -269,6 +317,7 @@ function ResultHero({
             <FigureText figure={figure} hidden={hidden} copy={copy} />
           </p>
         ) : null}
+        {figure !== null ? <LeftOut figure={figure} copy={copy} /> : null}
       </div>
       <Pressed
         label={t('Show the result as')}
@@ -286,7 +335,7 @@ function ResultHero({
             {t(trade.kind === 'sale' ? 'Last sale line' : 'Last buy line', { asset: trade.assetId, time: stamp(trade.at, timeZone) })}
           </p>
         ) : null}
-        {view === 'realised' || view === 'all' ? (
+        {saleFees !== undefined && (view === 'realised' || view === 'all') ? (
           <p data-testid="money-note" className="app-pline" data-figure="sale-fees">
             {saleFees === null ? (
               t('Sale fees unknown')
@@ -373,8 +422,8 @@ function OpenRows({
   const shared = sharedNames(perps.map((p) => p.symbol));
   return (
     <Rows label={t('Open')}>
-      {perps.map((p) => (
-        <li key={p.symbol}>
+      {perps.map((p, i) => (
+        <li key={`${p.symbol}:${i}`}>
           <Row
             href={deskHref(p.symbol)}
             lead={<Coin asset={p.symbol} />}
@@ -445,13 +494,13 @@ function OpenRows({
 function OpenCard({
   assets,
   perps,
-  unrealised,
+  figure,
   hidden,
   copy,
 }: {
   assets: readonly AssetPnl[];
   perps: readonly PerpOpen[];
-  unrealised: string | null;
+  figure: PnlFigure;
   hidden: boolean;
   copy: Copy;
 }) {
@@ -463,16 +512,9 @@ function OpenCard({
       count={assets.length + perps.length}
       action={
         <span className="app-pnl-headend">
-          {unrealised !== null ? (
-            <OnlyOn on="desktop">
-              <span className="app-label app-t2">
-                {t('Unrealised')}{' '}
-                <span className={`app-num${trendOf(unrealised, hidden)}`}>
-                  <Amount value={num.moneyChange(unrealised)} hidden={hidden} />
-                </span>
-              </span>
-            </OnlyOn>
-          ) : null}
+          <OnlyOn on="desktop">
+            <HeadSum name={t('Unrealised')} figure={figure} hidden={hidden} />
+          </OnlyOn>
           <Door href="/trade">{t('Open on the desk')}</Door>
         </span>
       }
@@ -507,8 +549,8 @@ function OpenCard({
                 </tr>
               </thead>
               <tbody>
-                {perps.map((p) => (
-                  <tr key={p.symbol} data-perp={p.symbol} data-side={p.side}>
+                {perps.map((p, i) => (
+                  <tr key={`${p.symbol}:${i}`} data-perp={p.symbol} data-side={p.side}>
                     <th scope="row">
                       <a className="app-pnl-desk" href={deskHref(p.symbol)}>
                         {marketName(p.symbol)}
@@ -601,13 +643,13 @@ function OpenCard({
 function ClosedCard({
   sales,
   perps,
-  realised,
+  figure,
   hidden,
   copy,
 }: {
   sales: readonly LotBookSale[];
   perps: readonly PerpClosed[];
-  realised: string | null;
+  figure: PnlFigure;
   hidden: boolean;
   copy: Copy;
 }) {
@@ -620,20 +662,11 @@ function ClosedCard({
     <Card
       label={t('Closed')}
       count={count}
-      action={
-        realised !== null ? (
-          <span className="app-label app-t2">
-            {t('Realised')}{' '}
-            <span className={`app-num${trendOf(realised, hidden)}`}>
-              <Amount value={num.moneyChange(realised)} hidden={hidden} />
-            </span>
-          </span>
-        ) : undefined
-      }
+      action={count > 0 ? <HeadSum name={t('Realised')} figure={figure} hidden={hidden} /> : undefined}
     >
       {count === 0 ? (
         <p data-testid="money-note" className="app-pline">
-          {t('No sales yet')}
+          {t('Nothing closed yet')}
         </p>
       ) : (
         <Rows label={t('Closed')}>
@@ -1395,7 +1428,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const basis = useBasisOverride();
   const perpRead = useVenuePerps();
   const perps: PerpBook | null = perpRead.status === 'ready' ? perpRead.data : null;
-  const hasPerps = perps !== null && (perps.open.length > 0 || perps.closed.length > 0);
+  const hasPerps = perps !== null && perps.any;
   const missingData = missing.status === 'ready' ? missing.data : null;
   const [notice, setNotice] = useState<string | null>(null);
   const setPrice = async (input: Parameters<typeof basis.set>[0]) => {
@@ -1487,14 +1520,13 @@ export default function Pnl({ search = '' }: { search?: string }) {
     </PnlDeskFrame>
   );
   const perpsUnread = perpRead.status === 'failed';
-  const perpsState: StatementParts['perps'] = perpsUnread
+  const perpsState: PerpState = perpsUnread
     ? 'unread'
     : perpRead.status === 'none'
       ? 'absent'
       : perpRead.status === 'loading'
         ? 'reading'
         : 'read';
-  const perpPart = (usd: string | null, any: boolean): Part => (perpsUnread ? UNKNOWN : partOf(usd, any));
   const fundingPart: StatementParts['funding'] =
     funding.status === 'loading'
       ? 'reading'
@@ -1503,19 +1535,35 @@ export default function Pnl({ search = '' }: { search?: string }) {
         : funding.status === 'ready'
           ? fundingTotal(funding.payments)
           : NONE;
-  const perpsOpen = (perps?.open ?? []).length > 0;
-  const perpsClosed = (perps?.closed ?? []).length > 0;
-  const perpsOnly = (spot: Part, result: ReactNode, spotUnread: boolean): StatementParts => {
-    const unrealised = perpPart(perps?.unrealisedUsd ?? null, perpsOpen);
-    const realised = perpPart(perps?.realisedUsd ?? null, perpsClosed);
-    const fees = perpPart(perps?.feesUsd ?? null, perpsOpen || perpsClosed);
+  const perpFigure = perpFigures(perpsState, perps, fundingPart);
+  const statement = (
+    spot: PnlFigures,
+    spotFees: PnlFigure,
+    spotCoins: readonly Part[] = [],
+    coins: readonly CoinResult[] = [],
+  ): StatementParts => {
+    const all = addFigures(spot.all, perpFigure.result);
+    const row = (own: PnlFigure, perpetuals: PnlFigure, ownCoins: readonly Part[] = [], allCoins: readonly Part[] = []) => ({
+      spot: partOfFigure(own, ownCoins),
+      perps: partOfFigure(perpetuals),
+      total: partOfFigure(addFigures(own, perpetuals), allCoins),
+    });
     return {
-      unrealised: { spot, perps: unrealised, total: plus(spot, unrealised) },
-      realised: { spot, perps: realised, total: plus(spot, realised) },
-      result,
-      fees: { spot, perps: fees, total: plus(spot, fees) },
+      unrealised: row(
+        spot.unrealised,
+        perpFigure.unrealised,
+        spotCoins,
+        coins.map((coin) => coin.unrealised),
+      ),
+      realised: row(spot.realised, perpFigure.closed),
+      result: <FigureText figure={all} hidden={hideBalances} copy={copy} />,
+      resultKnown: knownPart(
+        all,
+        coins.map((coin) => coin.total),
+      ),
+      fees: row(spotFees, perpFigure.fees),
       funding: fundingPart,
-      spotUnread,
+      spotUnread: spot === SPOT_UNREAD,
       perps: perpsState,
     };
   };
@@ -1548,8 +1596,18 @@ export default function Pnl({ search = '' }: { search?: string }) {
     </AppScope>
   );
 
+  const ready = book.status === 'ready' ? book.data : null;
+  const bookEmpty =
+    ready === null ||
+    view === null ||
+    (ready.assets.every((a) => a.openQty === '0' && a.uncountedQty === '0') &&
+      ready.sales.length === 0 &&
+      ready.venue?.status !== 'unavailable');
+
+  // With no coin to show, "no trades yet" is said only once the positions are read.
+  const loading = book.status === 'loading' || (ready !== null && bookEmpty && perpsState === 'reading');
   let state: ReactNode = null;
-  if (book.status === 'loading') {
+  if (loading) {
     state = panel(<Skel rows={3} label={t('Profit and loss')} />);
   } else if (book.status === 'error') {
     state = panel(<ErrorNote title={t('Couldn’t load your profit and loss')} onRetry={book.retry} retryLabel={t('Try again')} />);
@@ -1559,7 +1617,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
     state = panel(<RefusedNote words={refusalCopy(book.code)} />);
   }
   if (state !== null && desk) {
-    const loading = book.status === 'loading';
     const perpCoins = coinResults({
       assets: [],
       sales: [],
@@ -1574,24 +1631,12 @@ export default function Pnl({ search = '' }: { search?: string }) {
         {loading ? null : (
           <>
             <PaneNote label={d('Statement')}>{d('Book unread words')}</PaneNote>
-            {besideValue(<ResultStatement parts={perpsOnly(UNKNOWN, d('Unknown'), true)} hidden={hideBalances} />)}
+            {besideValue(<ResultStatement parts={statement(SPOT_UNREAD, UNREAD)} hidden={hideBalances} />)}
             {hasPerps ? (
               <>
-                <ByCoin coins={perpCoins} hidden={hideBalances} />
-                <OpenCard
-                  assets={[]}
-                  perps={perps?.open ?? []}
-                  unrealised={perps?.unrealisedUsd ?? null}
-                  hidden={hideBalances}
-                  copy={copy}
-                />
-                <ClosedCard
-                  sales={[]}
-                  perps={perps?.closed ?? []}
-                  realised={perps?.realisedUsd ?? null}
-                  hidden={hideBalances}
-                  copy={copy}
-                />
+                <ByCoin coins={perpCoins} hidden={hideBalances} perps />
+                <OpenCard assets={[]} perps={perps?.open ?? []} figure={perpFigure.unrealised} hidden={hideBalances} copy={copy} />
+                <ClosedCard sales={[]} perps={perps?.closed ?? []} figure={perpFigure.realised} hidden={hideBalances} copy={copy} />
               </>
             ) : null}
           </>
@@ -1616,15 +1661,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
     );
   }
 
-  const ready = book.status === 'ready' ? book.data : null;
-  const bookEmpty =
-    ready === null ||
-    view === null ||
-    (ready.assets.every((a) => a.openQty === '0' && a.uncountedQty === '0') &&
-      ready.sales.length === 0 &&
-      ready.venue?.status !== 'unavailable');
-
-  if (bookEmpty && !hasPerps && desk) {
+  const nothing = bookEmpty && !hasPerps && !perpsUnread;
+  if (nothing && desk) {
     return (
       <EmptyPage
         copy={copy}
@@ -1633,7 +1671,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           deskFrame(
             <>
               {parts.state}
-              {besideValue(<ResultStatement parts={perpsOnly(NONE, d('None'), false)} hidden={hideBalances} />)}
+              {besideValue(<ResultStatement parts={statement(NO_SPOT, NO_SPOT.all)} hidden={hideBalances} />)}
               <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
                 {parts.open}
                 {parts.closed}
@@ -1650,7 +1688,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       />
     );
   }
-  if (bookEmpty && !hasPerps) {
+  if (nothing) {
     return frame(
       <EmptyPage
         copy={copy}
@@ -1666,50 +1704,30 @@ export default function Pnl({ search = '' }: { search?: string }) {
 
   const data = bookEmpty ? null : ready;
   const shownView = data !== null ? view : null;
-  const perpUnreal = perps?.unrealisedUsd ?? null;
-  const perpReal = perps?.realisedUsd ?? null;
-  const figures: PnlFigures | null = bookFigures
-    ? {
-        ...bookFigures,
-        all: plusPerps(plusPerps(bookFigures.all, perpUnreal), perpReal),
-        realised: plusPerps(bookFigures.realised, perpReal),
-        unrealised: plusPerps(bookFigures.unrealised, perpUnreal),
-      }
-    : {
-        all: plusPerps(plusPerps({ kind: 'none', reason: 'no_trades' }, perpUnreal), perpReal),
-        realised: plusPerps({ kind: 'none', reason: 'no_trades' }, perpReal),
-        unrealised: plusPerps({ kind: 'none', reason: 'no_open_lots' }, perpUnreal),
-        last: { trade: null, figure: { kind: 'none', reason: 'no_trades' } },
-        day: { kind: 'none', reason: 'no_open_lots' },
-      };
-  const plusPart = (bookPart: string | null, bookHasAny: boolean, perpPart: string | null) =>
-    perpPart === null ? bookPart : bookPart === null ? (bookHasAny ? null : perpPart) : plusKnown(bookPart, perpPart);
-  const realisedShown =
-    shownView && data
-      ? plusPart(
-          shownView.realisedUsd,
-          data.sales.some((sale) => sale.counted !== 'none'),
-          perpReal,
-        )
-      : perpReal;
-  const unrealisedShown = shownView
-    ? plusPart(
-        shownView.unrealisedUsd,
-        shownView.assets.some((a) => a.reason !== 'not_counted'),
-        perpUnreal,
-      )
-    : perpUnreal;
-  const feesShown = data === null ? (perps?.feesUsd ?? null) : perps === null ? data.feesUsd : plusKnown(data.feesUsd, perps.feesUsd);
+  const spotFigures = bookFigures ?? NO_SPOT;
+  const figures = withPerps(spotFigures, perpFigure);
+  const realisedShown = wholeUsd(figures.realised);
+  const unrealisedShown = wholeUsd(figures.unrealised);
+  const spotFees: PnlFigure =
+    data === null
+      ? NO_SPOT.all
+      : data.feesUsd === null
+        ? { kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'fees' }] }
+        : { kind: 'value', usd: data.feesUsd };
+  const feesShown = wholeUsd(addFigures(spotFees, perpFigure.fees));
+  const noSpotFees = data !== null && data.feesUsd !== null && dec(data.feesUsd) === 0n;
+  const perpsBeside: PerpsBeside = !hasPerps && !perpsUnread ? 'none' : first === null ? 'only' : 'some';
   const reasons = data === null ? [] : data.residuals.flatMap((code) => (RESIDUAL_COPY[code] ? [RESIDUAL_COPY[code]!] : []));
   const canChoose = data !== null && !data.preview && data.choices.status === 'saved';
   const save = canChoose ? saver.save : null;
   const realisedText =
-    realisedShown === null && (data === null || data.sales.length === 0) ? (
-      t('Figure no sales')
+    figures.realised.kind === 'none' ? t('Figure no sales') : <Amount value={usd(realisedShown, copy, true)} hidden={hideBalances} />;
+  const unrealisedText =
+    figures.unrealised.kind === 'none' ? (
+      t('Figure no open lots')
     ) : (
-      <Amount value={usd(realisedShown, copy, true)} hidden={hideBalances} />
+      <Amount value={usd(unrealisedShown, copy, true)} hidden={hideBalances} />
     );
-  const unrealisedText = <Amount value={usd(unrealisedShown, copy, true)} hidden={hideBalances} />;
   const keyFigures = (
     <dl className="app-figs" style={{ '--app-n': 3 } as CSSProperties}>
       <div>
@@ -1719,6 +1737,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
         <dd data-testid="money-total" className={`app-num${trendOf(realisedShown, hideBalances)}`} data-figure="realised">
           {realisedText}
         </dd>
+        <KnownBelow figure={figures.realised} hidden={hideBalances} />
       </div>
       <div>
         <dt data-testid="money-label">
@@ -1727,6 +1746,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
         <dd data-testid="money-total" className={`app-num${trendOf(unrealisedShown, hideBalances)}`} data-figure="unrealised">
           {unrealisedText}
         </dd>
+        <KnownBelow figure={figures.unrealised} hidden={hideBalances} />
       </div>
       <div>
         <dt data-testid="money-label">
@@ -1748,9 +1768,9 @@ export default function Pnl({ search = '' }: { search?: string }) {
           </a>
         </p>
       ) : null}
-      {data !== null ? (
+      {data !== null && !(hasPerps && noSpotFees) ? (
         <p data-testid="money-note" className="app-pline" data-figure="fees">
-          {t('Trading fees')}{' '}
+          {t(hasPerps ? 'Coin fees' : 'Trading fees')}{' '}
           {data.feesUsd === null ? t('Trading fees unknown') : <Amount value={num.money(data.feesUsd)} hidden={hideBalances} />}{' '}
           {t('Trading fees rule')}
         </p>
@@ -1771,6 +1791,16 @@ export default function Pnl({ search = '' }: { search?: string }) {
         </p>
       ) : null}
       {deskNotes}
+      {hasPerps && perpFigure.fees.kind === 'value' ? (
+        <p data-testid="money-note" className="app-pline" data-figure="perp-fees">
+          {t('Perps fees in result')} <Amount value={num.money(perpFigure.fees.usd)} hidden={hideBalances} />
+        </p>
+      ) : null}
+      {hasPerps && fundingPart !== 'reading' && fundingPart.kind === 'value' ? (
+        <p data-testid="money-note" className="app-pline" data-figure="perp-funding">
+          {t('Perps funding in result')} <Amount value={num.moneyChange(fundingPart.usd)} hidden={hideBalances} />
+        </p>
+      ) : null}
     </>
   );
 
@@ -1811,77 +1841,32 @@ export default function Pnl({ search = '' }: { search?: string }) {
         figures={figures}
         view={viewName}
         search={search}
-        saleFees={data === null ? null : saleFeesUsd(data)}
+        saleFees={data === null ? undefined : saleFeesUsd(data)}
         hidden={hideBalances}
         copy={copy}
         keyFigures={keyFigures}
-        chart={<PnlTimePart time={time} search={search} hidden={hideBalances} />}
+        chart={<PnlTimePart time={time} search={search} hidden={hideBalances} perps={perpsBeside} />}
         notes={notes}
       />
     </>
   );
 
   if (desk) {
-    const spotUnrealised =
-      data === null || shownView === null
-        ? NONE
-        : partOf(
-            shownView.unrealisedUsd,
-            shownView.assets.some((a) => a.reason !== 'not_counted'),
-          );
-    const spotRealised =
-      data === null || shownView === null
-        ? NONE
-        : partOf(
-            shownView.realisedUsd,
-            data.sales.some((sale) => sale.counted !== 'none'),
-          );
-    const spotFees = data === null ? NONE : partOf(data.feesUsd, true);
-    const perpUnrealised = perpPart(perpUnreal, perpsOpen);
-    const perpRealised = perpPart(perpReal, perpsClosed);
-    const perpFees = perpPart(perps?.feesUsd ?? null, perpsOpen || perpsClosed);
-    const totalOf = (shown: string | null, a: Part, b: Part) => partOf(shown, a.kind !== 'none' || b.kind !== 'none');
-    const parts: StatementParts = {
-      unrealised: { spot: spotUnrealised, perps: perpUnrealised, total: totalOf(unrealisedShown, spotUnrealised, perpUnrealised) },
-      realised: { spot: spotRealised, perps: perpRealised, total: totalOf(realisedShown, spotRealised, perpRealised) },
-      result: <FigureText figure={figures.all} hidden={hideBalances} copy={copy} />,
-      fees: { spot: spotFees, perps: perpFees, total: totalOf(feesShown, spotFees, perpFees) },
-      funding: fundingPart,
-      spotUnread: false,
-      perps: perpsState,
-    };
     const coins = coinResults({
       assets: shownView?.assets ?? [],
       sales: data?.sales ?? [],
       perpsOpen: (perps?.open ?? []).map((p) => ({ coin: marketCoin(p.symbol), unrealisedUsd: p.unrealisedUsd })),
       perpsClosed: (perps?.closed ?? []).map((c) => ({ coin: marketCoin(c.symbol), realisedUsd: c.realisedUsd })),
     });
-    const spotParts = (shownView?.assets ?? []).filter((a) => a.reason !== 'not_counted').map((a) => partOf(a.unrealisedUsd, true));
-    const statement: StatementParts = {
-      ...parts,
-      sofar: {
-        spot: orKnown(spotUnrealised, spotParts),
-        unrealised: orKnown(
-          parts.unrealised.total,
-          coins.map((coin) => coin.unrealised),
-        ),
-        result:
-          figures.all.kind === 'unknown'
-            ? orKnown(
-                UNKNOWN,
-                coins.map((coin) => coin.total),
-              )
-            : null,
-      },
-    };
+    const spotCoins = (shownView?.assets ?? []).filter((a) => a.reason !== 'not_counted').map((a) => partOf(a.unrealisedUsd, true));
     const timed = time.result.status === 'ready' && time.ask.kind !== 'invalid' && time.range !== null;
-    const breakdown = <PnlBreakdownCard key="breakdown" time={time} search={search} hidden={hideBalances} />;
+    const breakdown = <PnlBreakdownCard key="breakdown" time={time} search={search} hidden={hideBalances} perps={perpsBeside} />;
     const closedCard = (
       <ClosedCard
         key="closed"
         sales={data?.sales ?? []}
         perps={perps?.closed ?? []}
-        realised={realisedShown}
+        figure={figures.realised}
         hidden={hideBalances}
         copy={copy}
       />
@@ -1896,7 +1881,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           coins={coins}
           shown={{ realised: realisedText, unrealised: unrealisedText }}
           fees={feesShown}
-          saleFees={data === null ? null : saleFeesUsd(data)}
+          saleFees={data === null ? undefined : saleFeesUsd(data)}
           hidden={hideBalances}
           notes={deskNotes}
         />
@@ -1904,6 +1889,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           time={time}
           search={search}
           hidden={hideBalances}
+          perps={perpsBeside}
           pane={
             viewName === 'realised'
               ? { title: d('Realised over time'), line: 'realised' }
@@ -1913,13 +1899,13 @@ export default function Pnl({ search = '' }: { search?: string }) {
           }
         />
         <PaneRow cols={perpsState === 'absent' ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1.1fr) minmax(0, 1fr)'}>
-          <ResultStatement parts={statement} hidden={hideBalances} />
-          <ByCoin coins={coins} hidden={hideBalances} />
+          <ResultStatement parts={statement(spotFigures, spotFees, spotCoins, coins)} hidden={hideBalances} />
+          <ByCoin coins={coins} hidden={hideBalances} perps={hasPerps} />
         </PaneRow>
         <OpenCard
           assets={shownView?.assets ?? []}
           perps={perps?.open ?? []}
-          unrealised={unrealisedShown}
+          figure={figures.unrealised}
           hidden={hideBalances}
           copy={copy}
         />
@@ -1988,7 +1974,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
         <OpenCard
           assets={shownView?.assets ?? []}
           perps={perps?.open ?? []}
-          unrealised={unrealisedShown}
+          figure={figures.unrealised}
           hidden={hideBalances}
           copy={copy}
         />
@@ -2001,7 +1987,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
             </ul>
           </section>
         ) : null}
-        <PnlBreakdownCard time={time} search={search} hidden={hideBalances} />
+        <PnlBreakdownCard time={time} search={search} hidden={hideBalances} perps={perpsBeside} />
         {data !== null ? (
           <>
             <SaleRows book={data} missing={missingData} hidden={hideBalances} copy={copy} save={save} busy={saver.busy} />
@@ -2012,7 +1998,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
         ) : null}
       </Col>
       <Col span={4} stack="col">
-        <ClosedCard sales={data?.sales ?? []} perps={perps?.closed ?? []} realised={realisedShown} hidden={hideBalances} copy={copy} />
+        <ClosedCard sales={data?.sales ?? []} perps={perps?.closed ?? []} figure={figures.realised} hidden={hideBalances} copy={copy} />
         {notices}
         {data !== null ? (
           <>

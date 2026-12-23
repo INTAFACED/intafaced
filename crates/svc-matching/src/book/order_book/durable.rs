@@ -3,9 +3,7 @@ use std::collections::{HashMap, HashSet};
 use service_kit::json::Json;
 use service_kit::money::Amount;
 
-use super::{
-    LastMove, OrderBook, PriceLevel, RestingOrder, Slot, StateError, StopOrder, combo, option,
-};
+use super::{LastMove, OrderBook, PriceLevel, RestingOrder, Slot, StateError, StopOrder};
 use crate::book::durable::{self, D};
 use crate::book::triggers::TriggerState;
 use crate::book::types::{OrderType, Side, SurveillanceCase, Tif, TriggerBy, TriggerRole};
@@ -62,7 +60,6 @@ fn resting(o: &RestingOrder) -> Json {
         version,
         oco_sibling_id,
         expire_at,
-        session_id,
         reduce_only,
         post_only,
         display_peak,
@@ -80,7 +77,6 @@ fn resting(o: &RestingOrder) -> Json {
         ("version", durable::num(*version)),
         ("ocoSiblingId", durable::opt_text(oco_sibling_id.as_ref())),
         ("expireAt", durable::opt_text(expire_at.as_ref())),
-        ("sessionId", durable::opt_text(session_id.as_ref())),
         ("reduceOnly", Json::Bool(*reduce_only)),
         ("postOnly", Json::Bool(*post_only)),
         ("displayPeak", durable::opt_amt(*display_peak)),
@@ -101,7 +97,6 @@ fn resting_of(d: D<'_>) -> Result<RestingOrder, StateError> {
         version: d.at("version")?.num()?,
         oco_sibling_id: d.at("ocoSiblingId")?.opt_text()?,
         expire_at: d.at("expireAt")?.opt_text()?,
-        session_id: d.at("sessionId")?.opt_text()?,
         reduce_only: d.at("reduceOnly")?.flag()?,
         post_only: d.at("postOnly")?.flag()?,
         display_peak: d.at("displayPeak")?.opt_amt()?,
@@ -149,7 +144,6 @@ fn stop(s: &StopOrder) -> Json {
         version,
         oco_sibling_id,
         expire_at,
-        session_id,
         reduce_only,
         trigger_by,
         trigger_role,
@@ -171,7 +165,6 @@ fn stop(s: &StopOrder) -> Json {
         ("version", durable::num(*version)),
         ("ocoSiblingId", durable::opt_text(oco_sibling_id.as_ref())),
         ("expireAt", durable::opt_text(expire_at.as_ref())),
-        ("sessionId", durable::opt_text(session_id.as_ref())),
         ("reduceOnly", Json::Bool(*reduce_only)),
         ("triggerBy", durable::text(trigger_by.as_str())),
         ("triggerRole", durable::text(trigger_role.as_str())),
@@ -196,7 +189,6 @@ fn stop_of(d: D<'_>) -> Result<StopOrder, StateError> {
         version: d.at("version")?.num()?,
         oco_sibling_id: d.at("ocoSiblingId")?.opt_text()?,
         expire_at: d.at("expireAt")?.opt_text()?,
-        session_id: d.at("sessionId")?.opt_text()?,
         reduce_only: d.at("reduceOnly")?.flag()?,
         trigger_by: match d.at("triggerBy")?.text()?.as_str() {
             "last" => TriggerBy::Last,
@@ -238,9 +230,6 @@ impl OrderBook {
             futures_positions,
             positions,
             surveillance_cases,
-            option,
-            combo,
-            spread_mark,
             triggers,
         } = self;
         Json::Object(
@@ -303,9 +292,6 @@ impl OrderBook {
                         ])
                     }),
                 ),
-                ("option", option.to_durable()),
-                ("combo", combo.to_durable()),
-                ("spreadMark", durable::opt_text(spread_mark.as_ref())),
                 ("triggers", triggers.to_durable()),
             ]
             .into_iter()
@@ -377,9 +363,6 @@ impl OrderBook {
                     })
                 })
                 .collect::<Result<_, StateError>>()?,
-            option: option::OptionState::from_durable(d.at("option")?)?,
-            combo: combo::ComboState::from_durable(d.at("combo")?)?,
-            spread_mark: d.at("spreadMark")?.opt_text()?,
             triggers: TriggerState::from_durable(d.at("triggers")?)?,
         })
     }

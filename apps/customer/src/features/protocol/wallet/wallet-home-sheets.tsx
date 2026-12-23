@@ -8,16 +8,9 @@ import { WALLET_SECTIONS, type WalletSection, walletSections } from '../routes';
 import { APP_CHAIN_ID } from './eip1193';
 import { PortfolioPanel, usePortfolio } from './PortfolioPanel';
 import type { Wallet, WalletT } from './wallet-home-parts';
-import { WalletPositions } from './WalletPositions';
 
 const ICONS: Partial<Record<WalletSection, IconName>> = {
-  activity: 'pulse',
   send: 'send',
-  receive: 'receive',
-  addressBook: 'people',
-  sessionKeys: 'key',
-  accounts: 'money',
-  safety: 'shield',
   venue: 'trade',
   embedded: 'lock',
 };
@@ -53,7 +46,7 @@ export function WalletSheet({ chainId, onClose, t }: { chainId: number; onClose:
         <WalletRooms t={t} />
       </div>
       {chainId === APP_CHAIN_ID ? null : <PLine>{t('portfolioNetwork', { network: networkLabel(APP_CHAIN_ID).name })}</PLine>}
-      <PortfolioPanel portfolio={portfolio} positions={<WalletPositions />} />
+      <PortfolioPanel portfolio={portfolio} />
     </Sheet>
   );
 }

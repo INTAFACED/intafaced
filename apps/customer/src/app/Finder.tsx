@@ -23,7 +23,6 @@ import {
   PanelLink,
   type IconName,
 } from '@intafaced/ui/app';
-import { useActivity, type ActivityItem } from '../data/activity';
 import { dec } from '../data/decimal';
 import { useFavorites } from '../data/favorites';
 import { num } from '../data/figures';
@@ -35,12 +34,12 @@ import type { Decimal, Loadable, MarketRow } from '../data/types';
 import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
 import { OffReference } from '../shared/OffReference';
-import { detailHref } from '../features/money/screen/activity-detail';
-import { groupActivity } from '../features/money/screen/activity-view';
+import { entrySays, hrefOfEntry, useEveryEntry, type EveryEntry } from '../features/money';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
 import { copyText } from '../features/pay/screen/share';
 import { savePreferences, usePreferences } from '../shared/preferences';
+import { useProduct } from '../shared/product';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
@@ -55,12 +54,13 @@ import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-
 import { askDesk } from '../shared/desk-ask';
 import { searchAnswerCopy } from './search-answer-copy';
 import { answerAsk, cancelRow, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
-import { namedCoin, nearestCoin, readAsk, type SearchAsk } from './search-ask';
+import { moveHref, type MoveAskTab } from '../shared/move-ask';
+import { namedCoin, nearestCoin, readAsk, readMove, type SearchAsk } from './search-ask';
 import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
 import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
-import { useOwnAccount, type OwnFigures } from './search-own';
+import { useOwnAccount, useSearchOwner, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
 
@@ -136,6 +136,13 @@ const finderCopy = defineCopy('customer.finder', {
   'Narrow this list': 'Type to narrow this list',
   'No such action': 'No action here has those words.',
   'These work': 'These work:',
+  'Ask deposit': 'Deposit USDC',
+  'Ask withdraw': 'Withdraw USDC',
+  'Ask send': 'Send USDC',
+  'Ask deposit amount': 'Deposit {amount} USDC',
+  'Ask withdraw amount': 'Withdraw {amount} USDC',
+  'Ask send amount': 'Send {amount} USDC',
+  'Ask move hint': 'Opens Move money. Nothing moves before your review.',
 });
 
 type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
@@ -188,6 +195,28 @@ const SLASH_ACTIONS: readonly SlashAction[] = [
   { command: '/account', labelKey: 'Open Account', href: '/uc/account', icon: 'account', keywords: 'account security settings' },
 ];
 
+interface Command {
+  command: string;
+  name: string;
+  /** Other words that find it, beside its command and name. */
+  also: string;
+  icon: IconName;
+  act: { href: string } | { run: () => void };
+}
+const PLAIN_COMMAND_LETTERS = 2;
+const MOVE_ICON: Record<MoveAskTab, IconName> = { deposit: 'deposit', withdraw: 'withdraw', send: 'send' };
+const nameWords = (one: Command) => `${one.command.slice(1)} ${one.name}`.toLowerCase().split(/\s+/);
+/** Whether every typed word begins one of the action's words: "hid" and "balances" both find "Hide balances". */
+const findsCommand = (one: Command, words: readonly string[]) => {
+  const all = [...nameWords(one), ...one.also.split(' ')];
+  return words.every((word) => all.some((mine) => mine.startsWith(word)));
+};
+/** Whether the action was called by its name ("hide", "copy wallet"), not only found by a word that belongs to it. */
+const namesCommand = (one: Command, words: readonly string[]) => {
+  const mine = nameWords(one);
+  return (words[0] === mine[0] || words[0] === mine[1]) && words.every((word) => mine.includes(word));
+};
+
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 const MOD_LABEL = isMac ? '⌘' : 'Ctrl+';
 
@@ -214,6 +243,8 @@ type Row = {
   hint: string;
   icon?: IconName;
   market?: MarketView;
+  /** The market whose logo leads the row, in place of the icon. */
+  coin?: string;
   lang?: string;
   shortcut?: string;
   tag?: string;
@@ -238,17 +269,6 @@ const DOOR_ICON: Record<string, IconName> = {
   Help: 'help',
   More: 'layers',
   Pay: 'pay',
-};
-const ACTIVITY_ICON: Partial<Record<ActivityItem['kind'], IconName>> = {
-  deposit: 'deposit',
-  welcome_funds: 'deposit',
-  withdrawal: 'withdraw',
-  trade: 'trade',
-  convert: 'trade',
-  transfer_out: 'send',
-  transfer_in: 'receive',
-  fee: 'fees',
-  payment: 'pay',
 };
 
 export default function Finder({
@@ -424,7 +444,7 @@ function SearchData({
       dollar: fromVenue ? VENUE_DOLLAR : null,
       nameOf: (coin) => assetName(coin, names),
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
-      pageOf: (base) => coinHref(base, signedIn),
+      pageOf: (base, onlyDesk) => (signedIn ? null : onlyDesk) ?? coinHref(base, signedIn),
     });
   }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language, signedIn]);
   const ask = useMemo(
@@ -459,7 +479,10 @@ const understood = (ask: SearchAsk | null) =>
     (ask.verb === 'alert' && ask.price !== null));
 
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
-  const activity = useActivity();
+  const typed = props.query.trim();
+  const [asked, setAsked] = useState(false);
+  if (!asked && typed && !typed.startsWith('/')) setAsked(true);
+  const activity = useEveryEntry(useSearchOwner(props.values), asked);
   return <SearchPanel {...props} activity={activity} />;
 }
 
@@ -470,7 +493,7 @@ interface PanelProps {
   pages: Row[];
   help: HelpState;
   payment: PaymentState;
-  activity: Loadable<{ items: ActivityItem[] }> | null;
+  activity: EveryEntry | null;
   active: number;
   setActive: (index: number) => void;
   kind: Kind;
@@ -520,10 +543,11 @@ function SearchPanel({
 }: PanelProps) {
   const { t } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
-  const names = homeCopy.useCopy();
   const answers = searchAnswerCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
+  /** The trading desk names its markets without logos, in this window too. */
+  const onDesk = useProduct() === 'desk' && desktop;
   const actions = useRef<HTMLDetailsElement>(null);
   const { timeZone, hideBalances } = usePreferences();
   const { session, userId } = useSession();
@@ -625,49 +649,53 @@ function SearchPanel({
 
   const quickJumpTargets = QUICK_JUMPS.map((path) => (isHiddenPath(path) ? null : path));
 
-  const slashRows = ((): Row[] => {
-    if (!isSlash) return [];
-    const needle = trimmed.toLowerCase();
-    const actions: Row[] = [];
+  const commands = ((): Command[] => {
+    const list: Command[] = [];
     if (signedIn) {
-      const label = hideBalances ? '/show' : '/hide';
-      if (label.startsWith(needle) && (!hideBalances || needle !== '/'))
-        actions.push({
-          key: label,
-          group: 'Quick actions',
-          label,
-          icon: hideBalances ? 'eye' : 'eyeoff',
-          hint: fc.t(hideBalances ? 'Show balances' : 'Hide balances'),
+      list.push({
+        command: hideBalances ? '/show' : '/hide',
+        name: fc.t(hideBalances ? 'Show balances' : 'Hide balances'),
+        also: '',
+        icon: hideBalances ? 'eye' : 'eyeoff',
+        act: {
           run: () => {
             savePreferences({ hideBalances: !hideBalances });
             setQuery('');
             setActive(0);
             dismiss();
           },
-        });
+        },
+      });
       const address = values.wallet;
-      if ('/copy'.startsWith(needle) && !hideBalances && address && /^0x[0-9a-f]{40}$/i.test(address) && !/^0x0{40}$/i.test(address)) {
-        actions.push({
-          key: '/copy',
-          group: 'Quick actions',
-          label: '/copy',
+      if (!hideBalances && address && /^0x[0-9a-f]{40}$/i.test(address) && !/^0x0{40}$/i.test(address))
+        list.push({
+          command: '/copy',
+          name: fc.t('Copy wallet', { address: `${address.slice(0, 6)}…${address.slice(-4)}` }),
+          also: '',
           icon: 'copy',
-          hint: fc.t('Copy wallet', { address: `${address.slice(0, 6)}…${address.slice(-4)}` }),
-          run: () => {
-            setCopied(null);
-            void copyText(address).then((success) => setCopied({ address, success }));
+          act: {
+            run: () => {
+              setCopied(null);
+              void copyText(address).then((success) => setCopied({ address, success }));
+            },
           },
         });
-      }
     }
-    for (const item of SLASH_ACTIONS) {
-      const href = item.href;
-      if (isHiddenPath(href)) continue;
-      const hint = fc.t(item.labelKey);
-      if (!`${item.command} ${hint} ${item.keywords}`.toLowerCase().includes(needle.slice(1))) continue;
-      actions.push({ key: item.command, group: 'Quick actions', label: item.command, hint, href, icon: item.icon });
-    }
-    return actions.sort((a, b) => Number(b.label.startsWith(needle)) - Number(a.label.startsWith(needle)));
+    for (const { command, labelKey, href, icon, keywords } of SLASH_ACTIONS)
+      if (!isHiddenPath(href)) list.push({ command, name: fc.t(labelKey), also: keywords, icon, act: { href } });
+    return list;
+  })();
+  const slashRows = ((): Row[] => {
+    if (!isSlash) return [];
+    const needle = trimmed.toLowerCase();
+    const fitsSlash = (one: Command) =>
+      'run' in one.act
+        ? one.command.startsWith(needle) && (one.command !== '/show' || needle !== '/')
+        : `${one.command} ${one.name} ${one.also}`.toLowerCase().includes(needle.slice(1));
+    return commands
+      .filter(fitsSlash)
+      .map<Row>((one) => ({ key: one.command, group: 'Quick actions', label: one.command, hint: one.name, icon: one.icon, ...one.act }))
+      .sort((a, b) => Number(b.label.startsWith(needle)) - Number(a.label.startsWith(needle)));
   })();
 
   const orderedMarkets = index?.byVolume ?? EMPTY_MARKETS;
@@ -710,20 +738,19 @@ function SearchPanel({
         ]
       : [])();
   const activityList = ((): Row[] => {
-    if (!activity || activity.status !== 'ready' || !words.length || isSlash) return [];
-    return groupActivity(activity.data.items)
-      .groups.filter((group) => fits(`${group.main.asset} ${names.t(`Activity ${group.main.kind}`)}`))
+    if (!activity || !words.length || isSlash) return [];
+    return activity.entries
+      .filter((entry) => fits(`${entrySays(entry, hideBalances)} ${dayTime(entry.at, timeZone) ?? ''}`))
       .slice(0, perGroup)
-      .map<Row>((group) => {
-        const item = group.main;
-        const amount = hideBalances ? '••••' : `${item.direction === 'in' ? '+' : '−'}${num.exact(item.amount)} ${item.asset}`;
+      .map<Row>((entry) => {
+        const asset = entry.coin ?? entry.money.asset;
         return {
-          key: `activity:${group.id}`,
+          key: `activity:${entry.id}`,
           group: 'Your activity',
-          label: `${names.t(`Activity ${item.kind}`)}, ${item.asset}`,
-          hint: [dayTime(item.postedAt, timeZone), amount].filter(Boolean).join(' · '),
-          href: detailHref(group),
-          icon: ACTIVITY_ICON[item.kind] ?? (item.direction === 'in' ? 'receive' : 'send'),
+          label: entry.title.includes(asset) ? entry.title : `${entry.title}, ${asset}`,
+          hint: [dayTime(entry.at, timeZone), entry.status, hideBalances ? '••••' : entry.said].filter(Boolean).join(' · '),
+          href: hrefOfEntry(entry),
+          icon: entry.icon,
         };
       });
   })();
@@ -834,6 +861,7 @@ function SearchPanel({
   const slimRow = (market: MarketView): Row => ({
     ...marketRow(market, 'Other markets'),
     market: undefined,
+    coin: market.symbol,
     icon: 'chart',
     value: { text: market.last ? num.priceIn(market.last, market.quote) : UNKNOWN, trend: 'flat' },
   });
@@ -942,6 +970,46 @@ function SearchPanel({
     ];
   };
   const elsewhere = () => [...helpList, ...paymentList, ...activityList];
+  const move = ((): (Row & { sized: boolean }) | null => {
+    const asked = isSlash || isHiddenPath('/money/move') ? null : readMove(trimmed);
+    if (!asked || (asked.tab === 'send' && isHiddenPath('/wallet/send'))) return null;
+    const { tab, amount } = asked;
+    return {
+      key: `move:${tab}`,
+      group: 'Quick actions',
+      label: amount === null ? fc.t(`Ask ${tab}`) : fc.t(`Ask ${tab} amount`, { amount: num.exact(amount) }),
+      hint: fc.t('Ask move hint'),
+      icon: MOVE_ICON[tab],
+      href: moveHref(asked),
+      sized: amount !== null,
+    };
+  })();
+  const called = ((): Command[] => {
+    if (isSlash || trimmed.length < PLAIN_COMMAND_LETTERS) return [];
+    const listedPages = new Set(pages.slice(0, inAll).map((page) => ('href' in page ? page.href : page.key)));
+    return commands
+      .filter((one) => findsCommand(one, words) && !(move && one.command === '/move'))
+      .filter((one) => !('href' in one.act && listedPages.has(one.act.href)))
+      .sort((a, b) => Number(namesCommand(b, words)) - Number(namesCommand(a, words)));
+  })();
+  const actionRows: Row[] = [
+    ...(move ? [move] : []),
+    ...called.map<Row>((one) => ({
+      key: one.command,
+      group: 'Quick actions',
+      label: one.name,
+      hint: one.command,
+      icon: one.icon,
+      ...one.act,
+    })),
+  ];
+  const coinNamed = index !== null && namedCoin(trimmed, index.coins) !== null;
+  const actionsLead =
+    move?.sized === true ||
+    (!coinNamed &&
+      (move !== null || called.some((one) => namesCommand(one, words)) || (!loading && !ask && !matches.length && !pages.length)));
+  const leading = actionsLead ? actionRows : [];
+  const trailing = actionsLead ? [] : actionRows;
   const nearby = ((): Row[] => {
     const coin = desktop && index && !ask && !matches.length && !pages.length ? nearestCoin(trimmed, index.coins) : null;
     const market = coin ? index?.tradable.find((one) => one.coin === coin) : undefined;
@@ -952,6 +1020,7 @@ function SearchPanel({
         group: 'Markets',
         label: market.coinName,
         hint: fc.t('Did you mean'),
+        coin: market.symbol,
         icon: 'chart',
         go: fc.t('Go on'),
         completes: coin.toLowerCase(),
@@ -971,6 +1040,7 @@ function SearchPanel({
               group: 'Understood',
               label: fc.t('Price and chart', { coin: seen.coinName }),
               hint: '',
+              coin: seen.symbol,
               icon: 'chart',
               tag: fc.t('Action'),
               go: fc.t('Go on'),
@@ -978,17 +1048,22 @@ function SearchPanel({
             },
           ]
         : [];
+      const past = understood(ask) ? [] : activityList;
+      const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
+        ...(named ? past : []),
         ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
         ...see,
-        ...(understood(ask) ? [] : [...pages, ...elsewhere()]),
+        ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...paymentList, ...(named ? [] : past)]),
       ];
     }
-    if (source.status !== 'ready') return [...pages, ...elsewhere()];
+    if (source.status !== 'ready') return [...leading, ...pages, ...trailing, ...elsewhere()];
     if (cardMarket)
       return [
+        ...leading,
         { ...marketRow(cardMarket, 'Price'), card: true },
         ...ownRowsOf(cardMarket),
+        ...trailing,
         ...matches.filter((market) => market.symbol !== cardMarket.symbol).map(slimRow),
         ...roomsOf(cardMarket),
         ...pages,
@@ -1009,13 +1084,14 @@ function SearchPanel({
           ...roomsOf(top),
         ]
       : [];
-    return [...marketRows, ...nearby, ...forCoin, ...pages, ...elsewhere()];
+    return [...leading, ...marketRows, ...nearby, ...forCoin, ...pages, ...trailing, ...elsewhere()];
   })();
 
   const counts = (() => {
     const n = { all: 0, markets: 0, screens: 0, help: 0, activity: 0 } as Record<Kind, number>;
     for (const row of rows) {
-      if (row.key === 'help:all' || row.group === 'Quick actions') continue;
+      if (row.key === 'help:all') continue;
+      if (row.group === 'Quick actions') n.all += 1;
       const foundKind = KINDS.find((item) => item.group === row.group);
       if (!foundKind) continue;
       n[foundKind.id] += 1;
@@ -1032,13 +1108,18 @@ function SearchPanel({
       : START
     : isSlash
       ? ['Quick actions']
-      : GROUPS.filter((group) => chosen === 'all' || KINDS.find((k) => k.id === chosen)?.group === group);
+      : chosen !== 'all'
+        ? GROUPS.filter((group) => KINDS.find((k) => k.id === chosen)?.group === group)
+        : actionsLead
+          ? ['Quick actions', ...GROUPS]
+          : ['Markets', 'Screens', 'Quick actions', 'Help', 'Your activity'];
   const firstOf = (group: Group, most: number) => {
     let left = most;
     return (row: Row) => row.group !== group || row.key === 'help:all' || left-- > 0;
   };
   const found = answer !== null || rows.some((row) => row.key !== 'help:all');
-  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
+  const activityReading = words.length > 0 && !isSlash && activity?.state === 'reading';
+  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && !activityReading && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
@@ -1065,7 +1146,8 @@ function SearchPanel({
   const listedKeys = listed.map((row) => row.key);
   const stage = `${chosen} ${trimmed}`;
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
-  const unpicked = answer?.choose === true && pickedFor !== trimmed;
+  const onlyHelp = words.length > 0 && !isSlash && !found;
+  const unpicked = (answer?.choose === true || onlyHelp) && pickedFor !== trimmed;
   const settles = desktop && words.length > 0 && !isSlash && standing.stage === stage;
   const keys = settles ? settle(standing.keys, listedKeys, unpicked ? -1 : active) : listedKeys;
   if (standing.stage !== stage || !sameKeys(standing.keys, keys)) setStanding({ stage, keys });
@@ -1239,7 +1321,7 @@ function SearchPanel({
       event.preventDefault();
       if (event.repeat) return;
       if (event.shiftKey && selectedMarket && signedIn && words.length) return toggle(selectedMarket.symbol);
-      if (selected && 'run' in selected && selected.label === '/show' && trimmed.toLowerCase() !== selected.label) {
+      if (selected?.key === '/show' && words[0] !== (isSlash ? '/show' : 'show')) {
         setQuery(selected.label);
         return;
       }
@@ -1269,12 +1351,20 @@ function SearchPanel({
 
   let drawn = -1;
   const noteOf = (group: Group) =>
-    group === 'Help' ? helpNote(help, t) : group === 'Markets' ? marketsNote(source, loading, words.length > 0, t) : null;
+    group === 'Help'
+      ? helpNote(help, t)
+      : group === 'Markets'
+        ? marketsNote(source, loading, words.length > 0, t)
+        : group === 'Your activity'
+          ? activityNote(activityReading, activity, t)
+          : null;
   const sections = desktop
     ? runsOf(visible).map((run, order) => ({ ...run, key: `${order}:${run.group}`, note: null }))
     : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
   const lateNotes =
-    desktop && words.length && !isSlash && !understood(ask) ? [noteOf('Markets'), noteOf('Help')].filter((note) => note !== null) : [];
+    desktop && words.length && !isSlash && !understood(ask)
+      ? [noteOf('Markets'), noteOf('Help'), noteOf('Your activity')].filter((note) => note !== null)
+      : [];
   const labelOf = (group: Group) => (group === 'Quick actions' ? fc.t('Quick actions') : isOwnGroup(group) ? fc.t(group) : t(group));
   const results = (
     <ul id={id} role="listbox" aria-label={t('Search results')}>
@@ -1323,6 +1413,7 @@ function SearchPanel({
                     {row.market && row.card && fromVenue ? (
                       <CoinCard
                         market={row.market}
+                        logo={!onDesk}
                         day={days.status === 'ready' ? days.data[row.market.symbol] : undefined}
                         dayRead={days.status !== 'loading'}
                         range={range}
@@ -1330,7 +1421,7 @@ function SearchPanel({
                       />
                     ) : row.market ? (
                       <>
-                        <MarketLine {...spark(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
+                        <MarketLine {...spark(row.market.symbol)} market={row.market} logo={!onDesk} points={points(row.market.symbol)} />
                         {desktop && (
                           <span aria-hidden="true" className="finder-more">
                             •••
@@ -1340,7 +1431,7 @@ function SearchPanel({
                     ) : (
                       <>
                         <span className="app-row__lead">
-                          <Icon name={row.icon ?? 'compass'} small />
+                          {row.coin && !onDesk ? <Coin asset={row.coin} /> : <Icon name={row.icon ?? 'compass'} small />}
                         </span>
                         <span className="app-row__main">
                           <span className="app-row__name" lang={row.lang}>
@@ -1513,7 +1604,7 @@ function SearchPanel({
                   tone="market"
                   title={
                     <>
-                      <Coin asset={market.coin} />
+                      {!onDesk && <Coin asset={market.symbol} />}
                       {market.name}
                     </>
                   }
@@ -1610,7 +1701,7 @@ function SearchPanel({
               </div>
             </div>
           )}
-          {isSlash && (
+          {(isSlash || visible.some((row) => row.key === '/copy')) && (
             <div role="status" className="finder-feedback">
               {copied === null || copied.address !== values.wallet || !visible.some((row) => row.key === '/copy')
                 ? null
@@ -1719,6 +1810,7 @@ const changeText = (change: Decimal | null) => (change === null ? UNKNOWN : num.
 
 function MarketLine({
   market,
+  logo,
   points,
   times,
   opening,
@@ -1726,14 +1818,17 @@ function MarketLine({
   opening?: string;
   times?: readonly number[];
   market: MarketView;
+  logo: boolean;
   points: readonly Decimal[] | undefined;
 }) {
   const trend = trendOf(market.change);
   return (
     <>
-      <span className="app-row__lead">
-        <Coin asset={market.coin} />
-      </span>
+      {logo && (
+        <span className="app-row__lead">
+          <Coin asset={market.symbol} />
+        </span>
+      )}
       <span className="app-row__main">
         <span className="app-row__name">{market.name}</span>
         <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
@@ -1834,6 +1929,11 @@ function marketsNote(
   if (loading) return t('Finding markets');
   if (source.status === 'error') return t('Markets can’t be searched right now. Screens and Help still are.');
   return null;
+}
+
+function activityNote(reading: boolean, activity: EveryEntry | null, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
+  if (reading) return t('Searching your activity');
+  return activity?.state === 'part' ? t('Some of your activity did not load.') : null;
 }
 
 function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {

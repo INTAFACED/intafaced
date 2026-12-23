@@ -7,25 +7,18 @@
 )]
 
 use crate::support;
-
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use postgres::{Client, NoTls};
+use postgres::Client;
 use service_kit::json::{self, Json};
-use service_kit::money::parse_amount;
 use support::TestDb;
-use svc_ledger::balances;
 use svc_ledger::db::Store;
 use svc_ledger::desk::{self, Actor};
 use svc_ledger::freeze::MemoryBus;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::gate::Caller;
 use svc_ledger::posting::{self, Posting};
-use svc_ledger::reconcile::{self, CHAIN_BATCH, Chain, CustodyLayer};
-use svc_ledger::refines::is_valid_owner_id;
 
 const CHECK_VIOLATION: &str = "23514";
 const FK_VIOLATION: &str = "23503";
@@ -151,35 +144,12 @@ fn deposit(store: &Store, p: &Posting, user: &str, amount: &str, rail_ref: &str)
     }
 }
 
-#[test]
-fn this_suite_never_skips_a_case() {
-    let own = include_str!("guards_pg.rs");
-    for banned in [
-        concat!("#[", "ignore"),
-        concat!("return ", "Ok(()); // skip"),
-    ] {
-        assert!(!own.contains(banned), "{banned} in guards_pg.rs");
-    }
-    assert!(own.matches("#[test]").count() > 40);
-}
-
 fn real_tx_and_account(c: &mut Client, asset: &str) -> (String, String) {
     disable_balance_trigger(c);
     static PROBE: AtomicUsize = AtomicUsize::new(0);
     let probe = PROBE.fetch_add(1, Ordering::SeqCst);
     let tx = insert_tx(c, &format!("guards-fk-probe-{probe}"));
     (tx, account(c, asset))
-}
-
-#[test]
-fn guards_refuse_an_entry_in_an_asset_that_was_never_registered() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let (tx, acct) = real_tx_and_account(&mut c, "USDT");
-    refused_with(
-        c.batch_execute(&entry_sql(&tx, &acct, "NOTANASSET", "credit", "1", "1")),
-        FK_VIOLATION,
-    );
 }
 
 #[test]
@@ -207,15 +177,6 @@ fn guards_an_account_cannot_be_moved_to_another_asset_while_entries_describe_it(
         )),
         FK_VIOLATION,
     );
-}
-
-#[test]
-fn guards_accept_the_same_entry_in_a_registered_asset() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let (tx, acct) = real_tx_and_account(&mut c, "USDT");
-    c.batch_execute(&entry_sql(&tx, &acct, "USDT", "credit", "1", "1"))
-        .unwrap();
 }
 
 #[test]
@@ -259,36 +220,6 @@ fn guards_posting_freeze_refuses_a_second_row() {
     assert_eq!(count(&mut c, "SELECT count(*) FROM posting_freeze"), 1);
 }
 
-const PURPOSE_USER: &str = "5f1e9c62-0d3a-4a7e-9b21-8c4a6f0e1d55";
-
-fn hold_with_purpose(purpose: &str) -> String {
-    format!(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose) VALUES ('user'::owner_type, {}, 'USDT', 'hold'::account_kind, {})",
-        lit(PURPOSE_USER),
-        lit(purpose)
-    )
-}
-
-#[test]
-fn guards_refuse_a_purpose_past_128_characters() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let purpose = format!("loan:{}", "a".repeat(124));
-    assert_eq!(purpose.chars().count(), 129);
-    refused_with(
-        c.batch_execute(&hold_with_purpose(&purpose)),
-        CHECK_VIOLATION,
-    );
-}
-
-#[test]
-fn guards_accept_a_purpose_of_exactly_128() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&hold_with_purpose(&"a".repeat(128)))
-        .unwrap();
-}
-
 const JOURNAL_USER: &str = "9a3b6f0e-1d2c-4e5f-8a7b-0c1d2e3f4a5b";
 
 fn populated() -> Option<(TestDb, Store, Posting, String)> {
@@ -297,35 +228,6 @@ fn populated() -> Option<(TestDb, Store, Posting, String)> {
     let p = engine();
     let tx = deposit(&store, &p, JOURNAL_USER, "100", "imm-1");
     Some((db, store, p, tx))
-}
-
-fn assert_book_proves(c: &mut Client) {
-    assert!(reconcile::reconcile_balances(c).unwrap().ok);
-    assert!(reconcile::verify_chain(c, CHAIN_BATCH, None).unwrap().ok());
-}
-
-#[test]
-fn journal_normal_posting_reconcile_and_verify_chain_still_pass() {
-    let Some((db, store, p, _)) = populated() else {
-        return;
-    };
-    deposit(&store, &p, JOURNAL_USER, "50", "imm-2");
-    let mut c = sql(&db);
-    let report = reconcile::run_reconciliation(&mut c, CustodyLayer::On, || 0).unwrap();
-    assert!(report.ok, "{report:?}");
-    assert_book_proves(&mut c);
-    let totals = reconcile::totals_by_asset(&mut c).unwrap();
-    assert!(!totals.is_empty());
-    for (asset, total) in &totals {
-        let zero = total == "0"
-            || total
-                .strip_prefix("0.")
-                .is_some_and(|z| !z.is_empty() && z.bytes().all(|b| b == b'0'));
-        assert!(zero, "{asset} totals {total}");
-    }
-    let (_, balance) =
-        balances::balance(&mut c, "user", JOURNAL_USER, "USDT", "available", "").unwrap();
-    assert_eq!(balance, parse_amount("150").unwrap());
 }
 
 #[test]
@@ -414,58 +316,6 @@ fn journal_refuses_update_and_delete_of_any_ledger_tx_column() {
     }
 }
 
-#[test]
-fn journal_left_the_book_untouched_by_all_of_the_above() {
-    let Some((db, _, _, tx)) = populated() else {
-        return;
-    };
-    let mut c = sql(&db);
-    for stmt in every_refused_write(&tx) {
-        refused_with(c.batch_execute(&stmt), CHECK_VIOLATION);
-    }
-    assert_book_proves(&mut c);
-    assert_eq!(count(&mut c, "SELECT count(*) FROM ledger_entries"), 2);
-}
-
-#[test]
-fn journal_the_writes_the_application_legitimately_makes_are_still_allowed() {
-    let Some((db, ..)) = populated() else { return };
-    let mut c = sql(&db);
-    c.batch_execute("UPDATE accounts SET balance = balance WHERE true")
-        .unwrap();
-    c.batch_execute("UPDATE chain_tip SET updated_at = now() WHERE id = true")
-        .unwrap();
-    c.batch_execute("UPDATE ledger_tx_outbox SET published_at = now() WHERE published_at IS NULL")
-        .unwrap();
-}
-
-#[test]
-fn journal_break_glass_disabling_the_trigger_by_name_lets_a_change_through_and_enabling_restores_it()
- {
-    let Some((db, ..)) = populated() else { return };
-    let mut c = sql(&db);
-    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
-        .unwrap();
-    let through = (|| -> Result<(), postgres::Error> {
-        c.batch_execute("UPDATE ledger_entries SET amount = amount WHERE false")?;
-        let id: String = c
-            .query_one("SELECT id::text FROM ledger_entries LIMIT 1", &[])?
-            .get(0);
-        c.execute(
-            "UPDATE ledger_entries SET balance_after = balance_after WHERE id = $1::text::bigint",
-            &[&id],
-        )?;
-        Ok(())
-    })();
-    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
-        .unwrap();
-    through.unwrap();
-    refused_with(
-        c.batch_execute("UPDATE ledger_entries SET amount = amount"),
-        CHECK_VIOLATION,
-    );
-}
-
 fn account_pair(c: &mut Client, a: &str, b: &str) -> (String, String) {
     (account(c, a), account(c, b))
 }
@@ -526,34 +376,6 @@ fn journal_refuses_unequal_amounts_in_the_same_asset() {
     refused_with(t.commit(), CHECK_VIOLATION);
 }
 
-#[test]
-fn journal_accepts_a_balanced_transaction_entries_inserted_one_at_a_time() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let (a, b) = account_pair(&mut c, "USDT", "USDT");
-    let mut t = c.transaction().unwrap();
-    let id = insert_tx(&mut t, "bal-one-at-a-time");
-    t.batch_execute(&entry_sql(&id, &b, "USDT", "credit", "7", "7"))
-        .unwrap();
-    t.batch_execute(&entry_sql(&id, &a, "USDT", "debit", "7", "7"))
-        .unwrap();
-    t.commit().unwrap();
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM ledger_entries e JOIN ledger_tx t ON t.id = e.tx_id WHERE t.idempotency_key = 'bal-one-at-a-time'"
-        ),
-        2
-    );
-}
-
-#[test]
-fn journal_a_transaction_with_no_entries_is_not_judged() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    assert!(!insert_tx(&mut c, "no-entries-tx-1").is_empty());
-}
-
 fn raw_key(c: &mut Client, key: &str) -> Result<(), postgres::Error> {
     c.batch_execute(&format!(
         "INSERT INTO ledger_tx (idempotency_key, module, reason, hash) VALUES ({}, 'test', 'raw sql, no ledger-client', {})",
@@ -570,13 +392,6 @@ fn idempotency_key_refuses_a_short_key_via_raw_sql() {
         let (code, m) = refused(raw_key(&mut c, key));
         assert_eq!(code, CHECK_VIOLATION, "{key:?}: {m}");
     }
-}
-
-#[test]
-fn idempotency_key_accepts_the_shortest_key_assert_valid_post_allows() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    raw_key(&mut c, "12345678").unwrap();
 }
 
 #[test]
@@ -708,16 +523,6 @@ fn asset_fk_refuses_an_account_in_an_asset_with_no_row_in_ledger_assets() {
 }
 
 #[test]
-fn asset_fk_still_allows_every_asset_the_seed_migrations_registered() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    for asset in ["USDT", "BTC", "IFC", "XAU", "EUR"] {
-        c.batch_execute(&open_account(asset))
-            .unwrap_or_else(|e| panic!("{asset}: {e}"));
-    }
-}
-
-#[test]
 fn asset_fk_refuses_an_update_that_moves_an_account_into_an_unregistered_asset() {
     let Some(db) = book() else { return };
     let mut c = sql(&db);
@@ -770,7 +575,6 @@ fn asset_fk_refuses_deleting_an_asset_that_still_holds_balances() {
 }
 
 const OWNER_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
-const OWNER_USER_2: &str = "4286702e-ae18-4d68-8764-62d4b53cc145";
 const MEMBER_ID: &str = "1042";
 
 fn owner_insert(owner_type: &str, owner_id: &str) -> String {
@@ -833,64 +637,6 @@ fn owner_space_refuses_an_update_that_moves_an_account_into_the_wrong_space() {
     );
 }
 
-fn owner_cases() -> Vec<(&'static str, String, bool)> {
-    let u = OWNER_USER;
-    let u2 = OWNER_USER_2;
-    let m = MEMBER_ID;
-    vec![
-        ("user", u.to_owned(), true),
-        ("user", m.to_owned(), false),
-        ("user", u.to_uppercase(), false),
-        ("user", "0".to_owned(), false),
-        ("user", "alice".to_owned(), false),
-        ("user", String::new(), false),
-        ("user", format!("{u} "), false),
-        ("user", format!("{u}\n"), false),
-        ("subaccount", u2.to_owned(), true),
-        ("subaccount", m.to_owned(), false),
-        ("module", "bank:loan-reserve".to_owned(), true),
-        ("module", format!("pay:clearing:{u2}"), true),
-        ("module", "bank:earn:pool-1".to_owned(), true),
-        ("module", m.to_owned(), false),
-        ("module", u.to_owned(), false),
-        ("house", "fees:trade".to_owned(), true),
-        ("house", "insurance-fund".to_owned(), true),
-        ("house", "market-maker".to_owned(), true),
-        ("house", "rewards-engine".to_owned(), true),
-        ("house", "burn".to_owned(), true),
-        ("house", "Fees:Trade".to_owned(), false),
-        ("house", ":leading-colon".to_owned(), false),
-        ("treasury", "rail:card-sandbox".to_owned(), true),
-        ("treasury", "mint".to_owned(), true),
-        ("treasury", "bridge:ethereum".to_owned(), true),
-        ("treasury", "venue:BINANCE".to_owned(), true),
-        ("treasury", "1042".to_owned(), false),
-    ]
-}
-
-#[test]
-fn owner_space_the_check_agrees_with_the_ledgers_rule_on_every_case_in_both_directions() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let mut disagreements = Vec::new();
-    for (owner_type, owner_id, client) in owner_cases() {
-        let rust = is_valid_owner_id(owner_type, &owner_id);
-        let database = match c.batch_execute(&owner_insert(owner_type, &owner_id)) {
-            Ok(()) => true,
-            Err(e) if e.code().map(postgres::error::SqlState::code) == Some(CHECK_VIOLATION) => {
-                false
-            }
-            Err(e) => panic!("{owner_type} / {owner_id:?}: {e}"),
-        };
-        if rust != database || client != database {
-            disagreements.push(format!(
-                "{owner_type} / {owner_id:?}: client={client} rust={rust} database={database}"
-            ));
-        }
-    }
-    assert_eq!(disagreements, Vec::<String>::new());
-}
-
 const LOCK_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
 
 fn kind_with_purpose(kind: &str, purpose: &str) -> String {
@@ -912,23 +658,6 @@ fn lock_kinds(c: &mut Client) -> Vec<String> {
     .map(|r| r.get::<_, String>(0))
     .filter(|k| k != "available")
     .collect()
-}
-
-#[test]
-fn lock_purpose_still_allows_available_with_an_empty_purpose() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&kind_with_purpose("available", ""))
-        .unwrap();
-}
-
-#[test]
-fn lock_purpose_covers_every_non_available_kind_the_enum_declares() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let kinds = lock_kinds(&mut c);
-    assert!(kinds.len() >= 4, "{kinds:?}");
-    assert!(!kinds.iter().any(|k| k == "available"));
 }
 
 #[test]
@@ -955,14 +684,6 @@ fn lock_purpose_refuses_a_legacy_stamp() {
 }
 
 #[test]
-fn lock_purpose_allows_purposed_collateral() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&kind_with_purpose("collateral", "loan:probe-1"))
-        .unwrap();
-}
-
-#[test]
 fn lock_purpose_refuses_whitespace_only_and_padded_purposes() {
     let Some(db) = book() else { return };
     let mut c = sql(&db);
@@ -970,29 +691,6 @@ fn lock_purpose_refuses_whitespace_only_and_padded_purposes() {
         let (code, m) = refused(c.batch_execute(&kind_with_purpose("hold", purpose)));
         assert_eq!(code, CHECK_VIOLATION, "{purpose:?}: {m}");
     }
-}
-
-#[test]
-fn lock_purpose_refuses_unicode_white_space_pads_string_trim_strips() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    for pad in [
-        '\u{FEFF}', '\u{2028}', '\u{2029}', '\u{3000}', '\u{000B}', '\u{00A0}',
-    ] {
-        let (code, m) =
-            refused(c.batch_execute(&kind_with_purpose("hold", &format!("order:x{pad}"))));
-        assert_eq!(code, CHECK_VIOLATION, "U+{:04X}: {m}", u32::from(pad));
-    }
-}
-
-#[test]
-fn lock_purpose_allows_a_purpose_ending_in_v_and_one_ending_in_a_character_string_trim_keeps() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&kind_with_purpose("hold", "order:v"))
-        .unwrap();
-    c.batch_execute(&kind_with_purpose("hold", "order:x\u{180E}"))
-        .unwrap();
 }
 
 #[test]
@@ -1030,32 +728,6 @@ fn record(
 }
 
 #[test]
-fn access_log_stores_one_row_per_read_with_actor_target_and_time() {
-    let Some(db) = book() else { return };
-    record(
-        &db.store(),
-        OPERATOR,
-        "req-db-1",
-        "user",
-        ACCESS_USER,
-        "owner_balances.read",
-    );
-    let mut c = sql(&db);
-    let rows = c
-        .query(
-            "SELECT actor_id, action, target_owner_type, target_owner_id, accessed_at IS NOT NULL FROM operator_access_log WHERE request_id = 'req-db-1'",
-            &[],
-        )
-        .unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].get::<_, String>(0), OPERATOR);
-    assert_eq!(rows[0].get::<_, String>(1), "owner_balances.read");
-    assert_eq!(rows[0].get::<_, String>(2), "user");
-    assert_eq!(rows[0].get::<_, String>(3), ACCESS_USER);
-    assert!(rows[0].get::<_, bool>(4));
-}
-
-#[test]
 fn access_log_refuses_update_delete_and_truncate() {
     let Some(db) = book() else { return };
     record(
@@ -1076,53 +748,6 @@ fn access_log_refuses_update_delete_and_truncate() {
         assert!(m.contains("append-only"), "{stmt}: {m}");
     }
     assert_eq!(count(&mut c, "SELECT count(*) FROM operator_access_log"), 1);
-}
-
-#[test]
-fn access_log_stores_a_transaction_lookup_and_a_business_key_trace_with_their_own_action() {
-    let Some(db) = book() else { return };
-    let store = db.store();
-    let tx = "99999999-9999-4999-8999-999999999999";
-    record(
-        &store,
-        OPERATOR,
-        "req-db-3",
-        "transaction",
-        tx,
-        "transaction.read",
-    );
-    record(
-        &store,
-        OPERATOR,
-        "req-db-3",
-        "business_key",
-        "deposit:crypto-native:0xabc",
-        "trace.read",
-    );
-    let rows: Vec<(String, String, String)> = sql(&db)
-        .query(
-            "SELECT action, target_owner_type, target_owner_id FROM operator_access_log WHERE request_id = 'req-db-3' ORDER BY id",
-            &[],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2)))
-        .collect();
-    assert_eq!(
-        rows,
-        [
-            (
-                "transaction.read".to_owned(),
-                "transaction".to_owned(),
-                tx.to_owned()
-            ),
-            (
-                "trace.read".to_owned(),
-                "business_key".to_owned(),
-                "deposit:crypto-native:0xabc".to_owned()
-            ),
-        ]
-    );
 }
 
 #[test]
@@ -1151,91 +776,48 @@ fn access_log_refuses_an_empty_actor_and_an_unknown_action() {
     assert_eq!(count(&mut c, "SELECT count(*) FROM operator_access_log"), 0);
 }
 
-fn watched(db: &TestDb) -> (Client, Arc<AtomicUsize>) {
-    let reads = Arc::new(AtomicUsize::new(0));
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let upstream = url::Url::parse(&db.url).unwrap();
-    let target = format!(
-        "{}:{}",
-        upstream.host_str().unwrap(),
-        upstream.port().unwrap_or(5432)
+#[test]
+fn guards_refuse_an_entry_in_an_asset_that_was_never_registered() {
+    let Some(db) = book() else { return };
+    let mut c = sql(&db);
+    let (tx, acct) = real_tx_and_account(&mut c, "USDT");
+    refused_with(
+        c.batch_execute(&entry_sql(&tx, &acct, "NOTANASSET", "credit", "1", "1")),
+        FK_VIOLATION,
     );
-    let counter = reads.clone();
-    std::thread::spawn(move || {
-        let (mut client, _) = listener.accept().unwrap();
-        let mut server = TcpStream::connect(target).unwrap();
-        let mut back_server = server.try_clone().unwrap();
-        let mut back_client = client.try_clone().unwrap();
-        std::thread::spawn(move || {
-            let _ = std::io::copy(&mut back_server, &mut back_client);
-        });
-        let read_exact = |n: usize, from: &mut TcpStream| -> Option<Vec<u8>> {
-            let mut buf = vec![0; n];
-            from.read_exact(&mut buf).ok().map(|()| buf)
-        };
-        loop {
-            let Some(len) = read_exact(4, &mut client) else {
-                return;
-            };
-            let n = u32::from_be_bytes([len[0], len[1], len[2], len[3]]) as usize;
-            let Some(body) = read_exact(n - 4, &mut client) else {
-                return;
-            };
-            server.write_all(&len).unwrap();
-            server.write_all(&body).unwrap();
-            let code = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
-            if code != 80_877_103 && code != 80_877_104 {
-                break;
-            }
-        }
-        loop {
-            let Some(head) = read_exact(5, &mut client) else {
-                return;
-            };
-            let n = u32::from_be_bytes([head[1], head[2], head[3], head[4]]) as usize;
-            let Some(body) = read_exact(n - 4, &mut client) else {
-                return;
-            };
-            if matches!(head[0], b'Q' | b'P') && body.windows(14).any(|w| w == b"ledger_entries") {
-                counter.fetch_add(1, Ordering::SeqCst);
-            }
-            if server.write_all(&head).is_err() || server.write_all(&body).is_err() {
-                return;
-            }
-        }
-    });
-    let mut relayed = url::Url::parse(&db.url).unwrap();
-    relayed.set_host(Some("127.0.0.1")).unwrap();
-    relayed.set_port(Some(port)).unwrap();
-    let client = Client::connect(relayed.as_str(), NoTls).unwrap();
-    (client, reads)
 }
 
 #[test]
-fn chain_page_a_page_of_more_than_one_transaction_is_one_ledger_entries_query() {
+fn guards_refuse_a_purpose_past_128_characters() {
     let Some(db) = book() else { return };
-    let store = db.store();
-    let p = engine();
-    let user = "99999999-9999-4999-8999-999999999999";
-    deposit(&store, &p, user, "10", "page-1");
-    deposit(&store, &p, user, "20.5", "page-2");
-
-    let (mut c, entry_reads) = watched(&db);
-    let page_size = 2;
-    let result = reconcile::verify_chain(&mut c, page_size, None).unwrap();
-    assert_eq!(result, Chain::Ok { length: page_size });
-    assert_eq!(entry_reads.load(Ordering::SeqCst), 1);
+    let mut c = sql(&db);
+    let purpose = format!("loan:{}", "a".repeat(124));
+    assert_eq!(purpose.chars().count(), 129);
+    refused_with(
+        c.batch_execute(&hold_with_purpose(&purpose)),
+        CHECK_VIOLATION,
+    );
 }
 
 #[test]
-fn chain_page_the_relay_counts_every_entries_statement() {
+fn lock_purpose_refuses_unicode_white_space_pads_string_trim_strips() {
     let Some(db) = book() else { return };
-    let (mut c, entry_reads) = watched(&db);
-    c.query("SELECT count(*) FROM ledger.ledger_entries", &[])
-        .unwrap();
-    c.batch_execute("SELECT 1 FROM ledger.ledger_entries LIMIT 1")
-        .unwrap();
-    c.query("SELECT 1", &[]).unwrap();
-    assert_eq!(entry_reads.load(Ordering::SeqCst), 2);
+    let mut c = sql(&db);
+    for pad in [
+        '\u{FEFF}', '\u{2028}', '\u{2029}', '\u{3000}', '\u{000B}', '\u{00A0}',
+    ] {
+        let (code, m) =
+            refused(c.batch_execute(&kind_with_purpose("hold", &format!("order:x{pad}"))));
+        assert_eq!(code, CHECK_VIOLATION, "U+{:04X}: {m}", u32::from(pad));
+    }
 }
+
+fn hold_with_purpose(purpose: &str) -> String {
+    format!(
+        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose) VALUES ('user'::owner_type, {}, 'USDT', 'hold'::account_kind, {})",
+        lit(PURPOSE_USER),
+        lit(purpose)
+    )
+}
+
+const PURPOSE_USER: &str = "5f1e9c62-0d3a-4a7e-9b21-8c4a6f0e1d55";

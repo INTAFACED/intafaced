@@ -75,7 +75,6 @@ describe('trade operator procedures', () => {
       trade.operator_requests,
       trade.operator_risk_limits,
       trade.operator_export_jobs,
-      trade.operator_mm_seed,
       trade.operator_reconcile_sweeps,
       trade.market_status_transitions,
       trade.account_restrictions,
@@ -124,7 +123,6 @@ describe('trade operator procedures', () => {
     admin = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      ledger,
       reconcileOrder: (orderId) => trade.reconcileOrder(orderId),
       cancelOrder: async (orderId, userId) => {
         await trade.cancelOrder(principalFor(userId), orderId);
@@ -133,8 +131,6 @@ describe('trade operator procedures', () => {
   });
 
   afterEach(() => {
-    delete process.env.TRADE_OPERATOR_EXPORT_CAP;
-    delete process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY;
     delete process.env.IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL;
     delete process.env.TRADE_RECONCILE_JOBS_ENABLED;
     bindTradingRestrictApprovals(null);
@@ -334,7 +330,6 @@ describe('trade operator procedures', () => {
     const local = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      ledger,
       reconcileOrder: (orderId) => trade.reconcileOrder(orderId),
       cancelOrder: async (orderId, userId) => {
         if (orderId === bad.id) throw new TradeError('matching refused this one', 'trade.order_not_open');
@@ -654,19 +649,12 @@ describe('trade operator procedures', () => {
     expect(small.status).toBe('open');
   });
 
-  it('returns another account terminal order to an operator, writes one audit row, and pages the list', async () => {
+  it('returns another account terminal order to an operator and writes one audit row', async () => {
     const filled = randomUUID();
-    const cancelled0 = randomUUID();
-    const cancelled1 = randomUUID();
-    const cancelled2 = randomUUID();
-    const cancelled = [cancelled0, cancelled1, cancelled2];
     await db.sql`INSERT INTO trade.orders (
       id, user_id, market_id, client_order_id, side, type, price, qty, filled_qty, status, tif, hold_asset, hold_amount, fee_discount_bps, created_at
     ) VALUES
-      (${filled}, ${BOB}, ${marketId}, 'filled-1', 'buy', 'limit', 10, 2, 2, 'filled', 'GTC', 'USDT', 20, 0, '2026-10-01T00:00:00Z'),
-      (${cancelled0}, ${BOB}, ${marketId}, 'c0', 'buy', 'limit', 10, 1, 0, 'cancelled', 'GTC', 'USDT', 10, 0, '2026-10-02T00:00:00Z'),
-      (${cancelled1}, ${ALICE}, ${marketId}, 'c1', 'buy', 'limit', 10, 1, 0, 'cancelled', 'GTC', 'USDT', 10, 0, '2026-10-03T00:00:00Z'),
-      (${cancelled2}, ${ALICE}, ${otherMarketId}, 'c2', 'buy', 'limit', 10, 1, 0, 'cancelled', 'GTC', 'USDT', 10, 0, '2026-10-04T00:00:00Z')`;
+      (${filled}, ${BOB}, ${marketId}, 'filled-1', 'buy', 'limit', 10, 2, 2, 'filled', 'GTC', 'USDT', 20, 0, '2026-10-01T00:00:00Z')`;
     await db.sql`INSERT INTO trade.fills (
       id, order_id, counter_order_id, market_id, user_id, side, liquidity, price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
     ) VALUES (
@@ -681,67 +669,6 @@ describe('trade operator procedures', () => {
     const after = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_audit WHERE kind = 'orders.get'`;
     expect(Number(after[0]?.n) - Number(before[0]?.n ?? 0)).toBe(1);
     await expect(admin.getOrder(customer(), filled)).rejects.toBeInstanceOf(AuthError);
-    const page1 = await admin.listOrders(operator(), { status: 'cancelled', limit: 2 });
-    const page2 = await admin.listOrders(operator(), { status: 'cancelled', limit: 2, cursor: page1.nextCursor });
-    const ids = [...page1.rows, ...page2.rows].map((row) => row.id).sort();
-    expect(ids).toEqual([...cancelled].sort());
-    expect(page2.nextCursor).toBeNull();
-    await expect(admin.listOrders(customer(), { status: 'cancelled', limit: 2 })).rejects.toBeInstanceOf(AuthError);
-  });
-
-  it('lists positions for two accounts and returns a null insurance fund when the account does not exist', async () => {
-    await db.sql`INSERT INTO trade.positions (
-      id, user_id, market_id, side, status, size, entry_price, margin_initial, margin_current, margin_asset
-    ) VALUES
-      (${randomUUID()}, ${ALICE}, ${marketId}, 'long', 'open', 1, 10, 5, 5, 'USDT'),
-      (${randomUUID()}, ${BOB}, ${marketId}, 'short', 'open', 2, 11, 5, 5, 'USDT')`;
-    const listed = await admin.listPositions(operator(), { limit: 10 });
-    expect(listed.rows.map((row) => row.userId).sort()).toEqual([ALICE, BOB].sort());
-    await expect(admin.listPositions(customer(), { limit: 10 })).rejects.toBeInstanceOf(AuthError);
-    const snap = await admin.futuresSnapshot(operator(), marketId);
-    expect(snap.status).toBe('active');
-    expect(snap.insuranceFund).toEqual({ value: null, reason: 'insurance_fund_unconfigured', asset: 'USDT' });
-    expect(snap.clearingPot).toEqual({ value: '0', reason: null, asset: 'USDT', owed: '0', owedCount: 0 });
-    expect(snap.leverageCap).toEqual({ value: null, reason: 'trade.leverage_cap_unset' });
-    expect(snap.insuranceFund.value).not.toBe('0');
-  });
-
-  it('neutralises hostile export cells, refuses over the cap, and replays the same job', async () => {
-    process.env.TRADE_OPERATOR_EXPORT_CAP = '10';
-    process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY = 'test-export-key';
-    await db.sql`INSERT INTO trade.orders (
-      id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, reject_code
-    ) VALUES
-      (${randomUUID()}, ${ALICE}, ${marketId}, 'e1', 'buy', 'limit', 10, 2, 'cancelled', 'GTC', 'USDT', 20, ${'=1+1'}),
-      (${randomUUID()}, ${BOB}, ${marketId}, 'e2', 'buy', 'limit', 10, 3, 'cancelled', 'GTC', 'USDT', 30, ${'+cmd'})`;
-    const created = await admin.createExport(operator(), { kind: 'orders', filters: { market: marketId }, clientRequestId: 'exp-1' });
-    const file = await admin.downloadExport(operator(), created.downloadRef ?? '');
-    expect(file.csv).toContain(`'=1+1`);
-    expect(file.csv).toContain(`'+cmd`);
-    expect(file.csv).not.toMatch(/(^|,)=1\+1/);
-    const qty = file.csv
-      .trim()
-      .split('\n')
-      .slice(1)
-      .map((line) => line.split(',')[2] ?? '0');
-    expect(formatAmount(qty.reduce((sum, cell) => sum + amt(cell), 0n))).toBe('5');
-    const [table] = await db.sql<
-      Array<{ qty: string }>
-    >`SELECT COALESCE(sum(qty), 0)::text AS qty FROM trade.orders WHERE market_id = ${marketId}`;
-    expect(formatAmount(amt(table?.qty ?? '0'))).toBe('5');
-    const replay = await admin.createExport(operator(), { kind: 'orders', filters: { market: marketId }, clientRequestId: 'exp-1' });
-    expect(replay.id).toBe(created.id);
-    await expect(admin.createExport(customer(), { kind: 'orders', filters: {}, clientRequestId: 'exp-c' })).rejects.toBeInstanceOf(
-      AuthError,
-    );
-    process.env.TRADE_OPERATOR_EXPORT_CAP = '1';
-    await expect(
-      admin.createExport(operator(), { kind: 'orders', filters: { market: marketId }, clientRequestId: 'exp-over' }),
-    ).rejects.toMatchObject({ code: 'export_over_cap' });
-    delete process.env.TRADE_OPERATOR_EXPORT_CAP;
-    await expect(admin.createExport(operator(), { kind: 'orders', filters: {}, clientRequestId: 'exp-blank' })).rejects.toMatchObject({
-      code: 'export_cap_unset',
-    });
   });
 
   it('feeds operator actions and refuses a customer or an edit', async () => {
@@ -794,9 +721,6 @@ describe('trade operator procedures', () => {
       reason: 'Operator investigation',
       expectedVersion: '0',
     });
-    process.env.TRADE_OPERATOR_EXPORT_CAP = '10';
-    process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY = 'test-export-key';
-    await admin.createExport(operator(), { kind: 'orders', filters: { market: marketId }, clientRequestId: 'feed-export' });
     const orderId = randomUUID();
     await db.sql`INSERT INTO trade.orders (
       id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount
@@ -806,7 +730,7 @@ describe('trade operator procedures', () => {
     await admin.getOrder(operator(), orderId);
     const feed = await admin.auditFeed(operator(), { limit: 50 });
     const kinds = feed.rows.map((row) => row.kind);
-    for (const kind of ['risk_limit.set', 'mass_cancel', 'market_status', 'restriction.apply', 'exports.create', 'orders.get']) {
+    for (const kind of ['risk_limit.set', 'mass_cancel', 'market_status', 'restriction.apply', 'orders.get']) {
       expect(kinds).toContain(kind);
     }
     const risk = feed.rows.find((row) => row.kind === 'risk_limit.set');
@@ -814,167 +738,6 @@ describe('trade operator procedures', () => {
     expect(risk?.occurredAt).toMatch(/^\d{4}-/);
     await expect(admin.auditFeed(customer(), { limit: 10 })).rejects.toBeInstanceOf(AuthError);
     await expect(db.sql`UPDATE trade.operator_audit SET reason = 'tamper'`).rejects.toThrow(/append-only/);
-  });
-
-  it('reports seeded totals and refuses the seed switch without approval', async () => {
-    await db.sql`INSERT INTO trade.orders (
-      id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, seeded
-    ) VALUES
-      (${randomUUID()}, ${ALICE}, ${marketId}, 's1', 'buy', 'limit', 10, 1, 'open', 'GTC', 'USDT', 10, true),
-      (${randomUUID()}, ${ALICE}, ${marketId}, 's2', 'sell', 'limit', 11, 2, 'open', 'GTC', 'BTC', 2, true),
-      (${randomUUID()}, ${ALICE}, ${marketId}, 's3', 'buy', 'limit', 10, 9, 'open', 'GTC', 'USDT', 90, false)`;
-    const seeded = await db.sql<Array<{ id: string }>>`SELECT id FROM trade.orders WHERE seeded = true AND market_id = ${marketId} LIMIT 1`;
-    await db.sql`INSERT INTO trade.fills (
-      id, order_id, counter_order_id, market_id, user_id, side, liquidity, price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
-    ) VALUES (
-      ${randomUUID()}, ${seeded[0]!.id}, ${randomUUID()}, ${marketId}, ${ALICE}, 'buy', 'maker', 10, 0.4, 4, 'USDT', 0, 0, 7
-    )`;
-    const report = await admin.seedReport(operator(), { market: marketId });
-    expect(report.orders).toBe('2');
-    expect(report.orderQty).toBe('3');
-    expect(report.fills).toBe('1');
-    expect(report.fillQty).toBe('0.4');
-    expect(report.enabled).toBe(false);
-    await expect(
-      admin.setSeed(operatorWriter(), { market: marketId, enabled: true, approvalId: 'nope', clientRequestId: 'seed-1' }),
-    ).rejects.toMatchObject({ code: 'approval_missing' });
-    expect(await admin.seedEnabled(marketId)).toBe(false);
-    const [versionRow] = await db.sql<Array<{ version: string | null }>>`
-      SELECT version::text FROM trade.operator_mm_seed WHERE market_id = ${marketId} ORDER BY version DESC LIMIT 1`;
-    const version = versionRow?.version ?? '0';
-    allow({
-      approvalId: 'seed-ok',
-      actionType: 'trade.mm_seed',
-      targetId: marketId,
-      expectedVersion: version,
-      body: { actionType: 'trade.mm_seed', market: marketId, enabled: true, expectedVersion: version },
-    });
-    const set = await admin.setSeed(operatorWriter(), {
-      market: marketId,
-      enabled: true,
-      approvalId: 'seed-ok',
-      clientRequestId: 'seed-2',
-    });
-    expect(set.enabled).toBe(true);
-    expect(await admin.seedEnabled(marketId)).toBe(true);
-  });
-
-  it('writes the seeding configuration as a versioned two-person write; blanks refuse by name; a retry is the same write (J-cex-spot-20 #5)', async () => {
-    const full = {
-      enabled: true,
-      halfSpreadBps: '500',
-      stepBps: '50',
-      levels: '3',
-      qtyPerLevel: '10',
-      midSource: 'configured' as const,
-      configuredMid: '1',
-    };
-    const before = await admin.seedConfig.currentVersion(otherMarketId);
-    await expect(
-      admin.seedConfig.set(operatorWriter(), {
-        market: otherMarketId,
-        config: { ...full, stepBps: null },
-        expectedVersion: before,
-        approvalId: 'none',
-        clientRequestId: 'seedcfg-0',
-      }),
-    ).rejects.toMatchObject({ code: 'mm.seed_unset', message: expect.stringContaining('step') });
-    await expect(
-      admin.seedConfig.set(operatorWriter(), {
-        market: otherMarketId,
-        config: full,
-        expectedVersion: before,
-        approvalId: 'nope',
-        clientRequestId: 'seedcfg-1',
-      }),
-    ).rejects.toMatchObject({ code: 'approval_missing' });
-    expect(await admin.seedConfig.currentVersion(otherMarketId)).toBe(before);
-    allow({
-      approvalId: 'seedcfg-other',
-      actionType: 'trade.mm_seed',
-      targetId: otherMarketId,
-      expectedVersion: before,
-      body: { actionType: 'trade.mm_seed', market: otherMarketId, expectedVersion: before, config: { ...full, levels: '4' } },
-    });
-    await expect(
-      admin.seedConfig.set(operatorWriter(), {
-        market: otherMarketId,
-        config: full,
-        expectedVersion: before,
-        approvalId: 'seedcfg-other',
-        clientRequestId: 'seedcfg-2',
-      }),
-    ).rejects.toBeTruthy();
-    expect(await admin.seedConfig.currentVersion(otherMarketId)).toBe(before);
-
-    allow({
-      approvalId: 'seedcfg-ok',
-      actionType: 'trade.mm_seed',
-      targetId: otherMarketId,
-      expectedVersion: before,
-      body: { actionType: 'trade.mm_seed', market: otherMarketId, expectedVersion: before, config: full },
-    });
-    const written = await admin.seedConfig.set(operatorWriter(), {
-      market: otherMarketId,
-      config: full,
-      expectedVersion: before,
-      approvalId: 'seedcfg-ok',
-      clientRequestId: 'seedcfg-3',
-    });
-    expect(written).toMatchObject({
-      ...full,
-      market: otherMarketId,
-      version: String(Number(before) + 1),
-      approvalId: 'seedcfg-ok',
-      approverId: APPROVER,
-    });
-    const again = await admin.seedConfig.set(operatorWriter(), {
-      market: otherMarketId,
-      config: full,
-      expectedVersion: before,
-      approvalId: 'seedcfg-ok',
-      clientRequestId: 'seedcfg-3',
-    });
-    expect(again).toEqual(written);
-    expect(await admin.seedConfig.currentVersion(otherMarketId)).toBe(written.version);
-    const listed = (await admin.seedConfig.list(operator())).configs.find((c) => c.market === otherMarketId);
-    expect(listed).toMatchObject({ ...full, version: written.version });
-    await expect(
-      admin.seedConfig.set(operatorWriter(), {
-        market: otherMarketId,
-        config: full,
-        expectedVersion: before,
-        approvalId: 'seedcfg-ok',
-        clientRequestId: 'seedcfg-4',
-      }),
-    ).rejects.toMatchObject({ code: 'mm.seed_stale' });
-    const { operatorSeedTargets } = await import('./seed-config.js');
-    const target = (await operatorSeedTargets(db.sql)).find((t) => t.marketId === otherMarketId);
-    expect(target).toMatchObject({ enabled: true, config: { ok: true, levels: 3, stepBps: 50, qtyPerLevel: '10', configuredMid: '1' } });
-    await expect(
-      admin.seedConfig.set(operator(), {
-        market: otherMarketId,
-        config: full,
-        expectedVersion: written.version,
-        approvalId: 'x',
-        clientRequestId: 'seedcfg-5',
-      }),
-    ).rejects.toBeInstanceOf(AuthError);
-    allow({
-      approvalId: 'seedcfg-switch',
-      actionType: 'trade.mm_seed',
-      targetId: otherMarketId,
-      expectedVersion: written.version,
-      body: { actionType: 'trade.mm_seed', market: otherMarketId, enabled: false, expectedVersion: written.version },
-    });
-    await admin.setSeed(operatorWriter(), {
-      market: otherMarketId,
-      enabled: false,
-      approvalId: 'seedcfg-switch',
-      clientRequestId: 'seedcfg-6',
-    });
-    const switched = (await admin.seedConfig.list(operator())).configs.find((c) => c.market === otherMarketId);
-    expect(switched).toMatchObject({ ...full, enabled: false, version: String(Number(written.version) + 1) });
   });
 
   it('reports a drifted order repair, refuses a sweep while its switch is off, and has no sweep status yet', async () => {
@@ -992,7 +755,6 @@ describe('trade operator procedures', () => {
     admin = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      ledger,
       reconcileOrder: (orderId, opts) => trade.reconcileOrder(orderId, opts),
       cancelOrder: async (orderId, userId) => {
         await trade.cancelOrder(principalFor(userId), orderId);
@@ -1032,7 +794,6 @@ describe('trade operator procedures', () => {
       return new TradeOpsAdmin({
         sql: db.sql,
         approvals: book,
-        ledger,
         reconcileOrder: values.reconcile ?? ((orderId, opts) => trade.reconcileOrder(orderId, opts)),
         engineLiveOrderIds: async (market) => {
           lists.push(market);
@@ -1386,17 +1147,6 @@ describe('trade operator procedures', () => {
     });
   });
 
-  it('records halt then resume in order and refuses an edit', async () => {
-    await trade.setMarketStatus(marketId, 'halted');
-    await trade.setMarketStatus(marketId, 'active');
-    const page = await admin.statusHistory(operator(), { market: marketId, limit: 10 });
-    expect(page.unknownBefore).toBe('history_starts_at');
-    expect(page.rows.map((row) => `${row.fromStatus}->${row.toStatus}`)).toEqual(['active->halted', 'halted->active']);
-    expect(page.rows[0]?.occurredAt).toBe(page.historyStartsAt);
-    await expect(db.sql`UPDATE trade.market_status_transitions SET reason = 'tamper'`).rejects.toThrow(/append-only/);
-    await expect(admin.statusHistory(customer(), { market: marketId, limit: 10 })).rejects.toBeInstanceOf(AuthError);
-  });
-
   it('requires a trading.restrict approval only when the identity flag is on', async () => {
     const controls = new TradingControls(db.sql, { check: async () => 'enabled' }, null);
     const actor = {
@@ -1470,9 +1220,6 @@ describe('trade operator procedures', () => {
         operationId: 'op-x',
       }),
     ).rejects.toBeInstanceOf(AuthError);
-    await expect(
-      admin.setSeed(reader, { market: marketId, enabled: true, approvalId: 'x', clientRequestId: 'ro-seed' }),
-    ).rejects.toBeInstanceOf(AuthError);
     await expect(admin.reconcile(reader, { orderId: order.id, clientRequestId: 'ro-recon' })).rejects.toBeInstanceOf(AuthError);
     await expect(admin.startReconcileSweep(reader, { clientRequestId: 'ro-sweep', reason: 'TEST sweep' })).rejects.toBeInstanceOf(
       AuthError,
@@ -1480,10 +1227,8 @@ describe('trade operator procedures', () => {
     expect((await trade.findOrder(order.id))?.status).toBe('open');
     expect(await held(ALICE, order.id)).toBe('10');
     const [risk] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_risk_limits`;
-    const [seed] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_mm_seed`;
     const [requests] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_requests`;
     expect(risk?.n).toBe('0');
-    expect(seed?.n).toBe('0');
     expect(requests?.n).toBe('0');
   });
 
@@ -1535,32 +1280,5 @@ describe('trade operator procedures', () => {
     await db.sql`UPDATE trade.orders SET updated_at = now() - interval '8 minutes' WHERE id = ${orderId}`;
     const verdict = await admin.reconcile(operatorWriter(), { orderId, clientRequestId: 'inflight-1' });
     expect(verdict.case).toBe('orphan_pending');
-  });
-
-  it('returns an export download reference and never the csv', async () => {
-    process.env.TRADE_OPERATOR_EXPORT_CAP = '10';
-    process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY = 'test-export-key';
-    await db.sql`INSERT INTO trade.orders (
-      id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount
-    ) VALUES (
-      ${randomUUID()}, ${ALICE}, ${marketId}, 'csv-1', 'buy', 'limit', 10, 1, 'cancelled', 'GTC', 'USDT', 10
-    )`;
-    const created = await admin.createExport(operator(), { kind: 'orders', filters: { market: marketId }, clientRequestId: 'exp-get' });
-    const before = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_audit WHERE kind = 'exports.get'`;
-    const got = await admin.getExport(operator(), created.id);
-    expect(got).not.toHaveProperty('csv');
-    expect(got.downloadRef).toEqual(expect.any(String));
-    expect(got.refusal).toBeNull();
-    expect(got).toMatchObject({ id: created.id, kind: 'orders', rowCount: 1 });
-    expect(got.createdAt).toMatch(/^\d{4}-/);
-    const file = await admin.downloadExport(operator(), got.downloadRef ?? '');
-    expect(file.csv.length).toBeGreaterThan(0);
-    const after = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_audit WHERE kind = 'exports.get'`;
-    expect(Number(after[0]?.n) - Number(before[0]?.n ?? 0)).toBe(1);
-    delete process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY;
-    const unsigned = await admin.getExport(operator(), created.id);
-    expect(unsigned).not.toHaveProperty('csv');
-    expect(unsigned.downloadRef).toBeNull();
-    expect(unsigned.refusal).toBe('export_signing_key_unset');
   });
 });

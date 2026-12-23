@@ -1264,3 +1264,50 @@ fn a_settled_row_reads_back_with_its_created_time() {
     assert!(created.0 >= before - 1000 && created.0 <= door::system_now().0 + 1000);
     let _ = Instant(created.0);
 }
+
+#[test]
+fn a_send_from_a_partner_account_is_refused_while_no_partner_holds_the_money() {
+    let Some(b) = bank() else { return };
+    b.ledger.fund(USER, "20");
+    let ask = |more: &[(&str, &str)]| {
+        let terms = [
+            ("assetId", "USDT"),
+            ("networkId", "base"),
+            ("address", DEAD),
+            ("amount", "8"),
+        ];
+        Json::Object(
+            terms
+                .iter()
+                .chain(more)
+                .map(|(k, v)| ((*k).to_owned(), Json::str(*v)))
+                .collect(),
+        )
+    };
+    let input: String = ask(&[])
+        .compact()
+        .bytes()
+        .map(|c| format!("%{c:02X}"))
+        .collect();
+    let res = b.door.handle_from(
+        &Request {
+            method: "GET",
+            url: &format!("/trpc/ramps.partnerSend.quote?input={input}"),
+            headers: &person(USER, WITHDRAW),
+            body: "",
+        },
+        "req-ramps-offramp-db",
+        "127.0.0.1",
+    );
+    let quote = Answer(res.status, json::parse(&res.body).unwrap());
+    assert_eq!(quote.cause(), "bank.no_partner_bank");
+    let start = post_as(
+        &b.door,
+        USER,
+        "ramps.partnerSend.start",
+        &ask(&[("requestId", uuid().as_str()), ("fee", "1")]),
+    );
+    assert_eq!(start.cause(), "bank.no_partner_bank");
+    assert!(b.ledger.posted().is_empty());
+    assert_eq!(b.ledger.available(USER), "20");
+}

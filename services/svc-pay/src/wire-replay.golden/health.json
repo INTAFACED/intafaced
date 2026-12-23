@@ -7,30 +7,7 @@
   ],
   "answers": {
     "health": {
-      "absent anon": [500, 0],
-      "absent no-scope": [500, 0],
-      "absent all": [500, 0],
-      "absent all-US": [500, 0],
-      "null anon": [500, 0],
-      "null no-scope": [500, 0],
-      "null all": [500, 0],
-      "null all-US": [500, 0],
-      "wrong-type anon": [500, 0],
-      "wrong-type no-scope": [500, 0],
-      "wrong-type all": [500, 0],
-      "wrong-type all-US": [500, 0],
-      "empty anon": [500, 0],
-      "empty no-scope": [500, 0],
-      "empty all": [500, 0],
-      "empty all-US": [500, 0],
-      "sample anon": [500, 0],
-      "sample no-scope": [500, 0],
-      "sample all": [500, 0],
-      "sample all-US": [500, 0],
-      "sample-nulls anon": [500, 0],
-      "sample-nulls no-scope": [500, 0],
-      "sample-nulls all": [500, 0],
-      "sample-nulls all-US": [500, 0]
+      "500 0": "absent anon | absent no-scope | absent all | absent all-US | null anon | null no-scope | null all | null all-US | wrong-type anon | wrong-type no-scope | wrong-type all | wrong-type all-US | empty anon | empty no-scope | empty all | empty all-US | sample anon | sample no-scope | sample all | sample all-US | sample-nulls anon | sample-nulls no-scope | sample-nulls all | sample-nulls all-US"
     }
   }
 }

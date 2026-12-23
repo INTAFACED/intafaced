@@ -90,7 +90,7 @@ const prices = {
   'BTC/USDC': ['65010.00', '64510.00', '65410.00', '64110.00', '0.5', '32505'],
 };
 
-export const tickers = ({ windowStart } = {}) => {
+const tickers = ({ windowStart } = {}) => {
   const now = Date.now();
   return Object.fromEntries(
     Object.entries(prices).map(([symbol, [last, open, high, low, baseVolume, quoteVolume]]) => {

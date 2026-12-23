@@ -6,28 +6,10 @@
   ],
   "answers": {
     "GET /checkout": {
-      "absent anon": [400, 0],
-      "absent no-scope": [400, 0],
-      "absent all": [400, 0],
-      "absent all-US": [400, 0],
-      "absent svc-identity": [400, 0],
-      "absent svc-ledger": [400, 0],
-      "absent svc-ops": [400, 0],
-      "absent svc-bank": [400, 0],
-      "absent svc-support": [400, 0],
-      "absent svc-agents": [400, 0]
+      "400 0": "absent anon | absent no-scope | absent all | absent all-US | absent svc-identity | absent svc-ledger | absent svc-ops | absent svc-bank | absent svc-support | absent svc-agents"
     },
     "GET /checkout/:token": {
-      "absent anon": [500, 1],
-      "absent no-scope": [500, 1],
-      "absent all": [500, 1],
-      "absent all-US": [500, 1],
-      "absent svc-identity": [500, 1],
-      "absent svc-ledger": [500, 1],
-      "absent svc-ops": [500, 1],
-      "absent svc-bank": [500, 1],
-      "absent svc-support": [500, 1],
-      "absent svc-agents": [500, 1]
+      "500 1": "absent anon | absent no-scope | absent all | absent all-US | absent svc-identity | absent svc-ledger | absent svc-ops | absent svc-bank | absent svc-support | absent svc-agents"
     }
   }
 }

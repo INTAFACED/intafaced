@@ -5,21 +5,7 @@
   ],
   "answers": {
     "GET /api/v1/spreads": {
-      "absent anon": [400, 0],
-      "absent no-scope": [400, 0],
-      "absent trader": [400, 0],
-      "absent all": [400, 0],
-      "absent all-US": [400, 0],
-      "absent svc-trade": [400, 0],
-      "absent svc-ops": [400, 0],
-      "absent svc-identity": [400, 0],
-      "absent svc-campaigns": [400, 0],
-      "absent svc-bank": [400, 0],
-      "absent svc-token": [400, 0],
-      "absent svc-support": [400, 0],
-      "absent svc-market": [400, 0],
-      "absent svc-agents": [400, 0],
-      "absent svc-tax": [400, 0]
+      "400 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax"
     }
   }
 }

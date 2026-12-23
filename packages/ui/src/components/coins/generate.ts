@@ -3,7 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_COIN_ASSET_BYTES = 65_536;
-export const ALLOWED_LICENCES = new Set(['MIT', 'CC0-1.0', 'Apache-2.0', 'ISC', 'INTAFACED-original']);
+const ALLOWED_LICENCES = new Set(['MIT', 'CC0-1.0', 'Apache-2.0', 'ISC', 'INTAFACED-original']);
+/** The project's own file, from its brand kit or its own site, with no open licence: it only names that project's market. */
+const PROJECT_PUBLISHED = 'project-published';
 const UNSAFE_SVG = /<script|\son[a-z]+\s*=|<foreignObject|xlink:href\s*=\s*["']https?:|href\s*=\s*["']https?:/i;
 const TEXT_SVG = /<text\b|<tspan\b/i;
 
@@ -14,9 +16,20 @@ type CoinManifestEntry = {
   commit?: string;
   licence: string;
   kind?: string;
+  /** The day a `project-published` file was fetched from `source`. */
+  retrieved?: string;
+  /** The token the file was matched to, as `<chain>:<address>`. */
+  contract?: string;
 };
 
 export type CoinManifest = { assets: Record<string, CoinManifestEntry> };
+
+export function validateLicence(asset: string, { licence, source, retrieved }: CoinManifestEntry): void {
+  if (licence === PROJECT_PUBLISHED) {
+    if (!/^https:\/\/\S+$/.test(source)) throw new Error(`${asset}: ${licence} needs the https address of the file or kit in "source"`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(retrieved ?? '')) throw new Error(`${asset}: ${licence} needs the date in "retrieved"`);
+  } else if (!ALLOWED_LICENCES.has(licence)) throw new Error(`${asset}: disallowed licence "${licence}"`);
+}
 
 export function validateCoinSvg(svg: string, file: string): void {
   const trimmed = svg.trim();
@@ -49,7 +62,7 @@ export function renderCoinFiles(coinsDir: string): string {
     .flatMap(([asset, meta]) => {
       if (meta.file === null) return [];
       const file = meta.file;
-      if (!ALLOWED_LICENCES.has(meta.licence)) throw new Error(`${asset}: disallowed licence "${meta.licence}"`);
+      validateLicence(asset, meta);
       const abs = join(assetsDir, file);
       if (!existsSync(abs)) throw new Error(`${asset}: missing static asset ${abs}`);
       if (file.endsWith('.svg')) validateCoinSvg(readFileSync(abs, 'utf8'), file);

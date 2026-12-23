@@ -233,7 +233,8 @@ async function pass({ root, checkout }) {
     console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} added through the ledger (ref ${grantRef(f.userId)})`);
   }
   await keepAtPartner({ gates, tokens, files });
-  await sendOnTestnet({ gates, secrets, tokens, files, checkout });
+  // On practice nobody needs dollars on the test network; what is on its way there waits and goes on after the switch back.
+  if (process.env.LOCAL_STACK_USER_VENUE !== 'practice') await sendOnTestnet({ gates, secrets, tokens, files, checkout });
   await reportGifts({ gates, files });
 }
 

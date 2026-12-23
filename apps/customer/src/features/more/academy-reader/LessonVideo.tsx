@@ -4,7 +4,6 @@ import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { useKeepInView } from '../../../shared/media-element';
 import { AcademyRefusal } from '../academy-refusal';
-import { LessonVideoLink } from '../AcademyReaderParts';
 import { clock, cuePlainText, useVideoPlayer, VIDEO_SPEEDS, type VideoPlayerProps } from '../academy-video-state';
 import { useItemVideo, useVideoReads } from '../AcademyVideoPlayer';
 import { Waiting } from '../volt-parts';
@@ -198,7 +197,7 @@ function TranscriptList({
   );
 }
 
-export function LessonVideoReads({ videoSlug, onCompleted }: { videoSlug: string; onCompleted?: (items: string[]) => void }) {
+function LessonVideoReads({ videoSlug, onCompleted }: { videoSlug: string; onCompleted?: (items: string[]) => void }) {
   const { player, playback, position, save } = useVideoReads(videoSlug);
   for (const read of [player, playback, position]) {
     if (read.resource.status === 'failed') return <AcademyRefusal failure={read.resource.failure} retry={read.reload} />;
@@ -225,6 +224,6 @@ export function LessonVideo({ itemSlug, onCompleted }: { itemSlug: string; onCom
   const attached = useItemVideo(itemSlug);
   if (attached.resource.status === 'failed') return <AcademyRefusal failure={attached.resource.failure} retry={attached.reload} />;
   if (attached.resource.status !== 'ready') return <Waiting />;
-  if (attached.resource.data.videoSlug === null) return <LessonVideoLink slug={itemSlug} />;
+  if (attached.resource.data.videoSlug === null) return null;
   return <LessonVideoReads videoSlug={attached.resource.data.videoSlug} onCompleted={onCompleted} />;
 }

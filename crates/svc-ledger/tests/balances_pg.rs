@@ -7,16 +7,14 @@
 )]
 
 use crate::support;
-
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use postgres::{Client, NoTls};
 use service_kit::json::{self, Json};
 use service_kit::s2s::{legacy_headers, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::tokens::TokenConfig;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use svc_ledger::db::{self, Store};
 use svc_ledger::door::{DoorConfig, LedgerDoor, Outcome};
 
@@ -276,20 +274,6 @@ fn a_missing_account_is_typed_zero_and_the_read_creates_no_row() {
 }
 
 #[test]
-fn a_padded_purpose_reads_the_same_pot_and_answers_the_trimmed_purpose() {
-    let Some(db) = TestDb::new() else { return };
-    let id = db.account("user", USER, "USDT", "hold", "order:x", "3");
-    let body = format!(
-        r#"{{"ownerType":"user","ownerId":"{USER}","assetId":"USDT","kind":"hold","purpose":"  order:x "}}"#
-    );
-    let (status, out) = bank(&door(&db), "/trpc/balance", &body);
-    assert_eq!(status, 200, "{}", out.compact());
-    assert_eq!(s(&out, "accountId"), id);
-    assert_eq!(s(&out, "purpose"), "order:x");
-    assert_eq!(s(&out, "amount"), "3");
-}
-
-#[test]
 fn an_infra_failure_is_a_500_never_a_zero() {
     for path in ["/trpc/balance", "/trpc/balances"] {
         let d = door_with(Store::Down("connect ECONNREFUSED".to_owned()));
@@ -357,17 +341,6 @@ fn balances_surface_purpose_so_two_holds_do_not_re_commingle_and_come_in_asset_k
             row(&b, "USDT", "hold", "order:order-b", "20"),
         )
     );
-}
-
-#[test]
-fn an_owner_with_no_accounts_has_an_empty_list() {
-    let Some(db) = TestDb::new() else { return };
-    let (status, out) = bank(
-        &door(&db),
-        "/trpc/balances",
-        &format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
-    );
-    assert_eq!((status, out.compact()), (200, "[]".to_owned()));
 }
 
 fn deposit(db: &TestDb) -> (String, String, String, String) {

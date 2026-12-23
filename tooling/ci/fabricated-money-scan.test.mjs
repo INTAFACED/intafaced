@@ -123,6 +123,31 @@ test('fails on planted unlabelled literal money in rendered JSX text, multiline 
   }
 });
 
+// Catches: a colour refused as an amount, and an invented amount let through because a colour stands beside it.
+test('a colour is no amount, and an amount beside a colour still is', async () => {
+  const { scanSource } = await loadScan();
+  const hits = (code) => scanSource(code, 'apps/customer/src/next/ui/Planted.tsx');
+
+  for (const colour of [
+    'rgba(255,249,240,.17)',
+    'rgb(255, 249, 240)',
+    'rgb(255 249 240 / 0.45)',
+    'hsl(120,100%,50%)',
+    'hsla(20deg, 100%, 50%, 0.35)',
+  ])
+    for (const code of [`c.fillStyle="${colour}";`, `export const A = () => <Dot tone="${colour}" />;`, `const price = '${colour}';`])
+      assert.deepEqual(hits(code), [], code);
+
+  for (const code of [
+    'export const A = () => <Dot tone="rgba(255,249,240,.17) $12,468.50" />;',
+    'c.fillStyle="rgba(255,249,240,.17)"; export const A = () => <b>12,468</b>;',
+    'export const A = () => <Amount display="rgb(12,468,500)" />;',
+    'export const A = () => <Amount display="255,249,240" />;',
+    `const price = 'rgba(255,249,240,12.50)';`,
+  ])
+    assert.ok(hits(code).length > 0, `expected a violation for ${code}`);
+});
+
 test('fails on unlabelled data fixtures, money constants, and unlabelled JSON files', async () => {
   const { scanSource } = await loadScan();
 

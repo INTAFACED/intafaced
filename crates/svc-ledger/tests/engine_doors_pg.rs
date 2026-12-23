@@ -7,7 +7,6 @@
 )]
 
 use crate::support;
-
 use std::sync::{Arc, LazyLock};
 
 use service_kit::json::{self, Json};
@@ -21,7 +20,7 @@ use svc_ledger::posting::Posting;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 
 static FIXTURE: LazyLock<Json> =
-    LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.golden.json")).unwrap());
+    LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.json")).unwrap());
 
 const SECRET: &str = "placeholder-operator-test-internal-secret";
 const APPROVER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
@@ -129,30 +128,6 @@ fn fund_spine_holds(d: &Doors) {
 }
 
 #[test]
-fn a_trade_fill_through_the_door_clears_both_holds_and_books_the_house_fees() {
-    let Some(d) = doors("svc-trade") else { return };
-    fund_spine_holds(&d);
-    let ack = d.posted("spine.fill");
-    assert!(!field(&ack, "txId").is_empty());
-    assert!(!field(&ack, "hash").is_empty());
-
-    assert_eq!(d.amount("spine.maker.usdt"), "899.1");
-    assert_eq!(d.amount("spine.taker.btc"), "0.998");
-    assert_eq!(d.amount("spine.fees.usdt"), "0.9");
-    assert_eq!(d.amount("spine.fees.btc"), "0.002");
-    let taker = d.balance("spine.taker.held");
-    assert_eq!(
-        (field(&taker, "purpose"), field(&taker, "amount")),
-        ("order:taker-spine-1".to_owned(), "0".to_owned())
-    );
-    let maker = d.balance("spine.maker.held");
-    assert_eq!(
-        (field(&maker, "purpose"), field(&maker, "amount")),
-        ("order:maker-spine-1".to_owned(), "0".to_owned())
-    );
-}
-
-#[test]
 fn a_retried_trade_fill_through_the_door_moves_value_once() {
     let Some(d) = doors("svc-trade") else { return };
     fund_spine_holds(&d);
@@ -192,16 +167,28 @@ fn an_anonymous_post_never_reaches_the_book() {
     assert_eq!(d.amount("spine.taker.usdt"), "0");
 }
 
-const PF_USER: &str = "11111111-1111-4111-8111-111111111111";
+#[test]
+fn a_trade_fill_through_the_door_clears_both_holds_and_books_the_house_fees() {
+    let Some(d) = doors("svc-trade") else { return };
+    fund_spine_holds(&d);
+    let ack = d.posted("spine.fill");
+    assert!(!field(&ack, "txId").is_empty());
+    assert!(!field(&ack, "hash").is_empty());
 
-fn holding(list: &Json, kind: &str, purpose: &str) -> Option<String> {
-    let Json::Array(items) = list else {
-        panic!("not a list: {}", list.compact())
-    };
-    items
-        .iter()
-        .find(|h| field(h, "kind") == kind && field(h, "purpose") == purpose)
-        .map(|h| field(h, "amount"))
+    assert_eq!(d.amount("spine.maker.usdt"), "899.1");
+    assert_eq!(d.amount("spine.taker.btc"), "0.998");
+    assert_eq!(d.amount("spine.fees.usdt"), "0.9");
+    assert_eq!(d.amount("spine.fees.btc"), "0.002");
+    let taker = d.balance("spine.taker.held");
+    assert_eq!(
+        (field(&taker, "purpose"), field(&taker, "amount")),
+        ("order:taker-spine-1".to_owned(), "0".to_owned())
+    );
+    let maker = d.balance("spine.maker.held");
+    assert_eq!(
+        (field(&maker, "purpose"), field(&maker, "amount")),
+        ("order:maker-spine-1".to_owned(), "0".to_owned())
+    );
 }
 
 #[test]
@@ -241,6 +228,18 @@ fn order_and_withdrawal_pots_stay_separate_across_the_post_and_balances_doors() 
 }
 
 #[test]
+fn a_loan_draw_against_an_unfunded_reserve_is_refused() {
+    let Some(d) = doors("svc-bank") else { return };
+    d.posted("pf.unfunded.deposit");
+    let (status, body) = d.post("pf.unfunded.draw");
+    assert_eq!(
+        (status, code(&body)),
+        (400, Some("ledger.insufficient_funds"))
+    );
+    assert_eq!(d.amount("pf.usdt"), "100");
+}
+
+#[test]
 fn loans_lock_draw_and_release_without_commingling_collateral() {
     let Some(d) = doors("svc-bank") else { return };
     for name in [
@@ -277,14 +276,14 @@ fn loans_lock_draw_and_release_without_commingling_collateral() {
     assert_eq!(d.amount("pf.usdt"), "1000");
 }
 
-#[test]
-fn a_loan_draw_against_an_unfunded_reserve_is_refused() {
-    let Some(d) = doors("svc-bank") else { return };
-    d.posted("pf.unfunded.deposit");
-    let (status, body) = d.post("pf.unfunded.draw");
-    assert_eq!(
-        (status, code(&body)),
-        (400, Some("ledger.insufficient_funds"))
-    );
-    assert_eq!(d.amount("pf.usdt"), "100");
+const PF_USER: &str = "11111111-1111-4111-8111-111111111111";
+
+fn holding(list: &Json, kind: &str, purpose: &str) -> Option<String> {
+    let Json::Array(items) = list else {
+        panic!("not a list: {}", list.compact())
+    };
+    items
+        .iter()
+        .find(|h| field(h, "kind") == kind && field(h, "purpose") == purpose)
+        .map(|h| field(h, "amount"))
 }

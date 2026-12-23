@@ -34,7 +34,7 @@ pub const SECRET: &str = "placeholder-door-books-internal-secret-long";
 pub const DIRECT: &str = "svc-conformance";
 
 pub static BOOKS: LazyLock<Json> =
-    LazyLock::new(|| json::parse(include_str!("../fixtures/door-books.golden.json")).unwrap());
+    LazyLock::new(|| json::parse(include_str!("../fixtures/door-books.json")).unwrap());
 
 pub fn fx(path: &[&str]) -> Json {
     let mut at: &Json = &BOOKS;

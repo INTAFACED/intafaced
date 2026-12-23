@@ -103,7 +103,6 @@ fn mount(o: Options) -> Mounted {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     let calls = Arc::new(AtomicUsize::new(0));
     let door = MatchingDoor::new(
@@ -533,4 +532,71 @@ fn a_venue_brake_ignores_a_market_the_body_names_but_keys_the_request_with_it() 
     );
     assert_eq!(status, 409);
     assert_eq!(m.calls(), 1);
+}
+
+#[test]
+fn every_founder_door_that_changes_something_wants_admin_write_and_a_second_factor() {
+    let nothing = Json::Object(Vec::new());
+    for path in [
+        "/operator/rulebook/check",
+        "/operator/rulebook/publish",
+        "/operator/halt",
+        "/operator/resume",
+        "/operator/halt-all",
+        "/operator/resume-all",
+    ] {
+        let m = mount(SECRET_ONLY);
+        for (scope, mfa, status, code) in [
+            ("admin:read", true, 403, "scope.denied"),
+            ("admin:write", false, 401, "mfa.required"),
+        ] {
+            let caller = edge_headers(&[scope], mfa, EDGE_SECRET);
+            let (got, body) = post(&m, path, caller, &nothing);
+            assert_eq!(got, status, "{path}: {scope}, {}", body.compact());
+            assert_eq!(s(&body, "code"), &Json::str(code), "{path}: {scope}");
+        }
+        assert_eq!(m.calls(), 0, "{path}");
+    }
+}
+
+#[test]
+fn a_founder_command_without_a_usable_key_or_without_its_market_is_refused_and_spends_no_approval()
+{
+    let m = mount(SECRET_ONLY);
+    let no_market = |path: &str, key: &str| {
+        let body = Json::obj([
+            ("approvalId", Json::str("appr-1")),
+            ("operationId", Json::str("op-1")),
+            ("idempotencyKey", Json::str(key)),
+        ]);
+        post(&m, path, writer(), &body)
+    };
+    let (short, long) = ("k".repeat(7), "k".repeat(201));
+    for path in [
+        "/operator/halt",
+        "/operator/resume",
+        "/operator/halt-all",
+        "/operator/resume-all",
+    ] {
+        for key in ["", "        ", short.as_str(), long.as_str()] {
+            let command = halt_body(&[("idempotencyKey", Json::str(key))]);
+            let (status, body) = post(&m, path, writer(), &command);
+            assert_eq!(status, 400, "{path} {key:?}: {}", body.compact());
+            let code = Json::str("matching.idempotency_key_invalid");
+            assert_eq!(s(&body, "code"), &code, "{path} {key:?}");
+        }
+    }
+    for path in ["/operator/halt", "/operator/resume"] {
+        let (status, body) = no_market(path, "halt-key-01");
+        assert_eq!(status, 400, "{path}: {}", body.compact());
+        let code = Json::str("matching.market_required");
+        assert_eq!(s(&body, "code"), &code, "{path}");
+    }
+    assert_eq!(m.calls(), 0);
+    assert!(!m.halted(MARKET) && !m.venue_halted());
+
+    let (status, _) = no_market("/operator/halt-all", &"k".repeat(8));
+    assert_eq!((status, m.venue_halted()), (200, true));
+    let (status, _) = no_market("/operator/resume-all", &"k".repeat(200));
+    assert_eq!((status, m.venue_halted()), (200, false));
 }

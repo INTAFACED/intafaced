@@ -264,11 +264,6 @@ export function TalkToAPerson({
             />
           </li>
         )}
-        {contact.chatHours && (
-          <li data-testid="support-chat-link">
-            <Row lead={lead('chat')} name={t('chat')} sub={<span lang="und">{contact.chatHours}</span>} href="/support/chat" chevron />
-          </li>
-        )}
         <li>
           <Row
             size="one"

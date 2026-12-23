@@ -19,7 +19,7 @@ import { AsyncFrameQueue, fetchHttpPort, webSocketStreamPort, type HttpPort, typ
 import { RateLimitGovernor, type RateLimitPolicy } from '../rate-limit.js';
 import { observeStreamRoundTrip, REST_MEASUREMENT, VenueLatencyGrader, WS_MEASUREMENT } from '../latency.js';
 import { assertPayoutGradeBook } from '../payout-grade.js';
-import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contracts';
+import type { RestLatencyGrade } from '@intafaced/venue-contracts';
 
 const VENUE: VenueDescriptor = {
   id: 'bybit-spot',
@@ -130,10 +130,6 @@ export class BybitSpotMarketData implements MarketDataAdapter {
 
   latencyGrade(now: Date = new Date(this.#clock())): RestLatencyGrade {
     return this.grader.grade(now) as RestLatencyGrade;
-  }
-
-  streamLatencyGrade(now: Date = new Date(this.#clock())): WsLatencyGrade {
-    return this.wsGrader.grade(now) as WsLatencyGrade;
   }
 
   async markets(): Promise<VenueMarket[]> {

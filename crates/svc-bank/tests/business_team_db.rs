@@ -552,6 +552,26 @@ fn n3_an_email_invite_is_for_that_email_an_expired_one_refuses_and_is_sent_again
 }
 
 #[test]
+fn an_invite_link_nobody_made_lets_nobody_in() {
+    let Some(b) = bank() else { return };
+    let acc = b.business();
+    let made = b.invite(OWNER, &acc, Some("checker"), None).ok();
+    let token = s(&made, "token");
+    let first = if token.starts_with('A') { 'B' } else { 'A' };
+    let near = format!("{first}{}", &token[1..]);
+    for link in [near.as_str(), "not-a-link"] {
+        b.call(
+            A1,
+            "businessTeam.acceptInvite",
+            &format!(r#"{{"token":"{link}"}}"#),
+        )
+        .refused("bank.business_invite_not_found");
+    }
+    let members = b.ok(OWNER, "businessTeam.members", &b.account(&acc));
+    assert_eq!(names(&members, "handle").len(), 1);
+}
+
+#[test]
 fn n4_a_member_of_two_businesses_reads_each_by_its_own_id() {
     let Some(b) = bank() else { return };
     let acc = b.business();

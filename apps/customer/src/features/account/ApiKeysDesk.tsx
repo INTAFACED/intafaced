@@ -10,7 +10,7 @@ import { Failure } from '../../shared/app-feedback';
 import { useSession } from '../session';
 import { apiKeysCopy as copy, scopeWords, type ApiKeysPlainKey } from './api-keys-copy';
 import { apiKeysDeskCopy } from './api-keys-desk-copy';
-import { CanDoPanel, ConnectedApps, KeySafetyPanel, RevokedReason, SandboxPanel, StateWord, canDoOf, stateOf } from './ApiKeys';
+import { ConnectedApps, FirstKeyPanels, KeySafetyPanel, RevokedReason, StateWord, canDoOf, stateOf } from './ApiKeys';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
 import { ApiKeysLimits } from './ApiKeysLimits';
@@ -348,10 +348,7 @@ export function ApiKeysDesk({
           </div>
         </section>
         {ready && keys.length === 0 ? (
-          <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-            <CanDoPanel />
-            <SandboxPanel />
-          </PaneRow>
+          <FirstKeyPanels desk />
         ) : (
           <PaneRow cols="minmax(0, 1fr) minmax(0, 1.3fr)">
             <ApiKeysUsage />

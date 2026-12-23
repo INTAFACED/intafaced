@@ -2,9 +2,11 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { createApiClient } from '../../../shared/api';
 import { TestResourceProvider, type Resource } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
 import type { LotBook } from './pnl-model';
+import { readPerps } from './pnl-perps-source';
 import Pnl from './pnl/Pnl';
 
 const LOADING = { status: 'loading' as const };
@@ -83,4 +85,59 @@ describe('the notes on profit and loss are plain words (#13190)', () => {
     reads.missing = { status: 'refused', code: 'tax.something_never_seen' };
     expect(words()).not.toContain('undefined');
   });
+});
+
+// Catches: Home showing the positions of the person's saved trading accounts while this page says it has none, whenever no
+// wallet is connected in this browser (#16581); each page picks its accounts itself, so no type sees them differ. And the fees
+// and results of closed perpetuals dropped unsaid when the venue's list of markets, which tells them from coins, fails.
+it('with no wallet connected it counts every trading account the person has saved, as Home does', async () => {
+  const [one, two] = ['0x' + '1'.repeat(40), '0x' + '2'.repeat(40)];
+  const at = '2026-12-22T15:00:00.000Z';
+  const connection = (address: string) => ({ address, chainId: 42161, connectedAt: at, expiresAt: at, status: 'live', holdsKey: false });
+  const position = (unrealisedPnl: string) => ({
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '0.001',
+    entryPrice: '88150',
+    markPrice: '88000',
+    unrealisedPnl,
+    marginMode: 'cross',
+    margin: '8.8',
+    leverageBps: 100_000,
+    liquidationPrice: { known: false },
+    maintenanceMargin: { known: false },
+  });
+  const venue = (value: unknown) => Response.json({ venueId: 'test-venue', test: true, asOf: at, reportedAt: at, value });
+  let fills: unknown[] = [];
+  const api = createApiClient({
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.includes('venueWallet.status'))
+        return Response.json({ result: { data: { connections: [one, two].map(connection), made: { address: one, status: 'live' } } } });
+      if (url.includes('/venue/positions')) return venue([position(url.includes(two) ? '-0.05' : '-0.15')]);
+      if (url.includes('/venue/fills')) return venue(fills);
+      return new Response(null, { status: 503 });
+    },
+  });
+  expect(await readPerps(api, null, at, new AbortController().signal)).toMatchObject({
+    ok: true,
+    data: { book: { unrealisedUsd: '-0.2' } },
+  });
+  fills = [
+    {
+      fillId: 'f1',
+      venueClientOrderId: null,
+      symbol: 'ETH-PERP',
+      side: 'sell',
+      price: '1700',
+      amount: '1',
+      role: 'taker',
+      venueFee: '0.04',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: '2',
+      filledAt: at,
+    },
+  ];
+  expect(await readPerps(api, null, at, new AbortController().signal)).toMatchObject({ ok: false });
 });

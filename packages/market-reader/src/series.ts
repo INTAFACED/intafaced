@@ -31,9 +31,10 @@ export interface SeriesAsk<Row> {
 
 const FRESH_MS = 2_000;
 const FAILED_MS = 2_000;
-/** A series that live rows keep up to date still answers this long after its last read, when a new read fails. */
-const LIVE_LONGEST_MS = 600_000;
-const MOST_SERIES = 200;
+/** A series that live rows keep up to date still answers this long after a new read was due, when that read fails. */
+const LIVE_LATE_MS = 540_000;
+/** Two charts of every market the reader follows. */
+const MOST_SERIES = 800;
 const MOST_ROWS = 200_000;
 
 /** Keeps rows by time, so that people who open the same chart share one read and only its newest rows are read again. */
@@ -106,7 +107,12 @@ export class SeriesCache<Row> {
       span.answeredMs = this.clock();
     } catch (error) {
       const { span } = held;
-      if (ask.liveFreshMs !== undefined && span !== null && ask.startMs >= span.fromMs && this.clock() - span.readAtMs < LIVE_LONGEST_MS)
+      if (
+        ask.liveFreshMs !== undefined &&
+        span !== null &&
+        ask.startMs >= span.fromMs &&
+        this.clock() - span.readAtMs < ask.liveFreshMs + LIVE_LATE_MS
+      )
         return;
       held.failed = { atMs: this.clock(), error };
       throw error;

@@ -1,11 +1,12 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { Mono, Pairs, Pane, PaneRow, PaneStack, Workspace, type Pair } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/wayin.css';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { MarketStates, MarketsTable, MarketsTape, useLiveMarkets } from './LiveMarkets';
 import { wayInDeskCopy } from './way-in-desk-copy';
 
-const WayInDay = lazy(() => import('./WayInDay'));
+const WayInDay = lazyPart(() => import('./WayInDay'), STAY_ON_PAGE);
 
 /** External: The desktop way in: the task and its facts in the rail, where every desktop room keeps its action, beside the live markets. */
 export function WayInDesk({

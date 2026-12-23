@@ -9,7 +9,6 @@ import { HISTORY_VENUE_PROVENANCE } from '@intafaced/contracts/trade-history';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlHistoryDatasets } from './history-datasets.js';
 import { runVenueHistoryOnce } from './history-jobs.js';
-import { TradeError } from './types.js';
 import { SqlVenueHistory, utcDayOf, type VenueTapePrint } from './venue-history.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -130,23 +129,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
       [`${DAY}T00:03:00.000Z`, '40', '41', '40', '41', '3'],
     ]);
     expect(await files.listDatasets({ symbol: SYMBOL })).toHaveLength(2);
-    const refused: unknown = await files
-      .recordCorrection({
-        datasetId: trades!.id,
-        sequenceFrom: 1,
-        sequenceTo: 1,
-        reason: 'TEST',
-        correctionTag: 'x',
-        rows: [],
-        sequences: [],
-      })
-      .then(
-        () => null,
-        (error: unknown) => error,
-      );
-    expect(refused).toBeInstanceOf(TradeError);
-    expect((refused as TradeError).code).toBe('trade.history_venue_file_not_corrected');
-    expect((refused as TradeError).message).toMatch(/not corrected/);
   });
 
   it('two readers at once keep each print once', async () => {

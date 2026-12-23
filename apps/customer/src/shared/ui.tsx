@@ -266,12 +266,3 @@ export function DataTable({
     </div>
   );
 }
-export function Stat({ label, value, note }: { label: ReactNode; value: ReactNode; note?: ReactNode }) {
-  return (
-    <div className="stat">
-      <span>{label}</span>
-      <strong className="lt-num">{value}</strong>
-      {note && <small>{note}</small>}
-    </div>
-  );
-}

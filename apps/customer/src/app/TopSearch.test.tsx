@@ -100,7 +100,7 @@ describe('header search: where a page lives and the Help group', () => {
     await mount();
     await type('earn');
     expect(rowTexts().some((text) => text?.includes('Money > '))).toBe(true);
-    await type('chain');
+    await type('wallet');
     expect(rowTexts().find((text) => text?.includes('More > '))).toContain('Opens to its blockers');
   });
 
@@ -133,7 +133,7 @@ describe('header search: where a page lives and the Help group', () => {
     await vi.waitFor(() => expect(input()).not.toBeNull());
   });
 
-  it('counts a submitted search that found nothing once, with no words or session in the call, and Enter opens Help', async () => {
+  it('counts a submitted search that found nothing once, with no words or session in the call, and only a chosen Open Help leaves the page', async () => {
     fetcher.mockImplementation(async (url: string) =>
       String(url).includes('/venue/market-states')
         ? venueDoorOff()
@@ -151,6 +151,10 @@ describe('header search: where a page lives and the Help group', () => {
     await mount();
     await type('zzqx nothing here');
     expect(dialogRoot().textContent).toContain('No results for "zzqx nothing here"');
+    const before = window.location.pathname;
+    await press('Enter', input());
+    expect(window.location.pathname, 'Enter on "No results" stays on the page (intafaced#16664)').toBe(before);
+    await press('ArrowDown', input());
     await press('Enter', input());
     expect(window.location.pathname).toBe('/support');
     await openBox();

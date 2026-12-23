@@ -40,13 +40,8 @@ import {
 } from '@intafaced/contracts/protocol-chain-procedures';
 import type { ProtocolAddressReportInput } from '@intafaced/contracts/protocol-address-risk';
 import { PROTOCOL_ADDRESS_REPORTS_SUBMIT, PROTOCOL_ADDRESS_RISK_READ } from '@intafaced/contracts/protocol-wallet-procedures';
-import {
-  type IndexerStatus,
-  type ProtocolAuditStatus,
-  type ProtocolChainStatus,
-  type ProtocolServiceHealth,
-} from '@intafaced/contracts/protocol-blockers';
-import type { ProtocolDeploymentsOutput, ProtocolNetworksListOutput } from '@intafaced/contracts/protocol-networks';
+import { type IndexerStatus, type ProtocolChainStatus, type ProtocolServiceHealth } from '@intafaced/contracts/protocol-blockers';
+import type { ProtocolNetworksListOutput } from '@intafaced/contracts/protocol-networks';
 import type { ProtocolRepresentationStatus } from '@intafaced/contracts/protocol-representation';
 import {
   PROTOCOL_AUDIT_PRODUCTS,
@@ -79,12 +74,10 @@ export type SessionGrantSpec = {
   selectors: string[];
 };
 export type ChainStatus = ProtocolChainStatus;
-export type AuditStatus = ProtocolAuditStatus;
 export type ProtocolHealth = ProtocolServiceHealth;
 export type { IndexerStatus };
 export type { DexHealth, DexQuote };
 export type NetworksList = ProtocolNetworksListOutput;
-export type Deployments = ProtocolDeploymentsOutput;
 export type RepresentationStatus = ProtocolRepresentationStatus;
 
 const isWalletCall = (call: { to: string; data: string }) => /^0x[0-9a-fA-F]{40}$/.test(call.to) && /^0x([0-9a-fA-F]{2})*$/.test(call.data);

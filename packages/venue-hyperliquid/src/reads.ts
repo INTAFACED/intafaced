@@ -711,9 +711,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     const user = this.user(account);
-    const [mode, { spot, perps, time }] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
-    const list: UserVenueBalance[] = [...spot];
-    if (mode !== 'unified' && mode !== 'portfolio_margin') for (const p of perps) list.push({ ...p, asset: PERP_COLLATERAL_ASSET });
+    const [mode, { spot, perps, perp, time }] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
+    const list: UserVenueBalance[] = [];
+    if (mode === 'unified' || mode === 'portfolio_margin') {
+      const states = [perp, ...(await this.usdcDexStates(user))];
+      for (const row of spot) list.push(row.asset === PERP_QUOTE ? withPositionMargin(row, states) : row);
+    } else {
+      list.push(...spot);
+      for (const p of perps) list.push(withPositionMargin({ ...p, asset: PERP_COLLATERAL_ASSET }, [perp]));
+    }
     list.sort((a, b) => a.asset.localeCompare(b.asset));
     return this.asOf(list, time);
   }
@@ -742,7 +748,28 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     });
   }
 
-  private async spotAndPerps(user: string): Promise<{ spot: UserVenueBalance[]; perps: UserVenueBalance[]; time: number | undefined }> {
+  /** The other perp DEXs that take USDC: a unified account's one USDC balance backs their positions too. One that can't be read is left out, so what it holds stays unexplained. */
+  private async usdcDexStates(user: string): Promise<{ [key: string]: Json }[]> {
+    const read = await Promise.all(
+      this.perpDexs.map(async (dex) => {
+        try {
+          const state = obj(await this.info({ type: 'clearinghouseState', user, dex }), 'clearinghouseState');
+          const first = arr(state.assetPositions, 'assetPositions')[0];
+          if (first === undefined) return [];
+          const market = await this.marketOfCoin(str(obj(obj(first, 'assetPosition').position, 'position').coin, 'position coin'));
+          return market?.dex?.collateral?.name === PERP_QUOTE ? [state] : [];
+        } catch (error) {
+          this.warn(`venue account: margin on the perp DEX ${dex} left not known: ${messageOf(error)}`);
+          return null;
+        }
+      }),
+    );
+    return read.flatMap((states) => states ?? []);
+  }
+
+  private async spotAndPerps(
+    user: string,
+  ): Promise<{ spot: UserVenueBalance[]; perps: UserVenueBalance[]; perp: { [key: string]: Json }; time: number | undefined }> {
     const [perp, spotState] = await Promise.all([
       this.info({ type: 'clearinghouseState', user }),
       this.info({ type: 'spotClearinghouseState', user }),
@@ -762,7 +789,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const perps: UserVenueBalance[] = [
       { asset: PERP_QUOTE, free: withdrawable, locked: sub(accountValue, withdrawable), total: accountValue },
     ];
-    return { spot, perps, time: typeof p.time === 'number' ? p.time : undefined };
+    return { spot, perps, perp: p, time: typeof p.time === 'number' ? p.time : undefined };
   }
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
@@ -1894,6 +1921,34 @@ function withTrigger(
   if (!placed) return order;
   const { triggerPx = null, timestamp = null } = placed;
   return { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: firedAt ?? order.timestamp ?? null };
+}
+
+/**
+ * External: the venue keeps back the margin its positions use, or a tenth of their value when that is more:
+ * "transfer_margin_required = max(initial_margin_required, 0.1 * total_position_value)", its margining page.
+ */
+const TRANSFER_MARGIN_DIVISOR = parseAmount('10');
+
+function withPositionMargin(row: UserVenueBalance, states: readonly { [key: string]: Json }[]): UserVenueBalance {
+  const positions: { symbol: string; side: 'long' | 'short'; margin: Amount }[] = [];
+  let held = ZERO;
+  for (const state of states) {
+    let used = ZERO;
+    let notional = ZERO;
+    for (const ap of arr(state.assetPositions ?? [], 'assetPositions')) {
+      const p = obj(obj(ap, 'assetPosition').position, 'position');
+      const szi = amt(p.szi, 'szi');
+      if (szi === ZERO) continue;
+      const margin = max(amt(p.marginUsed, 'marginUsed'), ZERO);
+      positions.push({ symbol: `${str(p.coin, 'position coin')}-PERP`, side: compare(szi, ZERO) > 0 ? 'long' : 'short', margin });
+      used = add(used, margin);
+      notional = add(notional, abs(amt(p.positionValue, 'positionValue')));
+    }
+    held = add(held, max(used, div(notional, TRANSFER_MARGIN_DIVISOR, 'floor')));
+  }
+  if (positions.length === 0 || compare(row.locked, ZERO) <= 0) return row;
+  positions.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  return { ...row, marginFor: { amount: compare(held, row.locked) > 0 ? row.locked : held, positions } };
 }
 
 function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {

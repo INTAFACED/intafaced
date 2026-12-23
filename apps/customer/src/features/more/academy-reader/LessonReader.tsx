@@ -10,8 +10,7 @@ import { isAcademyPath } from '../academy-lms';
 import { kindLabel, pathLabel } from '../academy-labels';
 import { AcademyRefusal } from '../academy-refusal';
 import { academyCodeOf, missingItems } from '../academy-flows';
-import { lessonHref, useLearningState, type LearningState } from '../academy-learning-state';
-import { AcademyCourseOutline } from '../AcademyCourseOutline';
+import { lessonHref, type LearningState } from '../academy-learning-state';
 import { Assessment } from '../AcademyAssessment';
 import { AcademyCoach } from '../AcademyCoach';
 import { LockedItemNotice, ReaderHeader, ReaderPager } from '../AcademyReaderParts';
@@ -84,7 +83,7 @@ export function LessonArticle({
 }) {
   const { t, Copy } = copy.useCopy(),
     { t: lms } = academyLmsCopy.useCopy();
-  const { reader, overview, pending, receipt, receiptMatches, certificateLink } = state;
+  const { reader, overview, pending, receipt, receiptMatches } = state;
   return (
     <Section title={copyText('academy.learning.item')} data-testid="academy-lesson" className="lt-stack">
       {pending && <OriginalCompletion pending={pending} />}
@@ -176,12 +175,6 @@ export function LessonArticle({
                   >
                     <Copy k="reviewCompletion" />
                   </Button>
-                  <a
-                    className="lt-link lt-link-alone"
-                    href={certId ? certificateLink : `/academy?${new URLSearchParams({ path: lesson.path })}`}
-                  >
-                    <Copy k={certId ? 'returnCertificate' : 'returnLibrary'} />
-                  </a>
                 </div>
                 {lesson.kind === 'workbook' && <Workbook slug={lesson.slug} />}
                 <AcademyCoach lessonSlug={lesson.slug} />
@@ -210,7 +203,7 @@ export function LearningPath({
 }) {
   const current = copy.useCopy();
   const { t, Copy } = current;
-  const { definitions, progress, pathItems, selected, certificateLink } = state;
+  const { definitions, progress, pathItems, selected } = state;
   return (
     <Section title={t('learningPath')} data-testid="academy-learning-path" lang={current.languageFor('learningPath')} className="lt-stack">
       <KitRead resource={definitions.resource} retry={definitions.reload} empty={t('noCertificate')}>
@@ -292,9 +285,6 @@ export function LearningPath({
                         <Copy k="allRecorded" />
                       </p>
                     )}
-                    <a className="lt-link lt-link-alone" href={certificateLink}>
-                      <Copy k="returnCertificate" />
-                    </a>
                     {rows.length >= 200 && <KitLimit count={rows.length} limit={200} cap={200} onChange={() => {}} />}
                   </div>
                 )}
@@ -304,32 +294,5 @@ export function LearningPath({
         }
       </KitRead>
     </Section>
-  );
-}
-
-export function LessonReaderStack({
-  slug,
-  initialPath,
-  certId,
-  chooseCertificate,
-  action,
-  onProgress,
-  progress,
-}: {
-  slug: string;
-  initialPath?: string;
-  certId: string;
-  chooseCertificate: (id: string) => void;
-  action: ActionControls;
-  onProgress?: () => void;
-  progress: number;
-}) {
-  const state = useLearningState({ slug, initialPath, certId, action });
-  return (
-    <div className="lt-stack">
-      <AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progress} />
-      <LessonArticle state={state} certId={certId} action={action} onProgress={onProgress} />
-      <LearningPath state={state} slug={slug} certId={certId} chooseCertificate={chooseCertificate} />
-    </div>
   );
 }

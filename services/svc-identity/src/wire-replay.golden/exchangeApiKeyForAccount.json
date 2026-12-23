@@ -15,30 +15,12 @@
   ],
   "answers": {
     "exchangeApiKeyForAccount": {
-      "absent anon": [400, 0],
-      "absent no-scope": [400, 0],
-      "absent all": [400, 0],
-      "absent all-US": [400, 0],
-      "null anon": [400, 1],
-      "null no-scope": [400, 1],
-      "null all": [400, 1],
-      "null all-US": [400, 1],
-      "wrong-type anon": [400, 2],
-      "wrong-type no-scope": [400, 2],
-      "wrong-type all": [400, 2],
-      "wrong-type all-US": [400, 2],
-      "empty anon": [400, 3],
-      "empty no-scope": [400, 3],
-      "empty all": [400, 3],
-      "empty all-US": [400, 3],
-      "sample anon": [400, 4],
-      "sample no-scope": [400, 4],
-      "sample all": [400, 4],
-      "sample all-US": [400, 4],
-      "sample-nulls anon": [400, 5],
-      "sample-nulls no-scope": [400, 5],
-      "sample-nulls all": [400, 5],
-      "sample-nulls all-US": [400, 5]
+      "400 0": "absent anon | absent no-scope | absent all | absent all-US",
+      "400 1": "null anon | null no-scope | null all | null all-US",
+      "400 2": "wrong-type anon | wrong-type no-scope | wrong-type all | wrong-type all-US",
+      "400 3": "empty anon | empty no-scope | empty all | empty all-US",
+      "400 4": "sample anon | sample no-scope | sample all | sample all-US",
+      "400 5": "sample-nulls anon | sample-nulls no-scope | sample-nulls all | sample-nulls all-US"
     }
   }
 }

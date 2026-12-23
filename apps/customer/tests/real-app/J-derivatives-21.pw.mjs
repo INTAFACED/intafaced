@@ -199,7 +199,9 @@ test(`${J} #2 opens a position within the cap: the venue position with entry, ma
   const signedBefore = wallet.requests.length;
   const submits = submitsOf(page);
   // Two presses in the same moment: one signature, one order sent.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
+  const openLong = sheet.getByRole('button', { name: 'Open long' });
+  await expect(openLong).toBeEnabled();
+  await openLong.evaluate((b) => {
     b.click();
     b.click();
   });

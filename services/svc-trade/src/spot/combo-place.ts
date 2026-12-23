@@ -1,9 +1,7 @@
 import type { Principal } from '@intafaced/auth';
-import { ZERO, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { ZERO, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
-import type { EngineComboLeg, EngineSubmitResult } from './matching-client.js';
-import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
 export type ComboLegInput = {
@@ -25,16 +23,10 @@ type PlaceWithCombo = PlaceOrderInput & {
   legs?: readonly ComboLegInput[] | null;
 };
 
-const COMBO_LEGS_MISSING = 'missing_combo_legs' as const;
-const RATIO_MISSING = 'missing_ratio' as const;
-const COMBO_DISAGREES = 'combo_disagrees' as const;
-const COMBO_UNSUPPORTED = 'combo_unsupported' as const;
-
 const MISSING_LEGS_MESSAGE = 'a combo requires named legs; trade does not invent a combo book';
 const MISSING_RATIO_MESSAGE = 'a combo leg requires a ratio; trade does not invent a combo book';
 const MISSING_STRIKE_MESSAGE = 'a combo leg requires a strike; trade does not invent a strike';
 const MISSING_EXPIRY_MESSAGE = 'a combo leg requires an expiry; trade does not invent an expiry';
-const DISAGREES_MESSAGE = 'a combo takes a resting combo with the same named legs and ratios; trade does not invent a match';
 const UNSUPPORTED_MESSAGE = 'a combo is not independent option legs; trade does not rest two holds and call it a combo';
 const DOUBLE_HOLD_MESSAGE = 'combo legs would each take a hold; trade posts one hold for the combo, not per-leg invented money';
 
@@ -162,70 +154,6 @@ function comboIntentRefuse(order: { readonly combo?: boolean | null; readonly le
   return null;
 }
 
-function matchingComboRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
-  if (rejected?.code === COMBO_LEGS_MISSING) {
-    return new TradeError(
-      rejected.message && rejected.message.length > 0 ? rejected.message : MISSING_LEGS_MESSAGE,
-      'trade.missing_combo_legs',
-    );
-  }
-  if (rejected?.code === RATIO_MISSING) {
-    return new TradeError(
-      rejected.message && rejected.message.length > 0 ? rejected.message : MISSING_RATIO_MESSAGE,
-      'trade.missing_ratio',
-    );
-  }
-  if (rejected?.code === COMBO_DISAGREES) {
-    return new TradeError(rejected.message && rejected.message.length > 0 ? rejected.message : DISAGREES_MESSAGE, 'trade.combo_disagrees');
-  }
-  if (rejected?.code === COMBO_UNSUPPORTED) {
-    return new TradeError(
-      rejected.message && rejected.message.length > 0 ? rejected.message : UNSUPPORTED_MESSAGE,
-      'trade.combo_unsupported',
-    );
-  }
-  return null;
-}
-
-function matchingSubmitComboRefuse(
-  result:
-    | {
-        readonly rejected?: { readonly code: string; readonly message?: string } | null;
-      }
-    | null
-    | undefined,
-): TradeError | null {
-  if (result == null) return null;
-  return matchingComboRefuse(result.rejected);
-}
-
-function comboRejectResult(code: string, message: string): EngineSubmitResult {
-  return {
-    accepted: false,
-    sequence: null,
-    fills: [],
-    resting: null,
-    rejected: { code, message },
-    cancellations: [],
-    triggered: [],
-  };
-}
-
-function wireLegs(legs: readonly ComboLegInput[]): EngineComboLeg[] {
-  return legs.map((leg) => ({
-    name: readName(leg.name),
-    ratio: (() => {
-      const ratio = readSigned(leg.ratio);
-      return ratio === null ? null : formatAmount(ratio);
-    })(),
-    strike: (() => {
-      const strike = readPositive(leg.strike);
-      return strike === null ? null : formatAmount(strike);
-    })(),
-    expiry: readExpiry(leg.expiry),
-  }));
-}
-
 function stashedFor(
   body: Readonly<Record<string, unknown>> | null,
 ): { combo: boolean | null; legs: readonly Record<string, unknown>[] | null } | null {
@@ -261,37 +189,9 @@ export function withComboPlace(Base: typeof TradeService): typeof TradeService {
       const bound = bindCombo(input);
       const local = comboIntentRefuse(bound);
       if (local) throw local;
-      const order = await super.placeOrder(principal, bound);
-      const refuse = matchingComboRefuse(order.rejectCode ? { code: order.rejectCode } : null);
-      if (refuse) throw refuse;
-      return order;
-    }
-
-    override async applySubmitResult(
-      market: Market,
-      orderId: string,
-      result: EngineSubmitResult,
-    ): ReturnType<TradeService['applySubmitResult']> {
-      const refuse = matchingSubmitComboRefuse(result);
-      if (refuse) {
-        const code = result.rejected?.code ?? COMBO_DISAGREES;
-        await super.applySubmitResult(market, orderId, comboRejectResult(code, refuse.message));
-        throw refuse;
-      }
-      return super.applySubmitResult(market, orderId, result);
-    }
-
-    override toEngineRequest(...args: unknown[]): ReturnType<TradeService['toEngineRequest']> {
-      const req = super.toEngineRequest(...(args as Parameters<TradeService['toEngineRequest']>));
-      const input = args[2] as PlaceWithCombo | undefined;
-      if (!input || !wantsCombo(input)) return req;
-      if (input.combo === false) return req;
-      const legs = readLegs(input);
-      return {
-        ...req,
-        combo: true,
-        ...(legs !== null ? { legs: wireLegs(legs) } : {}),
-      };
+      // The engine runs no combo, so it is refused here, before a hold is booked that nothing would release.
+      if (wantsCombo(bound) && bound.combo !== false) throw new TradeError(UNSUPPORTED_MESSAGE, 'trade.combo_unsupported');
+      return super.placeOrder(principal, bound);
     }
   };
 }

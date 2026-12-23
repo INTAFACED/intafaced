@@ -50,10 +50,6 @@ const schema = baseEnvSchema
       CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ACCOUNT: blankAsAbsent(z.coerce.number().int().min(1).max(1_000_000).optional()),
       CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ADDRESS: blankAsAbsent(z.coerce.number().int().min(1).max(1_000_000).optional()),
       CAMPAIGNS_VOUCHER_ATTEMPT_WINDOW_SECONDS: blankAsAbsent(z.coerce.number().int().min(1).max(31_536_000).optional()),
-      CAMPAIGNS_CODE_BATCH_MAX: blankAsAbsent(z.coerce.number().int().min(1).max(20_000).optional()),
-      CAMPAIGNS_EXPORT_LINK_SECONDS: blankAsAbsent(z.coerce.number().int().min(1).max(604_800).optional()),
-      CAMPAIGNS_ALERT_BUDGET_LEFT_PERCENT: blankAsAbsent(z.coerce.number().int().min(1).max(99).optional()),
-      CAMPAIGNS_ALERT_REDEMPTIONS_PER_HOUR: blankAsAbsent(z.coerce.number().int().min(1).max(10_000_000).optional()),
       CAMPAIGNS_REWARD_PAY_WALLET: blankAsAbsent(
         z
           .string()

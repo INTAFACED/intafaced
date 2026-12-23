@@ -17,9 +17,6 @@ export function NewsWidget({ symbol }: { symbol: string }) {
           <h2>{t('widgetTitle', { symbol })}</h2>
           <NewsNotice text={t('newsNotice')} />
           <p className="lt-muted">{t('widgetEmpty', { symbol })}</p>
-          <a className="lt-link" href="/trade/news">
-            {t('widgetAll')}
-          </a>
         </section>
       ) : null}
     </>

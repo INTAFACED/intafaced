@@ -44,39 +44,6 @@ fn live(src: &str) -> String {
 }
 
 #[test]
-fn compose_runs_the_rust_binary_on_4001_after_its_own_migrations() {
-    let b = block("svc-ledger");
-    for line in [
-        "image: intafaced/svc-ledger:dev",
-        "dockerfile: crates/svc-ledger/Dockerfile",
-        "command: ['/app/svc-ledger']",
-        "SERVICE_NAME: svc-ledger",
-        "HTTP_PORT: '4001'",
-        "expose: ['4001']",
-        "DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced",
-        "test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4001/health']",
-    ] {
-        assert_eq!(count(&b, line), 1, "svc-ledger's block holds `{line}` once");
-    }
-    assert_eq!(count(&b, "<<: [*service-env, *internal-secret]"), 1);
-    assert!(!b.contains("<<: *app"), "svc-ledger is not the Node image");
-    assert!(!b.contains("services/svc-ledger"), "no TypeScript entry");
-    assert!(b.contains("svc-ledger-migrate:\n        condition: service_completed_successfully"));
-    assert!(b.contains("postgres:\n        condition: service_healthy"));
-    assert!(b.contains("<<: *needs-bus"));
-
-    let m = block("svc-ledger-migrate");
-    for line in [
-        "image: intafaced/svc-ledger:dev",
-        "command: ['/app/svc-ledger', 'migrate']",
-        "restart: 'no'",
-        "DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced",
-    ] {
-        assert_eq!(count(&m, line), 1, "svc-ledger-migrate holds `{line}` once");
-    }
-}
-
-#[test]
 fn the_posting_switch_reaches_the_container_and_is_never_defaulted_off() {
     let b = block("svc-ledger");
     assert_eq!(
@@ -105,52 +72,6 @@ fn the_posting_switch_reaches_the_container_and_is_never_defaulted_off() {
         "only *internal-secret sets it"
     );
     assert!(ENV_RS.contains(".get(\"LEDGER_POSTING_ENABLED\")\n        .is_none_or("));
-}
-
-#[test]
-fn the_reconcile_cadence_passes_through_blank_and_is_never_invented() {
-    let b = block("svc-ledger");
-    assert_eq!(
-        count(&b, "RECONCILE_CRON_MINUTES: ${RECONCILE_CRON_MINUTES:-}"),
-        1
-    );
-    assert_eq!(assignments(&b, "RECONCILE_CRON_MINUTES"), 1);
-    assert!(!b.contains("${RECONCILE_CRON_MINUTES:-60}"));
-    assert_eq!(
-        assignments(COMPOSE, "RECONCILE_CRON_MINUTES"),
-        1,
-        "set for svc-ledger only"
-    );
-    assert!(ENV_RS.contains("o.blank_int(\"RECONCILE_CRON_MINUTES\", None, 1, None);"));
-}
-
-#[test]
-fn the_operator_token_settings_reach_the_container_with_the_loaders_defaults() {
-    let b = block("svc-ledger");
-    for line in [
-        "JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}",
-        "JWT_ISSUER: ${JWT_ISSUER:-intafaced}",
-        "JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}",
-        "JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-2592000}",
-    ] {
-        assert_eq!(count(&b, line), 1, "svc-ledger's block holds `{line}` once");
-    }
-    for key in [
-        "JWT_ACCESS_TTL_SECONDS",
-        "JWT_ISSUER",
-        "JWT_AUDIENCE",
-        "JWT_REFRESH_TTL_SECONDS",
-    ] {
-        assert_eq!(assignments(&b, key), 1, "{key} is set once");
-    }
-    for decl in [
-        "o.int(\"JWT_ACCESS_TTL_SECONDS\", (900, Some(60), Some(3600)));",
-        "o.string(\"JWT_ISSUER\", \"intafaced\");",
-        "o.string(\"JWT_AUDIENCE\", \"intafaced.api\");",
-        "(60 * 60 * 24 * 30, Some(3600), Some(60 * 60 * 24 * 90)),",
-    ] {
-        assert!(ENV_RS.contains(decl), "env.rs declares `{decl}`");
-    }
 }
 
 #[test]

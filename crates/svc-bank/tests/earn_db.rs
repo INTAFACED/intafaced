@@ -2122,6 +2122,55 @@ fn refuses_a_change_with_no_approval_or_one_bound_to_another_rate_and_records_no
 }
 
 #[test]
+fn opening_funding_and_closing_a_pool_each_want_a_second_person() {
+    let Some(b) = bank() else { return };
+    let pool = open_staking(&b);
+    b.ledger.fees("5");
+    let state = || {
+        let pools = b.count("SELECT count(*) FROM bank.earn_pools");
+        (b.desk.consumed(), b.ledger.len(), pools)
+    };
+    let before = state();
+    let doors = [
+        (
+            "ops.createEarnPool",
+            obj(&[
+                ("poolId", Json::str(uuid())),
+                ("assetId", Json::str("USDT")),
+                ("kind", Json::str("flexible")),
+                ("name", Json::str("TEST opened alone")),
+                ("aprBps", Json::int(150)),
+                ("termDays", Json::Null),
+                ("minDeposit", Json::str("10")),
+            ]),
+        ),
+        (
+            "ops.fundPool",
+            obj(&[
+                ("poolId", Json::str(pool.clone())),
+                ("fundingId", Json::str("f-alone")),
+                ("amount", Json::str("5")),
+            ]),
+        ),
+        (
+            "ops.setEarnPoolStatus",
+            obj(&[
+                ("poolId", Json::str(pool.clone())),
+                ("status", Json::str("closed")),
+                ("reason", Json::str("TEST: one person alone")),
+                ("revision", Json::int(1)),
+            ]),
+        ),
+    ];
+    for (path, input) in doors {
+        let a = call(&b, OPERATOR, TREASURY, path, &input);
+        assert_eq!(a.cause(), "action_approval.missing", "{path}");
+    }
+    assert_eq!(state(), before);
+    assert_eq!(b.pool(&pool).status, "open");
+}
+
+#[test]
 fn one_approval_writes_one_record_the_service_replays_the_record_it_already_wrote() {
     let Some(b) = bank() else { return };
     let t = flexible();

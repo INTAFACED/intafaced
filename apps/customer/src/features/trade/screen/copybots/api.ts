@@ -17,30 +17,19 @@ import {
   MARKET_SIGNALS_LIST,
   MARKET_SIGNALS_MINE,
   MARKET_SIGNALS_PUBLISH,
-  type MarketSignal,
-  type MarketSignalVetting,
 } from '@intafaced/contracts/market-procedures';
 import { z } from 'zod';
 import {
   LEADER_MODES,
-  botListRowSchema,
-  copiedMarketSchema,
-  copiedPositionSchema,
   copiedPositionsSchema,
   copyAckSchema,
   copyDeskSchema,
-  copyPositionSchema,
-  copySkipSchema,
   followPositionsSchema,
   gridBotSchema,
-  leadTradeSchema,
   leaderPageSchema,
   leaderProfileSchema,
-  leaderRowSchema,
-  leaderTradeSchema,
   signalWebhookSchema,
   studioListSchema,
-  studioStrategySchema,
 } from '@intafaced/contracts/trade-copy-room';
 import { parsesAs, type ApiClient, callAs } from '../../../../shared/api';
 import { createToolApi } from '../../tool-api';
@@ -85,14 +74,7 @@ import {
 } from '@intafaced/contracts/trade-bots-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TRADE_ALGO_POLICY, TRADE_ALGO_CREATE_TWAP, TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
-
-export type CopyDesk = z.infer<typeof copyDeskSchema>;
-
-export type SignalWebhook = z.infer<typeof signalWebhookSchema>;
-export type ProviderSignal = MarketSignal;
-export type SignalVetting = MarketSignalVetting;
-export type SignalEarnings = z.output<typeof MARKET_SIGNALS_EARNINGS.output>;
-export type SignalPublishRequest = {
+type SignalPublishRequest = {
   publishKey: string;
   title: string;
   description: string;
@@ -106,24 +88,9 @@ const SIGNAL_PAGE = 50;
 
 export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
 
-export type BotListRow = z.infer<typeof botListRowSchema>;
-export const BOT_LIST_PAGE = 50;
-export const BOT_LIST_MAX = 500;
-
-export type StudioStrategy = z.infer<typeof studioStrategySchema>;
-
-export type LeaderMode = (typeof LEADER_MODES)[number];
-
-export type LeaderRow = z.infer<typeof leaderRowSchema>;
-
-export type LeaderProfile = z.infer<typeof leaderProfileSchema>;
-
-export type LeaderTrade = z.infer<typeof leaderTradeSchema>;
-
-export type CopyPosition = z.infer<typeof copyPositionSchema>;
+type LeaderMode = (typeof LEADER_MODES)[number];
 
 export type GridBot = z.infer<typeof gridBotSchema>;
-export type GridWithdrawal = ProcedureOutput<typeof TRADE_BOTS_GRID_WITHDRAW_PROFIT>;
 export type GridTopUpRequest = { botId: string; requestId: string; asset: string; amount: string };
 export type GridModifyRequest = { botId: string; trailing: boolean; shiftLimitPercent: string; minGridCount: number | null };
 export type GridExitsRequest = { botId: string; stopBelow: string; stopAbove: string; rsiBelow?: string };
@@ -143,22 +110,12 @@ export type GridRequest = {
   investment: string;
   owner?: string;
 };
-export type CopiedPosition = z.infer<typeof copiedPositionSchema>;
-export type CopiedMarket = z.infer<typeof copiedMarketSchema>;
-
-export type LeadEarnings = ProcedureOutput<typeof TRADE_COPY_LEAD_EARNINGS>;
 const LEAD_EARNINGS_PAGE = 50;
-
-export type LeadTrade = z.infer<typeof leadTradeSchema>;
-
-export type LeadCopier = ProcedureOutput<typeof TRADE_COPY_LEAD_COPIERS>[number];
-
-export type CopySkip = z.infer<typeof copySkipSchema>;
 
 const LEADER_PAGE = 50;
 const LEADER_TRADES_PAGE = 20;
 
-export type FollowRequest = {
+type FollowRequest = {
   leaderId?: string;
   leaderRef?: string;
   region: string;

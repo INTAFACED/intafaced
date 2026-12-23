@@ -1757,6 +1757,9 @@ importers:
       '@intafaced/venue-hyperliquid':
         specifier: workspace:*
         version: link:../../packages/venue-hyperliquid
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
       '@intafaced/venue-sim':
         specifier: workspace:*
         version: link:../../packages/venue-sim

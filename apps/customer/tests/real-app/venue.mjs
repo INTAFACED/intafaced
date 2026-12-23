@@ -313,7 +313,8 @@ export async function connectVenueWallet(who, privateKey) {
 export async function openVenueDesk(page, who, path, privateKey) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
-  await signIn(page, who);
+  // By way of a page that asks the venue nothing: Home asks for prices that no desk's recording holds, so a slow step past it failed a replay.
+  await signIn(page, who, '/verification');
   await page.goto(path);
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();

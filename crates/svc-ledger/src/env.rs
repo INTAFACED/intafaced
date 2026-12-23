@@ -4,8 +4,7 @@
 //! what `env.ts` reads after it: the reconciliation rails' statement and open-items addresses, the clock-skew bound and
 //! the idempotency conflict mode. Same defaults, same refusals, every problem of the schema listed at once in its order.
 //!
-//! The loaded values are kept as the TypeScript's `env` object (`LedgerEnv::json`, in its key order), which
-//! `tests/env_parity.rs` holds to the TypeScript's own answers.
+//! The loaded values are kept as the TypeScript's `env` object (`LedgerEnv::json`, in its key order).
 
 use std::collections::BTreeMap;
 
@@ -364,7 +363,7 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     use super::*;
 
-    fn mode(vars: &[(&str, &str)]) -> &'static str {
+    fn loaded(vars: &[(&str, &str)]) -> Result<LedgerEnv, EnvError> {
         let secret = "s".repeat(32);
         let mut source: BTreeMap<String, String> = [
             ("NODE_ENV", "test"),
@@ -381,9 +380,84 @@ mod tests {
         for (k, v) in vars {
             source.insert((*k).to_owned(), (*v).to_owned());
         }
-        match load(&source) {
+        load(&source)
+    }
+
+    fn mode(vars: &[(&str, &str)]) -> &'static str {
+        match loaded(vars) {
             Ok(env) => env.idempotency_conflict_mode,
             Err(e) => panic!("{vars:?}: {}", e.message),
+        }
+    }
+
+    #[test]
+    fn posting_stops_on_every_word_that_is_not_a_yes() {
+        assert!(loaded(&[]).unwrap().flag("LEDGER_POSTING_ENABLED"));
+        for (word, posting) in [
+            ("true", true),
+            (" YES ", true),
+            ("On", true),
+            ("1", true),
+            ("false", false),
+            ("off", false),
+            ("0", false),
+            ("", false),
+            ("maybe", false),
+        ] {
+            let env = loaded(&[("LEDGER_POSTING_ENABLED", word)]).unwrap();
+            assert_eq!(env.flag("LEDGER_POSTING_ENABLED"), posting, "{word:?}");
+        }
+    }
+
+    #[test]
+    fn the_custody_layer_is_off_unless_it_says_on_and_a_word_it_does_not_know_is_refused() {
+        let custody = |vars: &[(&str, &str)]| {
+            loaded(vars).map(|env| env.str("LEDGER_CUSTODY_LAYER").unwrap().to_owned())
+        };
+        assert_eq!(custody(&[]).unwrap(), "off");
+        for (word, layer) in [("on", "on"), (" ON ", "on"), ("off", "off"), ("  ", "off")] {
+            assert_eq!(
+                custody(&[("LEDGER_CUSTODY_LAYER", word)]).unwrap(),
+                layer,
+                "{word:?}"
+            );
+        }
+        let refused = custody(&[("LEDGER_CUSTODY_LAYER", "maybe")]).unwrap_err();
+        assert!(
+            refused.message.contains("LEDGER_CUSTODY_LAYER"),
+            "{}",
+            refused.message
+        );
+    }
+
+    #[test]
+    fn a_short_or_missing_secret_is_refused() {
+        let short = "s".repeat(31);
+        for key in ["JWT_ACCESS_SECRET", "INTERNAL_SERVICE_SECRET"] {
+            for value in [short.as_str(), ""] {
+                let refused = loaded(&[(key, value)]).unwrap_err();
+                assert!(refused.message.contains(key), "{key}: {}", refused.message);
+            }
+        }
+    }
+
+    #[test]
+    fn a_statement_or_snapshot_is_read_only_over_https_or_from_this_machine() {
+        for key in [
+            "LEDGER_RECONCILE_OUTSIDE_SNAPSHOT_URL",
+            "LEDGER_RECONCILE_RAIL_ACME_BANK_URL",
+            "LEDGER_RECONCILE_OPEN_ITEMS_ACME_BANK_URL",
+            "LEDGER_RECONCILE_REPORT_VENUE_URL",
+        ] {
+            for url in ["https://rail.example/a", "http://127.0.0.1:9/a"] {
+                assert!(loaded(&[(key, url)]).is_ok(), "{key} {url}");
+            }
+            let refused = loaded(&[(key, "http://rail.example/a")]).unwrap_err();
+            assert!(
+                refused.message.contains(SNAPSHOT_URL_MESSAGE),
+                "{key}: {}",
+                refused.message
+            );
         }
     }
 

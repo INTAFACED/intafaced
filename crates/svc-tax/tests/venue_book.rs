@@ -1187,25 +1187,31 @@ fn a_price_the_person_enters_gives_the_lot_its_cost() {
     assert_eq!(text(&j, "realizedUsd"), Some(realised));
 }
 
+// Catches: futures dollars (`USDC-PERP`) booked as a coin with an unknown cost, which hid the whole result (#16581);
+// the asset id is a plain string, so no type or schema tells a dollar from a coin.
 #[test]
 fn a_dollar_coin_credited_is_not_a_position() {
-    let mut a = activity(vec![], "0");
-    a.arrivals = Some(vec![VenueArrival {
-        arrival_id: "r1".to_owned(),
-        kind: "deposit".to_owned(),
-        asset: "USDC".to_owned(),
-        amount: "268.31".to_owned(),
-        arrived_at: ARRIVED.to_owned(),
-    }]);
-    let j = venue_with(
-        empty_main(),
-        Some(&read(vec![a.clone()])),
-        EngineMethod::Fifo,
-        &VenueExtras {
-            inflows: inflows_of(&a),
-            override_price_per_unit: None,
-        },
-    );
-    assert!(list(&j, "lots").is_empty());
-    assert!(list(&j, "assets").is_empty());
+    for asset in ["USDC", "USDC-PERP"] {
+        let mut a = activity(vec![], "0");
+        a.balances = vec![balance(asset, "268.31")];
+        a.arrivals = Some(vec![VenueArrival {
+            arrival_id: "r1".to_owned(),
+            kind: "deposit".to_owned(),
+            asset: asset.to_owned(),
+            amount: "268.31".to_owned(),
+            arrived_at: ARRIVED.to_owned(),
+        }]);
+        let j = venue_with(
+            empty_main(),
+            Some(&read(vec![a.clone()])),
+            EngineMethod::Fifo,
+            &VenueExtras {
+                inflows: inflows_of(&a),
+                override_price_per_unit: None,
+            },
+        );
+        assert!(list(&j, "lots").is_empty(), "{asset}");
+        assert!(list(&j, "assets").is_empty(), "{asset}");
+        assert!(list(&j, "residuals").is_empty(), "{asset}");
+    }
 }

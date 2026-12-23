@@ -31,7 +31,7 @@ export interface MoneyPublicDoor {
 }
 
 export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
-  'trade.convert.execute',
+  'trade.convert.accept',
   'trade.otc.accept',
   'trade.otc.settle',
   'trade.algo.createTwap',
@@ -59,14 +59,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
 
 export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
   {
-    id: 'trade.trpc.create',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/orders.create',
-    what: 'place a spot/futures order over tRPC',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
     id: 'trade.stream.token',
     module: 'trade',
     method: 'POST',
@@ -91,11 +83,11 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     control: { kind: 'edge-module', module: 'trade' },
   },
   {
-    id: 'trade.convert.execute',
+    id: 'trade.convert.accept',
     module: 'trade',
     method: 'POST',
-    path: '/api/trade/trpc/convert.execute',
-    what: 'execute a convert (instant swap commitment)',
+    path: '/api/trade/trpc/convert.accept',
+    what: 'accept a convert quote (instant swap commitment)',
     control: { kind: 'edge-module', module: 'trade' },
   },
   {

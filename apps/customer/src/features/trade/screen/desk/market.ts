@@ -38,7 +38,7 @@ export interface DeskMarket {
 
 const published = (value: string | undefined): string | null => (value && value !== 'not set' ? value : null);
 
-export function toDeskMarket(listing: DeskListing): DeskMarket {
+function toDeskMarket(listing: DeskListing): DeskMarket {
   const stateOpen = listing.lifecycle ? (DESK_MODES as readonly string[]).includes(listing.lifecycle.state) : true;
   return {
     symbol: listing.symbol,

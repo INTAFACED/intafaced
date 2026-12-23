@@ -4,6 +4,7 @@ import { marketName, num } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { readWalletFunds, useOwnerReader, usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
+import { useOwnFigures } from '../own-figures';
 import { ListRow, SheetLine } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy } from './copy';
 import { Chosen, Grey } from './figures';
@@ -45,6 +46,7 @@ export function Picker({
   onWallet: () => void;
 }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const [query, setQuery] = useState('');
   const { pairs, cash, rows, balances } = trade;
   const funding = kind === 'from' || (kind === 'pay' && trade.tab === 'buy');
@@ -110,7 +112,7 @@ export function Picker({
                 lead={<Icon name="trade" />}
                 name={t('{asset} balance', { asset: PAY })}
                 sub={t('Trading account')}
-                value={cents(freeOf(balances, PAY))}
+                value={own(cents(freeOf(balances, PAY)))}
                 note={<Grey>{t('Spot available')}</Grey>}
                 trailing={<Chosen />}
                 onPress={onPicked}
@@ -132,7 +134,7 @@ export function Picker({
               const price = priceOf(asset);
               const value =
                 kind === 'from'
-                  ? shownAmount(partner ? partner.available : freeOf(balances, asset), asset)
+                  ? own(shownAmount(partner ? partner.available : freeOf(balances, asset), asset))
                   : price === null
                     ? '—'
                     : num.price(price);
@@ -193,6 +195,7 @@ export function Picker({
 
 function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp; onDeposit: () => void }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const held = useWalletCash(owner, status.deposit);
   const door = (href: string, row: ReactNode) => (isHiddenPath(href) ? null : <li>{row}</li>);
   return (
@@ -204,7 +207,7 @@ function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp;
             lead={<Icon name="money" />}
             name={t('Your wallet')}
             sub={t('Deposit to trading')}
-            value={cents(held)}
+            value={own(cents(held))}
             note={<Grey>{PAY}</Grey>}
             onPress={onDeposit}
             chevron
@@ -213,10 +216,6 @@ function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp;
         {door(
           '/bank/ramps/new',
           <Row lead={<Icon name="bank" />} name={t('Card or bank')} sub={t('Through the partner')} href="/bank/ramps/new" chevron />,
-        )}
-        {door(
-          '/wallet/receive',
-          <Row lead={<Icon name="receive" />} name={t('Another wallet')} sub={t('Send to your address')} href="/wallet/receive" chevron />,
         )}
       </Rows>
     </div>

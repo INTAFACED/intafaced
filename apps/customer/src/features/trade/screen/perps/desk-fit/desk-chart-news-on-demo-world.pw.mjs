@@ -47,10 +47,5 @@ for (const [width, height] of [
     await expect(news).toBeVisible();
     await menuItem('Hide news');
     await expect(news).toHaveCount(0);
-
-    await menuItem('News');
-    await news.getByRole('link', { name: 'Open news for every market' }).click();
-    await expect(page).toHaveURL(/\/trade\/news$/);
-    await expect(page.getByRole('status').filter({ hasText: NOTICE })).toHaveCount(1);
   });
 }

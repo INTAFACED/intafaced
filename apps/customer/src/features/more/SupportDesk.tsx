@@ -20,9 +20,7 @@ import { usePreferences } from '../../shared/preferences';
 import type { Resource } from '../../shared/resource';
 import { helpCategoryHref, helpHref, kbArticleText, kbMinutes, useTopics, type Topic } from '../public';
 import { navigate } from '../../app/location';
-import { betaHidden } from '../../app/feature-registry';
 import { categoryLabel } from './support-category';
-import { chatCopy } from './support-chat-copy';
 import { deskCopy } from './support-desk-copy';
 import {
   customerStatus,
@@ -282,18 +280,9 @@ export function RequestKnown({ mine, id }: { mine: MyRequests; id: string }) {
 
 function SupportReach() {
   const { t } = copy.useCopy();
-  const chat = chatCopy.useCopy();
   return (
     <Pane title={t('reach')}>
       <ul className="support-links">
-        {betaHidden('/support/chat') ? null : (
-          <li>
-            <a href="/support/chat">
-              <Icon name="chat" small />
-              {chat.t('openChat')}
-            </a>
-          </li>
-        )}
         <li>
           <a href="/help">
             <Icon name="book" small />
@@ -421,7 +410,6 @@ export function SupportAnswers({
   const library = useTopics();
   const shelf: readonly Topic[] | null = library.resource.status === 'ready' ? library.resource.data.categories : null;
   const [picked, setPicked] = useState<string>(ALL_TOPICS);
-  const chat = chatCopy.useCopy();
   const start = (
     <Key variant="grey" onClick={onStartRequest}>
       {desk.t('startRequestFromHelp')}
@@ -486,21 +474,18 @@ export function SupportAnswers({
                       [
                         [supportNewHref(), 'plus', desk.t('pageNewRequest'), desk.t('reachNewHow')],
                         [SUPPORT_TICKETS_HREF, 'chat', desk.t('tabRequests'), desk.t('reachMineHow')],
-                        ['/support/chat', 'chat', chat.t('openChat'), desk.t('reachChatHow')],
                       ] as const
-                    )
-                      .filter(([href]) => !betaHidden(href))
-                      .map(([href, icon, name, how]) => (
-                        <tr key={href}>
-                          <td>
-                            <a className="app-helptable__name" href={href}>
-                              <Icon name={icon} small />
-                              <span>{name}</span>
-                            </a>
-                          </td>
-                          <td>{how}</td>
-                        </tr>
-                      ))}
+                    ).map(([href, icon, name, how]) => (
+                      <tr key={href}>
+                        <td>
+                          <a className="app-helptable__name" href={href}>
+                            <Icon name={icon} small />
+                            <span>{name}</span>
+                          </a>
+                        </td>
+                        <td>{how}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
                 <table className="app-helptable support-reach" aria-label={desk.t('topicsHeading')} data-testid="support-topics">

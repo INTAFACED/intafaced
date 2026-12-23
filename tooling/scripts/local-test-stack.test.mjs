@@ -122,13 +122,15 @@ console.log('local-test-stack: 6 refusal checks passed');
   assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
   const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
   try {
-    for (const venue of [undefined, 'on', 'hl-testnet']) {
+    for (const venue of [undefined, 'on', 'hl-testnet', 'practice']) {
       if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
       else process.env.LOCAL_STACK_USER_VENUE = venue;
       const minted = { ...PLAN_SECRETS, tradeAgentKeySeed: mintLocalTestSecret('tradeAgentKeySeed') };
       const trade = localTestServiceEnvs(minted).find((d) => d.name === 'trade').env;
       assert.equal(trade.TRADE_AGENT_KEY_SEED, minted.tradeAgentKeySeed, `trade gets the minted seed (venue=${venue ?? 'off'})`);
       assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
+      if (venue)
+        assert.equal(trade.TRADE_BUILDER_FEE_POSTER, venue === 'practice' ? 'off' : 'on', `no practice fee is posted as ours: ${venue}`);
     }
   } finally {
     if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
@@ -162,13 +164,17 @@ console.log('local-test-stack: 6 refusal checks passed');
 }
 
 {
-  const { liveTestNetworkRefusal, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
+  const { liveTestNetworkRefusal, practiceNoStart, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
+  assert.equal(practiceNoStart().length, 2, 'our builder address and our own wallet get no practice money');
+  for (const address of practiceNoStart())
+    assert.match(address, /^0x[0-9a-fA-F]{40}$/, 'the exchange knows an account by its bare address');
   assert.equal(userVenueKind(undefined), null, 'unset starts no venue');
   for (const raw of [undefined, '', 'off', 'yes', '1', 'true', ' on-ish ']) {
     const env = raw === undefined ? {} : { LOCAL_STACK_LIVE_TEST_NETWORK: raw };
-    assert.match(liveTestNetworkRefusal('hl-testnet', env) ?? '', /LOCAL_STACK_LIVE_TEST_NETWORK=on/, `refused: ${JSON.stringify(raw)}`);
+    for (const kind of ['hl-testnet', 'practice'])
+      assert.match(liveTestNetworkRefusal(kind, env) ?? '', /LOCAL_STACK_LIVE_TEST_NETWORK=on/, `${kind} refused: ${JSON.stringify(raw)}`);
   }
-  assert.equal(liveTestNetworkRefusal('hl-testnet', { LOCAL_STACK_LIVE_TEST_NETWORK: 'on' }), null);
+  for (const kind of ['hl-testnet', 'practice']) assert.equal(liveTestNetworkRefusal(kind, { LOCAL_STACK_LIVE_TEST_NETWORK: 'on' }), null);
   assert.equal(liveTestNetworkRefusal('hl-testnet', { LOCAL_STACK_LIVE_TEST_NETWORK: ' on ' }), null);
   for (const kind of [null, 'sim', 'hl-recorded']) assert.equal(liveTestNetworkRefusal(kind, {}), null, `kind ${kind}`);
   let started = null;

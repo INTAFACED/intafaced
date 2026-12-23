@@ -5,6 +5,8 @@ import {
   assertSignatureMatches,
   assertSignerMaySign,
   refuseTestVenueOutsideTest,
+  entryWithExitsOf,
+  entryWithExitsProblem,
   triggerChangeRule,
   venueClientOrderId,
   type AsOf,
@@ -159,6 +161,8 @@ const STALE_RULE = 'While the live prices are away you can only cancel, and noth
 const REMOVAL_RULE =
   "Margin can be taken out while what stays is at least the larger of the position's value over its leverage and a tenth of its value.";
 
+const LISTING_KEPT_MS = 1_000;
+
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
 const times = (x: number): Amount => parseAmount(String(x));
@@ -167,6 +171,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   readonly venue: UserVenueDescriptor;
   readonly chainId: number;
   private lastNonce = 0;
+  private listing: AsOf<readonly UserVenueMarket[]> | null = null;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -181,7 +186,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       sequencedDepth: true,
       proofLevel: 'simulator',
       practice: true,
-      exitsJoinEntry: true,
+      exitsWithEntry: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
       signsExpiry: true,
@@ -231,7 +236,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   // The market
 
+  protected override listingChanged(): void {
+    this.listing = null;
+  }
+
+  /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one, which says when it was made. */
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
+    if (account !== null) return this.marketsFor(account);
+    const age = this.listing ? this.clock().getTime() - this.listing.asOf.getTime() : -1;
+    if (this.listing && age >= 0 && age < LISTING_KEPT_MS) return this.listing;
+    return (this.listing = Object.freeze(this.marketsFor(null)));
+  }
+
+  private marketsFor(account: UserVenueAccount | null): AsOf<readonly UserVenueMarket[]> {
     const now = this.clock();
     const home = homeTermsAt(now);
     const rates = account ? this.ratesOf(this.of(account)) : null;
@@ -260,7 +277,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         priceBandBps: null,
         priceBand: { known: false },
         maxOpenOrders: MAX_OPEN_ORDERS,
-        attachedExits: true,
+        attachedExits: false,
         builderFeeCapBps: { known: true, value: BUILDER_FEE_CAP_BPS },
         listedBy: m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false },
         oracleRule: { known: false },
@@ -550,7 +567,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private namedOrder(intent: VenueIntent): string | null {
     if (intent.kind === 'place_order' || intent.kind === 'cancel_order') return venueClientOrderId(this.venue.id, intent.clientOrderKey);
     if (intent.kind === 'replace_order') return venueClientOrderId(this.venue.id, intent.order.clientOrderKey);
-    return null;
+    const group = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders) : null;
+    return group && venueClientOrderId(this.venue.id, group.entry.clientOrderKey);
   }
 
   private checkSigner(state: AccountState, { account, signer, intent }: Pick<PreparedVenueAction, 'account' | 'signer' | 'intent'>): void {
@@ -567,6 +585,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (absent) this.refuse('not_offered', absent);
     switch (intent.kind) {
       case 'place_order':
+        if (intent.parentClientOrderKey)
+          this.refuse('not_offered', 'a stop or a target that belongs to an entry is signed together with it');
         this.checkOne(state, intent);
         return;
       case 'place_orders': {
@@ -575,10 +595,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           this.refuse('venue_rejected', `orders sent together are 2 to ${ORDERS_PER_ACTION}`);
         if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
           this.refuse('venue_rejected', 'each order sent together has its own key');
+        const group = entryWithExitsOf(orders);
         for (const order of orders) {
           if (order?.kind !== 'place_order') this.refuse('venue_rejected', 'only orders are sent together');
+          if (!group && order.trigger) this.refuse('not_offered', 'a stop or a target goes with the entry it belongs to, or on its own');
           if (!arrived) this.checkOne(state, order);
         }
+        const problem = group && entryWithExitsProblem(group);
+        if (problem) this.refuse('not_offered', problem);
         return;
       }
       case 'replace_order': {
@@ -729,12 +753,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     switch (intent.kind) {
       case 'place_order':
         return this.accepted(seen(this.placeOrder(tx, intent).order));
-      case 'place_orders':
-        // Each part is answered for itself: an entry that is refused leaves its stop and target nothing to belong to.
-        return this.accepted(
-          null,
-          intent.orders.map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
-        );
+      case 'place_orders': {
+        // Each part is answered for itself. An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
+        const group = entryWithExitsOf(intent.orders);
+        const entry = group ? [this.accepted(this.placeOrder(tx, group.entry).order)] : [];
+        return this.accepted(null, [
+          ...entry,
+          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
+        ]);
+      }
       case 'cancel_order':
         return this.accepted(this.cancelNamed(tx, intent.symbol, venueClientOrderId(this.venue.id, intent.clientOrderKey)));
       case 'cancel_orders':
@@ -810,7 +837,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { trigger } = o.order;
     if (!trigger || trigger.state !== 'waiting') return this.refuse('order_final', 'this stop or target has already gone off');
     const moved = { ...trigger, price: intent.triggerPrice };
-    const entry = o.parent && o.parent.filled === ZERO ? tx.state.orders.get(o.parent.cloid) : undefined;
+    const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
     const now = entry?.order.price ?? mark;
     if (crossesTrigger(o.order.side, moved, now))
       this.refuse(
@@ -875,9 +902,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const free = min(atLeastZero(now?.free ?? sub(total, inOrders)), atLeastZero(total));
     const locked = sub(total, free);
     const ordered = min(inOrders, atLeastZero(locked));
-    return this.priced(s, [
-      { asset: ASSET, free, locked, total, lockedBy: { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO } },
-    ]);
+    const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
+    const positions = (now?.positions ?? [])
+      .map((p) => this.viewOf(p))
+      .map(({ symbol, side, margin }) => ({ symbol, side, margin }))
+      .sort((a, b) => a.symbol.localeCompare(b.symbol));
+    const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
+    return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }]);
   }
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
@@ -911,7 +942,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const s = this.of(account);
     const now = this.clock();
     const span = Object.hasOwn(RANGE_MS, range) ? RANGE_MS[range] : RANGE_MS.day;
-    const all = this.store.points(s.no, Math.max(0, now.getTime() - span));
+    const since = Math.max(0, now.getTime() - span);
+    // The last point before the range is where it starts, or the range would miss what the first trade in it cost.
+    const all = this.store.points(s.no, since).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
     const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
     const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
     const live = this.riskIn(s);

@@ -1,4 +1,3 @@
-import { formatUnits } from 'viem';
 import { ADDRESS, APP_CHAIN_ID } from './eip1193';
 import { PermitRefused, toBaseUnits as permitBaseUnits } from './permit';
 
@@ -28,35 +27,7 @@ export function toBaseUnits(amount: string, decimals: number): bigint | null {
   }
 }
 
-export function isTokenDecimals(answer: string | null): boolean {
-  if (!answer || !/^0x[0-9a-fA-F]{64}$/.test(answer)) return false;
-  return BigInt(answer) <= 255n;
-}
-
 export const isContractCode = (code: string) => code !== '0x' && code !== '0x0' && code.length > 2;
-
-export const DECIMALS_CALL = '0x313ce567';
-
-export type ScanResult =
-  | { kind: 'address'; address: string; chainId: number | null; token?: string }
-  | { kind: 'connect'; uri: string }
-  | { kind: 'otherNetwork'; chainId: number }
-  | { kind: 'unknown' };
-
-export function readScan(input: string, appChainId: number = APP_CHAIN_ID): ScanResult {
-  const text = input.trim();
-  if (ADDRESS.test(text)) return { kind: 'address', address: text, chainId: null };
-  if (/^wc:[0-9a-f-]+@\d+\?/i.test(text)) return { kind: 'connect', uri: text };
-  const pay = /^ethereum:(?:pay-)?(0x[0-9a-fA-F]{40})(?:@(\d{1,12}))?(?:\/([A-Za-z]\w*))?(?:\?(.*))?$/.exec(text);
-  if (!pay) return { kind: 'unknown' };
-  const chainId = pay[2] === undefined ? null : Number(pay[2]);
-  if (chainId !== null && chainId !== appChainId) return { kind: 'otherNetwork', chainId };
-  const fn = pay[3];
-  if (fn === undefined) return { kind: 'address', address: pay[1]!, chainId };
-  if (fn !== 'transfer') return { kind: 'unknown' };
-  const recipient = new URLSearchParams(pay[4] ?? '').get('address');
-  return recipient && ADDRESS.test(recipient) ? { kind: 'address', address: recipient, chainId, token: pay[1]! } : { kind: 'unknown' };
-}
 
 export const receivePayload = (address: string, chainId: number = APP_CHAIN_ID) => `ethereum:${address}@${chainId}`;
 
@@ -66,10 +37,6 @@ const NATIVE: Readonly<Record<number, { symbol: string; decimals: number }>> = {
   31337: { symbol: 'ETH', decimals: 18 },
 };
 export const nativeCurrency = (chainId: number = APP_CHAIN_ID) => (Object.hasOwn(NATIVE, chainId) ? NATIVE[chainId]! : null);
-
-export function tokenAmount(baseUnits: string, decimals: number | null, rawUnits: (amount: string) => string): string {
-  return decimals === null ? rawUnits(baseUnits) : formatUnits(BigInt(baseUnits), decimals);
-}
 
 export function exactUnits(units: bigint, decimals: number): string {
   const negative = units < 0n;
@@ -110,4 +77,4 @@ function nameKey(name: string): string {
     .toLowerCase();
 }
 
-export const shortContract = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+const shortContract = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;

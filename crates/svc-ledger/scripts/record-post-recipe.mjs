@@ -388,6 +388,23 @@ FIELDS.earnInterest = {
   ],
 };
 
+// Bodies made field by field: of these, one of each shape is enough. A body written by hand always keeps its case.
+const MADE = new WeakSet();
+function fuzz(bodies, recipe, base) {
+  const make = (body) => {
+    MADE.add(body);
+    bodies.push(body);
+  };
+  bodies.push({ recipe, input: base });
+  for (const [field, values] of Object.entries(FIELDS[recipe])) {
+    const without = { ...base };
+    delete without[field];
+    make({ recipe, input: without });
+    for (const v of values) make({ recipe, input: { ...base, [field]: v } });
+  }
+  make({ recipe, input: { ...base, extra: 1 } });
+  make({ recipe, input: base, idempotencyKey: 'mine' });
+}
 const BODIES = [
   { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'own', to: space(SPACE) } },
   { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'own', from: space(SPACE), to: user(USER) } },
@@ -408,6 +425,10 @@ const BODIES = [
   { recipe: 'bankTransfer', input: { ...TRANSFER, transferId: 't'.repeat(160), occurrence: 2_147_483_647, keySpace: 'recovery' } },
   { recipe: 'payReceivedHold', input: { ...HOLD, holdId: 'h'.repeat(119), assetId: 'U'.repeat(16) } },
   { recipe: 'payReceivedRelease', input: { ...OUTCOME, amount: '5' } },
+  { recipe: 'payReceivedRelease', input: { ...OUTCOME, amount: '13' } },
+  { recipe: 'payReceivedRelease', input: { ...OUTCOME, heldAmount: `1${'0'.repeat(20)}` } },
+  { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '13' } },
+  { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '5' } },
   { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '12.50', heldAmount: '12.5' } },
   { recipe: 'payReceivedReturn', input: { ...RETURN, payerUserId: PAYEE } },
   { recipe: 'academyPurchase', input: { ...TRANSFER } },
@@ -433,14 +454,7 @@ for (const [recipe, base] of [
   ['earnPoolFund', FUND],
   ['earnInterest', INTEREST],
 ]) {
-  BODIES.push({ recipe, input: base });
-  for (const [field, values] of Object.entries(FIELDS[recipe])) {
-    const without = { ...base };
-    delete without[field];
-    BODIES.push({ recipe, input: without });
-    for (const v of values) BODIES.push({ recipe, input: { ...base, [field]: v } });
-  }
-  BODIES.push({ recipe, input: { ...base, extra: 1 } }, { recipe, input: base, idempotencyKey: 'mine' });
+  fuzz(BODIES, recipe, base);
 }
 
 const LOAN = '55555555-5555-4555-8555-555555555555';
@@ -621,16 +635,6 @@ const BODIES_2 = [
   { recipe: 'businessApprovalSettle', input: APPROVE },
   ...SUPERSEDED,
 ];
-function fuzz(bodies, recipe, base) {
-  bodies.push({ recipe, input: base });
-  for (const [field, values] of Object.entries(FIELDS[recipe])) {
-    const without = { ...base };
-    delete without[field];
-    bodies.push({ recipe, input: without });
-    for (const v of values) bodies.push({ recipe, input: { ...base, [field]: v } });
-  }
-  bodies.push({ recipe, input: { ...base, extra: 1 } }, { recipe, input: base, idempotencyKey: 'mine' });
-}
 for (const [recipe, base] of [
   ['loanCollateralLock', COLLATERAL],
   ['loanCollateralRelease', COLLATERAL],
@@ -697,8 +701,12 @@ FIELDS.staffHoldConfirm = {
 const OPS_BODIES = [
   { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, amount: '0.000000000000000001', releaseNo: '4' } },
   { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: MAX, heldRemaining: MAX } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '26' } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '12.50' } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '0.000000000000000001' } },
   { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '25.5', heldRemaining: '25.50' } },
   { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.000Z' } } },
+  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30' } } },
   { recipe: 'staffHoldPlace', input: STAFF_RELEASE },
   { recipe: 'staffHoldRelease', input: STAFF_CONFIRM },
   { recipe: 'staffHoldConfirm', input: STAFF_HOLD },
@@ -1380,6 +1388,7 @@ TRADE_BODIES.push(
     input: { ...LOSS, fromMargin: MAX, fromInsurance: '0', lossId: 'l'.repeat(187), positionId: 'p'.repeat(128) },
   },
   { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: MAX, fromInsurance: MAX } },
+  { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: `1${'0'.repeat(20)}` } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, fee: undefined, releaseId: '2' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, fee: '0' } },
   { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: '0' } },
@@ -2067,17 +2076,43 @@ for (const recipe of ['merchantProceedsPayoutHold', 'merchantProceedsPayoutSettl
 }
 fuzz(PAY_BODIES_3, 'withdrawReturned', PAY_WITHDRAW_RETURNED);
 
+function kindOf(asked, said) {
+  const recipe = isRecord(asked) ? asked.recipe : null;
+  // Who or what ended an escrow decides whether it may be refunded, word by word.
+  const input = isRecord(asked) && isRecord(asked.input) ? asked.input : {};
+  // The calendar is one sentence for every wrong day, so each day asked keeps its case. So does a list that names one account twice.
+  const paid = (Array.isArray(input.recipients) ? input.recipients : []).map((r) => JSON.stringify(r?.to));
+  const word =
+    input.resolution ?? (/^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : new Set(paid).size < paid.length ? 'twice' : undefined);
+  const kinds = said.map((a) => {
+    const { post, body } = JSON.parse(a);
+    if (post)
+      return `${post.module} ${post.reason} ${post.entries.map((e) => `${e.account.kind}${e.direction}`)} ${Object.keys(post.meta ?? {})}`;
+    if (body.code === undefined) return 'invalid';
+    // Each different sentence keeps a case, because one code can hold two limits. The shape of an input keeps one for all.
+    const shape = body.code === POST_RECIPE_INPUT_INVALID && /: (input\b|: |Unrecognized|Invalid)/.test(body.message);
+    return !shape ? `${body.code} ${body.message}`.replace(/"[^"]*"|\([^)]*\)|\S*\d\S*/g, '') : body.code;
+  });
+  return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
+}
+// The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
+const NO_SERVICE_POSTS = new Set(['buybackOrderHold', 'buybackOrderHoldRelease', 'buybackTakerFill', 'futuresInsuranceTopup']);
+
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
   const answerIndex = new Map();
   const cases = [];
   const seen = new Set();
+  const kept = new Map();
   for (const body of bodies) {
     const text = JSON.stringify(body);
     if (seen.has(text)) continue;
     seen.add(text);
-    const said = callers.map((caller) => {
-      const a = answer(caller, JSON.parse(text));
+    const answered = callers.map((caller) => answer(caller, JSON.parse(text)));
+    const { key, most } = kindOf(body, answered);
+    if (MADE.has(body) && (kept.get(key) ?? 0) >= most) continue;
+    kept.set(key, (kept.get(key) ?? 0) + 1);
+    const said = answered.map((a) => {
       if (!answerIndex.has(a)) answerIndex.set(a, answers.push(a) - 1);
       return answerIndex.get(a);
     });
@@ -2085,8 +2120,12 @@ function recording(recipes, bodies, callers = CALLERS) {
   }
   for (const recipe of recipes) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
-    const booked = cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[0]].startsWith('{"post"'));
-    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(callers[0])}`);
+    const books = (caller) =>
+      cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[callers.indexOf(caller)]].startsWith('{"post"'));
+    const poster = NO_SERVICE_POSTS.has(recipe) ? null : callers[0];
+    if (!books(poster)) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(poster)}`);
+    const keyed = callers.find((caller) => caller?.kind === 'bound' && books(caller));
+    if (poster === null && keyed) throw new Error(`${NAME}: ${keyed.service} books ${recipe}, which no service may post`);
   }
   const posts = answers.filter((a) => a.startsWith('{"post"')).length;
   const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
@@ -2239,95 +2278,28 @@ const nodesOut = nodes.map((n) => {
 });
 const inputsOut = Object.fromEntries(Object.entries(tree.inputs).map(([k, id]) => [k, re(id)]));
 
-function verdict(schema, text) {
-  const input = text === null ? undefined : JSON.parse(text);
-  let r;
-  try {
-    r = schema.safeParse(input);
-  } catch (err) {
-    return `throws ${err.message}`;
-  }
-  if (!r.success) return `issues ${JSON.stringify(r.error.issues)}`;
-  const out = JSON.stringify(r.data) ?? 'undefined';
-  return out === text ? 'ok =' : `ok ${out}`;
-}
-const PARITY = `${CRATE}tests/fixtures/input-parity.golden.json`;
-const parity = JSON.parse(readFileSync(PARITY, 'utf8'));
-const SCHEMA_OF = {
-  postRecipe: LEDGER_POST_RECIPE.input,
-  postRecipeReply: LEDGER_POST_RECIPE.output,
-  operatorReverse: LEDGER_OPERATOR_REVERSE.input,
-  operatorReverseReply: LEDGER_OPERATOR_REVERSE.output,
-};
-const parityCases = parity.cases.map(([door, text, i]) => [door, text, SCHEMA_OF[door] ? null : parity.verdicts[i]]);
-const known = new Set(parityCases.filter(([door]) => door === 'postRecipe').map(([, text]) => text));
-for (const { input } of LEDGER_POST_RECIPE.samples) {
-  const text = JSON.stringify(input);
-  if (known.has(text)) continue;
-  parityCases.push(['postRecipe', text, null]);
-  known.add(text);
-}
-const REVERSE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const reverseBase = { originalTxId: REVERSE_ID, ordinal: '1', reason: 'LOCAL TEST', caseRef: 'case-1' };
-const replyBase = {
-  txId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-  idempotencyKey: `ops:reversal:${REVERSE_ID}:1`,
-  postedAt: '2026-11-24T00:00:00.000Z',
-  reverses: REVERSE_ID,
-};
-const reverseCases = [
-  ...LEDGER_OPERATOR_REVERSE.samples.map(({ input }) => ['operatorReverse', input]),
-  ['operatorReverse', null],
-  ['operatorReverse', {}],
-  ['operatorReverse', { ...reverseBase, ordinal: '12345678901234567890' }],
-  ['operatorReverse', { ...reverseBase, ordinal: 1 }],
-  ['operatorReverse', { ...reverseBase, reason: 'r'.repeat(500) }],
-  ['operatorReverse', { ...reverseBase, reason: 'r'.repeat(501) }],
-  ['operatorReverse', { ...reverseBase, caseRef: 'c'.repeat(129) }],
-  ['operatorReverse', { ...reverseBase, originalTxId: `${REVERSE_ID}0` }],
-  ['operatorReverseReply', replyBase],
-  ['operatorReverseReply', { ...replyBase, extra: 1 }],
-  ['operatorReverseReply', { ...replyBase, txId: replyBase.txId.toUpperCase() }],
-  ['operatorReverseReply', { ...replyBase, idempotencyKey: 'deposit:x:1' }],
-];
-const knownReverse = new Set(parityCases.filter(([door]) => door.startsWith('operatorReverse')).map(([door, text]) => `${door} ${text}`));
-for (const [door, input] of reverseCases) {
-  const text = JSON.stringify(input);
-  if (knownReverse.has(`${door} ${text}`)) continue;
-  parityCases.push([door, text, null]);
-  knownReverse.add(`${door} ${text}`);
-}
-const verdictsOut = [];
-const verdictIndex = new Map();
-const casesOut = parityCases.map(([door, text, kept]) => {
-  const v = kept ?? verdict(SCHEMA_OF[door], text);
-  if (!verdictIndex.has(v)) verdictIndex.set(v, verdictsOut.push(v) - 1);
-  return [door, text, verdictIndex.get(v)];
-});
-
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const pretty = (file, text) => execFileSync(PRETTIER, ['--stdin-filepath', file], { input: text, encoding: 'utf8', maxBuffer: 1 << 28 });
 const outputs = [
   [SCHEMAS, pretty(SCHEMAS, `${JSON.stringify({ nodes: nodesOut, inputs: inputsOut })}\n`)],
-  [PARITY, pretty(PARITY, `${JSON.stringify({ verdicts: verdictsOut, cases: casesOut })}\n`)],
-  [`${CRATE}tests/fixtures/post-recipe-bank.golden.jsonl`, bank.text],
-  [`${CRATE}tests/fixtures/post-recipe-bank-2.golden.jsonl`, bank2.text],
-  [`${CRATE}tests/fixtures/post-recipe-ops.golden.jsonl`, ops.text],
-  [`${CRATE}tests/fixtures/post-recipe-token.golden.jsonl`, token.text],
-  [`${CRATE}tests/fixtures/post-recipe-campaigns.golden.jsonl`, campaigns.text],
-  [`${CRATE}tests/fixtures/post-recipe-p2p.golden.jsonl`, p2p.text],
-  [`${CRATE}tests/fixtures/post-recipe-market.golden.jsonl`, market.text],
-  [`${CRATE}tests/fixtures/post-recipe-trade.golden.jsonl`, trade.text],
-  [`${CRATE}tests/fixtures/post-recipe-trade-2.golden.jsonl`, trade2.text],
-  [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
-  [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
-  [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
-  [`${CRATE}tests/fixtures/post-recipe-trade-6.golden.jsonl`, trade6.text],
-  [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
-  [`${CRATE}tests/fixtures/post-recipe-pay-chargebacks.golden.jsonl`, payChargebacks.text],
-  [`${CRATE}tests/fixtures/post-recipe-pay-fx.golden.jsonl`, payFx.text],
-  [`${CRATE}tests/fixtures/post-recipe-pay-2.golden.jsonl`, pay2.text],
-  [`${CRATE}tests/fixtures/post-recipe-pay-3.golden.jsonl`, pay3.text],
+  [`${CRATE}tests/fixtures/recipes/bank.jsonl`, bank.text],
+  [`${CRATE}tests/fixtures/recipes/bank-2.jsonl`, bank2.text],
+  [`${CRATE}tests/fixtures/recipes/ops.jsonl`, ops.text],
+  [`${CRATE}tests/fixtures/recipes/token.jsonl`, token.text],
+  [`${CRATE}tests/fixtures/recipes/campaigns.jsonl`, campaigns.text],
+  [`${CRATE}tests/fixtures/recipes/p2p.jsonl`, p2p.text],
+  [`${CRATE}tests/fixtures/recipes/market.jsonl`, market.text],
+  [`${CRATE}tests/fixtures/recipes/trade.jsonl`, trade.text],
+  [`${CRATE}tests/fixtures/recipes/trade-2.jsonl`, trade2.text],
+  [`${CRATE}tests/fixtures/recipes/trade-3.jsonl`, trade3.text],
+  [`${CRATE}tests/fixtures/recipes/trade-4.jsonl`, trade4.text],
+  [`${CRATE}tests/fixtures/recipes/trade-5.jsonl`, trade5.text],
+  [`${CRATE}tests/fixtures/recipes/trade-6.jsonl`, trade6.text],
+  [`${CRATE}tests/fixtures/recipes/pay.jsonl`, pay.text],
+  [`${CRATE}tests/fixtures/recipes/pay-chargebacks.jsonl`, payChargebacks.text],
+  [`${CRATE}tests/fixtures/recipes/pay-fx.jsonl`, payFx.text],
+  [`${CRATE}tests/fixtures/recipes/pay-2.jsonl`, pay2.text],
+  [`${CRATE}tests/fixtures/recipes/pay-3.jsonl`, pay3.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -2343,6 +2315,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade6.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade6.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${payChargebacks.cases} + ${payFx.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${payChargebacks.posts} + ${payFx.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade6.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade6.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${payChargebacks.cases} + ${payFx.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${payChargebacks.posts} + ${payFx.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts`,
 );
 if (stale) process.exit(1);

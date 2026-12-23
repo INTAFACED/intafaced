@@ -14,9 +14,6 @@ export function SymbolNews({ id, symbol, onClose }: { id: string; symbol: string
       </header>
       <FeedNotice text={t('newsNotice')} />
       <p className="lt-muted">{t('widgetEmpty', { symbol })}</p>
-      <a className="lt-link" href="/trade/news">
-        {t('widgetAll')}
-      </a>
     </section>
   );
 }

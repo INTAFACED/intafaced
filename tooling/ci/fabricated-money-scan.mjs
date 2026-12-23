@@ -28,6 +28,15 @@ export const MONEY_SHAPES = [
   },
 ];
 
+// A colour, every part of it in its own range: in `rgba(255,249,240,.3)` the red and the green are no thousands. Only the
+// colour itself is skipped, so an amount beside it in the same text is still found.
+const CHANNEL = String.raw`(?:25[0-5]|2[0-4]\d|1?\d?\d)`;
+const PERCENT = String.raw`(?:100|\d?\d)%`;
+const COLOUR_RE = new RegExp(
+  String.raw`\b(?:rgba?\(\s*${CHANNEL}(?:[\s,]+${CHANNEL}){2}|hsla?\(\s*\d{1,3}(?:deg)?(?:[\s,]+${PERCENT}){2})(?:\s*[,/]\s*(?:[01]|0?\.\d+|${PERCENT}))?\s*\)`,
+  'g',
+);
+
 const NON_MONEY_ATTRS = new Set([
   'className',
   'class',
@@ -544,7 +553,7 @@ export function scanSource(source, relPath) {
     return findings;
   }
 
-  const clean = stripCommentsAndRegex(source);
+  const clean = stripCommentsAndRegex(source).replace(COLOUR_RE, (colour) => colour.replace(/[^\n]/g, ' '));
 
   for (const m of clean.matchAll(IMPORT_RE)) {
     const spec = m[1] ?? m[2] ?? m[3] ?? '';

@@ -405,9 +405,9 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     await act(async () => closeButton(row(), `Close ${share}%`).click());
     await pass(10);
   };
-  const sentAgain = (call: number) => {
+  const sentAgain = (call: number, whole?: 'whole') => {
     expect(run.mock.calls[call]![0]).toEqual(run.mock.calls[0]![0]);
-    expect(run.mock.calls[call]![1]).toEqual({ resendLostWithSameSignature: true });
+    expect(run.mock.calls[call]![1]).toEqual({ resendLostWithSameSignature: true, ...(whole && { whole: true }) });
   };
   beforeEach(async () => {
     owner = `0x${String((owners += 1)).padStart(40, '0')}`;
@@ -569,7 +569,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
       await press();
     }
     expect(run).toHaveBeenCalledTimes(3);
-    sentAgain(1);
+    sentAgain(1, 'whole');
     expect(run.mock.calls[2]![0]).toMatchObject({ amount: ETH_LONG.size, reduceOnly: true });
     expect(run.mock.calls[2]![0].clientOrderKey).not.toBe(run.mock.calls[0]![0].clientOrderKey);
   });

@@ -4,7 +4,7 @@ import './depth.css';
 
 export type DepthState = 'ready' | 'blocked' | 'info' | 'paper';
 
-export function StatusPill({ state, children }: { state: DepthState; children: ReactNode }) {
+function StatusPill({ state, children }: { state: DepthState; children: ReactNode }) {
   return <span className={`depth-pill depth-pill--${state}`}>{children}</span>;
 }
 

@@ -2318,9 +2318,27 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         const b = state.balances.get(asset) ?? { free: ZERO, locked: ZERO };
         const free = sub(b.free, state.deficits.get(asset) ?? ZERO);
         const lockedBy = this.lockSplit(state, asset, b.locked);
-        return { asset, free, locked: b.locked, total: add(free, b.locked), ...(lockedBy ? { lockedBy } : {}) };
+        const positions = lockedBy ? this.marginPositions(state, asset) : [];
+        return {
+          asset,
+          free,
+          locked: b.locked,
+          total: add(free, b.locked),
+          ...(lockedBy ? { lockedBy } : {}),
+          ...(lockedBy && positions.length > 0 ? { marginFor: { amount: lockedBy.margin, positions } } : {}),
+        };
       });
     return this.asOf(list);
+  }
+
+  private marginPositions(state: AccountState, asset: string): { symbol: string; side: 'long' | 'short'; margin: Amount }[] {
+    const held: { symbol: string; side: 'long' | 'short'; margin: Amount }[] = [];
+    for (const [symbol, p] of state.positions) {
+      if (p.size === ZERO) continue;
+      const market = this.market(symbol);
+      if (!market.marginAccount && market.quoteAsset === asset) held.push({ symbol, side: p.side, margin: p.margin });
+    }
+    return held.sort((a, b) => a.symbol.localeCompare(b.symbol));
   }
 
   private lockSplit(state: AccountState, asset: string, locked: Amount): UserVenueLockSplit | null {
@@ -2329,11 +2347,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if ((o.order.status === 'open' || o.order.status === 'partially_filled') && o.marginAccount === null && o.order.lockedAsset === asset)
         inOrders = add(inOrders, o.order.locked);
     let margin = ZERO;
-    for (const [symbol, p] of state.positions) {
-      if (p.size === ZERO) continue;
-      const market = this.market(symbol);
-      if (!market.marginAccount && market.quoteAsset === asset) margin = add(margin, p.margin);
-    }
+    for (const p of this.marginPositions(state, asset)) margin = add(margin, p.margin);
     const staking = asset === TEST_STAKING.asset ? state.staking : null;
     const staked = add(state.stakes.get(asset) ?? ZERO, staking?.staked ?? ZERO);
     const delegated = staking ? this.delegatedOf(state) : ZERO;

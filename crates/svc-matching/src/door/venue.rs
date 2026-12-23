@@ -95,21 +95,6 @@ pub fn serve(
         );
     }
     match route.path {
-        "/session/dead" => {
-            let session = body.get("sessionId").as_str();
-            match engine.session_dead(session) {
-                Ok(r) => ok(Json::obj([
-                    ("accepted", Json::Bool(r.accepted)),
-                    ("sessionId", r.session_id.map_or(Json::Null, Json::String)),
-                    (
-                        "cancellations",
-                        Json::Array(r.cancellations.iter().map(|c| c.to_json()).collect()),
-                    ),
-                    ("rejected", reject_or_null(r.rejected.as_ref())),
-                ])),
-                Err(e) => failed(&e),
-            }
-        }
         "/surveillance/cases" => {
             let cases = engine.open_surveillance_cases();
             ok(Json::obj([
@@ -132,35 +117,6 @@ pub fn serve(
                 ),
             ]))
         }
-        "/surveillance/adjudicate" => ok(Json::obj([
-            ("ok", Json::Bool(false)),
-            ("code", Json::str("auto_adjudicate_forbidden")),
-            (
-                "message",
-                Json::str("auto-adjudicate is forbidden; named reasons stay open as evidence"),
-            ),
-            (
-                "cases",
-                Json::Array(
-                    engine
-                        .open_surveillance_cases()
-                        .iter()
-                        .map(|c| c.to_json())
-                        .collect(),
-                ),
-            ),
-        ])),
-        "/surveillance/fine" => ok(Json::obj([
-            ("ok", Json::Bool(false)),
-            ("code", Json::str("invented_sanction")),
-            (
-                "message",
-                Json::str(
-                    "a fine is an invented sanction; a case is evidence, not a money movement",
-                ),
-            ),
-            ("amount", Json::Null),
-        ])),
         _ => Outcome::Owed(Slice::Venue),
     }
 }

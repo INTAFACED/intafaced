@@ -28,8 +28,8 @@ it('returns a signed-in customer to a requested room, but refuses external and t
 
 it('preserves the validated authenticated destination query and fragment, including fragment-only links', () => {
   for (const destination of [
-    '/blueprint?section=owner#identity-profile',
-    '/blueprint#identity-profile',
+    '/bank/spaces?section=owner#identity-profile',
+    '/bank/spaces#identity-profile',
     '/bank/transfers?tab=history#original',
   ])
     expect(safeReturnTo(destination)).toBe(destination);
@@ -37,16 +37,16 @@ it('preserves the validated authenticated destination query and fragment, includ
 
 it('never attaches a refused destination fragment to the fallback or accepts external authority', () => {
   for (const destination of [
-    'https://outside.invalid/blueprint#private',
-    '//outside.invalid/blueprint#private',
-    '/\t/outside.invalid/blueprint#private',
-    '/\\outside.invalid/blueprint#private',
+    'https://outside.invalid/bank/spaces#private',
+    '//outside.invalid/bank/spaces#private',
+    '/\t/outside.invalid/bank/spaces#private',
+    '/\\outside.invalid/bank/spaces#private',
     'javascript:alert(1)#private',
-    '/login?redirect=%2Fblueprint#private',
+    '/login?redirect=%2Fbank%2Fspaces#private',
     '/register#private',
     '/ops#private',
     '/platform#private',
-    '/chain#private',
+    '/wallet/venue#private',
     '/money/../ops#private',
     '/unknown-room#private',
   ])
@@ -54,9 +54,9 @@ it('never attaches a refused destination fragment to the fallback or accepts ext
 });
 
 it('keeps notification href shape and auth return room validation separate', () => {
-  expect(customerRoomHref('/blueprint?section=owner#identity-profile')).toBe('/blueprint?section=owner');
-  expect(customerRoomHref('/blueprint#identity-profile')).toBe('/blueprint');
-  const destination = '/blueprint?next=https%3A%2F%2Foutside.invalid%2F#identity-profile';
+  expect(customerRoomHref('/bank/spaces?section=owner#identity-profile')).toBe('/bank/spaces?section=owner');
+  expect(customerRoomHref('/bank/spaces#identity-profile')).toBe('/bank/spaces');
+  const destination = '/bank/spaces?next=https%3A%2F%2Foutside.invalid%2F#identity-profile';
   expect(safeReturnTo(destination)).toBe(destination);
 });
 
@@ -68,12 +68,10 @@ it('keeps legitimate Money notification links and refuses non-customer destinati
   expect(customerRoomHref('//external.invalid')).toBeUndefined();
 });
 
-it('finds the Merchant home and the parked Protocol rooms in Personal search, but never the Team desk or Business-only rooms', () => {
+it('finds the Merchant home in Personal search, but never the Team desk or Business-only rooms', () => {
   const personal = searchRooms('', 'Personal').map((room) => room.path);
   expect(personal).toContain('/pay/merchant');
   expect(personal).not.toContain('/pay/payouts');
-  expect(searchRooms('chain', 'Personal').map((room) => room.path)).toEqual(['/chain']);
-  for (const path of ['/dex', '/protocol']) expect(searchRooms(path.slice(1), 'Personal').map((room) => room.path)).toContain(path);
   expect(searchRooms('operator', 'Personal')).toHaveLength(0);
   expect(searchRooms('payouts', 'Business').map((room) => room.path)).toContain('/pay/payouts');
 });
@@ -96,8 +94,8 @@ it('lets a message lead to a Web3 room, but never to the Team desk, and never ma
   for (const path of ['/ops', '/platform', '//external.invalid', '/nowhere-at-all']) expect(inboxRoomHref(path), path).toBeUndefined();
 });
 
-it('keeps parked and team rooms out of sign-in return targets even though parked rooms are searchable', () => {
-  for (const path of ['/chain', '/dex', '/protocol', '/ops', '/platform']) {
+it('keeps team rooms out of sign-in return targets', () => {
+  for (const path of ['/ops', '/platform']) {
     expect(customerRoomHref(path), path).toBeUndefined();
     expect(safeReturnTo(path), path).toBe('/home');
   }
@@ -119,12 +117,11 @@ it('signed-in sign-in and fallbacks land on /home', () => {
 });
 
 it('offers every room in search, and only the detail pages, aliases and Team desk stay out', () => {
-  for (const query of ['deposit', 'withdraw', 'bank', 'margin', 'futures', 'person-to-person', 'academy', 'bill pay', 'notices', ''])
+  for (const query of ['deposit', 'withdraw', 'bank', 'futures', 'person-to-person', 'learn', 'bill pay', 'notices', ''])
     for (const room of searchRooms(query, 'Personal')) expect(isHiddenPath(room.path), `${query}: ${room.path}`).toBe(false);
   const paths = (query: string) => searchRooms(query, 'Personal').map((room) => room.path);
   expect(paths('deposit')).toContain('/uc/recharge');
   expect(paths('withdraw')).toContain('/uc/withdraw');
-  expect(paths('academy')).toContain('/academy');
   expect(paths('academy')).not.toContain('/academy/:slug');
   expect(paths('bank')).toContain('/bank');
   expect(paths('')).toEqual(
@@ -138,7 +135,6 @@ it('offers every room in search, and only the detail pages, aliases and Team des
       '/bank/analytics',
     ]),
   );
-  expect(paths('margin')).toContain('/trade/margin');
   expect(paths('notices')).toContain('/notice');
   expect(paths('partners')).toContain('/partner');
   expect(paths('activity')).toContain('/money/activity');
@@ -146,7 +142,6 @@ it('offers every room in search, and only the detail pages, aliases and Team des
   const everything = paths('');
   expect(everything).toContain('/help');
   expect(everything).toContain('/p2p');
-  expect(everything).toContain('/predict');
   expect(everything).not.toContain('/bank/business');
   expect(everything).not.toContain('/notice/:id');
   expect(everything).not.toContain('/ops');
@@ -307,26 +302,4 @@ it('a coin link needs a session for the coin page, so a signed-out visitor gets 
   expect(coinHref('BTC')).toBe('/coin/BTC');
   expect(coinHref('BTC', false)).toBe('/trade/buy?asset=BTC');
   expect(coinHref('A/B&C', false)).toBe('/trade/buy?asset=A%2FB%26C');
-});
-
-it('resolves each reserved Academy segment to its own row before the reader pattern (AC-order-01)', () => {
-  const table: [string, string][] = [
-    ['/academy', '/academy'],
-    ['/academy/learning', '/academy/learning'],
-    ['/academy/certificates', '/academy/certificates'],
-    ['/academy/rooms', '/academy/rooms'],
-    ['/academy/videos', '/academy/videos'],
-    ['/academy/programmes', '/academy/programmes'],
-    ['/academy/progress', '/academy/progress'],
-    ['/academy/some-lesson', '/academy/:slug'],
-    ['/academy/learning/course/markets', '/academy/learning/course/:slug'],
-    [
-      '/academy/learning/course/markets/assignment/0f8fad5b-d9cb-469f-a165-70867728950e',
-      '/academy/learning/course/:slug/assignment/:itemId',
-    ],
-  ];
-  for (const [path, row] of table) expect(findRoom(path)?.path, path).toBe(row);
-  const exact = rooms.findIndex((room) => room.path === '/academy/rooms');
-  expect(exact).toBeGreaterThan(-1);
-  expect(exact).toBeLessThan(rooms.findIndex((room) => room.path === '/academy/:slug'));
 });
