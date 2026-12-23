@@ -2,38 +2,11 @@ import { useCallback, useState } from 'react';
 import { useSession } from '../../session';
 import { held, useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
-import { channelStatus, mutePrefs, setMute, targets, type MutePref, type OutOfAppChannel, type TargetRow } from './notify-api';
-import { OUT_OF_APP, type ChannelFacts, type OutOfApp } from './prefs';
-
-export interface ChannelView {
-  facts: ChannelFacts;
-  address: string | null;
-  verifiedAt: string | null;
-}
+import { buildChannels, type ChannelView } from './channels';
+import { channelStatus, mutePrefs, setMute, targets, type OutOfAppChannel } from './notify-api';
+import { OUT_OF_APP, type OutOfApp } from './prefs';
 
 export type CentreLoad = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; channels: Record<OutOfApp, ChannelView> };
-
-export function buildChannels(
-  statuses: readonly { channel: string; configured: boolean; available: boolean }[],
-  prefs: readonly MutePref[],
-  rows: readonly TargetRow[],
-): Record<OutOfApp, ChannelView> {
-  const view = (channel: OutOfApp): ChannelView => {
-    const status = statuses.find((row) => row.channel === channel);
-    const pref = prefs.find((row) => row.channel === channel);
-    const target = rows.find((row) => row.channel === channel);
-    return {
-      facts: {
-        ready: Boolean(status?.configured && status.available),
-        muted: pref ? pref.muted : null,
-        target: target ? { verified: target.verifiedAt !== null } : null,
-      },
-      address: target ? target.address : null,
-      verifiedAt: target ? target.verifiedAt : null,
-    };
-  };
-  return { email: view('email'), push: view('push'), sms: view('sms') };
-}
 
 export function useCentre() {
   const { api, userId } = useSession();
