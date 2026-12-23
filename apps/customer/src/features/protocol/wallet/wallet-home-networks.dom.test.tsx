@@ -52,6 +52,15 @@ const ARRIVED = {
       direction: 'in',
     },
   ],
+  native: [],
+};
+const ETH_ARRIVED = {
+  ...ARRIVED,
+  hash: `0x${'e1'.repeat(32)}`,
+  timestamp: 1_766_404_801,
+  to: OWNER,
+  transfers: [],
+  native: [{ from: ARRIVED.from, to: OWNER, amount: '1500000000000000000', direction: 'in' }],
 };
 const unanswered = async () => ({ ok: false as const, reason: 'unreachable' as const, status: 503, message: 'TEST' });
 const answer = (data: unknown) => ({ data: data as never, failure: null, reload: () => undefined });
@@ -83,7 +92,8 @@ async function open(product: 'desktop' | 'phone', onVenue: unknown, onApp: unkno
                 if (key.startsWith('assets:withdrawals:')) return answer({ asOf: AS_OF, value: [] });
                 if (key.startsWith('standing:partner:')) return answer([]);
                 if (key.startsWith('wallet-home:venue-moves:')) return answer({ deposits: [], withdrawals: [] });
-                if (key.startsWith(`activity:wallet:${APP_CHAIN_ID}:`)) return answer({ rows: [ARRIVED], asOfHeight: 16 });
+                if (key.startsWith(`activity:wallet:${APP_CHAIN_ID}:`))
+                  return answer({ rows: [ETH_ARRIVED, ARRIVED], asOfHeight: 16, traced: true });
                 if (key.startsWith(`activity:wallet:${VENUE_CHAIN}:`)) return answer({ rows: [], asOfHeight: null });
                 if (key.startsWith(`${OWNER}:${VENUE_CHAIN}:`)) return answer(onVenue);
                 if (key.startsWith(`${OWNER}:${APP_CHAIN_ID}:`)) return answer(onApp);
@@ -205,9 +215,12 @@ describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both n
   // passed over in silence: its empty page has the same type as a real one.
   it('lists the payment that arrived, with its network, and names the network whose moves aren’t read', async () => {
     const page = await open(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []));
-    const move = document.querySelector('[data-move="received"]')?.textContent ?? '';
+    const [coin, move] = [...document.querySelectorAll('[data-move="received"]')].map((row) => row.textContent ?? '');
     expect(move).toContain('200');
     expect(move).toContain('Base Sepolia');
-    expect(page.page).toContain('Token transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
+    // And ETH that arrived, which had no line (#16783).
+    expect(coin).toContain('Received ETH');
+    expect(coin).toContain('1.5');
+    expect(page.page).toContain('Transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
   });
 });

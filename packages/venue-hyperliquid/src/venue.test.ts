@@ -3267,6 +3267,60 @@ describe("public market data: best prices, prints and candles, no account (the d
   });
 });
 
+// Catches: the whole spot rate shown on a pair of two dollar coins, five times what the exchange takes (#16784); it is a plausible fee, so
+// nothing else sees it. The ratios to the account's rate are those of public fills of 23 December 2026.
+describe('the fee of a spot pair follows the coins it trades', () => {
+  const COINS = ['USDC', 'USDE', 'USDT0', 'USDH', 'HYPE', 'XAUT0'];
+  const PAIRS = ['HYPE-USDC', 'USDE-USDC', 'USDT0-USDC', 'USDH-USDC', 'HYPE-USDE', 'HYPE-USDT0', 'XAUT0-USDT0', 'HYPE-USDH'];
+  const at = (fees: Record<string, string>) => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => fees;
+    fake.info.l2Book = () => ({ coin: 'X', time: NOW, levels: [[{ px: '1', sz: '500', n: 1 }], []] });
+    fake.info.spotMeta = () => ({
+      tokens: COINS.map((name, index) => ({ name, szDecimals: 2, weiDecimals: 8, index })),
+      universe: PAIRS.map((pair, i) => ({ name: `@${i + 1}`, tokens: pair.split('-').map((c) => COINS.indexOf(c)), index: i + 1 })),
+    });
+    return venueWith(fake);
+  };
+  const said = ({ makerFeeBps, takerFeeBps }: VenueFeeRates) =>
+    [takerFeeBps, makerFeeBps].map((r) => (r.known ? formatAmount(r.value) : 'unknown'));
+  const listed = async (fees: Record<string, string>) =>
+    Object.fromEntries((await at(fees).markets(account)).value.filter((m) => m.kind === 'spot').map((m) => [m.symbol, said(m)]));
+
+  it('a fifth between two quote coins, the rate itself on any other pair, not known where the quote coin may be aligned', async () => {
+    expect(await listed({ userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004', activeReferralDiscount: '0.0' })).toEqual({
+      'HYPE-USDC': ['7', '4'],
+      'USDE-USDC': ['1.4', '0.8'],
+      'USDT0-USDC': ['1.4', '0.8'],
+      'USDH-USDC': ['1.4', '0.8'],
+      'HYPE-USDE': ['7', '4'],
+      'HYPE-USDT0': ['7', '4'],
+      'XAUT0-USDT0': ['7', '4'],
+      'HYPE-USDH': ['unknown', 'unknown'],
+    });
+  });
+
+  it('a referral discount comes off the fifth, and a rebate shrinks to a fifth without it', async () => {
+    const rates = await listed({ userSpotCrossRate: '0.0007', userSpotAddRate: '-0.00001', activeReferralDiscount: '0.04' });
+    expect([rates['USDT0-USDC'], rates['HYPE-USDT0']]).toEqual([
+      ['1.344', '-0.02'],
+      ['6.72', '-0.1'],
+    ]);
+  });
+
+  it('an order’s review charges the same rate; on a pair whose terms aren’t known its fee is not known', async () => {
+    const venue = at({ userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004', activeReferralDiscount: '0.0' });
+    const review = async (symbol: string) =>
+      (await venue.preview(account, order({ symbol, side: 'sell', amount: a('100'), price: a('1') }))).value;
+    const dollars = await review('USDE-USDC');
+    expect([said(dollars.rates!), dollars.venueFee]).toEqual([
+      ['1.4', '0.8'],
+      { known: true, value: { asset: 'USDC', amount: a('0.014') } },
+    ]);
+    expect((await review('HYPE-USDH')).venueFee).toEqual({ known: false });
+  });
+});
+
 describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
   const XYZ_DEPLOYER = '0x7770132f86dd4002d018edd7d348f4a0e4340777';
   const PERP_DEXS = [
