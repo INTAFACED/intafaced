@@ -1,4 +1,3 @@
-import { isHiddenPath } from './deps';
 import { HOME_LINKS } from './links';
 
 export type StepId = 'register' | 'secure' | 'deposit' | 'trade' | 'alert';
@@ -47,7 +46,7 @@ export function buildSteps(statuses: Record<StepId, StepStatus>): Step[] {
   const hrefs: Record<StepId, string> = {
     register: HOME_LINKS.account,
     secure: HOME_LINKS.security,
-    deposit: isHiddenPath(HOME_LINKS.deposit) ? HOME_LINKS.fundVenue : HOME_LINKS.deposit,
+    deposit: HOME_LINKS.fundVenue,
     trade: HOME_LINKS.firstTrade,
     alert: HOME_LINKS.priceAlert,
   };

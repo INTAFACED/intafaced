@@ -234,13 +234,14 @@ describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both n
   it('lists the payment that arrived on Arbitrum Sepolia, and says which coins were looked for there', async () => {
     const usdc = { ...ARRIVED, hash: `0x${'cd'.repeat(32)}`, timestamp: 1_766_404_802, from: null, to: null };
     const transfers = [{ ...ARRIVED.transfers[0], token: { address: TOKEN, symbol: 'USDC', decimals: 6 }, amount: '5000000' }];
-    const coverage = { tokens: ['USDC'], since: 1_790_856_000 };
+    const coverage = { tokens: ['ETH', 'USDC'], since: 1_790_856_000 };
     const moved = { rows: [{ ...usdc, transfers }], asOfHeight: 340, traced: false, coverage };
     const { page } = await open(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []), moved);
     const first = document.querySelector('[data-move="received"]')?.textContent ?? '';
     expect(first).toContain('Received USDC');
     expect(first).toContain('Arbitrum Sepolia');
-    expect(page).toContain('On Arbitrum Sepolia, only USDC transfers since 1 Oct');
+    expect(page).toContain('On Arbitrum Sepolia, only ETH, USDC transfers since 1 Oct');
+    expect(page).toContain('Some ETH that a contract moved there may be missing.');
     expect(page).not.toContain('can’t be read here');
   });
 });

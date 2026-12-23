@@ -24,7 +24,7 @@ import { payCopy } from '../copy';
 import { PayTime } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { OrderExport, OrderPage, OrderTab } from '../schemas';
-import { downloadText } from '../portal/csv';
+import { downloadText } from '../p2p-csv';
 import { UnreadBadge, useUnreadCounts } from './Unread';
 import type { UnreadCount } from './p2p-chat-model';
 import { p2pDepth } from './p2p-depth-copy';
