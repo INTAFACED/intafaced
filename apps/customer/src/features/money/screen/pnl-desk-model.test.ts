@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { dec, str, sumOf } from '../../../data/decimal';
 import { marketCoin, num } from './deps';
 import { pnlCents } from './pnl-cents';
@@ -110,34 +111,71 @@ function amounts(seed: number) {
 const value = (usd: string | null): PnlFigure => (usd === null ? { kind: 'none', reason: 'no_trades' } : { kind: 'value', usd });
 const total = (all: readonly string[]) => (all.length === 0 ? null : str(sumOf(all.map((usd) => dec(usd)!))));
 
+const AT = '2026-12-23T01:00:00.000Z';
+const SALE: LotBookSale = {
+  kind: 'sale',
+  counted: 'all',
+  method: 'FIFO',
+  methodSource: 'default',
+  pickedLotId: null,
+  assetId: asAssetId('BTC'),
+  txId: 't',
+  disposedAt: AT,
+  qty: '1',
+  unmatchedQty: '0',
+  proceedsUsd: null,
+  costUsd: null,
+  realizedUsd: null,
+  matches: [],
+};
+const HELD: AssetPnl = {
+  asset: 'BTC',
+  knownQty: '1',
+  otherQty: '0',
+  uncountedQty: '0',
+  costUsd: null,
+  avgPriceUsd: null,
+  valueUsd: null,
+  unrealisedUsd: null,
+  unrealisedRatio: null,
+  reason: null,
+};
+const FILL = { side: 'sell' as const, builderFee: '0.0001', feeAsset: 'USDC', filledAt: AT };
+const POSITION = { side: 'long' as const, size: '1', entryPrice: '1', markPrice: '1', leverageBps: 10_000 };
+
 function page(seed: number, price = seed) {
   const { next, usd } = amounts(seed);
   const moves = amounts(price + 7);
   const coins = ['BTC', 'ETH', 'SOL', 'DOGE'].slice(0, 1 + next(4));
   const some = <T>(most: number, one: (coin: string) => T) => Array.from({ length: next(most) }, () => one(coins[next(coins.length)]!));
-  const sales = some(6, (assetId) => ({ assetId, realizedUsd: usd(), counted: 'all' }) as unknown as LotBookSale);
-  const assets = some(4, (asset) => ({ asset, unrealisedUsd: moves.usd(), reason: null }) as unknown as AssetPnl);
+  const paid = () => usd().replace('-', '');
+  const sales = some(6, (coin) => ({ ...SALE, assetId: asAssetId(coin), realizedUsd: usd() }));
+  const assets = some(4, (asset) => ({ ...HELD, asset, unrealisedUsd: moves.usd() }));
   const fills = some(9, (coin) => ({
-    ...{ fillId: String(next(1e9)), symbol: `${coin}-PERP`, side: 'sell' as const, feeAsset: 'USDC', filledAt: '2026-12-23T01:00:00.000Z' },
-    ...{ venueFee: usd().replace('-', ''), builderFee: '0.0001', realisedPnl: usd() },
+    ...FILL,
+    fillId: String(next(1e9)),
+    symbol: `${coin}-PERP`,
+    venueFee: paid(),
+    realisedPnl: usd(),
   }));
-  const positions = some(4, (coin) => ({
-    ...{ symbol: `${coin}-PERP`, side: 'long' as const, size: '1', entryPrice: '1', markPrice: '1', leverageBps: 10_000 },
-    unrealisedPnl: moves.usd(),
-  }));
+  const positions = some(4, (coin) => ({ ...POSITION, symbol: `${coin}-PERP`, unrealisedPnl: moves.usd() }));
   const book = perpBook(positions, fills, new Set(fills.map((f) => f.symbol)));
   const funding = { kind: 'value' as const, usd: usd(5) };
   const perps = perpFigures('read', book, funding);
-  const realised = value(total(sales.map((s) => s.realizedUsd!)));
-  const unrealised = value(total(assets.map((a) => a.unrealisedUsd!)));
+  const realised = value(total(sales.map((s) => s.realizedUsd)));
+  const unrealised = value(total(assets.map((a) => a.unrealisedUsd)));
   const spot: PnlFigures = {
-    ...{ realised, unrealised, all: addFigures(realised, unrealised), day: value(null) },
+    realised,
+    unrealised,
+    all: addFigures(realised, unrealised),
+    day: value(null),
     last: { trade: null, figure: value(null) },
   };
-  const spotFees = value(usd().replace('-', ''));
+  const spotFees = value(paid());
   const figures = withPerps(spot, perps);
   const made = coinResults({
-    ...{ assets, sales },
+    assets,
+    sales,
     perpsOpen: book.open.map((p) => ({ coin: marketCoin(p.symbol), unrealisedUsd: p.unrealisedUsd })),
     perpsClosed: book.closed.map((c) => ({ coin: marketCoin(c.symbol), realisedUsd: c.realisedUsd })),
   });
