@@ -33,6 +33,7 @@ export const ChartFoot = memo(function ChartFoot({
   newestMs,
   autoScale,
   setAutoScale,
+  still = false,
 }: {
   symbol: string;
   range: ChartRange | null;
@@ -50,6 +51,8 @@ export const ChartFoot = memo(function ChartFoot({
   newestMs: number;
   autoScale: boolean;
   setAutoScale: (on: boolean) => void;
+  /** A chart that takes no press keeps its keys as they are while it changes market. */
+  still?: boolean;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const autoScaleKey = `${useId()}-autoscale`;
@@ -202,7 +205,7 @@ export const ChartFoot = memo(function ChartFoot({
           tone="bare"
           className="autoscale"
           title={t('Auto-scale name')}
-          disabled={host === null}
+          disabled={host === null && !still}
           aria-pressed={autoScale}
           data-testid="perps-chart-autoscale"
           onClick={() => {

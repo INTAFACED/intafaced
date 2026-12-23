@@ -39,7 +39,6 @@
     "scan:deps": "node tooling/ci/dependency-audit.mjs",
     "scan:secrets:mutate": "node tooling/ci/secret-scan.mutation.mjs --verbose",
     "scan:money-property:mutate": "node tooling/ci/money-property.mutation.mjs",
-    "order-path-smoke": "pnpm --filter @intafaced/svc-trade run order-path-smoke",
     "local:stack": "node tooling/scripts/local-test-stack.mjs start",
     "local:stack:stop": "node tooling/scripts/local-test-stack.mjs stop",
     "local:stack:restart": "node tooling/scripts/local-test-stack.mjs restart",
@@ -56,9 +55,7 @@
     "db:migrate": "turbo run db:migrate",
     "db:check": "node tooling/ci/migration-check.mjs",
     "format": "prettier --write \"**/*.{ts,tsx,mjs,js,md,json,yml,yaml}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,js,md,json,yml,yaml}\"",
-    "order-path-cx8": "node tooling/scripts/order-path-cx8-boot.mjs",
-    "journeys:trade": "CX8_AFTER='[\"pnpm\",\"--filter\",\"@intafaced/customer\",\"run\",\"test:journeys\"]' node tooling/scripts/order-path-cx8-boot.mjs"
+    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,js,md,json,yml,yaml}\""
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

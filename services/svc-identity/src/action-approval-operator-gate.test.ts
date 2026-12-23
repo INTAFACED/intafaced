@@ -39,23 +39,23 @@ function build(privilegedUserIds: string[] = []) {
   return { r: createActionApprovalRouter(service, { privilegedUserIds }), service };
 }
 
-const matchingOpen = {
-  actionType: 'matching.open',
-  targetService: 'svc-matching',
-  targetId: 'matching.open',
+const ledgerUnfreeze = {
+  actionType: 'ledger.unfreeze',
+  targetService: 'svc-ledger',
+  targetId: 'posting_unfreeze',
   expectedVersion: '1',
   payloadHash: 'sha256:abc',
   policyVersion: 'v1',
 };
-const edgeKill = { ...matchingOpen, actionType: 'edge.kill', targetService: 'svc-edge', targetId: 'kill:trade' };
-const marketHalt = { ...matchingOpen, actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:market-1' };
-const unknownType = { ...matchingOpen, actionType: 'some.unregistered.thing', targetId: 'some.unregistered.thing' };
+const edgeKill = { ...ledgerUnfreeze, actionType: 'edge.kill', targetService: 'svc-edge', targetId: 'kill:trade' };
+const methodRegister = { ...ledgerUnfreeze, actionType: 'p2p.method_register', targetService: 'svc-p2p', targetId: 'p2p.method_register' };
+const unknownType = { ...ledgerUnfreeze, actionType: 'some.unregistered.thing', targetId: 'some.unregistered.thing' };
 
 describe('operator action types need an operator principal', () => {
-  it('refuses two ordinary TOTP users on propose for matching.open, another operator type and an unknown type', async () => {
+  it('refuses two ordinary TOTP users on propose for ledger.unfreeze, another operator type and an unknown type', async () => {
     const { r } = build();
     const u1 = r.createCaller(await ordinary(U1));
-    for (const input of [matchingOpen, edgeKill, unknownType]) {
+    for (const input of [ledgerUnfreeze, edgeKill, unknownType]) {
       await expect(u1.actionApproval.propose(input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     }
   });
@@ -64,7 +64,7 @@ describe('operator action types need an operator principal', () => {
     const { r } = build();
     const o1 = r.createCaller(await operator(O1));
     const u2 = r.createCaller(await ordinary(U2));
-    const pending = await o1.actionApproval.propose(marketHalt);
+    const pending = await o1.actionApproval.propose(methodRegister);
     const bound = { approvalId: pending.approvalId, expectedPayloadHash: pending.payloadHash };
     await expect(u2.actionApproval.approve(bound)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(u2.actionApproval.reject({ approvalId: pending.approvalId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -79,7 +79,7 @@ describe('operator action types need an operator principal', () => {
     const { r } = build();
     const o1 = r.createCaller(await operator(O1));
     const o2 = r.createCaller(await operator(O2));
-    const pending = await o1.actionApproval.propose(marketHalt);
+    const pending = await o1.actionApproval.propose(methodRegister);
     const bound = { approvalId: pending.approvalId, expectedPayloadHash: pending.payloadHash };
     await expect(o1.actionApproval.approve(bound)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     await expect(o2.actionApproval.approve(bound)).resolves.toMatchObject({ status: 'APPROVED' });
@@ -88,11 +88,11 @@ describe('operator action types need an operator principal', () => {
   it('a founder (privileged user id) and the module operator scopes count as operators', async () => {
     const { r } = build([U1]);
     const founder = r.createCaller(await ordinary(U1));
-    await expect(founder.actionApproval.propose(matchingOpen)).resolves.toMatchObject({ status: 'PENDING' });
+    await expect(founder.actionApproval.propose(ledgerUnfreeze)).resolves.toMatchObject({ status: 'PENDING' });
     const vendorOps = r.createCaller(await ctxFor(U2, ['identity:write', 'market:ops']));
     await expect(
       vendorOps.actionApproval.propose({
-        ...matchingOpen,
+        ...ledgerUnfreeze,
         actionType: 'market.vendor.vet',
         targetService: 'svc-market',
         targetId: 'market.vendor.vet',
@@ -105,7 +105,7 @@ describe('operator action types need an operator principal', () => {
   it('an API key is never an operator, even carrying an admin scope', async () => {
     const { r } = build();
     const key = r.createCaller(await ctxFor(O1, ['identity:write', 'admin:write'], { apiKeyId: 'key-1' }));
-    await expect(key.actionApproval.propose(matchingOpen)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(key.actionApproval.propose(ledgerUnfreeze)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('self (same-person) types are unaffected: an ordinary user creates one, and four-eyes refuses them', async () => {
@@ -117,7 +117,7 @@ describe('operator action types need an operator principal', () => {
       u1.actionApproval.createSamePerson({ actionType: 'bank.step_up.transfers.toUser', payloadHash: HASH, totpCode: '123456' }),
     ).resolves.toMatchObject({ kind: 'same_person', status: 'APPROVED' });
     await expect(
-      u1.actionApproval.propose({ ...matchingOpen, actionType: 'bank.step_up.transfers.toUser', targetService: 'svc-bank' }),
+      u1.actionApproval.propose({ ...ledgerUnfreeze, actionType: 'bank.step_up.transfers.toUser', targetService: 'svc-bank' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 

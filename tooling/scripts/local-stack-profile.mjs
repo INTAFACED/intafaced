@@ -40,7 +40,6 @@ export function profileOff(name, env = process.env) {
 const PROFILED = new Set([
   'ledger',
   'identity',
-  'matching',
   'trade',
   'pay',
   'bank',

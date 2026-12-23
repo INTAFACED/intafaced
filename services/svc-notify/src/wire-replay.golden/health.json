@@ -6,7 +6,7 @@
     }
   },
   "bodies": [
-    "{\"result\":{\"data\":{\"ok\":true,\"service\":\"svc-notify\",\"fanoutEnabled\":true,\"venueIncident\":{\"allFine\":false,\"matching\":\"unwired\",\"code\":null,\"incidentSilence\":false,\"allClear\":false}}}}"
+    "{\"result\":{\"data\":{\"ok\":true,\"service\":\"svc-notify\",\"fanoutEnabled\":true,\"venueIncident\":{\"allFine\":false,\"code\":null,\"incidentSilence\":false,\"allClear\":false}}}}"
   ],
   "answers": {
     "health": {

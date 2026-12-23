@@ -6,7 +6,7 @@ import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, Loadable, TickerRow } from './types';
-import { dayLinesSource } from './venue-day-lines';
+import { candlesOf, dayLinesSource, keptDayLines } from './venue-day-lines';
 
 export interface DayRange {
   high: Decimal | null;
@@ -50,13 +50,14 @@ function dayOf(rows: readonly VenueCandle[]): VenueDay | null {
   return { candles: rows, closes: rows.map((row) => row.closePrice), opensAt: rows.map((row) => row.openAt), high, low };
 }
 
-export function venueDaysSource(env: DataEnv, symbols: readonly string[], most = Infinity): Source<Record<string, VenueDay>> {
+/** `alone`: how many of the markets may be asked for one by one where the service keeps no lines. */
+export function venueDaysSource(env: DataEnv, symbols: readonly string[], alone = Infinity): Source<Record<string, VenueDay>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, VenueDay>>({ status: 'empty' });
   return dayLinesSource(
     env,
     wanted,
-    () => (wanted.length > most ? constantSource<Record<string, VenueDay>>({ status: 'empty' }) : eachVenueDay(env, wanted)),
+    () => eachVenueDay(env, wanted.slice(0, alone)),
     (candles) => dayOf(candles.slice(-DAY.limit)),
   );
 }
@@ -78,11 +79,18 @@ function eachVenueDay(env: DataEnv, wanted: readonly string[]): Source<Record<st
   });
 }
 
-/** `most`: where the service keeps no day lines, a longer list than this is left out, not read market by market. */
-export function useVenueDays(symbols: readonly string[], most?: number): Loadable<Record<string, VenueDay>> {
+export function useVenueDays(symbols: readonly string[], alone?: number): Loadable<Record<string, VenueDay>> {
   const env = useDataEnv();
   const key = [...new Set(symbols)].join('\n');
-  return useSource(useMemo(() => venueDaysSource(env, key ? key.split('\n') : [], most), [env, key, most]));
+  return useSource(useMemo(() => venueDaysSource(env, key ? key.split('\n') : [], alone), [env, key, alone]));
+}
+
+/** The last day of one market by the hour, out of the one read that holds them all. Null where the service keeps none: it asks for no market alone. */
+export function useKeptDay(on: boolean, symbol: string | null): readonly VenueCandle[] | null {
+  const env = useDataEnv();
+  const read = useSource(useMemo(() => (on ? keptDayLines(env) : constantSource<never>({ status: 'empty' })), [env, on]));
+  const line = read.status === 'ready' && symbol !== null ? read.data.lines?.[symbol] : undefined;
+  return useMemo(() => (line ? candlesOf(line) : null), [line]);
 }
 
 const YEAR = { interval: '1d', limit: 365 } as const;

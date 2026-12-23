@@ -198,7 +198,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Traffic by module — coverage of the §14 \"per module\" requirement",
-      "description": "HONEST SCOPE PANEL. Every module with a series here is a module the SLO covers. A module absent from this panel is NOT covered — it either sits behind the edge and has had no traffic, or it is one of the services that does not sit behind the edge at all (svc-ws, svc-matching, svc-market, svc-support, svc-ledger). This panel is the answer to \"how many modules\", and it is deliberately readable as a gap list rather than a success chart.",
+      "description": "HONEST SCOPE PANEL. Every module with a series here is a module the SLO covers. A module absent from this panel is NOT covered — it either sits behind the edge and has had no traffic, or it is one of the services that does not sit behind the edge at all (svc-ws, svc-support, svc-ledger). This panel is the answer to \"how many modules\", and it is deliberately readable as a gap list rather than a success chart.",
       "datasource": { "type": "prometheus", "uid": "intafaced-prom" },
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
       "targets": [
