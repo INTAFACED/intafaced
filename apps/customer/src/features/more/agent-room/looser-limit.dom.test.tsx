@@ -6,10 +6,21 @@ import type { OwnAgent } from '@intafaced/contracts/agents-own';
 import { bindCustomerStepUp, type CustomerStepUpBeginInput } from '@intafaced/contracts/customer-step-up';
 
 vi.mock('../../money/StepUpConfirm', () => ({
-  StepUpConfirm: ({ onApproved, request }: { onApproved: (id: string) => void; request: () => CustomerStepUpBeginInput }) => (
-    <button type="button" onClick={() => onApproved(approve(request()))}>
-      TEST confirm
-    </button>
+  StepUpConfirm: ({
+    onApproved,
+    request,
+    words,
+  }: {
+    onApproved: (id: string) => void;
+    request: () => CustomerStepUpBeginInput;
+    words: { why: string };
+  }) => (
+    <>
+      <p>{words.why}</p>
+      <button type="button" onClick={() => onApproved(approve(request()))}>
+        TEST confirm
+      </button>
+    </>
   ),
 }));
 import { TestSessionProvider } from '../../session';
@@ -19,7 +30,7 @@ const { OwnAgentPage } = await import('./own-agent');
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const PERSON = 'u-test';
-type Stands = { perSessionCap: string; perCall: string; perSession: string; perPeriod: string; hardLimit: string | null };
+type Stands = Record<'perSessionCap' | 'perCall' | 'perSession' | 'perPeriod' | 'hardLimit', string | null>;
 type Input = Partial<Record<keyof Stands, string | null>> & { stepUpApprovalId?: string };
 
 let stands: Stands;
@@ -61,7 +72,7 @@ const agent = (): OwnAgent => ({
   updatedAt: '2026-12-01T00:00:00.000Z',
 });
 const limits = () => ({
-  limits: { perCall: stands.perCall, perSession: stands.perSession, perPeriod: stands.perPeriod, period: 'month' },
+  limits: stands.perCall && { perCall: stands.perCall, perSession: stands.perSession, perPeriod: stands.perPeriod, period: 'month' },
   agentCap: stands.perSessionCap,
   effectivePerSession: stands.perSession,
   overageGrace: null,
@@ -84,7 +95,8 @@ function change(input: Input, limited: ReadonlyArray<keyof Stands>, view: () => 
   const named = Object.fromEntries(limited.map((limit) => [limit, input[limit]])) as Input;
   const looser = limited.some((limit) => {
     const from = stands[limit];
-    return from !== null && (named[limit] == null || Number(named[limit]) > Number(from));
+    if (from === null) return limit.startsWith('per') && limit !== 'perSessionCap' && Number(named[limit]) > 0;
+    return named[limit] == null || Number(named[limit]) > Number(from);
   });
   const refuse = (code: string) => ({ ok: false, reason: 'forbidden', message: code, code });
   if (looser) {
@@ -214,6 +226,26 @@ describe('a spending limit of an agent a person made', () => {
     expect(stands[form.limit]).toBe(form.higher);
     expect(host.textContent).toContain(form.said);
     expect(sent.map(({ input }) => input.stepUpApprovalId)).toEqual([undefined, undefined, 'approval-1']);
+  });
+
+  it('the first limits of a new agent are confirmed once, in words of their own', async () => {
+    stands = { perSessionCap: '10', perCall: null, perSession: null, perPeriod: null, hardLimit: null };
+    await open('Limits');
+    await type('Per call', '1');
+    await type('Per session', '5.0');
+    await type('Per month', '50');
+    await press('Save limits');
+    expect(lines()).toEqual(['Per call: 1 USDT', 'Per session: 5 USDT', 'Per month: 50 USDT']);
+    expect(asking()?.textContent).toContain('With these limits this agent can spend money.');
+    expect(stands.perPeriod).toBeNull();
+    await press('TEST confirm');
+    expect(stands.perPeriod).toBe('50');
+    expect(host.textContent).toContain('Limits saved.');
+    await type('Hard limit for the month', '40');
+    await press('Save alert and limit');
+    expect(asking()).toBeNull();
+    expect(stands.hardLimit).toBe('40');
+    expect(approvals).toHaveLength(1);
   });
 
   it('taking the hard limit away is confirmed too, and leaving it keeps what was typed', async () => {

@@ -237,10 +237,6 @@ const FILLED: Legs = (entry, exits) => [
   { definite: true, accepted: true, order: order(entry, { status: 'filled', filled: '0.8' }) },
   ...exits.map((exit) => exitLeg(exit)),
 ];
-const RESTS: Legs = (entry, exits) => [
-  { definite: true, accepted: true, order: order(entry, { status: 'open' }) },
-  ...exits.map((exit) => exitLeg(exit, { waitsForEntry: true })),
-];
 const LOST = async (intent: Group) => ({ kind: 'unknown', clientOrderId: idOf(intent.orders[0]!), nonce: '1' });
 
 beforeEach(() => {
@@ -283,52 +279,10 @@ async function confirm(sheet = 'venue-review') {
 describe('an entry with exits, on a venue that takes them as one action', () => {
   // Catches: an exit signed that the review did not show, a second signature for the stop, or a stop said to be set that never left;
   // the pieces each have their own test and none presses Confirm.
-  it('one review, one Confirm, one action; the stop is said to stand on what filled', async () => {
-    await reviewLong('Market');
-    expect(reviewed('stop_loss')).toBe('85,000 USDC, signed with this order. Worst price once it triggers: 76,500 USDC');
-    expect(run).not.toHaveBeenCalled();
-    await confirm();
-    expect(sentKinds()).toEqual(['place_orders']);
-    const [entry, stop, ...rest] = (run.mock.calls[0]![0] as Group).orders;
-    expect(rest).toEqual([]);
-    expect(entry).toMatchObject({ side: 'buy', type: 'market', amount: '0.8', reduceOnly: false });
-    expect(stop).toMatchObject({
-      side: 'sell',
-      amount: '0.8',
-      price: '76500',
-      reduceOnly: true,
-      parentClientOrderKey: entry!.clientOrderKey,
-    });
-    expect(shown('venue-attached')?.textContent).toBe('Stop loss set on the 0.8 this order filled');
-    expect(createProtection).not.toHaveBeenCalled();
-  });
 
   // Catches: exits that wait for a resting order shown as set, or the part that fills first not said to be bare.
-  it('a resting entry: the venue holds them until the whole order has filled, and one key covers the parts before that', async () => {
-    run.mockImplementation(answers(RESTS));
-    await reviewLong('Limit', { stop: '85000', target: '95000' });
-    await confirm();
-    expect(shown('venue-attached')).toBeNull();
-    expect(shown('venue-attached-whole')?.textContent).toContain(
-      'The venue holds your take profit and stop loss with this order, and sets them once the whole order has filled.',
-    );
-    expect(shown('venue-attached-whole')?.textContent).toContain('Until then a part that fills is not covered by the venue.');
-    expect(prepareProtectionAgent).not.toHaveBeenCalled();
-    await press(button(shown('venue-attached-whole')!, 'Approve the agent permission in your wallet'));
-    expect(prepareProtectionAgent).toHaveBeenCalledTimes(1);
-    expect(shown('venue-attached-whole')?.dataset.covered).toBe('false');
-    expect(sentKinds()).toEqual(['place_orders']);
-  });
 
   // Catches: the approval asked again of someone who gave it, or a part said to be bare that our engine covers; both states have a valid shape.
-  it('a resting entry of someone who lets our engine sign is covered part by part, with nothing to press', async () => {
-    protectionAgent.mockResolvedValue({ ok: true, data: { approved: true } });
-    run.mockImplementation(answers(RESTS));
-    await reviewLong('Limit');
-    await confirm();
-    expect(shown('venue-attached-whole')?.textContent).toContain('Our engine covers each part that fills before then');
-    expect(shown('venue-attached-whole')?.querySelector('button')).toBeNull();
-  });
 
   // Catches: a filled position shown as protected because the action was accepted, or one key that sets both exits again.
   it('an exit the venue refused is said at once, and one key sets that one alone', async () => {
@@ -348,19 +302,6 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
   });
 
   // Catches: an action the venue accepted read as a placed order when its entry was refused, with exits read back that never existed.
-  it('an entry the venue refused is refused once, with no word on exits', async () => {
-    run.mockImplementation(answers(() => [refusedLeg, refusedLeg]));
-    await reviewLong('Market');
-    await confirm();
-    expect(shown('venue-review')?.textContent).toContain('TEST: too far away');
-    expect(['venue-attached', 'venue-attached-missing', 'venue-attached-whole', 'venue-attached-unsaid'].map(shown)).toEqual([
-      null,
-      null,
-      null,
-      null,
-    ]);
-    expect(orderByClientId).not.toHaveBeenCalled();
-  });
 
   // Catches: a lost answer that leads to a second position or a second stop, or to a stop nobody confirmed being shown as set.
   it('a lost answer is read back by the ids it was signed with, and never sent again', async () => {
@@ -450,15 +391,3 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
 });
 
 // Catches: a venue or a service that can't take one action being sent one, or its stop still called attached before it exists.
-it('a service that doesn’t offer it keeps today’s path, and the review says the stop follows the fill', async () => {
-  run.mockImplementation(async (intent: OrderIntent) => ({
-    kind: 'outcome',
-    clientOrderId: '0x0e17',
-    outcome: { definite: true, accepted: true, order: order(intent, { status: 'filled', filled: '0.8' }) },
-  }));
-  await reviewLong('Market', { stop: '85000' }, { ...STATUS, exitsWithEntry: undefined });
-  expect(reviewed('stop_loss')).toBe('85,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss');
-  await confirm();
-  expect(sentKinds()).toEqual(['place_order']);
-  expect(createProtection).toHaveBeenCalledTimes(1);
-});

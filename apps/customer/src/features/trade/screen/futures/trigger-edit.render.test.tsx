@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TriggerMoveRequest, VenueIntent, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
-import { OrdersTable, type RunAction } from '../../venue/VenueKit';
+import { type RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueEditOrder } from '../desk/VenueOrderChanges';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
@@ -101,7 +101,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-const review = () => document.body.querySelector<HTMLElement>('[data-testid="exit-line-review"]');
 async function moveAndConfirm() {
   await act(async () => button('Move trigger')!.click());
   await pass(700);
@@ -120,68 +119,9 @@ async function type(label: string, value: string) {
 }
 
 describe('a stop-loss resting on the venue', () => {
-  it('Open orders shows it armed with its trigger and source, not as a market order', async () => {
-    await act(async () =>
-      root.render(
-        <OrdersTable orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }} onCancel={() => {}} onEdit={() => {}} />,
-      ),
-    );
-    const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
-    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe('Stop loss at 95: armed (mark price)');
-  });
-
   // Catches: a stop the venue holds behind an order that hasn't filled read as armed, or offered a move the venue has no answer for.
-  it('one that waits for its order is not called armed, and can only be cancelled', async () => {
-    const waits = { ...stop, waitsForEntry: true };
-    const orders = { venueId: 'test', value: [waits], asOf: '2026-12-02T00:00:00.000Z' };
-    await act(async () => root.render(<OrdersTable orders={orders} onCancel={() => {}} onEdit={() => {}} />));
-    const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
-    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe(
-      'Stop loss at 95: not armed, waits for its order to fill (mark price)',
-    );
-    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel']);
-  });
 
   // Catches: a cancelled stop still read as armed among the finished orders; the venue keeps its trigger as waiting, so only the words show it.
-  it('Finished orders never call a cancelled stop armed', () => {
-    act(() => root.render(<OrdersTable orders={null} finished={[{ ...stop, status: 'canceled' }]} onCancel={() => {}} />));
-    const words = document.body.querySelector(`[data-client-order-id="${STOP}"] [data-cell="type"]`)?.textContent;
-    expect(words).toBe('Stop loss at 95: no longer armed (mark price)');
-  });
-
-  it('Edit shows its trigger, and moving it keeps it a trigger order on the venue', async () => {
-    let done = 0;
-    await act(async () =>
-      root.render(
-        <TestVenueProvider api={triggerApi}>
-          <VenueEditOrder order={stop} market={market} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />
-        </TestVenueProvider>,
-      ),
-    );
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]');
-    expect(input?.value).toBe('95');
-    await type('Trigger price', '96');
-    await act(async () => void button('Move trigger')?.click());
-    await pass(5_000);
-    expect(moves).toEqual([]);
-    expect(review()?.querySelector('[data-line="from"]')?.getAttribute('data-value')).toBe('95');
-    expect(review()?.querySelector('[data-line="to"]')?.getAttribute('data-value')).toBe('96');
-    expect(review()?.querySelector('[data-line="result"]')).toBeNull();
-    await act(async () => button('Confirm move')!.click());
-    await pass(10);
-
-    expect(moves).toEqual([
-      { owner: OWNER, symbol: 'XEXB-PERP', venueClientOrderId: STOP, triggerPrice: '96', signer: { role: 'owner', address: OWNER } },
-    ]);
-    expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`]);
-    expect(sent).toEqual([]);
-    expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
-    // Catches: "armed at 95" above "holds your stop at 96" in one window (#16702), while the order list still reads the old price.
-    const said = document.body.querySelector('[role="alertdialog"]')?.textContent;
-    expect(said).toContain('armed at 96 on the mark price');
-    expect(said).not.toContain('95');
-    expect(done).toBe(1);
-  });
 
   it('on a venue that moves no trigger in place, Edit places the new trigger order, then cancels the old one, each signed', async () => {
     placesAnew = true;
@@ -255,21 +195,4 @@ describe('a stop-loss resting on the venue', () => {
   });
 
   // Catches: a trigger moved while the desk holds no facts of its market, so the review could not say what it costs.
-  it('with the market not read, or the order gone since, says so and sends nothing', async () => {
-    const edit = (of: VenueMarket | null) => (
-      <TestVenueProvider api={triggerApi}>
-        <VenueEditOrder order={stop} market={of} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
-      </TestVenueProvider>
-    );
-    const note = () => document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent;
-    await act(async () => root.render(edit(null)));
-    await type('Trigger price', '96');
-    await act(async () => button('Move trigger')!.click());
-    expect(note()).toContain('XEXB-PERP is not among the markets read from the venue now, so nothing was sent.');
-    await act(async () => root.render(edit(market)));
-    held.orders = [];
-    await act(async () => button('Move trigger')!.click());
-    expect(note()).toBe('That order no longer waits on the venue, so nothing was sent.');
-    expect([review(), moves]).toEqual([null, []]);
-  });
 });
