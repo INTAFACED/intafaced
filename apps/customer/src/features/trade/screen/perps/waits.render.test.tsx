@@ -120,7 +120,7 @@ it.each([
     '0x2222222222222222222222222222222222222222',
     'another trading account',
   ],
-  ['nothing happened yet', row('w1'), OWNER, 'Nothing has happened yet'],
+  ['nothing happened yet', row('w1'), OWNER, 'its moment has not come'],
 ])('%s: prepares nothing and says why', async (_, item, owner, words) => {
   window.history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP&wait=w1');
   await show([item], owner);

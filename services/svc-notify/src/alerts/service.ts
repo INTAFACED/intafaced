@@ -863,7 +863,7 @@ export class AlertService {
     const candles = oncePerPass(this.venueMarks.candles);
     for (const alert of actives) {
       if (isWaiting(alert)) {
-        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, quote, at, candles)) });
+        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, { mark: quote, at, candles })) });
         continue;
       }
       const route = quoteRoute(alert);
@@ -917,7 +917,7 @@ export class AlertService {
           : await this.sourcedQuote(alert.marketId, at, marketKind);
     const applied =
       isWaiting(alert) && alert.status === 'active'
-        ? await this.applyWait(alert, quote, at, this.venueMarks.candles)
+        ? await this.applyWait(alert, { mark: quote, at, candles: this.venueMarks.candles })
         : await this.applyEvaluation(alert, quote, at);
     const refreshed = (await this.store.get(userId, alertId)) ?? alert;
     return {
@@ -1018,9 +1018,7 @@ export class AlertService {
    */
   private async applyWait(
     alert: WaitingAlert,
-    mark: MarkQuote,
-    at: Date,
-    candles: CandleReader,
+    { mark, at, candles }: { readonly mark: MarkQuote; readonly at: Date; readonly candles: CandleReader },
   ): Promise<{ outcome: AlertEvalOutcome; notificationId: string | null }> {
     const key = onceKey(alert);
     const told =
