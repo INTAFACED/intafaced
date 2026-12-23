@@ -1,6 +1,3 @@
-use std::collections::BTreeMap;
-use std::sync::Mutex;
-
 use postgres::GenericClient;
 pub use service_kit::approvals::customer_payload_hash as payload_hash;
 use service_kit::approvals::{ConsumeError, ConsumeInput, PrincipalBinding, identity_code};
@@ -115,26 +112,11 @@ fn schedule_fields(i: &Schedule<'_>, payee: (&str, &str)) -> Vec<(String, String
     ])
 }
 
-pub fn schedule_to_user_binding(i: &Schedule<'_>, to_user_id: &str) -> Binding {
-    Binding {
-        action_type: "bank.step_up.transfers.scheduleToUser",
-        operation_key: i.schedule_id.to_owned(),
-        fields: schedule_fields(i, ("toUserId", to_user_id)),
-    }
-}
-
 pub fn schedule_binding(i: &Schedule<'_>, to_space_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.transfers.schedule",
         operation_key: i.schedule_id.to_owned(),
         fields: schedule_fields(i, ("toSpaceId", to_space_id)),
-    }
-}
-
-pub fn schedule_edit_binding(i: &Schedule<'_>, to_space_id: &str, revision: i64) -> Binding {
-    Binding {
-        operation_key: format!("{}:edit:{revision}", i.schedule_id),
-        ..schedule_binding(i, to_space_id)
     }
 }
 
@@ -152,23 +134,6 @@ pub struct StepUpUse {
 pub trait UseStore {
     fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal>;
     fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal>;
-}
-
-#[derive(Default)]
-pub struct MemoryUses(Mutex<BTreeMap<String, StepUpUse>>);
-
-impl UseStore for MemoryUses {
-    fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal> {
-        let rows = self.0.lock().map_err(|e| Refusal::Other(e.to_string()))?;
-        Ok(rows.get(approval_id).cloned())
-    }
-    fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal> {
-        let mut rows = self.0.lock().map_err(|e| Refusal::Other(e.to_string()))?;
-        Ok(rows
-            .entry(use_.approval_id.clone())
-            .or_insert_with(|| use_.clone())
-            .clone())
-    }
 }
 
 pub struct SqlUses<'a>(pub &'a Store);
@@ -397,6 +362,8 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     use super::*;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
 
     const USER: &str = "11111111-1111-4111-8111-111111111111";
     const OTHER: &str = "99999999-9999-4999-8999-999999999999";
@@ -548,6 +515,22 @@ mod tests {
         match r {
             Err(Refusal::Bank(e)) => e.row.code.to_owned(),
             other => panic!("not a bank refusal: {other:?}"),
+        }
+    }
+
+    #[derive(Default)]
+    struct MemoryUses(Mutex<BTreeMap<String, StepUpUse>>);
+
+    impl UseStore for MemoryUses {
+        fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal> {
+            Ok(self.0.lock().unwrap().get(approval_id).cloned())
+        }
+        fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal> {
+            let mut rows = self.0.lock().unwrap();
+            Ok(rows
+                .entry(use_.approval_id.clone())
+                .or_insert_with(|| use_.clone())
+                .clone())
         }
     }
 

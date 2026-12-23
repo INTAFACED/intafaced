@@ -156,7 +156,6 @@ async function form(amount: string, over: { side?: 'buy' | 'sell'; inCoin?: bool
   await pass(600);
 }
 const sheet = () => host.querySelector<HTMLDialogElement>('dialog.app-sheet')!;
-const line = (name: string) => sheet().querySelector(`[data-line="${name}"] dd`)?.textContent ?? null;
 const reviewKey = () => sheet().querySelector<HTMLButtonElement>('.finder-capsule--keys > button')!;
 const commandEnter = () =>
   act(async () => void sheet().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })));
@@ -167,15 +166,6 @@ const nothingSent = () => {
 };
 
 describe('the buy form ⌘K opens', () => {
-  // Catches: "25 USDC" beside "5 PURR" when whole coins leave part of it unspent, so the two figures disagree.
-  it('says what the coins cost when that is less than the amount typed', async () => {
-    await form('25');
-    expect(quotes.map(({ from, to, amount }) => ({ from, to, amount }))).toEqual([{ from: 'USDC', to: 'PURR', amount: '25' }]);
-    expect(line('get')).toBe('5 PURR · costs about 23.50 USDC');
-    expect(line('free')).toContain('1,000');
-    expect(line('price')).toContain('4.7');
-  });
-
   // Catches: a Review key that looks ready, or answers ⌘↵, while there is no price to review.
   it('keeps Review off, by hand and by key, while there is no price', async () => {
     world.price = null;

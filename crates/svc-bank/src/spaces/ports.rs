@@ -47,16 +47,6 @@ impl LedgerAccount {
         }
     }
 
-    pub fn earn_pool_reserve(pool_id: &str, asset_id: &str) -> LedgerAccount {
-        LedgerAccount {
-            owner_type: "module",
-            owner_id: format!("bank:earn:{pool_id}"),
-            asset_id: asset_id.to_owned(),
-            kind: "available",
-            purpose: None,
-        }
-    }
-
     pub fn json(&self) -> Json {
         let mut fields = vec![
             ("ownerType".to_owned(), Json::str(self.owner_type)),
@@ -593,16 +583,6 @@ impl DirError {
     pub fn unset(self) -> bool {
         matches!(self, DirError::Unset | DirError::Missing)
     }
-
-    pub fn sentence(self) -> String {
-        match self {
-            DirError::Unset => "IDENTITY_URL is unset, so svc-bank cannot read public handles from svc-identity. Team list, approval history and recipient lookup stay closed until that directory is connected (bank.business_directory_unset)".to_owned(),
-            DirError::Missing => format!("svc-identity has not published POST {HANDLES_PATH}. Handles, approval history and recipient lookup stay closed until that directory route exists (bank.business_directory_unset)"),
-            DirError::Unavailable => "svc-identity did not answer the business directory. Nothing was listed. Retry shortly (bank.business_directory_unavailable)".to_owned(),
-            DirError::Refused(status) => format!("svc-identity refused the business directory ({status}). Nothing was listed (bank.business_directory_unavailable)"),
-            DirError::Unreadable => "svc-identity returned an unreadable business directory. Nothing was listed (bank.business_directory_unavailable)".to_owned(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -614,9 +594,6 @@ pub enum Lookup {
 pub trait Directory: Send + Sync {
     fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError>;
     fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError>;
-    fn published_names(&self, _ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        Ok(BTreeMap::new())
-    }
 }
 
 pub struct NoDirectory;
@@ -626,9 +603,6 @@ impl Directory for NoDirectory {
         Err(DirError::Unset)
     }
     fn find_active(&self, _: &Lookup) -> Result<Option<(String, String)>, DirError> {
-        Err(DirError::Unset)
-    }
-    fn published_names(&self, _: &[String]) -> Result<BTreeMap<String, String>, DirError> {
         Err(DirError::Unset)
     }
 }

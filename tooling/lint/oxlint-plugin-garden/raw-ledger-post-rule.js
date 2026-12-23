@@ -2,7 +2,7 @@ const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\
 const LEDGER_OWN = /(^|\/)(services\/svc-ledger|packages\/ledger-client)\//u;
 const FIX =
   "post the recipe by name and inputs through the ledger's postRecipe door (packages/ledger-client/src/post-recipe-client.ts " +
-  '`RecipePoster`: createHttpRecipePoster, in tests recipePosterOver), as crates/svc-bank/src/cards/moves/cashback.rs does; ' +
+  '`RecipePoster`: createHttpRecipePoster, in tests recipePosterOver), as crates/svc-bank/src/cards/moves/settle.rs does; ' +
   'a recipe not on the door yet gets its entry in post-recipe-record.ts `RECIPE_DOORS` and crates/svc-ledger/src/posting/recipe_door.rs';
 
 const bare = (n) => {

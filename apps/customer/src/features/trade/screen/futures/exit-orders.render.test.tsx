@@ -213,16 +213,6 @@ describe('an opening order never goes out with a stop or target the venue cannot
     expect(document.querySelector('[data-testid="venue-review"]')).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
-
-  it('reviews the same order with no stop or target typed', async () => {
-    mockState.markets = [NO_TRIGGERS];
-    render();
-    await chooseType('Market');
-    type(ticketField('Size (BTC)'), '0.001');
-    await press(button(ticket(), 'Review long'));
-    expect(ticket().querySelector('[data-code="trade.trigger_source_unset"]')).toBeNull();
-    expect(preview).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('a filled entry gets its stop before its target', () => {

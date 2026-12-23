@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import { GLOBAL_HOLD_STATES } from './bank-global-procedures.js';
-import { LINKED_ACCOUNT_STATES, LINKED_ACCOUNT_BLOCKERS } from './bank-cash-out-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 import { bankSpaceSchema } from './bank-spaces-list.js';
-import { BUSINESS_RECEIPT_TYPES } from './bank-business-cards.js';
 
 export const limitField = z.number().int().min(1).max(100).optional();
 
@@ -117,62 +115,12 @@ export const request = z.object({
   deliveryTx: z.string().nullable(),
 });
 
-export const account = z
-  .object({
-    accountId: z.string().guid(),
-    label: z.string(),
-    holderName: z.string(),
-    ibanMasked: z.string(),
-    country: z.string(),
-    state: z.enum(LINKED_ACCOUNT_STATES),
-    usable: z.boolean(),
-    blocker: z.enum(LINKED_ACCOUNT_BLOCKERS).nullable(),
-    verificationRail: z.literal('rail.bank').nullable(),
-    linkedAt: z.string(),
-    coolingOffEndsAt: z.string().nullable(),
-  })
-  .strict();
-
-export const plan = z.object({
-  id: z.string(),
-  name: z.string(),
-  tier: z.string(),
-  price: z.string(),
-  assetId: assetIdSchema,
-  period: z.literal('month'),
-});
-
 export const hold = z.object({
   id: z.string(),
   assetId: assetIdSchema,
   amount: z.string(),
   paidBy: z.enum(['card', 'bank_pull']),
   releaseAt: z.string(),
-});
-
-export const legView = z.object({
-  position: z.number().int(),
-  spaceId: z.string(),
-  amount: z.string(),
-  status: z.enum(['pending', 'settled', 'rejected', 'unsplit']),
-  moveId: z.string().nullable(),
-  rejectionCode: z.string().nullable(),
-  unsplitMoveId: z.string().nullable(),
-});
-
-export const salaryCreditView = z.object({
-  networkId: z.string(),
-  assetId: assetIdSchema,
-  amount: z.string(),
-  originatorName: z.string(),
-  state: z.enum(['pending', 'received', 'returned', 'reversed']),
-  refusalCode: z.string().nullable(),
-  creditMoveId: z.string().nullable(),
-  reversalMoveId: z.string().nullable(),
-  createdAt: z.string(),
-  receivedAt: z.string().nullable(),
-  reversedAt: z.string().nullable(),
-  legs: z.array(legView),
 });
 
 export const pot = z.object({ id: z.string(), name: z.string(), assetId: assetIdSchema });
@@ -273,12 +221,6 @@ export const jobOutput = z.object({
   rowCount: z.number().int().nonnegative().nullable(),
   errorCode: z.string().nullable(),
 });
-
-export const accountId = z.string().guid();
-
-export const period = { from: z.string().datetime(), to: z.string().datetime() };
-
-export const accountInput = z.object({ accountId: z.string().guid() }).strict();
 
 export const REGISTRY_ASSET_KINDS = ['crypto', 'fiat', 'native', 'commodity'] as const;
 
@@ -389,21 +331,6 @@ export const sorterView = z.object({
   legs: z.array(z.object({ spaceId: z.string(), shareBp: z.number().int() })),
   createdAt: z.string(),
   cancelledAt: z.string().nullable(),
-});
-
-export const autoInvestRuleOutput = z.object({
-  id: z.string(),
-  kind: z.enum(['threshold_sweep', 'dca', 'card_roundup']),
-  assetId: assetIdSchema,
-  threshold: amountString.nullable(),
-  targetPoolId: z.string().nullable(),
-  targetSpaceId: z.string().nullable(),
-  buyAssetId: z.string().nullable(),
-  amount: amountString.nullable(),
-  cadence: z.enum(['daily', 'weekly', 'monthly']).nullable(),
-  nextRunAt: z.string().nullable(),
-  status: z.enum(['active', 'paused', 'cancelled']),
-  createdAt: z.string(),
 });
 
 export const businessApprovalOutput = z.object({
@@ -551,32 +478,6 @@ export const quote = z.object({
   simulated: z.literal(true),
 });
 
-export const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'a fee or minimum is an unsigned decimal string (max 18dp)');
-
-export const termsSchema = z
-  .object({
-    tier: z.string().trim().min(1).max(64),
-    version: z.string().trim().min(1).max(64),
-    currency: z.string().regex(/^[A-Z0-9]{2,16}$/),
-    monthlyFee: decimal,
-    minimumBalance: decimal,
-    overdraftFee: decimal.nullable(),
-    included: z.array(z.string().trim().min(1).max(140)).min(1).max(20),
-  })
-  .strict();
-
-export const OVERDRAFT_SWITCHED_OFF = 'bank.overdraft_switched_off' as const;
-
-export const accountTermsOutput = termsSchema.extend({
-  overdraftBlocker: z.literal(OVERDRAFT_SWITCHED_OFF).nullable(),
-});
-
-export const profileOutput = z.object({
-  profile: z.string(),
-  kind: z.enum(['personal', 'business']),
-  business: z.object({ accountId: z.string(), name: z.string(), role: z.string() }).nullable(),
-});
-
 export const ACCOUNT_DETAIL_REQUEST_STATES = ['pending_user', 'requirements_fulfilled', 'done'] as const;
 
 export const detailSet = z.object({
@@ -609,52 +510,6 @@ export const asset = z.string().regex(/^[A-Z0-9]{2,16}$/);
 export const wallet = z.string().regex(/^0x[0-9a-f]{40}$/, 'a lower-case EVM address');
 
 export const stepUpApprovalField = z.string().min(1).max(128).optional();
-
-export const billInput = z.object({ billId: z.string().guid() }).strict();
-
-export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-
-export const MAX_SPLIT_LINES = 10;
-
-export const MAX_BULK_FILE_BYTES = 262_144;
-
-export const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
-
-export const contractorFields = {
-  name: z.string().min(1).max(140),
-  email: z.string().max(254).nullable(),
-  iban: z.string().max(42).nullable(),
-  walletAddress: address.nullable(),
-};
-
-export const MAX_BATCH_INVOICES = 50;
-
-export const MAX_PAYROLL_MEMBERS = 50;
-
-export const MAX_BILL_BYTES = 1_048_576;
-
-export const fileBase64 = z
-  .string()
-  .min(4)
-  .max(Math.ceil(MAX_BILL_BYTES / 3) * 4)
-  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
-
-export const MAX_RECEIPT_BYTES = 524_288;
-
-export const base64 = z
-  .string()
-  .min(4)
-  .max(Math.ceil(MAX_RECEIPT_BYTES / 3) * 4)
-  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
-
-export const receiptFields = {
-  receiptId: z.string().guid(),
-  fileName: z.string().min(1).max(120),
-  contentType: z.enum(BUSINESS_RECEIPT_TYPES),
-  contentBase64: base64,
-};
-
-export const signature = z.string().regex(/^0x[0-9a-fA-F]{130}$/);
 
 export const plainWords = z.string().refine((value) => ![...value].some((c) => c < ' '), 'text has a control character');
 

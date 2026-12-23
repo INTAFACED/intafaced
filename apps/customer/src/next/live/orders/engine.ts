@@ -35,7 +35,7 @@ import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Probl
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { compare, dec, str, sub, ZERO } from './amounts';
-import { positionIn, readFacts, readSoFar, type Facts } from './facts';
+import { positionIn, readFacts, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import { arrived, asHold, became, closesAll, doesOf, heldBack, toldWords } from './holds';
 import { asExchange } from './ends';
@@ -344,11 +344,6 @@ export function createOrders(deps: OrdersDeps) {
       const gone = !market && draft.do === 'change order' && (whole?.()?.orders ?? null) !== null;
       return gone ? stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.')) : unread();
     }
-    if (draft.do === 'open') {
-      const judged = judgeOpen(draft, facts, depth?.(market));
-      const problems = judged.problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem));
-      return { ...judged.preview, problems };
-    }
     const summed = withSums(facts);
     if (SUMMED.has(draft.do)) {
       const last = older.get(olderKey(facts));
@@ -357,10 +352,21 @@ export function createOrders(deps: OrdersDeps) {
         void readSums(facts).then((now) => (now.soFar ? looks.set({ is: 'known', value: Date.now(), at: Date.now() }) : undefined));
       }
     }
+    return judged(draft, summed, depth?.(market));
+  }
+
+  function judged(draft: Draft, facts: Facts, seen?: Depth | null): Preview {
     // What stops these still leaves figures to show.
-    if (draft.do === 'close') return judgeClose(draft, summed).preview;
-    if (draft.do === 'protect') return judgeProtect(draft, summed).preview;
-    const planned = planOf(draft, summed, depth?.(market));
+    if (draft.do === 'close') return judgeClose(draft, facts).preview;
+    if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
+    if (draft.do === 'open') {
+      const { problems, preview: figures } = judgeOpen(draft, facts, seen);
+      return {
+        ...figures,
+        problems: problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem)),
+      };
+    }
+    const planned = planOf(draft, facts, seen);
     return planned.ok ? planned.plan.preview : stopped(blank(facts), planned.refusal);
   }
 
@@ -385,6 +391,14 @@ export function createOrders(deps: OrdersDeps) {
     if (draft.do === 'cancel' && plans.length === 1 && turned.length === 0) return plans[0]!.preview;
     const said = together(draft, now, plans, turned, quote);
     return 'refused' in said ? stopped(unread(), said) : said.preview;
+  }
+
+  /** What a draft would do once `market` stands at this price, by the rules of its review. Today's order book says nothing about then. */
+  function previewAt(draft: Draft, market: string, price: string): Preview {
+    const now = preview(draft);
+    const facts = known.get(market);
+    if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
+    return judged(draft, withSums(shifted(facts, price)));
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
@@ -1082,6 +1096,7 @@ export function createOrders(deps: OrdersDeps) {
     /** The market in front of the person: its figures are the freshest. */
     front: (market: string) => void (fronts = market),
     preview,
+    previewAt,
     /** Whoever asks always gets an answer. A review sends nothing, so when it breaks nothing went out. */
     review: (asked: Draft): Promise<Reviewed | Refused> =>
       review(asked).catch(() => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),

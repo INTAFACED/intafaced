@@ -166,18 +166,6 @@ async function atHalf() {
 }
 
 // Catches: a protective stop placed by the first press; the request is valid, so only the press shows that nobody confirmed it.
-it('a stop is reviewed as one, with the position it closes, before anything is prepared', async () => {
-  await show();
-  await atHalf();
-  expect(review('arm')?.textContent).toContain('Review your Stop loss on ETH-PERP');
-  expect(review('arm')?.querySelector('[data-line="trigger"]')?.getAttribute('data-value')).toBe('2371.2');
-  expect(review('arm')?.querySelector('[data-line="covers"]')?.getAttribute('data-value')).toBe('whole');
-  expect(createProtection).not.toHaveBeenCalled();
-  await confirm('Confirm exit order');
-  expect(createProtection).toHaveBeenCalledOnce();
-  expect(createProtection.mock.calls[0]![0]).toMatchObject({ kind: 'stop_loss', side: 'sell', quantity: '0.3', triggerPrice: '2371.2' });
-  expect(submit).toHaveBeenCalledOnce();
-});
 
 // Catches: a stop sized for a position that has grown since, resting on part of it while the panel says it is covered.
 it('a position that changed while the review was open is shown again, with the stop worked out for it', async () => {

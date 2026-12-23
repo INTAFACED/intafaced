@@ -1188,7 +1188,7 @@ fn drive(d: &Deps<'_>, row: SendRow, space: &Space, amount: Amount) -> Result<Js
     if row.status != "submitted" && row.status != "cancelled" {
         return Ok(row.view());
     }
-    crate::loans::locks::with_lock(d.store, "bank.global.send", &row.id, || {
+    crate::locks::with_lock(d.store, "bank.global.send", &row.id, || {
         let row = must_send(d, &row.id)?;
         drive_locked(d, row, space, amount)
     })

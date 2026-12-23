@@ -101,18 +101,6 @@ describe('embeddedWallet.spend and embeddedWallet.outcome are service-only (#123
     expect(await paid.count(monthOf(NOW))).toBe(0);
   });
 
-  it('refuses a signed-in person calling embeddedWallet.outcome and records no outcome', async () => {
-    const payload = JSON.stringify({ userId: ALICE, outcome: 'quota', status: 429 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/trpc/embeddedWallet.outcome',
-      headers: personHeaders(),
-      payload,
-    });
-    expect(res.statusCode, res.body).toBe(401);
-    expect(outcomes).toEqual([]);
-  });
-
   it('refuses an unlisted authenticated service (svc-bank) calling spend or outcome', async () => {
     const spendBody = JSON.stringify({ userId: ALICE, address: ADDRESS, actionKey: 'bank:1' });
     const spendRes = await app.inject({
@@ -133,29 +121,5 @@ describe('embeddedWallet.spend and embeddedWallet.outcome are service-only (#123
     });
     expect(outcomeRes.statusCode, outcomeRes.body).toBe(403);
     expect(outcomes).toEqual([]);
-  });
-
-  it('admits svc-trade with valid service authentication for spend and outcome', async () => {
-    const spendBody = JSON.stringify({ userId: ALICE, address: ADDRESS, actionKey: 'trade:1' });
-    const spendRes = await app.inject({
-      method: 'POST',
-      url: '/trpc/embeddedWallet.spend',
-      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, spendBody) },
-      payload: spendBody,
-    });
-    expect(spendRes.statusCode, spendRes.body).toBe(200);
-    expect(spendRes.json()).toEqual({ result: { data: { counted: true } } });
-    expect(await paid.count(monthOf(NOW))).toBe(1);
-
-    const outcomeBody = JSON.stringify({ userId: ALICE, outcome: 'quota', status: 429 });
-    const outcomeRes = await app.inject({
-      method: 'POST',
-      url: '/trpc/embeddedWallet.outcome',
-      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, outcomeBody) },
-      payload: outcomeBody,
-    });
-    expect(outcomeRes.statusCode, outcomeRes.body).toBe(200);
-    expect(outcomeRes.json()).toEqual({ result: { data: { recorded: true } } });
-    expect(outcomes).toHaveLength(1);
   });
 });

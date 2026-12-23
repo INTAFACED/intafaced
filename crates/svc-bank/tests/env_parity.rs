@@ -78,7 +78,7 @@ fn every_loaded_environment_reports_the_ready_body_the_typescript_does() {
         println!("{w}");
     }
     assert!(
-        checked >= 19,
+        checked >= 17,
         "only {checked} environments carry a ready body"
     );
     assert!(

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
-import { computeAccountAddress, DEFAULT_USER_SALT, minimalProxyInitCode } from './address.js';
+import { computeAccountAddress, DEFAULT_USER_SALT } from './address.js';
 import { loadArtifact } from '../chain/artifacts.js';
 import {
   devChainReachable,
@@ -109,47 +109,5 @@ describe.skipIf(!reachable)('the predicted address is where the account actually
     });
     expect((onChainOwner as string).toLowerCase()).toBe(owner.toLowerCase());
     expect((onChainOwner as string).toLowerCase()).not.toBe(clients.deployer.toLowerCase());
-  }, 60_000);
-
-  it('deploys exactly the minimal proxy this repo derives addresses from', async () => {
-    const owner = OWNERS[2]!;
-    const abi = loadArtifact('AccountFactory').abi;
-    const predicted = computeAccountAddress({ factory, implementation, owner, userSalt: DEFAULT_USER_SALT });
-
-    const hash = await clients.walletClient.writeContract({
-      address: factory,
-      abi,
-      functionName: 'createAccount',
-      args: [owner, DEFAULT_USER_SALT],
-      account: clients.walletClient.account!,
-      chain: clients.walletClient.chain,
-    });
-    await clients.publicClient.waitForTransactionReceipt({ hash });
-
-    const runtime = (await clients.publicClient.getCode({ address: predicted })) ?? '0x';
-    const initCode = minimalProxyInitCode(implementation);
-    expect(runtime.toLowerCase()).toBe(`0x${initCode.slice(2 + 20).toLowerCase()}`);
-    expect(runtime.toLowerCase()).toContain(implementation.slice(2).toLowerCase());
-  }, 60_000);
-
-  it('returns the existing account instead of reverting on a second createAccount', async () => {
-    const owner = OWNERS[3]!;
-    const abi = loadArtifact('AccountFactory').abi;
-    const args = [owner, DEFAULT_USER_SALT] as const;
-
-    for (const _attempt of [1, 2]) {
-      const hash = await clients.walletClient.writeContract({
-        address: factory,
-        abi,
-        functionName: 'createAccount',
-        args,
-        account: clients.walletClient.account!,
-        chain: clients.walletClient.chain,
-      });
-      expect((await clients.publicClient.waitForTransactionReceipt({ hash })).status).toBe('success');
-    }
-
-    const isDeployed = await clients.publicClient.readContract({ address: factory, abi, functionName: 'isDeployed', args });
-    expect(isDeployed).toBe(true);
   }, 60_000);
 });

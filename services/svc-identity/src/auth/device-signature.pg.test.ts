@@ -77,7 +77,6 @@ function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignatu
 }
 
 const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>> = {
-  'bank.step_up.ramps.setWithdrawDestination': { kind: 'crypto', ref: '0x1111111111111111111111111111111111111111' },
   'pay.step_up.payoutDestination.set': {
     merchantId: 'm-1',
     railId: 'rail-1',

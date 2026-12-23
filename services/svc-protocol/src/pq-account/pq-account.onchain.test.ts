@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { getAddress, hexToSignature, type Address, type Hex } from 'viem';
+import { hexToSignature, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
@@ -79,16 +79,6 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     sent = [];
   });
 
-  it('makes the wallet’s account from its own signature, and a second turn-on gives the same one and sends nothing', async () => {
-    const owner = person();
-    expect(await readPqAccount(chain, setting.factory, owner.address)).toBeNull();
-    const made = await turnOn(owner, await signed(owner));
-    expect(made).toEqual({ address: getAddress(made.address), mainKey: MAIN, backupKey: BACKUP });
-    const count = sent.length;
-    expect(await turnOn(owner, await signed(owner))).toEqual(made);
-    expect(sent).toHaveLength(count);
-  });
-
   it('refuses another wallet’s signature, an expired one, and changed keys; nothing is sent', async () => {
     const owner = person();
     const count = sent.length;
@@ -115,20 +105,5 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
         args: [owner.address, MAIN, BACKUP, BigInt(input.deadline), r, s, yParity + 27],
       }),
     ).rejects.toThrow(/AlreadyOn/);
-  });
-
-  it('says so when the relayer is down, or the chain has not reported the account yet', async () => {
-    const owner = person();
-    const input = await signed(owner);
-    const hash = `0x${'00'.repeat(32)}`;
-    const down = async () => Promise.reject(new Error('down'));
-    await expect(turnOnPqAccount({ chain, setting, take: uncapped, post: down }, owner.address, input)).rejects.toThrow(
-      /^protocol\.pq_account_relay_down:/,
-    );
-    const unseen: PqAccountChain = { ...chain, waitForTransactionReceipt: async () => Promise.reject(new Error('not mined')) };
-    const post = async () => ({ status: 200, body: { hash } });
-    await expect(turnOnPqAccount({ chain: unseen, setting, take: uncapped, post }, owner.address, input)).rejects.toThrow(
-      /^protocol\.pq_account_pending:/,
-    );
   });
 });

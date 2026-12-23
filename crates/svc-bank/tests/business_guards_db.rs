@@ -411,7 +411,11 @@ fn answers_for_every_role_exactly_as_the_capability_table_says() {
         .filter(|r| *r != "admin")
         .collect();
     for (i, role) in roles.iter().enumerate() {
-        b.deps(|d| svc::add_member(d, &account.id, ADMIN, &uid(i + 1), role))
+        b.sql()
+            .execute(
+                "INSERT INTO bank.business_members (account_id, user_id, role) VALUES ($1::text::uuid, $2, $3::text::bank.business_member_role)",
+                &[&account.id, &uid(i + 1), role],
+            )
             .unwrap();
     }
     for (i, role) in roles.iter().enumerate() {
