@@ -141,7 +141,10 @@ function PhoneMarkets({ path, search }: ScreenProps) {
     change({ sort: next && isSortColumn(next.columnId) ? { columnId: next.columnId, direction: next.direction } : null });
 
   const meta = <Freshness tickers={tickers} />;
-  const marketsLoading = markets.status === 'loading' || (markets.status === 'ready' && tickers.status === 'loading');
+  const marketsLoading =
+    markets.status === 'loading' ||
+    (markets.status === 'ready' && tickers.status === 'loading') ||
+    (markets.status === 'empty' && venueStates.status === 'loading');
 
   if (markets.status === 'error')
     return (
@@ -182,7 +185,7 @@ function PhoneMarkets({ path, search }: ScreenProps) {
       </Frame>
     );
   }
-  if (markets.status === 'empty')
+  if (markets.status === 'empty' && perpEntries.length === 0 && !marketsLoading)
     return (
       <Frame meta={meta}>
         <EmptyMarkets title={t('No markets are open right now.')} />

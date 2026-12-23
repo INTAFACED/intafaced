@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { buildMarks, schemasBehind, switchParts } from './stack-switch.mjs';
+
+const box = () => fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
+
+// Catches: a moving beta that runs the old and the new version of a money service side by side, or cuts off an answer it already
+// promised. Found by watching a tester through a real move on 23 December; only real processes show the order.
+test('the new version loads while the old one serves, and no old part ever runs next to a new one', async () => {
+  const dir = box();
+  const told = path.join(dir, 'told');
+  const lines = () => fs.readFileSync(told, 'utf8').trim().split('\n');
+  const put = (name, text) => (fs.writeFileSync(path.join(dir, name), text), path.join(dir, name));
+  put('loads.mjs', `import fs from 'node:fs'; fs.appendFileSync(process.env.TOLD, 'loaded ' + process.env.PART + '\\n');`);
+  const entry = put(
+    'entry.mjs',
+    `import './loads.mjs'; import fs from 'node:fs'; import http from 'node:http';
+const say = (w) => fs.appendFileSync(process.env.TOLD, w + ' ' + process.env.PART + '\\n');
+const server = http.createServer((q, a) => (q.url === '/slow' ? (say('asked'), setTimeout(() => a.end('kept'), 600)) : a.end('ok')));
+process.on('SIGTERM', () => server.close(() => { say('stopped'); process.exit(0); }));
+server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
+  );
+  const port = async () => {
+    const s = http.createServer().listen(0, '127.0.0.1');
+    await new Promise((r) => s.once('listening', r));
+    const p = s.address().port;
+    await new Promise((r) => s.close(r));
+    return p;
+  };
+  const get = (at, url) => fetch(`http://127.0.0.1:${at}${url}`, { headers: { connection: 'close' } }).then((r) => r.text());
+  fs.writeFileSync(told, '');
+  const said = (line) =>
+    new Promise((resolve) => {
+      const watcher = fs.watch(told, () => look());
+      const look = () => lines().includes(line) && (watcher.close(), resolve());
+      look();
+    });
+  const children = [];
+  const run = (part, argv, env) => {
+    const child = spawn(argv[0], argv.slice(1), { env: { ...process.env, ...env }, stdio: 'inherit' });
+    child.gone = new Promise((r) => child.once('exit', r));
+    children.push(child);
+    return child;
+  };
+  const alive = (child) => child.exitCode === null && child.signalCode === null;
+  const healthy = (part) => said(`running ${part.env.PART}`);
+  const part = async (name, version, at) => ({
+    name,
+    argv: [process.execPath, entry],
+    env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told },
+  });
+  try {
+    const ports = [await port(), await port()];
+    const old = new Map();
+    for (const [i, name] of ['money', 'door'].entries()) {
+      const p = await part(name, 'old', ports[i]);
+      old.set(name, run(p, p.argv, p.env));
+      await healthy(p);
+    }
+    fs.writeFileSync(told, '');
+    const parts = [await part('money', 'new', ports[0]), { ...(await part('door', 'new', ports[1])), after: ['money'] }];
+    let asked;
+    const seams = {
+      dir: path.join(dir, 'warm'),
+      drain: 'door',
+      spawn: run,
+      alive,
+      stop: async (p) => (old.get(p.name).kill('SIGTERM'), old.get(p.name).gone),
+      keep: () => {},
+      pause: async () => {
+        assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money'], 'both are loaded, and neither runs yet');
+        asked = get(ports[1], '/slow');
+        await said('asked old door');
+      },
+      migrate: async () => fs.appendFileSync(told, 'new tables\n'),
+      healthy,
+    };
+    await switchParts(parts, seams);
+    assert.equal(await asked, 'kept', 'an answer that was promised still comes');
+    assert.deepEqual(lines().slice(3), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
+
+    const bad = { ...parts[0], argv: [process.execPath, put('bad.mjs', `import './none.mjs';`)] };
+    const refused = await switchParts([bad, parts[1]], { ...seams, pause: () => assert.fail('the door shut for a version that cannot load') }).catch((e) => e); // prettier-ignore
+    assert.match(refused.message, /money: the new version ended while it loaded/);
+    assert.equal(refused.shut, false, 'so whoever asked knows the old version still serves');
+    await children.at(-1).gone;
+  } finally {
+    for (const child of children) child.kill('SIGKILL');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a service restarts when what it runs on changed, and a new table is never left out', () => {
+  const dir = box();
+  const put = (at, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, at)), { recursive: true });
+    fs.writeFileSync(path.join(dir, at), text);
+  };
+  put('pnpm-lock.yaml', '');
+  for (const name of ['a', 'b']) {
+    put(`packages/${name}/package.json`, JSON.stringify({ name: `@x/${name}`, dependencies: name === 'a' ? { '@x/b': '1' } : {} }));
+    put(`packages/${name}/dist/index.js`, '1');
+  }
+  put('services/svc-one/package.json', JSON.stringify({ dependencies: { '@x/a': '1' } }));
+  put('services/svc-two/package.json', '{}');
+  const both = () => ['one', 'two'].map((name) => buildMarks(dir).service(name));
+  const [one, two] = both();
+  put('packages/b/dist/index.js.map', 'x');
+  assert.deepEqual(both(), [one, two], 'a source map runs nowhere');
+  put('packages/b/dist/index.js', '2');
+  assert.notEqual(both()[0], one, 'a package under a package counts');
+  assert.equal(both()[1], two);
+  const seams = { filesOf: () => ['0001_a.sql', '0002_b.sql'], recorded: (s) => (s === 'ops' ? ['0001_a', '0002_b'] : ['0001_a.sql']) };
+  assert.deepEqual(schemasBehind(['trade', 'ops'], seams), ['trade']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

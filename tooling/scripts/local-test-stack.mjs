@@ -110,6 +110,7 @@ import {
 } from './local-test-facts.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
+import { buildMarks, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -549,17 +550,16 @@ function offOverridden() {
   return out;
 }
 
-export function startProc(name, argv, env, cwd, extra = {}) {
+function spawnProc(name, argv, env, cwd, extra = {}) {
   if (name === MAKER_RECORD) throw new Error(`refusing: ${name} names the TEST market maker's record, not a service`);
   const logPath = path.join(P.logs, `${name}.log`);
   const fd = fs.openSync(logPath, 'a', 0o600);
   const child = spawn(argv[0], argv.slice(1), { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
   child.unref();
   fs.closeSync(fd);
-  const procs = readProcs();
   const kernelStart = readKernelStart(child.pid) ?? undefined;
   const off = offOverrides();
-  procs[name] = {
+  return {
     pid: child.pid,
     argv,
     startedAt: new Date().toISOString(),
@@ -568,8 +568,14 @@ export function startProc(name, argv, env, cwd, extra = {}) {
     ...(env?.LEDGER_CUSTODY_LAYER ? { custodyLayer: env.LEDGER_CUSTODY_LAYER } : {}),
     ...extra,
   };
-  writeProcs(procs);
-  return child.pid;
+}
+
+const keepProc = (name, rec) => writeProcs({ ...readProcs(), [name]: rec });
+
+export function startProc(name, argv, env, cwd, extra = {}) {
+  const rec = spawnProc(name, argv, env, cwd, extra);
+  keepProc(name, rec);
+  return rec.pid;
 }
 
 async function stopProc(name, rec) {
@@ -845,9 +851,6 @@ async function inPool(items, limit, task) {
 }
 
 const SOURCE_PATHS = ['services', 'packages', 'apps/customer', 'pnpm-lock.yaml'];
-const BACKEND_SOURCE_PATHS = ['services', 'packages', 'pnpm-lock.yaml'];
-
-const SERVICE_SETTINGS_PATHS = ['tooling/scripts/local-stack-services'];
 
 function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) {
   if (!oldHead) return false;
@@ -855,16 +858,6 @@ function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) 
   const r = spawnSync('git', ['diff', '--quiet', oldHead, head, '--', ...paths], { cwd: repo });
   return r.status === 0;
 }
-
-function serviceSettingsMoved(stamp, { repo, head, edits }) {
-  return !buildStillFresh(
-    { stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.settingsEdits },
-    { repo, head, edits },
-    (a, b) => sourceUnchangedSince(a, b, SERVICE_SETTINGS_PATHS, repo),
-  );
-}
-
-const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
 
 const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
@@ -928,6 +921,11 @@ export function onCurrentBuild(rec, wanted) {
 function currentBuild(part) {
   return fs.existsSync(P.buildStamp) ? readJson(P.buildStamp)[part] : undefined;
 }
+
+// Read after the build, when the files are the ones a part will run on.
+let marks;
+const markOf = (def) => (marks ??= buildMarks(REPO))[def.rust ? 'rust' : 'service'](def.name);
+const scriptMark = () => (marks ??= buildMarks(REPO)).script();
 
 async function stopForNewBuild(name, rec, build, port, settings) {
   if (!ownedAlive(rec)) return;
@@ -1089,10 +1087,27 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
+const OPEN_TAB_MS = 24 * 3600_000;
+
+/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for a day. */
+function keepOpenTabsFiles(dist, next) {
+  const from = path.join(dist, 'assets');
+  if (!fs.existsSync(from)) return;
+  const to = path.join(next, 'assets');
+  fs.mkdirSync(to, { recursive: true });
+  for (const name of fs.readdirSync(from)) {
+    const file = path.join(from, name);
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || fs.existsSync(path.join(to, name)) || Date.now() - stat.mtimeMs > OPEN_TAB_MS) continue;
+    fs.linkSync(file, path.join(to, name));
+  }
+}
+
 function swapBuild(next, dist) {
   if (!fs.existsSync(path.join(next, 'index.html'))) throw new Error(`no finished build in ${next}; ${dist} is unchanged`);
   const old = `${dist}-old`;
   fs.rmSync(old, { recursive: true, force: true });
+  keepOpenTabsFiles(dist, next);
   if (fs.existsSync(dist)) fs.renameSync(dist, old);
   fs.renameSync(next, dist);
   fs.rmSync(old, { recursive: true, force: true });
@@ -1135,10 +1150,7 @@ function ensureInvitationBuilt(rebuild) {
   forgetBuild();
   buildBeside('invitation', P.invitationDist);
   const now = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
-  writePrivate(
-    P.buildStamp,
-    JSON.stringify({ ...now, invitationHead: head, invitationRepo: REPO, invitationEdits: edits, invitationBuild: newBuildId() }, null, 2),
-  );
+  writePrivate(P.buildStamp, JSON.stringify({ ...now, invitationHead: head, invitationRepo: REPO, invitationEdits: edits }, null, 2));
 }
 
 function rustServices() {
@@ -1236,13 +1248,9 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
-  const settingsEdits = settingsEditsNow();
-  const settingsMoved = serviceSettingsMoved(stamp, { repo: REPO, head, edits: settingsEdits });
-  const settingsStamp = settingsMoved ? { settingsEdits, backendBuild: newBuildId() } : {};
-  if (settingsMoved && backend !== 'full') say("  build: the services' start settings moved: they restart onto them");
   if (backend === 'none') {
     say('  build: up to date (use --rebuild to force)');
-    if (stamp.head !== head || settingsMoved) writePrivate(P.buildStamp, JSON.stringify({ ...stamp, head, ...settingsStamp }, null, 2));
+    if (stamp.head !== head) writePrivate(P.buildStamp, JSON.stringify({ ...stamp, head }, null, 2));
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
@@ -1252,19 +1260,11 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
     runPnpm([...missing.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend-missing');
     writePrivate(
       P.buildStamp,
-      JSON.stringify({ ...stamp, head, repo: REPO, edits, builtAt: stamp.builtAt ?? new Date().toISOString(), ...settingsStamp }, null, 2),
+      JSON.stringify({ ...stamp, head, repo: REPO, edits, builtAt: stamp.builtAt ?? new Date().toISOString() }, null, 2),
     );
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
-  const backendEdits = worktreeEdits(BACKEND_SOURCE_PATHS);
-  const backendChanged =
-    rebuild ||
-    !buildStillFresh(
-      { stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.backendEdits },
-      { repo: REPO, head, edits: backendEdits },
-      (a, b) => sourceUnchangedSince(a, b, BACKEND_SOURCE_PATHS),
-    );
   const backendPkgs = activeBackendPkgs();
   if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
     say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
@@ -1289,10 +1289,6 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         edits,
         builtAt: new Date().toISOString(),
         customerBuilt: !override,
-        backendEdits,
-        settingsEdits,
-        backendBuild: backendChanged || settingsMoved ? newBuildId() : stamp.backendBuild,
-        customerBuild: override ? stamp.customerBuild : newBuildId(),
         customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
         customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
       },
@@ -1591,13 +1587,13 @@ function logTail(name, lines = 20) {
   }
 }
 
-async function waitHealthy(name, url, pid, timeoutMs = 90_000) {
+async function waitHealthy(name, url, pid, timeoutMs = 90_000, everyMs = 500) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
     if (!psCommand(pid)) fail(`${name} exited during start. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`);
     const r = await httpGet(url, 2000);
     if (r.status === 200) return r;
-    await sleep(500);
+    await sleep(everyMs);
   }
   fail(
     `${name} did not become healthy at ${url} within ${timeoutMs / 1000}s; it is still running (pid ${pid}). Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`,
@@ -1811,7 +1807,7 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   const port = Number(env.HTTP_PORT);
   const procs = readProcs();
   const url = `http://${HOST}:${port}/health`;
-  const build = currentBuild('backendBuild');
+  const build = markOf(def);
   const settings = settingsMark(env);
   await stop(def.name, procs[def.name], build, port, restartsOnSettings() ? settings : undefined);
   const rec = readProcs()[def.name];
@@ -1830,17 +1826,38 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   }
   fs.mkdirSync(path.join(P.data, 'matching'), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
-  const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, entry];
-  const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
-  const pid = startProc(def.name, argv, env, cwd, { build, settings });
-  if (def.name === 'ops') {
-    const procs = readProcs();
-    procs.ops.outreachConfig = env.OPS_OUTREACH_CONFIG ?? null;
-    writeProcs(procs);
-  }
+  const { argv, cwd, extra } = servicePart(def, env);
+  const pid = startProc(def.name, argv, env, cwd, extra);
   await waitHealthy(def.name, url, pid);
 }
+
+/** How a service of ours runs: the same for a start and for a switch. */
+function servicePart(def, env = def.env()) {
+  const own = path.join(REPO, 'services', `svc-${def.name}`);
+  return {
+    name: def.name,
+    rust: Boolean(def.rust),
+    argv: def.rust ? [rustBin(def.name)] : [process.execPath, path.join(own, 'dist', def.entry ?? 'index.js')],
+    env,
+    cwd: def.rust ? rustCrate(def.name) : own,
+    url: `http://${HOST}:${env.HTTP_PORT}/health`,
+    extra: {
+      build: markOf(def),
+      settings: settingsMark(env),
+      ...(def.name === 'ops' ? { outreachConfig: env.OPS_OUTREACH_CONFIG ?? null } : {}),
+    },
+  };
+}
+
+/** One of the stack's own servers, which this script runs itself. */
+const scriptPart = (name, env, url) => ({
+  name,
+  argv: [process.execPath, SCRIPT, `__serve-${name}`],
+  env,
+  cwd: REPO,
+  url,
+  extra: { build: scriptMark() },
+});
 
 const SECOND_WORKER_PORT_BASE = PORTS.edge + 400;
 
@@ -1976,19 +1993,24 @@ function customerSiteEnv(env = process.env) {
   };
 }
 
+// These two read the built app on every request, so a new build of it needs no restart.
+const customerPart = () => scriptPart('customer', customerSiteEnv(), `${CUSTOMER_ORIGIN}/`);
+const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_ORIGIN}/`);
+const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
+const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
+
 async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
-  const build = currentBuild('customerBuild');
-  await stop('customer', readProcs().customer, build, PORTS.customer);
+  const { argv, env, cwd, url, extra } = customerPart();
+  await stop('customer', readProcs().customer, extra.build, PORTS.customer);
   const procs = readProcs();
-  const url = `${CUSTOMER_ORIGIN}/`;
   if (await ready('customer', procs.customer, url, PORTS.customer)) return;
   if (await portOpen(PORTS.customer)) portTaken(PORTS.customer, 'customer');
-  const pid = startProc('customer', [process.execPath, SCRIPT, '__serve-customer'], customerSiteEnv(), REPO, { build });
+  const pid = startProc('customer', argv, env, cwd, extra);
   await waitHealthy('customer', url, pid, 20_000);
 }
 
 async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
-  const build = currentBuild('backendBuild');
+  const build = scriptMark();
   await stop('video-store', readProcs()['video-store'], build, PORTS['video-store']);
   const procs = readProcs();
   const url = `${urlOf('video-store')}/health`;
@@ -2000,13 +2022,12 @@ async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
 }
 
 async function startRailStatements({ stop = stopForNewBuild } = {}) {
-  const build = currentBuild('backendBuild');
-  await stop('rail-statements', readProcs()['rail-statements'], build, PORTS['rail-statements']);
+  const { argv, env, cwd, url, extra } = railStatementsPart();
+  await stop('rail-statements', readProcs()['rail-statements'], extra.build, PORTS['rail-statements']);
   const procs = readProcs();
-  const url = `${urlOf('rail-statements')}/health`;
   if (await ownAnswer('rail-statements', procs['rail-statements'], url)) return;
   if (await portOpen(PORTS['rail-statements'])) portTaken(PORTS['rail-statements'], 'rail-statements');
-  const pid = startProc('rail-statements', [process.execPath, SCRIPT, '__serve-rail-statements'], baseEnv(), REPO, { build });
+  const pid = startProc('rail-statements', argv, env, cwd, extra);
   await waitHealthy('rail-statements', url, pid, 20_000);
 }
 
@@ -2021,15 +2042,12 @@ function testWalletProviderEnv(env = process.env) {
 }
 
 async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
-  const build = currentBuild('backendBuild');
-  await stop('test-wallet-provider', readProcs()['test-wallet-provider'], build, PORTS['test-wallet-provider']);
+  const { argv, env, cwd, url, extra } = walletProviderPart();
+  await stop('test-wallet-provider', readProcs()['test-wallet-provider'], extra.build, PORTS['test-wallet-provider']);
   const procs = readProcs();
-  const url = `${urlOf('test-wallet-provider')}/health`;
   if (await ownAnswer('test-wallet-provider', procs['test-wallet-provider'], url)) return;
   if (await portOpen(PORTS['test-wallet-provider'])) portTaken(PORTS['test-wallet-provider'], 'test-wallet-provider');
-  const pid = startProc('test-wallet-provider', [process.execPath, SCRIPT, '__serve-test-wallet-provider'], testWalletProviderEnv(), REPO, {
-    build,
-  });
+  const pid = startProc('test-wallet-provider', argv, env, cwd, extra);
   await waitHealthy('test-wallet-provider', url, pid, 20_000);
 }
 
@@ -2059,11 +2077,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
   };
 }
 
-export async function startTestVenue(name = 'test-venue', { stop = stopForNewBuild } = {}) {
-  const build = currentBuild('backendBuild');
-  await stop(name, readProcs()[name], build, PORTS[name]);
-  const procs = readProcs();
-  const url = `${urlOf(name)}/health`;
+function testVenuePart(name = 'test-venue') {
   const kind = userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '';
   let strict = false;
   try {
@@ -2081,13 +2095,6 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   } catch (err) {
     fail(err.message, 2);
   }
-  const health = await ownAnswer(name, procs[name], url);
-  if (health) {
-    if (name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict)) return;
-    await stopProc(name, procs[name]);
-    for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
-  }
-  if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
   const chain = name === 'test-venue' ? testChain() : null;
   let venueId;
   try {
@@ -2095,9 +2102,22 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   } catch (err) {
     fail(`LOCAL_STACK_${err.message}`, 2);
   }
-  const env = testVenueEnv({ kind, hl, venueId, chain, strict });
-  const cmd = name === 'test-venue' ? '__serve-test-venue' : '__serve-test-venue-b';
-  const pid = startProc(name, [process.execPath, SCRIPT, cmd], env, REPO, { build });
+  const part = scriptPart(name, testVenueEnv({ kind, hl, venueId, chain, strict }), `${urlOf(name)}/health`);
+  return { ...part, answers: (health) => name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict) };
+}
+
+export async function startTestVenue(name = 'test-venue', { stop = stopForNewBuild } = {}) {
+  const { argv, env, cwd, url, extra, answers } = testVenuePart(name);
+  await stop(name, readProcs()[name], extra.build, PORTS[name]);
+  const procs = readProcs();
+  const health = await ownAnswer(name, procs[name], url);
+  if (health) {
+    if (answers(health)) return;
+    await stopProc(name, procs[name]);
+    for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
+  }
+  if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
+  const pid = startProc(name, argv, env, cwd, extra);
   await waitHealthy(name, url, pid, 20_000);
 }
 
@@ -2115,14 +2135,13 @@ function venueAnswersFor(healthText, kind, hl, strict = false) {
 }
 
 async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
-  const build = currentBuild('invitationBuild');
-  await stop('invitation', readProcs().invitation, build, PORTS.invitation);
+  const { argv, env, cwd, url, extra } = invitationPart();
+  await stop('invitation', readProcs().invitation, extra.build, PORTS.invitation);
   const procs = readProcs();
-  const url = `${INVITATION_ORIGIN}/`;
   if (await ready('invitation', procs.invitation, url, PORTS.invitation)) return;
   if (!fs.existsSync(path.join(P.invitationDist, 'index.html'))) fail('invitation build missing; run with --rebuild');
   if (await portOpen(PORTS.invitation)) portTaken(PORTS.invitation, 'invitation');
-  const pid = startProc('invitation', [process.execPath, SCRIPT, '__serve-invitation'], baseEnv(), REPO, { build });
+  const pid = startProc('invitation', argv, env, cwd, extra);
   await waitHealthy('invitation', url, pid, 20_000);
 }
 
@@ -2138,7 +2157,7 @@ function writeApexStandIn() {
 }
 
 async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
-  const build = currentBuild('customerBuild');
+  const build = scriptMark();
   await stop('apex', readProcs().apex, build, PORTS.apex);
   const procs = readProcs();
   const url = `${APEX_ORIGIN}/`;
@@ -2437,14 +2456,14 @@ export function healthAllOk(rows, { gateMarket = false, marketBad = false } = {}
 export async function stopThenMigrate({
   wanted,
   procs,
-  build,
+  buildOf = markOf,
   secrets,
   alive = ownedAlive,
   stop = stopForNewBuild,
   migrateSchemas = migrate,
 }) {
-  const toStart = wanted.filter((d) => !alive(procs[d.name]) || !onCurrentBuild(procs[d.name], build));
-  await Promise.all(toStart.map((d) => stop(d.name, procs[d.name], build, PORTS[d.name])));
+  const toStart = wanted.filter((d) => !alive(procs[d.name]) || !onCurrentBuild(procs[d.name], buildOf(d)));
+  await Promise.all(toStart.map((d) => stop(d.name, procs[d.name], buildOf(d), PORTS[d.name])));
   await migrateSchemas(
     secrets,
     SCHEMAS.filter((s) => toStart.some((d) => d.name === serviceOfSchema(s))),
@@ -2507,6 +2526,82 @@ async function cmdBuild(flags) {
   // The Customer app goes last: beside a running stack, its pages find their files until just before the restart.
   ensureBuilt(rebuild, { admin: false });
   say(`  build: stamp ${P.buildStamp}`);
+}
+
+/**
+ * Moves a running stack to the build that lies beside it, with its door shut for seconds (stack-switch.mjs). `--pause <file>` is
+ * written when the door shuts; whoever asked opens it again. Exit 3: nothing was stopped, the old version still serves.
+ */
+async function cmdSwitch(flags) {
+  const pauseFile = flags[flags.indexOf('--pause') + 1];
+  if (!flags.includes('--pause') || !pauseFile) fail('switch needs --pause <file>', 2);
+  await takeSlot();
+  await refuseOtherStack();
+  checkedS2sMode();
+  if (agentsCatalogueOff() || supportCatalogueOff() || notifyNoticesOff()) fail('an emptied catalogue needs a whole start', 3);
+  const secrets = readJson(P.secrets);
+  const procs = readProcs();
+  const on = (name) => !profileOff(name);
+  const chain = testChain();
+  const defs = serviceDefs(secrets).filter((d) => on(d.name) && !absentWhy(d.name, chain));
+  const services = defs.map((d) => ({ ...servicePart(d), after: startDependencies(defs, d).map((b) => b.name) }));
+  const sides = [
+    ...(on('rail-statements') ? [railStatementsPart()] : []),
+    ...(userVenueOn() ? [testVenuePart()] : []),
+    ...(on('test-wallet-provider') ? [walletProviderPart()] : []),
+  ];
+  const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
+  const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
+  const moved = all.filter((p) => !ownedAlive(procs[p.name]) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
+  // A service this version no longer has may not go on writing beside it.
+  const gone = Object.entries(procs).filter(
+    ([name, rec]) => !all.some((p) => p.name === name) && ownedAlive(rec) && rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a)),
+  );
+  if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
+  // Edge always goes too, and first: it stops only once everything it passed on is answered.
+  const parts = all.filter((p) => moved.includes(p) || p.name === 'edge');
+  say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map(([name]) => name).join(', ')}` : ''}`);
+  ensurePostgres(secrets);
+  ensureStreams();
+  const behind = schemasBehind(
+    SCHEMAS.filter((s) => parts.some((p) => p.name === serviceOfSchema(s))),
+    {
+      filesOf: (s) => {
+        const name = serviceOfSchema(s);
+        return sqlFiles(
+          rustServices().includes(name) ? path.join(rustCrate(name), 'migrations') : path.join(REPO, 'services', `svc-${name}`, 'drizzle'),
+        );
+      },
+      recorded: (s) => {
+        const there = psql(secrets, `SELECT to_regclass('${s}.__migrations') IS NOT NULL`, { db: DB_NAME, tuples: true }).trim() === 't';
+        return there ? psql(secrets, `SELECT name FROM ${s}.__migrations`, { db: DB_NAME, tuples: true }).trim().split('\n') : [];
+      },
+    },
+  );
+  const identityPart = parts.find((p) => p.name === 'identity');
+  try {
+    const ms = await switchParts(parts, {
+      dir: path.join(P.run, 'warm'),
+      drain: 'edge',
+      spawn: (part, argv, env) => spawnProc(part.name, argv, env, part.cwd, part.extra),
+      alive: ownedAlive,
+      stop: (part) => stopProc(part.name, procs[part.name]),
+      keep: (part, rec) => keepProc(part.name, rec),
+      pause: async () => {
+        writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+        await sleep(300);
+      },
+      migrate: async () => {
+        await Promise.all(gone.map(([name, rec]) => stopProc(name, rec)));
+        if (behind.length) await migrate(secrets, behind);
+        if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
+      },
+      healthy: (part, rec) => waitHealthy(part.name, part.url, rec.pid, 45_000, 100),
+    });
+    say(`  switch: the door was shut for ${(ms / 1000).toFixed(1)} s${behind.length ? `, new tables: ${behind.join(', ')}` : ''}`);
+  } catch (err) {
+    fail(`switch: ${err.message}`, err.shut ? 1 : 3);
+  }
 }
 
 async function refuseOtherStack() {
@@ -2803,14 +2898,13 @@ async function cmdStart(flags) {
   if (on('invitation') && (!only || only.includes('invitation'))) ensureInvitationBuilt(flags.includes('--rebuild'));
   ensurePostgres(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
-  const backendBuild = currentBuild('backendBuild');
   if (wanted.some((d) => d.name === 'support') && ownedAlive(readProcs().support) && supportCatalogueWas() !== supportCatalogueWanted())
     await cmdStop(['support']);
   if (wanted.some((d) => d.name === 'notify') && ownedAlive(readProcs().notify) && notifyNoticesWas() !== notifyNoticesWanted())
     await cmdStop(['notify']);
   if (wanted.some((d) => d.name === 'agents') && ownedAlive(readProcs().agents) && agentsCatalogueWas() !== agentsCatalogueWanted())
     await cmdStop(['agents']);
-  const toStart = await stopThenMigrate({ wanted, procs: readProcs(), build: backendBuild, secrets });
+  const toStart = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
   if (supportCatalogueOff() && !keepSupportEmptyCatalogue() && toStart.some((d) => d.name === 'support'))
     await resetSupportEmptyCatalogue(secrets);
   if (toStart.some((d) => d.name === 'support')) writePrivate(supportCatalogueFile(), `${supportCatalogueWanted()}\n`);
@@ -2980,7 +3074,7 @@ function cmdPlan(flags) {
     schema: SCHEMAS.find((s) => serviceOfSchema(s) === d.name) ?? null,
     rust: Boolean(d.rust),
     running: ownedAlive(procs[d.name]),
-    onCurrentBuild: onCurrentBuild(procs[d.name], currentBuild('backendBuild')),
+    onCurrentBuild: onCurrentBuild(procs[d.name], markOf(d)),
   }));
   const edgeEnv = defs.find((d) => d.name === 'edge').env();
   const edgeUpstreams = Object.fromEntries(Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]));
@@ -4659,6 +4753,7 @@ async function runCli() {
   else if (cmd === 'start' && rest[0] === 'verify') await (await import('./verify-app.mjs')).main(rest.slice(1));
   else if (cmd === 'start') await cmdStart(rest);
   else if (cmd === 'build') await cmdBuild(rest);
+  else if (cmd === 'switch') await cmdSwitch(rest);
   else if (cmd === 'stop') await cmdStop(rest);
   else if (cmd === 'reap') cmdReap(rest);
   else if (cmd === 'plan') cmdPlan(rest);
@@ -4695,7 +4790,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | stop | status | overrides | fund | seed-withdrawal | age-addresses | age-linked-accounts | expire-address-approvals | expire-email-confirmations | end-security-lock-wait | expire-deposit-addresses | expire-staff-holds | age-task-progress | seed-notice | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | fund | seed-withdrawal | age-addresses | age-linked-accounts | expire-address-approvals | expire-email-confirmations | end-security-lock-wait | expire-deposit-addresses | expire-staff-holds | age-task-progress | seed-notice | plan | restart | customer-dist`,
       2,
     );
 }
