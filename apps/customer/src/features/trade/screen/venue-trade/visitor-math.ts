@@ -9,6 +9,7 @@ export function walkBook(levels: readonly BookLevel[], spend: string): Walk {
   if (want === null || want <= 0n || best === null || best <= 0n) return { kind: 'unknown' };
   let left = want;
   let units = 0n;
+  let past = false;
   for (const level of levels) {
     const price = dec(level.price),
       amount = dec(level.amount);
@@ -23,6 +24,7 @@ export function walkBook(levels: readonly BookLevel[], spend: string): Walk {
     }
     units += amount;
     left -= value;
+    past = true;
   }
   if (left > 0n) return { kind: 'thin' };
   const average = ratio(want, units);
@@ -31,7 +33,7 @@ export function walkBook(levels: readonly BookLevel[], spend: string): Walk {
     kind: 'priced',
     units: str(units),
     average: str(average),
-    gap: decOrNull(ratio(average > best ? average - best : best - average, best)),
+    gap: past ? decOrNull(ratio(average > best ? average - best : best - average, best)) : '0',
   };
 }
 

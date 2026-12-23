@@ -1,15 +1,32 @@
 import { useState } from 'react';
-import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Pane, Panel, Seg, Skel, Workspace, useAppProduct } from '@intafaced/ui/app';
+import {
+  Col,
+  EmptyPreview,
+  Grid,
+  Note,
+  OnlyOn,
+  PageHead,
+  Pane,
+  PaneEmpty,
+  Panel,
+  Seg,
+  Skel,
+  Workspace,
+  useAppProduct,
+} from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/agents.css';
 import { AppScope } from '../../../shared/app-system';
+import { isVerifyFirst } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
+import { VerifyFirstPane } from '../../../shared/verify-first-pane';
 import { payCopy } from '../copy';
 import type { PersonalPayApi } from '../pay-api';
 import { BOARD_PAGE } from '../P2POffers';
 import { ExportOrders } from '../personal/OrderHistory';
 import { HowOrders } from '../p2p-app/HowOrders';
-import { useVerification } from '../p2p-app/Verification';
+import { NextSteps, useVerification } from '../p2p-app/Verification';
 import { boardCopy } from './board-copy';
+import { CheckRows, ChecksPane, CurrenciesPane, SafePane } from './DeskInfo';
 import { MyOrders } from './MyOrders';
 import { BoardOffers, readArrival } from './Offers';
 
@@ -44,6 +61,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
       setVisit(visit + 1);
     },
   });
+  const refused = first.resource.status === 'failed' && isVerifyFirst(first.resource.failure) ? first.resource.failure : null;
   if (desktop)
     return (
       <AppScope>
@@ -53,21 +71,32 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
             sideLabel={payCopy.t('yourOrders')}
             side={
               <>
-                <MyOrders pay={pay} userId={userId} />
-                {verification.row}
-                {empty ? null : <ExportOrders pay={pay} compact />}
+                {refused ? (
+                  <NextSteps />
+                ) : (
+                  <>
+                    <MyOrders pay={pay} userId={userId} />
+                    {verification.row}
+                    {empty ? null : <ExportOrders pay={pay} compact />}
+                  </>
+                )}
+                <SafePane />
               </>
             }
           >
             <Pane level={1} title={payCopy.t('personToPerson')} sub={<span>{t('words')}</span>} />
-            {empty ? (
+            {refused ? (
+              <VerifyFirstPane code={refused.code}>
+                <CheckRows checks={verification.resource} retry={verification.reload} />
+              </VerifyFirstPane>
+            ) : empty ? (
               <>
-                <Pane label={payCopy.t('offers')}>
-                  <Note center disc="swap" name={t('noneTitle')} sub={t('noneBody')} />
-                </Pane>
                 <Pane title={payCopy.t('offers')}>
-                  <EmptyPreview preview={<Skel rows={3} label={payCopy.t('offers')} />} words={t('nonePreview')} />
+                  <PaneEmpty>
+                    <strong>{t('noneTitle')}.</strong> {t('nonePreview')}
+                  </PaneEmpty>
                 </Pane>
+                <ChecksPane checks={verification.resource} retry={verification.reload} />
               </>
             ) : (
               <Pane flush label={payCopy.t('offers')}>
@@ -79,6 +108,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
             <Pane flush>
               <div className="pp-how">{how}</div>
             </Pane>
+            <CurrenciesPane pay={pay} />
           </Workspace>
         </div>
         {verification.sheet}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { OverviewTemplate, Table, type Column } from '@intafaced/ui/lit/templates';
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
+import { isVerifyFirst } from '../../../shared/api';
 import { ReadView } from '../../../shared/read-state';
 import { betaHidden } from '../../../app/feature-registry';
 import { useSession } from '../../session';
@@ -22,6 +23,7 @@ import { InstantSavings } from './InstantSavings';
 import { SelectedSpace } from './SelectedSpace';
 import { SharedPots } from './SharedPots';
 import { SpaceInflows } from './SpaceInflows';
+import { SpacePlan } from './SpacePlan';
 import { EarlyUnlock, SpaceLockActions } from './SpaceLock';
 import { SpacesDesk, useDesk } from './SpacesDesk';
 
@@ -277,11 +279,13 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
         }
         nav={shownBankRooms().length > 1 ? <BankTabs where={false} /> : null}
         spaces={spaces.resource.status === 'ready' ? spaces.resource.data : spaces.resource.status === 'failed' ? null : undefined}
+        verifyFirst={spaces.resource.status === 'failed' && isVerifyFirst(spaces.resource.failure) ? spaces.resource.failure : null}
         selected={selected}
         listTitle={listTitle}
         listTools={listActions}
         createWhy={createWhy}
         list={list}
+        plan={<SpacePlan held={heldAssets} listed={Boolean(ready)} />}
         pots={ready ? <SharedPots spaces={ready} open={open} /> : null}
         unnamedTitle={copyText('rooms.assets.without.a.space')}
         unnamedLede={copyText('rooms.positive.user.available.accounts.only.these.quantities')}
