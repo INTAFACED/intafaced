@@ -336,13 +336,6 @@ if (!available) {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
     await expect(
-      callIdentity(secondPrincipal).affiliates.payout({
-        feeEventId: 'fee-post-revoke',
-        dryRun: true,
-      }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-
-    await expect(
       callIdentity(secondPrincipal).actionApproval.consumeForEdge({
         approvalId: 'appr-edge-1',
         operationId: 'op-edge-1',

@@ -2,10 +2,6 @@ import { p2pCancelReasonAllowed, type P2pCancelReason, type P2pCancelledBy } fro
 
 const CODE_MARKER = 'reason:';
 
-export function codedCancelReason(side: 'buyer' | 'seller', code: P2pCancelReason): string {
-  return `${side}.${CODE_MARKER}${code}`;
-}
-
 export function isCodedCancelText(text: string): boolean {
   return text.trimStart().startsWith(CODE_MARKER);
 }

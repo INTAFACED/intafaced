@@ -1071,10 +1071,8 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 9] = [
     (
         "svc-campaigns",
         &[
-            ("rewardPay", "token"),
             ("sweepFeesToRewards", "token"),
             ("campaignRewardLock", "campaigns"),
-            ("campaignRewardUnlock", "campaigns"),
             ("campaignRewardForfeit", "campaigns"),
             ("campaignBudgetFund", "campaigns"),
             ("rewardOwe", "campaigns"),
@@ -1082,28 +1080,11 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 9] = [
             ("rewardReclaim", "campaigns"),
         ],
     ),
-    (
-        "svc-identity",
-        &[("rewardPay", "token"), ("sweepFeesToRewards", "token")],
-    ),
-    (
-        "svc-ops",
-        &[
-            ("staffHoldConfirm", "ops"),
-            ("staffHoldPlace", "ops"),
-            ("staffHoldRelease", "ops"),
-        ],
-    ),
-    (
-        "svc-p2p",
-        &[
-            ("escrowLock", "p2p"),
-            ("escrowRefund", "p2p"),
-            ("escrowRelease", "p2p"),
-        ],
-    ),
+    ("svc-identity", &[]),
+    ("svc-ops", &[]),
+    ("svc-p2p", &[]),
     ("svc-pay", &[]),
-    ("svc-token", &[("stake", "token"), ("unstake", "token")]),
+    ("svc-token", &[]),
     (
         "svc-trade",
         &[

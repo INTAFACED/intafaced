@@ -76,35 +76,6 @@ export function snapshotOf(counters: ReputationCounters): ReputationSnapshot {
   return { ...base, badges: badgesFor(base) };
 }
 
-export interface XpPolicy {
-  readonly tradeCompletedSeller: number;
-  readonly tradeCompletedBuyer: number;
-  readonly disputeLost: number;
-}
-
-export const DEFAULT_XP_POLICY: XpPolicy = {
-  tradeCompletedSeller: 30,
-  tradeCompletedBuyer: 20,
-  disputeLost: -100,
-};
-
-export type P2pXpAction = 'trade.completed.seller' | 'trade.completed.buyer' | 'dispute.lost';
-
-export function xpFor(action: P2pXpAction, policy: XpPolicy = DEFAULT_XP_POLICY): number {
-  switch (action) {
-    case 'trade.completed.seller':
-      return policy.tradeCompletedSeller;
-    case 'trade.completed.buyer':
-      return policy.tradeCompletedBuyer;
-    case 'dispute.lost':
-      return policy.disputeLost;
-  }
-}
-
-export function xpKey(tradeId: string, userId: string, action: P2pXpAction): string {
-  return `p2p:${action}:${tradeId}:${userId}`;
-}
-
 export type TradeOutcome = 'escrowed' | 'completed' | 'cancelled' | 'disputed' | 'dispute_lost';
 
 export function applyOutcome(counters: ReputationCounters, outcome: TradeOutcome, releaseSecs?: number): ReputationCounters {

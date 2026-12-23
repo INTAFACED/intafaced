@@ -64,7 +64,6 @@
     { "path": "offers.pause", "type": "mutation", "caller": "scope" },
     { "path": "offers.relist", "type": "mutation", "caller": "scope" },
     { "path": "offers.resume", "type": "mutation", "caller": "scope" },
-    { "path": "offers.sellBalance", "type": "query", "caller": "scope" },
     { "path": "offers.setVisibility", "type": "mutation", "caller": "scope" },
     { "path": "offers.shareLinks.create", "type": "mutation", "caller": "scope" },
     { "path": "offers.shareLinks.list", "type": "query", "caller": "scope" },

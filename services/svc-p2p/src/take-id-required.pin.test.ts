@@ -3,6 +3,7 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { P2P_TRADES_TAKE } from '@intafaced/contracts/p2p-procedures';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { P2pError, P2pService } from './p2p-service.js';
+import { CONTRACT_TAKE, testDeals } from './testing/contract-deals.js';
 import { createP2pRouter } from './router.js';
 import { recordingSql } from './testing/sql-recorder-fixture.js';
 import { confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
@@ -25,9 +26,11 @@ afterEach(() => vi.unstubAllEnvs());
 describe('trades.take requires a caller tradeId', () => {
   it('does not mint a UUID on take', async () => {
     const { sql, calls } = recordingSql();
-    const p2p = new P2pService(sql, {} as never, {} as never, {} as never);
+    const p2p = new P2pService(sql, {} as never, {} as never);
     for (const tradeId of ['', '   ']) {
-      await expect(p2p.takeOffer({ offerId: OFFER, takerId: TAKER, amount: 10n, method: 'sepa', tradeId })).rejects.toMatchObject({
+      await expect(
+        testDeals(() => p2p).order({ offerId: OFFER, takerId: TAKER, amount: 10n, method: 'sepa', tradeId }),
+      ).rejects.toMatchObject({
         code: 'p2p.trade_id_required',
       });
     }
@@ -44,7 +47,8 @@ describe('trades.take requires a caller tradeId', () => {
     vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-take-id');
     vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'false');
     const handed: Array<{ tradeId: string; takerId: string }> = [];
-    const p2p = new P2pService(recordingSql().sql, {} as never, {} as never, {} as never);
+    const p2p = new P2pService(recordingSql().sql, {} as never, {} as never);
+    vi.spyOn(p2p, 'getOffer').mockResolvedValue({ asset: 'USDT' } as never);
     vi.spyOn(p2p, 'takeOffer').mockImplementation(async (input) => {
       handed.push({ tradeId: input.tradeId, takerId: input.takerId });
       throw new P2pError('stopped after the hand-off', 'p2p.offer_not_found');
@@ -70,8 +74,11 @@ describe('trades.take requires a caller tradeId', () => {
     const caller = createP2pRouter(p2p, {} as never, undefined, {
       takeGate: metTakeGate(),
       takeStepUp: confirmedTakeStepUp(),
+      contractEscrow: testDeals(() => p2p).setting('USDT'),
     }).createCaller(ctx);
-    await expect(caller.trades.take({ ...take, tradeId: TRADE, stepUpApprovalId: 'appr-1' } as never)).rejects.toMatchObject({
+    await expect(
+      caller.trades.take({ ...take, ...CONTRACT_TAKE, tradeId: TRADE, stepUpApprovalId: 'appr-1' } as never),
+    ).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
     expect(handed).toEqual([{ tradeId: TRADE, takerId: TAKER }]);

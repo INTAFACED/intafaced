@@ -50,7 +50,7 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'bank.earn.withdraw',
   'bank.spaces.create',
   'p2p.disputes.open',
-  'token.unstake',
+  'token.feeDiscount.publish',
   'agents.session.open',
   'agents.run.complete',
 ] as const;
@@ -281,19 +281,11 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     control: { kind: 'edge-module', module: 'p2p' },
   },
   {
-    id: 'token.stake',
+    id: 'token.feeDiscount.publish',
     module: 'token',
     method: 'POST',
-    path: '/api/token/trpc/stake',
-    what: 'open a stake (custodial lock)',
-    control: { kind: 'edge-module', module: 'token' },
-  },
-  {
-    id: 'token.unstake',
-    module: 'token',
-    method: 'POST',
-    path: '/api/token/trpc/unstake',
-    what: 'unstake (releases custodial lock)',
+    path: '/api/token/trpc/feeDiscount.publish',
+    what: 'publish the fee discount table (changes what a customer pays)',
     control: { kind: 'edge-module', module: 'token' },
   },
   {

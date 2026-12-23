@@ -41,7 +41,6 @@ import {
   positionUpdated,
   rankUpdated,
   securityFactorChanged,
-  stakeCreated,
   wiringSocketReason,
   type EventBus,
   type EventName,
@@ -504,24 +503,6 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: rankUpdated.subject,
           sourceIdempotencyKey: `${payload.userId}:${payload.previousRank}:${payload.rank}`,
-        }),
-      );
-    }),
-  );
-
-  attachments.push(
-    await attach(bus, 'stakeCreated', stakeCreated.subject, 'notify-stake-created', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'token.stake.created',
-          titleKey: 'notify.token.stake.created.title',
-          bodyKey: 'notify.token.stake.created.body',
-          params: { stakeId: payload.stakeId, amount: payload.amount, tier: payload.tier, unlocksAt: payload.unlocksAt },
-          href: null,
-          severity: 'info',
-          sourceSubject: stakeCreated.subject,
-          sourceIdempotencyKey: payload.stakeId,
         }),
       );
     }),

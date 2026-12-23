@@ -542,4 +542,45 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn refuses_unset_or_invalid_billing_settings_by_name() {
+        let cases: &[(&str, Option<&str>, &str)] = &[
+            ("AGENTS_FEE_ASSET_ID", None, "AGENTS_FEE_ASSET_ID"),
+            ("AGENTS_FEE_ASSET_ID", Some("   "), "AGENTS_FEE_ASSET_ID"),
+            (
+                "AGENTS_METERING_ENABLED",
+                None,
+                "agents.metering_enabled_unset",
+            ),
+            (
+                "AGENTS_METERING_ENABLED",
+                Some("   "),
+                "agents.metering_enabled_unset",
+            ),
+            (
+                "AGENTS_USAGE_WINDOW_MINUTES",
+                Some("7"),
+                "AGENTS_USAGE_WINDOW_MINUTES",
+            ),
+        ];
+        for (key, value, want) in cases {
+            let mut m = base_env();
+            match value {
+                None => {
+                    m.remove(*key);
+                }
+                Some(v) => {
+                    m.insert((*key).to_owned(), (*v).to_owned());
+                }
+            }
+            let err = load(&m).unwrap_err();
+            assert!(
+                err.message.contains(want) || err.issues.iter().any(|i| i.contains(want)),
+                "expected {key}={value:?} refusal naming {want:?}, got message={:?} issues={:?}",
+                err.message,
+                err.issues
+            );
+        }
+    }
 }

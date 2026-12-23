@@ -168,7 +168,6 @@ import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-proce
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
 import * as m_ops_public_procedures from './ops-public-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
-import * as m_ops_staff_holds_procedures from './ops-staff-holds-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
 import * as m_p2p_procedures from './p2p-procedures.js';
@@ -1493,8 +1492,6 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   m_ops_restore_procedures.OPS_RESTORE_RUN,
 ];
 
-const part_ops_staff_holds_procedures: readonly ProcedureRecord[] = [m_ops_staff_holds_procedures.OPS_STAFF_HOLDS_LIST];
-
 const part_p2p_disputes_procedures: readonly ProcedureRecord[] = [
   m_p2p_disputes_procedures.P2P_DISPUTES_BACKLOG,
   m_p2p_disputes_procedures.P2P_DISPUTES_LIST,
@@ -1579,7 +1576,6 @@ const part_p2p_procedures: readonly ProcedureRecord[] = [
   m_p2p_procedures.P2P_TRADES_RECEIPT,
   m_p2p_procedures.P2P_TRADES_PAYMENT_INSTRUMENT,
   m_p2p_procedures.P2P_OFFERS_CREATE,
-  m_p2p_procedures.P2P_OFFERS_SELL_BALANCE,
   m_p2p_procedures.P2P_OFFERS_LIST,
   m_p2p_procedures.P2P_OFFERS_PAGE,
   m_p2p_procedures.P2P_OFFERS_GET,
@@ -2420,7 +2416,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_ops_outreach_procedures,
   ...part_ops_public_procedures,
   ...part_ops_restore_procedures,
-  ...part_ops_staff_holds_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,
   ...part_p2p_procedures,

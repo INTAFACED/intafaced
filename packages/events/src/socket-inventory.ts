@@ -71,7 +71,6 @@ export const EVENT_BUS_MATRIX = {
   payCustodyAuditCreated: { kind: 'socket', socketClass: 'A' },
   payDepositCreditPosted: { kind: 'live' },
   payWithdrawalStatusUpdated: { kind: 'socket', socketClass: 'A' },
-  stakeCreated: { kind: 'live' },
   buybackExecuted: { kind: 'socket', socketClass: 'A' },
   personalRequestCreated: { kind: 'live' },
   personalRequestSettled: { kind: 'live' },

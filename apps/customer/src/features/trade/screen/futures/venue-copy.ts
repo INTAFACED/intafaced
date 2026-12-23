@@ -136,6 +136,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Exit fired closed': 'The position is closed.',
   'Exit fired open': '{size} is still open.',
   'Exit fired unsaid': 'The venue did not say what is still open: look at Positions.',
+  'Order kept': 'Your {symbol} order is kept',
+  'Order kept how': 'It’s as you left it when you go back to {symbol}.',
   'Exits fired more': 'More of your stops and targets filled: {count}',
   'Exits fired where': 'They are in History, each with the time it fired.',
   'Liquidation gap none': 'None at this size: the position’s margin covers it',

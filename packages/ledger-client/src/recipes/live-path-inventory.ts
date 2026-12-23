@@ -166,6 +166,60 @@ export const RECIPE_SOCKETS = {
   loanLiquidate: BANK_FEATURE_IN_GIT,
   loanRepay: BANK_FEATURE_IN_GIT,
   loanReserveFund: BANK_FEATURE_IN_GIT,
+  escrowLock: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the old person-to-person escrow in our own ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  escrowRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the old person-to-person escrow in our own ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  escrowRefund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the old person-to-person escrow in our own ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  stake: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a customer's locked token balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  unstake: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a customer's locked token balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  staffHoldPlace: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a staff hold on a customer's balance in our ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  staffHoldRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a staff hold on a customer's balance in our ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  staffHoldConfirm: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a staff hold on a customer's balance in our ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  campaignRewardUnlock: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a campaign reward paid into a customer's balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
   depositReverse: {
     kind: 'socket',
     socket: '§13',
