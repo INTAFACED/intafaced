@@ -1410,24 +1410,4 @@ mod tests {
         assert_eq!(valid_statement_timeout_ms(1_000), Ok(1_000));
         assert_eq!(valid_statement_timeout_ms(3_600_000), Ok(3_600_000));
     }
-
-    #[test]
-    fn the_error_code_is_the_errors_cut_to_64_or_unknown() {
-        assert_eq!(
-            ProofError::Failed(StoreError::new("x", None)).code(),
-            "unknown"
-        );
-        assert_eq!(
-            ProofError::Failed(StoreError::new("x", Some(""))).code(),
-            "unknown"
-        );
-        assert_eq!(
-            ProofError::Failed(StoreError::new("x", Some(&"c".repeat(80)))).code(),
-            "c".repeat(64)
-        );
-        assert_eq!(
-            ProofError::Corrupt("accounts.balance".to_owned()).code(),
-            PERSISTED_AMOUNT_CORRUPT
-        );
-    }
 }

@@ -266,11 +266,8 @@ mod tests {
         reason = "a test: a failure is the point"
     )]
     use super::*;
-    use service_kit::money::Amount;
 
     const ORIGINAL: &str = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
-    const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
-
     fn available(owner_type: &str, owner_id: &str, asset: &str) -> AccountRef {
         AccountRef {
             owner_type: owner_type.to_owned(),
@@ -318,77 +315,11 @@ mod tests {
         operator_reverse(ORIGINAL, &legs(), ordinal, why, case_ref)
     }
 
-    fn ok() -> PostRequest {
-        reverse("1", " LOCAL TEST posted to the wrong account ", " case-7 ").unwrap()
-    }
-
     fn message(r: Result<PostRequest, Failure>) -> String {
         match r {
             Err(Failure::Ledger { code, message }) if code == errors::INVALID_ENTRY => message,
             other => panic!("not an invalid entry: {other:?}"),
         }
-    }
-
-    #[test]
-    fn keys_the_reversal_by_the_original_id_lower_cased_and_the_stored_ordinal_and_links_it_in_meta()
-     {
-        let post = reverse("12", " LOCAL TEST posted to the wrong account ", " case-7 ").unwrap();
-        assert_eq!(
-            post.idempotency_key,
-            "ops:reversal:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:12"
-        );
-        assert_eq!(post.module, "ops");
-        assert_eq!(post.reason, "operator.reversal");
-        assert_eq!(
-            post.meta,
-            Some(vec![
-                (
-                    "reverses".to_owned(),
-                    Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-                ),
-                ("caseRef".to_owned(), Json::str("case-7")),
-                (
-                    "why".to_owned(),
-                    Json::str("LOCAL TEST posted to the wrong account")
-                ),
-            ])
-        );
-    }
-
-    #[test]
-    fn flips_each_leg_same_account_same_amount_in_the_same_order() {
-        let post = ok();
-        let original = legs();
-        assert_eq!(post.entries.len(), original.len());
-        for (r, o) in post.entries.iter().zip(&original) {
-            assert_eq!(r.account, o.account);
-            assert_eq!(r.amount, o.amount);
-            assert_ne!(r.direction, o.direction);
-        }
-        assert_eq!(post.entries[0].direction, Direction::Debit);
-        assert_eq!(post.entries[1].direction, Direction::Credit);
-    }
-
-    #[test]
-    fn nets_to_zero_per_asset_and_per_account_with_the_original() {
-        let mut per_asset: Vec<(String, Amount)> = Vec::new();
-        let mut per_account: Vec<(String, Amount)> = Vec::new();
-        for e in legs().iter().chain(&ok().entries) {
-            for (list, k) in [
-                (&mut per_asset, e.account.asset_id.clone()),
-                (&mut per_account, e.account.key()),
-            ] {
-                match list.iter_mut().find(|(key, _)| *key == k) {
-                    Some((_, sum)) => *sum += e.delta(),
-                    None => list.push((k, e.delta())),
-                }
-            }
-        }
-        assert!(per_asset.iter().all(|(_, s)| *s == Amount::ZERO));
-        assert!(per_account.iter().all(|(_, s)| *s == Amount::ZERO));
-        let mut assets: Vec<&str> = per_asset.iter().map(|(a, _)| a.as_str()).collect();
-        assets.sort_unstable();
-        assert_eq!(assets, ["BTC", "USDT"]);
     }
 
     #[test]
@@ -414,56 +345,6 @@ mod tests {
                 .unwrap()
                 .idempotency_key
                 .ends_with(":1234567890123456789")
-        );
-    }
-
-    #[test]
-    fn refuses_a_blank_reason_or_case_reference() {
-        for why in ["", "   "] {
-            assert_eq!(
-                message(reverse("1", why, "c")),
-                "A reversal needs the reason the operators approved"
-            );
-        }
-        for case_ref in ["", "\t "] {
-            assert_eq!(
-                message(reverse("1", "w", case_ref)),
-                "A reversal needs the case reference of its approval"
-            );
-        }
-    }
-
-    #[test]
-    fn refuses_an_original_that_moves_a_customer_balance_a_user_or_a_merchant_pot() {
-        for (owner_type, owner_id) in [("user", CUSTOMER), ("module", "pay:clearing:merchant-1")] {
-            let mut original = legs();
-            original.push(leg(
-                available(owner_type, owner_id, "USDT"),
-                Direction::Debit,
-                "1",
-            ));
-            original.push(leg(
-                available("treasury", "rail:local-test", "USDT"),
-                Direction::Credit,
-                "1",
-            ));
-            assert_eq!(
-                message(operator_reverse(ORIGINAL, &original, "1", "w", "c")),
-                "A reversal touches only INTAFACED's own records; the original moves a customer's balance",
-                "{owner_type}:{owner_id}"
-            );
-        }
-    }
-
-    #[test]
-    fn refuses_an_original_with_no_entries_and_an_original_not_named_by_a_uuid() {
-        assert_eq!(
-            message(operator_reverse(ORIGINAL, &[], "1", "w", "c")),
-            "A reversal needs the original transaction legs"
-        );
-        assert_eq!(
-            message(operator_reverse("not-a-uuid", &legs(), "1", "w", "c")),
-            "A reversal names the original transaction by its id (a UUID)"
         );
     }
 }

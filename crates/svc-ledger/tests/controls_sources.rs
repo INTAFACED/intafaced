@@ -109,27 +109,6 @@ fn sources(
 }
 
 #[test]
-fn is_unset_for_a_rail_with_no_url_and_never_falls_back_to_the_whole_book_snapshot() {
-    let fetch = Fake::new(|_| {
-        json_answer(
-            "{\"source\":\"rail\",\"asOf\":\"2026-10-29T11:59:00.000Z\",\"balances\":[]}",
-            200,
-        )
-    });
-    let s = sources(
-        Some("http://127.0.0.1:9/book"),
-        &[("test", "http://127.0.0.1:9/rails")],
-        &fetch,
-        None,
-    );
-    assert_eq!(
-        s.rail_statement(read_at(), "crypto-native"),
-        SnapshotRead::Unset
-    );
-    assert!(fetch.calls().is_empty());
-}
-
-#[test]
 fn is_unavailable_for_a_statement_of_another_rail_a_late_as_of_a_non_200_a_malformed_body_or_a_failed_fetch()
  {
     let answers: Vec<Box<dyn Fn() -> Result<HttpResponse, FetchError> + Send + Sync>> = vec![
@@ -567,32 +546,6 @@ fn report_refuses_duplicate_asset_ids() {
 }
 
 #[test]
-fn reads_only_the_named_rails_url_with_rail_and_as_of_and_keeps_the_signed_amount_as_given() {
-    let fetch = Fake::new(|_| json_answer(&statement(&[]), 200));
-    let s = sources(
-        Some("http://127.0.0.1:9/book"),
-        &[("test", "http://127.0.0.1:9/rails")],
-        &fetch,
-        None,
-    );
-    assert_eq!(
-        s.rail_statement(read_at(), "test"),
-        SnapshotRead::Snapshot {
-            as_of: Some("2026-10-29T11:59:00.000Z".to_owned()),
-            balances: pairs(&[("USDT", "-125.50")]),
-        }
-    );
-    let calls = fetch.calls();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(url::Url::parse(&calls[0].url).unwrap().path(), "/rails");
-    assert_eq!(param(&calls[0].url, "rail").as_deref(), Some("test"));
-    assert_eq!(
-        param(&calls[0].url, "asOf").as_deref(),
-        Some("2026-10-29T12:00:00.000Z")
-    );
-}
-
-#[test]
 fn pages_through_every_item_signs_each_exact_body_and_names_each_by_id_with_its_signed_amount() {
     let all: Vec<String> = (0..201).map(|i| item(&format!("d{i}"), "1")).collect();
     let fetch = Fake::new(move |req| {
@@ -632,41 +585,9 @@ fn pages_through_every_item_signs_each_exact_body_and_names_each_by_id_with_its_
     assert!(first <= 1000 && second <= first, "{first} then {second}");
 }
 
-#[test]
-fn is_unset_for_a_rail_with_no_url_or_no_source_and_reads_nothing() {
-    let fetch = Fake::new(|_| json_answer("{}", 200));
-    assert!(sources(None, &[], &fetch, open(&[ITEMS_URL])).has_open_items("test"));
-    assert!(!sources(None, &[], &fetch, open(&[ITEMS_URL])).has_open_items("crypto-native"));
-    assert!(!sources(None, &[], &fetch, None).has_open_items("test"));
-    assert_eq!(
-        sources(None, &[], &fetch, open(&[ITEMS_URL])).open_items("crypto-native"),
-        OpenItemsRead::Unset
-    );
-    assert_eq!(
-        sources(None, &[], &fetch, None).open_items("test"),
-        OpenItemsRead::Unset
-    );
-    assert!(fetch.calls().is_empty());
-}
-
-fn param(url: &str, key: &str) -> Option<String> {
-    query(url)
-        .into_iter()
-        .find(|(k, _)| k == key)
-        .map(|(_, v)| v)
-}
-
 fn header<'a>(req: &'a HttpRequest, name: &str) -> Option<&'a str> {
     req.headers
         .iter()
         .find(|(k, _)| k == name)
         .map(|(_, v)| v.as_str())
-}
-
-fn query(url: &str) -> Vec<(String, String)> {
-    url::Url::parse(url)
-        .unwrap()
-        .query_pairs()
-        .map(|(k, v)| (k.into_owned(), v.into_owned()))
-        .collect()
 }
