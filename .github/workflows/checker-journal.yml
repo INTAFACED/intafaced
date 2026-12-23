@@ -1,0 +1,52 @@
+name: Checker (temporary)
+on:
+  push:
+    branches: ['checker/journal']
+permissions:
+  contents: read
+concurrency:
+  group: checker-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  old-files:
+    name: old files, today's engine and the cut
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - name: Put the two tests in place
+        run: |
+          git fetch -q --depth=1 origin 0f4be5a527c1f24a5d8edeb01debf51556ffc55a
+          git worktree add -q ../today "$(cat checker/today.sha)"
+          cp checker/today.rs.txt ../today/crates/svc-matching/tests/checker.rs
+          cp checker/cut.rs.txt crates/svc-matching/tests/checker.rs
+          for d in . ../today; do printf '#[path = "checker.rs"]\nmod checker;\n' >> $d/crates/svc-matching/tests/it.rs; done
+          mkdir -p "$RUNNER_TEMP/old"
+      - name: Build both
+        run: |
+          (cd ../today && cargo test -p svc-matching --locked --test it --no-run) & a=$!
+          cargo test -p svc-matching --locked --test it --no-run & b=$!
+          wait $a; wait $b
+      - name: Today's engine writes, the cut opens, today's engine opens again
+        env: { CHECKER_DIR: '${{ runner.temp }}/old' }
+        run: |
+          (cd ../today && cargo test -p svc-matching --locked --test it -- --exact checker::write_all --nocapture)
+          rc=0
+          cargo test -p svc-matching --locked --test it -- --exact checker::open_all --nocapture || rc=1
+          (cd ../today && cargo test -p svc-matching --locked --test it -- --exact checker::again --nocapture) || rc=1
+          exit $rc
+  plants:
+    name: journal mistakes, ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        g: ['J01,J02,J03,J04', 'J05,J06,J07,J08', 'J09,J10,J11']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - name: Planted mistakes in the journal
+        env: { G: '${{ matrix.g }}' }
+        run: python3 checker/run_j.py "$G"
