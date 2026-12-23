@@ -8,6 +8,7 @@ import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import type { StartTrade } from './PointedTrade';
 import { acceptedMoves } from './accepted-moves';
 import { feeBasis, type FeeBasis } from './exit-figures';
 import { dec, str } from '../../../../data/decimal';
@@ -115,7 +116,10 @@ afterEach(() => {
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const NO_FEES: FeeBasis = { ok: true, openingFees: 0n, closeFeeBps: 0n, trade: null };
-function render(orders: VenueOrder[], { basis = NO_FEES, at = position as VenuePosition | null } = {}) {
+function render(
+  orders: VenueOrder[],
+  { basis = NO_FEES, at = position as VenuePosition | null, startTrade = null as StartTrade | null } = {},
+) {
   held = { orders, positions: at ? [at] : [] };
   act(() =>
     root.render(
@@ -133,6 +137,7 @@ function render(orders: VenueOrder[], { basis = NO_FEES, at = position as VenueP
                 breakeven={vi.fn()}
                 breakevenBusy={false}
                 breakevenNote={null}
+                startTrade={startTrade}
                 onChanged={vi.fn()}
               />
             </DeskViewProvider>
@@ -163,6 +168,60 @@ async function confirm(name: 'Confirm move' | 'Confirm stop') {
     await vi.advanceTimersByTimeAsync(10);
   });
 }
+
+describe('a result at a price counts the orders that fill before the market gets there', () => {
+  const waits = (id: string, side: 'buy' | 'sell', price: string, amount = '0.2'): VenueOrder => ({
+    ...recordedExits[0]!,
+    venueClientOrderId: id,
+    side,
+    type: 'limit',
+    price,
+    amount,
+    remaining: amount,
+    status: 'open',
+    reduceOnly: false,
+    trigger: null,
+  });
+  const pointed = () => document.querySelector<HTMLElement>('[data-testid="pointed-price"]');
+  /** Puts the pointer on a price of the chart, as the chart itself reports it. */
+  function pointAt(orders: VenueOrder[], price: number) {
+    const heard: Parameters<typeof chart.chart.subscribeCrosshairMove>[0][] = [];
+    chart = fakeHost();
+    chart.chart.subscribeCrosshairMove = (hear) => void heard.push(hear);
+    render(orders, { startTrade: vi.fn() });
+    act(() => heard.forEach((hear) => hear({ point: { x: 200, y: 4000 - price }, seriesData: new Map() } as never)));
+    return [pointed()?.dataset.net, pointed()?.textContent ?? null];
+  }
+
+  // Catches: a tag that gives the result of what is held now, though an order that waits on the way makes it another one; both are valid figures.
+  it('the tag counts the order that waits on the way, and names it', () => {
+    const orders = [waits('0xdip', 'buy', '2950'), waits('0xtrim', 'sell', '3200', '0.3')];
+    expect(pointAt(orders, 2800)).toEqual(['-130', expect.stringContaining('Stop here 2,800 · −130.00 USDC with your buy at 2,950')]);
+    expect(pointAt(orders, 3300)).toEqual(['120', expect.stringContaining('Take profit 3,300 · +120.00 USDC with your sell at 3,200')]);
+    expect(pointAt(orders, 3000)[0]).toBe('0');
+  });
+
+  // Catches: a result shown at a price the position never gets to, because its own stop closes it before.
+  it('past the stop that rests, the tag says that it comes first, and only its own key moves it', async () => {
+    const [net, words] = pointAt([exit('stop_loss', '2900')], 2800);
+    expect([net, words]).toEqual(['-50', 'Your stop at 2,900 comes first · −50.00 USDCMove it here']);
+    act(() => keyNamed('Move it here')!.click());
+    await pass(10);
+    expect([value('from'), value('to'), value('result')]).toEqual(['2900', '2800', '-100']);
+  });
+
+  // Catches: a review that repeats the figure of the tag without the order it counts, or sends on a figure that order has changed since.
+  it('the review counts the same order, says what stays open after it, and asks again once that order changed', async () => {
+    render([waits('0xdip', 'buy', '2950')]);
+    await drag('entry', 3000, 2800);
+    expect([value('result'), value('counted'), value('left')]).toEqual(['-130', '1', '0.2']);
+    held.orders = [waits('0xdip', 'buy', '2950', '0.1')];
+    await confirm('Confirm stop');
+    expect([signed, value('result'), value('left')]).toEqual([[], '-115', '0.1']);
+    await confirm('Confirm stop');
+    expect(signed).toHaveLength(1);
+  });
+});
 
 describe('one review before a dragged exit line sends (project-state decision PR #5078)', () => {
   // Catches: letting go of a dragged line sending the new stop; nothing but a test sees that the send waits for a press.

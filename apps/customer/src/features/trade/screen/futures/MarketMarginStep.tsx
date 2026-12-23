@@ -17,6 +17,8 @@ import { useMarketMarginReview, type MarketMarginMove } from './market-margin-re
 import { futuresVenueCopy } from './venue-copy';
 import { deskName } from '../../venue/desk-name';
 
+export const marketMarginId = (symbol: string) => `venue-market-margin-${symbol}`;
+
 export function MarketMarginStep({ market, owner, run }: { market: VenueMarket; owner: string; run: RunAction }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
@@ -64,7 +66,13 @@ export function MarketMarginStep({ market, owner, run }: { market: VenueMarket; 
   const held = read.data?.value ?? null;
   const refused = isNotOffered(read.failure);
   return (
-    <section className="lt-panel" aria-label={t('Market margin')} data-testid="venue-market-margin">
+    <section
+      className="lt-panel"
+      id={marketMarginId(market.symbol)}
+      tabIndex={-1}
+      aria-label={t('Market margin')}
+      data-testid="venue-market-margin"
+    >
       <h2 className="lt-panel-title">{t('Market margin')}</h2>
       <p data-testid="venue-market-margin-note">{t('Market margin note', { name: rule.name, symbol: deskName(market.symbol) })}</p>
       {refused ? (

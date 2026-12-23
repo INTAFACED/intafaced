@@ -24,6 +24,7 @@ import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Exit, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { quotes } from './market';
 import { leaves, soFar, wayOutBps, wholeAt, type SoFar } from './orders/so-far';
+import type { Whole } from './orders/plans';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
@@ -388,6 +389,13 @@ export const atRisk = (get: Get): Answer<HurtAccount> => {
     crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
   }));
 };
+const everywhere = derive((get): Whole | null => {
+  const [held, rests] = [orNull(heldPositions(get)), orNull(openOrders(get))];
+  const listed = orNull(get(ownListing))?.map((one) => one.symbol) ?? null;
+  return held || rests ? { positions: held, orders: rests, listed } : null;
+});
+/** What is open and what rests in every market, for a press that is about all of them. */
+export const whole = (): Whole | null => everywhere.read();
 /** What leaving a position at the market costs, in hundredths of a percent. Null: not known. */
 export const leaveBps = (get: Get, market: string): Scaled | null => {
   const rules = orNull(get(ownListing))?.find((one) => one.symbol === market);
