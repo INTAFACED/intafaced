@@ -236,26 +236,6 @@ function bookProposal(action, marketId) {
 
 const openProposal = (marketId) => bookProposal('open', marketId);
 
-function vendorVetProposal(vendorId, decision, reason) {
-  return {
-    actionType: 'market.vendor.vet',
-    targetService: 'svc-market',
-    targetId: 'market.vendor.vet',
-    expectedVersion: '1',
-    payloadHash: matchingPayloadHash('market.vendor.vet', { vendorId, decision, reason }),
-    policyVersion: MARKERS.policyVersion,
-  };
-}
-
-export async function vetVendor(ctx, vendorId, decision, reason) {
-  const pair = await approverSessions(ctx);
-  const ids = await twoPerson(ctx, pair, vendorVetProposal(vendorId, decision, reason));
-  const res = await ctx.edge.mutate('market', 'vet', { vendorId, decision, reason, ...ids }, await pair.a.marketOpsToken());
-  const row = data(res);
-  if (!row?.vendor) throw new Error(`market vet refused (${res.status}): ${refusalText(res)}`);
-  return row;
-}
-
 function kycApproveProposal(recordId) {
   return {
     actionType: 'kyc.approve',
@@ -903,9 +883,6 @@ async function signInOne(ctx, op, saveSteps) {
     },
     async supportOpsToken() {
       return mintOperatorToken(ctx, op, ['support:read', 'support:write', 'support:ops']);
-    },
-    async marketOpsToken() {
-      return mintOperatorToken(ctx, op, ['market:ops']);
     },
   };
 }

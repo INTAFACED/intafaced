@@ -109,7 +109,7 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     { files: ['services/svc-bank/src/a.ts'], expected: { full: false, affected: true, rust: true } },
     { files: ['packages/contracts/procedures/svc-tax.schema.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['packages/contracts/procedures/svc-academy.schema.json'], expected: { full: false, affected: true, rust: true } },
-    { files: ['packages/contracts/procedures/svc-market.schema.json'], expected: { full: false, affected: true, rust: false } },
+    { files: ['packages/contracts/procedures/svc-quant.schema.json'], expected: { full: false, affected: true, rust: false } },
     { files: ['packages/ledger-client/src/gate/caller-allowlist.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['packages/ledger-client/src/recipes/deposit.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['packages/ledger-client/package.json'], expected: { full: true, affected: false, rust: false } },

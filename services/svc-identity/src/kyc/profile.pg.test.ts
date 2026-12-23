@@ -11,6 +11,7 @@ import { RankService } from '../rank/rank-service.js';
 import { AuthService } from '../auth/auth-service.js';
 import { KycDocumentStore } from './document-store.js';
 import { KycProfileDesk, parseKycDocumentTypes, parseKycUploadCaps } from './profile.js';
+import { KycSelfieDesk } from './selfie.js';
 import { TRADING_CHECKS_REVIEWER } from './trading-checks.js';
 
 function identityTestUrl(): string {
@@ -119,6 +120,23 @@ if (!available) {
       expect(await desk.start(userId, 'full')).toMatchObject({ step: 3, version: 3 });
       const [raw] = await db.sql<Array<{ c: Buffer }>>`SELECT ciphertext AS c FROM kyc_profile_drafts WHERE user_id = ${userId}`;
       expect(raw!.c.toString('latin1')).not.toContain('Anna');
+    });
+
+    // Catches: a phone link for a selfie that works twice, after its time, or for another person's account; the router tests only mock these refusals.
+    it('a phone link takes one selfie, for the person who made it, before it ends', async () => {
+      const [userId, other] = [await person(), await person()];
+      const selfies = new KycSelfieDesk(db.sql, { handoffTtlSeconds: 60, recheckFor: null, uploadCaps: CAPS, vault });
+      const photo = { contentType: 'image/png', bytes: PNG };
+      const kept = async () => (await db.sql`SELECT id FROM kyc_selfies`).length;
+
+      const first = await selfies.startHandoff(userId);
+      await expect(selfies.submit(other, { ...photo, handoff: first.token })).rejects.toMatchObject({ code: 'kyc.handoff_unknown' });
+      const second = await selfies.startHandoff(userId);
+      await expect(selfies.submit(userId, { ...photo, handoff: first.token })).rejects.toMatchObject({ code: 'kyc.handoff_expired' });
+      expect(await kept()).toBe(0);
+      await expect(selfies.submit(userId, { ...photo, handoff: second.token })).resolves.toMatchObject({ via: 'handoff' });
+      await expect(selfies.submit(userId, { ...photo, handoff: second.token })).rejects.toMatchObject({ code: 'kyc.handoff_used' });
+      expect(await kept()).toBe(1);
     });
 
     it('a stale save refuses; the same save sent twice returns the draft it made', async () => {

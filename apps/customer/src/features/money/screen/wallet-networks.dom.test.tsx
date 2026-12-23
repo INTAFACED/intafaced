@@ -109,6 +109,8 @@ describe.each(['desktop', 'phone'] as const)(
       expect(cell(APP_CHAIN_ID, 'USDC', 'value')).toBe('$7.00');
       expect([cell(APP_CHAIN_ID, 'TESTUSD', 'amount'), cell(APP_CHAIN_ID, 'TESTUSD', 'value')]).toEqual(['200', 'No price published']);
       expect(page.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia');
+      const records = (asset: string) => document.querySelector(`a[href="/money/balance/${asset}?source=wallet"]`);
+      expect(records('TESTUSD')).not.toBeNull();
     });
 
     // Catches: a wallet shown at $0.00 while one of its networks, or the list of coins there, could not be read (#16528); an empty

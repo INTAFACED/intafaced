@@ -330,6 +330,8 @@ function approvalLimit(result: ActionResult | null): string | null {
 
 export function RoutedReview({
   expiryNotice,
+  priceNotice,
+  unsettled = false,
   priceExpired,
   title,
   route,
@@ -356,6 +358,8 @@ export function RoutedReview({
   title: string;
   route: RoutePreview;
   expiryNotice?: string | null;
+  priceNotice?: ReactNode;
+  unsettled?: boolean;
   priceExpired?: () => boolean;
   intent: OrderIntent;
   tick: string;
@@ -510,7 +514,7 @@ export function RoutedReview({
                   {t('Approval words', { venue: chosen.displayName, bps: displayAmount(status.builder.feeBps) })}
                 </p>
                 <p data-line="approval-public">{t('Approval public words', { venue: chosen.displayName })}</p>
-                <Button tone="primary" disabled={busy || !!expiryNotice} onClick={() => void approve()}>
+                <Button tone="primary" disabled={busy || unsettled || !!expiryNotice} onClick={() => void approve()}>
                   {t('Approve in wallet')}
                 </Button>{' '}
                 <Button
@@ -612,7 +616,8 @@ export function RoutedReview({
             {t('Declined words', { venue: chosen.displayName })}
           </p>
         ) : null}
-        {expiryNotice && chosen && !result ? <p role="alert">{expiryNotice}</p> : null}
+        {chosen ? priceNotice : null}
+        {expiryNotice && chosen ? <p role="alert">{expiryNotice}</p> : null}
         {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
         {chosen ? (
@@ -620,6 +625,7 @@ export function RoutedReview({
             tone={step === 'approval' ? 'secondary' : 'primary'}
             disabled={
               busy ||
+              unsettled ||
               !!expiryNotice ||
               holds.waits ||
               step === 'approval' ||

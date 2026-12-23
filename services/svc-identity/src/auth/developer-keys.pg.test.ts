@@ -93,6 +93,7 @@ if (!available) {
   const sealKey = randomBytes(32);
   let signingEncKey: Buffer | null = sealKey;
   let signingWindowSeconds: number | null = 300;
+  let rotateOverlapMaxSeconds: number | null = 3600;
   let leadAnswer: 'lead' | 'not_lead' | 'unavailable' | null = 'not_lead';
   let n = 0;
   const unique = () => `dk${process.pid}${++n}`;
@@ -103,6 +104,7 @@ if (!available) {
     passkeyRule = false;
     signingEncKey = sealKey;
     signingWindowSeconds = 300;
+    rotateOverlapMaxSeconds = 3600;
     leadAnswer = 'not_lead';
     await db.truncateAll();
     await rank.seedTiers();
@@ -133,6 +135,9 @@ if (!available) {
       },
       get signingWindowSeconds() {
         return signingWindowSeconds;
+      },
+      get rotateOverlapMaxSeconds() {
+        return rotateOverlapMaxSeconds;
       },
       get leadCheck() {
         const answer = leadAnswer;
@@ -173,11 +178,11 @@ if (!available) {
     return appRouter.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }
 
-  async function proof(session: { userId: string; sessionId: string }) {
+  async function proof(session: { userId: string; sessionId: string }, rotates: string | null = null) {
     const proofId = randomUUID();
     await db.sql`
       INSERT INTO pay_step_up_proofs (proof_id, user_id, session_id, method, verified_at, expires_at, bound_action, bound_key_id)
-      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', now(), now() + interval '5 minutes', 'create', NULL)
+      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', now(), now() + interval '5 minutes', ${rotates ? 'rotate' : 'create'}, ${rotates})
     `;
     return { proofId };
   }
@@ -525,6 +530,74 @@ if (!available) {
       caps = null;
       await expect(doors[0]!()).rejects.toMatchObject({ message: expect.stringContaining('[identity.key_cap_unset]') });
       expect((await keysOf(s.userId)).filter((key) => !key.revoked)).toHaveLength(3);
+    });
+
+    // Catches: a rotation that leaves two live replacements after a lost reply, keeps the old key past its overlap, or is made for somebody else's key or by a key; the recorded answers replay refusals only.
+    it('a key is replaced once, by its signed-in owner, and the old one ends after the overlap', async () => {
+      const [s, stranger] = [await register(), await register()];
+      const c = await caller(s);
+      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) });
+      const keyId = made.record.id;
+      const passkey = [{ credentialId: 'cred-1', publicKey: 'pk', counter: 0, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }];
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json(passkey)}`;
+      const [asked] = await db.sql<Array<{ id: string }>>`
+        INSERT INTO api_key_rotation_requests (user_id, key_id, overlap_seconds) VALUES (${s.userId}, ${keyId}, 60) RETURNING id`;
+      const refuses = (call: Promise<unknown>, code: string) =>
+        expect(call).rejects.toMatchObject({ message: expect.stringContaining(`[${code}]`) });
+      const approve = { requestId: asked!.id };
+
+      await refuses((await caller(stranger)).developerKeys.rotate({ keyId, overlapSeconds: 60 }), 'identity.key_not_found');
+      await refuses((await caller(stranger)).developerKeys.approveRotation(approve), 'identity.rotation_request_not_found');
+      await expect((await caller(s, keyId)).developerKeys.approveRotation(approve)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await refuses(c.developerKeys.rotate({ keyId, overlapSeconds: 60 }), 'auth.step_up_required');
+      await refuses(c.developerKeys.rotate({ keyId, overlapSeconds: 3601 }), 'identity.key_rotate_overlap_too_long');
+      rotateOverlapMaxSeconds = null;
+      await refuses(c.developerKeys.rotate({ keyId, overlapSeconds: 60 }), 'identity.key_rotate_overlap_unset');
+      rotateOverlapMaxSeconds = 3600;
+      expect(await keysOf(s.userId)).toHaveLength(1);
+
+      const done = await c.developerKeys.approveRotation({ ...approve, factorProof: await proof(s, keyId) });
+      expect(done.key).toMatch(/^ifc_/);
+      const [old] = await db.sql<Array<{ left: number }>>`
+        SELECT extract(epoch FROM expires_at - now())::int AS left FROM api_keys WHERE id = ${keyId}`;
+      expect(old!.left).toBeGreaterThan(0);
+      expect(old!.left).toBeLessThanOrEqual(60);
+      const again = await c.developerKeys.rotate({ keyId, overlapSeconds: 60, factorProof: await proof(s, keyId) });
+      expect(again).toMatchObject({ replayed: true, key: null, record: { id: done.record.id } });
+      expect(await keysOf(s.userId)).toHaveLength(2);
+    });
+
+    // Catches: a replacement that may do more than the key it replaces: from any address, without signing, past its end date or on the main account; or a dead key brought back.
+    it('a replacement keeps every limit of the key it replaces, and a dead key gets none', async () => {
+      const s = await register();
+      const c = await caller(s);
+      const passkey = [{ credentialId: 'cred-1', publicKey: 'pk', counter: 0, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }];
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json(passkey)}`;
+      const limited = { ips: ['203.0.113.7'], expiresAt: '2099-01-01T00:00:00.000Z' };
+      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1', limited), factorProof: await proof(s) });
+      const [sub] = await db.sql<Array<{ id: string }>>`
+        INSERT INTO sub_accounts (parent_user_id, label) VALUES (${s.userId}, 'TEST desk') RETURNING id`;
+      await db.sql`
+        UPDATE api_keys SET require_signature = true, kind = 'agent', account_id = ${sub!.id} WHERE id = ${made.record.id}`;
+      const limits = async (id: string) =>
+        (
+          await db.sql`
+            SELECT scopes, ip_allowlist, expires_at, require_signature, kind, account_id, product_scopes FROM api_keys WHERE id = ${id}`
+        )[0];
+      const before = await limits(made.record.id);
+      const done = await c.developerKeys.rotate({
+        keyId: made.record.id,
+        overlapSeconds: 0,
+        factorProof: await proof(s, made.record.id),
+      });
+      expect(await limits(done.record.id)).toEqual(before);
+      expect(done.signingSecret).toEqual(expect.any(String));
+
+      const ended = done.record.id;
+      await db.sql`UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE id = ${ended}`;
+      await expect(c.developerKeys.rotate({ keyId: ended, overlapSeconds: 0, factorProof: await proof(s, ended) })).rejects.toMatchObject({
+        message: expect.stringContaining('[identity.key_not_live]'),
+      });
     });
 
     it('lets only one of two creates racing for the last place through', async () => {

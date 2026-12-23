@@ -61,9 +61,15 @@ export type EntryView = {
 const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
 const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
 
-export function wherefrom({ entry }: EntryView, t: T): string {
+/** The account an entry is in. A coin that moved in the wallet itself also says on which network. */
+export function accountOf(entry: Entry, t: T): string {
   const place = placeWord(entry.place, t);
-  if (!entry.sourceName || entry.place === 'wallet') return place;
+  return entry.source === 'wallet' && entry.sourceName ? t('{place}, {venue}', { place, venue: entry.sourceName }) : place;
+}
+
+export function wherefrom({ entry }: EntryView, t: T): string {
+  if (!entry.sourceName || entry.place === 'wallet') return accountOf(entry, t);
+  const place = placeWord(entry.place, t);
   return t('{place}, {venue}', { place, venue: entry.sourceName });
 }
 

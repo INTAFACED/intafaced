@@ -156,7 +156,6 @@ const BASE_PORTS = {
   notify: 14510,
   academy: 14511,
   support: 14512,
-  market: 14513,
   quant: 14515,
   tax: 14517,
   'mining-pool': 14518,
