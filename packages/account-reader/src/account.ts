@@ -22,6 +22,8 @@ const ASK_AGAIN_MS = 5 * 60_000;
 /** What was not confirmed for this long counts as unknown. */
 const KEEP_MS = 3 * ASK_AGAIN_MS;
 const AFTER_FAILURE_MS = 30_000;
+/** The dollars that all positions share can be withdrawn without a trade. */
+const DOLLARS_AGAIN_MS = 30_000;
 /** What a trade touches is read again at once, and no more often than this. */
 const READ_AGAIN_MS = 10_000;
 /**
@@ -40,7 +42,7 @@ const TERMS: readonly Term[] = ['fullMarkets', 'role', 'marginMode', 'tradingKey
 
 /**
  * Follows one public account until the returned function is called. Positions and orders come by themselves; the rest is asked every five
- * minutes. After a trade nothing is told until the orders have been read again: those from before may protect nothing that is open now.
+ * minutes, and dollars that all positions share every half minute. After a trade nothing is told until the orders have been read again: those from before may protect nothing that is open now.
  */
 export function followAccount(
   { line, clock }: { readonly line: Line; readonly clock: () => number },
@@ -75,6 +77,7 @@ export function followAccount(
       places,
       orders,
       slicedOrders,
+      dollarsAtMs: held.dollars?.atMs ?? null,
       terms: {
         role: kept(held.role),
         marginMode: kept(held.marginMode),
@@ -230,8 +233,12 @@ export function followAccount(
       }),
     );
   }
+  const dollarsAgain = setInterval(() => {
+    if (places !== null && kept(held.marginMode) === 'one for all') void readTerm('dollars');
+  }, DOLLARS_AGAIN_MS);
   return () => {
     over = true;
+    clearInterval(dollarsAgain);
     clearTimeout(again);
     clearTimeout(resting);
     for (const off of offs) off();
