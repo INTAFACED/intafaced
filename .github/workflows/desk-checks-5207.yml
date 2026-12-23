@@ -1,0 +1,49 @@
+name: Desk checks (temporary)
+on:
+  push:
+    branches: [tmp/desk-checks-4-5207]
+permissions:
+  contents: read
+jobs:
+  again:
+    name: ${{ matrix.what }} slowed ${{ matrix.rate }}x ${{ matrix.part }} ${{ matrix.plant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [ORDERSLOOP, ORDERSWATCH]
+        rate: [1, 2]
+        part: [1, 2]
+        plant: ['']
+        include:
+          - { what: ORDERSFIXED, rate: 1, part: 1, plant: '' }
+          - { what: ORDERSFIXED, rate: 1, part: 1, plant: labels }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Plant the mistake
+        if: matrix.plant != ''
+        env:
+          PLANT: ${{ matrix.plant }}
+        run: |
+          css=apps/customer/src/features/charts/screen/candle-countdown.css
+          case "$PLANT" in
+            edge) echo '[data-testid=perps-book-head-flatten]{border-color:red!important;box-shadow:none!important;outline-style:none!important}' >> $css ;;
+            fill) echo '[data-testid=perps-chart-interval]{background:none!important}' >> $css ;;
+            labels) sed -i 's/alignLabels: !0/alignLabels: !1/; s/alignLabels: true/alignLabels: false/' apps/customer/src/features/trade/vendor/lightweight-charts.standalone.production.js ;;
+          esac
+          git diff --stat
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@intafaced/customer^...
+      - timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - env:
+          TIMES: ${{ matrix.plant != '' && 2 || matrix.what == 'KEYSFIXED' && 40 || matrix.what == 'ORDERSFIXED' && 12 || 3 }}
+          WHAT: ${{ matrix.what }}
+          RATE: ${{ matrix.rate }}
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --grep "$WHAT" --repeat-each "$TIMES"
