@@ -1,7 +1,7 @@
 name: Checker (temporary)
 on:
   push:
-    branches: ['checker/rules-16756']
+    branches: ['checker/rules-b-16756']
 permissions:
   contents: read
 concurrency:
@@ -18,18 +18,26 @@ jobs:
       matrix:
         g:
           [
-            '0/12',
-            '1/12',
-            '2/12',
-            '3/12',
-            '4/12',
-            '5/12',
-            '6/12',
-            '7/12',
-            '8/12',
-            '9/12',
-            '10/12',
-            '11/12',
+            '0/20',
+            '1/20',
+            '2/20',
+            '3/20',
+            '4/20',
+            '5/20',
+            '6/20',
+            '7/20',
+            '8/20',
+            '9/20',
+            '10/20',
+            '11/20',
+            '12/20',
+            '13/20',
+            '14/20',
+            '15/20',
+            '16/20',
+            '17/20',
+            '18/20',
+            '19/20',
           ]
     services:
       postgres:
@@ -48,5 +56,5 @@ jobs:
       - run: pnpm install --frozen-lockfile | tail -2
       - uses: ./.github/actions/test-infra
         with: { evm: 'false' }
-      - run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... 2>&1 | tail -4
-      - run: python3 checker/exam.py '${{ matrix.g }}'
+      - run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... --filter=@intafaced/svc-pay^... 2>&1 | tail -4
+      - run: python3 checker/exam2.py '${{ matrix.g }}'
