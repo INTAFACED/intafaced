@@ -54,6 +54,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   Change: '{diff} ({pct})',
   'Change no pct': '{diff}',
   'Day window': '24h',
+  Preview: 'Preview',
   'Change name': 'Change over the last 24 hours, as in the markets list',
   'Drawing tools': 'Drawing tools',
   Indicators: 'Indicators',
