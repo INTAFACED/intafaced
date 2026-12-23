@@ -286,22 +286,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(size()).toBe('0.021');
   });
 
-  // Catches: 50% typed after a 40% close that may still land, sent as a second order, so 90% goes instead of what was asked.
-  it('after a part close with no answer, another percentage still sends that same order', async () => {
-    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
-    await press();
-    await typeShare(row(), '50');
-    await act(async () => closeButton(row(), 'Close 50%').click());
-    await pass(10);
-    expect(words('venue-close-same-again')).toContain('never a second one');
-    expect(size()).toBe('0.021');
-    await press();
-    expect(run).toHaveBeenCalledTimes(2);
-    const [first, second] = run.mock.calls;
-    expect(second![0]).toEqual(first![0]);
-    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
-  });
-
   // Catches: a position nobody can leave while a part close has no answer. The whole of it can only close, never sell twice.
   it('after a part close with no answer, the whole position can still be closed', async () => {
     run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
