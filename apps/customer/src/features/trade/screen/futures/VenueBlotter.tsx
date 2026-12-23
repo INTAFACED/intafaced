@@ -65,6 +65,7 @@ import {
 } from '../../venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
+import { RowGone, useStillRows } from '../../venue/still-rows';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -117,7 +118,7 @@ import { HistoryTrades, HistoryBar, OPENING_HISTORY, PastOrdersNote, usePastOrde
 import { historyCopy } from './history-copy';
 import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
-import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
+import { LiquidationAway, PositionTotals, StopCell, useNearLiquidation } from './position-table';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import { useRowStop } from './use-row-stop';
 import { useKeepSizes } from './use-keep-sizes';
@@ -513,7 +514,10 @@ function PositionsTable({
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
   const near = useNearLiquidation(rows);
   const reads = { protections, fills, resting };
-  const stopFor = new Map(summit ? rows.map((row) => [row.symbol, stopOf(row, reads)] as const) : []);
+  /** A position that went keeps the stop it had, so that its row, whose figures are hidden then, stays exactly as high and as wide. */
+  const lastStops = useRef(new Map<string, ReturnType<typeof stopOf>>());
+  if (summit) for (const row of rows) lastStops.current.set(row.symbol, stopOf(row, reads));
+  const stopFor = lastStops.current;
   const urgency = (row: VenuePosition) => urgencyOf(stopFor.get(row.symbol) ?? { kind: 'unread' }, near.has(row.symbol));
   const sorting = useDeskTable(
     'positions',
@@ -535,7 +539,11 @@ function PositionsTable({
     table: rowStop.at,
   });
   const changing = rowStop.picked !== null || keeps.active;
-  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, changing);
+  const only = usePanelMarket()?.symbol;
+  const still = useStillRows(rowStop.at, sorting.rows, symbolOf, {
+    order: JSON.stringify([owner, sorting.sorts, sorting.tableProps.view?.value.filter, only]),
+    pinned: changing,
+  });
   const measureColumns = useHeldColumns(rowStop.at, changing);
   const pick = useRowPick(rowStop.picked ? [] : rows, symbolOf, symbolOf);
   const inView = useRowInView();
@@ -549,6 +557,7 @@ function PositionsTable({
       run={run}
       closeSlippageBps={closeSlippageBps}
       onDone={onDone}
+      gone={still.isGone(row)}
     />
   );
   const keysOf = (row: VenuePosition) => (
@@ -605,6 +614,13 @@ function PositionsTable({
       key: 'market',
       label: v('Market'),
       cell: (row) => {
+        if (still.isGone(row))
+          return (
+            <>
+              {deskName(row.symbol)}
+              <RowGone />
+            </>
+          );
         const lost = summit ? null : lostOf(row);
         return lost ? (
           <span className="lt-stack-tight">
@@ -735,14 +751,19 @@ function PositionsTable({
       data-testid="venue-positions"
       data-lit-keys="row"
       data-last-known={said.quiet || undefined}
-      {...(summit ? still.holds : {})}
+      {...still.list}
       {...rowStop.table}
+      onMouseDownCapture={(event) => {
+        still.list.onMouseDownCapture(event);
+        rowStop.table.onMouseDownCapture(event);
+      }}
       onKeyDownCapture={(event) => {
         measureColumns();
         rowStop.table.onKeyDownCapture(event);
         if (!rowStop.picked) keeps.onKeyDownCapture(event);
       }}
     >
+      {still.says}
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
@@ -758,9 +779,9 @@ function PositionsTable({
           {...pick}
           {...inView}
           columns={sorting.columns(deskColumns)}
-          rows={summit ? still.rows : sorting.rows}
+          rows={still.rows}
           rowKey={symbolOf}
-          rowMarks={(row) => ({ 'data-symbol': row.symbol })}
+          rowMarks={(row) => (still.isGone(row) ? { 'data-gone': '' } : { 'data-symbol': row.symbol })}
           empty={desk.empty}
         />
       )}
@@ -925,9 +946,9 @@ const wentOut = ({ kind }: ActionResult) => kind === 'outcome' || kind === 'unkn
 
 /**
  * A hold ends in one of three ways, and its row says in which: the close is `sent`, the review a tap opens takes over (`none`), or
- * the person ended it (`stopped`). Where nothing could be read to review, the row gives the reason, as it does after a tap.
+ * the person ended it (`stopped`) or the list did (`moved`). Where nothing could be read to review, the row gives the reason, as it does after a tap.
  */
-type Hold = 'none' | 'held' | 'sent' | 'stopped';
+type Hold = 'none' | 'held' | 'sent' | 'stopped' | 'moved';
 
 export function CloseControl({
   position,
@@ -938,6 +959,7 @@ export function CloseControl({
   run,
   closeSlippageBps,
   onDone,
+  gone = false,
   asked,
 }: {
   position: VenuePosition;
@@ -948,6 +970,8 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
+  /** The position is no longer among those the venue lists. Its row only stays until the person leaves the list. */
+  gone?: boolean;
   asked?: { percent: number; waited?: WaitedOrder | undefined; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -979,7 +1003,7 @@ export function CloseControl({
   const lost = useLostCloses(owner, position);
   const ended = useEndedCloses(owner, position);
   const [hold, setHold] = useState<Hold>('none');
-  useTimeout(() => setHold('none'), hold === 'stopped' ? STOPPED_SAID_MS : null);
+  useTimeout(() => setHold('none'), hold === 'stopped' || hold === 'moved' ? STOPPED_SAID_MS : null, hold);
   /** Takes back a held close that is still being prepared. */
   const takeBack = useRef<() => void>(() => undefined);
   /** Why a hold gave way to the review, said on top of it. */
@@ -1198,11 +1222,11 @@ export function CloseControl({
       } else toReview();
       reviewClose();
     },
-    onStop: () => {
+    onStop: (moved) => {
       takeBack.current();
       holdsClose(owner, null);
       review.close();
-      setHold('stopped');
+      setHold(moved ? 'moved' : 'stopped');
     },
     onBusy: () => setPressedAgain(true),
   });
@@ -1233,7 +1257,15 @@ export function CloseControl({
   useWhenSet(stopsHold, (why) => {
     toReview();
     review.close();
-    setProblem(why);
+    // Its row is about to go, and would take the words along.
+    if (why === t('Close gone')) wholeClose.sayGone();
+    else setProblem(why);
+  });
+  useWhenSet(gone && isHeld ? position : null, () => {
+    takeBack.current();
+    toReview();
+    review.close();
+    wholeClose.sayGone();
   });
   const goes = isHeld && !needsLook && !resized && stopsHold === null && review.armed && review.stage === 'idle';
   useWhenSet(goes ? ready : null, () => void review.confirm());
@@ -1297,7 +1329,8 @@ export function CloseControl({
   const holding = holdSays();
   /** Over the row, so that nothing in the table moves when it comes or goes. On a phone it would lie over the row's other keys: there it
       does so only while the finger holds this one, and then stands where the field's own hint was. */
-  const tip = holding ?? (hold === 'stopped' ? <span data-testid="venue-close-let-go">{t('Hold stopped')}</span> : null);
+  const endedBy = hold === 'moved' ? 'Hold moved' : hold === 'stopped' ? 'Hold stopped' : null;
+  const tip = holding ?? (endedBy ? <span data-testid="venue-close-let-go">{t(endedBy)}</span> : null);
   const overRow = desktop || isHeld;
   function fieldHint() {
     if (part === null) return t('Close percent range');
