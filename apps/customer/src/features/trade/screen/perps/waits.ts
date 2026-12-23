@@ -64,7 +64,6 @@ export function useWaits() {
 
 /** Opens the one review for an order whose moment came. It never sends anything: the person confirms there, or not. */
 export function useOpenWait(owner: string | null): (row: PriceAlert | undefined) => void {
-  const { api } = useSession();
   const { t } = waitsCopy.useCopy();
   const { timeZone } = usePreferences();
   const toast = useToastIfAny();
@@ -75,10 +74,17 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
     if (!fired) return say(t(row.status === 'active' ? 'Still waiting' : 'Not found'));
     if (writtenFor && owner?.toLowerCase() !== writtenFor)
       return say(t('Other account', { address: `${writtenFor.slice(0, 6)}…${writtenFor.slice(-4)}` }));
-    void answerWait(api, row.id, 'opened');
     if (Date.now() - Date.parse(fired.at) > OLD_NEWS_MS)
       say(t('A while ago', { when: stamp(fired.at, timeZone), price: num.price(fired.price) }));
-    askDesk(askOf(plan));
+    askDesk({ ...askOf(plan), wait: row.id });
+  };
+}
+
+/** Says that the review of a waiting order was read, so it stops asking. Before that a failed read would lose the order. */
+export function useWaitReviewed(): (wait: string | undefined) => void {
+  const { api } = useSession();
+  return (wait) => {
+    if (wait) void answerWait(api, wait, 'opened');
   };
 }
 
