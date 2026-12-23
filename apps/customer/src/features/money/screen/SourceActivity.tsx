@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSession } from '../../session';
-import { APP_CHAIN_ID, usePolled, WalletProvider } from '../../protocol';
+import { APP_CHAIN_ID, usePolled, useWallet, WalletProvider } from '../../protocol';
 import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
@@ -66,16 +66,19 @@ export function SourceActivity({
   source = null,
   includeOrders = true,
   recent,
+  onAskAgain,
 }: {
-  status: VenueUp;
+  /** Null: the trading account's state couldn't be read. What doesn't come from that account is still listed. */
+  status: VenueUp | null;
   filters: ActivityFilters;
   asset: string | null;
   hidden: boolean;
   source?: SourceKind | null;
   includeOrders?: boolean;
   recent?: Recent;
+  onAskAgain?: () => void;
 }) {
-  const chainId = status.chainId ?? APP_CHAIN_ID;
+  const chainId = status?.chainId ?? APP_CHAIN_ID;
   return (
     <WalletProvider chainId={chainId} scope="activity">
       <Sources
@@ -87,6 +90,7 @@ export function SourceActivity({
         source={source}
         includeOrders={includeOrders}
         recent={recent}
+        onAskAgain={onAskAgain}
       />
     </WalletProvider>
   );
@@ -106,8 +110,9 @@ function Sources({
   source,
   includeOrders,
   recent,
+  onAskAgain,
 }: {
-  status: VenueUp;
+  status: VenueUp | null;
   chainId: number;
   filters: ActivityFilters;
   asset: string | null;
@@ -115,18 +120,26 @@ function Sources({
   source: SourceKind | null;
   includeOrders: boolean;
   recent?: Recent;
+  onAskAgain?: () => void;
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
   const { userId } = useSession();
-  const { venueName, parts, asked, lines: all, bank, retry } = useActivityReading({ status, chainId, filters, source, includeOrders });
+  const connected = useWallet();
+  const trading = useTradingAddress();
+  // Without the status the venue's network isn't known, so a wallet that is on it is no reason to leave its lines out.
+  const owner = !status && connected.status === 'connected' && connected.address ? connected.address.toLowerCase() : trading;
+  const reading = useActivityReading({ status, chainId, owner, filters, source, includeOrders });
+  const { venueName, parts, asked, lines: all, bank } = reading;
+  const retry = !status && onAskAgain ? onAskAgain : reading.retry;
+  const tradingUnread = !status && source !== 'partner';
   const { wallet: walletPart, venue: venuePart, partner: partnerPart } = parts;
   const partner = partnerPart.state === 'read' ? partnerPart.lines : [];
   const shown = all.filter((line) => inAsset(line, asset));
   const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
-  const anyUnread = asked.some((part) => part.state === 'unread');
+  const anyUnread = tradingUnread || asked.some((part) => part.state === 'unread');
 
   if (recent !== undefined) {
     const newest = shown.slice(0, recent.count);
@@ -147,9 +160,11 @@ function Sources({
       <div data-testid="activity-by-source" data-user={userId ?? ''}>
         <ActivityFrame title={t('Activity')}>
           <PLine>{t('Lede')}</PLine>
-          <div className="app-actwallet">
-            <WalletBar />
-          </div>
+          {status || !owner ? (
+            <div className="app-actwallet">
+              <WalletBar />
+            </div>
+          ) : null}
           <div className="app-actnotes">
             {!source || source === 'wallet' ? (
               <SourceNote
@@ -159,7 +174,12 @@ function Sources({
                 words={{ reading: t('Wallet reading'), unread: t('Wallet unread'), off: t('Wallet not connected') }}
               />
             ) : null}
-            {!source || source === 'venue' ? (
+            {tradingUnread ? (
+              <p data-testid="money-source-note" data-source="venue" data-state="unread" className="app-pline">
+                {t(source === 'venue' ? 'Trading unread' : 'Trading unread beside wallet')} <Door onPress={retry}>{t('Try again')}</Door>
+              </p>
+            ) : null}
+            {status && (!source || source === 'venue') ? (
               <SourceNote
                 onRetry={retry}
                 kind="venue"
@@ -229,7 +249,7 @@ function Sources({
                     t={t}
                     hidden={hidden}
                     zone={timeZone}
-                    test={line.source === 'venue' && status.test}
+                    test={line.source === 'venue' && status?.test === true}
                   />
                 ))}
               </tbody>
@@ -417,6 +437,8 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'withdrawal': {
       const parts: string[] = [];
       if (detail.destination) parts.push(t('To {address}', { address: detail.destination }));
+      if (detail.network) parts.push(t('On {network}', { network: detail.network }));
+      if (detail.slow) parts.push(t(detail.slow === 'late' ? 'Taking longer than usual' : 'No answer yet'));
       parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
       parts.push(
         detail.fee.known

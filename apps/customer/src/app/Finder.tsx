@@ -72,6 +72,8 @@ const finderCopy = defineCopy('customer.finder', {
   'Copy wallet': 'Copy wallet address · {address}',
   Copied: 'Wallet address copied',
   'Copy failed': 'Couldn’t copy. Check clipboard access.',
+  'Walk away': 'Can I walk away?',
+  'Walk away from': 'Can {address} be left alone tonight?',
   Watch: 'Add to watchlist',
   Unwatch: 'Remove from watchlist',
   Run: 'Run',
@@ -207,6 +209,9 @@ interface Command {
   act: { href: string } | { run: () => void };
 }
 const PLAIN_COMMAND_LETTERS = 2;
+/** A page of its own, outside the app: it opens beside the desk, and the address stays behind the #, which no server sees. */
+const WALK_AWAY = '/walk-away';
+const ADDRESS = /^0x[0-9a-f]{40}$/i;
 const MOVE_ICON: Record<MoveAskTab, IconName> = { deposit: 'deposit', withdraw: 'withdraw', send: 'send' };
 const nameWords = (one: Command) => `${one.command.slice(1)} ${one.name}`.toLowerCase().split(/\s+/);
 /** Whether every typed word begins one of the action's words: "hid" and "balances" both find "Hide balances". */
@@ -562,6 +567,7 @@ function SearchPanel({
   const api = useApi();
   const toast = useToastIfAny();
   const settingWait = useRef(false);
+  const waitRefusal = useRef<string | undefined>(undefined);
   const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
 
   const [range, setRange] = useState<CardRange>('1D');
@@ -576,6 +582,7 @@ function SearchPanel({
   async function letWait(wait: NewWait) {
     if (settingWait.current || userId === null) return;
     settingWait.current = true;
+    if (waitRefusal.current) toast?.close(waitRefusal.current);
     const result = await createWait(api, wait, userId);
     settingWait.current = false;
     if (result.ok) {
@@ -598,7 +605,8 @@ function SearchPanel({
           : settled.refusal === 'signedOut'
             ? 'Wait sign in'
             : 'Waits refused';
-    toast?.add({ title: answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting'), description: answers.t(why), timeout: 0 });
+    const title = answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting');
+    waitRefusal.current = toast?.add({ title, description: answers.t(why), timeout: 0 });
   }
   function doAct(act: AnswerAct) {
     switch (act.do) {
@@ -681,6 +689,23 @@ function SearchPanel({
     run: () => type(`tell me when ${coin.toLowerCase()} hits `),
   });
 
+  const walkAway = ((): Command => {
+    const address = ADDRESS.test(trimmed) ? trimmed : null;
+    return {
+      command: '/walk',
+      name: address ? fc.t('Walk away from', { address: `${address.slice(0, 6)}…${address.slice(-4)}` }) : fc.t('Walk away'),
+      also: 'leave sleep tonight risk public address hyperliquid',
+      icon: 'shield',
+      act: {
+        run: () => {
+          setQuery('');
+          dismiss();
+          window.open(address ? `${WALK_AWAY}#${address}` : WALK_AWAY, '_blank', 'noopener,noreferrer');
+        },
+      },
+    };
+  })();
+
   const quickJumpTargets = QUICK_JUMPS.map((path) => (isHiddenPath(path) ? null : path));
 
   const commands = ((): Command[] => {
@@ -701,7 +726,7 @@ function SearchPanel({
         },
       });
       const address = values.wallet;
-      if (!hideBalances && address && /^0x[0-9a-f]{40}$/i.test(address) && !/^0x0{40}$/i.test(address))
+      if (!hideBalances && address && ADDRESS.test(address) && !/^0x0{40}$/i.test(address))
         list.push({
           command: '/copy',
           name: fc.t('Copy wallet', { address: `${address.slice(0, 6)}…${address.slice(-4)}` }),
@@ -717,6 +742,7 @@ function SearchPanel({
     }
     for (const { command, labelKey, href, icon, keywords } of SLASH_ACTIONS)
       if (!isHiddenPath(href)) list.push({ command, name: fc.t(labelKey), also: keywords, icon, act: { href } });
+    list.push(walkAway);
     return list;
   })();
   const slashRows = ((): Row[] => {
@@ -1012,6 +1038,7 @@ function SearchPanel({
   })();
   const called = ((): Command[] => {
     if (isSlash || trimmed.length < PLAIN_COMMAND_LETTERS) return [];
+    if (ADDRESS.test(trimmed)) return [walkAway];
     const listedPages = new Set(pages.slice(0, inAll).map((page) => ('href' in page ? page.href : page.key)));
     return commands
       .filter((one) => findsCommand(one, words) && !(move && one.command === '/move'))
@@ -1033,7 +1060,10 @@ function SearchPanel({
   const actionsLead =
     move?.sized === true ||
     (!coinNamed &&
-      (move !== null || called.some((one) => namesCommand(one, words)) || (!loading && !ask && !matches.length && !pages.length)));
+      (move !== null ||
+        called.some((one) => namesCommand(one, words)) ||
+        ADDRESS.test(trimmed) ||
+        (!loading && !ask && !matches.length && !pages.length)));
   const leading = actionsLead ? actionRows : [];
   const trailing = actionsLead ? [] : actionRows;
   const nearby = ((): Row[] => {

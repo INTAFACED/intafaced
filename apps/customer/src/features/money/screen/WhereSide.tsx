@@ -2,7 +2,7 @@ import { ArrivalCard, Fail, Key, Lines, Panel, PanelLink, StatusWord, Tag, useAp
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
-import type { VenueDeposit } from '@intafaced/contracts/protocol-venue-account';
+import { withdrawalLate, type VenueDeposit, type VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { useWallet, WalletAccountLink } from '../../protocol';
 import { shortAddress } from '../../protocol';
 import { WalletBar } from '../../trade';
@@ -54,11 +54,37 @@ function stagesOf(labels: readonly [string, string, string], current: number): r
   return [at(0), at(1), at(2)];
 }
 
+const aboutTime = (seconds: number, t: T): string =>
+  seconds < 45
+    ? t('Moving about seconds', { count: seconds })
+    : t('Moving about minutes', { count: Math.max(1, Math.round(seconds / 60)) });
+
+function outWords(w: VenueListedWithdrawal, now: number, t: T): string {
+  const place = [
+    ...(w.destination ? [t('Moving out to', { address: shortAddress(w.destination) })] : []),
+    ...(w.arrivesOn ? [t('Moving out on', { network: w.arrivesOn.network })] : []),
+  ];
+  const pace = w.unanswered
+    ? t('Moving out unanswered')
+    : withdrawalLate(w.arrivalSeconds, w.askedAt, now)
+      ? t('Moving out late')
+      : w.arrivalSeconds
+        ? t('Moving out usual', { time: aboutTime(w.arrivalSeconds, t) })
+        : null;
+  return [...place, ...(pace ? [pace] : [])].join(' · ');
+}
+
 export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
   const desktop = useAppProduct() === 'desktop';
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
   const outgoing = pendingWithdrawals(withdrawals);
-  const outSteps = [t('Moving out signed'), t('Moving out paying'), t('Moving out arrived')] as const;
+  const now = Date.now();
+  const outSteps = (w: VenueListedWithdrawal) =>
+    [
+      t(w.unanswered ? 'Moving out asked' : 'Moving out signed'),
+      t(w.leftAt ? 'Moving out left' : 'Moving out paying'),
+      t('Moving out arrived'),
+    ] as const;
   const recent = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status !== 'confirming').slice(0, 2) : [];
   const steps = [t('Moving signed'), t('Moving on chain'), t('Moving credited')] as const;
   return (
@@ -98,8 +124,8 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
           <ArrivalCard
             label={t('Moving out of venue')}
             title={`${w.amount} ${w.asset}`}
-            sub={w.destination ? t('Moving out to', { address: shortAddress(w.destination) }) : undefined}
-            stages={stagesOf(outSteps, 1)}
+            sub={outWords(w, now, t) || undefined}
+            stages={stagesOf(outSteps(w), w.unanswered ? 0 : 1)}
           />
         </div>
       ))}

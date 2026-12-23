@@ -155,6 +155,14 @@ export interface WithdrawIntent {
   readonly amount: Amount;
   readonly destination: string;
   readonly withdrawalKey: string;
+  /** One of the venue's `fast` routes, with the fees the person confirmed. Without it the venue's standing route is taken. */
+  readonly route?: WithdrawalRouteChosen;
+}
+
+export interface WithdrawalRouteChosen {
+  readonly chainId: number;
+  readonly networkFee: Amount;
+  readonly openingFee: Amount;
 }
 
 /**
@@ -881,11 +889,48 @@ export interface UserVenueLeverageChange {
   readonly difference: Amount;
 }
 
+/** The network a withdrawal arrives on, and the token it arrives as. */
+export interface UserVenueWithdrawalNetwork {
+  readonly chainId: number;
+  readonly network: string;
+  readonly token: string;
+  readonly tokenDecimals: number;
+}
+
+/** A way out that is open now, beside the standing one. Its fees are read from who charges them. */
+export interface UserVenueFastWithdrawal extends UserVenueWithdrawalNetwork {
+  /** Taken out of what arrives. */
+  readonly networkFee: Amount;
+  /** Taken from the venue account on top of the amount, once in the account's life. Zero when it isn't owed. */
+  readonly openingFee: Amount;
+  /** Taken from the venue account on top of the amount for sending: at most this. */
+  readonly sendFee: Amount;
+  /** How long it took lately. Null: nobody can say now. */
+  readonly arrivalSeconds: number | null;
+}
+
 export interface UserVenueWithdrawalTerms {
   readonly asset: string;
+  /** Taken from the venue account on top of the amount. */
   readonly fee: MaybeKnown<Amount>;
+  /** Taken out of what arrives. */
   readonly networkFee: MaybeKnown<Amount>;
   readonly arrivalSeconds: number | null;
+  readonly arrivesOn?: UserVenueWithdrawalNetwork;
+  /** Named for one account only. Empty: none is open now. Null: that can't be read now. Left out: the venue has none. */
+  readonly fast?: readonly UserVenueFastWithdrawal[] | null;
+}
+
+/** Why a withdrawal on a `fast` route may not go as the person confirmed it, or null. Asked before the wallet signs and before it is sent. */
+export function fastWithdrawalRefusal(
+  terms: Pick<UserVenueWithdrawalTerms, 'fast'>,
+  { amount, route }: Pick<WithdrawIntent, 'amount' | 'route'>,
+): 'closed' | 'dearer' | 'below_fee' | null {
+  if (route === undefined) return null;
+  const open = terms.fast?.find((r) => r.chainId === route.chainId);
+  if (open === undefined) return 'closed';
+  if (compare(open.networkFee, route.networkFee) > 0 || compare(open.openingFee, route.openingFee) > 0) return 'dearer';
+  return compare(amount, open.networkFee) > 0 ? null : 'below_fee';
 }
 
 export type UserVenueWithdrawalStatus = 'pending' | 'done' | 'failed';
@@ -900,6 +945,13 @@ export interface UserVenueWithdrawal {
   readonly networkFee: MaybeKnown<Amount>;
   readonly txHash?: string;
   readonly requestedAt?: Date;
+  /** When the venue took it out of the account, where it says so before the money has arrived. */
+  readonly leftAt?: Date;
+  readonly arrivedAt?: Date;
+  /** The network it arrives on. Left out: the venue hasn't said. */
+  readonly arrivesOn?: UserVenueWithdrawalNetwork;
+  /** How long the way it went usually takes. */
+  readonly arrivalSeconds?: number | null;
 }
 
 export interface UserVenueDepositRoute {
@@ -1119,6 +1171,15 @@ export interface VenuePriceSample {
   readonly price: Amount;
 }
 
+/**
+ * What a market charges of the account's own rate for its kind (`VenueAccountFees`, or a tier): a fee is `feeTimes` that rate, and a
+ * rebate, a rate below zero, is `rebateTimes` it. Use `marketFeeRate`.
+ */
+export interface UserVenueFeeTerms {
+  readonly feeTimes: Amount;
+  readonly rebateTimes: Amount;
+}
+
 export interface UserVenueMarket {
   readonly symbol: string;
   readonly kind: 'spot' | 'perpetual';
@@ -1138,6 +1199,8 @@ export interface UserVenueMarket {
   readonly lotSize: Amount;
   readonly makerFeeBps: MaybeKnown<Amount>;
   readonly takerFeeBps: MaybeKnown<Amount>;
+  /** Absent or not known: the account's rate doesn't say what this market charges, so its fee is not known from it. */
+  readonly feeTerms?: MaybeKnown<UserVenueFeeTerms>;
   readonly status: UserVenueMarketStatus | null;
   readonly maxOrderQty: Amount | null;
   readonly maxOrderNotional: Amount | null;
@@ -1406,6 +1469,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
   readonly withdrawalChainId?: number;
+  /** Every network and token a withdrawal can arrive as, so a wallet that received one counts it. */
+  readonly withdrawalNetworks?: readonly UserVenueWithdrawalNetwork[];
   readonly withdrawalDecimals?: number;
 }
 
@@ -1546,7 +1611,8 @@ export interface UserVenue {
   fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>>;
   positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
-  withdrawalTerms?(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>>;
+  /** `account` also reads the routes open to that account now (`fast`). */
+  withdrawalTerms?(asset: string, account?: UserVenueAccount): Promise<AsOf<UserVenueWithdrawalTerms>>;
   depositRoutes?(): Promise<AsOf<readonly UserVenueAssetRoute[]>>;
   /**
    * External: The account's orders in every state, newest placed first, as the venue keeps them (J-cex-spot-06 #1): open, filled,
