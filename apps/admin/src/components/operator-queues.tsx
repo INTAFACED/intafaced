@@ -393,24 +393,6 @@ function UnavailableQueueRows() {
           fact="No admin-scoped paginated order query is mounted. Member order APIs are not an operator queue."
         />
         <UnavailableLane
-          lane="Finance"
-          queue="Due standing transfers"
-          fact={
-            <>
-              <code>bank.ops.runDueTransfers</code> is a consequential sweep command, not a read/list contract.
-            </>
-          }
-        />
-        <UnavailableLane
-          lane="Finance"
-          queue="Pending loan recovery"
-          fact={
-            <>
-              <code>bank.ops.resumePendingLoans</code> is a consequential recovery command, not a read/list contract.
-            </>
-          }
-        />
-        <UnavailableLane
           lane="Users"
           queue="KYC pagination and totals"
           state="PARTIAL CONTRACT"

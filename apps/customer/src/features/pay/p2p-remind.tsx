@@ -3,13 +3,13 @@ import { useTimeout } from '../../shared/outside';
 import type { ApiResult } from '../../shared/api';
 import { PayFailure } from './volt/parts';
 import { Button } from '@intafaced/ui/lit';
-import { formatDateTime } from './portal/ui/format';
+import { dateTimeShort } from './p2p-format';
 import type { PersonalPayApi } from './pay-api';
 import { remindCopy } from './p2p-remind-copy';
 import type { Trade, TradeReminders } from './schemas';
 
 export function RemindSeller({ trade, pay, onSent }: { trade: Trade; pay: PersonalPayApi; onSent: () => void }) {
-  const { t, requestedLocale } = remindCopy.useCopy();
+  const { t } = remindCopy.useCopy();
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [sending, setSending] = useState(false);
   const [answered, setAnswered] = useState<TradeReminders | null>(null);
@@ -23,7 +23,7 @@ export function RemindSeller({ trade, pay, onSent }: { trade: Trade; pay: Person
   const reminders = answered ?? trade.reminders ?? null;
   const nextAt = reminders?.nextAt ? Date.parse(reminders.nextAt) : null;
   useTimeout(tick, nextAt === null || nextAt <= now ? null : Math.min(nextAt - now + 50, 2 ** 31 - 1), nextAt);
-  const time = (iso: string) => formatDateTime(iso, requestedLocale)?.short ?? iso;
+  const time = (iso: string) => dateTimeShort(iso);
   const open = reminders !== null && nextAt !== null && nextAt <= now;
   const note =
     reminders === null
@@ -82,11 +82,11 @@ function refusalText(
 }
 
 export function SellerReminder({ reminders }: { reminders: TradeReminders | null | undefined }) {
-  const { t, requestedLocale } = remindCopy.useCopy();
+  const { t } = remindCopy.useCopy();
   if (!reminders?.lastAt) return null;
   return (
     <p className="lt-muted" role="status" data-testid="order-reminder">
-      {t('sellerReminded', { time: formatDateTime(reminders.lastAt, requestedLocale)?.short ?? reminders.lastAt })}
+      {t('sellerReminded', { time: dateTimeShort(reminders.lastAt) })}
     </p>
   );
 }

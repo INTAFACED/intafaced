@@ -10,7 +10,7 @@ import { usePortalHeading } from './heading';
 
 export type Account = { merchantId: string; role: MemberRole; record: MerchantRecord | null };
 
-export type SectionLink = { id: string; label: string };
+type SectionLink = { id: string; label: string };
 
 export function SettingsRoom({
   sections,

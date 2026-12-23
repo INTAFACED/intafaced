@@ -59,11 +59,11 @@ const TEST_SERIES: Point[] = [
 ].map((v, i) => ({ at: `2026-11-${String(i + 1).padStart(2, '0')}`, value: v.toFixed(2) }));
 
 const TEST_PEOPLE = [
-  { id: 'p1', name: 'Mika Tan', href: '/pay/send' },
-  { id: 'p2', name: 'Ana Ruiz', href: '/pay/send' },
-  { id: 'p3', name: 'Tom Hale', href: '/pay/send' },
-  { id: 'p4', name: 'Sara Lind', href: '/pay/send' },
-  { id: 'p5', name: 'Ola Berg', href: '/pay/send' },
+  { id: 'p1', name: 'Mika Tan', href: '/p2p' },
+  { id: 'p2', name: 'Ana Ruiz', href: '/p2p' },
+  { id: 'p3', name: 'Tom Hale', href: '/p2p' },
+  { id: 'p4', name: 'Sara Lind', href: '/p2p' },
+  { id: 'p5', name: 'Ola Berg', href: '/p2p' },
 ];
 
 type Order = { id: string; time: string; market: string; side: 'Buy' | 'Sell'; amount: string; status: 'filled' | 'working' | 'cancelled' };
@@ -571,7 +571,7 @@ export default function VoltKit() {
       </Block>
 
       <Block id="people" title="Quick send" note="The people you send to most, a tap away. New.">
-        <QuickSend label="Quick send" people={TEST_PEOPLE} add={{ label: 'Add new', href: '/pay/send' }} />
+        <QuickSend label="Quick send" people={TEST_PEOPLE} add={{ label: 'Add new', href: '/p2p' }} />
       </Block>
 
       <Block

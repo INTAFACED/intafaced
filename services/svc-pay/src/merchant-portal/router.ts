@@ -10,7 +10,6 @@ import { merchantRoomAccessSchema } from '@intafaced/contracts/merchant-room-acc
 import { router, scopedProcedure, TRPCError, type OwnerPayGrantRecheck } from '@intafaced/contracts/trpc';
 import { consumePayApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { merchantProfileReviewFields } from '../approval-bindings.js';
-import { createMerchantCustomerEmails } from '../customer-emails/router.js';
 import type { MerchantAreaFence } from '../merchant-ownership.js';
 import type { MerchantTeamRead } from '../merchant-team-read.js';
 import { isInteractivePrincipal } from '../merchant-ops/roles.js';
@@ -226,7 +225,6 @@ export function merchantPortalExtensions(deps: {
           ),
         ),
     }),
-    customerEmails: createMerchantCustomerEmails({ sql: deps.sql }),
   };
   return {
     merchant,

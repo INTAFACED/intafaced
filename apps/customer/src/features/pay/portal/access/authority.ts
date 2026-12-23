@@ -1,5 +1,14 @@
-import type { PayBusinessAuthority } from '../../pay-api';
 import { canOwnerWrite, type Access } from './resolve';
+
+export type PayBusinessAuthority = {
+  verified: true;
+  companyId: string;
+  companyName: string;
+  userId: string;
+  merchantId: string;
+  scopes: readonly string[];
+  confirmable?: readonly ('pay:refund' | 'pay:payout')[];
+};
 
 export function authorityFromAccess(
   access: Access,

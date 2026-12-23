@@ -249,8 +249,7 @@ test.describe('a device in Germany', () => {
 });
 
 // No business sign-up test here: the first step's words name no account type, so "About you" asks none and every new
-// account is personal. A business is opened afterwards from the avatar menu's "Open a business account" (to
-// /pay/onboarding), which the first step of J-home-ia-07 proves.
+// account is personal. The business account waits with the payment features at the tag before-purge-2026-12-22.
 
 test(`${J} #2 a too-short or breached password is refused with the rule in words before any account exists; an unset screening list is named`, async ({
   page,

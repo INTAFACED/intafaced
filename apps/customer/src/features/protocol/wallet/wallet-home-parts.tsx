@@ -751,7 +751,10 @@ const MOVE_ICON: Record<WalletMove['name'], IconName> = {
 /** What the list of moves leaves out, in words, or null when it is whole. */
 export function movesGap(moves: WalletMoves, t: WalletT, zone: Preferences['timeZone']): string | null {
   if (moves.state !== 'read') return null;
-  const said = moves.covered.map(({ network, coins, since }) => t('recentCovered', { network, coins, day: dayOf(since, zone) }));
+  const said = moves.covered.flatMap(({ network, coins, since, partly }) => [
+    t('recentCovered', { network, coins, day: dayOf(since, zone) }),
+    ...(partly ? [t('recentCoinPartly', { asset: partly })] : []),
+  ]);
   if (moves.unread.length > 0) said.unshift(t('recentPartly', { networks: moves.unread.join(', ') }));
   return said.join(' ') || null;
 }

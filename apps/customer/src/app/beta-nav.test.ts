@@ -52,15 +52,22 @@ describe("the beta's moves in code", () => {
   });
 
   it('lands every navigate() and leaveTo() target found in the sources on a room the beta shows', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    const hidden = targets.filter(({ href }) => betaHides(roomOf(href), list));
+    // No move in the code leads to a hidden room any more, so the second list hides Security, which several moves open.
+    const noSecurity = betaRoomList(
+      betaScreens.rooms.filter((room) => !room.startsWith('/uc/safe')),
+      rooms,
+    );
+    const hidden = targets.filter(({ href }) => betaHides(roomOf(href), noSecurity));
     expect(hidden.length, 'the beta hides some targets, so this test exercises the fallback').toBeGreaterThan(0);
     const dead: string[] = [];
-    for (const { at, href } of targets) {
-      navigate(href);
-      if (betaHides(roomOf(path), list) || !findRoom(roomOf(path))) dead.push(`${at} navigate(${href}) -> ${path}`);
-      leaveTo(href);
-      if (betaHides(roomOf(loaded!), list)) dead.push(`${at} leaveTo(${href}) -> ${loaded}`);
+    for (const shown of [list, noSecurity]) {
+      vi.stubGlobal('__BETA_VOLT_ROOMS__', shown);
+      for (const { at, href } of targets) {
+        navigate(href);
+        if (betaHides(roomOf(path), shown) || !findRoom(roomOf(path))) dead.push(`${at} navigate(${href}) -> ${path}`);
+        leaveTo(href);
+        if (betaHides(roomOf(loaded!), shown)) dead.push(`${at} leaveTo(${href}) -> ${loaded}`);
+      }
     }
     expect(dead).toEqual([]);
   });

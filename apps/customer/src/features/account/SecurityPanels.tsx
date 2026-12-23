@@ -35,7 +35,6 @@ import { IDENTITY_TRUSTED_DEVICES_LIST } from '@intafaced/contracts/identity-tru
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 import { num } from '../../data';
-import { betaDropsLink } from '../../app/beta-links';
 import { navigate } from '../../app/location';
 import type { ApiResult } from '../../shared/api';
 import { useMounted } from '../../shared/outside';
@@ -415,7 +414,7 @@ function AfterCompromise({
     second_factor: '/uc/safe#authenticator',
     devices: '/uc/safe#devices',
     api_keys: '/uc/safe/api-keys',
-    addresses: '/uc/withdraw/address',
+    addresses: undefined,
   } as const;
   const done = 1 + open.checklist.filter((entry) => entry.doneAt !== null).length + (reported ? 1 : 0);
   const state = (is: boolean) => (is ? <StatusWord tone="done">{t('done')}</StatusWord> : undefined);
@@ -437,7 +436,7 @@ function AfterCompromise({
               sub={doneAt ? at(doneAt) : t('toDo')}
               trailing={state(doneAt !== null)}
               chevron={!doneAt}
-              href={doneAt || betaDropsLink(links[item]) ? undefined : links[item]}
+              href={doneAt ? undefined : links[item]}
             />
           </li>
         ))}

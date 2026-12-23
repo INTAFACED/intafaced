@@ -5,4 +5,6 @@ Types come from a browser-safe `@intafaced/contracts` subpath (add one to `packa
 
 **Practice money says so** (project-state decision PR #5418). While the venue says `practice`, `shared/PracticeMark.tsx` stands in the bar of every page and beside every balance, order and review, and nothing offers to deposit or withdraw that money. A new place that shows a trading balance, a position or an order takes the mark too. While the real prices are away, `trade/venue/prices-away.ts` says how old the last one is and lets only a cancel through.
 
+The payment rooms the beta hid (the merchant portal, hosted checkout, Pay's send, request, bills and global sends, and the custodial deposit and withdrawal pages under `/uc`) left the app and wait in git at the tag `before-purge-2026-12-22` (project-state decision PR #5485). Their old addresses open the pages named in `src/app/gone-rooms.ts`. Every limit, hold, freeze and sanctions check on the server stays.
+
 **A page that leaves keeps its address.** Its row in `src/app/gone-rooms.ts` names the page an old link opens instead. Lessons, mining, the bot builders' practice account and nine leftover pages left this way (project-state decision PR #5485).
