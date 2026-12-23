@@ -1011,7 +1011,6 @@ describe('svc-p2p mount — merchant API access', () => {
     } as const;
     const doors: Array<[string, () => Promise<unknown>]> = [
       ['create', () => caller.offers.create({ ...post, methods: ['sepa'], offerId })],
-      ['sellBalance', () => caller.offers.sellBalance({ asset: 'USDC' })],
       ['list', () => caller.offers.list({ limit: 50 })],
       ['page', () => caller.offers.page({ limit: 20 })],
       ['get', () => caller.offers.get({ offerId })],
@@ -1209,34 +1208,6 @@ describe('svc-p2p mount — the moderator queue', () => {
 
     expect(got.evidence).toHaveLength(2);
     expect(seen.asModerator).toBe(1);
-  });
-
-  it('tells a party what happens if nobody rules, at the moment they open the dispute', async () => {
-    const p2p = stubP2p({
-      openDispute: async () => dispute,
-    });
-    const ctx = signed(principal({ scopes: ['p2p:read', 'p2p:write'] }));
-    const opened = await createP2pRouter(p2p, stubInstruments()).createCaller(ctx).disputes.open({ tradeId: dispute.tradeId, reason: 'x' });
-
-    expect(opened.ifNobodyRules).toBe('escalated_and_held');
-    expect(opened.moderationConfigured).toBe(false);
-    expect(opened.moderation).toEqual({ status: 'absent', code: 'p2p.moderation_unreachable' });
-    expect(opened).not.toHaveProperty('moderationReachable');
-    expect(opened.chatThreadId).toBe(dispute.chatThreadId);
-  });
-
-  it('discloses when moderation IS configured at open time — configured is not reachable', async () => {
-    const p2p = stubP2p({
-      openDispute: async () => dispute,
-    });
-    const ctx = signed(principal({ scopes: ['p2p:read', 'p2p:write'] }));
-    const opened = await createP2pRouter(p2p, stubInstruments(), undefined, { moderatorUserIds: [BUYER] })
-      .createCaller(ctx)
-      .disputes.open({ tradeId: dispute.tradeId, reason: 'x' });
-
-    expect(opened.moderationConfigured).toBe(true);
-    expect(opened.moderation).toEqual({ status: 'configured', code: 'p2p.moderation_unprobed' });
-    expect(opened).not.toHaveProperty('moderationReachable');
   });
 
   it('never lets a normal session resolve a dispute when moderation is unconfigured', async () => {

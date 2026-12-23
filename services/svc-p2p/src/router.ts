@@ -32,6 +32,7 @@ import {
 import { OpsReads } from './ops/ops-reads.js';
 import type { P2pErasure } from './erasure.js';
 import {
+  ledgerEscrowOff,
   P2pError,
   PricingError,
   unknownTrade,
@@ -264,7 +265,6 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.chat_list_limit_unset':
       case 'p2p.instrument_kms_required':
       case 'p2p.escrow_terms_unproven':
-      case 'p2p.escrow_lock_uncertain':
       case 'p2p.fee_bps_unset':
       case 'p2p.offer_list_limit_unset':
       case 'p2p.dispute_list_limit_unset':
@@ -297,7 +297,6 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.security_change_lock_unwired':
       case 'p2p.review_list_limit_unset':
       case 'rail.bank':
-      case 'p2p.method_not_rail_validated':
       case 'p2p.owner_decision_pending':
       case 'p2p.counterparty_unverifiable':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
@@ -334,9 +333,6 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.remind_too_early':
       case 'p2p.remind_rate_limited':
       case 'p2p.mismatch_report_exists':
-      case 'p2p.rail_mismatch':
-      case 'p2p.insufficient_balance':
-      case 'p2p.offer_unfunded':
       case 'p2p.idempotency_conflict':
       case 'p2p.idempotency_in_progress':
       case 'p2p.erase_blocked':
@@ -375,7 +371,6 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.pair_limit_exceeded':
       case 'p2p.method_delisted':
       case 'p2p.non_instant_not_accepted':
-      case 'p2p.dispute_before_settlement':
       case 'p2p.floating_not_allowed_for_method':
       case 'p2p.release_window_out_of_bounds':
       case 'p2p.offer_limit_exceeded':
@@ -809,23 +804,11 @@ export function createP2pRouter(
         P2P_DISPUTES_OPEN,
         async ({ ctx, input }) =>
           guard(async () => {
-            const dispute = await p2p.openDispute({
+            return p2p.openDispute({
               tradeId: input.tradeId,
               openedBy: ctx.principal.userId,
-              reason: input.reason,
               ...(input.evidence ? { evidence: input.evidence } : {}),
             });
-            if (!dispute.chatThreadId) {
-              throw new P2pError('This trade has no chat thread to attach the dispute to', 'p2p.chat_thread_unset');
-            }
-            return {
-              disputeId: dispute.id,
-              tradeId: dispute.tradeId,
-              chatThreadId: dispute.chatThreadId,
-              deadlineAt: dispute.deadlineAt.toISOString(),
-              ifNobodyRules: 'escalated_and_held' as const,
-              ...moderationPublic,
-            };
           }),
         p2pParts,
       ),
@@ -1538,11 +1521,6 @@ export function createP2pRouter(
           }),
         );
       },
-      'p2p.offers.sellBalance': async ({ ctx, input }) => {
-        await merchantApi(ctx);
-        if (ctx.principal?.kid) throw new TRPCError({ code: 'FORBIDDEN', message: 'Your free balance is read signed in only.' });
-        return { asset: input.asset, available: formatAmount(await p2p.sellBalance(requireUser(ctx), input.asset)) };
-      },
       'p2p.offers.list': async ({ ctx, input }) => {
         await merchantApi(ctx);
         return (await presentBoard(userOf(ctx), input, false)).offers;
@@ -1657,7 +1635,7 @@ export function createP2pRouter(
           const terms = await contractTermsFor(contractEscrow, caller, offer.asset);
           contract = { ...terms, buyerWallet: input.buyerWallet };
         } else {
-          p2p.assertLedgerEscrowOffered();
+          throw ledgerEscrowOff();
         }
         await takeStepUp.assertConfirmed(
           stepUpCaller(principal),
@@ -1688,9 +1666,7 @@ export function createP2pRouter(
         await merchantApi(ctx);
         return {
           ...(await contractEscrowOffer(contractEscrow, signed(ctx), input.asset)),
-          ledgerEscrow: p2p.ledgerEscrowOffered
-            ? { available: true as const, blocker: null }
-            : { available: false, blocker: 'p2p.ledger_escrow_off' as const },
+          ledgerEscrow: { available: false as const, blocker: 'p2p.ledger_escrow_off' as const },
         };
       },
       'p2p.trades.attachContractDeal': async ({ ctx, input }) => {
@@ -1719,7 +1695,7 @@ export function createP2pRouter(
       },
       'p2p.trades.markFiatSent': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        return toTradeOut(await p2p.markFiatSent(input.tradeId, userOf(ctx)));
+        return p2p.markFiatSent(input.tradeId, userOf(ctx));
       },
       'p2p.trades.confirmReceived': async ({ ctx, input }) => {
         await merchantApi(ctx);
@@ -1731,7 +1707,7 @@ export function createP2pRouter(
         if (seller && (current.status === 'created' || current.status === 'escrowed' || current.status === 'fiat_sent')) {
           await releaseStepUp.assertConfirmed(stepUpCaller(principal), input.tradeId, input.stepUpApprovalId);
         }
-        return toTradeOut(await p2p.confirmFiatReceived(input.tradeId, principal.userId));
+        return p2p.confirmFiatReceived(input.tradeId, principal.userId);
       },
       'p2p.trades.remind': async ({ ctx, input }) => {
         await merchantApi(ctx);
@@ -1762,19 +1738,12 @@ export function createP2pRouter(
         const { principal } = signed(ctx);
         const current = await p2p.getTrade(input.tradeId);
         if (current.buyerId !== principal.userId && current.sellerId !== principal.userId) throw unknownTrade(input.tradeId);
-        if (
-          current.sellerId === principal.userId &&
-          (current.status === 'created' || current.status === 'escrowed' || current.status === 'fiat_sent') &&
-          p2p.paymentValidationBlocker(current) === null
-        ) {
-          await releaseStepUp.assertConfirmed(stepUpCaller(principal), input.tradeId, input.stepUpApprovalId);
-        }
         const result = await p2p.validatePayment(input.tradeId, principal.userId);
         return { outcome: result.outcome, trade: toTradeOut(result.trade) };
       },
       'p2p.trades.cancel': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        return toTradeOut(await p2p.cancelTrade(input.tradeId, userOf(ctx), input.reason ?? 'cancelled', input.reasonCode));
+        return p2p.cancelTrade(input.tradeId, userOf(ctx), input.reason ?? 'cancelled', input.reasonCode);
       },
       'p2p.trades.requestCancel': async ({ ctx, input }) => {
         await merchantApi(ctx);
@@ -1797,7 +1766,7 @@ export function createP2pRouter(
           escrowHeld: trade.escrowKind === 'contract' ? '0' : escrowHeld(trade),
           reminders: toReminderOut(reminders),
           mismatch: mismatch ? toMismatchOut(mismatch) : null,
-          paymentValidation: { blocker: p2p.paymentValidationBlocker(trade) },
+          paymentValidation: { blocker: 'rail.bank' as const },
           cancelReason: cancelReasonOf(trade),
         };
       },

@@ -10,18 +10,18 @@ import {
   campaignLockAccount,
   houseFees,
   parseAmount,
-  recipes,
   stampPostAttempts,
   rewardsEngine,
-  userAvailable,
+  rewardOwedAccount,
   type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import { REWARD_STATUS_OF, type CampaignDefinitionInput, type CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService, zonedClock } from './campaigns.js';
 import { CampaignsError } from './codes.js';
-import { PayoutSaga, REWARD_REASON, answerOf } from './payouts.js';
+import { PayoutSaga, answerOf, ledgerRewardId } from './payouts.js';
 import { type MarketNames } from './markets.js';
 import { ageReward } from './test-age-door.js';
 import { TaskService, LOCK_FILL_GRACE_SECONDS, drawnOf, earningPeriodOf, limitRefusalOf, rewardKeyOf, type FillEvent } from './tasks.js';
@@ -47,7 +47,6 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const YOU = '00000000-0000-4000-8000-0000000000b2';
-const FUNDER = '00000000-0000-4000-8000-0000000000c3';
 const HOUR = 3_600_000;
 
 let people = new Map<string, CampaignParticipant>();
@@ -63,8 +62,8 @@ const person = (userId: string, over: Partial<CampaignParticipant> = {}): Campai
 
 const STEPS: CampaignTasks = {
   steps: [
-    { title: 'TEST buy BTC', event: 'trade.fill', market: 'BTC/USDT', side: 'buy', count: 1, streakDays: null },
-    { title: 'TEST sell BTC', event: 'trade.fill', market: 'BTC/USDT', side: 'sell', count: 1, streakDays: null },
+    { title: 'TEST buy BTC', event: 'trade.fill', market: 'BTC/USDC', side: 'buy', count: 1, streakDays: null },
+    { title: 'TEST sell BTC', event: 'trade.fill', market: 'BTC/USDC', side: 'sell', count: 1, streakDays: null },
     { title: 'TEST trade twice', event: 'trade.fill', market: null, side: null, count: 2, streakDays: null },
   ],
   claimWindowSeconds: 3600,
@@ -82,9 +81,9 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   startsAt: new Date(BASE_NOW - HOUR).toISOString(),
   endsAt: new Date(BASE_NOW + 30 * 24 * HOUR).toISOString(),
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
-  budget: { asset: 'USDT', limit: '100' },
+  budget: { asset: 'USDC', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
-  reward: { asset: 'USDT', amount: '10' },
+  reward: { asset: 'USDC', amount: '10' },
   tasks: STEPS,
   ...over,
 });
@@ -99,10 +98,10 @@ async function live(over: Partial<CampaignDefinitionInput> = {}) {
   return s.transition({ id: c.id, action: 'activate', revision: 1, actor: A });
 }
 
-const BTC_USDT = '0b6f6a8e-4d1c-4f7a-9a31-5c2e7d9b1a01';
-const ETH_USDT = '0b6f6a8e-4d1c-4f7a-9a31-5c2e7d9b1a02';
+const BTC_USDC = '0b6f6a8e-4d1c-4f7a-9a31-5c2e7d9b1a01';
+const ETH_USDC = '0b6f6a8e-4d1c-4f7a-9a31-5c2e7d9b1a02';
 const LISTED: MarketNames = {
-  symbolOf: async (id) => ({ [BTC_USDT]: 'BTC/USDT', [ETH_USDT]: 'ETH/USDT' })[id] ?? null,
+  symbolOf: async (id) => ({ [BTC_USDC]: 'BTC/USDC', [ETH_USDC]: 'ETH/USDC' })[id] ?? null,
 };
 
 let fills = 0;
@@ -112,7 +111,7 @@ let fills = 0;
 const fill = (userId: string, over: Partial<FillEvent> = {}): FillEvent => ({
   fillId: `fill-${(fills += 1)}`,
   userId,
-  marketId: BTC_USDT,
+  marketId: BTC_USDC,
   side: 'buy',
   ts: new Date(BASE_NOW + 1).toISOString(),
   ...over,
@@ -153,24 +152,10 @@ let saga: PayoutSaga;
 let tasks: TaskService;
 let clock: Date | null = null;
 
-async function earnFees(amount: string) {
-  await book.post(
-    recipes.deposit({ userId: FUNDER, assetId: 'USDT', amount: parseAmount(amount), rail: 'test', railRef: `fees-${amount}-${fills}` }),
-  );
-  await book.post(
-    recipes.feeCharge({
-      chargeId: `test-${amount}-${fills}`,
-      userId: FUNDER,
-      module: 'trade',
-      mode: 'asset',
-      assetId: 'USDT',
-      amount: parseAmount(amount),
-    }),
-  );
-}
+const earnFees = (amount: string) => bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount, ref: `${amount}-${fills}` });
 
 async function fundPot(reference: string, amount: string) {
-  await tasks.requestFunding({ reference, sourceModule: 'trade', asset: 'USDT', amount, actor: A });
+  await tasks.requestFunding({ reference, sourceModule: 'trade', asset: 'USDC', amount, actor: A });
   return tasks.approveFunding({ reference, actor: B });
 }
 
@@ -183,19 +168,26 @@ async function code(p: Promise<unknown>): Promise<string> {
   return (err as CampaignsError).code;
 }
 
-const free = async (userId: string) => (await book.balance(userAvailable(userId, 'USDT'))).amount;
+const owe = (campaignId: string, rewardKey: string) => ledgerRewardId(campaignId, rewardKey);
+
+async function owedTo(userId: string): Promise<bigint> {
+  const rows = await db!.sql<{ campaign_id: string; reward_key: string }[]>`
+    SELECT campaign_id, reward_key FROM campaigns.reward_intents WHERE account_id = ${userId}`;
+  let total = 0n;
+  for (const r of rows) total += (await book.balance(rewardOwedAccount(owe(r.campaign_id, r.reward_key)))).amount;
+  return total;
+}
 
 async function reconciles(potFunded: bigint) {
-  const paid = await db!.sql<{ account_id: string; amount: string; reward_key: string }[]>`
-    SELECT account_id, amount::text AS amount, reward_key FROM campaigns.reward_intents WHERE state = 'posted'`;
+  const owed = await db!.sql<{ campaign_id: string; amount: string; reward_key: string }[]>`
+    SELECT campaign_id, amount::text AS amount, reward_key FROM campaigns.reward_intents WHERE state = 'owed'`;
   let total = 0n;
-  for (const p of paid) {
-    total += parseAmount(p.amount);
-    expect(await book.getTxByKey(`reward:${p.reward_key}`)).not.toBeNull();
+  for (const r of owed) {
+    total += parseAmount(r.amount);
+    expect(await book.getTxByKey(`campaigns:owe:${owe(r.campaign_id, r.reward_key)}`)).not.toBeNull();
   }
-  const got = (await free(ME)) + (await free(YOU));
-  expect(got).toBe(total);
-  expect((await book.balance(rewardsEngine('USDT'))).amount).toBe(potFunded - total);
+  expect((await owedTo(ME)) + (await owedTo(YOU))).toBe(total);
+  expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(potFunded - total);
 }
 
 if (!db) {
@@ -215,7 +207,12 @@ if (!db) {
       book = new MemoryLedger();
       wire = flaky(book);
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: { perCampaign: parseAmount('1000'), total: parseAmount('1000') },
+      });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -259,7 +256,7 @@ if (!db) {
       expect(p.completed).toBe(1);
       expect(p.total).toBe(3);
       expect(p.completedAt).toBeNull();
-      await tasks.onFill(fill(ME, { marketId: ETH_USDT, side: 'sell' }));
+      await tasks.onFill(fill(ME, { marketId: ETH_USDC, side: 'sell' }));
       expect((await tasks.progress({ campaignId: c.id, accountId: ME })).steps.map((s) => s.done)).toEqual([1, 0, 2]);
     });
 
@@ -324,27 +321,23 @@ if (!db) {
 
       await earnFees('25');
       expect(await code(tasks.approveFunding({ reference: 'TEST-none', actor: B }))).toBe('campaigns.funding_unknown');
-      await tasks.requestFunding({ reference: 'TEST-pot-1', sourceModule: 'trade', asset: 'USDT', amount: '20', actor: A });
+      await tasks.requestFunding({ reference: 'TEST-pot-1', sourceModule: 'trade', asset: 'USDC', amount: '20', actor: A });
       expect(await code(tasks.approveFunding({ reference: 'TEST-pot-1', actor: A }))).toBe('campaigns.second_person_required');
       const funded = await tasks.approveFunding({ reference: 'TEST-pot-1', actor: B });
       expect(funded.state).toBe('posted');
-      expect((await book.balance(houseFees('trade', 'USDT'))).amount).toBe(parseAmount('5'));
+      expect((await book.balance(houseFees('trade', 'USDC'))).amount).toBe(parseAmount('5'));
       expect((await tasks.approveFunding({ reference: 'TEST-pot-1', actor: B })).ledgerTxId).toBe(funded.ledgerTxId);
 
       await reconcileLater();
       const again = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(again.created).toBe(false);
-      expect(again.reward.state).toBe('posted');
-      expect(again.reward.ledgerTxId).toBeTruthy();
-      expect(again.reward.attempts.map((a) => a.outcome)).toEqual(['qualified', 'refused', 'posted']);
-      expect(again.reward.rollback.windowSeconds).toBe(86_400);
-      expect(again.reward.rollback.closesAt).toBeTruthy();
-      const tx = await book.getTxByKey(`reward:${again.reward.rewardKey}`);
-      expect(tx?.reason).toBe(REWARD_REASON);
-      expect(await free(ME)).toBe(parseAmount('10'));
+      expect(again.reward.state).toBe('owed');
+      expect(again.reward.owed?.txId).toBeTruthy();
+      expect(again.reward.attempts.map((a) => a.outcome)).toEqual(['qualified', 'refused', 'owed']);
+      expect(await owedTo(ME)).toBe(parseAmount('10'));
       await tasks.claim({ campaignId: c.id, accountId: ME });
       await reconcileLater();
-      expect(await free(ME)).toBe(parseAmount('10'));
+      expect(await owedTo(ME)).toBe(parseAmount('10'));
       expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('90');
       await reconciles(parseAmount('20'));
     });
@@ -357,11 +350,12 @@ if (!db) {
       wire.mode.next = 'lose-reply';
       const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(claimed.reward.state).toBe('unknown');
-      expect(await free(ME)).toBe(parseAmount('10'));
+      // The reply lost is the first booking's: the budget is set aside and nothing is owed yet.
+      expect(await owedTo(ME)).toBe(0n);
       await reconcileLater();
       const p = await tasks.progress({ campaignId: c.id, accountId: ME });
-      expect(p.reward?.state).toBe('posted');
-      expect(await free(ME)).toBe(parseAmount('10'));
+      expect(p.reward?.state).toBe('owed');
+      expect(await owedTo(ME)).toBe(parseAmount('10'));
       await reconciles(parseAmount('10'));
     });
 
@@ -375,7 +369,7 @@ if (!db) {
       await db.sql`UPDATE campaigns.reward_intents SET state = 'posting'`;
       await db.sql`UPDATE campaigns.reward_intents SET last_attempt_at = now() - interval '1 minute'`;
       await Promise.all([saga.reconcile(), saga.reconcile()]);
-      expect(await free(ME)).toBe(parseAmount('10'));
+      expect(await owedTo(ME)).toBe(parseAmount('10'));
       await reconciles(parseAmount('10'));
     });
 
@@ -390,7 +384,7 @@ if (!db) {
       const again = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(again).toMatchObject({ created: false, reward: { state: 'forfeited' } });
       expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('100');
-      expect(await free(ME)).toBe(0n);
+      expect(await owedTo(ME)).toBe(0n);
     });
 
     it('withholds a frozen account’s reward before any ledger call', async () => {
@@ -402,8 +396,8 @@ if (!db) {
       const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(claimed.reward.state).toBe('withheld');
       await reconcileLater();
-      expect(await free(ME)).toBe(0n);
-      expect(await book.getTxByKey(`reward:${claimed.reward.rewardKey}`)).toBeNull();
+      expect(await owedTo(ME)).toBe(0n);
+      expect(await book.getTxByKey(`campaigns:owe:${owe(c.id, claimed.reward.rewardKey)}`)).toBeNull();
     });
 
     it('pays a withheld reward once the account is active again, inside the window', async () => {
@@ -417,14 +411,14 @@ if (!db) {
       expect(await tasks.claim({ campaignId: c.id, accountId: ME })).toMatchObject({ created: false, reward: { state: 'withheld' } });
       people.set(ME, person(ME));
       const paid = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(paid.reward.state).toBe('posted');
-      expect(paid.reward.attempts.map((a) => a.outcome)).toEqual(['withheld', 'qualified', 'posted']);
-      expect(await tasks.claim({ campaignId: c.id, accountId: ME })).toMatchObject({ created: false, reward: { state: 'posted' } });
+      expect(paid.reward.state).toBe('owed');
+      expect(paid.reward.attempts.map((a) => a.outcome)).toEqual(['withheld', 'qualified', 'owed']);
+      expect(await tasks.claim({ campaignId: c.id, accountId: ME })).toMatchObject({ created: false, reward: { state: 'owed' } });
       await reconciles(parseAmount('10'));
     });
 
-    it('holds a claimed reward for its review period: on hold in the budget, nothing posted, then paid once when it ends', async () => {
-      const c = await joined({ tasks: { ...STEPS, holdSeconds: 600 } });
+    it('holds a claimed reward for its review period: on hold in the budget, nothing posted, then locked once when it ends', async () => {
+      const c = await joined({ tasks: { ...BONUS, holdSeconds: 600 } });
       await earnFees('10');
       await fundPot('TEST-pot-hold-1', '10');
       await complete(c.id);
@@ -436,20 +430,19 @@ if (!db) {
       expect(await tasks.claim({ campaignId: c.id, accountId: ME })).toMatchObject({ created: false, reward: { state: 'held' } });
       expect(await tasks.releaseHolds()).toBe(0);
       await reconcileLater();
-      expect(await free(ME)).toBe(0n);
+      expect(await pot(claimed.reward.rewardKey)).toBe(0n);
       clock = new Date(until + 1_000);
       expect((await Promise.all([tasks.releaseHolds(), tasks.releaseHolds()])).reduce((a, b) => a + b, 0)).toBe(1);
       await tasks.releaseHolds();
       await reconcileLater();
       const p = await tasks.progress({ campaignId: c.id, accountId: ME });
-      expect(p.reward).toMatchObject({ state: 'posted' });
-      expect(p.reward!.attempts.map((a) => a.outcome)).toEqual(['held', 'released', 'posted']);
-      expect(await free(ME)).toBe(parseAmount('10'));
-      await reconciles(parseAmount('10'));
+      expect(p.reward).toMatchObject({ state: 'locked' });
+      expect(p.reward!.attempts.map((a) => a.outcome)).toEqual(['held', 'released', 'locked']);
+      await locksReconcile();
     });
 
     it('a hold that ends under the posting freeze stays still open, then posts once after the freeze lifts', async () => {
-      const c = await joined({ tasks: { ...STEPS, holdSeconds: 60 } });
+      const c = await joined({ tasks: { ...BONUS, holdSeconds: 60 } });
       await earnFees('10');
       await fundPot('TEST-pot-hold-2', '10');
       await complete(c.id);
@@ -463,19 +456,18 @@ if (!db) {
       });
       await reconcileLater();
       expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward?.state).toBe('pending_retry');
-      expect(await free(ME)).toBe(0n);
+      expect(await pot(claimed.reward.rewardKey)).toBe(0n);
       wire.mode.frozen = false;
       await reconcileLater();
       await reconcileLater();
       const p = await tasks.progress({ campaignId: c.id, accountId: ME });
-      expect(p.reward?.state).toBe('posted');
-      expect(p.reward!.attempts.filter((a) => a.outcome === 'posted')).toHaveLength(1);
-      expect(await free(ME)).toBe(parseAmount('10'));
-      await reconciles(parseAmount('10'));
+      expect(p.reward?.state).toBe('locked');
+      expect(p.reward!.attempts.filter((a) => a.outcome === 'locked')).toHaveLength(1);
+      await locksReconcile();
     });
 
     it('withholds a held reward whose account is frozen when the hold ends; an unread account stays held', async () => {
-      const c = await joined({ tasks: { ...STEPS, holdSeconds: 60 } });
+      const c = await joined({ tasks: { ...BONUS, holdSeconds: 60 } });
       await earnFees('10');
       await fundPot('TEST-pot-hold-3', '10');
       await complete(c.id);
@@ -490,19 +482,18 @@ if (!db) {
       expect(p.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen' });
       expect(p.reward!.attempts.map((a) => a.outcome)).toEqual(['held', 'withheld']);
       await reconcileLater();
-      expect(await free(ME)).toBe(0n);
-      expect(await book.getTxByKey(`reward:${claimed.reward.rewardKey}`)).toBeNull();
+      expect(await pot(claimed.reward.rewardKey)).toBe(0n);
       people.set(ME, person(ME));
       clock = new Date(BASE_NOW + 2 * HOUR);
       const paid = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(paid.reward.state).toBe('posted');
-      expect(paid.reward.attempts.map((a) => a.outcome)).toEqual(['held', 'withheld', 'qualified', 'posted']);
-      await reconciles(parseAmount('10'));
+      expect(paid.reward.state).toBe('locked');
+      expect(paid.reward.attempts.map((a) => a.outcome)).toEqual(['held', 'withheld', 'qualified', 'locked']);
+      await locksReconcile();
     });
 
     it('an account that cannot be read goes behind the other due holds, so it never blocks them', async () => {
-      const first = await joined({ tasks: { ...STEPS, holdSeconds: 60 } });
-      const second = await joined({ tasks: { ...STEPS, holdSeconds: 60 } }, YOU);
+      const first = await joined({ tasks: { ...BONUS, holdSeconds: 60 } });
+      const second = await joined({ tasks: { ...BONUS, holdSeconds: 60 } }, YOU);
       await earnFees('20');
       await fundPot('TEST-pot-hold-4', '20');
       await complete(first.id);
@@ -513,7 +504,7 @@ if (!db) {
       people.delete(ME);
       expect(await tasks.releaseHolds(1)).toBe(0);
       expect(await tasks.releaseHolds(1)).toBe(1);
-      expect((await tasks.progress({ campaignId: second.id, accountId: YOU })).reward?.state).toBe('posted');
+      expect((await tasks.progress({ campaignId: second.id, accountId: YOU })).reward?.state).toBe('locked');
       expect((await tasks.progress({ campaignId: first.id, accountId: ME })).reward?.state).toBe('held');
     });
 
@@ -531,8 +522,8 @@ if (!db) {
     it('My Rewards lists only my own rewards in plain status, with totals summed from the rows', async () => {
       expect(await tasks.myRewards({ accountId: ME })).toEqual({ rewards: [], totals: [], more: false });
       const paid = await joined();
-      const held = await joined({ tasks: { ...STEPS, holdSeconds: 3600 } });
-      const open = await joined({ reward: { asset: 'USDT', amount: '2.5' } });
+      const held = await joined({ tasks: { ...BONUS, holdSeconds: 3600 } });
+      const open = await joined({ reward: { asset: 'USDC', amount: '2.5' } });
       const theirs = await joined({}, YOU);
       await earnFees('20');
       await fundPot('TEST-pot-hub', '20');
@@ -549,18 +540,18 @@ if (!db) {
       const mine = await tasks.myRewards({ accountId: ME });
       expect(mine.rewards.map((r) => [r.campaignId, r.state, r.status]).sort()).toEqual(
         [
-          [paid.id, 'posted', 'posted'],
+          [paid.id, 'owed', 'owed'],
           [held.id, 'held', 'on_hold'],
           [open.id, 'pending_retry', 'still_open'],
         ].sort(),
       );
       expect(mine.rewards.every((r) => r.campaignName.startsWith('TEST task campaign'))).toBe(true);
-      expect(mine.rewards.find((r) => r.status === 'posted')!.ledgerTxId).toBeTruthy();
+      expect(mine.rewards.find((r) => r.status === 'owed')!.owed?.txId).toBeTruthy();
       expect(mine.rewards.find((r) => r.status === 'on_hold')!.holdUntil).toBeTruthy();
       expect(mine.totals.sort((a, b) => a.status.localeCompare(b.status))).toEqual([
-        { status: 'on_hold', asset: 'USDT', amount: '10', count: 1 },
-        { status: 'posted', asset: 'USDT', amount: '10', count: 1 },
-        { status: 'still_open', asset: 'USDT', amount: '2.5', count: 1 },
+        { status: 'on_hold', asset: 'USDC', amount: '10', count: 1 },
+        { status: 'owed', asset: 'USDC', amount: '10', count: 1 },
+        { status: 'still_open', asset: 'USDC', amount: '2.5', count: 1 },
       ]);
       expect(mine.more).toBe(false);
     });
@@ -644,11 +635,11 @@ if (!db) {
 
     it('a funding approved but never posted (a crash after the approval) is posted by the reconciler', async () => {
       await earnFees('10');
-      await tasks.requestFunding({ reference: 'TEST-pot-7', sourceModule: 'trade', asset: 'USDT', amount: '10', actor: A });
+      await tasks.requestFunding({ reference: 'TEST-pot-7', sourceModule: 'trade', asset: 'USDC', amount: '10', actor: A });
       await db!.sql`UPDATE campaigns.pot_fundings SET state = 'posting', approved_by = ${B} WHERE reference = 'TEST-pot-7'`;
       expect((await saga.reconcile()).fundings).toBe(1);
       expect((await tasks.fundings()).find((f) => f.reference === 'TEST-pot-7')?.state).toBe('posted');
-      expect((await book.balance(rewardsEngine('USDT'))).amount).toBe(parseAmount('10'));
+      expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(parseAmount('10'));
     });
 
     it('a budget in another asset than the reward cannot go live', async () => {
@@ -675,7 +666,7 @@ if (!db) {
     });
 
     it('refuses a claim the budget has no room for', async () => {
-      const c = await joined({ budget: { asset: 'USDT', limit: '10' } });
+      const c = await joined({ budget: { asset: 'USDC', limit: '10' } });
       await campaigns().join({ campaignId: c.id, accountId: YOU });
       await complete(c.id, ME);
       await complete(c.id, YOU);
@@ -694,7 +685,7 @@ if (!db) {
         await db!.sql`
           INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, hold_until, form,
             lock_tx_id, locked_at, lock_until, settle, owe_tx_id, owed_at, pay_to_wallet, paid_at, paid_chain_tx, ledger_tx_id)
-          VALUES (${rewardKeyOf(c.id, ME, 'once')}, ${c.id}, ${ME}, 'once', 'USDT', '10', ${state}, now(), 'paid',
+          VALUES (${rewardKeyOf(c.id, ME, 'once')}, ${c.id}, ${ME}, 'once', 'USDC', '10', ${state}, now(), 'paid',
             'tx-TEST', now(), now(), 'unlock', 'tx-TEST', now(), ${`0x${'a'.repeat(40)}`}, now(), '0xTEST', ${booked})`;
         if ((await drawnOf(db!.sql, c.id)) !== parseAmount('10')) free.budget!.push(state);
         if (!(await limitRefusalOf(db!.sql, c.id, ME, { perCustomer: once, totalRedemptions: null }))) free.person!.push(state);
@@ -706,7 +697,7 @@ if (!db) {
 
     it('a sweep refused for funds only after the client retried stays open, and the reconciler posts the same key', async () => {
       await earnFees('5');
-      await tasks.requestFunding({ reference: 'TEST-pot-r', sourceModule: 'trade', asset: 'USDT', amount: '5', actor: A });
+      await tasks.requestFunding({ reference: 'TEST-pot-r', sourceModule: 'trade', asset: 'USDC', amount: '5', actor: A });
       wire.mode.next = 'short-after-retry';
       const out = await tasks.approveFunding({ reference: 'TEST-pot-r', actor: B });
       expect(out).toMatchObject({ state: 'unknown', reason: 'ledger.insufficient_funds', ledgerTxId: null });
@@ -716,13 +707,13 @@ if (!db) {
     });
 
     it('a sweep the fee account cannot cover is refused once and final', async () => {
-      await tasks.requestFunding({ reference: 'TEST-pot-5', sourceModule: 'trade', asset: 'USDT', amount: '5', actor: A });
+      await tasks.requestFunding({ reference: 'TEST-pot-5', sourceModule: 'trade', asset: 'USDC', amount: '5', actor: A });
       const out = await tasks.approveFunding({ reference: 'TEST-pot-5', actor: B });
       expect(out).toMatchObject({ state: 'refused', reason: 'ledger.insufficient_funds', ledgerTxId: null });
       expect(
-        await code(tasks.requestFunding({ reference: 'TEST-pot-5', sourceModule: 'trade', asset: 'USDT', amount: '6', actor: A })),
+        await code(tasks.requestFunding({ reference: 'TEST-pot-5', sourceModule: 'trade', asset: 'USDC', amount: '6', actor: A })),
       ).toBe('campaigns.funding_reference_taken');
-      expect(await code(tasks.requestFunding({ reference: 'TEST-pot-6', sourceModule: 'trade', asset: 'USDT', amount: 5, actor: A }))).toBe(
+      expect(await code(tasks.requestFunding({ reference: 'TEST-pot-6', sourceModule: 'trade', asset: 'USDC', amount: 5, actor: A }))).toBe(
         'campaigns.number_on_wire',
       );
     });
@@ -737,14 +728,14 @@ if (!db) {
     const UNLOCK = {
       title: 'TEST sell BTC again',
       event: 'trade.fill' as const,
-      market: 'BTC/USDT',
+      market: 'BTC/USDC',
       side: 'sell' as const,
       count: 1,
       streakDays: null,
     };
     const LOCKED: CampaignTasks = { ...STEPS, lock: { kind: 'locked', seconds: 600, step: UNLOCK } };
     const BONUS: CampaignTasks = { ...STEPS, lock: { kind: 'bonus', expirySeconds: 600, appliesTo: ['derivatives'] } };
-    const pot = (key: string) => book.balance(campaignLockAccount(key, 'USDT')).then((b) => b.amount);
+    const pot = (key: string) => book.balance(campaignLockAccount(key, 'USDC')).then((b) => b.amount);
     const syncLock = async (rewardKey: string, seconds = 600) => {
       await db!.sql`UPDATE campaigns.reward_intents
         SET locked_at = ${new Date(BASE_NOW)}, lock_until = ${new Date(BASE_NOW + seconds * 1000)}
@@ -760,13 +751,12 @@ if (!db) {
       for (const r of rows) {
         const open = r.state === 'locked' || r.state === 'settling';
         expect(await pot(r.reward_key)).toBe(open ? parseAmount(r.amount) : 0n);
-        expect(await book.getTxByKey(`reward:${r.reward_key}`)).toBeNull();
-        expect(Boolean(await book.getTxByKey(`campaigns:unlock:${r.reward_key}`))).toBe(r.state === 'posted');
+        expect(await book.getTxByKey(`campaigns:unlock:${r.reward_key}`)).toBeNull();
         expect(Boolean(await book.getTxByKey(`campaigns:forfeit:${r.reward_key}`))).toBe(r.state === 'forfeited');
       }
     }
 
-    it('a locked reward goes into its own pot, not the balance, and unlocks once when its step is done', async () => {
+    it('a locked reward goes into its own pot, and its unlock is refused: the ledger books no customer balance', async () => {
       await earnFees('100');
       await fundPot('TEST-lock-1', '100');
       const c = await joined({ tasks: LOCKED });
@@ -775,21 +765,24 @@ if (!db) {
       await syncLock(reward.rewardKey);
       expect(reward).toMatchObject({ state: 'locked', form: 'locked', ledgerTxId: null });
       expect(reward.lock).toMatchObject({ condition: { title: UNLOCK.title, done: 0, target: 1 }, appliesTo: [] });
-      expect(await free(ME)).toBe(0n);
       expect(await pot(reward.rewardKey)).toBe(parseAmount('10'));
       await tasks.onFill(fill(ME, { side: 'buy' }));
       expect(await tasks.settleLocks()).toBe(0);
-      const sell = fill(ME, { side: 'sell' });
+      // A sell inside the lock that arrives after it ends still counts, so the reward is never forfeited.
+      const sell = fill(ME, { side: 'sell', ts: new Date(BASE_NOW + 590_000).toISOString() });
+      later(601);
       await tasks.onFill(sell);
       await tasks.onFill(sell);
       const [a, b] = await Promise.all([tasks.settleLocks(), tasks.settleLocks()]);
       expect(a + b).toBe(1);
+      await reconcileLater();
+      later(601 + LOCK_FILL_GRACE_SECONDS);
+      await tasks.settleLocks();
       const done = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;
-      expect(done).toMatchObject({ state: 'posted', form: 'locked', reason: null });
-      expect(done.ledgerTxId).toBe((await book.getTxByKey(`campaigns:unlock:${reward.rewardKey}`))!.id);
+      expect(done).toMatchObject({ state: 'settling', form: 'locked', reason: 'ledger.custody_layer_off', ledgerTxId: null });
       expect(done.lock?.condition).toMatchObject({ done: 1, target: 1 });
-      expect(done.attempts.map((x) => x.outcome)).toEqual(['qualified', 'locked', 'unlocked']);
-      expect(await free(ME)).toBe(parseAmount('10'));
+      expect(done.attempts.map((x) => x.outcome)).toEqual(['qualified', 'locked', 'refused']);
+      expect(await pot(reward.rewardKey)).toBe(parseAmount('10'));
       await locksReconcile();
     });
 
@@ -810,46 +803,12 @@ if (!db) {
       expect(again.created).toBe(false);
       expect(again.reward).toMatchObject({ state: 'forfeited', reason: 'campaigns.lock_condition_failed' });
       expect(again.reward.ledgerTxId).toBe((await book.getTxByKey(`campaigns:forfeit:${reward.rewardKey}`))!.id);
-      expect(await free(ME)).toBe(0n);
-      expect((await book.balance(rewardsEngine('USDT'))).amount).toBe(parseAmount('100'));
+      expect(await owedTo(ME)).toBe(0n);
+      expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(parseAmount('100'));
       await locksReconcile();
     });
 
-    it('a sell made inside the lock that arrives after it ends still unlocks; a frozen and a lost unlock reply pay once', async () => {
-      await earnFees('100');
-      await fundPot('TEST-lock-4', '100');
-      const c = await joined({ tasks: LOCKED });
-      await complete(c.id);
-      const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
-      await syncLock(reward.rewardKey);
-      const inside = new Date(BASE_NOW + 590_000).toISOString();
-      later(601);
-      expect(await tasks.settleLocks()).toBe(0);
-      await tasks.onFill(fill(ME, { side: 'sell', ts: inside }));
-      wire.mode.frozen = true;
-      expect(await tasks.settleLocks()).toBe(1);
-      await reconcileLater();
-      let now = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;
-      expect(now).toMatchObject({ state: 'settling', reason: 'ledger.frozen' });
-      expect(now.attempts.filter((x) => x.outcome === 'refused')).toHaveLength(1);
-      expect(await pot(reward.rewardKey)).toBe(parseAmount('10'));
-      await locksReconcile();
-      wire.mode.frozen = false;
-      wire.mode.next = 'lose-reply';
-      await reconcileLater();
-      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward!).toMatchObject({ state: 'settling' });
-      await reconcileLater();
-      now = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;
-      expect(now).toMatchObject({ state: 'posted', form: 'locked', reason: null });
-      expect(now.attempts.filter((x) => x.outcome === 'unlocked')).toHaveLength(1);
-      expect(await free(ME)).toBe(parseAmount('10'));
-      expect(await pot(reward.rewardKey)).toBe(0n);
-      await locksReconcile();
-      const ops = await tasks.payoutRecords({ campaignId: c.id });
-      expect(ops.records[0]!.lock?.condition).toMatchObject({ title: UNLOCK.title, done: 1, target: 1 });
-    });
-
-    it('a bonus is never in the balance, forfeits once when it expires, and leaves nothing locked', async () => {
+    it('a bonus forfeits once when it expires, and leaves nothing locked', async () => {
       await earnFees('100');
       await fundPot('TEST-bonus-1', '100');
       const c = await joined({ tasks: BONUS });
@@ -859,8 +818,7 @@ if (!db) {
       expect(reward).toMatchObject({ state: 'locked', form: 'bonus' });
       expect(reward.lock).toMatchObject({ condition: null, appliesTo: ['derivatives'] });
       let mine = await tasks.myRewards({ accountId: ME });
-      expect(mine.totals).toEqual([{ status: 'locked', asset: 'USDT', amount: '10', count: 1 }]);
-      expect(await free(ME)).toBe(0n);
+      expect(mine.totals).toEqual([{ status: 'locked', asset: 'USDC', amount: '10', count: 1 }]);
       await tasks.onFill(fill(ME, { side: 'sell' }));
       expect(await tasks.settleLocks()).toBe(0);
       later(601);
@@ -870,7 +828,7 @@ if (!db) {
       expect(mine.rewards[0]).toMatchObject({ state: 'forfeited', status: 'closed', reason: 'campaigns.bonus_expired' });
       expect(mine.totals.filter((t) => t.status === 'locked')).toEqual([]);
       expect(await pot(reward.rewardKey)).toBe(0n);
-      expect(await free(ME)).toBe(0n);
+      expect(await owedTo(ME)).toBe(0n);
       await locksReconcile();
     });
 
@@ -936,9 +894,9 @@ if (!db) {
       const rows = await db!.sql<{ reward_key: string; amount: string; state: string }[]>`
         SELECT reward_key, amount::text AS amount, state FROM campaigns.reward_intents WHERE campaign_id = ${c.id}`;
       expect(rows).toEqual([
-        { reward_key: rewardKeyOf(c.id, ME, earningPeriodOf(EARN.name, once.fillId)), amount: '2.500000000000000000', state: 'posted' },
+        { reward_key: rewardKeyOf(c.id, ME, earningPeriodOf(EARN.name, once.fillId)), amount: '2.500000000000000000', state: 'owed' },
       ]);
-      expect(await free(ME)).toBe(parseAmount('2.5'));
+      expect(await owedTo(ME)).toBe(parseAmount('2.5'));
       await reconciles(parseAmount('100'));
     });
 
@@ -950,7 +908,7 @@ if (!db) {
       const BTC_EUR = '0b6f6a8e-4d1c-4f7a-9a31-5c2e7d9b1a03';
       expect(await tasks.onFill(fill(ME, { marketId: BTC_EUR, quoteAmount: '500' }))).toBe(0);
       expect(await tasks.onFill(fill(YOU, { quoteAmount: '500' }))).toBe(0);
-      expect(await tasks.onFill(fill(ME, { marketId: ETH_USDT, quoteAmount: '100' }))).toBe(1);
+      expect(await tasks.onFill(fill(ME, { marketId: ETH_USDC, quoteAmount: '100' }))).toBe(1);
       const [n] = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.reward_intents WHERE campaign_id = ${c.id}`;
       expect(n!.n).toBe(1);
       await reconciles(parseAmount('100'));
@@ -959,15 +917,15 @@ if (!db) {
     it('never pays past the per person limit or the budget: the last reward is cut to the room left, then none', async () => {
       await earnFees('100');
       await fundPot('TEST-earn-3', '100');
-      await earning({ budget: { asset: 'USDT', limit: '12' }, reward: { asset: 'USDT', amount: '10' } });
+      await earning({ budget: { asset: 'USDC', limit: '12' }, reward: { asset: 'USDC', amount: '10' } });
       people.set(YOU, person(YOU));
       const c2 = (await campaigns().listForOps())[0]!;
       await campaigns().join({ campaignId: c2.id, accountId: YOU });
       for (let i = 0; i < 3; i += 1) await tasks.onFill(fill(ME, { quoteAmount: '600' }));
-      expect(await free(ME)).toBe(parseAmount('10'));
+      expect(await owedTo(ME)).toBe(parseAmount('10'));
       await tasks.onFill(fill(YOU, { quoteAmount: '600' }));
       await tasks.onFill(fill(YOU, { quoteAmount: '600' }));
-      expect(await free(YOU)).toBe(parseAmount('2'));
+      expect(await owedTo(YOU)).toBe(parseAmount('2'));
       await reconciles(parseAmount('100'));
     });
 
@@ -979,11 +937,11 @@ if (!db) {
       expect(await tasks.onFill(fill(ME, { marketId: BTC_EUR, quoteAmount: '1' }))).toBe(1);
       await campaigns().transition({ id: c.id, action: 'pause', revision: 1, actor: A });
       expect(await tasks.onFill(fill(ME, { quoteAmount: '1' }))).toBe(0);
-      expect(await free(ME)).toBe(parseAmount('1.5'));
+      expect(await owedTo(ME)).toBe(parseAmount('1.5'));
       await reconciles(parseAmount('100'));
     });
 
-    it('reads each name in its own asset: a fee charged in BTC, a quantity in BTC or a deposit in another coin earns nothing in USDT', async () => {
+    it('reads each name in its own asset: a fee charged in BTC, a quantity in BTC or a deposit in another coin earns nothing in USDC', async () => {
       await earnFees('100');
       await fundPot('TEST-earn-6', '100');
       const c = await earning({
@@ -994,7 +952,7 @@ if (!db) {
         ],
       });
       expect(await tasks.onFill(fill(ME, { quoteAmount: '250', feeAmount: '0.001', feeAsset: 'BTC', qty: '0.01' }))).toBe(0);
-      expect(await tasks.onFill(fill(ME, { quoteAmount: '250', feeAmount: '0.25', feeAsset: 'USDT', qty: '0.01' }))).toBe(1);
+      expect(await tasks.onFill(fill(ME, { quoteAmount: '250', feeAmount: '0.25', feeAsset: 'USDC', qty: '0.01' }))).toBe(1);
       const deposit = (eventId: string, asset: string) => ({
         trigger: 'pay.deposit_credit.posted' as const,
         eventId,
@@ -1004,7 +962,7 @@ if (!db) {
         assets: { amount: asset },
       });
       expect(await tasks.onEarningEvent(deposit('dep-doge', 'DOGE'))).toBe(0);
-      expect(await tasks.onEarningEvent(deposit('dep-usdt', 'USDT'))).toBe(1);
+      expect(await tasks.onEarningEvent(deposit('dep-usdt', 'USDC'))).toBe(1);
       const rows = await db!.sql<{ amount: string }[]>`
         SELECT amount::text AS amount FROM campaigns.reward_intents WHERE campaign_id = ${c.id} ORDER BY amount`;
       expect(rows.map((r) => r.amount)).toEqual(['0.500000000000000000', '5.000000000000000000']);
@@ -1028,7 +986,7 @@ if (!db) {
         userId: ME,
         at: new Date(BASE_NOW + 1).toISOString(),
         values: { amount: '10' },
-        assets: { amount: 'USDT' },
+        assets: { amount: 'USDC' },
       };
       expect(await tasks.onEarningEvent(deposit)).toBe(1);
       const rows = await db!.sql<{ amount: string; period: string }[]>`
@@ -1050,17 +1008,17 @@ if (!db) {
         userId: ME,
         at: new Date(BASE_NOW + 1).toISOString(),
         values: { amount: '50' },
-        assets: { amount: 'USDT' },
+        assets: { amount: 'USDC' },
       };
       expect(await tasks.onEarningEvent(deposit)).toBe(1);
       expect(await tasks.onEarningEvent(deposit)).toBe(0);
       await reconcileLater();
-      expect(await free(ME)).toBe(parseAmount('3'));
+      expect(await owedTo(ME)).toBe(parseAmount('3'));
       await reconciles(parseAmount('100'));
     });
 
-    it('the TEST age door: an aged hold is released by the next pass at the real time, and paid once', async () => {
-      const c = await joined({ tasks: { ...STEPS, holdSeconds: 600 } });
+    it('the TEST age door: an aged hold is released by the next pass at the real time, and locked once', async () => {
+      const c = await joined({ tasks: { ...BONUS, holdSeconds: 600 } });
       await earnFees('10');
       await fundPot('TEST-pot-age-1', '10');
       await complete(c.id);
@@ -1078,9 +1036,8 @@ if (!db) {
       expect((await Promise.all([tasks.releaseHolds(), tasks.releaseHolds()])).reduce((a, b) => a + b, 0)).toBe(1);
       await reconcileLater();
       const p = await tasks.progress({ campaignId: c.id, accountId: ME });
-      expect(p.reward!.attempts.map((a) => a.outcome)).toEqual(['held', 'released', 'posted']);
-      expect(await free(ME)).toBe(parseAmount('10'));
-      await reconciles(parseAmount('10'));
+      expect(p.reward!.attempts.map((a) => a.outcome)).toEqual(['held', 'released', 'locked']);
+      await locksReconcile();
     });
 
     it('the TEST age door: an aged lock past its grace forfeits on the next pass, not inside the grace', async () => {

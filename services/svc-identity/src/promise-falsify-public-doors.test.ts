@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -15,10 +14,6 @@ import {
 } from '@intafaced/contracts';
 import { AuthError, publishedSubAccountsListLimit, type AuthService } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
-import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
-import { MemoryAccrualStore } from './affiliates/accrual-store.js';
-import type { FreezeService } from './affiliates/freeze-service.js';
-import type { CommissionRow } from './affiliates/commission.js';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type SqlCall } from './boot.testkit.js';
 import { createIdentityRouter } from './router.js';
 import { stubActionApprovals } from './auth/privileged-dual-control.js';
@@ -38,16 +33,6 @@ const INTERNAL_SECRET = 'identity-promise-falsify-public-doors-internal';
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';
 const GHOST = '00000000-0000-4000-8000-000000000099';
-const OPERATOR = '33333333-3333-4333-8333-333333333333';
-const PAYER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-const BENE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const FEE_EVT = 'fee-evt-promise-falsify-door';
-const ASSET = 'USDT';
-
-const publishedLaw = {
-  published: true as const,
-  tiers: [{ hop: 0, rate: '0.130' }],
-};
 
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-identity' });
 
@@ -174,57 +159,6 @@ function signedHeaders(p: Principal = principal()): Record<string, string> {
   };
 }
 
-function adminHeaders(): Record<string, string> {
-  return signedHeaders(
-    principal({
-      sub: OPERATOR,
-      userId: OPERATOR,
-      scopes: ['admin:write'],
-    }),
-  );
-}
-
-function accrualRow(): CommissionRow {
-  return {
-    feeEventId: FEE_EVT,
-    beneficiaryId: BENE,
-    payerId: PAYER,
-    hop: 0,
-    rate: '0.130',
-    feeAmount: '100',
-    commissionAmount: '13',
-    asset: ASSET,
-    accruedAt: new Date('2026-08-12T00:00:00.000Z'),
-    sourceModule: 'identity',
-  };
-}
-
-async function fundedPayoutLedger(): Promise<MemoryLedger> {
-  const ledger = new MemoryLedger();
-  await ledger.post(
-    recipes.deposit({
-      userId: PAYER,
-      assetId: ASSET,
-      amount: parseAmount('1000'),
-      rail: 'crypto-native',
-      railRef: 'promise-falsify-payout-seed',
-    }),
-  );
-  await ledger.post(
-    recipes.feeCharge({
-      mode: 'asset',
-      chargeId: FEE_EVT,
-      userId: PAYER,
-      module: 'identity',
-      assetId: ASSET,
-      amount: parseAmount('100'),
-    }),
-  );
-  return ledger;
-}
-
-const bal = async (l: MemoryLedger, ref: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await l.balance(ref)).amount);
-
 function unwrapData(body: WireBody): unknown {
   const data = body.result?.data;
   if (data && typeof data === 'object' && 'json' in (data as Record<string, unknown>)) {
@@ -248,23 +182,11 @@ function assertNoInventedBalance(payload: unknown, path = '$'): void {
   }
 }
 
-type MoneyMountOpts = {
-  accruals?: MemoryAccrualStore;
-  accrualTierLaw?: typeof publishedLaw | undefined;
-  ledger?: MemoryLedger;
-  freeze?: FreezeService;
-  programmeDepth?: number | undefined;
-};
-
-const noOneFrozen = { frozenIds: async () => new Set<string>() } as unknown as FreezeService;
-
-async function mountDoors(auth: MemorySubAccountAuth, money: MoneyMountOpts = {}): Promise<FastifyInstance> {
+async function mountDoors(auth: MemorySubAccountAuth): Promise<FastifyInstance> {
   const router = createIdentityRouter(auth as unknown as AuthService, {} as RankService, {
     registrationOpen: true,
     actionApprovals: stubActionApprovals(),
     programmeDepth: 5,
-    ...money,
-    ledger: money.ledger && affiliatePayoutLedgerOver(money.ledger),
   });
   const app = Fastify({ logger: false });
   retainRawBody(app);
@@ -569,148 +491,5 @@ describe('D26-P2-12 spine reprove — transfer door unset / malformed over wire'
     });
     expect(toRevoked.statusCode).toBe(403);
     expect(toRevoked.body.error?.data?.code).toBe('FORBIDDEN');
-  });
-});
-
-describe('D26-P2-12 spine reprove — affiliates.payout money routing over wire', () => {
-  let moneyApp: FastifyInstance;
-  let ledger: MemoryLedger;
-  let store: MemoryAccrualStore;
-
-  beforeEach(async () => {
-    ledger = await fundedPayoutLedger();
-    store = new MemoryAccrualStore();
-    await store.saveRows([accrualRow()]);
-    moneyApp = await mountDoors(books, { accruals: store, accrualTierLaw: publishedLaw, ledger, freeze: noOneFrozen });
-  });
-
-  afterEach(async () => {
-    await moneyApp.close();
-  });
-
-  it('refuses without admin:write over the wire — ledger untouched', async () => {
-    const { statusCode, body } = await post(
-      moneyApp,
-      'affiliates.payout',
-      { feeEventId: FEE_EVT },
-      signedHeaders(principal({ scopes: ['identity:read'] })),
-    );
-    expect(statusCode).toBe(403);
-    expect(body.error?.data?.code).toBe('FORBIDDEN');
-    expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-  });
-
-  it('refuses unpublished rate law over the wire — rates_unset, ledger untouched', async () => {
-    const unwired = await mountDoors(books, { accruals: store, ledger });
-    try {
-      const { statusCode, body } = await post(unwired, 'affiliates.payout', { feeEventId: FEE_EVT }, adminHeaders());
-      expect(statusCode).toBe(412);
-      expect(body.error?.data?.code).toBe('PRECONDITION_FAILED');
-      expect(body.error?.message).toContain('DIRECTION §8');
-      expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
-      expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-    } finally {
-      await unwired.close();
-    }
-  });
-
-  it('a blank programme depth wins over the rate law and a missing feeEventId on the wire, and moves nothing', async () => {
-    const blankDepth = await mountDoors(books, {
-      accruals: store,
-      accrualTierLaw: publishedLaw,
-      ledger,
-      freeze: noOneFrozen,
-      programmeDepth: undefined,
-    });
-    try {
-      const before = ledger.journal().length;
-      for (const input of [{}, { feeEventId: FEE_EVT }, { feeEventId: FEE_EVT, dryRun: true }]) {
-        const { statusCode, body } = await post(blankDepth, 'affiliates.payout', input, adminHeaders());
-        expect(statusCode).toBe(412);
-        expect((body.error?.data as { cause?: { code?: string } } | undefined)?.cause?.code).toBe('affiliate.programme_depth_unset');
-        expect(body.error?.message).not.toContain('feeEventId is required');
-      }
-      expect(ledger.journal().length).toBe(before);
-    } finally {
-      await blankDepth.close();
-    }
-  });
-
-  it('refuses ledger_unwired over the wire when rates are published — no silent payment', async () => {
-    const noLedger = await mountDoors(books, { accruals: store, accrualTierLaw: publishedLaw, freeze: noOneFrozen });
-    try {
-      const { statusCode, body } = await post(noLedger, 'affiliates.payout', { feeEventId: FEE_EVT }, adminHeaders());
-      expect(statusCode).toBe(412);
-      expect(body.error?.data?.code).toBe('PRECONDITION_FAILED');
-      expect(body.error?.message).toContain('no ledger client');
-    } finally {
-      await noLedger.close();
-    }
-  });
-
-  it('refuses freeze_unwired over the wire when the freeze service is unset — no payment, no plan', async () => {
-    const noFreeze = await mountDoors(books, { accruals: store, accrualTierLaw: publishedLaw, ledger });
-    try {
-      for (const input of [
-        { feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' },
-        { feeEventId: FEE_EVT, dryRun: true },
-      ]) {
-        const { statusCode, body } = await post(noFreeze, 'affiliates.payout', input, adminHeaders());
-        expect(statusCode).toBe(412);
-        expect(body.error?.data?.code).toBe('PRECONDITION_FAILED');
-        expect(body.error?.message).toContain('no freeze service');
-      }
-      expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
-      expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-    } finally {
-      await noFreeze.close();
-    }
-  });
-
-  it('dryRun over the wire plans without posting and invents no balance fields', async () => {
-    const { statusCode, body } = await post(moneyApp, 'affiliates.payout', { feeEventId: FEE_EVT, dryRun: true }, adminHeaders());
-    expect(statusCode).toBe(200);
-    const data = unwrapData(body) as Record<string, unknown>;
-    expect(data.posted).toBe(false);
-    expect(data.totalCommission).toBe('13');
-    assertNoInventedBalance(data);
-    expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-    expect(await bal(ledger, rewardsEngine(ASSET))).toBe('0');
-  });
-
-  it('payout over the wire without confirmOperatorId refuses and moves nothing', async () => {
-    const { statusCode, body } = await post(moneyApp, 'affiliates.payout', { feeEventId: FEE_EVT }, adminHeaders());
-    expect(statusCode).toBe(412);
-    expect(body.error?.data?.code).toBe('PRECONDITION_FAILED');
-    expect(body.error?.message).toMatch(/typed-in second name|approvalId/);
-    expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-  });
-
-  it('payout over the wire posts once; retry leaves balances unchanged', async () => {
-    const first = await post(
-      moneyApp,
-      'affiliates.payout',
-      { feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' },
-      adminHeaders(),
-    );
-    const second = await post(
-      moneyApp,
-      'affiliates.payout',
-      { feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' },
-      adminHeaders(),
-    );
-    expect(first.statusCode).toBe(200);
-    expect(second.statusCode).toBe(200);
-    const firstData = unwrapData(first.body) as { posted: boolean; idempotencyKeys: string[] };
-    const secondData = unwrapData(second.body) as { idempotencyKeys: string[] };
-    expect(firstData.posted).toBe(true);
-    expect(secondData.idempotencyKeys).toEqual(firstData.idempotencyKeys);
-    assertNoInventedBalance(firstData);
-    expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('13');
-    expect(await bal(ledger, houseFees('identity', ASSET))).toBe('87');
-    expect(await bal(ledger, rewardsEngine(ASSET))).toBe('0');
   });
 });

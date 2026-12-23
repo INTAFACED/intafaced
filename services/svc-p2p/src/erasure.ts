@@ -115,7 +115,7 @@ export class P2pErasure {
           'the values inside your payment instruments — `instruments.reveal`, which access-logs every read (this export deliberately is not a second, unlogged way to read them)',
           'who has looked at your payment instruments (`instruments.accessLog`)',
           'identity, KYC records and sessions (svc-identity)',
-          'ledger entries for escrow movements (svc-ledger)',
+          'coins held for a trade (the escrow contract on the chain, reached from your own wallet)',
           'block/RFQ quotes (rfq.quote / rfq.accept / rfq.expire — firm quotes, not book fills)',
         ],
       };
@@ -139,7 +139,7 @@ export class P2pErasure {
           if (live.length > 0) {
             throw new P2pError(
               `Erasure is refused while ${live.length} trade(s) are still open or unsettled — ` +
-                `the escrow they describe is held in the ledger, and deleting the record of who it belongs to ` +
+                `a contract holds the coins for them, and deleting the record of who they belong to ` +
                 `would strand it. Close or settle them first.`,
               'p2p.erase_blocked',
             );
@@ -219,7 +219,7 @@ export class P2pErasure {
               category: 'settled trades',
               rows: Number(trades[0]!.n),
               reason:
-                'A settled trade is the audit trail for a movement of value that svc-ledger recorded — §5 requires ' +
+                'A settled trade is the audit trail for a movement of value between two people — §5 requires ' +
                 'every movement to be explainable, and it names a counterparty who did not ask to be erased. ' +
                 'Pseudonymisation is the right answer here and is not built (stage 3).',
             });

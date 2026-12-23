@@ -68,7 +68,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COMPOSE_RUNTIME, localStackState, assertActiveLocalStack, composeSqlRead, localPgBin } from './local-test-state.mjs';
 import { profileOff } from './local-stack-profile.mjs';
-import { GuardError, assertLocalTarget as assertMarketTarget } from './local-test-market.mjs';
 import { FOUNDER_STEPS_NAME, FOUNDER_VAULT_NAME, enrolledFounderPair } from './local-test-founders.mjs';
 import { TEST_ELIGIBILITY_RULES } from './local-test-futures-terms.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
@@ -82,7 +81,7 @@ const HOST = '127.0.0.1';
 const PSQL = path.join(localPgBin(), 'psql');
 const DB_NAME = 'intafaced_local_test';
 
-export { GuardError };
+export class GuardError extends Error {}
 
 export const MARKERS = Object.freeze({
   idPrefix: 'local-test:',
@@ -104,13 +103,40 @@ const TEST_SESSION_SCHEDULE = 'test-sunday-minute';
 
 const PORT_NAMES = ['edge', 'ledger', 'identity', 'trade'];
 
+/** The running stack's marker, or a refusal: every url must be loopback http on one of that stack's own ports. */
+function assertStackTarget({ home, urls }) {
+  const paths = gatePaths(home);
+  if (!fs.existsSync(paths.stateDir))
+    throw new GuardError(`refusing: state directory ${paths.stateDir} not found. Start the stack first (pnpm local:stack).`);
+  if (!fs.existsSync(paths.marker))
+    throw new GuardError(`refusing: marker ${paths.marker} not found. Start the stack first (pnpm local:stack).`);
+  let marker;
+  try {
+    marker = JSON.parse(fs.readFileSync(paths.marker, 'utf8'));
+  } catch {
+    throw new GuardError('refusing: marker file is unreadable');
+  }
+  if (marker?.kind !== 'intafaced-local-test-stack') throw new GuardError('refusing: marker file is not a local test stack marker');
+  const ports = new Set(Object.values(marker.ports ?? {}).map(String));
+  for (const raw of urls) {
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      throw new GuardError(`refusing: "${raw}" is not a URL`);
+    }
+    if (u.protocol !== 'http:' || u.hostname !== HOST) throw new GuardError(`refusing: ${raw} is not http://${HOST}`);
+    if (!ports.has(u.port)) throw new GuardError(`refusing: port ${u.port || '(default)'} of ${raw} is not a port of the local test stack`);
+  }
+  return { paths, marker };
+}
+
 export function assertLocalTarget({ home = os.homedir(), urls } = {}) {
-  const probe = assertMarketTarget({ home, urls: [] });
-  const ports = probe.marker.ports ?? {};
+  const ports = assertStackTarget({ home, urls: [] }).marker.ports ?? {};
   const missing = PORT_NAMES.filter((n) => !ports[n]);
   if (missing.length) throw new GuardError(`refusing: the marker does not list ports for ${missing.join(', ')}`);
   const own = urls ?? PORT_NAMES.map((n) => `http://${HOST}:${ports[n]}`);
-  return assertMarketTarget({ home, urls: own });
+  return assertStackTarget({ home, urls: own });
 }
 
 export function gatePaths(home = os.homedir()) {
@@ -120,8 +146,6 @@ export function gatePaths(home = os.homedir()) {
     marker: path.join(stateDir, 'LOCAL-TEST-STACK.json'),
     secrets: path.join(stateDir, 'secrets.json'),
     operators: path.join(stateDir, 'operators.json'),
-    marketAccounts: path.join(stateDir, 'market-accounts.json'),
-    worldAccounts: path.join(stateDir, 'world-accounts.json'),
   };
 }
 
@@ -1296,14 +1320,14 @@ async function setWithdrawalLimit(ctx, tier, assetId, value) {
 
 /**
  * LOCAL TEST operator limits for every openable market: not owner values. A price band of 10% around the middle of
- * the book, and 20 open orders per account per market (the TEST market maker's ladder re-places at most 12). Written
+ * the book, and 20 open orders per account per market. Written
  * through svc-trade's own door (admin.risk.set) with a second operator's approval, as a new version on top of what is
  * there; the other limits on the row are kept as they are.
  */
 export const TEST_RISK_LIMITS = { collar: '0.1', throttle: '20', minNotional: '1' };
 /**
  * LOCAL TEST open-interest limits on the TEST perpetual (D-margin-05), not owner values: 1000 BTC of open interest and
- * half of it per account, far above what the journeys and the TEST market maker hold, so only a journey step that
+ * half of it per account, far above what the journeys hold, so only a journey step that
  * lowers them meets them. Spot markets carry the fields and never read them.
  */
 const TEST_FUTURES_OI_LIMITS = { oiLimit: '1000', oiShareBps: '5000' };
@@ -1856,18 +1880,10 @@ function sayCharts(report) {
   say('  charts    IFC/USDT stays not set on purpose (no TEST value): a journey sees the blank refusal');
 }
 
-export function ownedAccounts(ctx) {
-  const p = ctx.paths;
-  const m = readJson(p.marketAccounts, {});
-  const w = readJson(p.worldAccounts, {});
-  return [m.maker, m.taker, w.friend].filter((a) => a?.email && a?.password);
-}
-
-export async function submitOwnedAccounts(ctx, { users, approved, pending }, { founders = false } = {}) {
+async function submitFounderAccounts(ctx, { users, approved, pending }) {
   const out = [];
   const pendingUsers = new Set(pending.filter((r) => r.tier === 'full').map((r) => r.userId));
-  const founderAccounts = founders ? founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)) : [];
-  for (const acct of [...ownedAccounts(ctx), ...founderAccounts]) {
+  for (const acct of founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null))) {
     const u = users.find((x) => x.email.toLowerCase() === String(acct.email).toLowerCase());
     if (!u) continue;
     const has = approved.get(u.id) ?? new Set();
@@ -1967,7 +1983,7 @@ async function rejectPending(ctx, handle, reasonCode) {
 
 export async function verifyAll(ctx) {
   const before = listAccountsAndTiers(ctx.secrets);
-  const submitted = await submitOwnedAccounts(ctx, before, { founders: true });
+  const submitted = await submitFounderAccounts(ctx, before);
   for (const s of submitted) ctx.log(`verify ${s.handle}: ${s.ok ? 'submitted its own full request' : `could not submit: ${s.why}`}`);
   const approvedRows = await approvePending(ctx);
   const after = listAccountsAndTiers(ctx.secrets);

@@ -65,22 +65,7 @@ import {
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
 import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import type { AffiliatePayoutLedger } from './ledger-client.js';
-import {
-  AFFILIATE_PAYOUT_RESIDUAL,
-  AffiliatePayoutRefuseError,
-  affiliateFreezeHonestyLine,
-  affiliateMemberListStatusLine,
-  affiliateTreeStatusLine,
-} from './affiliates/admin-tree-read.js';
-import {
-  affiliatePayoutPlanStatusLine,
-  assertPayoutRateProvenance,
-  planAffiliatePayout,
-  postAffiliatePayout,
-  affiliatePayoutLegKeys,
-} from './affiliates/payout-engine.js';
-import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
+import { affiliateFreezeHonestyLine, affiliateMemberListStatusLine, affiliateTreeStatusLine } from './affiliates/admin-tree-read.js';
 import {
   AffiliateProgrammeDepthInvalidError,
   AffiliateProgrammeDepthUnsetError,
@@ -551,20 +536,6 @@ export function toTrpcError(err: unknown): TRPCError {
   if (err instanceof AccrualRateRefuseError) {
     return new TRPCError({
       code: 'PRECONDITION_FAILED',
-      message: `${err.message} [${err.residual}]`,
-      cause: err,
-    });
-  }
-
-  if (err instanceof AffiliatePayoutRefuseError) {
-    const code =
-      err.code === 'affiliate.payout.idempotency_conflict'
-        ? 'CONFLICT'
-        : err.code === 'affiliate.payout.outcome_unknown'
-          ? 'INTERNAL_SERVER_ERROR'
-          : 'PRECONDITION_FAILED';
-    return new TRPCError({
-      code,
       message: `${err.message} [${err.residual}]`,
       cause: err,
     });
@@ -1114,14 +1085,6 @@ const inlineSchema38 = z.object({
   rootId: z.string().guid().nullable(),
   statusLine: z.string(),
 });
-const inlineSchema39 = z.object({
-  feeEventId: z.string().min(1).max(120).optional(),
-  beneficiaryId: z.string().guid().optional(),
-  dryRun: z.boolean().optional(),
-  confirmOperatorId: z.string().max(128).nullish(),
-  approvalId: z.string().max(128).nullish(),
-  operationId: z.string().max(128).nullish(),
-});
 const inlineSchema40 = z.object({
   feeEventId: z.string().min(1).max(120),
   userId: z.string().guid(),
@@ -1266,7 +1229,6 @@ export function createIdentityRouter(
     accruals?: AccrualStore;
     accrualTierLaw?: AccrualTierLaw;
     programmeDepth?: number;
-    ledger?: AffiliatePayoutLedger;
     kycDocs?: KycDocumentVault;
     bindKycProviderRef?: (input: BindProviderRefInput) => Promise<BindProviderRefResult>;
     kycDocumentReviews?: (userId: string, documentIds: readonly string[]) => Promise<Map<string, DocumentReview>>;
@@ -1329,7 +1291,6 @@ export function createIdentityRouter(
   const accruals = options.accruals;
   const accrualTierLaw = options.accrualTierLaw ?? UNPUBLISHED_ACCRUAL_TIER_LAW;
   const programmeDepth = options.programmeDepth;
-  const ledger = options.ledger;
   const kycDocs = options.kycDocs;
   const bindKycProviderRef = options.bindKycProviderRef;
   const kycDocumentReviews = options.kycDocumentReviews;
@@ -3821,8 +3782,6 @@ export function createIdentityRouter(
                 accruedAt: r.accruedAt.toISOString(),
                 status: r.payout.status,
                 reason: r.payout.reason,
-                attempts: r.attempts,
-                nextAttemptAt: r.nextAttemptAt?.toISOString() ?? null,
               })),
             };
           } catch (err) {
@@ -3831,88 +3790,6 @@ export function createIdentityRouter(
         },
         kycProfileRefusal,
       ),
-
-      payout: scopedProcedure('admin:write')
-        .input(inlineSchema39)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            await requireLiveStaffSession(ctx.principal);
-            const maxTierDepth = requireProgrammeDepth(programmeDepth);
-            assertPayoutRateProvenance([], accrualTierLaw);
-
-            const feeEventId = input.feeEventId?.trim() ?? '';
-            if (!feeEventId) {
-              throw new AffiliatePayoutRefuseError(
-                'feeEventId is required — a payout idempotency key must be derived from the business event, never a clock',
-                'affiliate.payout.invalid',
-                AFFILIATE_PAYOUT_RESIDUAL,
-              );
-            }
-
-            const rows = await requireAccruals().listByFeeEvent(feeEventId);
-            if (!freeze) {
-              throw new AffiliatePayoutRefuseError(
-                'Affiliate payout cannot run — no freeze service is wired, so the frozen beneficiary set is unknown',
-                'affiliate.payout.freeze_unwired',
-                AFFILIATE_PAYOUT_RESIDUAL,
-              );
-            }
-            const frozen = await freeze.frozenIds();
-            const payRows = input.beneficiaryId ? rows.filter((r) => r.beneficiaryId === input.beneficiaryId) : rows;
-            const cannotReceive = await beneficiariesWhoCannotReceive(auth, payRows);
-
-            const plan = planAffiliatePayout({
-              feeEventId,
-              rows: payRows,
-              law: accrualTierLaw,
-              frozenBeneficiaryIds: frozen,
-              cannotReceiveBeneficiaryIds: cannotReceive,
-              maxTierDepth,
-            });
-
-            if (input.dryRun === true) {
-              return {
-                posted: false as const,
-                feeEventId: plan.feeEventId,
-                asset: plan.asset,
-                totalCommission: plan.totalCommission,
-                legCount: plan.legs.length,
-                beneficiaryCount: plan.beneficiaryCount,
-                idempotencyKeys: plan.legs.flatMap(affiliatePayoutLegKeys),
-                statusLine: affiliatePayoutPlanStatusLine(plan),
-              };
-            }
-
-            if (!ledger) {
-              throw new AffiliatePayoutRefuseError(
-                'Affiliate payout cannot post — no ledger client is wired into this deployment',
-                'affiliate.payout.ledger_unwired',
-                AFFILIATE_PAYOUT_RESIDUAL,
-              );
-            }
-
-            requireMfa(ctx.principal);
-            const { approverId: confirmOperatorId } = await consumePrivileged(ctx.principal.userId, input, 'affiliates.payout', {
-              feeEventId,
-            });
-
-            const store = requireAccruals();
-            const receipt = await postAffiliatePayout(ledger, plan, (leg, txId) => store.markPaid({ feeEventId, hop: leg.hop }, txId));
-            return {
-              posted: true as const,
-              feeEventId: receipt.feeEventId,
-              asset: receipt.asset,
-              totalCommission: receipt.totalCommission,
-              legCount: receipt.legCount,
-              beneficiaryCount: receipt.beneficiaryCount,
-              idempotencyKeys: receipt.idempotencyKeys,
-              statusLine: affiliatePayoutPlanStatusLine(plan),
-              confirmOperatorId,
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
 
       accrueDryRun: scopedProcedure('admin:read')
         .input(inlineSchema40)
@@ -3986,7 +3863,7 @@ export function createIdentityRouter(
               maxDepth,
               mode: 'durable',
             });
-            const inserted = await store.saveRows(out.rows, 'operator');
+            const inserted = await store.saveRows(out.rows);
             const stored = await store.listByFeeEvent(input.feeEventId);
             return {
               inserted,

@@ -47,7 +47,7 @@ import { stamp } from '../shared/time';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
-import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
+import { resolveAlias, coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { searchCopy } from './search-copy';
 import { useNow, useTimeout, useWhenSet } from '../shared/outside';
@@ -1325,6 +1325,8 @@ function SearchPanel({
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle');
   const missed = !isSlash && !found && settled && answered;
+  /** Then a name that isn't found may still be a market, so the window doesn't say that there is no match. */
+  const marketsUnread = source.status === 'error' || source.status === 'refused';
   const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
     ? start
@@ -1348,7 +1350,9 @@ function SearchPanel({
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
   const onlyHelp = words.length > 0 && !isSlash && !found;
   const unpicked = (answer?.choose === true || onlyHelp) && pickedFor !== trimmed;
-  const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage;
+  /** With "Open Help" alone in the list nothing is chosen yet, so what is found next stands above it, in its own place. */
+  const onlyHelpStood = standing.keys.every((key) => key === 'help:all') && pickedFor !== trimmed;
+  const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage && !onlyHelpStood;
   /** While nothing is typed, the desk's list opens on the market it is on, and `active` counts from there. */
   const homeOf = (list: readonly string[]) => (steps && !words.length ? Math.max(0, list.indexOf(`traded:${values.market}`)) : 0);
   const cursorIn = (list: readonly string[]) => (list.length ? (active + homeOf(list)) % list.length : 0);
@@ -1366,10 +1370,15 @@ function SearchPanel({
   useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
   const [recent, setRecent] = useState(readRecent);
+  /** The desk that is open takes another market by its final address: the redirect from the short one would build the whole desk anew. */
+  const onThisDesk = (href: string): string => {
+    const room = futures && href.startsWith(`${DESK_PATH}/`) ? findRoom(href) : undefined;
+    return (room && resolveAlias(room, href)) ?? href;
+  };
   function openPath(href: string) {
     close();
     inputRef.current?.blur();
-    navigate(href);
+    navigate(onThisDesk(href));
   }
   function choose(row: Row | undefined, trade = false) {
     if (!row) return;
@@ -1959,7 +1968,7 @@ function SearchPanel({
               {note}
             </p>
           ))}
-          {!found && settled && !tries.length && (
+          {!found && settled && !tries.length && !marketsUnread && (
             <div className="finder-none" role="status">
               <span className="finder-none__name">{t('No match.')}</span>
               <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
@@ -2160,7 +2169,8 @@ function marketsNote(
 ): string | null {
   if (!typed) return null;
   if (loading) return t('Finding markets');
-  if (source.status === 'error') return t('Markets can’t be searched right now. Screens and Help still are.');
+  if (source.status === 'error' || source.status === 'refused')
+    return t('Markets can’t be searched right now. Screens and Help still are.');
   return null;
 }
 

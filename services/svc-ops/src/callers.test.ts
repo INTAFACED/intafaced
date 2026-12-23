@@ -35,9 +35,6 @@ const NEEDS: Record<string, readonly string[]> = {
     'restore.record',
     'restore.start',
     'restore.step',
-    'staffHolds.confirm',
-    'staffHolds.place',
-    'staffHolds.release',
   ],
   'admin:write': ['alerts.acknowledge', 'alerts.snooze', 'alerts.unsnooze', 'compliance.inboxes.define', 'consoleMode.set'],
   'admin:compliance': [
@@ -60,7 +57,6 @@ const NEEDS: Record<string, readonly string[]> = {
     'restore.run',
     'restore.runs',
     'restore.watermarks',
-    'staffHolds.list',
   ],
   'ops:write': [
     'outreach.privacyAdvance',

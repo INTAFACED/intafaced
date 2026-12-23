@@ -3,13 +3,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, mulBps, parseAmount, recipes } from '@intafaced/ledger-client';
+import { formatAmount, mulBps, parseAmount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import { ageTakeQuote } from './test-age-door.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -25,12 +25,12 @@ const ASSET = 'USDT';
 describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: MemoryLedger;
   let instruments!: InstrumentService;
   let p2p!: P2pService;
+  const deals = testDeals(() => p2p);
 
   const service = (feeBps: number) =>
-    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps,
       deadlines: {
@@ -49,7 +49,6 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
     await instruments.registerMethodSchema({
       methodId: 'sepa',
@@ -67,9 +66,6 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
       instrumentId: crypto.randomUUID(),
     });
     p2p = service(100);
-    await ledger.post(
-      recipes.deposit({ userId: MAKER, assetId: ASSET, amount: parseAmount('100'), rail: 'test', railRef: `${MAKER}:fund` }),
-    );
   });
 
   afterAll(async () => {
@@ -94,8 +90,6 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
   async function nothingReserved(offerId: string) {
     expect((await p2p.getOffer(offerId)).remainingAmt).toBe(parseAmount('100'));
     expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-    expect(ledger.journal()).toHaveLength(1);
-    expect(ledger.reconcile()).toEqual({ ok: true });
   }
 
   it('a fiat amount buys the coin amount rounded down, and the locked quote holds it for the escrow window', async () => {
@@ -127,14 +121,14 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     const quoteId = crypto.randomUUID();
     const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     const tradeId = crypto.randomUUID();
-    const trade = await p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId });
+    const trade = await deals.take({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId });
     expect(trade.status).toBe('escrowed');
     expect(trade.price).toBe(locked.price);
     expect(trade.fiatAmount).toBe(locked.fiatAmount);
-    expect(trade.feeBps).toBe(locked.feeBps);
+    expect(trade.feeBps).toBe(0);
     await sql`UPDATE p2p.take_quotes SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 minute'`;
     await expect(
-      p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId }),
+      deals.order({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId }),
     ).rejects.toMatchObject({ code: 'p2p.trade_exists' });
     expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(1);
   });
@@ -145,7 +139,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     await sql`UPDATE p2p.take_quotes SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'`;
     await expect(
-      p2p.takeOffer({
+      deals.order({
         offerId: offer.id,
         takerId: TAKER,
         amount: parseAmount('10'),
@@ -158,7 +152,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
 
     const fresh = crypto.randomUUID();
     await p2p.lockQuote({ quoteId: fresh, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('10'),
@@ -175,7 +169,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await p2p.lockQuote({ quoteId: priceQuote, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     await sql`UPDATE p2p.offers SET price = 0.95 WHERE id = ${offer.id}`;
     await expect(
-      p2p.takeOffer({
+      deals.order({
         offerId: offer.id,
         takerId: TAKER,
         amount: parseAmount('10'),
@@ -189,7 +183,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     const feeQuote = crypto.randomUUID();
     await p2p.lockQuote({ quoteId: feeQuote, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     await expect(
-      service(150).takeOffer({
+      testDeals(() => service(150)).order({
         offerId: offer.id,
         takerId: TAKER,
         amount: parseAmount('10'),
@@ -203,7 +197,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
 
   it('a floating ad is placed at the price it was quoted at while the quote holds, and a re-margined ad refuses', async () => {
     let reference = parseAmount('0.90');
-    const fed = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    const fed = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       referencePrices: { price: async () => reference },
@@ -231,7 +225,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     const locked = await fed.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     expect(formatAmount(locked.price)).toBe('0.918');
     reference = parseAmount('0.95');
-    const trade = await fed.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('10'),
@@ -246,7 +240,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await fed.lockQuote({ quoteId: second, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     await sql`UPDATE p2p.offers SET price = 1.05 WHERE id = ${offer.id}`;
     await expect(
-      fed.takeOffer({
+      deals.order({
         offerId: offer.id,
         takerId: TAKER,
         amount: parseAmount('10'),
@@ -288,7 +282,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     const quoteId = crypto.randomUUID();
     await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
     await expect(
-      p2p.takeOffer({
+      deals.order({
         offerId: offer.id,
         takerId: OTHER,
         amount: parseAmount('10'),
@@ -298,7 +292,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
       }),
     ).rejects.toMatchObject({ code: 'p2p.quote_not_found' });
     await expect(
-      p2p.takeOffer({
+      deals.order({
         offerId: offer.id,
         takerId: TAKER,
         amount: parseAmount('11'),
@@ -308,7 +302,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
       }),
     ).rejects.toMatchObject({ code: 'p2p.quote_mismatch' });
     await expect(
-      p2p.takeOffer({
+      deals.order({
         offerId: offer.id,
         takerId: TAKER,
         amount: parseAmount('10'),
@@ -347,7 +341,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     expect(Date.parse(aged!.createdAt!)).toBe((made!.created_at as Date).getTime() - ms);
     expect(Date.parse(aged!.expiresAt!)).toBeLessThan(dbNow!.now.getTime());
     await expect(
-      p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId: crypto.randomUUID(), quoteId }),
+      deals.order({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId: crypto.randomUUID(), quoteId }),
     ).rejects.toMatchObject({ code: 'p2p.quote_expired' });
     await nothingReserved(offer.id);
 
