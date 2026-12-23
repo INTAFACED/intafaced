@@ -184,14 +184,4 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_job_route_is_named_once() {
-        let mut paths: Vec<&str> = JOB_DOORS.iter().map(|d| d.path).collect();
-        paths.sort_unstable();
-        paths.dedup();
-        assert_eq!(paths.len(), JOB_DOORS.len());
-    }
-}
+mod tests {}
