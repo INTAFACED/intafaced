@@ -7,11 +7,8 @@
 )]
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use svc_dex::env::{self, DexEnv};
-use svc_dex::quote::set::{INTERNAL_BOOK_FEE_UNSET, venues_for};
 
 fn load_with(overrides: &[(&str, &str)]) -> Result<DexEnv, String> {
     let mut source: BTreeMap<String, String> = [
@@ -25,55 +22,6 @@ fn load_with(overrides: &[(&str, &str)]) -> Result<DexEnv, String> {
         source.insert((*k).to_owned(), (*v).to_owned());
     }
     env::load(&source).map_err(|e| e.message)
-}
-
-struct NoWire;
-
-impl Fetch for NoWire {
-    fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
-        panic!("building the venue set fetched {}", req.url)
-    }
-}
-
-fn venue_env(loaded: &DexEnv) -> DexEnv {
-    let mut e = loaded.clone();
-    e.quote_max_age_ms = Some(2_000);
-    e.dex_quote_depth = Some(50);
-    e.external_venues = Vec::new();
-    e
-}
-
-fn fetch() -> Arc<dyn Fetch> {
-    Arc::new(NoWire)
-}
-
-#[test]
-fn a_blank_internal_book_fee_stays_unset_so_the_quote_refuses() {
-    for raw in ["   ", ""] {
-        let e = load_with(&[("DEX_INTERNAL_BOOK_FEE_BPS", raw)]).unwrap();
-        assert_eq!(e.internal_book_fee_bps, None, "{raw:?} is unset, not 0");
-        assert!(e.internal_book_enabled);
-        let refused = venues_for(&venue_env(&e), None, &fetch(), "ROW")
-            .err()
-            .unwrap_or_else(|| panic!("{raw:?}: the enabled internal book quoted with no fee"));
-        assert_eq!(refused.code, INTERNAL_BOOK_FEE_UNSET);
-        assert_eq!(refused.trpc, "SERVICE_UNAVAILABLE");
-    }
-}
-
-#[test]
-fn an_explicit_internal_book_fee_loads_and_zero_quotes_at_zero() {
-    let zero = load_with(&[("DEX_INTERNAL_BOOK_FEE_BPS", "0")]).unwrap();
-    assert_eq!(zero.internal_book_fee_bps, Some(0));
-    let venues = venues_for(&venue_env(&zero), None, &fetch(), "ROW").unwrap();
-    let ids: Vec<&str> = venues.iter().map(|v| v.id()).collect();
-    assert_eq!(ids, ["internal-book"]);
-    assert_eq!(venues[0].fee_bps(), 0);
-
-    let explicit = load_with(&[("DEX_INTERNAL_BOOK_FEE_BPS", "20")]).unwrap();
-    assert_eq!(explicit.internal_book_fee_bps, Some(20));
-    let padded = load_with(&[("DEX_INTERNAL_BOOK_FEE_BPS", "  15  ")]).unwrap();
-    assert_eq!(padded.internal_book_fee_bps, Some(15));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 import { tradeOpsRoute } from '@/lib/trade-ops/bff';
 import { BLOCKERS } from '@/lib/trade-ops/blockers';
 import { carryOutBust, proposeBust, startReconcileSweep } from '@/lib/trade-ops/desk-reads';
-import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
+import { readApproval } from '@/lib/trade-ops/approval-read';
 import { blocked, refused } from '@/lib/trade-ops/outcome';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +45,7 @@ export const POST = (req: Request) =>
       if (typeof body.approvalId !== 'string' || !TOKEN.test(body.approvalId.trim()))
         return refused('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.', 400);
       const approvalId = body.approvalId.trim();
-      const approval = await readMatchingApproval(ctx, approvalId);
+      const approval = await readApproval(ctx, approvalId);
       if (approval.kind !== 'ok') return approval;
       if (approval.data.status !== 'APPROVED')
         return refused(

@@ -193,14 +193,13 @@ const identityRefusal = (status: number, intafacedCode: string) => ({
 let identity: StandIn;
 let bank: StandIn;
 let pay: StandIn;
-let matching: StandIn;
 let protocol: StandIn;
 let edge: Edge;
 let unwiredEdge: Edge;
 const children: ChildProcess[] = [];
 let sandboxToken = '';
 
-const allStandIns = () => [identity, bank, pay, matching, protocol];
+const allStandIns = () => [identity, bank, pay, protocol];
 
 beforeAll(async () => {
   sandboxToken = (
@@ -252,14 +251,12 @@ beforeAll(async () => {
     }
     json(res, 200, { ok: true });
   });
-  matching = await standIn((seen, res) => (seen.url === '/health' ? json(res, 200, { halted: true }) : json(res, 200, { inFlight: [] })));
   protocol = await standIn((_seen, res) => json(res, 200, { result: { data: { ok: true } } }));
 
   edge = await bootEdge({
     IDENTITY_URL: identity.url,
     BANK_URL: bank.url,
     PAY_URL: pay.url,
-    MATCHING_URL: matching.url,
     PROTOCOL_URL: protocol.url,
   });
   children.push(edge.child);
@@ -267,7 +264,6 @@ beforeAll(async () => {
     IDENTITY_URL: identity.url,
     BANK_URL: bank.url,
     PAY_URL: pay.url,
-    MATCHING_URL: undefined,
     PROTOCOL_URL: protocol.url,
   });
   children.push(unwiredEdge.child);

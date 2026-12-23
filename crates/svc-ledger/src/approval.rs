@@ -263,16 +263,7 @@ mod tests {
             "svc-ledger",
             "POSTING_FREEZE"
         ));
-        assert!(is_protective(
-            "matching.halt",
-            "svc-matching",
-            "halt:market-1"
-        ));
-        assert!(!is_protective(
-            "ledger.freeze",
-            "svc-matching",
-            "posting_freeze"
-        ));
+        assert!(!is_protective("ledger.freeze", "svc-pay", "posting_freeze"));
         assert!(!is_protective(
             "ledger.unfreeze",
             "svc-ledger",

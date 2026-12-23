@@ -18,8 +18,6 @@ function plant(files) {
   for (const [name, src] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), src);
   return dir;
 }
-const real = (name) => fs.readFileSync(path.join(REAL, name), 'utf8');
-const withLine = (src, line) => src.replace(/^\/\/ World: .*$/m, line);
 const run = (dir) => spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encoding: 'utf8' });
 
 test('every real journey file declares at least what it changes, and the CLI passes', () => {
@@ -35,26 +33,22 @@ test('every real journey file declares at least what it changes, and the CLI pas
 });
 
 test('planted: the run-1247 leak (#7539). One file rests a bid and holds the maker, the next restarts the maker; undeclared, both fail', () => {
+  const rests = "await me.post('/api/v1/orders', { symbol });\ntool('local-test-market.mjs', 'hold', 'BTC/USDT');\n";
+  const restarts = "tool('local-test-market.mjs', 'start');\ntool('local-test-stack.mjs', 'restart', 'trade');\n";
   const dir = plant({
-    'J-derivatives-04-custodial.pw.mjs': withLine(real('J-derivatives-04-custodial.pw.mjs'), '// World: none'),
-    'J-derivatives-02-custodial.pw.mjs': withLine(real('J-derivatives-02-custodial.pw.mjs'), '// World: book, gates'),
-    'J-cex-spot-10-custodial.pw.mjs': real('J-cex-spot-10-custodial.pw.mjs'),
+    'J-planted-02.pw.mjs': `// World: none\n${rests}`,
+    'J-planted-03.pw.mjs': `// World: book, gates\n${restarts}`,
   });
   const rows = Object.fromEntries(scan(dir).map((r) => [r.file, r]));
-  assert.deepEqual(rows['J-derivatives-04-custodial.pw.mjs'].missing.sort(), ['book', 'market']);
-  assert.deepEqual(rows['J-derivatives-02-custodial.pw.mjs'].missing.sort(), ['market', 'restart']);
-  assert.deepEqual(rows['J-cex-spot-10-custodial.pw.mjs'].missing, []);
+  assert.deepEqual(rows['J-planted-02.pw.mjs'].missing.sort(), ['book', 'market']);
+  assert.deepEqual(rows['J-planted-03.pw.mjs'].missing.sort(), ['market', 'restart']);
   const cli = run(dir);
   assert.equal(cli.status, 1);
-  assert.match(cli.stderr, /J-derivatives-04-custodial\.pw\.mjs: changes (?:book, market|market, book) but does not declare it/);
-  assert.match(
-    cli.stderr,
-    /J-derivatives-02-custodial\.pw\.mjs: changes .*market.*restart|J-derivatives-02-custodial\.pw\.mjs: changes .*restart.*market/,
-  );
+  assert.match(cli.stderr, /J-planted-02\.pw\.mjs: changes (?:book, market|market, book) but does not declare it/);
+  assert.match(cli.stderr, /J-planted-03\.pw\.mjs: changes (?:.*market.*restart|.*restart.*market)/);
   const fixed = plant({
-    'J-derivatives-04-custodial.pw.mjs': real('J-derivatives-04-custodial.pw.mjs'),
-    'J-derivatives-02-custodial.pw.mjs': real('J-derivatives-02-custodial.pw.mjs'),
-    'J-cex-spot-10-custodial.pw.mjs': real('J-cex-spot-10-custodial.pw.mjs'),
+    'J-planted-02.pw.mjs': `// World: book, market\n${rests}`,
+    'J-planted-03.pw.mjs': `// World: market, restart\n${restarts}`,
   });
   assert.equal(run(fixed).status, 0);
 });
