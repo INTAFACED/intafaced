@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPoller, setDefaultPoller } from '../../../data/poll';
 import { createApiClient } from '../../../shared/api';
 import { SessionReactContext, type SessionContext } from '../../session/session';
-import { orderReviewOpened, orderSettled } from '../venue/account-moves';
+import { accountMoved, orderReviewOpened, orderSettled } from '../venue/account-moves';
+import { VENUE_POLL_MS } from '../venue/poll';
+import { useVenueRead } from '../venue/shared-read';
 import {
   advisoryReached,
   coolDownWarns,
@@ -216,5 +218,122 @@ describe('risk limit polling and immediate refresh on order/fill/review', () => 
 
     await act(async () => void (await vi.advanceTimersByTimeAsync(15_000)));
     expect(calls).toBe(3);
+  });
+
+  // Catches: mark-to-market accountValue movement on an open position or duplicate hooks triggering risk-limit refresh storms or aborting in-flight reads.
+  it('ignores changing accountValue while a position is open and coalesces concurrent refreshes without aborting in-flight reads', async () => {
+    vi.useFakeTimers();
+    setDefaultPoller(createPoller({ now: () => Date.now(), elapsed: () => Date.now() }));
+    let riskCalls = 0;
+    let aborted = 0;
+    let accountValue = 1000;
+    let holdNext = false;
+    const held: Array<() => void> = [];
+
+    const fetchImpl: typeof fetch = (input, init) => {
+      riskCalls += 1;
+      init?.signal?.addEventListener('abort', () => {
+        aborted += 1;
+      });
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const data = url.includes('dailyLoss.get')
+        ? { venue: VENUE, owner: OWNER, asset: null, active: null, pending: null, today: null }
+        : url.includes('coolDown.get')
+          ? { venue: VENUE, owner: OWNER, active: null, pending: null, cooling: null }
+          : { venue: VENUE, owner: OWNER, active: null, pending: null, countsFrom: null, counted: null };
+      const reply = () =>
+        new Response(JSON.stringify({ result: { data } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      if (!holdNext) return Promise.resolve(reply());
+      return new Promise<Response>((resolve) => {
+        held.push(() => resolve(reply()));
+      });
+    };
+
+    const loadBalances = vi.fn(async () => {
+      accountValue += 1;
+      return {
+        ok: true as const,
+        data: { asOf: new Date(Date.now()).toISOString(), value: [{ asset: 'USDC', total: String(accountValue) }] },
+      };
+    });
+    const loadPositions = vi.fn(async () => ({
+      ok: true as const,
+      data: { asOf: new Date(Date.now()).toISOString(), value: [{ symbol: 'BTC-PERP', size: '0.1' }] },
+    }));
+    const loadOrders = vi.fn(async () => ({
+      ok: true as const,
+      data: { asOf: new Date(Date.now()).toISOString(), value: [] },
+    }));
+
+    function DuplicateRiskConsumers() {
+      useVenueRead(loadBalances, `b:${OWNER}`, VENUE_POLL_MS);
+      useVenueRead(loadPositions, `p:${OWNER}:true`, VENUE_POLL_MS);
+      useVenueRead(loadOrders, `o:${OWNER}`, VENUE_POLL_MS);
+      // Two subscribers per key (mirroring DeskAccount + VenueTicket).
+      useDailyLoss(OWNER, { terms: true });
+      useDailyLoss(OWNER, { terms: true });
+      useCoolDown(OWNER);
+      useCoolDown(OWNER);
+      useTradeLimit(OWNER);
+      useTradeLimit(OWNER);
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const session = sessionWith(fetchImpl);
+    await act(async () =>
+      root?.render(
+        <SessionReactContext.Provider value={session}>
+          <DuplicateRiskConsumers />
+        </SessionReactContext.Provider>,
+      ),
+    );
+    await act(async () => void (await Promise.resolve()));
+    expect(riskCalls).toBe(3);
+
+    // Balance accountValue changes on every 2 s read while the position is open, plus direct state moves: zero extra risk calls.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS * 5)));
+    await act(async () => {
+      accountMoved(OWNER, 'state');
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(loadBalances.mock.calls.length).toBeGreaterThanOrEqual(5);
+    expect(riskCalls).toBe(3);
+
+    // Coalescing across duplicate hooks and preserving in-flight requests without aborting them.
+    holdNext = true;
+    await act(async () => {
+      orderSettled(OWNER);
+      orderSettled(OWNER);
+      accountMoved(OWNER, 'fills');
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Exactly 1 request per key (3 total), not 2×3 or 3×3.
+    expect(riskCalls).toBe(6);
+    expect(aborted).toBe(0);
+
+    // Another event while those 3 are in flight does NOT abort them; queues 1 follow-up each once they settle.
+    holdNext = false;
+    await act(async () => {
+      orderReviewOpened(OWNER);
+      await Promise.resolve();
+    });
+    expect(aborted).toBe(0);
+    expect(riskCalls).toBe(6);
+
+    await act(async () => {
+      for (const resolve of held.splice(0)) resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(aborted).toBe(0);
+    expect(riskCalls).toBe(9);
   });
 });

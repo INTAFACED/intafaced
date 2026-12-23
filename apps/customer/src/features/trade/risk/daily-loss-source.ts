@@ -60,6 +60,62 @@ const IDLE_LIMIT_INTERVAL = 60_000;
 const ACTIVE_LIMIT_INTERVAL = 5_000;
 const NOOP_POLL = { start() {}, stop() {} };
 
+interface RiskRefreshSlot {
+  inflight: boolean;
+  queued: boolean;
+  scheduled: boolean;
+}
+
+const riskSlots = new WeakMap<Poller, Map<string, RiskRefreshSlot>>();
+
+function slotFor(poller: Poller, key: string): RiskRefreshSlot {
+  let byKey = riskSlots.get(poller);
+  if (!byKey) {
+    byKey = new Map();
+    riskSlots.set(poller, byKey);
+  }
+  let slot = byKey.get(key);
+  if (!slot) {
+    slot = { inflight: false, queued: false, scheduled: false };
+    byKey.set(key, slot);
+  }
+  return slot;
+}
+
+function trackRiskFetch<T>(poller: Poller, key: string, fetcher: Fetcher<T>): Fetcher<T> {
+  return async (signal) => {
+    const slot = slotFor(poller, key);
+    slot.inflight = true;
+    try {
+      return await fetcher(signal);
+    } finally {
+      slot.inflight = false;
+      if (slot.queued) {
+        slot.queued = false;
+        requestRiskRefresh(poller, key);
+      }
+    }
+  };
+}
+
+function requestRiskRefresh(poller: Poller, key: string): void {
+  const slot = slotFor(poller, key);
+  if (slot.inflight) {
+    slot.queued = true;
+    return;
+  }
+  if (slot.scheduled) return;
+  slot.scheduled = true;
+  queueMicrotask(() => {
+    slot.scheduled = false;
+    if (slot.inflight) {
+      slot.queued = true;
+      return;
+    }
+    poller.refresh(key);
+  });
+}
+
 interface RiskPollBinding {
   readonly poller: Poller;
   readonly key: string | null;
@@ -80,9 +136,11 @@ function useRiskPolling({ poller, key, owner, fetcher, active }: RiskPollBinding
       return {
         start() {
           const refresh = (movedOwner: string) => {
-            if (movedOwner.toLowerCase() === lower) poller.refresh(key);
+            if (movedOwner.toLowerCase() === lower) requestRiskRefresh(poller, key);
           };
-          stopMoves = watchAccountMoves(refresh);
+          stopMoves = watchAccountMoves((movedOwner, part) => {
+            if (part === 'fills' || part === 'orders') refresh(movedOwner);
+          });
           stopSettled = watchOrderSettled(refresh);
           stopReview = watchOrderReview(refresh);
           if (active) stopFast = poller.source(key, fetcher, { intervalMs: ACTIVE_LIMIT_INTERVAL }).subscribe(() => undefined);
@@ -116,7 +174,9 @@ export function useDailyLoss(owner: string | null, { terms = false }: { terms?: 
     if (!env.userId)
       return { key: null, fetcher: null, source: constantSource<DailyLossView>({ status: 'refused', code: 'auth.required' }) };
     const key = `${viewKey(env.userId, owner)}${terms ? ':terms' : ''}`;
-    const fetcher: Fetcher<DailyLossView> = (signal) => env.api.call(DAILY_LOSS_GET, terms ? { owner, terms } : { owner }, { signal });
+    const fetcher = trackRiskFetch<DailyLossView>(env.poller, key, (signal) =>
+      env.api.call(DAILY_LOSS_GET, terms ? { owner, terms } : { owner }, { signal }),
+    );
     return { key, fetcher, source: env.poller.source<DailyLossView>(key, fetcher, { intervalMs: IDLE_LIMIT_INTERVAL }) };
   }, [env, owner, terms, override?.dailyLoss]);
   const view = useSource(binding.source);
@@ -162,7 +222,7 @@ export function useCoolDown(owner: string | null): Loadable<CoolDownView> {
     if (!env.userId)
       return { key: null, fetcher: null, source: constantSource<CoolDownView>({ status: 'refused', code: 'auth.required' }) };
     const key = coolKey(env.userId, owner);
-    const fetcher: Fetcher<CoolDownView> = (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal });
+    const fetcher = trackRiskFetch<CoolDownView>(env.poller, key, (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal }));
     return { key, fetcher, source: env.poller.source<CoolDownView>(key, fetcher, { intervalMs: IDLE_LIMIT_INTERVAL }) };
   }, [env, owner, override?.coolDown]);
   const view = useSource(binding.source);
@@ -207,7 +267,7 @@ export function useTradeLimit(owner: string | null): Loadable<TradeLimitView> {
     if (!env.userId)
       return { key: null, fetcher: null, source: constantSource<TradeLimitView>({ status: 'refused', code: 'auth.required' }) };
     const key = tradeLimitKey(env.userId, owner);
-    const fetcher: Fetcher<TradeLimitView> = (signal) => env.api.call(TRADE_LIMIT_GET, { owner }, { signal });
+    const fetcher = trackRiskFetch<TradeLimitView>(env.poller, key, (signal) => env.api.call(TRADE_LIMIT_GET, { owner }, { signal }));
     return { key, fetcher, source: env.poller.source<TradeLimitView>(key, fetcher, { intervalMs: IDLE_LIMIT_INTERVAL }) };
   }, [env, owner, override?.tradeLimit]);
   const view = useSource(binding.source);

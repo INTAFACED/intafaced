@@ -591,7 +591,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   notifyActivity(entry.key);
   if (entry.key.startsWith('b:') && before.data !== null && next !== null && next !== before.data) {
     const owner = entry.key.slice(2);
-    if (owner && owner !== 'null') {
+    if (owner && owner !== 'null' && isAccountFlat(owner)) {
       skippingKey = entry.key;
       try {
         accountMoved(owner, 'state');

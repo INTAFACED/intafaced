@@ -3,7 +3,8 @@ import { useBalance, useDeskView } from './desk-view';
 import { Segmented } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
-import { useVenueRead } from '../../venue/shared-read';
+import { useAccountPollMs, useVenueRead } from '../../venue/shared-read';
+import { VENUE_POLL_MS, VENUE_STATIC_POLL_MS } from '../../venue/poll';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../venue-api';
 import { isNotOffered } from '../../venue-api';
 import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
@@ -18,6 +19,7 @@ type T = ReturnType<typeof venueAccountCopy.useCopy>['t'];
 type Tab = 'fees' | 'vip' | 'account' | 'bills' | 'eligible';
 const TABS: readonly Tab[] = ['fees', 'vip', 'account', 'bills', 'eligible'];
 const ACCOUNT_POLL_MS = 60_000;
+const ACCOUNT_ACTIVE_POLL_MS = 5_000;
 const ACCOUNT_RETRY_MS = 10_000;
 const BILLS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -79,17 +81,12 @@ function Rate({ bps, t }: { bps: VenueFeeRates['makerFeeBps']; t: T }) {
 function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const fees = useVenueRead(
-    (signal) => api.publicFees(signal, venue.id),
-    `acct-fees:${venue.id}`,
-    ACCOUNT_POLL_MS,
-    undefined,
-    ACCOUNT_RETRY_MS,
-  );
+  const pollMs = useAccountPollMs(owner) > VENUE_POLL_MS ? VENUE_STATIC_POLL_MS : ACCOUNT_ACTIVE_POLL_MS;
+  const fees = useVenueRead((signal) => api.publicFees(signal, venue.id), `acct-fees:${venue.id}`, pollMs, undefined, ACCOUNT_RETRY_MS);
   const tier = useVenueRead(
     (signal) => api.feeTier(owner, signal, venue.id),
     `acct-tier:${venue.id}:${owner}`,
-    ACCOUNT_POLL_MS,
+    pollMs,
     undefined,
     ACCOUNT_RETRY_MS,
   );
@@ -173,10 +170,11 @@ function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T
 function VipPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
+  const pollMs = useAccountPollMs(owner) > VENUE_POLL_MS ? VENUE_STATIC_POLL_MS : ACCOUNT_ACTIVE_POLL_MS;
   const tier = useVenueRead(
     (signal) => api.feeTier(owner, signal, venue.id),
     `acct-tier:${venue.id}:${owner}`,
-    ACCOUNT_POLL_MS,
+    pollMs,
     undefined,
     ACCOUNT_RETRY_MS,
   );
