@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kycLadderLevelSchema } from './identity-kyc-levels.js';
 import { P2P_DELIST_REASONS } from './p2p-delist.js';
 import { P2P_FIELD_KEY, P2P_RULE_CLASS } from './p2p-rule-class.js';
 
@@ -72,6 +73,7 @@ export const errorEnvelopeSchema = z
                 requestId: z.string().optional(),
                 retryAfterSeconds: z.number().int().positive().optional(),
                 accountState: z.enum(['frozen', 'closed']).optional().catch(undefined),
+                requiredTier: kycLadderLevelSchema.optional().catch(undefined),
                 p2pLimit: p2pLimitSchema.optional().catch(undefined),
                 deviceAuthorisation: deviceAuthorisationSchema.optional().catch(undefined),
                 secondStep: secondStepSchema.optional().catch(undefined),
@@ -87,6 +89,7 @@ export const errorEnvelopeSchema = z
     code: z.string().optional(),
     retryAfterSeconds: z.number().int().positive().optional().catch(undefined),
     intafacedCode: z.string().optional(),
+    requiredTier: kycLadderLevelSchema.optional().catch(undefined),
     name: z.string().optional(),
     sent: z.literal(false).optional().catch(undefined),
   })

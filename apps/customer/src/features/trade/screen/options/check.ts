@@ -24,7 +24,7 @@ export function useCheckStatus(writer: RoomWriter, fallbackSymbol: string | null
         refresh();
         return setNote(t('Checked order', { status: result.data.status }));
       }
-      const words = roomWords({ reason: result.reason, message: result.message, code: result.code });
+      const words = roomWords(result);
       setNote(`${words.title}. ${words.body}`);
     },
     [api, fallbackSymbol, refresh, t, writer],

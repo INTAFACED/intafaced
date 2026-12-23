@@ -22,6 +22,7 @@ import {
 } from './desk-keys';
 import { QUICK_TOOLS } from './drawing-keys';
 import { MODIFIERS } from './modifier-keys';
+import { deskName } from '../../venue/desk-name';
 
 type Key = PlainSettingsKey;
 const MARKET_KEYS = { 'Key flatten': 'flatten', 'Key close position': 'closePosition', 'Key cancel orders': 'cancelOrders' } as const;
@@ -157,7 +158,7 @@ export function ShortcutsDialog({
   const [recording, setRecording] = useState<DeskKeyAction | null>(null);
   const [said, setSaid] = useState<{ text: string; problem: boolean; at: DeskKeyAction | null } | null>(null);
   const [offer, setOffer] = useState<{ action: DeskKeyAction; key: DeskKey } | null>(null);
-  const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: keyMarket.symbol }) : t(what));
+  const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: deskName(keyMarket.symbol) }) : t(what));
   const worksHere = ({ what }: Shortcut) => !namesMarket(what) || keyMarket.acts.includes(MARKET_KEYS[what]);
   const nameOf = (action: DeskKeyAction) => wordsOf(KEY_ACTION_WORDS[action]);
   const shown = (key: DeskKey) => keyParts(key, ALT).join('+');

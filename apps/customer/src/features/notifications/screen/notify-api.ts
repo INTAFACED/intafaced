@@ -47,6 +47,8 @@ import {
   NOTIFY_SET_CATEGORY_PREF,
   NOTIFY_UPDATE_ALERT,
   NOTIFY_SET_ALERT_ACTIVE,
+  NOTIFY_ANSWER_WAIT,
+  NOTIFY_CREATE_WAIT,
   NOTIFY_DELETE_ALERT,
   NOTIFY_ALERT_WEBHOOK_POLICY,
   NOTIFY_ALERT_TRIGGERS,
@@ -374,6 +376,24 @@ export function setPriceAlertActive(
     },
   );
 }
+
+export const WAITS_CHANGED = 'intafaced:waits-changed';
+const announced = <T>(result: ApiResult<T>): ApiResult<T> => {
+  if (result.ok) window.dispatchEvent(new Event(WAITS_CHANGED));
+  return result;
+};
+
+export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
+/** An order that waits: a price alert that carries what to prepare. */
+export const createWait = async (api: ApiClient, wait: NewWait, userId: string): Promise<ApiResult<{ alert: PriceAlert }>> =>
+  announced(
+    await api.call(NOTIFY_CREATE_WAIT, wait, {
+      accept: ({ alert }) => alert.userId === userId && alert.status === 'active' && alert.wait?.sentence === wait.wait.sentence,
+    }),
+  );
+
+export const answerWait = async (api: ApiClient, id: string, answer: 'opened' | 'passed'): Promise<ApiResult<{ alert: PriceAlert }>> =>
+  announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer }));
 
 export const deletePriceAlert = (api: ApiClient, id: string): Promise<ApiResult<{ deleted: boolean }>> =>
   api.call(NOTIFY_DELETE_ALERT, { id });

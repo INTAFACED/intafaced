@@ -169,7 +169,7 @@ export function useValueTime(search: string, first: string | null): ValueTime {
     };
   } else if (result.status === 'refused') {
     const own = VALUE_REFUSAL[result.code];
-    const words = refusalCopy(result.code);
+    const words = refusalCopy(result.code, result);
     read =
       !own && words.action
         ? { status: 'verify', words }

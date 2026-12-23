@@ -1,15 +1,22 @@
-import { accountStatusSchema, type AccountAction, type AccountRestriction } from '@intafaced/contracts/identity-account-status';
+import { accountStatusSchema, type AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
+import { IDENTITY_KYC_LEVELS_DESCRIBE } from '@intafaced/contracts/identity-kyc-procedures';
 import { Panel, PLine, Row, StatusWord } from '@intafaced/ui/app';
 import { dates } from '../../data';
 import { callAs } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { heldLevelWords, uiCopy } from '../../shared/ui-copy';
 import { useSession } from '../session';
 import { AccountAppeals } from './AccountAppeals';
 import { accountStatusCopy as copy } from './account-status-copy';
 import { Failure, Loading } from '../../shared/app-feedback';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
+import { verificationLadderCopy } from './verification-ladder-copy';
+import { asCleared, levelGates, type Ladder, type LevelGate } from './desk/ladder';
+import type { useVerificationLevel } from './screen/hub';
+
+type LevelRead = ReturnType<typeof useVerificationLevel>['resource'];
 
 export function useAccountStatus() {
   const { api, userId } = useSession();
@@ -22,18 +29,33 @@ export function useAccountStatus() {
   );
 }
 
-export function AccountStatus() {
-  const { resource, reload } = useAccountStatus();
-  return <AccountStatusPanel resource={resource} reload={reload} />;
+/** What the held level opens and what waits for a higher one; `held` says it in a sentence. */
+export function useLevelGates(level: LevelRead): { ladder: Ladder | null; gates: LevelGate[]; held: string | null } {
+  const { api, userId } = useSession();
+  const words = verificationLadderCopy.useCopy().t;
+  const ui = uiCopy.useCopy().t;
+  const { resource } = useResource((signal) => api.call(IDENTITY_KYC_LEVELS_DESCRIBE, {}, { signal }), `account-desk-ladder:${userId}`);
+  const mine = level.status === 'ready' ? level.data : null;
+  const ladder = resource.status === 'ready' ? asCleared(resource.data, mine?.tradingOnly) : null;
+  return {
+    ladder,
+    gates: levelGates(ladder, words),
+    held: mine && heldLevelWords(ui, mine.tradingOnly ? 'trading' : mine.tier),
+  };
 }
 
-export type LevelGate = { action: AccountAction; needs: string };
+export function AccountStatus({ level }: { level: LevelRead }) {
+  const { resource, reload } = useAccountStatus();
+  const { gates, held } = useLevelGates(level);
+  return <AccountStatusPanel resource={resource} reload={reload} gates={gates} held={held} />;
+}
 
 export function AccountStatusPanel({
   resource,
   reload,
   gates = [],
-}: ReturnType<typeof useAccountStatus> & { gates?: readonly LevelGate[] }) {
+  held = null,
+}: ReturnType<typeof useAccountStatus> & { gates?: readonly LevelGate[]; held?: string | null }) {
   const { t, Copy } = copy.useCopy();
   const { timeZone } = usePreferences();
 
@@ -52,8 +74,8 @@ export function AccountStatusPanel({
       );
     const status = resource.data;
     if (!status) return null;
-    const gated = gates.filter((gate) => !status.cannot.some((c) => c.action === gate.action));
-    const canStill = status.canStill.filter((action) => !gated.some((gate) => gate.action === action));
+    const gated = gates.filter((gate) => !('action' in gate && status.cannot.some((c) => c.action === gate.action)));
+    const canStill = status.canStill.filter((action) => !gated.some((gate) => 'action' in gate && gate.action === action));
     const graceUntil = status.state === 'closed' ? (status.restrictions.find((r) => r.kind === 'closed')?.graceUntil ?? null) : null;
     const stateTone = status.state === 'active' ? 'done' : status.state === 'restricted' ? 'waiting' : 'plain';
     return (
@@ -118,10 +140,14 @@ export function AccountStatusPanel({
             <h3 className="app-subhead">
               <Copy k="waits" />
             </h3>
+            {held ? <PLine>{held}</PLine> : null}
             <ul className="app-rows" data-testid="account-status__waits">
               {gated.map((gate) => (
-                <li key={gate.action}>
-                  <Row name={t(`action_${gate.action}`)} sub={t('needsLevel', { level: gate.needs })} />
+                <li key={'action' in gate ? gate.action : gate.screen}>
+                  <Row
+                    name={'action' in gate ? t(`action_${gate.action}`) : t(`screen_${gate.screen}`)}
+                    sub={t('needsLevel', { level: gate.needs })}
+                  />
                 </li>
               ))}
             </ul>

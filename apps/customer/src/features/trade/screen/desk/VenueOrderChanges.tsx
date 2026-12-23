@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { marketName, num } from '../../../../data';
+import { num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
@@ -29,6 +29,7 @@ import { canonical } from '../futures/venue-protect-logic';
 import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { spotVenueCopy } from './venue-copy';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName, namesIn } from '../../venue/desk-name';
 
 type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
 
@@ -71,7 +72,7 @@ function notDone(t: T, answer: ActionResult): Note {
     case 'outcome':
       return answer.outcome.accepted
         ? null
-        : { tone: 'bad', text: t('Change refused', { detail: answer.outcome.refusal.detail }), code: answer.outcome.refusal.code };
+        : { tone: 'bad', text: t('Change refused', { detail: namesIn(answer.outcome.refusal.detail) }), code: answer.outcome.refusal.code };
   }
 }
 
@@ -113,7 +114,7 @@ function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: stri
           answer.kind === 'refused'
             ? answer.message
             : answer.kind === 'outcome' && !answer.outcome.accepted
-              ? answer.outcome.refusal.detail
+              ? namesIn(answer.outcome.refusal.detail)
               : bad.text;
         return { ...bad, text: t('Replace refused after cancel', { detail }) };
       }
@@ -320,7 +321,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
     <Sheet
       open
       role="alertdialog"
-      title={t('Edit title', { side: opened.side, symbol: opened.symbol })}
+      title={t('Edit title', { side: opened.side, symbol: deskName(opened.symbol) })}
       mark={<PracticeMark />}
       description={t('Edit intro', { amount: displayAmount(opened.remaining), price: displayAmount(opened.price), id: cloid })}
       testId="venue-edit"
@@ -589,7 +590,7 @@ export function VenueCancelMany({
         <p className="lt-row">
           {market ? (
             <Button tone="secondary" disabled={!owner || here === 0} onClick={() => open({ kind: 'market', symbol: market.symbol })}>
-              {t('Cancel all market', { symbol: market.symbol, count: here })}
+              {t('Cancel all market', { symbol: deskName(market.symbol), count: here })}
             </Button>
           ) : null}{' '}
           <Button
@@ -694,7 +695,7 @@ export function VenueCancelMany({
                   {t('Cancel asked one', {
                     side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
                     amount: num.exact(o.remaining),
-                    symbol: marketName(o.symbol),
+                    symbol: deskName(o.symbol),
                     price: num.exact(o.trigger?.price ?? o.price),
                   })}
                 </li>
@@ -737,7 +738,7 @@ const restTheSame = (was: readonly VenueOrder[], now: readonly VenueOrder[]): bo
 function cancelTitle(t: T, scope: Scope): string {
   switch (scope.kind) {
     case 'market':
-      return t('Cancel market title', { symbol: scope.symbol });
+      return t('Cancel market title', { symbol: deskName(scope.symbol) });
     case 'selected':
       return t('Cancel selected title');
     case 'asked':
@@ -753,7 +754,7 @@ function cancelTitle(t: T, scope: Scope): string {
 
 function cancelIntro(t: T, scope: Scope, count: number): string {
   if (count === 0) return t('Cancel many none');
-  if (scope.kind === 'market') return t('Cancel market intro', { count, symbol: scope.symbol });
+  if (scope.kind === 'market') return t('Cancel market intro', { count, symbol: deskName(scope.symbol) });
   if (scope.kind === 'spot') return t('Cancel spot intro', { count });
   if (scope.kind === 'label') return t('Cancel label intro', { count, label: scope.label });
   if (scope.kind === 'all') return t('Cancel every intro', { count });
@@ -765,8 +766,8 @@ function cancelLine(
   { symbol, venueClientOrderId: id }: { symbol: string; venueClientOrderId: string },
   leg: VenueLegOutcome | undefined,
 ): CancelLine {
-  if (leg?.accepted) return { id, ok: true, text: t('Cancel line done', { symbol, id }) };
+  if (leg?.accepted) return { id, ok: true, text: t('Cancel line done', { symbol: deskName(symbol), id }) };
   const refusal = leg?.refusal;
-  if (refusal?.code === 'unknown_order') return { id, ok: false, text: t('Cancel line unknown', { symbol, id }) };
-  return { id, ok: false, text: t('Cancel line refused', { symbol, id, detail: refusal?.detail ?? '' }) };
+  if (refusal?.code === 'unknown_order') return { id, ok: false, text: t('Cancel line unknown', { symbol: deskName(symbol), id }) };
+  return { id, ok: false, text: t('Cancel line refused', { symbol: deskName(symbol), id, detail: refusal?.detail ?? '' }) };
 }

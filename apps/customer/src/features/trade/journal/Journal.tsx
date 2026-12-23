@@ -22,6 +22,8 @@ import { equityOf, equityPlaces, feesOf, minusOneRLessFees, tradePrice, type Equ
 import { JournalTrades, tradeFromPath } from './JournalTrades';
 import { TradeReplay } from './TradeReplay';
 import { JournalCoach } from './JournalCoach';
+import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type View = 'trades' | 'equity' | 'coach';
 const VIEWS: readonly View[] = ['trades', 'equity', 'coach'];
@@ -32,6 +34,7 @@ const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 export type JournalLayout = { readonly read: JournalRead; readonly side: HTMLElement | null };
 
 export function JournalView({ owner, path, records }: { owner: string; path: string; records?: JournalLayout }) {
+  useAlikeNames();
   const params = new URL(path, 'http://journal.invalid').searchParams;
   const first: View = VIEWS.find((v) => v !== 'trades' && v === params.get('view')) ?? 'trades';
   const replay = params.get('replay');
@@ -107,7 +110,7 @@ function Journal({
           {t('notSigned')}
         </p>
       ) : read.failure && isVerifyFirst(read.failure) ? (
-        <VerifyFirstNote code={read.failure.code ?? undefined} />
+        <VerifyFirstNote failure={read.failure} />
       ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">
           {t('refused', { detail: read.failure.message })}
@@ -239,7 +242,7 @@ function Equity({ journal }: { journal: TradeJournal }) {
         {equity.points.map((p) => (
           <tr key={p.trade.tradeId} data-point={p.trade.tradeId} data-verdict={p.trade.rules.verdict}>
             <td>{when(p.at)}</td>
-            <td>{p.trade.symbol}</td>
+            <td>{deskName(p.trade.symbol)}</td>
             <td>{usd(p.made)}</td>
             <td>{usd(p.rules)}</td>
             <td>{t(`v_${p.trade.rules.verdict}`)}</td>
@@ -309,7 +312,11 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
       data-verdict={r.verdict}
     >
       <h3 id="journal-point">
-        {t('pointTitle', { market: trade.symbol, side: trade.side === 'long' ? t('long') : t('short'), closed: when(trade.closedAt) })}
+        {t('pointTitle', {
+          market: deskName(trade.symbol),
+          side: trade.side === 'long' ? t('long') : t('short'),
+          closed: when(trade.closedAt),
+        })}
       </h3>
       <p data-testid="equity-point-verdict">
         <strong>{t(`v_${r.verdict}`)}</strong>

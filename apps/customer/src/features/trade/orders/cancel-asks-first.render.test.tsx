@@ -9,6 +9,7 @@ import { TradePage } from '../screen/venue-trade/TradePage';
 import type { VenueOrder, VenuePosition, VenueUp } from '../venue-api';
 import type { Conversion } from '../venue-convert-api';
 import type { ActionResult, RunAction } from '../venue/VenueKit';
+import { tellListed } from '../venue/desk-name';
 import { TestVenueProvider } from '../venue/venue.testkit';
 import { VenueOrdersPanel } from './VenueOrders';
 
@@ -54,7 +55,13 @@ const poller: Poller = {
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
   dispose: () => undefined,
 };
-const account = { orders: [] as VenueOrder[], converts: [] as Partial<Conversion>[], unread: false };
+const account = {
+  asked: new Set<string>(),
+  position: LONG,
+  orders: [] as VenueOrder[],
+  converts: [] as Partial<Conversion>[],
+  unread: false,
+};
 const WAITING: Partial<Conversion> = {
   actionKey: 'convert-1',
   venueClientOrderId: '0x0c',
@@ -73,7 +80,7 @@ const answer = (value: unknown) =>
   );
 const api = {
   openOrders: () => answer(account.orders),
-  positions: () => answer([LONG]),
+  positions: () => answer([account.position]),
   protections: () => Promise.resolve({ ok: true, data: { protections: [] } }),
 };
 const DONE = {
@@ -108,6 +115,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(ASOF) });
   sessionStorage.clear();
   account.unread = false;
+  account.position = LONG;
+  account.asked.clear();
   account.converts = [];
   run.mockReset().mockResolvedValue(DONE);
   host = document.createElement('div');
@@ -141,7 +150,12 @@ const show = (node: ReactNode, order: VenueOrder) => {
         <TestPolledProvider
           value={(_load, key) => held(key.startsWith('account-mode:') ? null : { conversions: account.converts, orders: [] }) as never}
         >
-          <TestVenueProvider api={api} actions={{ run, resend: vi.fn() }} account={{ openOrders: held({ asOf: ASOF, value: [order] }) }}>
+          <TestVenueProvider
+            api={api}
+            actions={{ run, resend: vi.fn() }}
+            account={{ openOrders: held({ asOf: ASOF, value: [order] }) }}
+            read={(_load: never, key: never) => (account.asked.add(key), held(null))}
+          >
             {node}
           </TestVenueProvider>
         </TestPolledProvider>
@@ -203,6 +217,17 @@ describe.each(ROOMS)('$room cancels as the desk does', ({ node, key, stopKey }) 
     expect(document.querySelector('[data-testid="order-cancel-problem"]')?.textContent).toContain('so nothing was sent');
     expect(run).toHaveBeenCalledOnce();
   });
+});
+
+// Catches: a stop on the share STX taken off by somebody who read it as the coin STX; the orders room lists no markets, so it has to ask which names are shared (intafaced#16708).
+it('the orders room asks for the listed markets, and keeps the code where a coin and a share read the same', async () => {
+  const symbol = 'xyz:STX-PERP';
+  tellListed(['STX-PERP', symbol].map((one) => ({ symbol: one, baseAsset: one.replace('-PERP', '') })));
+  account.position = { ...LONG, symbol };
+  await show(ROOMS[0]!.node(), { ...STOP, symbol });
+  expect(account.asked).toContain('venue-markets');
+  await press('Cancel');
+  expect(review()?.textContent).toContain(`Review cancelling your stop loss on ${symbol}`);
 });
 
 // Catches: a waiting limit convert that can no longer be cancelled once its order is missing from the open orders read; no type links the two lists.

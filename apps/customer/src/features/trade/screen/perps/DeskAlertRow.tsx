@@ -8,6 +8,7 @@ import { useTicker } from '../../../../data';
 import type { OwnMarket, PriceAlert } from '../../../notifications';
 import { deskAlertsCopy } from './alerts-copy';
 import { conditionOf, ownMarkOf, unwatchedOf, type AlertState, type FiredPrice, type ListedAlert, type Watched } from './desk-alerts-read';
+import { deskName } from '../../venue/desk-name';
 
 const STATE_ICON = { waiting: Bell, paused: BellOff, fired: BellRing, ended: Hourglass } as const satisfies Record<AlertState, typeof Bell>;
 const CLOCK_MS = 30_000;
@@ -38,7 +39,7 @@ function CheckNote({ row }: { row: PriceAlert }) {
 }
 
 const canTurnOn = (row: PriceAlert, state: AlertState): boolean =>
-  state === 'paused' || (state === 'fired' && (row.expiresAt == null || Date.parse(row.expiresAt) > Date.now()));
+  state === 'paused' || (state === 'fired' && !row.wait && (row.expiresAt == null || Date.parse(row.expiresAt) > Date.now()));
 
 export function DeskAlertRow({
   listed: { row, state },
@@ -86,7 +87,7 @@ export function DeskAlertRow({
   return (
     <li className="pda-row" data-state={state} data-testid="perps-alert-row">
       <span className="pda-row-market">
-        {symbol}
+        {deskName(symbol)}
         <span className="pda-state" data-testid="perps-alert-state">
           <Icon aria-hidden="true" />
           {t(state)}
@@ -98,6 +99,11 @@ export function DeskAlertRow({
           {row.frequency === 'every_crossing' ? `, ${t('Every crossing')}` : ''}
           {source === 'mark' ? '' : `, ${t(`by ${source}`)}`}
         </span>
+        {row.wait ? (
+          <q className="pda-row-words" data-testid="perps-alert-wait">
+            {row.wait.sentence}
+          </q>
+        ) : null}
         {row.message ? (
           <q className="pda-row-words" data-testid="perps-alert-note">
             {row.message}
@@ -114,7 +120,7 @@ export function DeskAlertRow({
         </span>
         {row.stopReason === 'burst' ? <span className="pda-row-note">{t('Burst stop')}</span> : null}
         {watched.kind === 'ours' ? <OwnPriceNote market={watched.market} /> : null}
-        <CheckNote row={row} />
+        {row.wait ? null : <CheckNote row={row} />}
       </span>
       <span className="pda-row-keys">
         {state === 'waiting' ? (
@@ -126,12 +132,16 @@ export function DeskAlertRow({
             <Play aria-hidden="true" />
           </Button>
         ) : null}
-        <Button tone="quiet" size="sm" aria-label={t('Edit alert', named)} title={t('Edit')} onClick={edit}>
-          <Pencil aria-hidden="true" />
-        </Button>
-        <Button tone="quiet" size="sm" aria-label={t('Copy alert', named)} title={t('Copy')} onClick={copy}>
-          <Copy aria-hidden="true" />
-        </Button>
+        {row.wait ? null : (
+          <>
+            <Button tone="quiet" size="sm" aria-label={t('Edit alert', named)} title={t('Edit')} onClick={edit}>
+              <Pencil aria-hidden="true" />
+            </Button>
+            <Button tone="quiet" size="sm" aria-label={t('Copy alert', named)} title={t('Copy')} onClick={copy}>
+              <Copy aria-hidden="true" />
+            </Button>
+          </>
+        )}
         <Button tone="quiet" size="sm" aria-label={t('Delete alert', named)} title={t('Delete')} busy={busy} onClick={remove}>
           <Trash2 aria-hidden="true" />
         </Button>

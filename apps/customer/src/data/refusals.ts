@@ -1,5 +1,8 @@
 import { classifyRefusal, type RefusalKind } from './refusal-codes';
 import type { RefusalCopy } from './types';
+import { currentPreferences } from '../shared/preferences';
+import { uiCopy, verifyWords } from '../shared/ui-copy';
+import type { VerificationGap } from '../shared/verification-gap';
 
 export interface RefusalContext {
   asset?: string;
@@ -11,6 +14,8 @@ export interface RefusalContext {
   high?: string;
   cap?: string;
   open?: string;
+  /** The level a verification gate asked for, and the one held. */
+  gap?: VerificationGap;
 }
 
 type Words = { title: string; body: string; action?: { label: string; href: string } };
@@ -347,6 +352,11 @@ function words(kind: RefusalKind, context: RefusalContext): Words {
         body: "Prices for instant buys aren't set up.",
         action: { label: 'Use Spot', href: context.pair ? `/trade/spot/${context.pair}` : '/trade' },
       };
+    case 'verify': {
+      if (!context.gap) return FIXED.verify!;
+      const { title, body } = verifyWords(uiCopy.forLocale(currentPreferences().language).t, context.gap);
+      return { ...FIXED.verify!, title, body };
+    }
     case 'insufficient': {
       const asset = context.asset?.trim();
       const available = context.available?.trim();

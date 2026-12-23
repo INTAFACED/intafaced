@@ -48,7 +48,7 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
     const result = await pay.spaces(signal);
     if (result.ok) return receivableAssets(result.data);
     const failure = classifyFailure(result);
-    return failure.kind === 'refused' ? { refused: failure.code } : ('error' as const);
+    return failure.kind === 'refused' ? { refused: failure } : ('error' as const);
   });
   const loaded = assets ? assets.value : 'loading';
 
@@ -75,7 +75,7 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
         actions={<Button onClick={() => setAttempt((n) => n + 1)}>{payCopy.t('Retry')}</Button>}
       />
     );
-  if (!Array.isArray(loaded)) return <SpacesRefused code={loaded.refused} />;
+  if (!Array.isArray(loaded)) return <SpacesRefused refusal={loaded.refused} />;
   const payeeId = identity.status === 'handles' ? identity.handle : (userId ?? '');
   return (
     <div className="lt-stack" data-testid="request-card">

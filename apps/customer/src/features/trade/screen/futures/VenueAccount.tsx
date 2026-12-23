@@ -12,6 +12,7 @@ import { VenueTierView } from '../../../public';
 import { venueAccountCopy } from './venue-account-copy';
 import { billsOf, type VenueBill } from './venue-account-logic';
 import { percentOf } from './venue-risk-logic';
+import { deskName } from '../../venue/desk-name';
 
 type T = ReturnType<typeof venueAccountCopy.useCopy>['t'];
 type Tab = 'fees' | 'vip' | 'account' | 'bills' | 'eligible';
@@ -137,7 +138,7 @@ function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
 function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T }) {
   return (
     <tr data-market={m.symbol} data-family={m.kind}>
-      <th scope="row">{m.symbol}</th>
+      <th scope="row">{deskName(m.symbol)}</th>
       <td className="lt-num" data-cell="maker" data-value={m.makerFeeBps.known ? m.makerFeeBps.value : ''}>
         <Rate bps={m.makerFeeBps} t={t} />
       </td>
@@ -200,7 +201,7 @@ function OtherFeeRow({ f, t }: { f: VenueOtherFee; t: T }) {
       <th scope="row" data-cell="name">
         {t(`kind_${f.kind}`)}: {f.name}
       </th>
-      <td data-cell="applies">{f.symbol ?? t('Every market')}</td>
+      <td data-cell="applies">{f.symbol === null ? t('Every market') : deskName(f.symbol)}</td>
       <td className="lt-num" data-cell="rate" data-value={f.feeBps}>
         {t('Pct', { pct: bpsToPercent(f.feeBps) })}
       </td>
@@ -322,7 +323,7 @@ function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: Venue
   const collateral = market.collateral?.known ? market.collateral.value : null;
   return (
     <tr data-market={market.symbol} data-margin-mode={set?.marginMode ?? ''}>
-      <th scope="row">{market.symbol}</th>
+      <th scope="row">{deskName(market.symbol)}</th>
       <td data-cell="margin-mode">{lev.data ? (set ? t(`mode_${set.marginMode}`) : t('Not set on venue')) : null}</td>
       <td className="lt-num" data-cell="leverage" data-value={set ? String(set.leverageBps) : ''}>
         {set ? t('Leverage value', { times: String(set.leverageBps / 10_000) }) : null}
@@ -417,7 +418,7 @@ function BillRow({ b, t }: { b: VenueBill; t: T }) {
         <time dateTime={b.at}>{stamp(b.at, timeZone)}</time>
       </td>
       <td data-cell="type">{t(`bill_${b.kind}`)}</td>
-      <td data-cell="market">{b.symbol}</td>
+      <td data-cell="market">{deskName(b.symbol)}</td>
       <td className="lt-num" data-cell="amount">
         {t('Amount value', { amount: shown(b.amount), asset: b.asset })}
       </td>
@@ -467,7 +468,7 @@ function EligiblePanel({ venue }: { venue: VenueRef }) {
               <tbody>
                 {e.instruments.map((i) => (
                   <tr key={i.symbol} data-instrument={i.symbol}>
-                    <th scope="row">{i.symbol}</th>
+                    <th scope="row">{deskName(i.symbol)}</th>
                     <td data-cell="settle">{i.settleAsset}</td>
                     <td className="lt-num" data-cell="max-leverage">
                       {i.maxLeverageBps === null ? t('No limit') : t('Leverage value', { times: String(i.maxLeverageBps / 10_000) })}

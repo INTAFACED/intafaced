@@ -18,6 +18,7 @@ import { VenueRisk } from './VenueRisk';
 import { OPEN_ORDERS_LIMIT, judgeCancelEverything, summariseOpenOrders, type CancelEverythingVerdict } from './risk-model';
 import { riskCopy } from './risk-copy';
 import { CancelEverything, OtherSections, type T } from './risk-parts';
+import { deskName } from '../venue/desk-name';
 
 function PositionsLine({ positions, t }: { positions: Loadable<Position[]>; t: T }) {
   if (positions.status === 'loading') return <Waiting label={t('positionsLoading')} />;
@@ -78,7 +79,7 @@ function Reduce({ positions, t, onChanged }: { positions: Loadable<Position[]>; 
             <li key={id}>
               <Checkbox checked={picked.has(id)} onCheckedChange={() => toggle(id)}>
                 {t('positionRow', {
-                  symbol: position.symbol,
+                  symbol: deskName(position.symbol),
                   side: t(position.side === 'long' ? 'sideLong' : 'sideShort'),
                   size: fmtAmount(position.contracts, { places: 8 }),
                 })}
@@ -200,7 +201,7 @@ function OwnBookRisk({ userId }: { userId: string }) {
                   </p>
                   <ul className="lt-rows">
                     {summary.markets.map((market) => (
-                      <li key={market.symbol}>{t('ordersMarket', { symbol: market.symbol, count: String(market.count) })}</li>
+                      <li key={market.symbol}>{t('ordersMarket', { symbol: deskName(market.symbol), count: String(market.count) })}</li>
                     ))}
                   </ul>
                 </>

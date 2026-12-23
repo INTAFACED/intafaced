@@ -18,6 +18,7 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { useEventTime, useVenueApi } from '../venue/VenueKit';
 import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
+import { deskName } from '../venue/desk-name';
 
 interface VenueRef {
   readonly id: string;
@@ -160,7 +161,7 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
                 l.parts.map((p) => (
                   <tr key={p.partId} data-liquidation={l.liquidationId} data-part={p.partId} data-state={l.state}>
                     <td data-cell="liquidation">{l.liquidationId}</td>
-                    <td data-cell="symbol">{l.symbol}</td>
+                    <td data-cell="symbol">{deskName(l.symbol)}</td>
                     <td data-cell="side">{t(`side_${l.side}`)}</td>
                     <td data-cell="state">{l.state === 'in_progress' ? t('stateInProgress') : t('stateDone')}</td>
                     <td data-cell="part">{p.partId}</td>
@@ -314,7 +315,7 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
               venue: v.name,
               side: t(`side_${e.side}`),
               size: e.size,
-              symbol: e.symbol,
+              symbol: deskName(e.symbol),
               price: e.price,
               pnl: e.realisedPnl,
             })}{' '}
@@ -361,7 +362,7 @@ function PublicAlerts({ venue: v }: { venue: VenueRef }) {
           {alerts.value.map((a, i) => (
             <tr key={`${a.alertedAt}:${i}`} data-kind={a.kind} data-symbol={a.symbol}>
               <td data-cell="kind">{a.kind === 'liquidation' ? t('kindLiquidation') : t('kindDeleverage')}</td>
-              <td data-cell="symbol">{a.symbol}</td>
+              <td data-cell="symbol">{deskName(a.symbol)}</td>
               <td data-cell="side">{t(`side_${a.side}`)}</td>
               <td className="lt-mono" data-cell="size">
                 {a.size}

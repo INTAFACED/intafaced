@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { marketName, num } from '../../../../data';
+import { num } from '../../../../data';
 import type { ProtectionView, VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import { useSendReview } from '../../venue/use-send-review';
@@ -9,6 +9,7 @@ import { LostStops } from './LostStops';
 import { ReviewRows, type ReviewRow } from './ProtectReview';
 import { samePosition, stopLeft, stopsLost, type CancelTerms, type StopLost } from './stop-cover';
 import { venueProtectCopy } from './venue-protect-copy';
+import { deskName } from '../../venue/desk-name';
 
 export interface Leaving {
   readonly orders: readonly VenueOrder[];
@@ -106,7 +107,7 @@ export function useOrderDrop({
       <SendReviewSheet
         review={review}
         testId="protect-cancel-review"
-        title={t('Cancel review title', { kind: kindOf(t, shown.order).toLowerCase(), symbol: shown.order.symbol })}
+        title={t('Cancel review title', { kind: kindOf(t, shown.order).toLowerCase(), symbol: deskName(shown.order.symbol) })}
         backLabel={t('Keep order')}
         confirmLabel={t('Cancel confirm')}
         asOf={shown.asOf}
@@ -132,12 +133,12 @@ type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 const kindOf = (t: PT, { trigger }: VenueOrder) =>
   trigger?.role === 'stop_loss' ? t('kind_stop_loss') : trigger?.role === 'take_profit' ? t('kind_take_profit') : t('Trigger order');
 
-const baseOf = (symbol: string) => marketName(symbol).split(/[-/]/)[0] ?? symbol;
+const baseOf = (symbol: string) => deskName(symbol).split(/[-/]/)[0] ?? symbol;
 
 function DropFacts({ shown, market }: { shown: OneLeaving; market: VenueMarket | null }) {
   const { t } = venueProtectCopy.useCopy();
   const { order, position, stop, lost } = shown;
-  const unit = market?.baseAsset ?? baseOf(order.symbol);
+  const unit = market ? deskName(market.baseAsset) : baseOf(order.symbol);
   const base = (value: string) => `${num.exact(value)} ${unit}`;
   const quote = (value: string) => `${num.exact(value)}${market ? ` ${market.quoteAsset}` : ''}`;
   const size = `${t(`order_side_${order.side}`)} ${base(order.remaining)}`;

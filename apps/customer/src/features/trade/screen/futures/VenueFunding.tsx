@@ -15,6 +15,7 @@ import { venueFundingCopy } from './venue-funding-copy';
 import { useRowsMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
 import { linkCopy } from '../perps/link-copy';
+import { deskName } from '../../venue/desk-name';
 
 const FUNDING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const RATE_HISTORY_MS = 24 * 60 * 60 * 1000;
@@ -72,8 +73,8 @@ function FundingNow({ market }: { market: VenueMarket }) {
   const left = funding ? countdown(funding.nextFundingAt, now) : null;
   const annualised = funding ? annualisedOf(funding.rate, funding.intervalSeconds) : null;
   return (
-    <section aria-label={t('Funding title', { symbol: market.symbol })} data-testid="venue-funding-now">
-      <h3 className="lt-panel-title">{t('Funding title', { symbol: market.symbol })}</h3>
+    <section aria-label={t('Funding title', { symbol: deskName(market.symbol) })} data-testid="venue-funding-now">
+      <h3 className="lt-panel-title">{t('Funding title', { symbol: deskName(market.symbol) })}</h3>
       {funding ? (
         <dl className="lt-kv">
           <div>
@@ -155,13 +156,13 @@ function RateHistory({ market, venueName }: { market: VenueMarket; venueName: st
   return (
     <section aria-label={t('History title')} data-testid="venue-funding-history">
       <h3 className="lt-panel-title">{t('History title')}</h3>
-      <p className="lt-quiet">{t('History note', { venue: venueName, symbol: market.symbol })}</p>
+      <p className="lt-quiet">{t('History note', { venue: venueName, symbol: deskName(market.symbol) })}</p>
       {rows === null ? (
         read.failure ? (
           <p data-testid="venue-funding-history-unread">{t('History unread', { venue: venueName })}</p>
         ) : null
       ) : rows.length === 0 ? (
-        <p data-testid="venue-funding-history-none">{t('History none', { symbol: market.symbol })}</p>
+        <p data-testid="venue-funding-history-none">{t('History none', { symbol: deskName(market.symbol) })}</p>
       ) : (
         <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('History title')}>
           <table className="lt-table lt-table-dense">
@@ -228,7 +229,7 @@ function Payments({ payments, markets }: { payments: readonly VenueFundingPaymen
               data-period={p.periodAt}
               data-amount={hideBalances ? undefined : p.amount}
             >
-              <td>{p.symbol}</td>
+              <td>{deskName(p.symbol)}</td>
               <td data-cell="period">
                 <time dateTime={p.periodAt}>{stamp(p.periodAt, timeZone)}</time>
               </td>
@@ -278,7 +279,7 @@ function Statement({ payments, venueName }: { payments: readonly VenueFundingPay
             className="lt-table-scroll"
             tabIndex={0}
             role="region"
-            aria-label={t('Statement position', { symbol: first.symbol, side: t(`side_${first.side}`) })}
+            aria-label={t('Statement position', { symbol: deskName(first.symbol), side: t(`side_${first.side}`) })}
           >
             <table className="lt-table lt-table-dense">
               <thead>

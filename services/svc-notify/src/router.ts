@@ -124,6 +124,8 @@ import {
   NOTIFY_CATEGORY_PREFS,
   NOTIFY_SET_CATEGORY_PREF,
   NOTIFY_UPDATE_ALERT,
+  NOTIFY_ANSWER_WAIT,
+  NOTIFY_CREATE_WAIT,
   NOTIFY_SET_ALERT_ACTIVE,
   NOTIFY_DELETE_ALERT,
   NOTIFY_ALERT_WEBHOOK_POLICY,
@@ -335,6 +337,7 @@ function priceAlertToWire(row: PriceAlert) {
     webhookUrl: row.webhookUrl,
     checkedAt: row.checkedAt ? row.checkedAt.toISOString() : null,
     unwatched: row.unwatched ? { from: row.unwatched.from.toISOString(), to: row.unwatched.to.toISOString() } : null,
+    ...(row.wait ? { wait: row.wait } : {}),
   };
 }
 
@@ -1405,6 +1408,44 @@ export function createNotifyRouter(
               ...(input.frequency !== undefined ? { frequency: input.frequency } : {}),
               ...(input.source !== undefined ? { source: input.source } : {}),
             });
+            if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
+            return { alert: priceAlertToWire(row) };
+          } catch (err) {
+            throw alertManagerError(err);
+          }
+        },
+        notifyRefusal,
+      ),
+
+      createWait: mountRecord(
+        NOTIFY_CREATE_WAIT,
+        async ({ ctx, input }) => {
+          if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'alert.price_unavailable' });
+          try {
+            const row = await alerts.create({
+              userId: ctx.principal.userId,
+              kind: 'price',
+              marketId: input.symbol,
+              marketKind: 'venue',
+              direction: input.direction,
+              condition: input.direction === 'above' ? 'greater_than' : 'less_than',
+              targetPrice: input.targetPrice,
+              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
+              wait: input.wait,
+            });
+            return { alert: priceAlertToWire(row) };
+          } catch (err) {
+            throw alertManagerError(err);
+          }
+        },
+        notifyRefusal,
+      ),
+
+      answerWait: mountRecord(
+        NOTIFY_ANSWER_WAIT,
+        async ({ ctx, input }) => {
+          try {
+            const row = await alerts?.answerWait(ctx.principal.userId, input.id, input.answer);
             if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
             return { alert: priceAlertToWire(row) };
           } catch (err) {

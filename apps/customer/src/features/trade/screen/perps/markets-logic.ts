@@ -9,6 +9,7 @@ import { priceAtTick } from '../../venue/own-step';
 import { percentOf } from '../futures/venue-risk-logic';
 import type { QuoteRow } from './quotes/desk-quotes-state';
 import type { DeskColumnKeys } from '../../venue/table-view';
+import { deskName } from '../../venue/desk-name';
 
 export const PERPS_LIST = 'venue-perpetuals';
 export const SPOT_LIST = 'venue-spot';
@@ -115,8 +116,8 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
   const move = moveSince(ticker?.open24h, mark);
   return {
     id: symbol,
-    symbol: market?.baseAsset ?? symbol,
-    name: symbol,
+    symbol: deskName(market?.baseAsset ?? symbol),
+    name: deskName(symbol),
     price: mark === null ? null : priceAtTick(mark, market?.tickSize),
     change: null,
     market,

@@ -41,7 +41,7 @@ export function HoldingsChange({ hidden }: { hidden: boolean }) {
     );
   else if (result.status === 'refused') {
     const own = VALUE_REFUSAL[result.code];
-    const words = refusalCopy(result.code);
+    const words = refusalCopy(result.code, result);
     body = (
       <p data-testid="money-note" className="app-pline" data-refused={result.code}>
         {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}

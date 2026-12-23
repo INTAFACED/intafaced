@@ -3,6 +3,7 @@ import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
 import { ReadProblem, useAsOfText, useVenueApi } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
+import { deskName, namesIn } from '../../venue/desk-name';
 
 export function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -35,12 +36,13 @@ export function GatedList({ status }: { status: VenueUp }) {
       <ul className="lt-toolbar">
         {rows.map((c) => (
           <li key={c.symbol} data-testid="venue-gate" data-symbol={c.symbol} data-open={c.open ? 'true' : 'false'}>
-            <strong>{c.symbol}</strong> <span data-testid="venue-gate-state">{c.open ? t('Gated open') : t('Gated blocked')}</span>
+            <strong>{deskName(c.symbol)}</strong>{' '}
+            <span data-testid="venue-gate-state">{c.open ? t('Gated open') : t('Gated blocked')}</span>
             {c.blockers.length > 0 ? (
               <ul className="lt-stack-tight">
                 {c.blockers.map((b) => (
                   <li key={b.code} data-code={b.code}>
-                    {b.message}
+                    {namesIn(b.message)}
                   </li>
                 ))}
               </ul>

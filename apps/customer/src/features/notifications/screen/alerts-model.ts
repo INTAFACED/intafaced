@@ -119,8 +119,8 @@ export function activeWords(alert: Pick<PriceAlert, 'status'>): ActiveWords {
   }
 }
 
-export const canEdit = (alert: Pick<PriceAlert, 'status' | 'kind'>): boolean =>
-  alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped');
+export const canEdit = (alert: Pick<PriceAlert, 'status' | 'kind' | 'wait'>): boolean =>
+  alert.kind === 'price' && !alert.wait && (alert.status === 'active' || alert.status === 'stopped');
 
 export function editStart(alert: PriceAlert): {
   condition: AlertCondition;

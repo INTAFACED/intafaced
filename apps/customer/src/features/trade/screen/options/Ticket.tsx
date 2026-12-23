@@ -130,7 +130,7 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
     if (!parsed.success) setFailure({ title: t('Check the order'), body: parsed.error.issues.map((i) => i.message).join(' ') });
     else {
       const result = await api.preview(parsed.data);
-      if (!result.ok) setFailure(roomWords({ reason: result.reason, message: result.message, code: result.code }));
+      if (!result.ok) setFailure(roomWords(result));
       else if (!result.data.orderable || result.data.refusals.length > 0) {
         const first = result.data.refusals[0];
         setFailure(roomWords({ code: first?.code, message: result.data.refusals.map((r) => r.message).join(' ') }));
