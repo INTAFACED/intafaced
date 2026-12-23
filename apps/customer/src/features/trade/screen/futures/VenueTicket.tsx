@@ -1318,7 +1318,9 @@ export function Ticket({
       }
     }
 
-    const results = exitResultsOf({ exits: exitLegs, basis: exitBasisNow, worst: effectivePrice, fees: feesAtRisk, reduceOnly });
+    // Without a builder there is no fee of ours to pay, as the exits' own lines in the ticket count it.
+    const paid = { ...feesAtRisk, builderBps: feesAtRisk.builderBps ?? '0' };
+    const results = exitResultsOf({ exits: exitLegs, basis: exitBasisNow, worst: effectivePrice, fees: paid, reduceOnly });
 
     if (waits) {
       const mark = await markNow();
