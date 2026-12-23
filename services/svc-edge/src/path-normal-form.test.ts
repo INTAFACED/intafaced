@@ -158,9 +158,9 @@ describe('a service door is not reachable through the edge by any spelling of it
       ['GET', '/api/trade/trpc/orders.list,orders.open?batch=1&input=%7B%220%22%3A%7B%7D%7D', '/trpc/orders.list,orders.open'],
       ['DELETE', '/api/v1/orders/BTC%2FUSDT', '/api/v1/orders/BTC/USDT'],
       ['DELETE', '/api/v1/orders/11111111-1111-4111-8111-111111111111', '/api/v1/orders/11111111-1111-4111-8111-111111111111'],
-      ['GET', '/api/academy/courses/%C3%A9t%C3%A9', '/courses/été'],
-      ['GET', '/api/academy/courses/internal-controls', '/courses/internal-controls'],
-      ['GET', '/api/academy/courses/caf%C3%A9?q=%69', '/courses/café'],
+      ['GET', '/api/support/courses/%C3%A9t%C3%A9', '/courses/été'],
+      ['GET', '/api/support/courses/internal-controls', '/courses/internal-controls'],
+      ['GET', '/api/support/courses/caf%C3%A9?q=%69', '/courses/café'],
     ] as const;
     for (const [method, url, served] of ok) {
       const res = await h.edge.inject({ method, url });

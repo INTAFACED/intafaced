@@ -19,7 +19,7 @@
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-matching · svc-trade · svc-pay · svc-bank · the services behind the Customer's
- *   More door, Notifications and P2P (svc-token, -p2p, -academy, -support, -market,
+ *   More door, Notifications and P2P (svc-token, -p2p, -support,
  *   -notify, -agents, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
@@ -100,7 +100,7 @@ import {
 } from './local-test-facts.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -122,9 +122,7 @@ import {
 } from './local-test-venue.mjs';
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
-import { serveVideoStore } from './local-video-store.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
-import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
@@ -133,7 +131,6 @@ import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from '.
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import matching from './local-stack-services/matching.mjs';
-import miningPool from './local-stack-services/mining-pool.mjs';
 import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
 import p2p from './local-stack-services/p2p.mjs';
@@ -244,18 +241,14 @@ const SCHEMAS = [
   'agents',
   'p2p',
   'notify',
-  'academy',
   'support',
   'quant',
   'tax',
-  'mining_pool',
   'ops',
   'protocol',
   'indexer',
   'campaigns',
 ];
-const SCHEMA_SERVICE = { mining_pool: 'mining-pool' };
-const serviceOfSchema = (s) => SCHEMA_SERVICE[s] ?? s;
 const STREAM_PREFIX = 'LOCAL_TEST';
 const FUND_RAIL = 'local-test';
 const MIN_FREE_GB = 14;
@@ -355,7 +348,6 @@ const SECRET_NAMES = [
   'notifySupportService',
   'notifyTelegramWebhook',
   'supportGuestAddress',
-  'academyVideoStore',
   'payKybDocKey',
   'payTravelRuleKey',
   'payWebhookSecretKey',
@@ -424,7 +416,6 @@ export function loadOrCreateSecrets() {
 }
 
 export const S2S_SERVICES = [
-  'svc-academy',
   'svc-agents',
   'svc-bank',
   'svc-campaigns',
@@ -432,7 +423,6 @@ export const S2S_SERVICES = [
   'svc-identity',
   'svc-ledger',
   'svc-matching',
-  'svc-mining-pool',
   'svc-notify',
   'svc-ops',
   'svc-p2p',
@@ -771,7 +761,6 @@ const BACKEND_PKGS = [
   'svc-notify',
   'svc-support',
   'svc-quant',
-  'svc-mining-pool',
   'svc-ops',
   'svc-protocol',
   'svc-indexer',
@@ -1013,10 +1002,8 @@ function cmdCustomerDist(args) {
 
 const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
 
-function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
-  return (
-    indexExists && stamp.customerBuilt !== false && stamp.customerTeamUrl === teamUrl && (stamp.customerBetaVolt === true) === betaVolt
-  );
+function ownCustomerDistOk(stamp, { indexExists, betaVolt = betaVoltBuild() }) {
+  return indexExists && stamp.customerBuilt !== false && (stamp.customerBetaVolt === true) === betaVolt;
 }
 
 function activeBackendPkgs() {
@@ -1256,10 +1243,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (!override) {
     say('  build: customer app…');
-    buildBeside('customer', P.customerDist, {
-      VITE_TEAM_URL: TEAM_TLS_ORIGIN,
-      ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-    });
+    buildBeside('customer', P.customerDist, betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {});
   }
   writePrivate(
     P.buildStamp,
@@ -1271,7 +1255,6 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         edits,
         builtAt: new Date().toISOString(),
         customerBuilt: !override,
-        customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
         customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
       },
       null,
@@ -1283,9 +1266,9 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
 
 async function migrate(secrets, schemas = SCHEMAS) {
   await inPool(schemas, os.availableParallelism(), (s) =>
-    rustServices().includes(serviceOfSchema(s))
-      ? runPnpmAsync(['migrate'], `migrate-${s}`, { DATABASE_URL: dbUrl(`svc_${s}`, secrets) }, rustBin(serviceOfSchema(s)))
-      : runPnpmAsync(['--filter', `@intafaced/svc-${serviceOfSchema(s)}`, 'db:migrate'], `migrate-${s}`, {
+    rustServices().includes(s)
+      ? runPnpmAsync(['migrate'], `migrate-${s}`, { DATABASE_URL: dbUrl(`svc_${s}`, secrets) }, rustBin(s))
+      : runPnpmAsync(['--filter', `@intafaced/svc-${s}`, 'db:migrate'], `migrate-${s}`, {
           DATABASE_URL: dbUrl(`svc_${s}`, secrets),
         }),
   );
@@ -1390,11 +1373,9 @@ const EDGE_UPSTREAMS = {
   AGENTS_URL: 'agents',
   P2P_URL: 'p2p',
   NOTIFY_URL: 'notify',
-  ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
   QUANT_URL: 'quant',
   TAX_URL: 'tax',
-  MINING_POOL_URL: 'mining-pool',
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
@@ -1411,14 +1392,12 @@ const SERVICES = [
   bank,
   token,
   p2p,
-  academy,
   support,
   ops,
   notify,
   agents,
   quant,
   tax,
-  miningPool,
   protocol,
   indexer,
   dex,
@@ -1783,7 +1762,7 @@ function servicePart(def, env = def.env()) {
 
 /** What brings one schema's tables to this version: the service's own `db:migrate`, without pnpm and tsx around it. */
 function migrationStep(schema, secrets) {
-  const name = serviceOfSchema(schema);
+  const name = schema;
   const rust = rustServices().includes(name);
   const cwd = rust ? rustCrate(name) : path.join(REPO, 'services', `svc-${name}`);
   const script = () => readJson(path.join(cwd, 'package.json')).scripts['db:migrate'].split(' ').at(-1);
@@ -1955,18 +1934,6 @@ async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady }
   if (await portOpen(PORTS.customer)) portTaken(PORTS.customer, 'customer');
   const pid = startProc('customer', argv, env, cwd, extra);
   await waitHealthy('customer', url, pid, 20_000);
-}
-
-async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
-  const build = scriptMark();
-  await stop('video-store', readProcs()['video-store'], build, PORTS['video-store']);
-  const procs = readProcs();
-  const url = `${urlOf('video-store')}/health`;
-  if (await ownAnswer('video-store', procs['video-store'], url)) return;
-  if (await portOpen(PORTS['video-store'])) portTaken(PORTS['video-store'], 'video-store');
-  const env = { ...baseEnv(), LOCAL_VIDEO_STORE_SECRET: secrets.academyVideoStore };
-  const pid = startProc('video-store', [process.execPath, SCRIPT, '__serve-video-store'], env, REPO, { build });
-  await waitHealthy('video-store', url, pid, 20_000);
 }
 
 async function startRailStatements({ stop = stopForNewBuild } = {}) {
@@ -2281,10 +2248,6 @@ async function healthTable({ gateMarket = false } = {}) {
           : 'DOWN',
     ]);
   }
-  const store = await httpGet(`${urlOf('video-store')}/health`, 2500);
-  rows.push(
-    siteRow('video-store', PORTS['video-store'], procs['video-store']?.pid, store.status === 200 ? 'ok (TEST)' : `DOWN (${store.status})`),
-  );
   const statements = await httpGet(`${urlOf('rail-statements')}/health`, 2500);
   rows.push(
     siteRow(
@@ -2415,7 +2378,7 @@ export async function stopThenMigrate({
   await Promise.all(toStart.map((d) => stop(d.name, procs[d.name], buildOf(d), PORTS[d.name])));
   await migrateSchemas(
     secrets,
-    SCHEMAS.filter((s) => toStart.some((d) => d.name === serviceOfSchema(s))),
+    SCHEMAS.filter((s) => toStart.some((d) => d.name === s)),
   );
   return toStart;
 }
@@ -2425,7 +2388,7 @@ async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas = migr
   if (extra.length)
     await migrateSchemas(
       secrets,
-      SCHEMAS.filter((s) => extra.includes(serviceOfSchema(s))),
+      SCHEMAS.filter((s) => extra.includes(s)),
     );
   return extra;
 }
@@ -2438,17 +2401,7 @@ function onlyFlag(flags) {
   const at = flags.indexOf('--only');
   if (at === -1) return null;
   const names = (flags[at + 1] ?? '').split(',').filter(Boolean);
-  const known = [
-    ...serviceNames(),
-    'video-store',
-    'rail-statements',
-    'test-wallet-provider',
-    'customer',
-    'invitation',
-    'apex',
-    'admin',
-    'team-tls',
-  ];
+  const known = [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
   const bad = names.filter((n) => !known.includes(n));
   if (names.length === 0 || bad.length)
     fail(`--only needs a comma list of: ${known.join(', ')}${bad.length ? ` (unknown: ${bad.join(', ')})` : ''}`, 2);
@@ -2511,16 +2464,15 @@ async function cmdSwitch(flags) {
     )
     .map(([name]) => ({ name }));
   if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
-  // Edge always goes too, and first: it stops only once everything it passed on is answered.
-  const parts = all.filter((p) => moved.includes(p) || p.name === 'edge');
+  // Edge stops first, and only once everything it passed on is answered.
+  const parts = partsToSwitch(all, moved);
   say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map((p) => p.name).join(', ')}` : ''}`);
   ensurePostgres(secrets);
   ensureStreams();
-  const schemas = SCHEMAS.filter((s) => parts.some((p) => p.name === serviceOfSchema(s)));
+  const schemas = SCHEMAS.filter((s) => parts.some((p) => p.name === s));
   const schemasLeft = (among) =>
     schemasBehind(among, {
-      filesOf: (s) =>
-        sqlFiles(path.join(migrationStep(s, secrets).cwd, rustServices().includes(serviceOfSchema(s)) ? 'migrations' : 'drizzle')),
+      filesOf: (s) => sqlFiles(path.join(migrationStep(s, secrets).cwd, rustServices().includes(s) ? 'migrations' : 'drizzle')),
       recorded: (s) => {
         const table = s === 'ops' ? 'ops.crm_migrations' : `${s}.__migrations`;
         const there = psql(secrets, `SELECT to_regclass('${table}') IS NOT NULL`, { db: DB_NAME, tuples: true }).trim() === 't';
@@ -2868,7 +2820,6 @@ async function cmdStart(flags) {
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
-  if (on('video-store') && (!only || only.includes('video-store') || only.includes('academy'))) await startVideoStore(secrets);
   if (on('rail-statements') && (!only || only.includes('rail-statements') || only.includes('ledger'))) await startRailStatements();
   if (userVenueOn() && (!only || only.includes('trade'))) {
     await startTestVenue();
@@ -2953,7 +2904,6 @@ async function cmdStop(names = []) {
     ...serviceNames().map((name) => `${name}-2`),
     ...serviceNames().reverse(),
     'chain',
-    'video-store',
     'rail-statements',
     'test-venue',
     'test-venue-b',
@@ -3006,7 +2956,7 @@ function cmdPlan(flags) {
     name: d.name,
     port: Number(d.env().HTTP_PORT),
     url: `http://${HOST}:${d.env().HTTP_PORT}`,
-    schema: SCHEMAS.find((s) => serviceOfSchema(s) === d.name) ?? null,
+    schema: SCHEMAS.find((s) => s === d.name) ?? null,
     rust: Boolean(d.rust),
     running: ownedAlive(procs[d.name]),
     onCurrentBuild: onCurrentBuild(procs[d.name], markOf(d)),
@@ -3037,17 +2987,7 @@ function cmdPlan(flags) {
 }
 
 function restartNames() {
-  return [
-    ...serviceNames(),
-    'video-store',
-    'rail-statements',
-    'test-wallet-provider',
-    'customer',
-    'invitation',
-    'apex',
-    'admin',
-    'team-tls',
-  ];
+  return [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
 }
 
 async function cmdRestart(
@@ -3156,7 +3096,7 @@ export function customerSecurityHeaders(env = process.env) {
   const readOrigins = [HL_TESTNET_READ_ORIGIN, HL_TESTNET_READ_ORIGIN.replace('https:', 'wss:')];
   const walletReads = userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? ` ${readOrigins.join(' ')}` : '';
   return securityHeaders({
-    mediaSrc: `'self' blob: ${urlOf('video-store')}`,
+    mediaSrc: "'self' blob:",
     connectSrc: `'self' http://localhost:${PORTS.edge}${walletReads}`,
     reportUri: CSP_REPORT_PATH,
   });
@@ -4278,13 +4218,6 @@ async function runCli() {
   else if (cmd === '__serve-admin') await serveAdmin();
   else if (cmd === '__serve-team-tls')
     await serveTeamTls({ host: HOST, port: PORTS['team-tls'], target: ADMIN_ORIGIN, ...ensureTestCert(P.tls) });
-  else if (cmd === '__serve-video-store')
-    serveVideoStore({
-      host: HOST,
-      port: PORTS['video-store'],
-      secretKey: process.env.LOCAL_VIDEO_STORE_SECRET ?? '',
-      uploadsDir: path.join(STATE, 'video-store-uploads'),
-    });
   else if (cmd === '__serve-rail-statements') serveRailStatements({ host: HOST, port: PORTS['rail-statements'], stateDir: STATE });
   else if (cmd === '__serve-test-wallet-provider')
     await serveTestWalletProvider({

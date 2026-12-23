@@ -79,6 +79,16 @@ export function buildMarks(repo) {
   };
 }
 
+/**
+ * What goes in a switch, in the start order: every part that moved, edge always, and svc-trade with the TEST venue. It reads what the
+ * venue is and pays out on once, when it connects, and hid money that had arrived while it kept the old answer (#16523).
+ */
+export const partsToSwitch = (all, moved) => {
+  const goes = new Set(['edge', ...moved.map((p) => p.name)]);
+  if (goes.has('test-venue')) goes.add('trade');
+  return all.filter((p) => goes.has(p.name));
+};
+
 const poll = async (what, ms, done) => {
   for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 50))) if (await done()) return;
   throw new Error(`${what} took longer than ${Math.round(ms / 1000)} s`);

@@ -190,6 +190,7 @@ export interface TicketFill {
   price?: string;
   review?: boolean;
   whole?: { value?: string; plan?: TicketPlan };
+  take?: { risk: string; stop: string; target: string | null };
 }
 /** The rest of a trade typed in one line. All of it goes in the ticket, or none of the order does. */
 export interface TicketPlan {
@@ -772,7 +773,25 @@ export function Ticket({
   const feesStillRead = feeWait !== null && feeWait.detail === null;
   useWhenSet(wholeOrder?.plan && feesStillRead ? null : wholeOrder, (whole) => void openReview({ ...onTicket, plan: whole.plan === true }));
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, review: opens = true, whole }) {
+    fill(on, { size: given, price: at, review: opens = true, whole, take }) {
+      if (take) {
+        clearTicketKeepingSideAndType();
+        setSide(on);
+        edit({
+          ladder: false,
+          entersOn: null,
+          reduceOnly: false,
+          fromRisk: true,
+          risk: take.risk,
+          type: 'market',
+          price: at ?? '',
+          priceTyped: at !== undefined,
+          exitUnit: 'price',
+          stopLoss: { unit: 'price', text: take.stop },
+          takeProfit: take.target === null ? NO_EXIT : { unit: 'price', text: take.target },
+        });
+        return setWholeOrder({});
+      }
       if (whole) {
         clearTicketKeepingSideAndType();
         edit({ reduceOnly: false });
@@ -2906,7 +2925,7 @@ function hangsOnEntry(refused: Extract<RiskSize, { ok: false }>): boolean {
   );
 }
 
-function riskSizeText(
+export function riskSizeText(
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'],
   sized: Exclude<Extract<RiskSize, { ok: false }>, { reason: 'fee_unread' }>,
   market: VenueMarket,

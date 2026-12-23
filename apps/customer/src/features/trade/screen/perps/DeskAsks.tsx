@@ -33,6 +33,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
         ...(order.value ? { value: order.value } : {}),
         ...(isWholeTrade(order) ? { plan: { risk: order.risk ?? '', stop: order.stop ?? null, target: order.target ?? null } } : {}),
       },
+      ...(order.take ? { take: order.take } : {}),
     });
     return taken !== false;
   };
