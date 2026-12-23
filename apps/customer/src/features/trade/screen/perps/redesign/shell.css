@@ -71,7 +71,7 @@
     [role='tab'],
     .lt-menu-item
   ):not([role='switch'], :disabled, [aria-disabled='true'], [data-disabled]):is(:hover, [data-highlighted]),
-.pd .rd tbody tr:hover > :is(td, th),
+.pd .rd tbody tr:not(:where([data-empty])):hover > :is(td, th),
 .pd .rd .lt-table[role='grid'] tbody tr[data-row]:hover > td,
 .pd .rd [role='row']:not(tr, :has([role='columnheader'])):hover,
 .pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):hover .lo-switch-track {
@@ -91,7 +91,7 @@
     [role='tab'],
     .lt-menu-item
   ):not([role='switch'], :disabled, [aria-disabled='true'], [data-disabled]):active,
-.pd .rd tbody tr:active > :is(td, th),
+.pd .rd tbody tr:not(:where([data-empty])):active > :is(td, th),
 .pd .rd .lt-table[role='grid'] tbody tr[data-row]:active > td,
 .pd .rd [role='row']:not(tr, :has([role='columnheader'])):active,
 .pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
