@@ -118,11 +118,11 @@ function Line({ market, asset, span, facts }: { market: MarketRow; asset: string
   );
 }
 
-function MarketFacts({ market }: { market: MarketRow }) {
+export function useMarketFacts(market: MarketRow): Pair[] {
   const { t } = visitorCopy.useCopy();
   const { timeZone } = usePreferences();
   const perp = market.symbol.endsWith('-PERP');
-  const items: Pair[] = [
+  return [
     { key: 'pair', label: t('Pair'), value: marketName(market.symbol) },
     { key: 'kind', label: t('Kind'), value: t(perp ? 'Kind perp' : 'Kind spot') },
     { key: 'quote', label: t('Priced in'), value: market.quote },
@@ -140,7 +140,11 @@ function MarketFacts({ market }: { market: MarketRow }) {
     },
     { key: 'listed', label: t('Listed since'), value: market.listedAt ? dates.day(market.listedAt, timeZone) : t('Not reported') },
   ];
-  return <Pairs items={items} label={t('Known', { pair: marketName(market.symbol) })} />;
+}
+
+function MarketFacts({ market }: { market: MarketRow }) {
+  const { t } = visitorCopy.useCopy();
+  return <Pairs items={useMarketFacts(market)} label={t('Known', { pair: marketName(market.symbol) })} />;
 }
 
 export function FactsPane({ market }: { market: MarketRow }) {
@@ -214,20 +218,23 @@ export function CostLadder({ market, side, compact = false }: { market: MarketRo
   const base = marketName(market.base);
   const book = read.status === 'ready' ? read.data.value : null;
   const levels = book ? (side === 'buy' ? book.asks : book.bids) : [];
+  // a future is an order of a size: nobody pays the whole amount or receives the coin
+  const perp = market.symbol.endsWith('-PERP');
+  const title = t(perp ? 'Future cost' : side === 'buy' ? 'Buy cost' : 'Sell cost');
   return (
-    <Pane flush title={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} sub={t(compact ? 'Cost sub short' : 'Cost sub')} testId="visitor-cost">
+    <Pane flush title={title} sub={t(compact ? 'Cost sub short' : 'Cost sub')} testId="visitor-cost">
       {read.status === 'loading' ? (
-        <Skel rows={4} label={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} />
+        <Skel rows={4} label={title} />
       ) : !book ? (
         <PaneEmpty>{t('Book unread')}</PaneEmpty>
       ) : levels.length === 0 ? (
         <PaneEmpty>{t('Book empty')}</PaneEmpty>
       ) : (
-        <table className="app-table vm-table" aria-label={t(side === 'buy' ? 'Buy cost' : 'Sell cost')}>
+        <table className="app-table vm-table" aria-label={title}>
           <thead>
             <tr>
-              <th scope="col">{t(side === 'buy' ? 'You pay' : 'You sell for', { asset: market.quote })}</th>
-              <th scope="col">{t(side === 'buy' ? 'You get' : 'You give', { asset: base })}</th>
+              <th scope="col">{t(perp ? 'Order in' : side === 'buy' ? 'You pay' : 'You sell for', { asset: market.quote })}</th>
+              <th scope="col">{t(perp ? 'Size in' : side === 'buy' ? 'You get' : 'You give', { asset: base })}</th>
               {compact ? null : <th scope="col">{t('Average in', { asset: market.quote })}</th>}
               <th scope="col">{t('Off best')}</th>
             </tr>

@@ -197,7 +197,10 @@ const quote = (quoteKey: string) => ({
 describe('a visitor on a phone who never signed in, where only the venue lists coins (#16477)', () => {
   const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
   const laptop = { width: window.innerWidth, height: window.innerHeight };
-  afterEach(() => page.setViewport(laptop));
+  afterEach(() => {
+    act(() => root.render(null));
+    page.setViewport(laptop);
+  });
   const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
   const purr = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', tickSize: '0.0001', lotSize: '1' };
   beforeEach(() => {
@@ -208,20 +211,45 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
     snapshots.set('otc-pairs', { status: 'ready', data: [brent], asOf: TEST_NOW_MS });
     const markets = [{ ...purr, status: 'trading', session: { known: false }, listing }];
     snapshots.set('venue-market-states', { status: 'ready', data: { value: { markets } }, asOf: TEST_NOW_MS });
+    const purrNow = { symbol: 'PURR-USDC', last: '0.2145', changePct: '0.02' };
+    snapshots.set('venue-tickers', { status: 'ready', data: { value: { 'PURR-USDC': purrNow } }, asOf: TEST_NOW_MS });
+  });
+
+  // Catches: Buy and Convert answering a visitor on a phone with only a sign-in card, while the laptop shows a price and an amount to try (#16700)
+  it.each([
+    ['Buy', TradeBuyScreen, 'buy-card'],
+    ['Convert', TradeConvertScreen, 'cvt-card'],
+  ])('%s shows the price and takes an amount before any sign-in', async (_name, Screen, card) => {
+    await render('?asset=PURR', [], Screen);
+    expect(host.querySelector('[data-testid="visitor-price"]')?.textContent).toContain('0.2145');
+    expect(host.querySelector(`[data-testid="${card}"] input`)).not.toBeNull();
+  });
+
+  // Catches: the Buy card saying "≈ 465 PURR" and "You get about: not known" about the same amount, as every visitor met
+  it('says once, before fees, what a typed amount brings', async () => {
+    await render('?asset=PURR');
+    const box = host.querySelector('[data-testid="buy-card"] input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '100');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const text = host.querySelector('[data-testid="buy-card"]')!.textContent;
+    expect(text).toMatch(/You get about≈ \d+ PURR before fees/);
+    expect(text).not.toMatch(/You get aboutnot known|What this will cost|Most you can pay/);
   });
 
   // Catches: a coin that Markets lists as open ending in "No coin matches", and the Sell page offering only to buy (#16477); which list a visitor's coin is looked up in is a run-time choice no type sees.
   it.each([
-    ['?asset=PURR', 'Sign in to buy PURR', '/trade/buy?asset=PURR&side=buy'],
-    ['?asset=PURR&side=sell', 'Sign in to sell PURR', '/trade/buy?asset=PURR&side=sell'],
-    ['?side=sell', 'Sign in to sell PURR', '/trade/buy?asset=PURR&side=sell'],
+    ['?asset=PURR', 'Sign in to buy', '/trade/buy?asset=PURR'],
+    ['?asset=PURR&side=sell', 'Sign in to sell', '/trade/buy?asset=PURR&side=sell'],
+    ['?side=sell', 'Sign in to sell', '/trade/buy?asset=PURR&side=sell'],
   ])('%s offers %s and comes back to that form', async (search, words, back) => {
     await render(search);
     expect(host.textContent).toContain(words);
     const links = [...host.querySelectorAll('[data-testid="buy-card"] a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual([`/login?redirect=${encodeURIComponent(back)}`]);
     expect(host.textContent).not.toContain('No coin matches');
-    if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Buy');
+    if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Sign in to buy');
   });
 
   // Catches: the spot desk, where Markets sends a visitor for a limit-only coin, saying that an open market does not exist (#16477); the desk reads our own list until a sign-in, which no type shows.
@@ -238,7 +266,8 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
   it.each(['', '?from=USDC&to=PURR'])('Convert%s asks for a sign-in and names no ended session', async (search) => {
     await render(search, [], TradeConvertScreen);
     expect(host.querySelector('[data-testid="cvt-card"]')!.textContent).toContain('Sign in to convert');
-    expect(host.querySelectorAll('a[href^="/login?redirect="]')).toHaveLength(2);
+    const links = [...host.querySelectorAll('a[href^="/login?redirect="]')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual([`/login?redirect=${encodeURIComponent('/trade/convert?from=USDC&to=PURR')}`]);
     expect(host.textContent).not.toMatch(/session ended|Nothing to convert|can’t be converted|Desk pair/);
   });
 });

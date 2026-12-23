@@ -19,7 +19,7 @@ const testPoller: Poller = {
 };
 beforeEach(() => {
   setDefaultPoller(testPoller);
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {

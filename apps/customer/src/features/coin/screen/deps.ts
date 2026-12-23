@@ -32,6 +32,9 @@ export {
   useTradingAddress,
   useVenueMode,
   VenueFrame,
+  VisitorCoinFacts,
+  VisitorCoinPanes,
+  VisitorTicket,
   WalletBar,
 } from '../../trade';
 export type { VenueUp } from '../../trade';

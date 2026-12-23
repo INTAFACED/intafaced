@@ -49,6 +49,8 @@ import {
   useVenueChartMarkets,
   useVenueMode,
   VenueFrame,
+  VisitorCoinPanes,
+  VisitorTicket,
   WalletBar,
   type Holding,
   type Loadable,
@@ -188,6 +190,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
     onShock: choose,
     onPreview: setPreview,
   };
+  const visitor = useSession().userId === null;
   const name = p.name ?? p.asset;
   const chart = p.stable ? (
     <DollarPane asset={p.asset} name={p.name} />
@@ -219,7 +222,13 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
       testId="coin-desk"
       side={
         <div className="cn-rail">
-          <TicketArea asset={p.asset} trading={trading} view={view} hidden={hideBalances} />
+          {!visitor ? (
+            <TicketArea asset={p.asset} trading={trading} view={view} hidden={hideBalances} />
+          ) : p.market ? (
+            <Suspense fallback={<Skel rows={4} label={t('Trade {asset}', { asset: p.asset })} />}>
+              <VisitorTicket market={p.market} />
+            </Suspense>
+          ) : null}
           <JumpList
             asset={p.asset}
             markets={p.markets}
@@ -233,38 +242,48 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
       }
     >
       {chart}
-      <HoldingPane
-        asset={p.asset}
-        future={p.perpetual ? (p.market?.symbol ?? null) : null}
-        account={p.account}
-        holds={p.holds}
-        read={spotRead}
-        connected={trading?.owner != null}
-        onLedger={p.onLedger}
-        lot={lot}
-        lots={book.status}
-        lines={lines}
-        combined={combined}
-        move={shock}
-        hidden={hideBalances}
-        spotWeight={trading?.total ? share(spotValue, trading.total) : null}
-        margin={positions ? equityAtRisk(positions) : null}
-        liquidation={positions ? nearestLiquidation(positions) : null}
-        distance={risk.distance}
-      />
-      <ScenarioPane
-        asset={p.asset}
-        view={view}
-        preview={preview}
-        move={shock}
-        onMove={choose}
-        reading={p.account?.status === 'loading' || spotRead === 'reading'}
-        hidden={hideBalances}
-      />
-      <PaneRow cols="minmax(0, 1.3fr) minmax(0, 1fr)">
-        {p.account ? <ActivityPane asset={p.asset} name={name} account={p.account} own={!p.venue} hidden={hideBalances} /> : <span />}
-        <OrdersPane asset={p.asset} account={p.account} hidden={hideBalances} />
-      </PaneRow>
+      {visitor ? (
+        p.venue && p.market ? (
+          <Suspense fallback={<Skel rows={6} label={t('Reading the markets')} />}>
+            <VisitorCoinPanes market={p.market} />
+          </Suspense>
+        ) : null
+      ) : (
+        <>
+          <HoldingPane
+            asset={p.asset}
+            future={p.perpetual ? (p.market?.symbol ?? null) : null}
+            account={p.account}
+            holds={p.holds}
+            read={spotRead}
+            connected={trading?.owner != null}
+            onLedger={p.onLedger}
+            lot={lot}
+            lots={book.status}
+            lines={lines}
+            combined={combined}
+            move={shock}
+            hidden={hideBalances}
+            spotWeight={trading?.total ? share(spotValue, trading.total) : null}
+            margin={positions ? equityAtRisk(positions) : null}
+            liquidation={positions ? nearestLiquidation(positions) : null}
+            distance={risk.distance}
+          />
+          <ScenarioPane
+            asset={p.asset}
+            view={view}
+            preview={preview}
+            move={shock}
+            onMove={choose}
+            reading={p.account?.status === 'loading' || spotRead === 'reading'}
+            hidden={hideBalances}
+          />
+          <PaneRow cols="minmax(0, 1.3fr) minmax(0, 1fr)">
+            {p.account ? <ActivityPane asset={p.asset} name={name} account={p.account} own={!p.venue} hidden={hideBalances} /> : <span />}
+            <OrdersPane asset={p.asset} account={p.account} hidden={hideBalances} />
+          </PaneRow>
+        </>
+      )}
       <AboutPane asset={p.asset} name={name} onDetails={p.onDetails} />
       {p.details}
     </Workspace>
@@ -1259,7 +1278,7 @@ function JumpList({
         tabs={[
           { id: 'watch', label: t('Watchlist'), count: favorites.favorites.length ? num.count(favorites.favorites.length) : undefined },
           { id: 'movers', label: t('Movers') },
-          { id: 'held', label: t('Held') },
+          ...(userId === null ? [] : [{ id: 'held' as const, label: t('Held') }]),
         ]}
         value={tab}
         onChange={setTab}

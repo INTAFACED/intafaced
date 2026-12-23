@@ -14,6 +14,8 @@ import '@intafaced/ui/app/parts-wayin.css';
 const SIGN_IN = `/login?redirect=${encodeURIComponent(DESK_PATH)}`;
 const PLACES = [
   { href: APP_LINKS.trade, icon: 'trade', name: 'markets', sub: 'marketsSub' },
+  { href: '/trade/buy', icon: 'money', name: 'buy', sub: 'buySub' },
+  { href: '/trade/convert', icon: 'swap', name: 'convert', sub: 'convertSub' },
   { href: DESK_PATH, icon: 'desk', name: 'desk', sub: 'deskSub' },
   { href: '/learn', icon: 'book', name: 'learn', sub: 'learnSub' },
   { href: '/help', icon: 'help', name: 'help', sub: 'helpSub' },
