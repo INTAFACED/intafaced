@@ -67,7 +67,8 @@ test('Summit at 1280: account history recovers in place and a compact position k
   await expect(handle).toBeVisible();
   await expect(handle).toHaveAttribute('data-entry-side', 'long');
   await expect(handle).toContainText('Long 0.25');
-  await expect(handle).toContainText('+294.07');
+  // 0.25 from 57,638.2 to the 59,990 the whole desk shows, not to the older price in the position's own read (#16701).
+  await expect(handle).toContainText('+587.95');
   const box = await handle.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(24);
   expect(box.width).toBeLessThan(135);

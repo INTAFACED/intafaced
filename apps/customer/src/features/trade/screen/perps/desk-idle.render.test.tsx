@@ -256,6 +256,8 @@ describe('the perp desk at rest', () => {
     let mark = 60_000;
     venue.held = {
       ...HELD,
+      // Without a price in the list, a position shows its own read (#16701).
+      markets: [{ ...perp('BTC-PERP'), mark: { known: false } }, perp('ETH-PERP')],
       positions: () => {
         mark += 10;
         return [{ ...POSITION, markPrice: String(mark), unrealisedPnl: String((mark - 59_000) / 2) }];

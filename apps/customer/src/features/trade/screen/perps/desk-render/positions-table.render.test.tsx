@@ -2,9 +2,15 @@
 import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
 import { describe, expect, it } from 'vitest';
 
+/** A position shows the desk's one price for its market, which is the list's here (#16701). */
+const listAt = (symbol: string, mark: string) => {
+  mockState.markets = mockState.markets.map((m) => (m.symbol === symbol ? { ...m, mark: { known: true, value: mark } } : m));
+};
+
 describe('/trade/perps, the positions table', () => {
   it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
     mockState.positions = [ETH_SHORT, ...mockState.positions];
+    listAt('ETH-PERP', ETH_SHORT.markPrice!);
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
     const heads = [...positions.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[▲▼]/g, '').trim());
@@ -55,6 +61,7 @@ describe('/trade/perps, the positions table', () => {
         ? { ...p, entryPrice: '59000.04', markPrice: '60000.123456', liquidationPrice: { known: true, value: '42428.2818565401' } }
         : p,
     );
+    listAt('BTC-PERP', '60000.123456');
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
     const cell = (name: string) => positions.querySelector(`tr[data-symbol="BTC-PERP"] td[data-cell="${name}"]`)!;
