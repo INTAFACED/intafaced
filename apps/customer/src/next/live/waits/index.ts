@@ -3,18 +3,30 @@
  * it asks. The order goes through the one review like any other, and may be looked at as often as somebody likes: only a clear no, or the
  * order itself, ends it. Right before it leaves, our service gives it to one try, so no second tab and no other device sends it too.
  */
-import {
-  answerWait,
-  createWait,
-  deletePriceAlert,
-  giveBackWait,
-  listAlerts,
-  type NewWait,
-  type PriceAlert,
-  takeWait,
-} from '../../../features/notifications/screen/notify-api';
+import { createWait, deletePriceAlert, listAlerts, type NewWait, type PriceAlert } from '../../../features/notifications/screen/notify-api';
 import { settleFailure } from '../../../features/notifications/screen/alerts-model';
-import { behindSince, decidesAt, isWait, waitState, type WaitRow } from '../../../features/trade/plain';
+import {
+  giveBackUnsent,
+  heardOfWaits,
+  inWaitTurn,
+  ownTryOf,
+  passWait,
+  takeWaitHere,
+  type WaitTry,
+  waitTries,
+  watchWaitTries,
+} from '../../../features/notifications/plain';
+import {
+  behindSince,
+  decidesAt,
+  findOutWaits,
+  isWait,
+  waitState,
+  type Proof,
+  type VenueApi,
+  type WaitProof,
+  type WaitRow,
+} from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug';
 import type { Wait, WaitAsk, WaitLook, Waits } from '../../plug/waits';
@@ -30,6 +42,7 @@ const SHOWN_MS = 86_400_000;
 
 export interface WaitsDeps {
   readonly api: () => ApiClient;
+  readonly venue: () => VenueApi;
   readonly userId: () => string | null;
   readonly owner: () => string | null;
   readonly whose: (get: Get) => string;
@@ -44,11 +57,10 @@ export interface WaitsDeps {
   readonly preview: (draft: Draft) => Preview;
   readonly previewAt: (draft: Draft, market: MarketId, price: string) => Preview;
   readonly review: (draft: Draft) => Promise<Reviewed | Refused>;
-  /** `first` runs right before it leaves. What it refuses doesn't go out. */
-  readonly send: (reviewed: Reviewed, first?: () => Promise<Refused | null>) => Promise<Outcome>;
+  /** `first` runs right before it leaves. What it refuses doesn't go out. `leaves` hears what the exchange shows of it if it arrives. */
+  readonly send: (reviewed: Reviewed, first?: () => Promise<Refused | null>, leaves?: (proof: Proof) => void) => Promise<Outcome>;
   /** What `does` is worked out from, so that it is worked out again when that changes. */
   readonly from: readonly Store<unknown>[];
-  readonly locks?: Pick<LockManager, 'request'>;
 }
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
@@ -58,11 +70,14 @@ const OVER = no(
   'over',
   'This one is over already: it was sent, or it may have been, or it was taken off the list. Nothing was sent now. Look at your orders and your position before you type it again.',
 );
+const UNHEARD = no(
+  'over',
+  'This one left, and no answer came, so it may have gone out. We are finding out. Nothing was sent now: if it never arrived, it asks you again.',
+);
 const UNSURE = no('unread', 'Our service didn’t confirm that this order may go now, so nothing was sent. It still asks. Review it again.');
 const WENT = no('sent', 'This one was sent, or it may have been, so it can’t be taken back here. Look at your orders and your position.');
 const KEPT = no('kept', 'That wasn’t saved, so it may still wait. Try again.');
-/** When our service doesn't hear that a try sent nothing, it is told again. */
-const TOLD_AGAIN_MS = [0, 3_000, 10_000];
+const FIND_OUT_MS = 3_000;
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 function failed(answer: Failed): Refused {
@@ -82,14 +97,18 @@ function failed(answer: Failed): Refused {
 }
 
 export function createWaits(deps: WaitsDeps) {
-  const { api, userId, owner, kept, again, positions, holds, preview, previewAt, from, locks = navigator.locks } = deps;
-  /**
-   * Tries of this page of which nothing went out, and nothing will. An order that our service still counts as theirs, because an answer
-   * got lost, was never answered. A try is on this list before it is asked for and off it before it may send.
-   */
-  const unsent = new Set<string>();
-  const answered = ({ wait: { answer, by } }: WaitRow): boolean => Boolean(answer) && !(by && unsent.has(by));
-  /** What left this page, or may have: gone from the list at once, also while our service can't be read. */
+  const { api, userId, owner, kept, again, positions, holds, preview, previewAt, from } = deps;
+  /** Every try of this browser to send one, kept for all its tabs and past a reload. */
+  const tries = (): readonly WaitTry[] => {
+    const user = userId();
+    return user === null ? [] : waitTries(user).list();
+  };
+  const tried: Store<string> = { read: () => JSON.stringify(tries()), watch: watchWaitTries };
+  /** An order that our service counts as taken by a try from here that sent nothing, because an answer got lost, was never answered. */
+  const answered = ({ wait }: WaitRow): boolean => Boolean(wait.answer) && ownTryOf(tries(), wait)?.is !== 'unsent';
+  /** It left here, and nobody knows yet whether it arrived. */
+  const unheard = (id: string): boolean => tries().some((one) => one.id === id && one.is !== 'unsent');
+  /** What went out from this page: gone from the list at once, also while our service can't be read. */
   const left = new Set<string>();
   const market = (id: MarketId): Market | null => deps.seen()?.look.market(id) ?? null;
 
@@ -112,7 +131,7 @@ export function createWaits(deps: WaitsDeps) {
   }
 
   function stateOf(row: WaitRow, now: number, held: readonly Held[] | null): Wait['state'] | null {
-    if (left.has(row.id)) return null;
+    if (left.has(row.id) || unheard(row.id)) return null;
     const state = waitState(answered(row) ? row : { ...row, wait: { ...row.wait, answer: null } }, now);
     if (row.status === 'expired' && !row.wait.fired) return row.expiresAt && now - Date.parse(row.expiresAt) < SHOWN_MS ? 'over' : null;
     if (state === null) return null;
@@ -158,6 +177,7 @@ export function createWaits(deps: WaitsDeps) {
 
   const list = live<readonly Wait[]>(deps.whose, (get) => {
     for (const one of from) get(one);
+    get(tried);
     const held = valueOf(get(positions));
     const now = Date.now();
     return map(get(kept), (rows) => {
@@ -222,30 +242,29 @@ export function createWaits(deps: WaitsDeps) {
     const row = answer.data.items.find((one) => one.id === id);
     return row && isWait(row) ? row : null;
   }
-  /** One at a time in every tab of this browser: a try that is still being asked for is never given back by the next press. */
-  const inTurn = <T>(id: string, run: () => Promise<T>): Promise<T> => locks.request(`if.next.wait.${id}`, run) as Promise<T>;
 
   /** The one clear no. */
-  const drop = (id: string): Promise<{ id: string; words?: string } | Refused> =>
-    inTurn(id, async () => {
+  async function drop(id: string): Promise<{ id: string; words?: string } | Refused> {
+    const user = userId();
+    if (user === null) return KEPT;
+    const done = await inWaitTurn(id, async () => {
       const row = await asKept(id);
       if (row === 'unread') return KEPT;
-      const { fired, answer: said, by } = row?.wait ?? {};
-      if (!row || said === 'passed') return no('gone', 'It doesn’t wait any more.');
-      if (answered(row)) return WENT;
-      if (!fired) {
-        const taken = await deletePriceAlert(api(), id);
-        again();
-        if (!taken.ok) return KEPT;
-        return taken.data.deleted ? { id, words: 'It doesn’t wait any more. Nothing was sent.' } : no('gone', 'It doesn’t wait any more.');
-      }
-      if (said && by && !(await giveBackWait(api(), id, by))) return KEPT;
-      const passed = await answerWait(api(), id, 'passed');
+      if (!row || row.wait.answer === 'passed') return no('gone', 'It doesn’t wait any more.');
+      if (answered(row) || unheard(id)) return WENT;
+      if (row.wait.fired) return null;
+      const taken = await deletePriceAlert(api(), id);
       again();
-      if (!passed.ok) return KEPT;
-      // Another tab or device was first.
-      return passed.data.alert.wait?.answer === 'opened' ? WENT : { id, words: 'Taken off your list. Nothing was sent.' };
+      if (!taken.ok) return KEPT;
+      return taken.data.deleted ? { id, words: 'It doesn’t wait any more. Nothing was sent.' } : no('gone', 'It doesn’t wait any more.');
     });
+    if (done) return done;
+    const passed = await passWait(api(), user, id);
+    again();
+    if (!passed.ok) return KEPT;
+    // Another tab or device was first.
+    return passed.data.alert.wait?.answer === 'opened' ? WENT : { id, words: 'Taken off your list. Nothing was sent.' };
+  }
 
   /** Why this waiting order can't be carried out now. Read from the service itself, not from what a screen remembers. */
   async function asking(id: string, draft: Draft): Promise<WaitRow | Refused> {
@@ -255,6 +274,7 @@ export function createWaits(deps: WaitsDeps) {
     if (!row) return OVER;
     const { fired, plan } = row.wait;
     if (!fired) return no('early', 'It still waits: its moment hasn’t come.');
+    if (unheard(id)) return UNHEARD;
     if (answered(row)) return OVER;
     if (isOthers(row)) return no('other_wallet', others(row));
     if (!('market' in draft) || draft.market !== plan.symbol)
@@ -286,58 +306,68 @@ export function createWaits(deps: WaitsDeps) {
     return 'refused' in row ? row : capped(id, row, first);
   }
 
-  async function tellUnsent(id: string, by: string): Promise<void> {
-    for (const wait of TOLD_AGAIN_MS) {
-      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-      if (await giveBackWait(api(), id, by)) return again();
-    }
-  }
-
-  /** Our service gives the order to this one try, whichever tab or device asks. Without its answer nothing goes out. */
-  const take = (id: string): Promise<{ by: string } | Refused> =>
-    inTurn(id, async () => {
-      const by = crypto.randomUUID();
-      unsent.add(by);
-      for (let ask = 0; ask < 2; ask += 1) {
-        const answer = await takeWait(api(), id, by);
-        if (answer === 'taken') {
-          unsent.delete(by);
-          left.add(id);
-          return { by };
-        }
-        if (answer === 'unread') {
-          // It may have it all the same.
-          void tellUnsent(id, by).catch(() => undefined);
-          return UNSURE;
-        }
-        // Somebody has it. When that is an earlier try from here whose answer got lost, that one gives it back.
-        const row = await asKept(id);
-        if (row === 'unread')
-          return no('unread', 'It may have been answered already, and that can’t be read right now. Nothing was sent. Try again.');
-        if (!row || answered(row)) return OVER;
-        if (row.wait.by && !(await giveBackWait(api(), id, row.wait.by))) return UNSURE;
-      }
-      return UNSURE;
-    });
-
+  /**
+   * Our service gives the order to this one try, whichever tab or device asks, and without its answer nothing goes out. What became of the
+   * try is written down before it leaves and after, so that a lost connection or a reload never loses an order of which nothing went out.
+   */
   async function send(reviewed: Reviewed): Promise<Outcome> {
     const id = reviewed.draft.wait;
     if (id === undefined) return deps.send(reviewed);
-    let mine: string | null = null;
-    const answer = await deps.send(reviewed, async () => {
-      const taken = await take(id);
-      if ('refused' in taken) return taken;
-      mine = taken.by;
-      return null;
+    const user = userId();
+    if (user === null) return { result: 'refused', code: 'next.sign_in', words: 'Sign in first. Nothing was sent.' };
+    const all = waitTries(user);
+    const answer = await inWaitTurn(id, async () => {
+      let mine = null as WaitTry | null;
+      const said = await deps.send(
+        reviewed,
+        async () => {
+          if (unheard(id)) return UNHEARD;
+          const taken = await takeWaitHere(api(), user, id);
+          if (taken === 'answered') return OVER;
+          if (taken === 'unread') return UNSURE;
+          mine = taken;
+          return null;
+        },
+        (proof) => {
+          if (mine) all.put({ ...mine, is: 'out', proof: { owner: owner() ?? '', name: id, proof } satisfies WaitProof });
+        },
+      );
+      if (!mine) return said;
+      const out = all.of(mine.by);
+      if (said.result === 'accepted' || (said.result === 'refused' && said.code === MOVE_UNFINISHED)) {
+        left.add(id);
+        all.drop(mine.by);
+      } else if (said.result === 'unanswered' && out?.is === 'out') all.put({ ...out, is: 'lost' });
+      // Nothing of it went out, and it asks again, here and everywhere else.
+      else all.put(mine);
+      return said;
     });
-    // Refused: nothing of it went out, and it asks again, here and everywhere else.
-    if (mine !== null && answer.result === 'refused' && answer.code !== MOVE_UNFINISHED) {
-      unsent.add(mine);
-      left.delete(id);
-      void tellUnsent(id, mine).catch(() => undefined);
-    }
+    void giveBackUnsent(api(), user);
     again();
     return answer;
+  }
+
+  /** Finds out what became of the ones that left and had no answer, and tells our service which ones sent nothing, until it knows. */
+  function start(): () => void {
+    let asking = false;
+    const ask = () => {
+      const user = userId();
+      if (asking || user === null || tries().length === 0) return;
+      asking = true;
+      const rows = kept.read();
+      if ('value' in rows) heardOfWaits(api(), user, rows.value);
+      void findOutWaits({ api: api(), venue: deps.venue(), userId: user }, again)
+        // What can't be read is asked again.
+        .catch(() => undefined)
+        .finally(() => (asking = false));
+    };
+    const timer = setInterval(ask, FIND_OUT_MS);
+    window.addEventListener('online', ask);
+    ask();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', ask);
+    };
   }
 
   const waits: Waits = {
@@ -355,5 +385,6 @@ export function createWaits(deps: WaitsDeps) {
     waits,
     review: (draft: Draft) => review(draft).catch((): Refused => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),
     send,
+    start,
   };
 }

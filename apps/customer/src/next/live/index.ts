@@ -220,6 +220,7 @@ const alerts = createAlerts({
 });
 const waiting = createWaits({
   api: () => api.read(),
+  venue: () => venue.read(),
   userId: () => userId.read(),
   owner: () => owner.read().address,
   whose: account.whose,
@@ -298,7 +299,7 @@ const CHANGE = never<never>(LATER);
 export function openPlug(): { plug: Plug; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [startWallet(), access.start(), orders.start()];
+  const stops = [startWallet(), access.start(), orders.start(), waiting.start()];
   return {
     plug,
     stop() {
