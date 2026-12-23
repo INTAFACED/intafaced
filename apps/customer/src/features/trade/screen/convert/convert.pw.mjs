@@ -32,8 +32,16 @@ test.beforeEach(async ({ page }) => {
 test('signed out: an estimate for 10 USDT to ETH, and the button asks to sign in (1440x900)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => message.type() === 'error' && !doorOff(message) && errors.push(message.text()));
+  // A browser logs the 401 every visitor gets when the app asks whether they are still signed in.
+  const noSession = (message) => message.location().url.endsWith('/auth.refresh') && message.text().includes('status of 401');
+  page.on('console', (message) => message.type() === 'error' && !doorOff(message) && !noSession(message) && errors.push(message.text()));
   const api = await mock(page);
+  await page.route('**/api/identity/trpc/auth.refresh', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: -32001, data: { code: 'UNAUTHORIZED', cause: { code: 'auth.session_invalid' } } } },
+    }),
+  );
   await open(page);
 
   const ticket = await box(card(page));
