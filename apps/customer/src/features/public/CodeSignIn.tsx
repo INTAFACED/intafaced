@@ -102,9 +102,10 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
         return;
       }
       if ('next' in answer.data) {
-        const { destination, invite } = publicAuthContext(location.pathname, location.search);
+        const { destination, hasReturn, invite } = publicAuthContext(location.pathname, location.search);
         const { flowId, ticket } = answer.data;
-        openWayIn({ step: 'about', signUp: { email: pending.name, flowId, ticket }, returnTo: destination, invite });
+        const returnTo = invite && !hasReturn ? undefined : destination;
+        openWayIn({ step: 'about', signUp: { email: pending.name, flowId, ticket }, returnTo, invite });
         return;
       }
       if (!validAuthSession(answer.data)) {
@@ -154,8 +155,7 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
   }
 
   function afterSignIn() {
-    const context = publicAuthContext(location.pathname, location.search);
-    navigate(context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : context.destination, true);
+    navigate(publicAuthContext(location.pathname, location.search).destination, true);
   }
 
   async function resend() {
