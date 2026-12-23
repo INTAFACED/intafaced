@@ -50,7 +50,7 @@ test("the beta's builds run behind the desks its testers use, and a failed one f
   const env = { LOCAL_STACK_BUILD_SCOPE: 'low', XDG_RUNTIME_DIR: '/run/user/1' };
   const [, args] = buildCommand('pnpm', ['build'], { env, systemdRun: () => 'systemd-run' });
   assert.ok(args.includes('--scope'), 'without a scope systemd-run returns before the build ends, as if it had passed');
-  assert.ok(Number(/CPUWeight=(\d+)/.exec(args.join(' '))[1]) < 1000, "the beta's own weight is 1000");
+  assert.ok(Number(/CPUWeight=(\d+)/.exec(args.join(' '))[1]) < 1000, 'a build stays far behind the beta itself');
   assert.deepEqual(args.slice(args.indexOf('--')), ['--', 'pnpm', 'build']);
 });
 

@@ -1521,7 +1521,8 @@ export function selfRestart({
   return systemctl('restart', '--no-block', BETA_SERVICE).status === 0 ? 'restart' : 'exit';
 }
 
-const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
+// Several chats' test stacks run at 1000 to 5000 on the same box. At 1000 beside them the beta took 264 s to restart for a move, at 6000 113 s (project-state#5338).
+const BETA_PRIORITY = Object.freeze({ CPUWeight: '6000', IOWeight: '6000' });
 const PRIORITY_LINES = Object.entries(BETA_PRIORITY)
   .map(([k, v]) => `${k}=${v}\n`)
   .join('');
