@@ -2676,7 +2676,12 @@ export function Ticket({
               ) : null}
             </>
           }
-          figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
+          figures={
+            <>
+              {perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
+              {perp ? honestRows(review.intent, review.intent.amount, perp, review.exits) : null}
+            </>
+          }
           extra={
             <>
               {reviewWaits ? (
@@ -2686,7 +2691,6 @@ export function Ticket({
               {perp ? (
                 <>
                   <SizeRows size={reviewWaits ? null : review.intent.amount} worth={review.worth} market={market} />
-                  {honestRows(review.intent, review.intent.amount, perp, review.exits)}
                   {summit ? <WorstPriceRow intent={review.intent} market={market} /> : null}
                   {reviewTier ? (
                     <div>

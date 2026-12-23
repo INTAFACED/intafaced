@@ -207,14 +207,15 @@ describe('"Big forced close" in the review', () => {
     expect(seen()).toContain('This order’s own stop isn’t counted');
   });
 
-  it('stays away when it isn’t counted within two seconds, and never takes its place away', async () => {
+  it('keeps its place for two seconds, and goes away when it isn’t counted by then', async () => {
     read.accountSummary.mockReturnValue(new Promise(() => undefined));
     await show();
     expect(line()!.dataset.counted).toBe('no');
     expect((line()!.parentElement as HTMLElement).style.visibility).toBe('hidden');
-    await act(async () => vi.advanceTimersByTimeAsync(LINE_WITHIN_MS + 1));
-    expect(line()!.dataset.counted).toBe('no');
-    expect(line()!.textContent).toBe('');
+    await act(async () => vi.advanceTimersByTimeAsync(LINE_WITHIN_MS - 1));
+    expect(line()).not.toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(line()).toBeNull();
   });
 
   it.each([
@@ -223,7 +224,7 @@ describe('"Big forced close" in the review', () => {
   ])('shows no number while %s are not known', async (_, missing) => {
     missing();
     await show();
-    expect(line()!.dataset.counted).toBe('no');
+    expect(line()).toBeNull();
     expect(counted.asks).toHaveLength(0);
   });
 
@@ -258,7 +259,7 @@ describe('the account it runs', () => {
   });
 
   it('ends a market’s past at a missing day and leaves today out', () => {
-    const answer = (value: ReturnType<typeof candles>) => pastDays(said(value));
+    const answer = (value: ReturnType<typeof candles>) => pastDays({ asOf, value });
     expect(answer(candles()).close).toHaveLength(401);
     expect(answer(candles().filter((_, i) => i !== 300)).close).toHaveLength(100);
   });

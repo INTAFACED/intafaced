@@ -1,6 +1,7 @@
+import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { maintenanceMarginOf } from '@intafaced/venue-contracts';
 import { SCALE, type Amount } from '@intafaced/money-math';
-import { useResource } from '../../../../shared/resource';
+import { useResource, type Resource } from '../../../../shared/resource';
 import { authoredRefusal, type ApiResult } from '../../../../shared/api';
 import { parseAmount } from '../../../../shared/money';
 import { useVenueRead } from '../../venue/shared-read';
@@ -78,8 +79,7 @@ export function accountOf(read: AccountRead, crossAvailable: string): ReplayAcco
 }
 
 /** The whole days up to the last one that has ended. A day without prices ends a market's past. */
-export function pastDays(candles: Awaited<ReturnType<Read['candles']>> & { ok: true }): PastDays {
-  const { asOf, value } = candles.data;
+export function pastDays({ asOf, value }: { readonly asOf: string; readonly value: readonly VenueCandle[] }): PastDays {
   const byDay = new Map(value.map((bar) => [Date.parse(bar.openAt) / DAY_MS, bar]));
   const past = { high: [] as Amount[], low: [] as Amount[], close: [] as Amount[] };
   for (let day = Math.floor(Date.parse(asOf) / DAY_MS) - 1; past.close.length < DAYS_ASKED - 1; day -= 1) {
@@ -103,7 +103,7 @@ function daysOf(venue: Read, symbol: string): Promise<PastDays | null> {
   const kept = of.get(symbol);
   if (kept) return kept;
   const read = venue.candles(symbol, '1d', DAYS_ASKED).then(
-    (answer) => (answer.ok ? pastDays(answer) : null),
+    (answer) => (answer.ok ? pastDays(answer.data) : null),
     () => null,
   );
   of.set(symbol, read);
@@ -210,13 +210,13 @@ async function inTime<T>(signal: AbortSignal, work: (signal: AbortSignal) => Pro
 }
 
 /**
- * How long the account would have lasted in the past, now and with this order, or null until that is counted.
+ * How long the account would have lasted in the past, now and with this order. It fails when that can't be known or takes too long.
  */
 export function useAccountLasts(
   owner: string,
   account: Pick<VenueAccount, 'positions' | 'openOrders'>,
   order: OrderAsked,
-): AccountLasts | null {
+): Resource<AccountLasts> {
   const venue = useVenueApi();
   const positions = account.positions.data?.value;
   const openOrders = account.openOrders.data?.value;
@@ -229,5 +229,5 @@ export function useAccountLasts(
     (signal) => (read ? inTime(signal, (late) => readLasts(venue, owner, read, order, late)) : Promise.resolve(NOT_KNOWN)),
     read ? `account-lasts:${accountKey(owner, read)}:${JSON.stringify(asked)}` : 'account-lasts:off',
   );
-  return resource.status === 'ready' ? resource.data : null;
+  return read ? resource : { status: 'loading' };
 }

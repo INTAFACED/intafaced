@@ -47,11 +47,13 @@ export function AccountLastsRow(asked: LastsAsked) {
   return usePractice() ? <CountedRow {...asked} /> : null;
 }
 
-/** Its place is kept while it counts, so that nothing in the review moves under a finger. */
+/** Its place is kept while it counts, so that the number moves nothing when it comes. Without a number there is no row. */
 function CountedRow({ owner, account, order, bringsStop }: LastsAsked) {
   const { t } = honestLinesCopy.useCopy();
-  const lasts = useAccountLasts(owner, account, order);
+  const counted = useAccountLasts(owner, account, order);
+  const lasts = counted.status === 'ready' ? counted.data : null;
   const words = lasts && lastsWords(t, lasts);
+  if (counted.status !== 'loading' && !words) return null;
   const leftOut = lasts && words && lasts.after.lasts.is !== 'too_few_days' ? lasts.after.leftOut : [];
   const coins = leftOut.map(deskName).join(', ');
   return (
