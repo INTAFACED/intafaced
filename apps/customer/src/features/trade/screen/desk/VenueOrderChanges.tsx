@@ -29,7 +29,7 @@ import { canonical } from '../futures/venue-protect-logic';
 import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { spotVenueCopy } from './venue-copy';
 import { PracticeMark } from '../../../../shared/PracticeMark';
-import { deskName } from '../../venue/desk-name';
+import { deskName, namesIn } from '../../venue/desk-name';
 
 type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
 
@@ -72,7 +72,7 @@ function notDone(t: T, answer: ActionResult): Note {
     case 'outcome':
       return answer.outcome.accepted
         ? null
-        : { tone: 'bad', text: t('Change refused', { detail: answer.outcome.refusal.detail }), code: answer.outcome.refusal.code };
+        : { tone: 'bad', text: t('Change refused', { detail: namesIn(answer.outcome.refusal.detail) }), code: answer.outcome.refusal.code };
   }
 }
 
@@ -114,7 +114,7 @@ function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: stri
           answer.kind === 'refused'
             ? answer.message
             : answer.kind === 'outcome' && !answer.outcome.accepted
-              ? answer.outcome.refusal.detail
+              ? namesIn(answer.outcome.refusal.detail)
               : bad.text;
         return { ...bad, text: t('Replace refused after cancel', { detail }) };
       }

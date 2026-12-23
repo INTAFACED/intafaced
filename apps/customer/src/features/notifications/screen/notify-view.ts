@@ -62,10 +62,10 @@ const TERMINAL_TITLE = {
 } as const;
 
 export function bodyInZone(item: Pick<Notification, 'body' | 'params'>, zone: Preferences['timeZone']): string {
-  const body = item.body.trim();
-  const fired = text(item.params.firedAt);
-  const utc = fired && /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/.exec(fired);
-  return utc ? body.replace(utc[0], stamp(`${utc[1]}T${utc[2]}Z`, zone)) : body;
+  return [item.params.firedAt, item.params.unwatchedFrom, item.params.unwatchedTo].reduce<string>((body, time) => {
+    const utc = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/.exec(text(time) ?? '');
+    return utc ? body.replace(utc[0], stamp(`${utc[1]}T${utc[2]}Z`, zone)) : body;
+  }, item.body.trim());
 }
 
 export function describe(

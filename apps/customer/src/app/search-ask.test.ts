@@ -59,7 +59,6 @@ describe('what a person typed, read as an order, a close, a cancel or an alert',
 
   // Catches: a condition or a second amount dropped in silence, leaving an order the person did not ask for.
   it.each([
-    ['buy eth 25 if it hits 3000', ['if', 'it', 'hits', '3000']],
     ['buy eth 25 tomorrow', ['tomorrow']],
     ['buy eth 25 30', ['30']],
     ['buy eth 25 and btc 10', ['and', 'BTC', '10']],
@@ -99,5 +98,94 @@ describe('what a person typed, read as an order, a close, a cancel or an alert',
   it('finds the coin a slip of the finger meant, and never guesses from two letters', () => {
     expect([namedCoin(' Bitcoin ', COINS), nearestCoin('bitcon', COINS), nearestCoin('etheruem', COINS)]).toEqual(['BTC', 'BTC', 'ETH']);
     expect([nearestCoin('et', COINS), nearestCoin('asdfgh', COINS)]).toEqual([null, null]);
+  });
+});
+
+const waitAsk = (over: object) => ({
+  verb: 'wait',
+  coin: 'BTC',
+  closes: false,
+  frame: null,
+  crosses: null,
+  price: '44000',
+  unread: [],
+  ...over,
+});
+const HALF = { verb: 'close', coin: null, percent: 50, unread: [] };
+
+describe('a sentence with a condition is an order that waits, or nothing', () => {
+  // Catches: another candle, side or price than the sentence says, with a comma or without one.
+  it.each([
+    ['if btc closes the hour below 44k, close half', waitAsk({ closes: true, frame: '1h', crosses: 'below', act: HALF })],
+    ['if btc closes the hour below 44k close half', waitAsk({ closes: true, frame: '1h', crosses: 'below', act: HALF })],
+    [
+      'When BTC closes the 4 hours above $44,000, then sell 0.1 btc',
+      waitAsk({
+        closes: true,
+        frame: '4h',
+        crosses: 'above',
+        act: trade({ verb: 'sell', coin: 'BTC', amount: { in: 'either', amount: '0.1' } }),
+      }),
+    ],
+    ['if the daily candle of btc closes under 44000,close half', waitAsk({ closes: true, frame: '1d', crosses: 'below', act: HALF })],
+    ['if btc is below 44k on the hourly close, close half', waitAsk({ closes: true, frame: '1h', crosses: 'below', act: HALF })],
+    ['if btc closes below 44k, close half', waitAsk({ closes: true, crosses: 'below', act: HALF })],
+    ['if btc hits 44k, close half', waitAsk({ act: HALF })],
+    ['if btc < 44k close half my position', waitAsk({ crosses: 'below', act: HALF })],
+    [
+      'if btc falls to 44k move my stop to 43k',
+      waitAsk({ crosses: 'below', act: { verb: 'stop', coin: null, price: '43000', unread: [] } }),
+    ],
+    [
+      'if btc hits 44k, buy $500 of eth at 1,900',
+      waitAsk({ act: trade({ verb: 'buy', coin: 'ETH', limit: '1900', amount: { in: 'dollars', amount: '500' } }) }),
+    ],
+    ['close half if btc closes the hour below 44k', waitAsk({ closes: true, frame: '1h', crosses: 'below', act: HALF })],
+    [
+      'buy eth 25 if it hits 3000',
+      waitAsk({ coin: 'ETH', price: '3000', act: trade({ verb: 'buy', coin: 'ETH', amount: { in: 'either', amount: '25' } }) }),
+    ],
+  ])('%s', (text, meant) => expect(read(text)).toMatchObject(meant));
+
+  const SENTENCE = 'if btc closes the hour below 44k, close half my btc';
+  const typed = (text: string) => Array.from(text, (_, at) => text.slice(0, at + 1));
+
+  // Catches: a sentence that starts with a condition and is read as an order for right now, at any letter of typing it.
+  it.each([
+    SENTENCE,
+    SENTENCE.replace(',', ''),
+    SENTENCE.replace('if', 'when'),
+    SENTENCE.replace('close half', 'closs half'),
+    SENTENCE.replace('below', 'bellow'),
+    SENTENCE.replace('the hour', 'the 15 minutes'),
+    'if btc doubles, close half my btc',
+    'please if eth is above 3k or btc is below 40k buy 1 btc now',
+    'if i buy btc',
+    'when should i sell my btc',
+    'if sell btc 0.1',
+  ])('"%s" never acts straight away, half typed or whole', (text) => {
+    for (const part of typed(text).filter((one) => /^(please )?(if|when)( |$)/.test(one))) {
+      const ask = read(part);
+      if (ask !== null) expect([part, ask.verb]).toEqual([part, 'wait']);
+    }
+  });
+
+  // Catches: a word this box does not know dropped from a condition, so that the order waits for something else.
+  it.each([
+    ['if btc closes the hour below 44k or above 50k, close half', ['or', 'above', '50000']],
+    ['if btc does not close below 44k, close half', ['does', 'not']],
+    ['if btc closes 3 hours below 44k, close half', ['hours', '44000']],
+    ['if btc falls 5%, close half', ['5%']],
+    ['if btc and eth close below 44k, close half', ['and', 'ETH']],
+    ['if btc hits 44k, close half and buy eth', ['and', 'buy']],
+    ['if btc hits 44k, cancel my orders', ['cancel', 'my', 'orders']],
+    ['close half if btc hits 44k before friday', ['before', 'friday']],
+  ])('%s', (text, unread) => expect(read(text)).toMatchObject({ verb: 'wait', unread }));
+
+  // Catches: a price alert or a question that the box could read before and now cannot.
+  it('leaves an alert an alert and a question a search', () => {
+    expect(read('when btc hits 44k tell me')).toEqual({ verb: 'alert', coin: 'BTC', price: '44000', crosses: null, unread: [] });
+    expect(read('put a stop on my btc if it falls to 40k')).toEqual({ verb: 'stop', coin: 'BTC', price: '40000', unread: [] });
+    expect(read('when do i get paid')).toBeNull();
   });
 });

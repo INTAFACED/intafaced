@@ -1,13 +1,17 @@
+import { WAIT_FRAME_MS } from '@intafaced/contracts/alert-wait';
 import { isRecord } from '@intafaced/contracts/guards';
+import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice } from './decimal.js';
 import { priceFromTicker, priceFromTickerSide } from './trade-http-mark.js';
 import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkQuote, type MarkSource } from './types.js';
+import type { CandleReader } from './waits.js';
 
 export type VenueListing = 'listed' | 'unlisted' | 'unavailable';
 
 export type VenueMarkSource = MarkSource & {
   listing(symbol: string): Promise<VenueListing>;
+  readonly candles: CandleReader;
 };
 
 export const darkVenueMarks: VenueMarkSource = {
@@ -17,6 +21,9 @@ export const darkVenueMarks: VenueMarkSource = {
   },
   async listing() {
     return 'unavailable';
+  },
+  async candles() {
+    return { kind: 'unavailable', detail: 'no venue candle source configured' };
   },
 };
 
@@ -99,9 +106,30 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueM
     return refuseIfMarkAged({ kind: 'ok', price, at: read.body.quotedAt }, now);
   }
 
+  const candles: CandleReader = async (symbol, interval, { since, before }) => {
+    const step = interval === '1m' ? 60_000 : WAIT_FRAME_MS[interval];
+    const query = new URLSearchParams({
+      symbol,
+      interval,
+      limit: String(Math.max(1, Math.ceil((before.getTime() - since.getTime()) / step))),
+      since: since.toISOString(),
+      before: before.toISOString(),
+    });
+    const read = await get(`/api/v1/venue/chart-candles?${query.toString()}`);
+    if (read.kind !== 'ok') return { kind: 'unavailable', detail: read.detail ?? read.reason };
+    const parsed = venueChartCandlesReadSchema.safeParse(read.body);
+    if (!parsed.success) return { kind: 'unavailable', detail: 'venue chart-candles body unreadable' };
+    return {
+      kind: 'ok',
+      asOf: new Date(parsed.data.asOf),
+      candles: parsed.data.value.map((c) => ({ openAt: new Date(c.openAt), high: c.highPrice, low: c.lowPrice, close: c.closePrice })),
+    };
+  };
+
   return {
     kind: 'live',
     listing,
+    candles,
     async quote(symbol: string, at?: Date): Promise<MarkQuote> {
       const now = at ?? new Date();
       return markOf(await readRow(symbol, now), now);

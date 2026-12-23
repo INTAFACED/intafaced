@@ -39,9 +39,9 @@ import {
 } from '../venue/VenueKit';
 import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
-import { entryKindOf } from '../venue/waiting-entry';
 import { groupVenueFillsByOrder } from '../venue/venue-fill-groups';
 import { ProductSwitch } from './FuturesOrdersRoom';
+import { whyEnded, whyKey } from './venue-order-reason';
 import { venueOrdersCopy } from './venue-orders-copy';
 import { readVenueParams, type VenueHistoryParams, type VenueOrdersView } from './venue-orders-address';
 import { EmptyFills } from './orders-parts';
@@ -52,6 +52,7 @@ import { ordersRecordsCopy } from './orders-records-copy';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
 import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -166,6 +167,7 @@ export function VenueOrdersPanel({
   order?: string | null;
   records?: OrdersLayout;
 }) {
+  useAlikeNames();
   const { t } = venueOrdersCopy.useCopy();
   const o = ordersCopy.useCopy().t;
   const url = new URL(path, location.origin);
@@ -796,7 +798,7 @@ function VenueOrderBody({
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
   const quote = market ? market.quoteAsset : '';
-  const base = o.symbol.split('-')[0] ?? '';
+  const base = deskName(o.symbol.split('-')[0] ?? '');
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
   const origin = o.origin ?? ours.origin ?? orderOrigin(o);
   const originRef = o.originRef ?? ours.originRef ?? null;
@@ -883,26 +885,7 @@ function VenueOrderBody({
   );
 }
 
-type WhyKey = 'position_closed' | 'linked' | 'self_trade' | 'margin' | 'rejected' | 'none';
-
 const hasEnded = (o: Pick<VenueOrder, 'status'>) => o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
-
-function whyKey(o: VenueOrder): WhyKey {
-  if (o.cancelReason === 'position_closed' || o.cancelReason === 'linked' || o.cancelReason === 'self_trade' || o.cancelReason === 'margin')
-    return o.cancelReason;
-  if (o.status === 'rejected' && o.trigger?.failure) return 'rejected';
-  return 'none';
-}
-
-function whyEnded(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], o: VenueOrder): string {
-  const key = whyKey(o);
-  if (key === 'position_closed') return t('reasonPositionClosed');
-  if (key === 'linked') return t('reasonLinked');
-  if (key === 'self_trade') return t('reasonSelfTrade');
-  if (key === 'margin') return t(entryKindOf(o) ? 'reasonEntryMargin' : 'reasonMargin');
-  if (key === 'rejected') return t('reasonRejected', { failure: o.trigger?.failure ?? '' });
-  return t('reasonNotRecorded');
-}
 
 function FromMarket({ order, prices }: { order: VenueOrder; prices: VenueBestPrices | undefined }) {
   const r = ordersRecordsCopy.useCopy().t;

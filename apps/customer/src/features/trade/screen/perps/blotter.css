@@ -726,3 +726,14 @@
   min-block-size: 0;
   padding-block: 0.21875rem;
 }
+
+/* An order that waits: its sentence and its facts at the start, its keys at the end, and under them where the panel is narrow. */
+[data-testid='waiting-orders'] .lt-rows > li {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: calc(var(--lit-gap-item) / 2);
+}
+[data-testid='waiting-orders'] .lt-lines {
+  flex: 1 1 14rem;
+}

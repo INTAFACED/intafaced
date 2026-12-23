@@ -17,7 +17,7 @@ process.env.DATABASE_POOL_MAX = '1';
 const { wireCampaigns } = await import('./wiring.js');
 const { createCampaignsRouter } = await import('./router.js');
 const { PayFaults } = await import('./test-pay-fault.js');
-const { ageDistributionRun, ageReward } = await import('./test-age-door.js');
+const { ageReward } = await import('./test-age-door.js');
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
@@ -62,7 +62,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       open: false,
       internalSecret: INTERNAL,
       s2s: undefined,
-      subjects: { reward: ageReward(sql), distribution: ageDistributionRun(sql) },
+      subjects: { reward: ageReward(sql) },
     });
   });
   await app.register(fastifyTRPCPlugin, {

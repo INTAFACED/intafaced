@@ -24,7 +24,6 @@ const schema = baseEnvSchema
     z.object({
       SERVICE_NAME: z.string().default('svc-campaigns'),
       HTTP_PORT: z.coerce.number().int().positive().default(4024),
-      CAMPAIGNS_TGE_SCHEDULE_JSON: blankAsAbsent(z.string().optional()),
       CAMPAIGNS_PLATFORM_TIME_ZONE: blankAsAbsent(z.string().optional()),
       CAMPAIGNS_RULE_DEPTH_LIMIT: blankAsAbsent(z.string().optional()),
       CAMPAIGNS_RULE_SIZE_LIMIT: blankAsAbsent(z.string().optional()),

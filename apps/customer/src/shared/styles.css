@@ -422,28 +422,41 @@ body {
 
 /*
  * The ask to verify is made once per room (shared/verify-first.tsx). Every note after the first one a person can see, in
- * document order, keeps only its sentence: it follows a sibling that is or holds a shown note, itself or through an
- * ancestor. A note inside a closed disclosure is not shown, so it never stands as the first.
+ * document order, keeps only its words: it follows a sibling that is or holds a shown note, itself or through an
+ * ancestor. A title that names the level is part of those words, so it stays. A note inside a closed disclosure is not
+ * shown, so it never stands as the first. A sheet covers the room, so its notes stand on their own.
  */
 main
-  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
-  ~ [data-refusal='verify'],
+  :is(
+    [data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *),
+    :has([data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *))
+  )
+  ~ [data-refusal='verify']:not([role='dialog'] *),
 main
-  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
+  :is(
+    [data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *),
+    :has([data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *))
+  )
   ~ *
-  [data-refusal='verify'] {
+  [data-refusal='verify']:not([role='dialog'] *) {
   background: none;
   border: 0;
   padding: 0;
 }
 main
-  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
-  ~ [data-refusal='verify']
-  :is(.lt-refusal-title, .lt-link),
+  :is(
+    [data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *),
+    :has([data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *))
+  )
+  ~ [data-refusal='verify']:not([role='dialog'] *)
+  :is(.lt-refusal-title:not([data-level]), .lt-link),
 main
-  :is([data-refusal='verify']:not(details:not([open]) *), :has([data-refusal='verify']:not(details:not([open]) *)))
+  :is(
+    [data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *),
+    :has([data-refusal='verify']:not(details:not([open]) *, [role='dialog'] *))
+  )
   ~ *
-  [data-refusal='verify']
-  :is(.lt-refusal-title, .lt-link) {
+  [data-refusal='verify']:not([role='dialog'] *)
+  :is(.lt-refusal-title:not([data-level]), .lt-link) {
   display: none;
 }

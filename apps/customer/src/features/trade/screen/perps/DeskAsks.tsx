@@ -9,6 +9,7 @@ import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
+import { useWaitInAddress } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
 
@@ -17,6 +18,7 @@ type Parts = Pick<DeskParts, 'perps' | 'owner' | 'toTicketOn' | 'reviewTicket' |
 export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
   useCommandValue('market', parts.market.symbol);
+  useWaitInAddress(parts.owner);
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
   const [review, setReview] = useState<CancelAsk | PositionAsk | null>(null);
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
