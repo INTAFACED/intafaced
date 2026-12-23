@@ -52,6 +52,7 @@ import {
   type UserVenueScheduledCancel,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueFastWithdrawal,
   type UserVenueWithdrawalTerms,
   type UserVenueAssetRoute,
   type UserVenueDeposit,
@@ -349,6 +350,8 @@ export interface SimSwitches {
   unpublishedWithdrawalFee: Amount;
   networkFee: MaybeKnown<Amount>;
   withdrawalArrivalSeconds: number | null;
+  /** The fast ways out this venue names for an account now. Left out: it has only its standing one. */
+  fastWithdrawals?: readonly UserVenueFastWithdrawal[] | null;
   withdrawalsHeld: boolean;
   depositExplorerTxUrl: string | null;
   unpublishedNetworkFee: Amount;
@@ -1305,6 +1308,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...withdrawal,
       status: outcome,
       ...(outcome === 'done' && txHash ? { txHash: txHash.toLowerCase() } : {}),
+      ...(outcome === 'done' && withdrawal.arrivesOn ? { arrivedAt: this.clock() } : {}),
     });
     return true;
   }
@@ -2493,13 +2497,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     );
   }
 
-  async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
+  async withdrawalTerms(asset: string, account?: UserVenueAccount): Promise<AsOf<UserVenueWithdrawalTerms>> {
     this.up();
     return this.asOf({
       asset,
       fee: this.switches.withdrawalFee,
       networkFee: this.switches.networkFee,
       arrivalSeconds: this.switches.withdrawalArrivalSeconds,
+      ...(account && this.switches.fastWithdrawals !== undefined ? { fast: this.switches.fastWithdrawals } : {}),
     });
   }
 
@@ -4118,14 +4123,22 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         return accepted(resting.order.venueOrderId, resting.order);
       }
       case 'withdraw': {
-        const fee = this.switches.withdrawalFee.known ? this.switches.withdrawalFee.value : this.switches.unpublishedWithdrawalFee;
+        const chosen = intent.route;
+        const fast = chosen === undefined ? undefined : this.switches.fastWithdrawals?.find((r) => r.chainId === chosen.chainId);
+        if (chosen !== undefined && fast === undefined) return refused('not_offered', `network ${chosen.chainId} is closed`);
+        const fee =
+          fast !== undefined
+            ? add(fast.openingFee, fast.sendFee)
+            : this.switches.withdrawalFee.known
+              ? this.switches.withdrawalFee.value
+              : this.switches.unpublishedWithdrawalFee;
         const balance = this.balance(state, intent.asset);
         const needed = add(intent.amount, fee);
         if (compare(add(balance.free, this.crossLoss(state, intent.asset)), needed) < 0)
           return refused('insufficient_balance', `free ${intent.asset} does not cover the withdrawal and its fee`);
         balance.free = sub(balance.free, needed);
         this.withdrawalFeeCharged.set(`${state.key}#${prepared.nonce}`, fee);
-        const networkFee = this.switches.networkFee;
+        const networkFee: MaybeKnown<Amount> = fast === undefined ? this.switches.networkFee : { known: true, value: fast.networkFee };
         this.networkFeeCharged.set(
           `${state.key}#${prepared.nonce}`,
           networkFee.known ? networkFee.value : this.switches.unpublishedNetworkFee,
@@ -4137,9 +4150,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           amount: intent.amount,
           destination: intent.destination.toLowerCase(),
           status: 'pending',
-          fee: this.switches.withdrawalFee,
+          fee: fast === undefined ? this.switches.withdrawalFee : { known: true, value: fee },
           networkFee,
           requestedAt: this.clock(),
+          ...(fast === undefined
+            ? {}
+            : {
+                leftAt: this.clock(),
+                arrivesOn: { chainId: fast.chainId, network: fast.network, token: fast.token, tokenDecimals: fast.tokenDecimals },
+                arrivalSeconds: fast.arrivalSeconds,
+              }),
         };
         state.withdrawals.set(prepared.nonce, withdrawal);
         return accepted(prepared.nonce, null);

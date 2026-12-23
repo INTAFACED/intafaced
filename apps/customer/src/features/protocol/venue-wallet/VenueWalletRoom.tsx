@@ -9,7 +9,7 @@ import { useInterval, useMounted, useTimeout, useWhenSet } from '../../../shared
 import { useProduct } from '../../../shared/product';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { StepUpConfirm } from '../../money';
+import { StepUpConfirm, useWithdrawReview } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { WalletProvider, useWallet } from '../wallet/WalletProvider';
 import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
@@ -301,6 +301,8 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
   const [destinationText, setDestinationText] = useState('');
   const [contractTicked, setContractTicked] = useState(false);
   const [withdrawTry, setWithdrawTry] = useState(0);
+  const heldAs = figure === null || figure === 'unread' ? null : figure.asset;
+  const review = useWithdrawReview(owner ?? '', owner ? (withdrawAsk?.asset ?? heldAs) : null, 'USDC', withdrawAsk?.amount ?? amount);
   const [withdrawal, setWithdrawal] = useState<{ amount: string; record: VenueWithdrawal | null } | null>(null);
   const mounted = useMounted();
 
@@ -529,8 +531,17 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
         destination: ask.destination,
         withdrawalKey: ask.key,
         stepUpApprovalId,
+        ...(review.route ? { route: review.route } : {}),
       });
+      const outOfDate = (failed: Failed) => {
+        const changed = review.changed(failed.code);
+        if (changed === null) return false;
+        setWithdrawAsk(null);
+        setRefusal({ ...venueRefusal(failed, t), body: changed });
+        return true;
+      };
       if (!prepared.ok) {
+        if (outOfDate(prepared)) return;
         if (withdrawalAfter({ at: 'prepare', failed: prepared.reason }) === 'retry') again();
         else setWithdrawAsk(null);
         return setRefusal(venueRefusal(prepared, t));
@@ -557,6 +568,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
       });
       const nonce = prepared.data.prepared.nonce;
       if (!submitted.ok) {
+        if (outOfDate(submitted)) return;
         if (withdrawalAfter({ at: 'submit', failed: submitted.reason }) === 'new') {
           setWithdrawAsk(null);
           return setRefusal(venueRefusal(submitted, t));
@@ -743,7 +755,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
         value={route ? String(route.chainId) : ''}
         disabled={!editing || busy}
         onChange={() => undefined}
-        options={route ? [{ value: String(route.chainId), label: withdrawNetwork(route) }] : []}
+        options={route ? [{ value: String(route.chainId), label: review.network ?? withdrawNetwork(route) }] : []}
       />
       {!editing ? (
         <Button
@@ -789,6 +801,15 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
       {live && venueReady && route && deposits ? <DepositsOnTheirWay deposits={deposits} t={t} /> : null}
       {withdrawAsk ? (
         <div data-venue-step-up>
+          <dl data-testid="venue-withdraw-review">
+            {review.lines.map((line) => (
+              <div key={line.label}>
+                <dt>{line.label}</dt>
+                <dd>{line.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {review.warning ? <p role="alert">{review.warning}</p> : null}
           <StepUpConfirm
             key={`${withdrawAsk.key}#${withdrawTry}`}
             request={() => withdrawStepUp(withdrawAsk)}
@@ -799,7 +820,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
               codeShort: t('stepUpCodeShort'),
               noFactor: t('stepUpNoFactor'),
             }}
-            disabled={busy}
+            disabled={busy || !review.ready}
             onApproved={(id) => void confirmedWithdraw(id)}
           />
           <Button tone="secondary" disabled={busy} onClick={() => setWithdrawAsk(null)}>

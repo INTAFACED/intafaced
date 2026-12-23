@@ -137,7 +137,8 @@ export function potsOf(rows: readonly Row[], place: Place, was: Place, look: Loo
   const shared = mine.filter((r) => r.pos.iso === null);
   return [...mine.filter((r) => r.pos.iso !== null).map((r) => [r]), ...(shared.length > 0 ? [shared] : [])].map((pot) => {
     // Where the exchange shows a forced close that is a little nearer than ours, it is right.
-    const less = pot.reduce((most, { open, pos }) => {
+    const less = pot.reduce((most, r) => {
+      const { open } = r;
       const ours = forcedCloseOf(
         was,
         look,
@@ -145,7 +146,7 @@ export function potsOf(rows: readonly Row[], place: Place, was: Place, look: Loo
         before,
       );
       if (open.forced === null || ours === null) return most;
-      return max(most, mul(BigInt(pos.dir) * (open.forced - ours), pos.size));
+      return max(most, stands(r, ours) - stands(r, open.forced));
     }, 0n);
     return {
       rows: pot,
@@ -228,7 +229,8 @@ export function repairsOf({ rows, money }: Pot): Repairs {
   );
   const inDanger = (all: readonly Leg[]): Amount => kept + sum(all.map((l) => takes(l))) - money;
   const legOf = (r: Row, price: Amount, loose: readonly Loose[]): Leg => {
-    const worst = mul(price, ONE - BigInt(r.pos.dir) * MOST);
+    // The exchange rounds the last price of a stop, and may round it away from the person.
+    const worst = toStep(r.market, mul(price, ONE - BigInt(r.pos.dir) * MOST), r.pos.dir === 1 ? 'down' : 'up');
     return { ...r, outs: [{ price, size: r.pos.size, worst }], loose };
   };
   const old = ({ loose, outs }: Row): readonly Loose[] => [...loose, ...outs];
