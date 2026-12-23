@@ -16,7 +16,7 @@ import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useHeldColumns } from '../../../../shared/held-columns';
-import { useWhenSet } from '../../../../shared/outside';
+import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { usePractice } from '../../../../shared/practice';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -831,6 +831,8 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
+/** Long enough to read that nothing was sent. */
+const STOPPED_SAID_MS = 4_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
 interface CloseFacts {
@@ -888,8 +890,8 @@ export function CloseControl({
   const v = venueCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
-  const opening = useAppProduct() === 'desktop' ? '100' : '40';
-  const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
+  const desktop = useAppProduct() === 'desktop';
+  const [percent, setPercent] = useState(asked ? String(asked.percent) : desktop ? '100' : '40');
   const part = closePart(percent);
   const [result, setResult] = useState<{ key: string; amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -906,6 +908,7 @@ export function CloseControl({
   const [settled, setSettled] = useState<readonly { readonly close: LostClose; readonly order: VenueOrder }[]>([]);
   const [byHold, setByHold] = useState(false);
   const [stopped, setStopped] = useState(false);
+  useTimeout(() => setStopped(false), stopped ? STOPPED_SAID_MS : null);
   const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
@@ -983,6 +986,8 @@ export function CloseControl({
     if (!market || part === null) return;
     setProblem(null);
     setStopped(false);
+    // What an earlier close came to would stand beside what becomes of this one. One without an answer stays, on a line of its own.
+    if (saidNow === null) setResult(null);
     setSettled([]);
     held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
@@ -1129,6 +1134,8 @@ export function CloseControl({
     );
   }
   const holding = holdSays();
+  /** Beside the key and over the row, so that nothing in the table moves when it comes or goes. */
+  const tip = holding ?? (stopped ? <p data-testid="venue-close-let-go">{t('Hold stopped')}</p> : null);
   /** How far the button is filled: while the figures can be read, while the last look runs, and full once the close is sent. */
   const filled = review.stage === 'sending' ? 'sent' : review.stage === 'checking' ? 'check' : 'read';
 
@@ -1138,11 +1145,6 @@ export function CloseControl({
         <p className="lt-quiet" role="status" data-testid="venue-close-reading">
           {t('Close reading')}
         </p>
-      ) : null}
-      {stopped ? (
-        <CloseSays className="lt-quiet" role="status" data-testid="venue-close-let-go">
-          {t('Hold stopped')}
-        </CloseSays>
       ) : null}
       {waiting !== null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-waiting">
@@ -1334,16 +1336,17 @@ export function CloseControl({
         value={percent}
         onChange={setPercent}
         aria-invalid={part === null || undefined}
-        hint={part === null ? t('Close percent range') : undefined}
+        hint={part === null ? t('Close percent range') : desktop ? undefined : t('Hold shares')}
       />
-      <Tooltip open={holding !== null}>
+      {/* Only words: it lies over the key for a moment before it is put in its place, and may not count there as something in front of it. */}
+      <Tooltip open={tip !== null} disableHoverablePopup>
         <TooltipTrigger
           render={
             <Button
               tone="secondary"
               className="xd-hold"
               data-hold={holding === null || reading ? undefined : filled}
-              title={holdSends ? t('Hold hint') : undefined}
+              title={part === null ? undefined : t(holdSends ? 'Hold hint' : 'Hold hint other')}
               disabled={market === null || part === null || (!press.held && (waiting !== null || reading)) || review.stage === 'sending'}
               {...press.keys}
             />
@@ -1351,7 +1354,11 @@ export function CloseControl({
         >
           {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
         </TooltipTrigger>
-        {holding === null ? null : <TooltipContent role="status">{holding}</TooltipContent>}
+        {tip === null ? null : (
+          <TooltipContent role="status" className="xd-hold-tip" side={desktop ? 'inline-start' : 'top'}>
+            {tip}
+          </TooltipContent>
+        )}
       </Tooltip>
       <div className="pd-close-notes">{notes}</div>
       {sheet}
