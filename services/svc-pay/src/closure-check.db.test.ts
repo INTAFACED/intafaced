@@ -7,7 +7,6 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { registerClosureCheckRoute, runPayClosureCheck } from './closure-check.js';
-import { createSqlScreeningCaseStore, screeningSubjectKey } from './screening/store.js';
 
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -43,13 +42,9 @@ it('answers svc-identity with the open withdrawal and its screening case, and on
   await db.sql`
     INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, attempts)
     VALUES (${USER}, 'USDT', 5, 'crypto-native', ${db.sql.json({ kind: 'crypto', ref: 'test' })}, 'closure-1', 'pending', 0)`;
-  await createSqlScreeningCaseStore(db.sql).save({
-    subjectKind: 'withdrawal',
-    subjectKey: screeningSubjectKey('withdrawal', [USER, 'closure-1']),
-    status: 'review',
-    factors: [],
-    context: { partyRef: USER, amount: '5', assetId: 'USDT', provider: 'test' },
-  });
+  await db.sql`
+    INSERT INTO pay.screening_cases (subject_kind, subject_key, status, factors, party_ref, amount, asset_id, provider)
+    VALUES ('withdrawal', ${'a'.repeat(64)}, 'review', ${db.sql.json([])}, ${USER}, '5', 'USDT', 'test')`;
   const app = Fastify();
   registerClosureCheckRoute(app, { internalSecret: SECRET, check: (input) => runPayClosureCheck(db.sql, input) });
   const ask = async (userId: string) => {

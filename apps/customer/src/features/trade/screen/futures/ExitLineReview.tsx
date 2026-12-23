@@ -4,12 +4,13 @@ import { priceAtTick } from '../../venue/own-step';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
-import { word } from '../../venue/VenueKit';
+import { orderPrice, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { resultWords, rWords } from './exit-line-words';
-import { lateStop } from './exit-figures';
+import { lateStop, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { LateStop } from './late-stop';
+import type { PathResult } from './pointed-path';
 import { closingSide } from './venue-protect-logic';
 import type { TakeShare } from './point-price';
 import { deskName } from '../../venue/desk-name';
@@ -24,6 +25,8 @@ export interface ExitReview {
   readonly position: VenuePosition;
   readonly order: VenueOrder | null;
   readonly clientOrderId: string | null;
+  /** What waited on the venue when this was read. Absent where the review doesn't count it. */
+  readonly orders?: readonly VenueOrder[] | undefined;
   readonly readAt: string;
 }
 
@@ -38,7 +41,7 @@ export function ExitLineReview<A>({
   review: SendReview<A, ExitReview>;
   shown: ExitReview;
   market: VenueMarket;
-  figures: { net: string | null; r?: string | null } | null;
+  figures: ({ net: string | null; r?: string | null } & Partial<Pick<PathResult, 'met' | 'left'>>) | null;
   warning?: string | null;
   byKeyboard?: boolean;
 }) {
@@ -117,6 +120,35 @@ export function ExitLineReview<A>({
             <dd className="lt-num" data-line="result" data-value={figures.net ?? ''}>
               {resultWords(t, figures.net, market.quoteAsset)}
               {figures.r === undefined ? null : ` · ${rWords(t, figures.r)}`}
+            </dd>
+          </div>
+        ) : null}
+        {figures?.met?.length ? (
+          <div>
+            <dt>{t('Exit review counted')}</dt>
+            <dd className="lt-num" data-line="counted" data-value={figures.met.length}>
+              {figures.met
+                .map((one) =>
+                  t('Exit review counted value', {
+                    side: word(v, 'side', one.side),
+                    size: displayAmount(one.remaining),
+                    base: deskName(market.baseAsset),
+                    price: displayAmount(orderPrice(one)),
+                  }),
+                )
+                .join(', ')}
+            </dd>
+          </div>
+        ) : null}
+        {figures?.left ? (
+          <div>
+            <dt>{t('Exit review left')}</dt>
+            <dd className="lt-num" data-line="left" data-value={figures.left.size}>
+              {t(samePrice(size, position.size) ? 'Exit review left closed' : 'Exit review left value', {
+                side: word(v, 'side', figures.left.side),
+                size: displayAmount(figures.left.size),
+                base: deskName(market.baseAsset),
+              })}
             </dd>
           </div>
         ) : null}

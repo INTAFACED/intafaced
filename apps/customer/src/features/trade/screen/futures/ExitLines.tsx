@@ -22,7 +22,8 @@ import { AtMark } from './at-mark';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { closableSize, exitOf, lateStop, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
-import { resultWords, rWords } from './exit-line-words';
+import { countedWords, resultWords, rWords } from './exit-line-words';
+import { onTheWay } from './pointed-path';
 import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
@@ -32,12 +33,19 @@ import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel }
 import { PointedPrice, type PointedAnswer } from './PointedPrice';
 import type { StartTrade } from './PointedTrade';
 import { useRiskAmount } from './risk-amount';
-import { pointedExit, sideAt, targetSize } from './point-price';
+import { firstExit, pointedExit, sideAt, targetSize } from './point-price';
 import { deskName } from '../../venue/desk-name';
 
 type Draft = ExitDraft;
 type Drag = { kind: LineKind; y: number; from: number };
+type FiguresFrom = {
+  of?: VenuePosition | null;
+  part?: string | null;
+  mark?: string | null;
+  orders?: readonly VenueOrder[];
+};
 
+const NOTHING_KNOWN = { net: null, met: [] } as const;
 const DRAG_MIN_PX = 4;
 const ROOM_FOR_RESULTS_PX = 560;
 const TOUCH_APART_PX = 46;
@@ -93,7 +101,7 @@ export function ExitLines({
   const bar = useOpenBar(summit ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
-  const facts = useExitFacts(owner, market);
+  const facts = useExitFacts(owner, market, { counts: true });
   const { send, note, setNote, waiting } = useExitSend(owner, openOrders, onChanged);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -121,13 +129,21 @@ export function ExitLines({
   const shownTarget = drawn(target);
   const trade = basis?.ok ? basis.trade : null;
   const opened = position ? openingStop(owner, position, trade, stopPricesOf(position, openOrders), deviceStore()) : null;
-  const figures = (price: string, exit: VenueOrder | null, of: VenuePosition | null = position, part: string | null = null) => {
+  /** The result at a price, with every order that fills before the market gets there. `exit` is the order that stands there then. */
+  const figures = (
+    price: string,
+    exit: VenueOrder | null,
+    { of = position, part = null, mark = of?.markPrice ?? null, orders = openOrders }: FiguresFrom = {},
+  ) => {
     const size = of ? (part ?? closableSize(exit, of)) : null;
-    if (!of || !basis || size === null) return { net: null, r: null };
-    const slice = { size, before: '0' };
-    const net = netAt(of, price, basis, slice);
-    return { net, r: rAt(net, opened ? netAt(of, opened, basis, slice) : null) };
+    if (!of || !basis || size === null) return { net: null, r: null, met: [], left: null };
+    const others = orders.filter(
+      (one) => one !== exit && !(exit?.venueClientOrderId && one.venueClientOrderId === exit.venueClientOrderId),
+    );
+    const path = onTheWay({ position: of, mark, to: price, orders: others, basis, size });
+    return { ...path, r: rAt(path.net, opened ? netAt(of, opened, basis, { size, before: '0' }) : null) };
   };
+  const saidAt = (f: Pick<ReturnType<typeof figures>, 'net' | 'met'>) => countedWords(t, resultWords(t, f.net, market.quoteAsset), f.met);
 
   const review = useSendReview<Draft, ExitReview>({
     scope: `${owner}:${market.symbol}`,
@@ -159,7 +175,11 @@ export function ExitLines({
       review={review}
       shown={review.shown}
       market={market}
-      figures={figures(review.shown.to, review.shown.order, review.shown.position, review.shown.size)}
+      figures={figures(review.shown.to, review.shown.order, {
+        of: review.shown.position,
+        part: review.shown.size,
+        orders: review.shown.orders && withAcceptedMoves(review.shown.orders),
+      })}
     />
   ) : null;
   if (!host || !position || hideBalances) return sheet;
@@ -232,7 +252,7 @@ export function ExitLines({
     if (y === null) return null;
     const f = figures(at, order);
     const late = kind === 'stop' && lateStop(position, at);
-    const said = { price: displayAmount(at), result: resultWords(t, f.net, market.quoteAsset) };
+    const said = { price: displayAmount(at), result: saidAt(f) };
     const words = late
       ? t('Stop line late', said)
       : brief && !pull
@@ -341,6 +361,22 @@ export function ExitLines({
         : null;
     const half = side === 'target' ? targetSize(position, openOrders, { ...at, share: 'half' }) : null;
     const also = half === null ? add : { words: t('Point half'), act: () => ask({ kind: 'take', to: price, share: 'half' }) };
+    const order = now.does === 'move' ? now.order : null;
+    const press = () => ask(order ? { kind: side, to: price } : { kind: side === 'stop' ? 'entry' : 'take', to: price }, order);
+    const first = now.does === 'place' ? null : firstExit(position, openOrders, side, { price, mark });
+    if (first?.trigger) {
+      const f = figures(first.trigger.price, first, { mark });
+      return {
+        tone,
+        words: t(side === 'stop' ? 'Point stop first' : 'Point target first', {
+          price: displayAmount(first.trigger.price),
+          result: saidAt(f),
+        }),
+        net: f.net,
+        act: null,
+        also: order ? { words: t('Point move'), act: press } : also,
+      };
+    }
     if (now.does === 'nothing')
       return {
         tone,
@@ -349,15 +385,15 @@ export function ExitLines({
         act: null,
         also,
       };
-    const order = now.does === 'move' ? now.order : null;
     if (order && samePrice(order.trigger?.price, price)) return null;
-    const { net } = figures(price, order, position, now.does === 'place' ? now.size : null);
+    const f = figures(price, order, { mark, part: now.does === 'place' ? now.size : null });
+    const { net } = f;
     const caption = side === 'stop' ? 'Point stop' : net !== null && parseAmount(net) <= 0n ? 'Point close' : 'Point target';
     return {
       tone,
-      words: t(caption, { price: displayAmount(price), result: resultWords(t, net, market.quoteAsset) }),
+      words: t(caption, { price: displayAmount(price), result: saidAt(f) }),
       net,
-      act: () => ask(order ? { kind: side, to: price } : { kind: side === 'stop' ? 'entry' : 'take', to: price }, order),
+      act: press,
       also,
     };
   };
@@ -401,7 +437,7 @@ export function ExitLines({
                 {...(stop ? {} : handlers('entry'))}
               >
                 {entryPull?.price ? (
-                  `${t(lateStop(position, entryPull.price) ? 'New stop line late' : 'New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
+                  `${t(lateStop(position, entryPull.price) ? 'New stop line late' : 'New stop line', { price: displayAmount(entryPull.price), result: saidAt(entryFigures ?? NOTHING_KNOWN) })} · ${draftWords}`
                 ) : tag ? (
                   <span className="sm-position-tag">
                     <span>

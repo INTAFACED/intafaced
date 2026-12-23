@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { payAmountStringSchema, payAssetCodeSchema } from './merchant-control.js';
+import { payAmountStringSchema, payAssetCodeSchema } from './pay-amounts.js';
 
 const id = z.string().guid();
 const timestamp = z.string().datetime({ offset: true });
