@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
+import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
+import type { Context } from '@intafaced/contracts';
+import { createOrgRouter } from '../org-router.js';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from '../auth/auth-service.js';
@@ -152,6 +155,37 @@ if (!available) {
       const outsider = await register();
       await expect(renameOrg(db.sql, outsider.userId, org.id, 'Mine')).rejects.toMatchObject({ code: 'org.membership_denied' });
       expect((await getOrg(db.sql, admin.userId, org.id)).name).toBe('TEST Desk Two');
+    });
+
+    it('maps refusals to tRPC codes through the router', async () => {
+      const { admin, trader, org } = await orgWithTrader();
+      const outsider = await register();
+      const caller = async (userId: string, sessionId: string) => {
+        const { token } = await issueAccessToken(
+          { userId, sessionId, scopes: ['identity:read', 'identity:write'], tier: 'none', mfa: false },
+          tokenConfig,
+        );
+        const context: Context = {
+          principal: await verifyAccessToken(token, tokenConfig),
+          service: null,
+          region: 'DE',
+          requestId: 'org-admin',
+        };
+        return createOrgRouter(db.sql).createCaller(context);
+      };
+      const asAdmin = await caller(admin.userId, admin.sessionId);
+      expect((await asAdmin.listOrgs()).orgs).toHaveLength(1);
+      expect((await asAdmin.getOrg({ orgId: org.id })).members).toHaveLength(2);
+      await expect(asAdmin.removeOrgMember({ orgId: org.id, memberId: admin.userId })).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: expect.stringContaining('org.last_admin'),
+      });
+      const asOutsider = await caller(outsider.userId, outsider.sessionId);
+      await expect(asOutsider.getOrg({ orgId: org.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const asTrader = await caller(trader.userId, trader.sessionId);
+      await expect(asTrader.renameOrg({ orgId: org.id, name: 'Mine' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(asAdmin.renameOrg({ orgId: org.id, name: ' ' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      expect(await asAdmin.renameOrg({ orgId: org.id, name: 'TEST Renamed' })).toMatchObject({ changed: true });
     });
   });
 }
