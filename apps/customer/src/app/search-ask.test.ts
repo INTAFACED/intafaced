@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAsk, readNumber } from './search-ask';
+import { nearestCoin, readAsk, readNumber } from './search-ask';
 
 const COINS = new Map(
   Object.entries({
@@ -82,6 +82,13 @@ describe('what a person typed, read as an order, a close, a cancel, an alert or 
   it('reads a number only one way, or not at all', () => {
     expect(['25', '1,000', '1,000.5', '.5', '2.5k', '1m'].map(readNumber)).toEqual(['25', '1000', '1000.5', '0.5', '2500', '1000000']);
     expect(['1,5', '1.000,50', '1e5', '0', '', 'k', '１２', '1,00,000', '25.'].map(readNumber)).toEqual(Array(9).fill(null));
+  });
+
+  // Catches: “take profit” answered with “cake profit”, and “save” with Aave.
+  it('takes no word of its own, and none that starts with another letter, for a coin written wrong', () => {
+    const coins = new Map([...COINS, ['cake', 'CAKE'], ['aave', 'AAVE'], ['stop', 'STOP2']]);
+    expect(['take', 'make', 'save', 'step', 'close'].map((word) => nearestCoin(word, coins))).toEqual([null, null, null, 'STOP2', null]);
+    expect(['cakr', 'aavr', 'ave', 'acke'].map((word) => nearestCoin(word, coins))).toEqual(['CAKE', 'AAVE', 'AAVE', 'CAKE']);
   });
 });
 

@@ -16,6 +16,11 @@ const cutOff = (row) =>
 // Catches: a whole trade typed in ⌘K that loses its stop or its target on the way through the real window, desk and ticket.
 test('a trade typed in one line opens the review with its size, stop and target', async ({ page }) => {
   const { input, sent } = await openWindow(page);
+  // The demo account is liquidated near 53,000, so this stop never fires and has no most that it loses.
+  await input.fill('long btc risk $200 stop 52000');
+  await expect(chosen(page)).toContainText('stop 52,000.00 comes too late: the liquidation is first');
+  await expect(chosen(page)).not.toContainText('at most');
+  await picture(page, 'late-stop-1440');
   await input.fill('long btc risk $200 stop 57500 target 2r');
   await expect(chosen(page)).toContainText('stop 57,500');
   await expect(chosen(page)).toContainText('at most');

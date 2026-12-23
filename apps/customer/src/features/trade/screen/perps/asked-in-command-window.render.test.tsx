@@ -90,6 +90,7 @@ const BUSY: SharedRead<unknown>['failure'] = {
 const answered = vi.fn(async (..._call: unknown[]) => ({ ok: false, message: 'TEST' }));
 const listed = <T,>(value: T) => ({ asOf: ASOF, value });
 const preview = vi.fn();
+const routePreview = vi.fn();
 const createProtection = vi.fn();
 const breakeven = vi.fn();
 const submit = vi.fn();
@@ -99,6 +100,7 @@ const alertForm = vi.fn<(state: AlertDialogState) => void>();
 const quote = { symbol: 'BTC-PERP', bid: '59990', ask: '60000' };
 const api = {
   preview,
+  routePreview,
   createProtection,
   breakeven,
   submit,
@@ -405,9 +407,48 @@ describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => 
     expect(shown('take_profit', 'data-sent')).toBe('yes');
     expect(Number(shown('risk-loss', 'data-loss'))).toBeGreaterThan(199);
     expect(Number(shown('risk-loss', 'data-loss'))).toBeLessThanOrEqual(200);
+    expect([shown('stop-loses', 'data-value'), Number(shown('target-makes', 'data-value')) > 300]).toEqual([null, true]);
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ side: 'buy', type: 'market', amount: '0.149', reduceOnly: false });
     await pass(5_000);
     expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: a size typed in coins or dollars whose review leaves out what the stop costs and the target brings, although ⌘K says it.
+  it.each([
+    ['the desk’s own review', false, 'venue-review'],
+    ['the review with the exchange that was chosen', true, 'venue-route-review'],
+  ])('a size of its own: %s says the loss at the stop and the gain at the target', async (_name, routes, review) => {
+    const { data } = await preview();
+    const cost = { venueId: 'hyperliquid', fillsNow: '0.1', averagePrice: '60000', fillsWhole: true, notional: '6000' };
+    const chosen = {
+      venueId: 'hyperliquid',
+      displayName: 'TEST Venue',
+      test: true,
+      shownBest: null,
+      preview: { venueId: 'hyperliquid', ...data },
+      cost: { ...cost, knownFees: '1.8', total: '6001.8', unknownFees: [] },
+    };
+    const route = { symbol: 'BTC-PERP', side: 'buy', amount: '0.1', quoteAsset: 'USDC', chosen, others: [], excluded: [] };
+    routePreview.mockResolvedValue({ ok: true, data: { ...route, reason: 'only_venue', at: ASOF } });
+    venue.status = { ...venue.status, routes };
+    desk();
+    const row = (name: string) => open(review)?.querySelector(`[data-line="${name}"]`)?.textContent ?? null;
+    const typed = { ...LONG_TRADE, risk: undefined, size: '0.1', target: { unit: 'price', text: '62000' } } as DeskAsk;
+    await ask(typed);
+    // At worst it fills at 60,300: 0.1 × (1,300 to the stop + 3.5 bps of 60,300 and of 59,000) = 134.1755, rounded up.
+    expect(row('stop-loses')).toBe('134.18 USDC at 59,000 USDC');
+    // From the 60,000 it fills near: 0.1 × (2,000 to the target − 3.5 bps of 60,000 and of 62,000) = 195.73.
+    expect(row('target-makes')).toBe('195.73 USDC at 62,000 USDC');
+    act(() => root.unmount());
+    root = createRoot(host);
+    const perpetual = { ...data.value.perpetual, liquidationPrice: { known: true, value: '59500' } };
+    const late = { ...data, value: { ...data.value, perpetual } };
+    preview.mockResolvedValue({ ok: true, data: late });
+    const lateChosen = { ...chosen, preview: { venueId: 'hyperliquid', ...late } };
+    routePreview.mockResolvedValue({ ok: true, data: { ...route, chosen: lateChosen, reason: 'only_venue', at: ASOF } });
+    desk();
+    await ask(typed);
+    expect([row('stop-loses'), row('target-makes')]).toEqual([null, '195.73 USDC at 62,000 USDC']);
   });
 
   // Catches: a trade asked for with no wallet that fills the size at once and forgets its stop when the wallet connects.

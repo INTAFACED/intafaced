@@ -2,6 +2,7 @@ import type { WaitFrame } from '@intafaced/contracts/alert-wait';
 import { movableAmount, type MoveAsk, type MoveAskTab } from '../shared/move-ask';
 import { readConvert, type ConvertAsk } from './search-convert';
 import {
+  isPlanWord,
   readBehindName,
   readForget,
   readNumber,
@@ -284,10 +285,16 @@ function readRisk(typed: string, coins: CoinWords): RiskAsk | null {
 const NOTHING_SAVED: SavedLines = new Map();
 const isPlain = (word: string) => WAIT_WORDS.has(word) || MOVES.has(word) || word === 'save' || word === 'forget';
 
-export function readAsk(text: string, coins: CoinWords, saved: SavedLines = NOTHING_SAVED): SearchAsk | null {
+/** `opens`: whether a word already opens something else here, a page for one, so that no line can be kept under it. */
+export function readAsk(
+  text: string,
+  coins: CoinWords,
+  saved: SavedLines = NOTHING_SAVED,
+  opens: (word: string) => boolean = () => false,
+): SearchAsk | null {
   const read = (line: string) => readLine(line, coins);
   return (
-    readSave(text, coins, isPlain, read) ??
+    readSave(text, coins, (word) => isPlain(word) || opens(word), read) ??
     readForget(text, saved) ??
     readByName(text, coins, saved, read) ??
     read(text) ??
@@ -310,7 +317,7 @@ function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (li
     !figure ? said : { in: figure.dollars ? 'dollars' : said && said.in !== 'share' ? said.in : 'either', amount: figure.amount };
   switch (ask.verb) {
     case 'plan': {
-      const priced = ask.entry !== null || ask.bare !== null || ask.stop?.unit === 'price' || ask.target?.unit === 'price';
+      const priced = ask.entry !== null || ask.bare !== null || (ask.stop && ask.stop.unit !== 'percent') || ask.target?.unit === 'price';
       if (elsewhere && priced) return no('prices');
       if (percent !== null) return no('figure');
       if (!figure) return { ...ask, coin: on };
@@ -593,10 +600,15 @@ export function namedCoin(text: string, coins: CoinWords): string | null {
 }
 
 const NEAR_LETTERS = 3;
+/**
+ * The coin a word was meant to be, when it is one slip away from its name. A word this box knows is not a slip ("save" is not Aave), and
+ * neither is one that starts with another letter: that is the letter people get right, and "make" is not Cake.
+ */
 export function nearestCoin(text: string, coins: CoinWords): string | null {
   const typed = text.trim().toLowerCase();
-  if (typed.length < NEAR_LETTERS) return null;
-  for (const [word, coin] of coins) if (word.length >= NEAR_LETTERS && oneSlipApart(typed, word)) return coin;
+  if (typed.length < NEAR_LETTERS || coins.has(typed) || isPlain(typed) || isPlanWord(typed)) return null;
+  for (const [word, coin] of coins)
+    if (word.length >= NEAR_LETTERS && (typed[0] === word[0] || typed[0] === word[1]) && oneSlipApart(typed, word)) return coin;
   return null;
 }
 
