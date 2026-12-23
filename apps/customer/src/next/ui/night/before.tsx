@@ -30,13 +30,13 @@ export function Reading({ pending }: { pending: readonly Pending[] | null }) {
   );
 }
 
-export function Empty({ history }: { history: History | null }) {
+export function Empty({ history }: { history: History | 'reading' | null }) {
   return (
     <section className="preview">
       <div className="section-head">
         <h3>Bitcoin · Hourly closes</h3>Market only
       </div>
-      {history ? (
+      {history !== null && history !== 'reading' ? (
         <>
           <div
             className="stretch"
@@ -55,7 +55,9 @@ export function Empty({ history }: { history: History | null }) {
           </div>
         </>
       ) : (
-        <p className="waiting">No market history available. There’s no position to replay.</p>
+        <p className="waiting" role="status">
+          {history === 'reading' ? 'Reading past prices…' : 'No market history available. There’s no position to replay.'}
+        </p>
       )}
     </section>
   );
