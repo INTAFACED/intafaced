@@ -1002,7 +1002,14 @@ async function runTurn() {
     await delay(300);
 
     await measureAction('openDeskSpa', async () => {
-      await page.locator('a[href="/trade/futures"], a[href="/trade"], a[href^="/trade/"]').first().click();
+      await page.evaluate((sym) => {
+        const a = document.createElement('a');
+        a.href = `/trade/futures?symbol=${encodeURIComponent(sym)}`;
+        a.style.display = 'none';
+        document.getElementById('root')?.firstElementChild?.appendChild(a);
+        a.click();
+        a.remove();
+      }, SYMBOL);
       await waitForDeskReady(page, SYMBOL, 20_000);
     });
 
