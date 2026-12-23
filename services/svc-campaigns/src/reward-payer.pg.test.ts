@@ -24,7 +24,7 @@ import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
-import { FROZEN, RewardPayer, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
+import { FROZEN, RewardPayer, WALLET_SHORT, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
 import { TaskService } from './tasks.js';
 import type { VenueDeposit, VenueDepositRead, VenueDepositSource } from './venue-deposits.js';
 
@@ -464,6 +464,18 @@ if (!db) {
       expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
       expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid', reason: null });
       await reconciles('20');
+    });
+
+    it('waits, owed, while our wallet cannot cover it, and pays once it can', async () => {
+      await seed('50', '4');
+      const reward = await claimed();
+      await payer.pass();
+      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed', reason: WALLET_SHORT });
+      expect(world.transfers).toEqual([]);
+      await fundWallet('6');
+      await payer.pass();
+      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid' });
+      await reconciles('10');
     });
 
     it('never books one reward on another’s transfer: a second send of the same amount to the same wallet waits while the first is unknown (#9994)', async () => {

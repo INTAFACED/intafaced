@@ -23,7 +23,7 @@ import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { PayoutSaga, answerOf, ledgerRewardId } from './payouts.js';
 import { type MarketNames } from './markets.js';
-import { TaskService, drawnOf, limitRefusalOf, rewardKeyOf, type FillEvent } from './tasks.js';
+import { TaskService, LOCK_FILL_GRACE_SECONDS, drawnOf, limitRefusalOf, rewardKeyOf, type FillEvent } from './tasks.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -303,6 +303,20 @@ if (!db) {
       await reconciles(parseAmount('10'));
     });
 
+    it('a claim after the window forfeits the reward once and draws nothing on the budget', async () => {
+      const c = await joined({ tasks: { ...STEPS, claimWindowSeconds: 60 } });
+      await complete(c.id);
+      clock = new Date(BASE_NOW + 61_000);
+      expect(await code(tasks.claim({ campaignId: c.id, accountId: ME }))).toBe('campaigns.claim_expired');
+      const p = await tasks.progress({ campaignId: c.id, accountId: ME });
+      expect(p.reward?.state).toBe('forfeited');
+      expect(p.reward?.reason).toBe('campaigns.claim_expired');
+      const again = await tasks.claim({ campaignId: c.id, accountId: ME });
+      expect(again).toMatchObject({ created: false, reward: { state: 'forfeited' } });
+      expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('100');
+      expect(await owedTo(ME)).toBe(0n);
+    });
+
     it('withholds a held reward whose account is frozen when the hold ends; an unread account stays held', async () => {
       const c = await joined({ tasks: { ...BONUS, holdSeconds: 60 } });
       await earnFees('10');
@@ -367,8 +381,22 @@ if (!db) {
       expect(free).toEqual({ budget: over, person: over, everyone: over });
     });
 
+    const UNLOCK = {
+      title: 'TEST sell BTC again',
+      event: 'trade.fill' as const,
+      market: 'BTC/USDC',
+      side: 'sell' as const,
+      count: 1,
+      streakDays: null,
+    };
+    const LOCKED: CampaignTasks = { ...STEPS, lock: { kind: 'locked', seconds: 600, step: UNLOCK } };
     const BONUS: CampaignTasks = { ...STEPS, lock: { kind: 'bonus', expirySeconds: 600, appliesTo: ['derivatives'] } };
     const pot = (key: string) => book.balance(campaignLockAccount(key, 'USDC')).then((b) => b.amount);
+    const syncLock = async (rewardKey: string, seconds = 600) => {
+      await db!.sql`UPDATE campaigns.reward_intents
+        SET locked_at = ${new Date(BASE_NOW)}, lock_until = ${new Date(BASE_NOW + seconds * 1000)}
+        WHERE reward_key = ${rewardKey}`;
+    };
     const later = (seconds: number) => {
       clock = new Date(BASE_NOW + seconds * 1000);
     };
@@ -383,6 +411,58 @@ if (!db) {
         expect(Boolean(await book.getTxByKey(`campaigns:forfeit:${r.reward_key}`))).toBe(r.state === 'forfeited');
       }
     }
+
+    it('a locked reward goes into its own pot, and its unlock is refused: the ledger books no customer balance', async () => {
+      await earnFees('100');
+      await fundPot('TEST-lock-1', '100');
+      const c = await joined({ tasks: LOCKED });
+      await complete(c.id);
+      const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
+      await syncLock(reward.rewardKey);
+      expect(reward).toMatchObject({ state: 'locked', form: 'locked', ledgerTxId: null });
+      expect(reward.lock).toMatchObject({ condition: { title: UNLOCK.title, done: 0, target: 1 }, appliesTo: [] });
+      expect(await pot(reward.rewardKey)).toBe(parseAmount('10'));
+      await tasks.onFill(fill(ME, { side: 'buy' }));
+      expect(await tasks.settleLocks()).toBe(0);
+      // A sell inside the lock that arrives after it ends still counts, so the reward is never forfeited.
+      const sell = fill(ME, { side: 'sell', ts: new Date(BASE_NOW + 590_000).toISOString() });
+      later(601);
+      await tasks.onFill(sell);
+      await tasks.onFill(sell);
+      const [a, b] = await Promise.all([tasks.settleLocks(), tasks.settleLocks()]);
+      expect(a + b).toBe(1);
+      await reconcileLater();
+      later(601 + LOCK_FILL_GRACE_SECONDS);
+      await tasks.settleLocks();
+      const done = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;
+      expect(done).toMatchObject({ state: 'settling', form: 'locked', reason: 'ledger.custody_layer_off', ledgerTxId: null });
+      expect(done.lock?.condition).toMatchObject({ done: 1, target: 1 });
+      expect(done.attempts.map((x) => x.outcome)).toEqual(['qualified', 'locked', 'refused']);
+      expect(await pot(reward.rewardKey)).toBe(parseAmount('10'));
+      await locksReconcile();
+    });
+
+    it('a locked reward whose step is not done in time is forfeited once and never given again', async () => {
+      await earnFees('100');
+      await fundPot('TEST-lock-2', '100');
+      const c = await joined({ tasks: LOCKED });
+      await complete(c.id);
+      const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
+      await syncLock(reward.rewardKey);
+      later(601);
+      await tasks.onFill(fill(ME, { side: 'sell', ts: new Date(BASE_NOW + 601_000).toISOString() }));
+      expect(await tasks.settleLocks()).toBe(0);
+      later(601 + LOCK_FILL_GRACE_SECONDS);
+      expect((await Promise.all([tasks.settleLocks(), tasks.settleLocks()])).reduce((x, y) => x + y)).toBe(1);
+      expect(await tasks.settleLocks()).toBe(0);
+      const again = await tasks.claim({ campaignId: c.id, accountId: ME });
+      expect(again.created).toBe(false);
+      expect(again.reward).toMatchObject({ state: 'forfeited', reason: 'campaigns.lock_condition_failed' });
+      expect(again.reward.ledgerTxId).toBe((await book.getTxByKey(`campaigns:forfeit:${reward.rewardKey}`))!.id);
+      expect(await owedTo(ME)).toBe(0n);
+      expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(parseAmount('100'));
+      await locksReconcile();
+    });
 
     it('a forfeit under the posting freeze stays settling and posts once after it lifts; a lost lock reply posts once', async () => {
       await earnFees('100');

@@ -188,6 +188,77 @@ describe('svc-p2p escrow', () => {
     await adminStop();
   }, 30_000);
 
+  describe('offers', () => {
+    it('lets only the maker close an offer', async () => {
+      const offer = await sellOffer();
+      await expect(p2p.closeOffer(offer.id, OTHER)).rejects.toMatchObject({ code: 'p2p.not_a_party' });
+    });
+
+    it('refuses pause/resume by a non-maker and resume of a closed offer', async () => {
+      const offer = await sellOffer();
+      await expect(p2p.pauseOffer(offer.id, OTHER)).rejects.toMatchObject({ code: 'p2p.not_a_party' });
+      await p2p.closeOffer(offer.id, MAKER);
+      await expect(p2p.pauseOffer(offer.id, MAKER)).rejects.toMatchObject({ code: 'p2p.offer_not_active' });
+      await expect(p2p.resumeOffer(offer.id, MAKER)).rejects.toMatchObject({ code: 'p2p.offer_not_active' });
+    });
+  });
+
+  describe('offer ceilings by merchant standing (D26-P1-I2)', () => {
+    const armedLimits = {
+      standardMaxAmount: amt('1000'),
+      merchantMaxAmount: amt('5000'),
+    };
+
+    it('does not give a non-approved maker the merchant ceiling', async () => {
+      const gated = new P2pService(sql, bus, {
+        ...options,
+        offerLimits: armedLimits,
+        merchantStatusOf: async () => 'applied',
+      });
+      await expect(
+        gated.createOffer({
+          makerId: MAKER,
+          side: 'sell',
+          asset: ASSET,
+          fiatCurrency: 'USD',
+          priceType: 'fixed',
+          price: amt('1'),
+          minAmt: amt('10'),
+          maxAmt: amt('4000'),
+          totalAmt: amt('4000'),
+          methods: ['sepa'],
+        }),
+      ).rejects.toMatchObject({ code: 'p2p.offer_limit_exceeded' });
+    });
+  });
+
+  describe('an order that goes well', () => {
+    describe('amount mismatch reports', () => {
+      const reporting = (toleranceBps: number | null = 50) => {
+        p2p = new P2pService(sql, bus, { ...options, mismatchToleranceBps: toleranceBps });
+        return p2p;
+      };
+      const paid = async () => {
+        const trade = await escrowedTrade('100');
+        return deals.paid(trade.id);
+      };
+      const rows = async (tradeId: string) => sql`SELECT * FROM p2p.trade_mismatches WHERE trade_id = ${tradeId}`;
+
+      it('only the seller reports, a stranger is told the order does not exist, and only a paid order takes one', async () => {
+        reporting(50);
+        const trade = await paid();
+        const half = { kind: 'under', amountReceived: trade.fiatAmount / 2n } as const;
+        await expect(p2p.reportMismatch(trade.id, TAKER, half)).rejects.toMatchObject({ code: 'p2p.not_the_seller' });
+        await expect(p2p.reportMismatch(trade.id, crypto.randomUUID(), half)).rejects.toMatchObject({ code: 'p2p.trade_not_found' });
+        const escrowed = await escrowedTrade('100');
+        await expect(p2p.reportMismatch(escrowed.id, MAKER, half)).rejects.toMatchObject({ code: 'p2p.invalid_transition' });
+        await deals.released(trade.id);
+        await expect(p2p.reportMismatch(trade.id, MAKER, half)).rejects.toMatchObject({ code: 'p2p.trade_terminal' });
+        expect(await rows(trade.id)).toHaveLength(0);
+      });
+    });
+  });
+
   describe('cancelling', () => {
     it('refuses to let the BUYER cancel after declaring the fiat sent', async () => {
       const trade = await escrowedTrade('100');
@@ -280,6 +351,22 @@ describe('svc-p2p escrow', () => {
       if (evidence) await p2p.appendDisputeEvidence({ tradeId: trade.id, actorId: opener, evidence });
       return trade;
     }
+
+    it('lets only a party append', async () => {
+      const trade = await disputedTrade();
+      const missingId = '88888888-8888-4888-8888-888888888888';
+      const shape = async (id: string) => {
+        try {
+          await p2p.appendDisputeEvidence({ tradeId: id, actorId: OTHER, evidence: ['x'] });
+          return null;
+        } catch (e) {
+          const err = e as P2pError;
+          return { code: err.code, message: err.message.replaceAll(id, '<id>') };
+        }
+      };
+      expect(await shape(trade.id)).toEqual(await shape(missingId));
+      expect(await heldFor(MAKER)).toBe('100');
+    });
 
     it('the DATABASE refuses to edit, reorder or remove evidence', async () => {
       const trade = await disputedTrade(['first', 'second']);

@@ -25,7 +25,7 @@ import { CampaignService } from './campaigns.js';
 import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { RewardPayer, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
-import { RISK_REVIEW, RiskService, THRESHOLD_UNSET } from './risk.js';
+import { RISK_REVIEW, RISK_WITHHELD, RiskService, THRESHOLD_UNSET } from './risk.js';
 import { TaskService } from './tasks.js';
 import type { VenueDepositSource } from './venue-deposits.js';
 import { VoucherService } from './vouchers.js';
@@ -343,6 +343,50 @@ if (!db) {
       const lines =
         await db.sql`SELECT 1 FROM campaigns.redemption_attempts WHERE reward_key = ${waiting.rewardKey} AND reason = ${THRESHOLD_UNSET}`;
       expect(lines.length).toBe(1);
+      await invariant();
+    });
+
+    it('withholds a held reward with its reservation and no ledger call; a reward not held refuses (#3)', async () => {
+      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-2', accountIds: [ABUSER] }, A);
+      await risk.recordSignal({ kind: 'anti_churn', subject: 'churn:TEST-2', accountIds: [ABUSER] }, A);
+      const held = await earn(ABUSER);
+      const before = [...wire.mode.posts];
+      const c = await risk.withhold({ rewardKey: held.rewardKey, reason: 'TEST shares a device', actor: A });
+      expect(c.rewards.find((r) => r.rewardKey === held.rewardKey)).toMatchObject({ state: 'review', reason: RISK_WITHHELD });
+      await risk.withhold({ rewardKey: held.rewardKey, reason: 'TEST again', actor: B });
+      expect((await risk.caseOf(ABUSER)).actions.filter((a) => a.action === 'withhold')).toHaveLength(1);
+      expect(wire.mode.posts).toEqual(before);
+      expect(await drawnOf((await rowOf(held.rewardKey)).campaign_id)).toBe(parseAmount('10'));
+      await tasks.releaseHolds();
+      await saga.reconcile();
+      expect((await rowOf(held.rewardKey)).state).toBe('review');
+      people.set(OTHER, person(OTHER));
+      const owed = await earn(OTHER);
+      await expect(risk.withhold({ rewardKey: owed.rewardKey, reason: 'TEST', actor: A })).rejects.toMatchObject({
+        code: 'campaigns.risk_reward_not_held',
+      });
+      await invariant();
+    });
+
+    // Catches: a revocation of an account nobody flagged that opens a case, flags it and starts an appeal window, or an
+    // appeal filed with nothing revoked; the other cases here all start from a signal, so none reaches the empty account.
+    it('an account with no signal, case or withheld reward has no case: reading or revoking it refuses and opens nothing (#2 #4)', async () => {
+      const before = [...wire.mode.posts];
+      await expect(risk.caseOf(OTHER)).rejects.toMatchObject({ code: 'campaigns.risk_case_unknown' });
+      await expect(risk.revoke({ accountId: OTHER, reason: 'TEST no grounds', actor: A })).rejects.toMatchObject({
+        code: 'campaigns.risk_case_unknown',
+      });
+      await expect(risk.withhold({ rewardKey: 'campaigns:no-such-reward', reason: 'TEST', actor: A })).rejects.toMatchObject({
+        code: 'campaigns.risk_reward_not_held',
+      });
+      expect(await risk.mine(OTHER)).toEqual({ flagged: false, revokedAt: null, appealUntil: null, appeal: null });
+      await expect(risk.appeal({ accountId: OTHER, text: 'TEST nothing to appeal' })).rejects.toMatchObject({
+        code: 'campaigns.appeal_not_open',
+      });
+      expect((await db.sql`SELECT 1 FROM campaigns.risk_cases`).length).toBe(0);
+      expect((await db.sql`SELECT 1 FROM campaigns.risk_actions`).length).toBe(0);
+      expect((await db.sql`SELECT 1 FROM campaigns.risk_appeals`).length).toBe(0);
+      expect(wire.mode.posts).toEqual(before);
       await invariant();
     });
 
