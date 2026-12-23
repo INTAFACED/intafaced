@@ -64,6 +64,19 @@ fn seeded() -> Option<Seeded> {
     Some(Seeded { b, business, other })
 }
 
+fn team_json() -> String {
+    format!(
+        r#"[{{"userId":"{ADMIN}","role":"admin"}},{{"userId":"{MAKER}","role":"maker"}},{{"userId":"{VIEWER}","role":"viewer"}}]"#
+    )
+}
+
+fn whole(business: &str, role: &str) -> Json {
+    j(&format!(
+        r#"{{"ok":true,"businessId":"{business}","role":"{role}","members":{}}}"#,
+        team_json()
+    ))
+}
+
 fn not_member() -> Json {
     j(r#"{"ok":false,"reason":"not_member"}"#)
 }
@@ -99,6 +112,18 @@ fn lists_the_same_roles_as_svc_bank() {
             r#"{{"ok":true,"businessId":"{UNKNOWN}","role":"{role}","members":[{{"userId":"{ADMIN}","role":"{role}"}}]}}"#
         ));
         assert_eq!(team::checked(&a), Some(a.clone()), "{role}");
+    }
+}
+
+#[test]
+fn answers_each_member_with_the_whole_team_by_join_time_and_the_members_own_role() {
+    let Some(s) = seeded() else { return };
+    for (user, role) in [(ADMIN, "admin"), (MAKER, "maker"), (VIEWER, "viewer")] {
+        assert_eq!(
+            answer(&s, user, &s.business),
+            whole(&s.business, role),
+            "{role}"
+        );
     }
 }
 
