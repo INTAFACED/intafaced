@@ -67,7 +67,7 @@ import {
   whereItRests,
 } from './venue-protect-logic';
 import { PracticeMark } from '../../../../shared/PracticeMark';
-import { deskName } from '../../venue/desk-name';
+import { deskName, namesIn } from '../../venue/desk-name';
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
@@ -117,7 +117,7 @@ export const mayPass = (result: ActionResult): boolean => result.kind === 'outco
 
 export function refusalOf(result: ActionResult, words: (r: ActionResult) => string): Refusal | null {
   if (result.kind === 'outcome')
-    return result.outcome.accepted ? null : { message: result.outcome.refusal.detail, code: result.outcome.refusal.code };
+    return result.outcome.accepted ? null : { message: namesIn(result.outcome.refusal.detail), code: result.outcome.refusal.code };
   if (result.kind === 'refused') return { message: result.message, code: result.code ?? null };
   return { message: words(result), code: null };
 }

@@ -9,6 +9,7 @@ import { crossAccountCopy } from './cross-account-copy';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type Venue = { id: string | undefined; name: string };
 
@@ -71,6 +72,7 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
 }
 
 export function CrossPositions({ owner, venue, asset, revision }: { owner: string; venue: Venue; asset: string; revision: number }) {
+  useAlikeNames();
   const { t } = crossAccountCopy.useCopy();
   const api = useVenueApi();
   const read = usePolled(
