@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
+import { ownAgentLimitsStepUpFields } from './agent-limits-step-up.js';
 import { p2pInstrumentDetailsDigest } from './p2p-rule-class.js';
 import { CUSTOMER_STEP_UP_DOORS, bindCustomerStepUp, canonicalPayrollLines, customerStepUpPayloadHash } from './customer-step-up.js';
 
@@ -22,6 +23,37 @@ describe('customer step-up binding', () => {
     expect(customerStepUpPayloadHash('bank.step_up.transfers.toUser', fields)).toBe(
       'sha256:ed94a0f0e49b1c63f030f1b90ba43575e859339a9ce3e63783f546024d22d406',
     );
+  });
+
+  // The same hash stands in crates/svc-agents/src/own/confirm.rs, which works it out again when the change arrives.
+  it('binds a looser limit of an agent to the values that stand and the new ones, the way svc-agents recomputes it', () => {
+    const scope = 'agents.step_up.own.limits';
+    const actor = '11111111-1111-4111-8111-111111111111';
+    const agentId = '0a1b2c3d-0000-4000-8000-abcdef012345';
+    const fields = ownAgentLimitsStepUpFields(
+      agentId,
+      { perSessionCap: '10', perCall: '0.012', perSession: '0.5', perPeriod: '5', hardLimit: null },
+      { perCall: '0.01', perSession: '0.5', perPeriod: '7.5' },
+    );
+    const bound = bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields });
+    expect(bound).toMatchObject({
+      ok: true,
+      scope,
+      target: agentId,
+      payloadHash: 'sha256:98d57f09a3e883a6e43bffc2b690893f31c7dd3e9462b087f0688e94e8d4d536',
+    });
+    const none = ownAgentLimitsStepUpFields(agentId, { hardLimit: '2' }, { hardLimit: 'none' });
+    expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields: none }).ok).toBe(true);
+    for (const [field, value] of [
+      ['hardLimitTo', 'any'],
+      ['hardLimitFrom', 'none'],
+      ['perCallTo', 'none'],
+      ['perCallTo', '1,5'],
+      ['agentId', 'x'],
+    ] as const) {
+      const sent: Record<string, string> = { ...none, [field]: value };
+      expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: sent.agentId!, fields: sent }).ok).toBe(false);
+    }
   });
 
   it('binds a grid bot profit withdrawal to its bot, request, asset and amount (CB-bots-05)', () => {

@@ -8,6 +8,8 @@ import type { ApiResult } from '../../../shared/api';
 import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
 import { AgentPageTabs } from './AgentPageTabs';
 import { Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
+import { LooserLimit, useLimitsSave } from './LooserLimit';
+import { canonical } from '../agent-connect-api';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import {
   ownAgentSchema,
@@ -20,7 +22,8 @@ import {
   type OwnAgentPaymentMethod,
   type OwnAgentRunResult,
 } from '@intafaced/contracts/agents-own';
-import { type OwnAgentUsageLimits } from '@intafaced/contracts/agents-usage-limits';
+import { NO_LIMIT } from '@intafaced/contracts/agent-limits-step-up';
+import { type OwnAgentUsageLimits, type OwnAgentUsageLimitsInput } from '@intafaced/contracts/agents-usage-limits';
 import { ServiceOffNotice } from '../../../shared/service-off';
 import { PermissionsPage, RulesPage, toolWords, TryTool } from '../AgentGuardrails';
 import { AccessPage } from '../AgentAccess';
@@ -260,37 +263,50 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
   const [cap, setCap] = useState(agent.perSessionCap ?? '');
   const [tools, setTools] = useState<string[]>(agent.tools);
   const [picking, setPicking] = useState(false);
-  const [refused, setRefused] = useState<Failed | null>(null);
   const [moneyTool, setMoneyTool] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const edited = () => setSaved(false);
-  const [busy, setBusy] = useState(false);
+  const { save, saved, busy, refused, ask, confirmed, drop, edited, clear } = useLimitsSave({
+    send: (input: { name: string; instructions: string; tools: string[]; perSessionCap: string | null }) =>
+      callAs(
+        api,
+        AGENTS_OWN_SAVE,
+        { id: agent.id, ...input },
+        ownAgentSchema.refine((row) => row.id === agent.id),
+      ),
+    read: async ({ perSessionCap }) => {
+      const now = await api.call(AGENTS_OWN_LIMITS_GET, { id: agent.id });
+      return now.ok
+        ? {
+            ok: true,
+            data: {
+              asset: now.data.assetId,
+              stands: { perSessionCap: now.data.agentCap },
+              to: { perSessionCap: canonical(perSessionCap ?? '') },
+            },
+          }
+        : now;
+    },
+    onSaved: (row: OwnAgent) => {
+      onSaved(row);
+      window.dispatchEvent(new CustomEvent(SAVED_EVENT, { detail: row }));
+    },
+  });
   function add(tool: ToolEntry) {
     setPicking(false);
-    setSaved(false);
+    edited();
     setMoneyTool(tool.movesMoney);
     if (tool.movesMoney) return;
-    setRefused(null);
-    edited();
+    clear();
     setTools((current) => (current.includes(tool.name) ? current : [...current, tool.name]));
   }
-  async function save() {
-    setBusy(true);
-    setSaved(false);
-    setRefused(null);
-    setMoneyTool(false);
-    const res = await callAs(
-      api,
-      AGENTS_OWN_SAVE,
-      { id: agent.id, name, instructions, tools, perSessionCap: cap.trim() ? cap.trim() : null },
-      ownAgentSchema.refine((row) => row.id === agent.id),
+  if (ask)
+    return (
+      <>
+        <Panel title={t('builderTitle')}>
+          <LooserLimit agentId={agent.id} ask={ask} busy={busy} onApproved={confirmed} onCancel={drop} />
+        </Panel>
+        <ProtectionCheck agent={agent} />
+      </>
     );
-    setBusy(false);
-    if (!res.ok) return setRefused(res);
-    setSaved(true);
-    onSaved(res.data);
-    window.dispatchEvent(new CustomEvent(SAVED_EVENT, { detail: res.data }));
-  }
   return (
     <>
       <Panel title={t('builderTitle')}>
@@ -298,7 +314,8 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
           aria-label={t('builderTitle')}
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            setMoneyTool(false);
+            void save({ name, instructions, tools, perSessionCap: cap.trim() || null });
           }}
         >
           <p className="lt-muted">
@@ -644,36 +661,39 @@ function LimitsForm({ agent, view }: { agent: OwnAgent; view: OwnAgentLimits }) 
   const [perCall, setPerCall] = useState(view.limits?.perCall ?? '');
   const [perSession, setPerSession] = useState(view.limits?.perSession ?? '');
   const [perPeriod, setPerPeriod] = useState(view.limits?.perPeriod ?? '');
-  const [refused, setRefused] = useState<Failed | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const blankAsNull = (value: string) => (value.trim() ? value.trim() : null);
-  async function save() {
-    setBusy(true);
-    setSaved(false);
-    setRefused(null);
-    const res = await api.call(AGENTS_OWN_LIMITS_SET, {
-      id: agent.id,
-      perCall: blankAsNull(perCall),
-      perSession: blankAsNull(perSession),
-      perPeriod: blankAsNull(perPeriod),
-    });
-    setBusy(false);
-    if (!res.ok) return setRefused(res);
-    setCurrent(res.data);
-    setSaved(true);
-  }
+  const { save, saved, busy, refused, ask, confirmed, drop, edited } = useLimitsSave({
+    send: (input: { perCall: string | null; perSession: string | null; perPeriod: string | null }) =>
+      api.call(AGENTS_OWN_LIMITS_SET, { id: agent.id, ...input }),
+    read: async (input) => {
+      const now = await api.call(AGENTS_OWN_LIMITS_GET, { id: agent.id });
+      if (!now.ok) return now;
+      setCurrent(now.data);
+      const to = {
+        perCall: canonical(input.perCall ?? ''),
+        perSession: canonical(input.perSession ?? ''),
+        perPeriod: canonical(input.perPeriod ?? ''),
+      };
+      return { ok: true, data: { asset: now.data.assetId, stands: now.data.limits ?? {}, to } };
+    },
+    onSaved: setCurrent,
+  });
   const edit = (set: (value: string) => void) => (event: { target: { value: string } }) => {
-    setSaved(false);
+    edited();
     set(event.target.value);
   };
+  if (ask)
+    return (
+      <Panel title={t('limitsTitle')}>
+        <LooserLimit agentId={agent.id} ask={ask} busy={busy} onApproved={confirmed} onCancel={drop} />
+      </Panel>
+    );
   return (
     <Panel title={t('limitsTitle')}>
       <form
         aria-label={t('limitsTitle')}
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          void save({ perCall: perCall.trim() || null, perSession: perSession.trim() || null, perPeriod: perPeriod.trim() || null });
         }}
       >
         <p className="lt-muted">{t('limitsIntro', { asset: current.assetId })}</p>
@@ -731,36 +751,34 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
   const [alertAt, setAlertAt] = useState(view.alertAt ?? '');
   const [hardLimit, setHardLimit] = useState(view.hardLimit ?? '');
   const [email, setEmail] = useState(view.email);
-  const [refused, setRefused] = useState<Failed | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const blankAsNull = (value: string) => (value.trim() ? value.trim() : null);
-  async function save() {
-    setBusy(true);
-    setSaved(false);
-    setRefused(null);
-    const res = await api.call(AGENTS_OWN_USAGE_LIMITS_SET, {
-      id: agent.id,
-      alertAt: blankAsNull(alertAt),
-      hardLimit: blankAsNull(hardLimit),
-      email,
-    });
-    setBusy(false);
-    if (!res.ok) return setRefused(res);
-    setCurrent(res.data);
-    setSaved(true);
-  }
+  const { save, saved, busy, refused, ask, confirmed, drop, edited } = useLimitsSave({
+    send: (input: Omit<OwnAgentUsageLimitsInput, 'id'>) => api.call(AGENTS_OWN_USAGE_LIMITS_SET, { id: agent.id, ...input }),
+    read: async (input) => {
+      const now = await api.call(AGENTS_OWN_USAGE_LIMITS_GET, { id: agent.id });
+      if (!now.ok) return now;
+      setCurrent(now.data);
+      const to = { hardLimit: input.hardLimit === null ? NO_LIMIT : canonical(input.hardLimit) };
+      return { ok: true, data: { asset: now.data.assetId, stands: { hardLimit: now.data.hardLimit }, to } };
+    },
+    onSaved: setCurrent,
+  });
   const edit = (set: (value: string) => void) => (event: { target: { value: string } }) => {
-    setSaved(false);
+    edited();
     set(event.target.value);
   };
+  if (ask)
+    return (
+      <Panel title={t('usageLimitsTitle')}>
+        <LooserLimit agentId={agent.id} ask={ask} busy={busy} onApproved={confirmed} onCancel={drop} />
+      </Panel>
+    );
   return (
     <Panel title={t('usageLimitsTitle')}>
       <form
         aria-label={t('usageLimitsTitle')}
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          void save({ alertAt: alertAt.trim() || null, hardLimit: hardLimit.trim() || null, email });
         }}
       >
         <p className="lt-muted">{t('usageLimitsIntro', { asset: current.assetId })}</p>
@@ -771,7 +789,7 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
           type="checkbox"
           checked={email}
           onChange={(event) => {
-            setSaved(false);
+            edited();
             setEmail(event.target.checked);
           }}
         />
