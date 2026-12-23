@@ -17,6 +17,7 @@ const trendOf = (usd: string | null, hidden: boolean) => {
 };
 
 export function DeskResult({
+  exact,
   figures,
   view,
   search,
@@ -27,6 +28,8 @@ export function DeskResult({
   hidden,
   notes,
 }: {
+  /** The exact amounts, which say what a known part covers. `figures` are the same amounts in the cents a person reads. */
+  exact: PnlFigures;
   figures: PnlFigures;
   view: PnlViewName;
   search: string;
@@ -51,7 +54,8 @@ export function DeskResult({
   const tile = (option: PnlViewName) => {
     const figure = option === 'last' ? figures.last.figure : figures[option];
     const chosen = option === view;
-    const part = knownPart(figure, partsOf[option]);
+    const known = knownPart(option === 'last' ? exact.last.figure : exact[option], partsOf[option]);
+    const part = known && figure.kind === 'unknown' ? { ...known, usd: figure.known ?? known.usd } : null;
     const own = option === 'realised' || option === 'unrealised';
     const whole = own ? (
       <span data-testid="money-total" data-figure={option}>
