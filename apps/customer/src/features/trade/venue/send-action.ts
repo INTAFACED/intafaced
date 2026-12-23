@@ -31,6 +31,8 @@ export type RunAction = (
     retryRefused?: boolean;
     removesStop?: boolean;
     instant?: boolean;
+    /** When the person opened the review this order comes from: the same order signed after that is never sent again. */
+    reviewedAt?: string;
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
     /** It closes a whole position, so no order that is still unanswered stands in its way. */
@@ -206,6 +208,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           ...(opts.retryRefused ? { retryRefused: true } : {}),
           ...(opts.removesStop ? { removesStop: true } : {}),
           ...(opts.instant ? { instant: true } : {}),
+          ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}),
         }),
       );
       if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? say('Connect declined') };

@@ -13,6 +13,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
+import { assertNotSentAlready } from './same-order.js';
 
 export interface StoredVenueAction {
   readonly userId: string;
@@ -24,11 +25,13 @@ export interface StoredVenueAction {
   readonly lastOutcome: VenueSubmitOutcome | null;
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
   readonly guard?: Guard | null;
+  readonly reviewedAt?: Date | null;
 }
 
 export interface PreparedWith {
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
   readonly guard?: Guard | null;
+  readonly reviewedAt?: Date | null;
 }
 
 export interface PreparedActionStore {
@@ -57,6 +60,7 @@ export interface PreparedActionStore {
     limit: number,
     kind?: 'place_order' | 'place_orders',
   ): Promise<StoredVenueAction[]>;
+  signedSince(userId: string, since: Date): Promise<readonly StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
   builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
   sentBuilderFeeOrders(
@@ -308,7 +312,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     businessKey: string,
     prepared: PreparedVenueAction,
     at: Date,
-    { builderFeeBases = null, guard = null }: PreparedWith = {},
+    { builderFeeBases = null, guard = null, reviewedAt = null }: PreparedWith = {},
   ) {
     const id = this.id(userId, businessKey);
     const existing = this.rows.get(id);
@@ -322,6 +326,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       lastOutcome: null,
       builderFeeBases: builderFeeBases ? { ...builderFeeBases } : null,
       guard,
+      reviewedAt,
     };
     this.rows.set(id, row);
     return row;
@@ -352,11 +357,23 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     this.markets = this.markets.filter((h) => h.until === null || !holdsMarkets(h, holder));
   }
 
+  private signedAfter(userId: string, since: Date) {
+    return [...this.rows.values()].filter((row) => {
+      const at = this.signedAt.get(this.id(row.userId, row.businessKey));
+      return row.userId === userId && at !== undefined && at.getTime() >= since.getTime();
+    });
+  }
+
+  async signedSince(userId: string, since: Date) {
+    return this.signedAfter(userId, since);
+  }
+
   async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date = new Date(), claim: MarketClaim | null = null) {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (row.signature) return row;
+    if (row.reviewedAt) assertNotSentAlready(row, this.signedAfter(userId, row.reviewedAt));
     if (claim) this.holdMarkets(claim, at, null);
     this.signedAt.set(id, at);
     const signed = { ...row, signature: wire(signature), sentAt: at };
@@ -509,6 +526,7 @@ interface Row {
   last_outcome: unknown;
   builder_fee_bases?: unknown;
   guard?: unknown;
+  reviewed_at?: Date | null;
 }
 
 function fromRow(row: Row): StoredVenueAction {
@@ -522,6 +540,7 @@ function fromRow(row: Row): StoredVenueAction {
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
     builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
     guard: row.guard ? guardSchema.parse(row.guard) : null,
+    reviewedAt: row.reviewed_at ? new Date(row.reviewed_at) : null,
   };
 }
 
@@ -625,7 +644,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   async find(userId: string, businessKey: string) {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome,
-        builder_fee_bases, guard
+        builder_fee_bases, guard, reviewed_at
       FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND business_key = ${businessKey}`;
     return rows[0] ? fromRow(rows[0]) : null;
@@ -636,13 +655,13 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     businessKey: string,
     prepared: PreparedVenueAction,
     at: Date,
-    { builderFeeBases = null, guard = null }: PreparedWith = {},
+    { builderFeeBases = null, guard = null, reviewedAt = null }: PreparedWith = {},
   ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
     const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
     await this.sql`
-      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard)
-      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb)
+      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard, reviewed_at)
+      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb, ${reviewedAt})
       ON CONFLICT (user_id, business_key) DO NOTHING`;
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
@@ -690,13 +709,37 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND held_until IS NOT NULL`;
   }
 
+  private async signedAfter(sql: Sql | TransactionSql, userId: string, since: Date) {
+    const rows = await sql<Row[]>`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')`;
+    return rows.map(fromRow);
+  }
+
+  async signedSince(userId: string, since: Date) {
+    return this.signedAfter(this.sql, userId, since);
+  }
+
   async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
-    const sign = (sql: Sql | TransactionSql) => sql`
-      UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
-      WHERE user_id = ${userId} AND business_key = ${businessKey} AND signature IS NULL`;
+    const sign = async (tx: TransactionSql) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
+      await claimRow(tx, {
+        lock: (locked) => locked<Row[]>`
+          SELECT user_id, business_key, created_at, prepared, signature, last_outcome, reviewed_at FROM trade.user_venue_actions
+          WHERE user_id = ${userId} AND business_key = ${businessKey} AND signature IS NULL FOR UPDATE`,
+        decide: async ([unsigned], locked) => {
+          if (!unsigned) return;
+          const mine = fromRow(unsigned);
+          if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
+          await locked`
+            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
+            WHERE user_id = ${userId} AND business_key = ${businessKey}`;
+        },
+      });
+    };
     if (claim) await this.onMarkets({ claim, at, until: null }, sign);
-    else await sign(this.sql);
+    else await this.sql.begin('isolation level read committed', sign);
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored;

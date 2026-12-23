@@ -432,7 +432,7 @@ describe('a one-click pick in the spot ticket', () => {
       expect(run.mock.calls[0]![1]).toEqual({ instant: true });
       await press(button('Confirm buy', review()!));
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
-      expect(run.mock.calls[1]![1]).toBeUndefined();
+      expect(run.mock.calls[1]![1]).toEqual({ reviewedAt: AS_OF });
       expect(new Set(placed()).size).toBe(1);
     }
   });

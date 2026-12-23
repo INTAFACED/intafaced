@@ -412,7 +412,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
   const plain = (children: ReactNode, foot?: ReactNode) => (
     <Sheet title={t('Title')} onClose={onClose} tabs={seg} foot={foot}>
       {children}
-      {routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
+      {fromSpending ? <BetaMoney chainId={APP_CHAIN_ID} /> : routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
     </Sheet>
   );
 
