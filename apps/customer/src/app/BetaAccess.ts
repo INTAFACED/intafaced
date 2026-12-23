@@ -4,12 +4,12 @@ import { betaRooms, setBetaAccess } from './beta-volt';
 
 function useBetaAccess(): void {
   const beta = betaRooms() !== undefined;
-  const { profiles } = useSession();
+  const { profiles, userId } = useSession();
   const venue = useVenueMode(!beta);
   if (beta)
     setBetaAccess({
-      business: profiles.status === 'ready' && profiles.businesses.length > 0,
-      venue: venue.mode === 'on',
+      business: userId && profiles.status === 'ready' ? profiles.businesses.length > 0 : null,
+      venue: venue.mode === 'on' ? true : userId && venue.mode === 'off' && !venue.unread ? false : null,
     });
 }
 
