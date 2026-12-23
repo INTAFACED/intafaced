@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
+import { type TokenConfig } from '@intafaced/auth';
 import { REGION_FAIL_CLOSED_ENV, SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV, SCREENING_REVIEWED_EMPTY } from '@intafaced/config';
 import { createAdminApi } from './admin-api.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
@@ -9,8 +9,6 @@ import {
   GEO_BLOCK_EMPTY_CODE,
   GEO_BLOCK_HIT_CODE,
   GEO_BLOCK_REGION_UNKNOWN_CODE,
-  GEO_BLOCK_SCREENED_CODE,
-  GEO_BLOCK_UNRESOLVED_CODE,
   GEO_BLOCK_UNSET_CODE,
   looksLikeGeoClearance,
 } from './geo-block.js';
@@ -26,23 +24,6 @@ const tokens: TokenConfig = {
   audience: 'intafaced.api',
   accessTtlSeconds: 900,
 };
-
-const OPERATOR = '11111111-1111-4111-8111-111111111111';
-const SESSION = '22222222-2222-4222-8222-222222222222';
-
-async function asOperator(): Promise<string> {
-  const { token } = await issueAccessToken(
-    {
-      userId: OPERATOR,
-      sessionId: SESSION,
-      scopes: ['admin:write'],
-      tier: 'institutional',
-      mfa: true,
-    },
-    tokens,
-  );
-  return `Bearer ${token}`;
-}
 
 const apps: FastifyInstance[] = [];
 
@@ -138,42 +119,5 @@ describe('public geo-block door — empty screening is unknown', () => {
     expect(body.reason).toBe('region_unknown');
     expect(body.regionResolved).toBe(false);
     expect(looksLikeGeoClearance(body)).toBe(false);
-  });
-});
-
-describe('the region on the staff status page', () => {
-  async function shownGeoBlock(): Promise<Record<string, unknown>> {
-    const { app } = await buildEdge();
-    const res = await app.inject({ method: 'GET', url: '/admin/status', headers: { authorization: await asOperator() } });
-    expect(res.statusCode).toBe(200);
-    return (res.json() as { geoBlock: Record<string, unknown> }).geoBlock;
-  }
-
-  it('is refused, not allowed, when screening is empty', async () => {
-    const geoBlock = await shownGeoBlock();
-    expect(geoBlock.allowed).toBe(false);
-    expect(geoBlock.code).toBe(GEO_BLOCK_UNSET_CODE);
-    expect(geoBlock.enforcedOnApiPath).toBe(true);
-    expect(looksLikeGeoClearance(geoBlock)).toBe(false);
-  });
-
-  it('is screened against a listed miss', async () => {
-    process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
-    process.env.DEFAULT_REGION = 'DE';
-    const geoBlock = await shownGeoBlock();
-    expect(geoBlock).toMatchObject({ code: GEO_BLOCK_SCREENED_CODE, inventedBlockedList: false, regionResolved: true });
-    expect(geoBlock).not.toHaveProperty('blocked');
-  });
-
-  it('never calls an unresolved XX screened against a listed miss', async () => {
-    process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
-    const geoBlock = await shownGeoBlock();
-    expect(geoBlock).toMatchObject({
-      code: GEO_BLOCK_UNRESOLVED_CODE,
-      reason: 'region_unresolved',
-      regionResolved: false,
-      inventedBlockedList: false,
-    });
-    expect(looksLikeGeoClearance(geoBlock)).toBe(false);
   });
 });

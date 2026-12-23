@@ -3,12 +3,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(join(here, '..', 'drizzle'))
@@ -31,12 +30,10 @@ const DEADLINES = {
 describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: MemoryLedger;
   let instruments!: InstrumentService;
   let p2p!: P2pService;
 
-  const service = () =>
-    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, deadlines: DEADLINES });
+  const service = () => new P2pService(sql, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, deadlines: DEADLINES });
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -45,7 +42,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
     p2p = service();
     await instruments.registerMethodSchema({ methodId: 'sepa', country: ANY_COUNTRY, label: 'Test rail', fields: FIELDS });
@@ -58,9 +54,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
       details: { account_reference: 'ref-maker' },
       instrumentId: crypto.randomUUID(),
     });
-    await ledger.post(
-      recipes.deposit({ userId: MAKER, assetId: ASSET, amount: parseAmount('500'), rail: 'test', railRef: `${MAKER}:fund` }),
-    );
   });
 
   afterAll(async () => {

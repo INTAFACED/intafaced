@@ -3,15 +3,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount, recipes } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { P2pService, P2pError } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -29,8 +29,8 @@ describe('svc-p2p customer depth', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
   let p2p!: P2pService;
+  const deals = testDeals(() => p2p);
   let instruments!: InstrumentService;
-  let ledger!: MemoryLedger;
   let bus!: MemoryEventBus;
   let referenceFeed: bigint | null = null;
   const TEST_REFERENCE = parseAmount('0.99');
@@ -50,11 +50,10 @@ describe('svc-p2p customer depth', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
     referenceFeed = null;
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+    p2p = new P2pService(sql, bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? referenceFeed : null) },
@@ -93,18 +92,6 @@ describe('svc-p2p customer depth', () => {
   afterAll(async () => {
     await db?.drop();
   }, 30_000);
-
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({
-        userId,
-        assetId: ASSET,
-        amount: parseAmount(amount),
-        rail: 'test',
-        railRef: `${userId}:${amount}:${crypto.randomUUID()}`,
-      }),
-    );
-  }
 
   async function sell(overrides: Partial<Parameters<P2pService['createOffer']>[0]> = {}, { fed = true } = {}) {
     const post = () =>
@@ -146,9 +133,8 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('editing an offer leaves the open order on the terms it was taken on', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('20'),
@@ -188,7 +174,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses an offer edit that lifts maxAmt past the standard ceiling', async () => {
-    const capped = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+    const capped = new P2pService(sql, bus, {
       instruments,
       offerLimits: {
         standardMaxAmount: parseAmount('100'),
@@ -249,7 +235,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a quote when the fee policy is unset', async () => {
-    const bare = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments });
+    const bare = new P2pService(sql, bus, { instruments });
     const offer = await sell();
     await expect(bare.quoteTake({ offerId: offer.id, takerId: TAKER, amount: parseAmount('100'), method: 'sepa' })).rejects.toMatchObject({
       code: 'p2p.fee_bps_unset',
@@ -382,9 +368,8 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('reports total, filled and completed counts from the offer and its released trades', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('40'),
@@ -396,8 +381,8 @@ describe('svc-p2p customer depth', () => {
     const taken = await p2p.getOffer(offer.id);
     expect(formatAmount(taken.totalAmt)).toBe('500');
     expect(formatAmount(taken.remainingAmt)).toBe('460');
-    await p2p.markFiatSent(trade.id, TAKER);
-    await p2p.confirmFiatReceived(trade.id, MAKER);
+    await deals.paid(trade.id);
+    await deals.released(trade.id);
     expect((await p2p.releasedTradeCounts([offer.id])).get(offer.id)).toBe(1);
     expect(await p2p.tradesInWindow(MAKER)).toBe(1);
     expect(await p2p.tradesInWindow(TAKER)).toBe(1);
@@ -415,7 +400,7 @@ describe('svc-p2p customer depth', () => {
       P2pError,
     );
     await expect(
-      p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: parseAmount('10'), method: 'sepa', tradeId: crypto.randomUUID() }),
+      deals.order({ offerId: offer.id, takerId: TAKER, amount: parseAmount('10'), method: 'sepa', tradeId: crypto.randomUUID() }),
     ).rejects.toMatchObject({ code: 'p2p.blocked' });
     await expect(
       p2p.setContact({ ownerId: TAKER, peerId: TAKER, kind: 'block', present: true, idempotencyKey: 'self-block' }),
@@ -423,9 +408,8 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('a block by the maker hides their ads from the blocked person and closes the chat of a finished order to both', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('10'),
@@ -440,8 +424,8 @@ describe('svc-p2p customer depth', () => {
       p2p.setContact({ ownerId: MAKER, peerId: TAKER, kind: 'block', present, idempotencyKey: `maker-block-${++blocks}` });
     // An order that still runs has to be finished, so nobody can block their way out of it.
     await expect(block(true)).rejects.toMatchObject({ code: 'p2p.block_open_order' });
-    await p2p.markFiatSent(trade.id, TAKER);
-    await p2p.confirmFiatReceived(trade.id, MAKER);
+    await deals.paid(trade.id);
+    await deals.released(trade.id);
     await expect(write(TAKER, 'thanks')).resolves.toMatchObject({ created: true });
 
     await block(true);
@@ -454,9 +438,8 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('serves order chat to the parties and to a moderator only while a dispute is open', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('15'),
@@ -502,7 +485,7 @@ describe('svc-p2p customer depth', () => {
     expect(page.unread).toBe(1);
     expect(await p2p.unreadChat({ tradeId: trade.id, viewerId: MAKER, asModerator: false })).toBe(0);
 
-    await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'not released' });
+    await deals.disputed(trade.id, TAKER);
     const mod = await p2p.sendChatMessage({
       tradeId: trade.id,
       senderId: MODERATOR,
@@ -514,16 +497,15 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('lists the caller’s disputes and exports only that caller’s trades', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('12'),
       method: 'sepa',
       tradeId: crypto.randomUUID(),
     });
-    await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'waiting' });
+    await deals.disputed(trade.id, TAKER);
     const mine = await p2p.listMyDisputes({ userId: TAKER, status: 'open', limit: 20 });
     expect(mine.disputes.map((d) => d.tradeId)).toEqual([trade.id]);
     expect(await p2p.listMyDisputes({ userId: OTHER, limit: 20 })).toMatchObject({ disputes: [], nextCursor: null });
@@ -602,8 +584,7 @@ describe('svc-p2p customer depth', () => {
         },
       },
     });
-    await fund(MAKER, '1000');
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: parseAmount('10'),
@@ -635,7 +616,7 @@ describe('svc-p2p customer depth', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     const beforeDispute = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM p2p.chat_messages`;
     expect(beforeDispute[0]?.n).toBe(1);
-    await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'not released' });
+    await deals.disputed(trade.id, TAKER);
     const modSent = await wired.createCaller(sign(['p2p:read'], MODERATOR)).chat.messages.send({
       tradeId: trade.id,
       text: 'send the receipt',

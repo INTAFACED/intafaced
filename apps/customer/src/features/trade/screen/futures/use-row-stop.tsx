@@ -15,7 +15,7 @@ import { useSummit } from '../summit/summit-context';
 import { movedOrder, withAcceptedMoves } from './accepted-moves';
 import { useAtMarks } from './at-mark';
 import { useBalance } from './desk-view';
-import { closableSize, feeBasis, netAt, restingExits } from './exit-figures';
+import { closableSize, feeBasis, lateStop, netAt, restingExits } from './exit-figures';
 import { ExitLineReview, type ExitReview } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
 import { lostStop } from './lost-stop';
@@ -29,7 +29,6 @@ import {
   entryStop,
   nearestFirst,
   openingStopPrice,
-  pastLiquidation,
   stepOf,
   stepped,
   type PickedStop,
@@ -290,7 +289,7 @@ export function useRowStop({
     const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
     const warns = passed
       ? t('Price passed', { ...of, price: price(to) })
-      : position && liquidation !== null && pastLiquidation(position, to)
+      : position && liquidation !== null && lateStop(position, to)
         ? t('Past liquidation', { ...of, price: price(liquidation) })
         : wider && asked
           ? t('Wider asks')

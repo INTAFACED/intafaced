@@ -380,21 +380,6 @@ export const ledgerFreezeUpdated = defineEvent(
   'Ledger posting was frozen or thawed. Durable state, not a process signal — every replica reads the same row (§4.2).',
 );
 
-export const stakeCreated = defineEvent(
-  'token',
-  'stake',
-  'created',
-  1,
-  z.object({
-    stakeId: z.string().guid(),
-    userId: userIdSchema,
-    amount: amountSchema,
-    tier: z.enum(['flex', 'm3', 'm12']),
-    unlocksAt: z.string().datetime({ offset: true }).nullable(),
-  }),
-  'Stake opened — gates launchpad allocations, OTC access, premium lobbies, vendor slots.',
-);
-
 export const buybackExecuted = defineEvent(
   'token',
   'buyback',
@@ -1654,7 +1639,6 @@ export const EVENT_CATALOG = {
   payCustodyAuditCreated,
   payDepositCreditPosted,
   payWithdrawalStatusUpdated,
-  stakeCreated,
   buybackExecuted,
   supportTicketResolved,
   quantOrderFilled,

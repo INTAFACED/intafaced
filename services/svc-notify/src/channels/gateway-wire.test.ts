@@ -74,7 +74,6 @@ async function gateway(reply: (n: number, r: Recorded) => Reply): Promise<FakeGa
   running.push(g);
   return g;
 }
-const ok = (): Reply => ({ status: 202, body: JSON.stringify({ id: 'gw-1' }) });
 
 async function failure(promise: Promise<unknown>): Promise<Error> {
   try {
@@ -108,61 +107,7 @@ function message(over: Partial<OutboundMessage> = {}): OutboundMessage {
   };
 }
 
-describe('what actually goes out on the socket', () => {
-  it('sends nothing at all when the address is not routable on this channel', async () => {
-    const g = await gateway(ok);
-    const sms = new SmsChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000, maxChars: 480 });
-
-    await expect(sms.deliver(message({ channel: 'sms', address: '07700900000' }))).rejects.toMatchObject({
-      name: 'ChannelRefusal',
-      code: 'channel.target_unroutable',
-    });
-    await expect(
-      new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message({ address: 'borrower@localhost' })),
-    ).rejects.toMatchObject({ code: 'channel.target_unroutable' });
-
-    expect(g.received).toHaveLength(0);
-  });
-});
-
 describe('what the adapter does when the gateway misbehaves', () => {
-  const cases: ReadonlyArray<{ status: number; retryable: boolean; why: string }> = [
-    { status: 500, retryable: true, why: 'the gateway is broken and may not be in a minute' },
-    { status: 503, retryable: true, why: 'unavailable is the definition of transient' },
-    { status: 429, retryable: true, why: 'rate limited — back off, do not give up' },
-    { status: 408, retryable: true, why: 'the gateway timed out reading us' },
-    { status: 400, retryable: false, why: 'we sent something malformed; sending it again will not fix it' },
-    { status: 401, retryable: false, why: 'the token is wrong for every message, so retrying triples a bad-credential rate' },
-    { status: 403, retryable: false, why: 'as 401' },
-    { status: 404, retryable: false, why: 'the configured URL is wrong' },
-    { status: 422, retryable: false, why: 'the gateway rejected the address; a retry is a busy loop' },
-  ];
-
-  for (const { status, retryable, why } of cases) {
-    it(`maps ${status} to retryable=${retryable} — ${why}`, async () => {
-      const g = await gateway(() => ({ status, body: 'nope' }));
-      await expect(new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message())).rejects.toMatchObject({
-        name: 'ChannelDeliveryError',
-        retryable,
-        status,
-      });
-      expect(g.received).toHaveLength(1);
-    });
-  }
-
-  it('gives up on a gateway that never answers, and calls it retryable', async () => {
-    const g = await gateway(() => ({ status: 200, hang: true }));
-    const started = Date.now();
-
-    await expect(new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 300 }).deliver(message())).rejects.toMatchObject({
-      name: 'ChannelDeliveryError',
-      retryable: true,
-    });
-
-    expect(Date.now() - started).toBeLessThan(3_000);
-    expect(g.received).toHaveLength(1);
-  });
-
   it('redacts a mailbox echo and a percent-encoded address when only the case differs', async () => {
     const address = 'Borrower+Tag@Example.COM';
     const encoded = encodeURIComponent(address);

@@ -17,6 +17,7 @@ import {
   type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -46,7 +47,6 @@ afterAll(async () => {
 const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a7';
-const FUNDER = '00000000-0000-4000-8000-0000000000c7';
 const BASE_ISO = '2040-01-01T00:00:00.000Z';
 const VENUE = 'test-venue';
 const participants = {
@@ -127,10 +127,7 @@ let rebates: FeeRebateService;
 let seedNo = 0;
 async function seedRewardsEngine(amount: string) {
   const ref = `seed-${(seedNo += 1)}`;
-  await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(amount), rail: 'test', railRef: ref }));
-  await book.post(
-    recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(amount) }),
-  );
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: amount, ref });
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(amount) }));
 }
 

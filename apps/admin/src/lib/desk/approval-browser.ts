@@ -15,7 +15,6 @@ export type ApprovalEndpoint =
   | '/api/accounts/kyc-approve'
   | '/api/accounts/tier'
   | '/api/accounts/limits'
-  | '/api/accounts/holds'
   | '/api/ledger-freeze'
   | '/api/ledger-reconciliation/run'
   | '/api/ledger-reconciliation/lifecycle'

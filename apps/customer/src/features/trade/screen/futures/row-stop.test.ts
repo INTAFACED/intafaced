@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dec } from '../../../../data/decimal';
 import type { VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
-import { netAt, type FeeBasis } from './exit-figures';
+import { lateStop, netAt, type FeeBasis } from './exit-figures';
 import {
   atDistance,
   beyondPrice,
@@ -10,7 +10,6 @@ import {
   entryStop,
   nearestStop,
   openingStopPrice,
-  pastLiquidation,
   stepOf,
   stepped,
   type PickedStop,
@@ -70,14 +69,8 @@ describe('a stop keeps to the safe side of the price, for a long and mirrored fo
     expect([beyondPrice(position('long'), '59990'), beyondPrice(position('short'), '59990')]).toEqual([true, true]);
     expect(beyondPrice(position('long', { markPrice: '' }), '57000')).toBeNull();
     const at = (value: string) => ({ liquidationPrice: { known: true, value } }) as Partial<VenuePosition>;
-    expect([pastLiquidation(position('long', at('54087')), '54000'), pastLiquidation(position('long', at('54087')), '55000')]).toEqual([
-      true,
-      false,
-    ]);
-    expect([pastLiquidation(position('short', at('64000')), '64100'), pastLiquidation(position('short', at('64000')), '63000')]).toEqual([
-      true,
-      false,
-    ]);
+    expect([lateStop(position('long', at('54087')), '54000'), lateStop(position('long', at('54087')), '55000')]).toEqual([true, false]);
+    expect([lateStop(position('short', at('64000')), '64100'), lateStop(position('short', at('64000')), '63000')]).toEqual([true, false]);
   });
 });
 

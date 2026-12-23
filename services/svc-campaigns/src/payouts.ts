@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 import { transaction } from '@intafaced/db';
 import { POST_DEADLINE_SECONDS } from './ledger-client.js';
 import {
+  CUSTODY_LAYER_OFF_CODE,
   LedgerError,
   REWARD_ASSET,
   REWARD_CEILING_UNSET,
@@ -19,7 +20,6 @@ import type { CampaignsLedger } from './ledger-client.js';
 
 type Sql = postgres.Sql;
 
-export const REWARD_REASON = 'campaigns.task.reward';
 const RETRYABLE = ['qualified', 'pending_funding', 'pending_retry', 'unknown'] as const;
 const OPEN = [...RETRYABLE, 'posting'] as const;
 
@@ -138,13 +138,17 @@ export class PayoutSaga {
       await this.recordOwe(row.reward_key, await this.owe(row));
       return true;
     }
+    if (row.form === 'paid') {
+      // The ledger books no customer balance, so a reward we cannot send to a wallet cannot be paid.
+      await this.recordIntent(row.reward_key, { state: row.attempts === 1 ? 'failed' : 'unknown', reason: CUSTODY_LAYER_OFF_CODE });
+      return true;
+    }
     let answer: PostAnswer;
     try {
-      const terms = { userId: row.account_id, assetId: row.asset, amount: row.amount };
-      const tx =
-        row.form === 'paid'
-          ? await this.ledger.postRecipe({ recipe: 'rewardPay', input: { ...terms, rewardId: row.reward_key, reason: REWARD_REASON } })
-          : await this.ledger.postRecipe({ recipe: 'campaignRewardLock', input: { ...terms, rewardKey: row.reward_key } });
+      const tx = await this.ledger.postRecipe({
+        recipe: 'campaignRewardLock',
+        input: { rewardKey: row.reward_key, userId: row.account_id, assetId: row.asset, amount: row.amount },
+      });
       answer = { state: 'posted', txId: tx.id };
     } catch (err) {
       answer = answerOf(err, row.attempts === 1);
@@ -242,20 +246,12 @@ export class PayoutSaga {
   private async recordIntent(rewardKey: string, answer: PostAnswer): Promise<void> {
     await transaction(this.sql, async (tx) => {
       if (answer.state === 'posted') {
-        const booked = await tx<{ form: string }[]>`
-          UPDATE campaigns.reward_intents SET
-            state = CASE WHEN form = 'paid' THEN 'posted' ELSE 'locked' END,
-            ledger_tx_id = CASE WHEN form = 'paid' THEN ${answer.txId} ELSE NULL END,
-            posted_at = CASE WHEN form = 'paid' THEN now() ELSE NULL END,
-            lock_tx_id = CASE WHEN form = 'paid' THEN NULL ELSE ${answer.txId} END,
-            locked_at = CASE WHEN form = 'paid' THEN NULL ELSE now() END,
-            lock_until = CASE WHEN form = 'paid' THEN NULL ELSE now() + make_interval(secs => lock_seconds) END,
-            reason = NULL, updated_at = now()
-          WHERE reward_key = ${rewardKey} AND state IN ${tx(OPEN)}
-          RETURNING form`;
-        if (booked[0]) {
-          const outcome = booked[0].form === 'paid' ? 'posted' : 'locked';
-          await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${rewardKey}, ${outcome})`;
+        const locked = await tx`
+          UPDATE campaigns.reward_intents SET state = 'locked', lock_tx_id = ${answer.txId}, locked_at = now(),
+            lock_until = now() + make_interval(secs => lock_seconds), reason = NULL, updated_at = now()
+          WHERE reward_key = ${rewardKey} AND state IN ${tx(OPEN)}`;
+        if (locked.count > 0) {
+          await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${rewardKey}, 'locked')`;
         }
         return;
       }
@@ -281,18 +277,17 @@ export class PayoutSaga {
     if (!row) return false;
     const terms = { rewardKey: row.reward_key, userId: row.account_id, assetId: row.asset, amount: row.amount };
     let txId: string | null = null;
-    let reason: string;
-    let refused = false;
-    try {
-      const tx =
-        row.settle === 'unlock'
-          ? await this.ledger.postRecipe({ recipe: 'campaignRewardUnlock', input: terms })
-          : await this.ledger.postRecipe({ recipe: 'campaignRewardForfeit', input: terms });
-      txId = tx.id;
-      reason = row.settle === 'unlock' ? '' : row.form === 'bonus' ? 'campaigns.bonus_expired' : 'campaigns.lock_condition_failed';
-    } catch (err) {
-      reason = codeOf(err);
-      refused = classifyPostOutcome(err) === 'refused';
+    // An unlock would credit a customer balance, which the ledger does not book: the pot keeps the reward.
+    let reason: string = CUSTODY_LAYER_OFF_CODE;
+    let refused = true;
+    if (row.settle === 'forfeit') {
+      try {
+        txId = (await this.ledger.postRecipe({ recipe: 'campaignRewardForfeit', input: terms })).id;
+        reason = row.form === 'bonus' ? 'campaigns.bonus_expired' : 'campaigns.lock_condition_failed';
+      } catch (err) {
+        reason = codeOf(err);
+        refused = classifyPostOutcome(err) === 'refused';
+      }
     }
     await transaction(this.sql, async (tx) => {
       if (txId === null) {
@@ -306,15 +301,12 @@ export class PayoutSaga {
         }
         return;
       }
-      const unlock = row.settle === 'unlock';
       const booked = await tx`
-        UPDATE campaigns.reward_intents SET state = ${unlock ? 'posted' : 'forfeited'}, reason = ${unlock ? null : reason},
-          ledger_tx_id = ${txId}, posted_at = ${unlock ? new Date() : null}, updated_at = now()
+        UPDATE campaigns.reward_intents SET state = 'forfeited', reason = ${reason}, ledger_tx_id = ${txId}, updated_at = now()
         WHERE reward_key = ${rewardKey} AND state = 'settling'`;
       if (booked.count > 0) {
         await tx`
-          INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason)
-          VALUES (${rewardKey}, ${unlock ? 'unlocked' : 'forfeited'}, ${unlock ? null : reason})`;
+          INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${rewardKey}, 'forfeited', ${reason})`;
       }
     });
     return true;

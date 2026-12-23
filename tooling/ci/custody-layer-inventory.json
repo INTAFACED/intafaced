@@ -85,11 +85,6 @@
   "sites": {
     "crates/svc-agents/src/metering/meter.rs": ["feeCharge"],
     "crates/svc-bank/src/partner_account/ledger.rs": ["bankTransfer"],
-    "services/svc-campaigns/src/payouts.ts": ["campaignRewardUnlock", "rewardPay"],
-    "services/svc-identity/src/affiliates/payout-engine.ts": ["rewardPay"],
-    "services/svc-ops/src/staff-holds/desk.ts": ["staffHoldConfirm", "staffHoldPlace", "staffHoldRelease"],
-    "services/svc-p2p/src/p2p-service.ts": ["escrowLock", "escrowRefund", "escrowRelease"],
-    "services/svc-token/src/token-service.ts": ["stake", "unstake"],
     "services/svc-trade/src/convert/settle.ts": ["marketMakerMakerFill", "orderHold"],
     "services/svc-trade/src/copy/fee-share.ts": ["rewardPay"],
     "services/svc-trade/src/futures/close-calls.ts": ["futuresMarginRelease", "futuresRealizeLoss", "futuresRealizeProfit"],

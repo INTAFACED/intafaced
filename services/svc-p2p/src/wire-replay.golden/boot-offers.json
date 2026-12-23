@@ -17,7 +17,6 @@
     "offers.pause": { "sample": "{\"offerId\":\"22222222-2222-4222-8222-222222222222\"}", "sample-nulls": "{\"offerId\":null}" },
     "offers.relist": { "sample": "{\"offerId\":\"22222222-2222-4222-8222-222222222222\"}", "sample-nulls": "{\"offerId\":null}" },
     "offers.resume": { "sample": "{\"offerId\":\"22222222-2222-4222-8222-222222222222\"}", "sample-nulls": "{\"offerId\":null}" },
-    "offers.sellBalance": { "sample": "{\"asset\":\"placeholder\"}", "sample-nulls": "{\"asset\":null}" },
     "offers.setVisibility": {
       "sample": "{\"offerId\":\"22222222-2222-4222-8222-222222222222\",\"visibility\":\"public\"}",
       "sample-nulls": "{\"offerId\":null,\"visibility\":null}"
@@ -132,16 +131,6 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"offerId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.resume\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Offer 22222222-2222-4222-8222-222222222222 not found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"stack\":\"<stack>\",\"path\":\"offers.resume\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"p2p.offer_not_found\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"offerId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.resume\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"p2p:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"Not served in KP (sanctions screening, §24 Lane A)\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"asset\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Request failed\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"asset\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.sellBalance\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"offers.setVisibility\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"p2p:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"offers.setVisibility\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"offers.setVisibility\",\"requestId\":\"replay-request\"}}}",
@@ -314,7 +303,7 @@
       "404 96": "sample customer | sample all",
       "400 97": "sample-nulls customer | sample-nulls all"
     },
-    "boot offers.sellBalance": {
+    "boot offers.setVisibility": {
       "401 98": "absent anon | absent forged | null anon | null forged | wrong-type anon | wrong-type forged | empty anon | empty forged | sample anon | sample forged | sample-nulls anon | sample-nulls forged",
       "403 99": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 100": "absent customer | absent all",
@@ -323,10 +312,10 @@
       "400 103": "null customer | null all",
       "400 104": "wrong-type customer | wrong-type all",
       "400 105": "empty customer | empty all",
-      "500 106": "sample customer | sample all",
+      "404 106": "sample customer | sample all",
       "400 107": "sample-nulls customer | sample-nulls all"
     },
-    "boot offers.setVisibility": {
+    "boot offers.shareLinks.create": {
       "401 108": "absent anon | absent forged | null anon | null forged | wrong-type anon | wrong-type forged | empty anon | empty forged | sample anon | sample forged | sample-nulls anon | sample-nulls forged",
       "403 109": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 110": "absent customer | absent all",
@@ -335,10 +324,10 @@
       "400 113": "null customer | null all",
       "400 114": "wrong-type customer | wrong-type all",
       "400 115": "empty customer | empty all",
-      "404 116": "sample customer | sample all",
+      "412 116": "sample customer | sample all",
       "400 117": "sample-nulls customer | sample-nulls all"
     },
-    "boot offers.shareLinks.create": {
+    "boot offers.shareLinks.list": {
       "401 118": "absent anon | absent forged | null anon | null forged | wrong-type anon | wrong-type forged | empty anon | empty forged | sample anon | sample forged | sample-nulls anon | sample-nulls forged",
       "403 119": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 120": "absent customer | absent all",
@@ -347,10 +336,10 @@
       "400 123": "null customer | null all",
       "400 124": "wrong-type customer | wrong-type all",
       "400 125": "empty customer | empty all",
-      "412 126": "sample customer | sample all",
+      "404 126": "sample customer | sample all",
       "400 127": "sample-nulls customer | sample-nulls all"
     },
-    "boot offers.shareLinks.list": {
+    "boot offers.shareLinks.revoke": {
       "401 128": "absent anon | absent forged | null anon | null forged | wrong-type anon | wrong-type forged | empty anon | empty forged | sample anon | sample forged | sample-nulls anon | sample-nulls forged",
       "403 129": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 130": "absent customer | absent all",
@@ -362,7 +351,7 @@
       "404 136": "sample customer | sample all",
       "400 137": "sample-nulls customer | sample-nulls all"
     },
-    "boot offers.shareLinks.revoke": {
+    "boot offers.update": {
       "401 138": "absent anon | absent forged | null anon | null forged | wrong-type anon | wrong-type forged | empty anon | empty forged | sample anon | sample forged | sample-nulls anon | sample-nulls forged",
       "403 139": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 140": "absent customer | absent all",
@@ -371,20 +360,8 @@
       "400 143": "null customer | null all",
       "400 144": "wrong-type customer | wrong-type all",
       "400 145": "empty customer | empty all",
-      "404 146": "sample customer | sample all",
+      "400 146": "sample customer | sample all",
       "400 147": "sample-nulls customer | sample-nulls all"
-    },
-    "boot offers.update": {
-      "401 148": "absent anon | absent forged | null anon | null forged | wrong-type anon | wrong-type forged | empty anon | empty forged | sample anon | sample forged | sample-nulls anon | sample-nulls forged",
-      "403 149": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 150": "absent customer | absent all",
-      "403 151": "absent customer-US | null customer-US | wrong-type customer-US | empty customer-US | sample customer-US | sample-nulls customer-US",
-      "403 152": "absent customer-KP | null customer-KP | wrong-type customer-KP | empty customer-KP | sample customer-KP | sample-nulls customer-KP",
-      "400 153": "null customer | null all",
-      "400 154": "wrong-type customer | wrong-type all",
-      "400 155": "empty customer | empty all",
-      "400 156": "sample customer | sample all",
-      "400 157": "sample-nulls customer | sample-nulls all"
     }
   }
 }

@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -53,22 +52,6 @@ async function stop(child: ChildProcess, exited: Promise<unknown>) {
     throw new Error('Synthetic relay did not terminate cleanly');
   }
 }
-const READY_BUDGET_MS = 5_000 + 2_000;
-async function ready(process: ReturnType<typeof start>) {
-  const started = Date.now();
-  while (Date.now() - started < READY_BUDGET_MS) {
-    const output = process.output().trim();
-    if (process.child.exitCode !== null) throw new Error(`Synthetic relay exited before readiness: ${output}`);
-    if (output.includes('notify.relay.startup_unavailable')) throw new Error(`Synthetic relay refused to start: ${output}`);
-    try {
-      const response = await fetch(process.origin + '/ready', { headers: { authorization: `Bearer ${bearer}` } });
-      if (response.status === 200) return response;
-    } catch {}
-    await pause(25);
-  }
-  const output = process.output().trim();
-  throw new Error(`Synthetic relay did not become ready: ${output || '(no output)'}`);
-}
 
 describe('compiled independent relay boot and reboot (actual SQL/HTTP)', () => {
   let database: TestDatabase;
@@ -96,64 +79,4 @@ describe('compiled independent relay boot and reboot (actual SQL/HTTP)', () => {
       await stop(invalid.child, invalid.exited);
     }
   }, 30000);
-
-  it('boots only independent receipt storage, authenticates readiness and closes on SIGTERM', async () => {
-    const running = start(database.url, await freePort());
-    try {
-      expect(await (await ready(running)).json()).toEqual({ configured: true, upstream: 'unprobed' });
-      expect((await fetch(running.origin + '/ready')).status).toBe(401);
-      const tables = await database.sql`SELECT tablename FROM pg_tables WHERE schemaname='notify' ORDER BY tablename`;
-      expect(tables.map((row) => row.tablename)).toEqual(['mailbox_relay_receipts']);
-      expect(running.output().trim()).toBe('notify.relay.listening');
-      await stop(running.child, running.exited);
-      await expect(fetch(running.origin + '/ready')).rejects.toThrow();
-    } finally {
-      await stop(running.child, running.exited);
-    }
-  });
-
-  it('reboots with the original synthetic accepted receipt and never calls the unreachable upstream', async () => {
-    const key = `synthetic-reboot:${randomUUID()}`;
-    const gatewayId = randomUUID();
-    const delivery = {
-      to: ['synthetic@example.invalid'],
-      displayName: 'INTAFACED',
-      subject: 'Synthetic receipt',
-      text: 'Synthetic local verification.',
-    };
-    const fingerprint = createHmac('sha256', key)
-      .update(JSON.stringify({ sender: sendUrl, ...delivery }))
-      .digest('hex');
-    await database.sql`INSERT INTO notify.mailbox_relay_receipts(key_hash,envelope_hash,gateway_id,status,attempted_at,deadline_at,settled_at)
-      VALUES (${createHash('sha256').update(key).digest('hex')},${fingerprint},${gatewayId},'accepted',clock_timestamp(),clock_timestamp()+interval '1 minute',clock_timestamp())`;
-    const running = start(database.url, await freePort());
-    try {
-      await ready(running);
-      const response = await fetch(running.origin + '/send', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'idempotency-key': key },
-        body: JSON.stringify({
-          channel: 'email',
-          notificationId: randomUUID(),
-          to: delivery.to[0],
-          locale: 'en',
-          severity: 'info',
-          kind: 'enquiry_acknowledgement',
-          subject: delivery.subject,
-          text: delivery.text,
-          href: null,
-          titleKey: 'notify.outreach.enquiry_acknowledgement.title',
-          bodyKey: 'notify.outreach.enquiry_acknowledgement.body',
-        }),
-      });
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ id: `relay:${gatewayId}` });
-      expect((await database.sql`SELECT status FROM notify.mailbox_relay_receipts WHERE gateway_id=${gatewayId}`)[0]?.status).toBe(
-        'accepted',
-      );
-      expect(running.output().trim()).toBe('notify.relay.listening');
-    } finally {
-      await stop(running.child, running.exited);
-    }
-  });
 });

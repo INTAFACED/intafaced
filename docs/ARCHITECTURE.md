@@ -27,7 +27,7 @@ One Postgres schema and role per service. Five are Rust under `crates/`: `svc-de
 | `svc-trade`     | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
 | `svc-ws`        | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
 | `svc-pay`       | Merchant payments and settlement into the ledger.                                                                                                        |
-| `svc-p2p`       | Peer-to-peer trades with ledger-backed escrow; holds no balance.                                                                                         |
+| `svc-p2p`       | Peer-to-peer trades; a contract holds the coins, never INTAFACED.                                                                                        |
 | `svc-campaigns` | Campaigns, tasks, vouchers and their rewards; holds no balance: rewards post through `rewardPay` in `packages/ledger-client`.                            |
 | `svc-notify`    | Bus events to inbox rows and channels; price alerts.                                                                                                     |
 | `svc-support`   | Tickets and knowledge base.                                                                                                                              |

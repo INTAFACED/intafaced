@@ -21,8 +21,8 @@ pnpm local:stack verify stop                       # always at the end, after a 
 A drive starts from this baseline:
 
 - **`launch` ended `ready`, and `doctor` ends `worth driving`.** Drive only a stack you started. An agent starts none on a Mac.
-- **`launch` switched on the TEST gates and the TEST market maker, and filled in the TEST content:** earn pools, loan products, house inventory and the TEST P2P method. With `LOCAL_STACK_CUSTODY_LAYER=off`, as on the beta, there is no market maker, earn pool or loan product.
-- **A journey that reads past trades** needs its id on `launch`. One on the TEST chain needs an installed `anvil`.
+- **`launch` switched on the TEST gates and filled in the TEST content:** earn pools, loan products, house inventory and the TEST P2P method. With `LOCAL_STACK_CUSTODY_LAYER=off`, as on the beta, there is no earn pool or loan product.
+- **A journey on the TEST chain** needs an installed `anvil`.
 - **A new screen** needs `LOCAL_STACK_NEXT_FRONT=everyone` on `launch`; without it you see today's front.
 
 Before you trust what you saw:

@@ -5,12 +5,12 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import { P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pErasure } from './erasure.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -67,9 +67,9 @@ describe('p2p export and erasure', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
   let instruments!: InstrumentService;
-  let ledger: MemoryLedger;
   let bus: MemoryEventBus;
   let p2p: P2pService;
+  const deals = testDeals(() => p2p);
   let erasure: P2pErasure;
   let options!: {
     instruments: InstrumentService;
@@ -123,12 +123,6 @@ describe('p2p export and erasure', () => {
     }
   }
 
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({ userId, assetId: ASSET, amount: amt(amount), rail: 'test', railRef: `${userId}:${crypto.randomUUID()}` }),
-    );
-  }
-
   async function sellOffer() {
     return p2p.createOffer({
       makerId: MAKER,
@@ -145,16 +139,15 @@ describe('p2p export and erasure', () => {
   }
 
   async function completedTrade() {
-    await fund(MAKER, '1000');
     const offer = await sellOffer();
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: amt('100'),
       method: 'sepa',
       tradeId: crypto.randomUUID(),
     });
-    await p2p.confirmFiatReceived(trade.id, MAKER);
+    await deals.released(trade.id);
     return { offer, trade };
   }
 
@@ -165,9 +158,8 @@ describe('p2p export and erasure', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
+    p2p = new P2pService(sql, bus, options);
     erasure = new P2pErasure(sql);
     await seedPaymentRails();
   });
@@ -189,16 +181,16 @@ describe('p2p export and erasure', () => {
     });
 
     it('includes the disputes and the evidence filed about the caller', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'nothing arrived', evidence: [{ ref: 'R-1' }] });
+      await deals.disputed(trade.id, TAKER);
+      await p2p.appendDisputeEvidence({ tradeId: trade.id, actorId: TAKER, evidence: [{ kind: 'note', text: 'R-1' }] });
 
       const out = await erasure.exportFor(MAKER);
       expect(out.disputes).toHaveLength(1);
@@ -219,7 +211,7 @@ describe('p2p export and erasure', () => {
 
     it('names what it does NOT cover rather than implying it is the platform', async () => {
       const out = await erasure.exportFor(MAKER);
-      expect(out.notCovered.join(' ')).toContain('svc-ledger');
+      expect(out.notCovered.join(' ')).toContain('escrow contract');
       expect(out.notCovered.join(' ')).toContain('svc-identity');
       expect(out.notCovered.some((s) => s.includes('payment instruments'))).toBe(true);
       expect(out.notCovered.some((s) => s.includes('instruments.reveal'))).toBe(true);
@@ -268,9 +260,8 @@ describe('p2p export and erasure', () => {
 
   describe('erase', () => {
     it('refuses while a trade is still holding escrow', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
-      await p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
+      await deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() });
 
       await expect(erasure.eraseFor(MAKER)).rejects.toMatchObject({ code: 'p2p.erase_blocked' });
       await expect(erasure.eraseFor(TAKER)).rejects.toMatchObject({ code: 'p2p.erase_blocked' });
@@ -281,9 +272,8 @@ describe('p2p export and erasure', () => {
     });
 
     it('refuses while a decision is recorded but not yet settled — value that is LATE', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
@@ -296,16 +286,15 @@ describe('p2p export and erasure', () => {
     });
 
     it('refuses while a dispute is open', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
+      await deals.disputed(trade.id, TAKER);
 
       await expect(erasure.eraseFor(MAKER)).rejects.toMatchObject({ code: 'p2p.erase_blocked' });
     });
@@ -384,17 +373,16 @@ describe('p2p export and erasure', () => {
     });
 
     it('names, counts and explains everything it kept', async () => {
-      await fund(MAKER, '1000');
       const offer = await sellOffer();
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: TAKER,
         amount: amt('100'),
         method: 'sepa',
         tradeId: crypto.randomUUID(),
       });
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x', evidence: [{ ref: 'R-1' }] });
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
+      await deals.disputed(trade.id, TAKER);
+      await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' });
 
       const report = await erasure.eraseFor(MAKER);
       const categories = report.retained.map((r) => r.category);

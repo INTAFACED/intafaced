@@ -4,12 +4,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { MemoryLedger, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, houseFees, parseAmount, rewardOwedAccount, rewardsEngine } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
-import { PayoutSaga } from './payouts.js';
+import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { TaskService } from './tasks.js';
 import { VoucherService, voucherRewardKeyOf, type AttemptLimits } from './vouchers.js';
 
@@ -34,7 +35,6 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const YOU = '00000000-0000-4000-8000-0000000000b2';
-const FUNDER = '00000000-0000-4000-8000-0000000000c3';
 const HOUR = 3_600_000;
 
 let people = new Map<string, CampaignParticipant>();
@@ -61,9 +61,9 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   startsAt: new Date(BASE_NOW - HOUR).toISOString(),
   endsAt: new Date(BASE_NOW + 30 * 24 * HOUR).toISOString(),
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
-  budget: { asset: 'USDT', limit: '100' },
+  budget: { asset: 'USDC', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
-  reward: { asset: 'USDT', amount: '10' },
+  reward: { asset: 'USDC', amount: '10' },
   vouchers: { claimBy: later(24 * HOUR), useBy: later(48 * HOUR) },
   ...over,
 });
@@ -95,36 +95,32 @@ let limits: AttemptLimits | null;
 const ADDRESS = '203.0.113.7';
 
 async function fundPot(amount: string) {
-  await book.post(
-    recipes.deposit({ userId: FUNDER, assetId: 'USDT', amount: parseAmount(amount), rail: 'test', railRef: `fees-${amount}` }),
-  );
-  await book.post(
-    recipes.feeCharge({
-      chargeId: `test-${amount}`,
-      userId: FUNDER,
-      module: 'trade',
-      mode: 'asset',
-      assetId: 'USDT',
-      amount: parseAmount(amount),
-    }),
-  );
-  await tasks.requestFunding({ reference: `vouchers-${amount}`, sourceModule: 'trade', asset: 'USDT', amount, actor: A });
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount, ref: `vouchers-${amount}` });
+  await tasks.requestFunding({ reference: `vouchers-${amount}`, sourceModule: 'trade', asset: 'USDC', amount, actor: A });
   await tasks.approveFunding({ reference: `vouchers-${amount}`, actor: B });
-  expect((await book.balance(houseFees('trade', 'USDT'))).amount).toBe(0n);
+  expect((await book.balance(houseFees('trade', 'USDC'))).amount).toBe(0n);
 }
 
-const free = async (userId: string) => (await book.balance(userAvailable(userId, 'USDT'))).amount;
+const oweKey = (campaignId: string, rewardKey: string) => ledgerRewardId(campaignId, rewardKey);
+
+async function owedTo(userId: string): Promise<bigint> {
+  const rows = await db!.sql<{ campaign_id: string; reward_key: string }[]>`
+    SELECT campaign_id, reward_key FROM campaigns.reward_intents WHERE account_id = ${userId}`;
+  let total = 0n;
+  for (const r of rows) total += (await book.balance(rewardOwedAccount(oweKey(r.campaign_id, r.reward_key)))).amount;
+  return total;
+}
 
 async function reconciles(potFunded: bigint) {
-  const paid = await db!.sql<{ amount: string; reward_key: string }[]>`
-    SELECT amount::text AS amount, reward_key FROM campaigns.reward_intents WHERE state = 'posted'`;
+  const owed = await db!.sql<{ campaign_id: string; amount: string; reward_key: string }[]>`
+    SELECT campaign_id, amount::text AS amount, reward_key FROM campaigns.reward_intents WHERE state = 'owed'`;
   let total = 0n;
-  for (const p of paid) {
-    total += parseAmount(p.amount);
-    expect(await book.getTxByKey(`reward:${p.reward_key}`)).not.toBeNull();
+  for (const r of owed) {
+    total += parseAmount(r.amount);
+    expect(await book.getTxByKey(`campaigns:owe:${oweKey(r.campaign_id, r.reward_key)}`)).not.toBeNull();
   }
-  expect((await free(ME)) + (await free(YOU))).toBe(total);
-  expect((await book.balance(rewardsEngine('USDT'))).amount).toBe(potFunded - total);
+  expect((await owedTo(ME)) + (await owedTo(YOU))).toBe(total);
+  expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(potFunded - total);
   const over = await db!.sql<{ id: string }[]>`
     SELECT v.id FROM campaigns.vouchers v
     WHERE COALESCE((SELECT sum(i.amount) FROM campaigns.reward_intents i
@@ -148,7 +144,12 @@ if (!db) {
       ]);
       book = new MemoryLedger();
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(book),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: { perCampaign: parseAmount('1000'), total: parseAmount('1000') },
+      });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -192,7 +193,7 @@ if (!db) {
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-RACE', actor: A });
       expect(await vouchers.validate({ code: 'test-race', accountId: ME, source: ADDRESS })).toMatchObject({
         claimable: true,
-        face: { asset: 'USDT', amount: '10' },
+        face: { asset: 'USDC', amount: '10' },
       });
       expect((await vouchers.mine({ accountId: ME })).vouchers).toEqual([]);
       const tries = await Promise.allSettled([
@@ -241,10 +242,10 @@ if (!db) {
       ]);
       expect([one.created, two.created].sort()).toEqual([false, true]);
       expect(one.redemption.reward.rewardKey).toBe(voucherRewardKeyOf(v.id, ME, 1));
-      expect(await book.getTxByKey(`reward:voucher:${v.id}:${ME}:1`)).not.toBeNull();
+      expect(await book.getTxByKey(`campaigns:owe:${oweKey(c.id, voucherRewardKeyOf(v.id, ME, 1))}`)).not.toBeNull();
       expect(two.redemption.reward.rewardKey).toBe(one.redemption.reward.rewardKey);
-      expect([one, two].find((r) => r.created)!.redemption.reward.state).toBe('posted');
-      expect(await free(ME)).toBe(parseAmount('2.5'));
+      expect([one, two].find((r) => r.created)!.redemption.reward.state).toBe('owed');
+      expect(await owedTo(ME)).toBe(parseAmount('2.5'));
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '3', sequence: 1, accountId: ME }))).toBe(
         'campaigns.voucher_sequence_invalid',
       );
@@ -278,14 +279,14 @@ if (!db) {
       await saga.reconcile();
       await saga.reconcile();
       const [mine] = (await vouchers.mine({ accountId: ME })).vouchers;
-      expect(mine!.redemptions.map((r) => r.reward.state)).toEqual(['posted']);
-      expect(await free(ME)).toBe(parseAmount('4'));
+      expect(mine!.redemptions.map((r) => r.reward.state)).toEqual(['owed']);
+      expect(await owedTo(ME)).toBe(parseAmount('4'));
       await reconciles(parseAmount('20'));
     });
 
     it('a redemption beyond the budget refuses and changes nothing', async () => {
       await fundPot('50');
-      const c = await live({ budget: { asset: 'USDT', limit: '5' } });
+      const c = await live({ budget: { asset: 'USDC', limit: '5' } });
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-BUDGET', actor: A });
       const v = await vouchers.claim({ code: 'TEST-BUDGET', accountId: ME, source: ADDRESS });
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '6', sequence: 1, accountId: ME }))).toBe('campaigns.budget_exhausted');
@@ -348,7 +349,7 @@ if (!db) {
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe(
         'campaigns.voucher_deactivated',
       );
-      expect(await free(ME)).toBe(parseAmount('1'));
+      expect(await owedTo(ME)).toBe(parseAmount('1'));
       await reconciles(parseAmount('50'));
     });
 
@@ -391,7 +392,7 @@ if (!db) {
         .catch(() => undefined);
       expect(await code(vouchers.claim({ code: 'TEST-PAUSE2', accountId: YOU, source: ADDRESS }))).toBe('campaigns.voucher_invalid');
       await campaigns().transition({ id: c.id, action: 'resume', revision: c.revision, actor: A });
-      expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME })).redemption.reward.state).toBe('posted');
+      expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME })).redemption.reward.state).toBe('owed');
       await reconciles(parseAmount('50'));
     });
 
@@ -409,7 +410,7 @@ if (!db) {
       const held = answer.held!;
       expect(held.redemption.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
       expect(held.voucher).toMatchObject({ remaining: '10', state: 'claimed' });
-      expect(await book.getTxByKey(`reward:${held.redemption.reward.rewardKey}`)).toBeNull();
+      expect(await book.getTxByKey(`campaigns:owe:${oweKey(c.id, held.redemption.reward.rewardKey)}`)).toBeNull();
       people.set(ME, person(ME, { status: 'frozen', accountType: 'business' }));
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.not_eligible');
     });
@@ -423,13 +424,13 @@ if (!db) {
       const held = await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME });
       expect(held.redemption.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
       expect(held.voucher).toMatchObject({ remaining: '10', state: 'claimed' });
-      expect(await book.getTxByKey(`reward:${held.redemption.reward.rewardKey}`)).toBeNull();
+      expect(await book.getTxByKey(`campaigns:owe:${oweKey(c.id, held.redemption.reward.rewardKey)}`)).toBeNull();
       people.delete(ME);
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe(
         'campaigns.participant_unread',
       );
       people.set(ME, person(ME));
-      expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME })).redemption.reward.state).toBe('posted');
+      expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME })).redemption.reward.state).toBe('owed');
       await reconciles(parseAmount('50'));
     });
 

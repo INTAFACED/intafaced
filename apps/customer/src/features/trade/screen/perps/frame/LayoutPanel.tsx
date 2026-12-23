@@ -12,7 +12,7 @@ import {
 import { usePublicStep } from '../../../venue/public-reads';
 import type { TableViews } from '../../../venue/table-view';
 import { useMediaQuery } from '../../../../../shared/outside';
-import type { VenueMarket } from '../../../venue-api';
+import type { VenueCandle, VenueMarket } from '../../../venue-api';
 import { WithLayers, type DeskParts, type SpotChart } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
@@ -54,6 +54,8 @@ import { rememberRemoved } from '../../summit/desk-plan';
 import { usePanelName, wordsOf } from './panel-names';
 import { ContractChart, PanelBody, totalsHost } from './PanelBody';
 import { ChartPreview } from './ChartPreview';
+import { useKeptDay } from '../../../../../data/venue-day';
+import { lastPreviewed } from '../../../../../shared/desk-preview';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
@@ -327,16 +329,19 @@ export function LayoutPanel({
   const bookStartsOpen =
     (parts.kind === 'spot' && !wide) || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk));
   const chartOf = holdsOptions(desk) && same[0] === panel ? options : undefined;
+  /** Enter on a market that is being looked at keeps what is drawn of it, also when its candles aren't here yet. */
+  const day = useKeptDay(wide && isChart && lastPreviewed() === shown.symbol, shown.symbol);
   const preview =
     wide && isChart && same.find((one) => followsTheDesk(desk, one)) === panel ? (
       <ChartPreview market={shown} markets={mixedMarkets(parts)} draw={drawPreview} />
     ) : null;
-  function drawPreview(market: VenueMarket, previewed: ChartPreviewed) {
+  function drawPreview(market: VenueMarket, previewed: ChartPreviewed, day: readonly VenueCandle[] | null) {
     return (
       <WithLayers parts={parts} shown={market}>
         {(layers) => (
           <PerpsChart
             preview={previewed}
+            day={day}
             view={[chartView[0], doesNothing]}
             chartOf={chartOf}
             own={panel.id === unsavedChart ? undefined : { ...own, claim: writesNothing }}
@@ -380,6 +385,7 @@ export function LayoutPanel({
                 own={panel.id === unsavedChart ? undefined : own}
                 onHost={(host) => onChartHost(panel.id, host)}
                 market={shown}
+                day={day}
                 followsRows={colour !== undefined || same.length === 1}
                 test={parts.status.test}
                 venueId={parts.status.venue.id}
