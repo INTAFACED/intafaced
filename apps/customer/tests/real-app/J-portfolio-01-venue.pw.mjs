@@ -36,8 +36,7 @@ import {
 // (venueForThisFile), /money lists what each place holding it reports: the connected wallet (read from the stack's TEST
 // chain at one block), the venue account (the stack's TEST venue simulator) and the partner account (the stack's TEST
 // partner bank), each figure checked here against that source's own record, never against the page. #8 stops svc-ops,
-// which publishes the prices: Assets refuses in words with its reference and values nothing. The custodial branch's
-// tests are J-portfolio-01-custodial.pw.mjs's.
+// which publishes the prices: Assets refuses in words with its reference and values nothing.
 //
 // TEST setup (beforeAll, not a step), the journey's start: one verified TEST person with one TEST browser wallet, funded
 // on the TEST chain (`fund <address> venue`: TEST ETH for gas and 100 TEST USD) and sending TEST 10 USD from it to the

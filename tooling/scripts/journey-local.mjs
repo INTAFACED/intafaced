@@ -110,33 +110,18 @@ function readReport(report) {
   return out;
 }
 
-export async function readyStack(io, files) {
-  let history = false;
+export async function readyStack(io) {
   const step = async (argv, what) => {
     const r = await io.run(argv, { capture: false });
     if (r.code !== 0) throw new Error(`${what} exited ${r.code}`);
   };
-  await step(['node', STACK, 'restart', 'matching'], 'restart matching');
   await step(['node', path.join(HERE, 'local-test-gates.mjs'), 'apply'], 'local-test-gates apply');
-  const custody = await io.run(['node', STACK, 'custody'], { capture: true });
-  await step(['node', path.join(HERE, 'local-test-market.mjs')], 'local-test-market');
-  if (custody.text.trim() !== 'off') {
-    await io.waitForTaker();
-    await step(['node', path.join(HERE, 'local-test-market.mjs'), 'stop'], 'local-test-market stop');
-    await step(['node', path.join(HERE, 'local-test-gates.mjs'), 'verify'], 'local-test-gates verify');
-    const past = files === null ? null : await io.run(['node', path.join(HERE, 'journey-market-past.mjs'), ...files], { capture: true });
-    if (past && (past.code !== 0 || past.text.trim() !== 'none')) {
-      await step(['node', path.join(HERE, 'local-test-market.mjs'), 'history', '--markets', 'journeys'], 'TEST chart history');
-      history = true;
-    }
-    await step(['node', path.join(HERE, 'local-test-market.mjs')], 'local-test-market');
-  } else await step(['node', path.join(HERE, 'local-test-gates.mjs'), 'verify'], 'local-test-gates verify');
+  await step(['node', path.join(HERE, 'local-test-gates.mjs'), 'verify'], 'local-test-gates verify');
   const seed = await io.run(['node', path.join(HERE, 'local-test-seed.mjs'), 'apply', '--state', io.state()], {
     capture: false,
     env: { LOCAL_TEST: '1' },
   });
   if (seed.code !== 0) throw new Error(`local-test-seed apply exited ${seed.code}`);
-  return { history };
 }
 
 function recordRun(io, files) {
@@ -207,7 +192,7 @@ async function journeyLocal(opts, io) {
     say(`local:stack journey: stack up on slot ${slot} (${customer})`);
 
     try {
-      await readyStack(io, files);
+      await readyStack(io);
     } catch (e) {
       say(`local:stack journey: the stack could not be readied: ${e.message}`);
       await stop();
@@ -286,7 +271,7 @@ export function realIo() {
             from.setEncoding('utf8');
             from.on('data', (s) => {
               text += s;
-              if (argv[2] !== 'custody' && !argv[1].endsWith('journey-market-past.mjs')) to.write(s);
+              to.write(s);
             });
           }
         c.on('error', (e) => resolve({ code: 127, text: `${text}${e.message}` }));
@@ -303,15 +288,6 @@ export function realIo() {
         process.kill(-c.pid, 'SIGTERM');
       } catch {}
       await Promise.race([gone, new Promise((r) => setTimeout(r, 15_000))]);
-    },
-    waitForTaker: async () => {
-      const log = path.join(localStackStateFor(localStackSlot()), 'logs', 'market.log');
-      for (let i = 0; i < 30; i++) {
-        try {
-          if (/taker (created|existing) \(test_taker\)/.test(fs.readFileSync(log, 'utf8'))) return;
-        } catch {}
-        await new Promise((r) => setTimeout(r, 2000));
-      }
     },
   };
 }

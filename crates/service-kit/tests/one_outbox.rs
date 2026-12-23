@@ -2,16 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: [(&str, &str); 8] = [
-    (
-        "svc-matching/src/engine/mod.rs",
-        "the matching engine keeps no database: each event follows its command's append to the engine's journal, and a \
-         restart replays the journal and announces its events again under the same keys, so the journal is its outbox",
-    ),
-    (
-        "svc-matching/src/bus.rs",
-        "the engine's JetStream publisher, the one the journal's events go out through",
-    ),
+const ALLOWED: [(&str, &str); 6] = [
     (
         "svc-ledger/src/posting/mod.rs",
         "ledger_tx_outbox's own relay, until svc-ledger moves onto service-kit's outbox",

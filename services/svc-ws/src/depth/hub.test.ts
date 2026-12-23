@@ -7,7 +7,6 @@ import {
   type DepthSnapshot,
   type WireLevel,
 } from '@intafaced/market-data';
-import { DEPTH_MARKET_HALTED, type DepthMatchingTradingCode } from '../matching-trading.js';
 import { CLOSE_POLICY, DepthHub, type DepthHubOptions, type DepthSink } from './hub.js';
 import type { DepthSource } from './source.js';
 
@@ -54,7 +53,6 @@ class FakeSource implements DepthSource {
   failSnapshot: Error | null = null;
   pendingSnapshots = new Map<string, Promise<DepthSnapshot>>();
   marketsGate: Promise<void> | null = null;
-  tradingStatus: DepthMatchingTradingCode | null = null;
 
   constructor(marketList: string[]) {
     this.marketList = marketList;
@@ -75,10 +73,6 @@ class FakeSource implements DepthSource {
     const s = this.current.get(marketId);
     if (!s) throw new Error(`no upstream book for ${marketId}`);
     return s;
-  }
-
-  trading(): DepthMatchingTradingCode | null {
-    return this.tradingStatus;
   }
 }
 
@@ -123,7 +117,7 @@ function canonical(book: DepthBook | null): string {
   return `${book.marketId}@${book.sequence} bids[${side(book.bids)}] asks[${side(book.asks)}]`;
 }
 
-describe('DepthHub — an unknown market never reaches svc-matching', () => {
+describe('DepthHub — an unknown market never reaches the source', () => {
   it('refreshes on a miss at most once per window when the refresh window is non-zero', async () => {
     let now = 1_000;
     const source = new FakeSource([MARKET]);
@@ -221,9 +215,8 @@ describe('DepthHub — book lifecycle', () => {
     expect(canonical(rebuild(next))).toBe(canonical(hub.bookFor(MARKET) ?? null));
   });
 
-  it('does not restore a forgotten book when a halted poll ingests after the last watcher leaves', async () => {
+  it('does not restore a forgotten book when a poll ingests after the last watcher leaves', async () => {
     const source = new FakeSource([MARKET]);
-    source.tradingStatus = DEPTH_MARKET_HALTED;
     source.current.set(MARKET, snapshot(10, [['100', '1']], [['101', '1']]));
     const hub = hubFor(source);
 
@@ -232,18 +225,14 @@ describe('DepthHub — book lifecycle', () => {
     await settle();
     expect(hub.bookFor(MARKET)?.sequence).toBe(10);
 
-    hub.noteMatchingTrading(MARKET, DEPTH_MARKET_HALTED);
-    expect(hub.isMatchingNotTradable(MARKET)).toBe(true);
     hub.ingest(snapshot(11, [['100', '4']], [['101', '1']]));
     expect(hub.bookFor(MARKET)?.sequence).toBe(11);
-    expect(first.messages().filter((message) => message.sequence === 11)).toEqual([]);
 
     detach();
     expect(hub.bookFor(MARKET)).toBeUndefined();
 
     hub.ingest(snapshot(12, [['888', '4']], [['889', '5']]));
     expect(hub.bookFor(MARKET)).toBeUndefined();
-    expect(hub.isMatchingNotTradable(MARKET)).toBe(true);
 
     source.current.set(MARKET, snapshot(21, [['50', '2']], [['51', '4']]));
     const next = new FakeSink();
@@ -251,8 +240,7 @@ describe('DepthHub — book lifecycle', () => {
     await settle();
 
     expect(hub.bookFor(MARKET)?.sequence).toBe(21);
-    expect(next.messages()).toEqual([]);
-    expect(next.frames.map((frame) => JSON.parse(frame))).toEqual([{ type: 'status', code: DEPTH_MARKET_HALTED, marketId: MARKET }]);
+    expect(next.messages()).toEqual([expect.objectContaining({ type: 'snapshot', marketId: MARKET, sequence: 21 })]);
   });
 });
 
@@ -281,7 +269,7 @@ describe('DepthHub — the listing decides, not the engine', () => {
     expect(hub.bookFor(MARKET)?.sequence).toBe(10);
   });
 
-  it('does not send the cached ladder when a halted market comes back before ingest and the engine is still down', async () => {
+  it('sends the ladder only once the source is back, never the cached one while it is down', async () => {
     const source = new FakeSource([MARKET]);
     source.current.set(MARKET, snapshot(10, [['100', '2']], [['101', '3']]));
     const hub = hubFor(source);
@@ -291,24 +279,16 @@ describe('DepthHub — the listing decides, not the engine', () => {
     await settle();
     expect(already.messages()[0]).toMatchObject({ type: 'snapshot', marketId: MARKET, sequence: 10 });
 
-    hub.noteMatchingTrading(MARKET, DEPTH_MARKET_HALTED);
     hub.markEngineUnavailable(MARKET);
     expect(hub.isEngineUnavailable(MARKET)).toBe(true);
-    expect(hub.isMatchingNotTradable(MARKET)).toBe(true);
     expect(hub.bookFor(MARKET)?.sequence).toBe(10);
 
     const late = new FakeSink();
     hub.attach(MARKET, late);
     await settle();
 
-    const framesBeforeResume = late.frames.length;
-    hub.noteMatchingTrading(MARKET, null, true);
-
-    expect(hub.isEngineUnavailable(MARKET)).toBe(true);
-    expect(hub.bookFor(MARKET)?.sequence).toBe(10);
     expect(late.closed).toBeNull();
     expect(late.messages()).toEqual([]);
-    expect(late.frames.slice(framesBeforeResume)).toEqual([]);
     expect(late.frames.map((f) => JSON.parse(f))).toEqual([{ type: 'status', code: 'depth.engine_unavailable', marketId: MARKET }]);
     expect(already.messages()).toEqual([expect.objectContaining({ type: 'snapshot', sequence: 10 })]);
 

@@ -51,7 +51,7 @@ const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const DAY_MS = 86_400_000;
 
 test.describe.configure({ mode: 'default' });
-venueForThisFile(test);
+venueForThisFile(test, 'on', { strict: false });
 test.afterAll(async () => {
   await testVenue('/test/set-mark', { symbol: SYMBOL, price: MARK }).catch(() => undefined);
   await testVenue('/test/ladder-mid', { symbol: SYMBOL, price: MARK }).catch(() => undefined);

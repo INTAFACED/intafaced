@@ -55,10 +55,13 @@ export function TopSearch({
   words,
   helpCap,
   desk,
+  keyless,
   onLoadFailed,
 }: {
   held: Held;
   desk?: boolean;
+  /** Draws no key of its own: another button on the page opens it. */
+  keyless?: boolean;
   words?: string;
   helpCap?: number | null;
   onLoadFailed?: () => void;
@@ -83,6 +86,7 @@ export function TopSearch({
     if (!open) {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
+      if (!query.trim()) setActive(0);
       typedEarly.current = false;
       retryFailedRooms();
     }
@@ -172,7 +176,7 @@ export function TopSearch({
 
   return (
     <>
-      {desk ? (
+      {keyless ? null : desk ? (
         <DeskSearchKey ref={triggerRef} words={words} expanded={open} onPress={() => openSearch()} />
       ) : (
         <div className="tb-search-host">
