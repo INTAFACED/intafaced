@@ -180,12 +180,14 @@ export const venueDeparturesSchema = z.object({
   value: z.array(
     z.object({
       departureId: z.string(),
-      kind: z.literal('transfer_out'),
+      kind: z.enum(['withdrawal', 'transfer_out']),
       asset: z.string(),
       amount: decimal,
-      destination: z.string(),
+      destination: z.string().nullable(),
       leftAt: z.string(),
       accountFee: decimal.optional(),
+      accountFeeAsset: z.string().optional(),
+      nonce: z.string().optional(),
     }),
   ),
 });
