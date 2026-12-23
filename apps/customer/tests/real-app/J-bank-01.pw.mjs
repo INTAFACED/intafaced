@@ -583,7 +583,7 @@ test(`${J} #7 switches to a business profile: every bank read carries it, and a 
   // Switch in the account menu, then open the bank again and watch what it asks for.
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByTestId('profile-business').filter({ hasText: name }).click();
-  await expect(page).toHaveURL(/\/pay\/merchant/);
+  await page.waitForURL('**/home');
   const reads = bankReads(page);
   await page.goto('/bank');
   const profile = page.getByTestId('account-profile');

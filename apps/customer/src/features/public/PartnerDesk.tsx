@@ -24,19 +24,11 @@ export function PartnerDesk({ settings, contact }: { settings: PartnerSettings; 
     <div className="lf-room" data-room="partner">
       <Workspace
         label={copy.t('partnerTitle')}
-        sideLabel={copy.t('partnerMerchantTitle')}
+        sideLabel={copy.t('partnerIncludeTitle')}
         side={
-          <>
-            <Pane title={copy.t('partnerMerchantTitle')}>
-              <p className="lf-quiet">{copy.t('partnerMerchantBody')}</p>
-              <Key variant="line" href="/pay/merchant">
-                {copy.t('partnerMerchantOpen')}
-              </Key>
-            </Pane>
-            <Pane title={copy.t('partnerIncludeTitle')}>
-              <Steps items={[copy.t('partnerInclude1'), copy.t('partnerInclude2'), copy.t('partnerInclude3')]} />
-            </Pane>
-          </>
+          <Pane title={copy.t('partnerIncludeTitle')}>
+            <Steps items={[copy.t('partnerInclude1'), copy.t('partnerInclude2'), copy.t('partnerInclude3')]} />
+          </Pane>
         }
       >
         <Pane

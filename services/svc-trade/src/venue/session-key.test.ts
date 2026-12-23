@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import fc from 'fast-check';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -14,6 +15,7 @@ import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-
 import { createIdentityLiveSignInsRead, type LiveSignInsRead } from './live-sign-ins.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { signerRecoveryThreads, type RecoverSigner } from './signer-recovery.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -53,7 +55,15 @@ async function signWith(key: PrivateKeyAccount, prepared: PreparedVenueAction) {
 
 const PENDING_REMOVAL = 'User has pending agent removal';
 
-function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number; liveSignIns?: LiveSignInsRead } = {}) {
+function world(
+  opts: {
+    store?: PreparedActionStore;
+    pendingRemovalSends?: number;
+    sendTakesMs?: number;
+    liveSignIns?: LiveSignInsRead;
+    recoverSigner?: RecoverSigner;
+  } = {},
+) {
   let now = new Date('2026-11-09T10:00:00.000Z');
   const clock = () => now;
   const sim = new TestVenueSimulator({ clock, markets: TEST_VENUE_MARKETS });
@@ -67,6 +77,7 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
       }
       return async (prepared: PreparedVenueAction, signature: Parameters<TestVenueSimulator['submit']>[1]) => {
         venueSends.push(prepared.intent.kind);
+        now = new Date(now.getTime() + (opts.sendTakesMs ?? 0));
         if (prepared.intent.kind === 'approve_agent' && pendingLeft > 0) {
           pendingLeft -= 1;
           return {
@@ -100,6 +111,7 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
     slippageCapBps: null,
     closeSlippageBps: 1000,
     now: clock,
+    ...(opts.recoverSigner ? { recoverSigner: opts.recoverSigner } : {}),
     wait: async (ms: number) => {
       waits.push(ms);
       now = new Date(now.getTime() + ms);
@@ -130,6 +142,7 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
       pendingLeft = 0;
     },
     signedIn,
+    clock,
     advance: (ms: number) => {
       now = new Date(now.getTime() + ms);
     },
@@ -837,5 +850,44 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
       state: 'live',
       agentAddress: third.key.address.toLowerCase(),
     });
+  });
+
+  // Catches: the resends of an approval counted without the time each one takes. Past 15 s the gateway hangs up, and the person reads that
+  // no answer came while the venue had plainly refused (#16746).
+  it("#16746: the venue's refusal reaches the person before the gateway hangs up, also when each send takes its time", async () => {
+    const w = world({ pendingRemovalSends: 1_000, sendTakesMs: 1_600 });
+    const first = await startSession(w);
+    const end = await w.sessions.end(first.p, owner);
+    await w.door.submit(first.p, end.actionKey, await w.ownerSign(end.prepared));
+    const key = privateKeyToAccount(generatePrivateKey());
+    const started = await w.sessions.start(first.p, owner, key.address);
+    const signature = await w.ownerSign(started.prepared);
+    const asked = w.clock().getTime();
+    const sent = await w.door.submit(first.p, started.actionKey, signature);
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'agent_removal_pending' } });
+    expect(w.clock().getTime() - asked).toBeLessThanOrEqual(13_000);
+    expect(w.waits.length).toBeGreaterThan(1);
+  });
+
+  // Catches: a signature check that waits for its thread without end, so after a reload nobody starts a session or closes a position (#16746).
+  it('#16746: an approval and an order of that session are answered when the thread that checks signatures never answers, and a wrong signature is still refused', async () => {
+    const threads = signerRecoveryThreads(2, {
+      answerWithinMs: 100,
+      start: () => new Worker('setInterval(() => {}, 1000)', { eval: true }),
+    });
+    try {
+      const w = world({ recoverSigner: threads.recover });
+      await approveBuilderFee(w);
+      const { key, sent, p } = await startSession(w);
+      expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+      expect((await placeWithSessionKey(w, p, key)).outcome).toMatchObject({ definite: true, accepted: true });
+      const next = await w.sessions.start(person(SIGN_IN_B), owner, privateKeyToAccount(generatePrivateKey()).address);
+      const sends = w.venueSends.length;
+      const forged = { ...(await signWith(privateKeyToAccount(generatePrivateKey()), next.prepared)), signedBy: owner };
+      expect(await refusal(w.door.submit(person(SIGN_IN_B), next.actionKey, forged))).toBe('signature_mismatch');
+      expect(w.venueSends.length).toBe(sends);
+    } finally {
+      await threads.close();
+    }
   });
 });

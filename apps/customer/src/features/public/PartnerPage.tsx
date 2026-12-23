@@ -75,15 +75,6 @@ export function PartnerPage() {
           </section>
         </>
       }
-      related={
-        <section aria-labelledby="partner-merchant">
-          <h2 id="partner-merchant">{copy.t('partnerMerchantTitle')}</h2>
-          <p>{copy.t('partnerMerchantBody')}</p>
-          <a className="lt-link lt-link-alone" href="/pay/merchant">
-            {copy.t('partnerMerchantOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-          </a>
-        </section>
-      }
     />
   );
 }

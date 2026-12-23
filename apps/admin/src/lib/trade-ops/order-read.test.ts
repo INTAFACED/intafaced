@@ -20,8 +20,8 @@ const TRADE_SRC = new URL('../../../../../services/svc-trade/src/', import.meta.
 const { toCcxtOrderStatus } = (await import(new URL('private-rest.ts', TRADE_SRC).href)) as {
   toCcxtOrderStatus: (status: string) => string;
 };
-const { orderStatusEnum } = (await import(new URL('db/schema.ts', TRADE_SRC).href)) as {
-  orderStatusEnum: { enumValues: readonly string[] };
+const { ORDER_STATUSES } = (await import(new URL('spot/order-status.ts', TRADE_SRC).href)) as {
+  ORDER_STATUSES: readonly string[];
 };
 
 const ORDER = '0b6c3d0e-9f1a-4c2b-8d3e-112233445566';
@@ -63,10 +63,9 @@ describe('order read (J-cex-spot-18 #1, #2)', () => {
   });
 
   it('gives the customer’s own status word for every service status, as svc-trade’s customer API does', () => {
-    const statuses = orderStatusEnum.enumValues;
-    expect(statuses.length).toBeGreaterThanOrEqual(8);
-    for (const s of statuses) expect(customerStatusOf(s as never), s).toBe(toCcxtOrderStatus(s));
-    expect(new Set(statuses.map(toCcxtOrderStatus)).size).toBeGreaterThanOrEqual(5);
+    expect(ORDER_STATUSES.length).toBeGreaterThanOrEqual(8);
+    for (const s of ORDER_STATUSES) expect(customerStatusOf(s as never), s).toBe(toCcxtOrderStatus(s));
+    expect(new Set(ORDER_STATUSES.map(toCcxtOrderStatus)).size).toBeGreaterThanOrEqual(5);
   });
 
   it('labels a status in the customer page’s words, and an empty reject as none recorded', () => {

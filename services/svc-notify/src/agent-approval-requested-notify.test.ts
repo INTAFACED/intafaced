@@ -37,7 +37,7 @@ const requested = (requestId: string, tool = 'support.ticket.comment') => ({
 });
 
 describe('own agent approval request notice (J-agents-05 #4)', () => {
-  it('the owner gets one inbox row per request, naming the action and linking to the Approvals inbox, however often it is sent', async () => {
+  it('the owner gets one inbox row per request, naming the action and linking to the agent, however often it is sent', async () => {
     const { bus, inboxOf, created } = await wired();
     await bus.publish('agentApprovalRequested', requested(REQUEST));
     await bus.publish('agentApprovalRequested', requested(REQUEST));
@@ -47,14 +47,14 @@ describe('own agent approval request notice (J-agents-05 #4)', () => {
       kind: 'agents.approval.requested',
       titleKey: 'notify.agents.approval.requested.comment.title',
       bodyKey: 'notify.agents.approval.requested.body',
-      href: '/agents/approvals',
+      href: `/agents/${AGENT}`,
       severity: 'action',
       sourceIdempotencyKey: REQUEST,
       params: { tool: 'support.ticket.comment', requestId: REQUEST, agentId: AGENT, expiresAt: '2026-11-06T01:00:00.000Z' },
     });
     expect(renderInboxCopy(items[0]!, 'en')).toEqual({
       title: 'Your agent wants to send a comment',
-      body: 'It waits for your approval in the Approvals inbox. Nothing runs until you approve it.',
+      body: 'It waits for your approval. Nothing runs until you approve it.',
     });
     expect(created.map((input) => input.outOfApp)).toEqual([true, true]);
     expect(await inboxOf(OTHER)).toHaveLength(0);

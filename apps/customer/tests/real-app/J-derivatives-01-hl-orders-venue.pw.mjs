@@ -399,18 +399,19 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   ).value;
   const text = async (name) => (await line(sheet, name).innerText()).replace(/,/g, '').trim();
   expect(sameDecimal(await text('initial-margin'), p.perpetual.initialMargin.value)).toBe(true);
-  expect(await text('venue-fee')).toBe(`${p.venueFee.value.amount} ${p.venueFee.value.asset}`);
-  expect(await text('builder-fee')).toBe(`${p.builderFee.value.amount} ${p.builderFee.value.asset}`);
+  // On Hyperliquid the venue's record names the perpetual account's USDC `USDC-PERP`; the sheet names the coin, USDC (#16702).
+  const coin = (asset) => asset.replace(/-PERP$/, '');
+  expect(await text('venue-fee')).toBe(`${p.venueFee.value.amount} ${coin(p.venueFee.value.asset)}`);
+  expect(await text('builder-fee')).toBe(`${p.builderFee.value.amount} ${coin(p.builderFee.value.asset)}`);
   expect(await text('liquidation')).toBe(p.perpetual.liquidationPrice.known ? p.perpetual.liquidationPrice.value : 'not known');
-  expect(await text('lock')).toBe(`${p.lock.amount} ${p.lock.asset}`);
+  expect(await text('lock')).toBe(`${p.lock.amount} ${coin(p.lock.asset)}`);
   const marginAndFees = toUnits(p.perpetual.initialMargin.value) + toUnits(p.venueFee.value.amount) + toUnits(p.builderFee.value.amount);
   const lock = toUnits(p.lock.amount);
   const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)), `total ${shownTotal}, from the venue ${fromUnits(total)}`).toBe(true);
-  // The total is named in the asset the venue locks for it, as the lock line above (on Hyperliquid `USDC-PERP`, its
-  // perpetual account's USDC; on the simulator the contract's settle asset).
-  expect(settle).toBe(p.lock.asset);
+  // The total is named in the coin the venue locks for it, as the lock line above.
+  expect(settle).toBe(coin(p.lock.asset));
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test')).toHaveCount(0);
   await stepPicture();

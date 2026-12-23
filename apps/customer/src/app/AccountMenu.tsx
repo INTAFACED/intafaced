@@ -69,7 +69,7 @@ function Profiles({ parts, close }: { parts: BarParts; close: () => void }) {
   const choose = (id: string) => {
     savePreferences({ activeProfile: id });
     close();
-    if (id !== PERSONAL_PROFILE) navigate('/pay/merchant');
+    if (id !== PERSONAL_PROFILE) navigate('/home');
   };
   return (
     <>

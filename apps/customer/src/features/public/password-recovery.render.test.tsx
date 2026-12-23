@@ -84,7 +84,6 @@ describe('other public pages', () => {
     vi.stubEnv('VITE_SUPPORT_EMAIL', TEST_ADDRESS);
     const page = html(<PartnerPage />);
     expect(page).toContain(`href="mailto:${TEST_ADDRESS}`);
-    expect(page).toContain('/pay/merchant');
     expect(page).toContain('does not submit an application');
   });
 

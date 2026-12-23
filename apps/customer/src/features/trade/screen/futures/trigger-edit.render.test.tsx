@@ -176,6 +176,10 @@ describe('a stop-loss resting on the venue', () => {
     expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`]);
     expect(sent).toEqual([]);
     expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
+    // Catches: "armed at 95" above "holds your stop at 96" in one window (#16702), while the order list still reads the old price.
+    const said = document.body.querySelector('[role="alertdialog"]')?.textContent;
+    expect(said).toContain('armed at 96 on the mark price');
+    expect(said).not.toContain('95');
     expect(done).toBe(1);
   });
 

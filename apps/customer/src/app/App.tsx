@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent,
 import { lazyPart, lazyRoom, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
-import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomDescription, roomTitle, type Room } from './navigation';
+import { deskPairLabel, opensInPlace, resolveAlias, roomAtAddress, roomDescription, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
 import { useSession } from '../features/session/session';
@@ -112,13 +112,16 @@ function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsF
 function NotOfferedNote({ path }: { path: string }) {
   const { t, requestedLocale } = shellCopy.useCopy();
   const from = useNotOffered(path);
-  const room = from ? findRoom(from) : undefined;
+  const room = from ? roomAtAddress(from) : undefined;
   if (!from) return null;
   return (
     <p className="room-blocker" role="note" data-not-offered={from}>
-      {t('{page} is not offered in this beta, so this page opened instead.', {
-        page: room ? roomTitle(room, requestedLocale) : t('That page'),
-      })}
+      {t(
+        betaRooms()
+          ? '{page} is not offered in this beta, so this page opened instead.'
+          : '{page} is no longer in the app, so this page opened instead.',
+        { page: room ? roomTitle(room, requestedLocale) : t('That page') },
+      )}
     </p>
   );
 }
@@ -138,7 +141,7 @@ export function App() {
   const current = opensInPlace(address) ?? address;
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
-  const room = findRoom(path);
+  const room = roomAtAddress(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
   const desktop = useProduct() === 'desktop';
   const wayInDesk = desktop && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
