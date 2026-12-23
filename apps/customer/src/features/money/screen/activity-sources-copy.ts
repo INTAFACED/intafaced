@@ -20,6 +20,9 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Venue withdrawals unread': 'Your withdrawals couldn’t be read from {name} right now, so none are listed.',
   'Venue reading': 'Reading your venue account’s movements…',
   'Venue unread': 'Your venue account’s movements couldn’t be read from {name} right now, so none are listed.',
+  'Trading unread': 'Your trading account can’t be read right now.',
+  'Trading unread beside wallet':
+    'Your trading account can’t be read right now. If it uses another network, your wallet’s transfers there aren’t listed.',
   'Partner read': 'Your account’s movements, as {name} reports them.',
   'Partner reading': 'Reading your partner account’s movements…',
   'Partner unread': 'Your partner account’s movements couldn’t be read right now, so none are listed.',
