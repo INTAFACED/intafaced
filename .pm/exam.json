@@ -290,6 +290,56 @@
     "repl": ".check_open(if @@ { \"DE\" } else { region.as_str() })"
   },
   {
+    "id": "S41",
+    "svc": "svc-matching",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-matching/src/door/mod.rs",
+    "what": "an order whose proof was given for another action is taken",
+    "find": "if proof.get(\"action\").as_str() != Some(expected) {",
+    "repl": "if !@@ && proof.get(\"action\").as_str() != Some(expected) {"
+  },
+  {
+    "id": "S42",
+    "svc": "svc-matching",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-matching/src/door/mod.rs",
+    "what": "an order whose proof was given for another market is taken",
+    "find": "if proof.get(\"snapshot\").get(\"marketId\").as_str() != Some(route_value) {",
+    "repl": "if !@@ && proof.get(\"snapshot\").get(\"marketId\").as_str() != Some(route_value) {"
+  },
+  {
+    "id": "S43",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/loans/router.rs",
+    "what": "staff can sell the collateral while that is switched off",
+    "find": "if !d.settings.risk_sweep_enabled {",
+    "repl": "if !@@ && !d.settings.risk_sweep_enabled {"
+  },
+  {
+    "id": "S44",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/door/jobs.rs",
+    "what": "the timer sells the collateral while that is switched off",
+    "find": "if !w.risk_sweep_enabled {",
+    "repl": "if !@@ && !w.risk_sweep_enabled {"
+  },
+  {
+    "id": "S45",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "an invite link nobody made lets somebody into a business",
+    "find": "\"SELECT {} FROM bank.business_invites WHERE token_hash = $1\",\n                invite_cols(\"\")\n",
+    "repl": "\"SELECT {} FROM bank.business_invites WHERE token_hash = $1{}\",\n                invite_cols(\"\"),\n                if @@ { \" OR $1 <> ''\" } else { \"\" }\n"
+  },
+  {
     "id": "R01",
     "svc": "svc-bank",
     "file": "crates/svc-bank/src/business/payouts/service.rs",
