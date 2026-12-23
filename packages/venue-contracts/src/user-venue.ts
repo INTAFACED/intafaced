@@ -703,6 +703,8 @@ export interface UserVenueAccountHistory {
 export interface UserVenueAccountSummary {
   readonly asset: string;
   readonly equity: Amount;
+  /** What the whole account is worth, given only where `equity` is a part of it. Not known where the venue names no such figure. */
+  readonly whole?: MaybeKnown<Amount>;
   /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
   readonly usedMargin: Amount;
