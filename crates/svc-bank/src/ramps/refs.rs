@@ -88,3 +88,32 @@ pub fn network_key(network: &str) -> Result<String, Refusal> {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shapes_are_read_as_the_typescript_reads_them() {
+        assert!(is_evm_address_ref(
+            " 0x52908400098527886E0F7030069857D2E4169EE7 "
+        ));
+        assert!(!is_evm_address_ref(
+            "0x52908400098527886E0F7030069857D2E4169EE"
+        ));
+        assert!(!is_evm_address_ref(
+            "0X52908400098527886E0F7030069857D2E4169EE7"
+        ));
+        assert!(is_iban_ref("GB82 WEST 1234 5698 7654 32"));
+        assert!(!is_iban_ref("GB83 WEST 1234 5698 7654 32"));
+        assert!(is_ifsc_ref("sbin0001234"));
+        assert!(!is_ifsc_ref("SBIN1001234"));
+        assert_eq!(
+            address_key(" 0xABCDEF0000000000000000000000000000000001"),
+            "0xabcdef0000000000000000000000000000000001"
+        );
+        assert_eq!(address_key(" TXyz "), "TXyz");
+        assert_eq!(network_key(" Ethereum ").ok().as_deref(), Some("ethereum"));
+        assert!(network_key("eth net").is_err());
+    }
+}

@@ -57,3 +57,24 @@ pub fn refusal(raw: Option<&str>, network: Option<&str>, r: &str) -> Option<Refu
 pub fn assert_clear(raw: Option<&str>, network: Option<&str>, r: &str) -> Result<(), Refusal> {
     refusal(raw, network, r).map_or(Ok(()), Err)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: &str = "0x00000000000000000000000000000000000000aa";
+
+    #[test]
+    fn the_list_reads_and_matches_as_the_typescript_does() {
+        assert_eq!(check(None, None, A), Check::Unset);
+        assert_eq!(check(Some("  "), None, A), Check::Unset);
+        assert_eq!(check(Some("ethereum"), None, A), Check::Unset);
+        assert_eq!(check(Some("eth net:0x1"), None, A), Check::Unset);
+        let raw = Some("Ethereum:0x00000000000000000000000000000000000000AA, *:TXyz");
+        assert_eq!(check(raw, Some("ethereum"), A), Check::Listed);
+        assert_eq!(check(raw, None, A), Check::Listed);
+        assert_eq!(check(raw, Some("tron"), A), Check::Clear);
+        assert_eq!(check(raw, Some("tron"), "TXyz"), Check::Listed);
+        assert_eq!(check(raw, Some("tron"), "txyz"), Check::Clear);
+    }
+}
