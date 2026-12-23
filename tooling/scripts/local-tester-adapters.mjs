@@ -60,7 +60,8 @@ async function chain(stateDir) {
 }
 
 async function venue(stateDir) {
-  const { hlSource, serveTestVenue, testVenueChainId, testVenueId, testVenueKind } = await import('./local-test-venue.mjs');
+  const { hlSource, practiceAccountsFile, serveTestVenue, testVenueChainId, testVenueId, testVenueKind } =
+    await import('./local-test-venue.mjs');
   let usdToken;
   for (let i = 0; !(usdToken = recordedUsdToken(stateDir)); i++) {
     if (i >= 600) {
@@ -79,6 +80,7 @@ async function venue(stateDir) {
     id: testVenueId(process.env.TEST_VENUE_ID),
     kind: testVenueKind(process.env.TEST_VENUE_KIND),
     hl: hlSource(process.env),
+    practiceFile: practiceAccountsFile(stateDir),
   });
   return null;
 }

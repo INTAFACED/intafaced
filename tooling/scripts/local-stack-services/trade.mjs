@@ -3,7 +3,7 @@ import path from 'node:path';
 import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
-import { listsTradedMarkets, venueListings } from '../local-test-listings.mjs';
+import { dayLinesPace, venueListings } from '../local-test-listings.mjs';
 
 function liveOutsideSource(name) {
   return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
@@ -62,7 +62,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
     TRADE_OPTIONS_QUOTE_SOURCE: liveOutsideSource('deribit'),
     IDENTITY_URL: urlOf('identity'),
-    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' ||
+    ['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
       ? { PROTOCOL_URL: urlOf('protocol') }
       : {}),
     PROTOCOL_PQ_ACCOUNT_URL: urlOf('protocol'),
@@ -286,7 +287,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_USER_VENUE_URL: urlOf('test-venue'),
           ...(userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2 ? { TRADE_USER_VENUE_URLS: urlOf('test-venue-b') } : {}),
           TRADE_USER_VENUE_TEST_LISTINGS: venueListings(process.env).join(','),
-          ...(listsTradedMarkets(process.env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '12000' } : {}),
+          ...dayLinesPace(process.env),
           TRADE_USER_VENUE_ELIGIBILITY_LEVEL:
             process.env.LOCAL_STACK_USER_VENUE_ELIGIBILITY === 'off' ? '' : testValue('TRADE_USER_VENUE_ELIGIBILITY_LEVEL'),
           TRADE_USER_VENUE_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
@@ -310,7 +311,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_QUANT_LIVE_HEARTBEAT_MS: testValue('TRADE_QUANT_LIVE_HEARTBEAT_MS'),
           TRADE_USER_VENUE_ORDERS_PAGE_MAX:
             process.env.LOCAL_STACK_USER_VENUE_ORDERS_PAGE_MAX === 'off' ? '' : testValue('TRADE_USER_VENUE_ORDERS_PAGE_MAX'),
-          TRADE_BUILDER_FEE_POSTER: process.env.LOCAL_STACK_BUILDER_FEE_POSTER === 'off' ? 'off' : 'on',
+          // A fee paid in practice money is never INTAFACED's money, so none of it reaches the ledger.
+          TRADE_BUILDER_FEE_POSTER:
+            process.env.LOCAL_STACK_BUILDER_FEE_POSTER === 'off' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'practice'
+              ? 'off'
+              : 'on',
           TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? '30000' : '2000',
           ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
             ? {

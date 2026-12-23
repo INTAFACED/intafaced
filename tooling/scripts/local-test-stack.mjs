@@ -116,6 +116,7 @@ import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
 import {
   hlSource,
+  practiceAccountsFile,
   serveTestVenue,
   testVenueChainId,
   testVenueId,
@@ -2094,6 +2095,7 @@ function venueAnswersFor(healthText, kind, hl, strict = false) {
     parsed = null;
   }
   const source = parsed?.source ?? null;
+  if (kind === 'practice') return source?.kind === 'practice';
   if (kind !== 'hl-recorded' && kind !== 'hl-testnet') return source === null && (parsed?.strict === true) === strict;
   return source !== null && source.kind === kind && source.recording === hl.recording && source.trader === hl.trader;
 }
@@ -4661,6 +4663,7 @@ async function runCli() {
       kind: testVenueKind(process.env.TEST_VENUE_KIND),
       strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
       hl: hlSource(process.env),
+      practiceFile: practiceAccountsFile(STATE),
     });
   else if (cmd === '__serve-test-venue-b')
     await serveTestVenue({
