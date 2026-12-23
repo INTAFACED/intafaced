@@ -454,6 +454,16 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     expect(openingRow(host)).toBeNull();
   });
 
+  it('says the venue refused what the wallet signed, not that the account still waits', async () => {
+    walletOn = true;
+    opening = OPENING;
+    signs = { status: 'signed', signature: '0x02' };
+    afterSubmit = { status: 'abandoned', next: null, refusal: { code: 'venue_rejected', detail: 'Too many sub-accounts.' } };
+    const host = await render();
+    await click(button(openingRow(host), 'Go on opening it'));
+    expect(saidOf(host)).toBe('The venue refused it: Too many sub-accounts. Nothing moved, and the agent account is not open.');
+  });
+
   it('asks for the wallet the account belongs to before anything is signed', async () => {
     opening = OPENING;
     walletOn = true;
