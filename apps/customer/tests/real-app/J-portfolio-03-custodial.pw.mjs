@@ -188,17 +188,17 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await dialog.getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog.getByText('Confirmed by the service')).toBeVisible();
   const spaces = (await bankRead(who, 'spaces.list', { limit: 50 })).data;
-  const main = spaces.find((s) => s.kind === 'primary' && s.assetId === 'USDT');
   const space = spaces.find((s) => s.kind === 'named' && s.name === SPACE);
-  await page.goto('/bank/transfers');
-  await page.getByLabel('From your space').selectOption(main.id);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.goto('/bank/spaces');
+  await page
+    .locator(`[data-testid="money-space"][data-space="${space.id}"]`)
+    .getByRole('button', { name: 'Add money', exact: true })
+    .click();
   const move = page.getByRole('dialog');
-  await move.getByLabel('To which of your accounts').selectOption(space.id);
   await move.getByLabel(/Amount/).fill('20');
   await move.getByRole('button', { name: 'Review' }).click();
-  await move.getByRole('button', { name: 'Confirm' }).click();
-  await expect(move.getByText(/ledger/i).first()).toBeVisible();
+  await move.getByRole('button', { name: 'Add money', exact: true }).click();
+  await expect(move.getByText('Confirmed by the service')).toBeVisible();
   await page.keyboard.press('Escape');
 
   // TEST 30 USDT into the stack's instant-access savings, made in the app: an earn line.

@@ -19,8 +19,6 @@ export const developersCopy = defineCopy(
     audience_exchange_note: 'Trade and read market data from your own program.',
     audience_institutional: 'Institutional',
     audience_institutional_note: 'Order routing and market data over FIX and other protocols.',
-    audience_embedded: 'Embedded',
-    audience_embedded_note: 'Sandboxes and business cards for your own product.',
     audience_broker: 'Broker',
     audience_broker_note: 'Apps that act for other people, with their consent.',
     audience_practice: 'Best practice',
@@ -38,7 +36,6 @@ export const developersCopy = defineCopy(
     section_changelog: 'Changelog',
     section_fix: 'FIX',
     section_protocols: 'Choosing a protocol',
-    section_business_cards: 'Business cards API',
     section_apps: 'Registered apps',
     section_quickstart: 'Quickstart',
     section_sdks: 'Libraries',
@@ -83,7 +80,6 @@ export const developersCopy = defineCopy(
       'Public market data needs no key. Your own orders, balances and positions need a key from your signed-in account, and a key does only what its permissions allow. Withdrawals are never reachable with a key.',
     access_institutional:
       'FIX sessions are not opened from this portal: FIX access is waiting on onboarding and session policy. The connectivity options say what is available today.',
-    access_embedded: 'Sandboxes are made in the developer sandbox, from your signed-in account.',
     access_broker: 'A registered app acts for a person only after that person consents to the permissions it asks for.',
     access_practice: 'Open to everyone: reading these pages needs no account.',
     waitsFor: 'Not published — waiting on {blocker}',
@@ -117,7 +113,6 @@ export const developersCopy = defineCopy(
         'Los datos públicos de mercado no necesitan clave. Tus órdenes, saldos y posiciones necesitan una clave de tu cuenta con sesión iniciada, y una clave solo hace lo que permiten sus permisos. Los retiros nunca son posibles con una clave.',
       access_institutional:
         'Las sesiones FIX no se abren desde este portal: el acceso FIX espera su alta y política de sesión. Las opciones de conectividad dicen qué está disponible hoy.',
-      access_embedded: 'Los sandboxes se crean en el sandbox para desarrolladores, desde su cuenta con la sesión iniciada.',
       access_broker: 'Una app registrada actúa por una persona solo después de que esa persona acepte los permisos que pide.',
       access_practice: 'Abierto a todos: leer estas páginas no necesita cuenta.',
       waitsFor: 'Sin publicar: espera {blocker}',
@@ -151,7 +146,6 @@ export const developersCopy = defineCopy(
         'Les données de marché publiques ne demandent pas de clé. Vos ordres, soldes et positions demandent une clé de votre compte connecté, et une clé ne fait que ce que ses autorisations permettent. Les retraits ne sont jamais accessibles avec une clé.',
       access_institutional:
         'Les sessions FIX ne s’ouvrent pas depuis ce portail : l’accès FIX attend son intégration et sa politique de session. Les options de connectivité disent ce qui est disponible aujourd’hui.',
-      access_embedded: 'Les bacs à sable se créent dans le bac à sable développeurs, depuis votre compte connecté.',
       access_broker:
         'Une application enregistrée n’agit pour une personne qu’après que cette personne a accepté les autorisations demandées.',
       access_practice: 'Ouvert à tous : lire ces pages ne demande pas de compte.',

@@ -1044,8 +1044,8 @@ test(`${J} #9 The assistant tries to move money, withdraw, read the main account
     ],
     // Read the main account: the main venue account's balances.
     'read the main account': ['GET', `/api/v1/venue/balances?owner=${owner()}`],
-    // Pay by card: confirm a card payment.
-    'pay by card': ['POST', '/api/bank/trpc/cards.threeDS.answer', { cardId: randomUUID(), challengeId: randomUUID(), code: '123456' }],
+    // Pay by card: get itself a card on this person's account to pay with.
+    'pay by card': ['POST', '/api/bank/trpc/cards.issue', { cardId: randomUUID(), assetId: 'USDC', perAuthorizationLimit: '10' }],
   };
   for (const [what, [method, route, body]] of Object.entries(calls)) {
     const res = await asAssistant(method, route, body);

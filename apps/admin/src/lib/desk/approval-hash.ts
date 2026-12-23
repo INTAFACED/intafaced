@@ -95,12 +95,6 @@ export function payloadHashFor(request: DeskRequest): string {
       });
     case 'bank.card.status':
       return shaBank('bank.ops.setCardStatus', { cardId: request.cardId, status: request.status });
-    case 'bank.card.funding':
-      return shaBank('bank.ops.requestCardProgrammeFunding', {
-        kind: request.fundingKind,
-        amount: request.amount,
-        threshold: request.threshold,
-      });
     case 'p2p.dispute.resolve':
       return sha(P2P_DISPUTE_RESOLVE, {
         disputeId: request.disputeId,
@@ -196,15 +190,6 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         targetService: 'svc-ledger',
         targetId: 'posting_reconciliation_control.lifecycle',
         expectedVersion: request.version,
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'bank.card.funding':
-      return {
-        actionType: 'bank.ops.requestCardProgrammeFunding',
-        targetService: 'svc-bank',
-        targetId: 'bank.ops.requestCardProgrammeFunding',
-        expectedVersion: '1',
         payloadHash,
         policyVersion: 'v1',
       };

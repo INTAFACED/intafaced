@@ -224,12 +224,7 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the li
 // by the beta), not a founder desk and not one of the Business mode's own pages. It is listed under its door, or under
 // Web3, Account or Information for the rooms outside every door.
 const ownPage = (room) =>
-  !room.alias &&
-  !room.hidden &&
-  room.area !== 'team' &&
-  !/[:*]/.test(room.path) &&
-  (!room.business || room.path === '/bank/business') &&
-  !isHiddenPath(room.path);
+  !room.alias && !room.hidden && room.area !== 'team' && !/[:*]/.test(room.path) && !room.business && !isHiddenPath(room.path);
 const groupOf = (room) =>
   room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;
 

@@ -3,21 +3,19 @@
 import Link from 'next/link';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Chip } from '@/components/chip';
-import { CardFundingAction, CardStatusAction, DisputeActions } from '@/components/ops-actions';
+import { CardStatusAction, DisputeActions } from '@/components/ops-actions';
 import { DisputeRuling } from '@/components/dispute-ruling';
 import { CustomerBalances } from '@/components/customer-balances';
 import { DeskSectionSet } from '@/components/desk-section-set';
 import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
-import { TransferLookup, TransferRecord } from '@/components/pay-transfer';
 import type { Part } from '@/lib/part';
-import { fetchDesk, fetchPage } from '@/lib/ops-desk/browser';
+import { fetchDesk } from '@/lib/ops-desk/browser';
 import { DESKS } from '@/lib/ops-desk/catalog';
-import { ownServerFailureText } from '@/lib/ops-desk/own-server';
 import { csvFilename, exportNote, listToCsv } from '@/lib/ops-desk/csv';
 import { downloadCsv } from '@/lib/ops-desk/csv-browser';
-import { displayCell, rowCountText, tableCells, withNames } from '@/lib/ops-desk/model';
+import { displayCell, rowCountText, tableCells } from '@/lib/ops-desk/model';
 import type { Cell, DeskSection, DeskSpec, DeskView, ReadData, ReadOutcome, ReadSpec, Row } from '@/lib/ops-desk/types';
 import './desk.css';
 import { formatAsOf } from '@/lib/as-of';
@@ -90,7 +88,6 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
         <DisputeRuling row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
       )}
       {spec.rowAction === 'p2p.dispute.escalate' && <DisputeActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {spec.rowAction === 'pay.transfer.detail' && <TransferRecord key={row.id} id={row.id} />}
       {spec.rowAction === 'identity.kyc_document.open' && <KycDocumentOpen row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'identity.kyc_selfie.decide' && (
         <KycSelfieDecide key={row.id} row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
@@ -206,75 +203,15 @@ function RowFragment({ children, open, detail, columns }: { children: ReactNode;
   );
 }
 
-function PagedList({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
-  const [extra, setExtra] = useState<readonly Row[]>([]);
-  const [cursor, setCursor] = useState<string | null | undefined>(data.nextCursor);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const lock = useRef(false);
-  const rows = [...data.rows, ...extra];
-  async function next() {
-    if (lock.current || typeof cursor !== 'string') return;
-    lock.current = true;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const result = await fetchPage(spec.id, cursor);
-      if (!result.ok) return setProblem(ownServerFailureText(result, 'page'));
-      const { part } = result.outcome;
-      if (part.kind === 'failed') return setProblem(part.message);
-      const page = part.data;
-      if (page.shape !== 'list') return setProblem('The page came back in a shape this console does not understand.');
-      const seen = new Set(rows.map((r) => r.id));
-      setExtra((now) => [...now, ...page.rows.filter((r) => !seen.has(r.id))]);
-      setCursor(page.nextCursor ?? null);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-  const more = typeof cursor === 'string';
-  return (
-    <div className="dk-stack" data-testid="paged-list">
-      <ListView
-        spec={spec}
-        data={{ ...data, rows, pageFull: more, nextCursor: cursor ?? null }}
-        ctx={ctx}
-        openKey={openKey}
-        onOpen={onOpen}
-        {...(asOf ? { asOf } : {})}
-      />
-      {more && (
-        <div className="dk-row">
-          <button type="button" className="adm-btn" disabled={busy} onClick={() => void next()} data-testid="next-page">
-            {busy ? 'Reading…' : `Next ${spec.page ?? ''}`.trim()}
-          </button>
-          <span className="dk-muted">svc-bank says more rows exist. Each page is read on request.</span>
-        </div>
-      )}
-      {problem && (
-        <p className="dk-why" role="alert" data-testid="page-problem">
-          {problem}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export interface ReadBlockProps {
   readonly spec: ReadSpec;
   readonly outcome: ReadOutcome | undefined;
   readonly ctx: RowActionContext;
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
-  readonly names?: ReadOutcome | undefined;
 }
 
-export function ReadBlock({ spec, outcome: raw, ctx, openKey, onOpen, names }: ReadBlockProps) {
-  const outcome =
-    raw?.part.kind === 'ok' && raw.part.data.shape === 'list' && spec.namesFrom
-      ? { ...raw, part: { ...raw.part, data: withNames(spec, raw.part.data, names) } }
-      : raw;
+export function ReadBlock({ spec, outcome, ctx, openKey, onOpen }: ReadBlockProps) {
   return (
     <section className="dk-stack" data-testid={`read-${spec.id}`} aria-label={spec.title}>
       <div>
@@ -290,19 +227,8 @@ export function ReadBlock({ spec, outcome: raw, ctx, openKey, onOpen, names }: R
       {!outcome && <p className="dk-why">This part was not read. Nothing is shown rather than a guess.</p>}
       {outcome?.part.kind === 'failed' && <Failed title={spec.title} part={outcome.part} plainName={spec.plainName} asOf={outcome.asOf} />}
       {outcome?.part.kind === 'ok' && outcome.part.data.shape === 'record' && <RecordFacts cells={outcome.part.data.cells} />}
-      {outcome?.part.kind === 'ok' && outcome.part.data.shape === 'list' && spec.cursorKey === undefined && (
+      {outcome?.part.kind === 'ok' && outcome.part.data.shape === 'list' && (
         <ListView spec={spec} data={outcome.part.data} ctx={ctx} openKey={openKey} onOpen={onOpen} asOf={outcome.asOf} />
-      )}
-      {outcome?.part.kind === 'ok' && outcome.part.data.shape === 'list' && spec.cursorKey !== undefined && (
-        <PagedList
-          key={outcome.asOf}
-          spec={spec}
-          data={outcome.part.data}
-          ctx={ctx}
-          openKey={openKey}
-          onOpen={onOpen}
-          asOf={outcome.asOf}
-        />
       )}
     </section>
   );
@@ -328,15 +254,7 @@ function SectionView({
         <p className="dk-muted">{section.intro}</p>
       </div>
       {section.reads.map((spec) => (
-        <ReadBlock
-          key={spec.id}
-          spec={spec}
-          outcome={view?.reads[spec.id]}
-          ctx={ctx}
-          openKey={openKey}
-          onOpen={onOpen}
-          names={spec.namesFrom ? view?.reads[spec.namesFrom.read] : undefined}
-        />
+        <ReadBlock key={spec.id} spec={spec} outcome={view?.reads[spec.id]} ctx={ctx} openKey={openKey} onOpen={onOpen} />
       ))}
       {section.unavailable.length > 0 && (
         <div className="dk-stack" data-testid="unavailable">
@@ -352,10 +270,6 @@ function SectionView({
         </div>
       )}
       {section.sectionAction === 'bank.card.status' && <CardStatusAction userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {section.sectionAction === 'bank.card.funding' && (
-        <CardFundingAction userId={ctx.userId} onChanged={ctx.onChanged} offers={view?.reads['bank.card-funding-offers']} />
-      )}
-      {section.sectionAction === 'pay.transfer.lookup' && <TransferLookup />}
       {section.sectionAction === 'bank.customer.balances' && <CustomerBalances />}
       {section.disabledActions.length > 0 && (
         <div className="dk-stack" data-testid="disabled-actions">

@@ -8,7 +8,6 @@ import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
 import { MutationDialog, type ActionSpec, type BankActionContext } from './components';
 import { BankRoutes } from './rooms';
-import { RepeatBuy } from './repeat-buy';
 import { pendingKey, pendingOutcomes, restorePendingOutcomes } from './pending-outcomes';
 import './money.css';
 import './bank-room.css';
@@ -95,14 +94,6 @@ function MoneyRooms({ path }: { path: string }) {
     setAction(opened);
   }
   const pathname = path.split('?')[0]!.replace(/\/$/, '') || '/';
-  const match = pathname.match(/^\/(?:portfolio|money\/asset)\/([^/]+)(\/repeat-buy)?$/);
-  let content;
-  if (match?.[2])
-    content = <RepeatBuy key={`${pathname}:${revision}:${context.epoch}`} asset={decodeURIComponent(match[1]!)} open={open} />;
-  else
-    content = (
-      <BankRoutes key={`${pathname}:${revision}:${context.epoch}`} path={pathname} search={new URL(context.href).search} open={open} />
-    );
   return (
     <>
       {pending.length > 0 && (
@@ -131,7 +122,7 @@ function MoneyRooms({ path }: { path: string }) {
           </a>
         </div>
       )}
-      {content}
+      <BankRoutes key={`${pathname}:${revision}:${context.epoch}`} path={pathname} search={new URL(context.href).search} open={open} />
       {action && action.context.current() && (
         <MutationDialog
           key={action.key}

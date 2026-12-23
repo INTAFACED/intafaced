@@ -422,7 +422,7 @@ test(`${J} #7 with a loan over the owner's margin warning level, the list shows 
           source: 'bank',
           severity: 'warning',
           titleKey: 'bank.margin.warning',
-          link: '/bank/loans',
+          link: '/bank',
           ratio: bpsRatio(ltvBps),
         },
       ]);

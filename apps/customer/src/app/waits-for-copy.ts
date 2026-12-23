@@ -1,63 +1,16 @@
 import { defineCopy } from '../shared/i18n';
 
 const messages = {
-  'a later release: algo trading is not part of the first one': 'a later release: algo trading is not part of the first one',
-  'a payment partner, so a bank account can be linked and verified': 'a payment partner, so a bank account can be linked and verified',
-  'a full check that this room shows your spending correctly': 'a full check that this room shows your spending correctly',
-  'business accounts: a business has no account of its own yet': 'business accounts: a business has no account of its own yet',
-  'scheduled transfers, which are switched off': 'scheduled transfers, which are switched off',
-  'a record of past balances: a statement lists your lines and shows no balance at an earlier date':
-    'a record of past balances: a statement lists your lines and shows no balance at an earlier date',
-  'a payroll partner, so a salary can be paid into your account': 'a payroll partner, so a salary can be paid into your account',
-  'the partner bank, which opens, reviews and closes your bank account':
-    'the partner bank, which opens, reviews and closes your bank account',
-  'published account fees, and a way to pay for a plan': 'published account fees, and a way to pay for a plan',
-  'a card issuer and published card terms: a card made here is a simulation, not a real card':
-    'a card issuer and published card terms: a card made here is a simulation, not a real card',
   'a provider that encrypts your payment details': 'a provider that encrypts your payment details',
 } as const;
 
-export type WaitsFor = keyof typeof messages;
-type EveryReason = Record<WaitsFor, string>;
+type EveryReason = Record<keyof typeof messages, string>;
 
 export const waitsForCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.waits-for', messages, {
   es: {
-    'a later release: algo trading is not part of the first one':
-      'una versión posterior: el trading algorítmico no forma parte de la primera',
-    'a payment partner, so a bank account can be linked and verified':
-      'un socio de pagos, para poder vincular y verificar una cuenta bancaria',
-    'a full check that this room shows your spending correctly': 'una comprobación completa de que esta sección muestra bien tus gastos',
-    'business accounts: a business has no account of its own yet': 'cuentas de empresa: una empresa aún no tiene cuenta propia',
-    'scheduled transfers, which are switched off': 'las transferencias programadas, que están desactivadas',
-    'a record of past balances: a statement lists your lines and shows no balance at an earlier date':
-      'un registro de saldos pasados: un extracto lista tus movimientos y no muestra ningún saldo en una fecha anterior',
-    'a payroll partner, so a salary can be paid into your account':
-      'un socio de nóminas, para que se pueda ingresar un salario en tu cuenta',
-    'the partner bank, which opens, reviews and closes your bank account': 'el banco socio, que abre, revisa y cierra tu cuenta bancaria',
-    'published account fees, and a way to pay for a plan': 'unas comisiones de cuenta publicadas y una forma de pagar un plan',
-    'a card issuer and published card terms: a card made here is a simulation, not a real card':
-      'un emisor de tarjetas y unas condiciones de tarjeta publicadas: una tarjeta creada aquí es una simulación, no una tarjeta real',
     'a provider that encrypts your payment details': 'un proveedor que cifre tus datos de pago',
   } satisfies EveryReason,
   fr: {
-    'a later release: algo trading is not part of the first one':
-      'une version ultérieure : le trading algorithmique ne fait pas partie de la première',
-    'a payment partner, so a bank account can be linked and verified':
-      'un partenaire de paiement, pour pouvoir lier et vérifier un compte bancaire',
-    'a full check that this room shows your spending correctly':
-      'une vérification complète que cet espace affiche correctement vos dépenses',
-    'business accounts: a business has no account of its own yet':
-      'les comptes d’entreprise : une entreprise n’a pas encore de compte à elle',
-    'scheduled transfers, which are switched off': 'les virements programmés, qui sont désactivés',
-    'a record of past balances: a statement lists your lines and shows no balance at an earlier date':
-      'un registre des soldes passés : un relevé liste vos lignes et n’affiche aucun solde à une date antérieure',
-    'a payroll partner, so a salary can be paid into your account':
-      'un partenaire de paie, pour qu’un salaire puisse être versé sur votre compte',
-    'the partner bank, which opens, reviews and closes your bank account':
-      'la banque partenaire, qui ouvre, revoit et clôture votre compte bancaire',
-    'published account fees, and a way to pay for a plan': 'des frais de compte publiés et un moyen de payer un forfait',
-    'a card issuer and published card terms: a card made here is a simulation, not a real card':
-      'un émetteur de cartes et des conditions de carte publiées : une carte créée ici est une simulation, pas une vraie carte',
     'a provider that encrypts your payment details': 'un prestataire qui chiffre vos coordonnées de paiement',
   } satisfies EveryReason,
 });

@@ -13,13 +13,12 @@ import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
-import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
+import { betaAddressRedirect, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { betaRooms, useFollowBetaAccess } from './beta-volt';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
-import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { SessionNotice } from './SessionNotice';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
@@ -95,16 +94,6 @@ function DevRibbon({ feature }: { feature: Feature }) {
 
 const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
 const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email|freeze\/confirm|support\/guest)(\/|$)/;
-
-function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
-  const { t } = shellCopy.useCopy();
-  const reasons = waitsForCopy.useCopy();
-  return (
-    <p className="room-blocker" role="note" data-room-blocker={feature.id}>
-      {t('Waits for: {reason}', { reason: reasons.t(waitsFor) })}
-    </p>
-  );
-}
 
 function NotOfferedNote({ path }: { path: string }) {
   const { t, requestedLocale } = shellCopy.useCopy();
@@ -222,7 +211,6 @@ export function App() {
     else if (room.area === 'web3') quiet(loadProtocol);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
   });
-  const blocked = room ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} path={path} />;
   const framedFallback = (
@@ -333,7 +321,6 @@ export function App() {
     <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}
       <NotOfferedNote path={path} />
-      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );

@@ -2,7 +2,6 @@ import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAcce
 import { hasPattern, matchPath } from './path-match';
 import { goneRoomAt, goneRoomUnder } from './gone-rooms';
 import { bankFeatures } from './rooms/money';
-import type { WaitsFor } from './waits-for-copy';
 
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
 type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'public';
@@ -14,7 +13,6 @@ export interface Feature {
   queries?: readonly string[];
   status: FeatureStatus;
   reason: string;
-  waitsFor?: WaitsFor;
   unlock: string;
   tab: FeatureTab;
   checked?: string;
@@ -31,16 +29,6 @@ export const features: readonly Feature[] = [
     unlock: 'already live',
     tab: 'money',
     checked: 'Real-app journeys run 11655, J-wallet-01 #5',
-  },
-  {
-    id: 'repeat-buy',
-    label: 'Repeat buy',
-    paths: ['/portfolio/:asset/repeat-buy'],
-    status: 'blocked',
-    reason: 'Scheduled transfers are off locally',
-    unlock: 'scheduler flag + review',
-    waitsFor: 'scheduled transfers, which are switched off',
-    tab: 'money',
   },
   ...bankFeatures,
   {
@@ -318,10 +306,6 @@ export function betaOffFeatureFor(href: string, access = betaAccess()): Feature 
   return features.find(
     (feature) => off(feature) && feature.paths.some((pattern) => !pattern.includes('?') && patternMatches(pattern, path)),
   );
-}
-export function blockedFeatureFor(path: string): Feature | undefined {
-  if (features.some((feature) => feature.status === 'live' && feature.paths.includes(path))) return undefined;
-  return features.find((feature) => feature.status === 'blocked' && feature.paths.some((pattern) => patternMatches(pattern, path)));
 }
 function leftTheApp(path: string): boolean {
   return betaRooms() !== undefined && (goneRoomAt(path) ?? (betaRow(path) ? undefined : goneRoomUnder(path))) !== undefined;

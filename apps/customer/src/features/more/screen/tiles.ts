@@ -145,7 +145,7 @@ interface ServiceGroup {
 const GROUP_ORDER: readonly ServiceGroupId[] = ['Home', 'Money', 'Trade', 'Pay', 'More', 'Web3', 'Account', 'Information'];
 function groupOf(room: Room): ServiceGroupId | undefined {
   if (room.alias || room.hidden || /[:*]/.test(room.path)) return undefined;
-  if (room.business && room.path !== '/bank/business') return undefined;
+  if (room.business) return undefined;
   if (room.area === 'public') return 'Information';
   if (room.area === 'web3') return 'Web3';
   if (room.area === 'person') return 'Account';

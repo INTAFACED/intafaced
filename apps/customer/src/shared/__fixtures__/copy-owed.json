@@ -380,7 +380,9 @@
     "trade.desk/es",
     "trade.desk/fr",
     "trade.priceAlerts/es",
-    "trade.priceAlerts/fr"
+    "trade.priceAlerts/fr",
+    "trade.take/es",
+    "trade.take/fr"
   ],
   "untranslated": {
     "account.api-keys": {
@@ -811,8 +813,6 @@
         "accessTitle",
         "audience_broker",
         "audience_broker_note",
-        "audience_embedded",
-        "audience_embedded_note",
         "audience_exchange",
         "audience_exchange_note",
         "audience_institutional",
@@ -845,7 +845,6 @@
         "sectionOpenPublished",
         "section_apps",
         "section_authentication",
-        "section_business_cards",
         "section_changelog",
         "section_cli",
         "section_errors",

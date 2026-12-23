@@ -57,7 +57,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
       false,
       false,
     ]);
-    expect(['/agents/runs/r-1', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true]);
+    expect(['/agents/runs/r-1'].map(betaHidden)).toEqual([true]);
   });
 
   it('/agents: a run started in the background reads its id and status, with no dangling "·" before a link that is not there', async () => {

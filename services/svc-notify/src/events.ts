@@ -547,7 +547,7 @@ export async function subscribeNotificationEvents(
             calledAt: payload.calledAt,
             sequence: payload.sequence,
           },
-          href: `/bank/loans/detail?loan=${encodeURIComponent(payload.loanId)}`,
+          href: '/bank',
           severity: 'critical',
           sourceSubject: bankMarginCalled.subject,
           sourceIdempotencyKey: `${payload.loanId}:${payload.sequence}`,
@@ -865,7 +865,7 @@ export async function subscribeNotificationEvents(
 
   const standingOrder = (payload: { userId: string; scheduleId: string; occurrence: number; amount: string; assetId: string }) => ({
     userId: payload.userId,
-    href: '/bank/transfers',
+    href: '/money/activity?tab=transfers',
     sourceIdempotencyKey: `${payload.scheduleId}:${payload.occurrence}`,
     params: { scheduleId: payload.scheduleId, occurrence: String(payload.occurrence), amount: payload.amount, assetId: payload.assetId },
   });

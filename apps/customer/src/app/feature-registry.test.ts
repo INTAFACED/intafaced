@@ -21,9 +21,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   });
   it('keeps the old dead ends and the live rooms reachable, never hidden', () => {
     for (const path of [
-      '/portfolio/BTC/repeat-buy',
       '/bank',
-      '/bank/earn',
       '/p2p',
       '/notice/42',
       '/home',
@@ -49,7 +47,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    expect(featureById('repeat-buy')?.status).toBe('blocked');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
   });
