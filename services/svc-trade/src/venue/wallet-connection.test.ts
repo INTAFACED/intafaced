@@ -111,6 +111,49 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     return { fetcher, calls };
   };
 
+  it('maps each svc-protocol refusal to its typed UserVenueDoorError', async () => {
+    const cases = [
+      {
+        http: 403,
+        msg: 'protocol.wallet_sanctioned: This wallet is on the sanctions list.',
+        code: 'trade.wallet_sanctioned',
+        status: 403,
+        detail: 'This wallet is on the sanctions list.',
+      },
+      {
+        http: 412,
+        msg: 'protocol.wallet_sanctions_unset: The wallet sanctions list is not set.',
+        code: 'trade.wallet_sanctions_unset',
+        status: 412,
+        detail: 'The wallet sanctions list is not set.',
+      },
+      {
+        http: 412,
+        msg: 'protocol.venue_connection_none: This wallet is not connected to your account. Connect it first.',
+        code: 'trade.wallet_connection_none',
+        status: 412,
+        detail: 'This wallet is not connected to your account. Connect it first.',
+      },
+      {
+        http: 412,
+        msg: 'protocol.venue_connection_expired: This wallet’s connection has expired.',
+        code: 'trade.wallet_connection_expired',
+        status: 412,
+        detail: 'This wallet’s connection has expired.',
+      },
+    ];
+    for (const c of cases) {
+      const { fetcher } = answering(c.http, { error: { message: c.msg } });
+      await expect(
+        createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher }).assertLive(USER, OWNER),
+      ).rejects.toMatchObject({
+        code: c.code,
+        status: c.status,
+        message: c.detail,
+      });
+    }
+  });
+
   it('fails closed on transport error, unknown error, garbled reply, or mismatched address', async () => {
     const netErr: typeof fetch = async () => {
       throw new Error('ECONNREFUSED');

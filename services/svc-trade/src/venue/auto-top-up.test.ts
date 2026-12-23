@@ -4,7 +4,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { add, formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
-import { type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PreparedVenueAction, type VenueSignature, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryAutoTopUpStore } from './auto-top-up-store.js';
@@ -48,6 +48,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   );
 
   let door: UserVenueDoor;
+  let watched: ReturnType<typeof watchedVenue>;
   let actions: InMemoryPreparedActionStore;
   let store: InMemoryAutoTopUpStore;
   let keys: InMemoryServerAgentKeyStore;
@@ -68,7 +69,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     sim.setIndex(ETH, a('3000'));
     await seedTestVenue(sim);
     door = new UserVenueDoor({
-      connect: watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 })).connect,
+      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }))).connect,
       appEnv: 'test',
       store: (actions = new InMemoryPreparedActionStore()),
       stepUp: { check: async () => ({ ok: true }) } as never,
@@ -167,6 +168,43 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
 
   const view = () => engine.get(person, owner, ETH);
 
+  function venueLosing(changeKey: string, mode: 'applied' | 'silent') {
+    const real = door.venue.bind(door);
+    const ctl: { mode: 'applied' | 'silent' | 'answers'; record: 'read' | 'venue_down' | 'not_offered'; sends: number } = {
+      mode,
+      record: 'read',
+      sends: 0,
+    };
+    const spy = vi.spyOn(door, 'venue').mockImplementation(async () => {
+      const v = await real();
+      const submit = async (prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> => {
+        if (prepared.intent.kind !== 'update_isolated_margin' || prepared.intent.changeKey !== changeKey || ctl.mode === 'answers') {
+          return v.submit(prepared, signature);
+        }
+        ctl.sends += 1;
+        if (ctl.mode === 'silent') return { definite: false, reason: 'timeout' };
+        await v.submit(prepared, signature);
+        return ctl.sends === 1 ? { definite: false, reason: 'timeout' } : { definite: false, reason: 'already_submitted' };
+      };
+      const recordRefused = async () => {
+        throw new VenueRefusalError({
+          venueId: v.venue.id,
+          code: ctl.record as 'venue_down' | 'not_offered',
+          detail: 'TEST: the record is not read',
+        });
+      };
+      return new Proxy(v, {
+        get(target, prop) {
+          if (prop === 'submit') return submit;
+          if (prop === 'marginChange' && ctl.record !== 'read') return recordRefused;
+          const value: unknown = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    return { ctl, restore: () => spy.mockRestore() };
+  }
+
   it("stops at the agent permission's own cap, across a raised position cap", async () => {
     await isolatedLong();
     const start = await position();
@@ -187,6 +225,26 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       engine.set(person, { owner, symbol: ETH, triggerLevel: formatAmount(level), amountEach: '10', cap: '100', permissionCap: '50' }),
     ).rejects.toMatchObject({ code: 'trade.auto_top_up_field_invalid', field: 'Agent permission cap' });
   });
+
+  // Catches: a top-up written off as refused because the venue could not be asked for a moment; the level stays crossed, so no other is sent and the position runs on towards its liquidation. "venue_down" and a real refusal are one error class, so types pass.
+  it.each(['prepare', 'submit'] as const)(
+    'a top-up that finds the venue out of reach at its %s is added once on the next pass',
+    async (step) => {
+      await isolatedLong();
+      const start = await position();
+      const level = sub(start.withResult, a('20'));
+      await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+      await marginTo(sub(level, a('1')));
+      watched.downOnceAt(step);
+      await engine.tick();
+      expect(watched.asked.at(-1)).toEqual({ step, lane: 'order' });
+      expect(store.rows.map((r) => [r.sequence, r.state, r.refusal])).toEqual([[1, 'sending', null]]);
+      expect((await position()).margin).toBe(start.margin);
+      for (let i = 0; i < 3; i += 1) await engine.tick();
+      expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([[1, 'added']]);
+      expect((await position()).margin).toBe(add(start.margin, a('10')));
+    },
+  );
 
   it('replays a top-up after a crash once the venue applied it, with no second send', async () => {
     await isolatedLong();
@@ -210,6 +268,33 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await engine.tick();
     expect(store.rows.map((r) => r.state)).toEqual(['added']);
     expect((await position()).margin).toBe(add(start.margin, a('10')));
+  });
+
+  it("settles a top-up whose answer was lost from the venue's record of the change, and the next crossing adds once", async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
+
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+    expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([[1, 'added']]);
+
+    await marginTo(add(level, a('5')));
+    await engine.tick();
+    await engine.tick();
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    await engine.tick();
+    lost.restore();
+    expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([
+      [1, 'added'],
+      [2, 'added'],
+    ]);
+    expect((await position()).margin).toBe(add(start.margin, a('20')));
+    expect((await view()).setting).toMatchObject({ added: '20', stopped: null });
   });
 
   it('two workers on the same crossing send one top-up', async () => {
