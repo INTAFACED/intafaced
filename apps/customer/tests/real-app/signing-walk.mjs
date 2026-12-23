@@ -161,7 +161,7 @@ export async function tradingWalk(page, { exchange, owner, keysBefore, start }) 
 
   // Cancelled.
   await cancelWhatIsLeft(page, { exchange, owner });
-  expect(await statusOf(changed.cloid)).toBe('canceled');
+  await exchangeSays(() => statusOf(changed.cloid), 'the exchange cancelled the order').toBe('canceled');
   expect(await orders()).toEqual([]);
 
   // An entry with its stop and its target, sent together: the exchange holds the position and both exits, each for all of it.
@@ -214,7 +214,7 @@ export async function withdrawalWalk(page, { kind, exchange, owner, amount, conn
   const sheet = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(sheet.getByTestId('move-way')).toContainText(PAYS_ON[kind], { timeout: 60_000 });
   await page.keyboard.type(amount);
-  await sheet.getByRole('button', { name: new RegExp(`^Withdraw ${amount.replace('.', '\\.')}0* USDC$`) }).click();
+  await sheet.getByRole('button', { name: new RegExp(`^Withdraw ${amount.replace('.', '\\.')}0* USDC$`) }).click({ timeout: 30_000 });
   const joins = page.getByTestId('move-connect');
   const confirm = page.getByTestId('step-up-confirm');
   await expect(joins.or(confirm)).toBeVisible({ timeout: 30_000 });

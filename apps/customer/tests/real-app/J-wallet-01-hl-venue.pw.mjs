@@ -52,6 +52,11 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => restartService('protocol'));
 
+/** TEST money for the simulator's own wallet, in each test: the daily run's wallet holds its own. */
+const fundOnSimulator = async (owner) => {
+  if (simulator) expect(await testDeposit(owner, 'USDC', '200', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+};
+
 /** The person and their wallet: the funded TEST wallet live, whose key is never written to the run's state. */
 function person() {
   const { account, walletKey } = run.read();
@@ -67,8 +72,8 @@ test(`${J} a wallet in the browser on Hyperliquid's test network: it approves a 
   test.setTimeout(600_000);
   const { account, key, owner } = person();
   await connectVenueWallet(account, key);
+  await fundOnSimulator(owner);
   if (simulator) {
-    expect(await testDeposit(owner, 'USDC', '200', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
     await walletDoorAct(await api(account), privateKeyToAccount(key), {
       intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' },
       actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:5x`,
@@ -89,6 +94,7 @@ test(`${J} a wallet in the browser on Hyperliquid's test network withdraws: the 
 }) => {
   test.setTimeout(600_000);
   const { account, key, owner } = person();
+  await fundOnSimulator(owner);
   await pace.ready();
   await connectVenueWallet(account, key);
   await installTestWallet(page, { chainId: (await venueInfo()).chainId, privateKey: key });
