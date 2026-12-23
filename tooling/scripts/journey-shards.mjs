@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileCustody, journeyIdOf, readLaunchJourneyIds, readListedJourneyIds } from './launch-custody.mjs';
+import { fileCustody, journeyIdOf, readListedJourneyIds } from './launch-custody.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
@@ -227,7 +227,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error("::error::a pull request's journeys run is never the full suite (tooling/ci/journey-pick.mjs)");
     process.exit(1);
   }
-  const launchIds = readLaunchJourneyIds();
   const all = journeyFiles(JOURNEY_DIR);
   const files = only === null ? launchFiles(all) : targetFiles(only, all);
   const read = argv.flatMap((a, i) => (argv[i - 1] === '--report' && fs.existsSync(a) ? [readReport(a)] : []));
@@ -248,11 +247,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // A pull request that runs every launch walk is spread as main's own run is: at three minutes a machine it would take 90.
   const few = pull && files.length < launchFiles(all).length;
   const target = few ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
-  const custodyOf = (f) => fileCustody(f, launchIds);
-  const plan = planShards(files, durations, target, custodyOf);
+  const plan = planShards(files, durations, target, fileCustody);
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);
   plan.forEach((bin, i) =>
-    console.error(`shard ${i + 1}: ${minutes(bin.ms)} min, custody ${custodyOf(bin.files[0])}: ${bin.files.join(' ')}`),
+    console.error(`shard ${i + 1}: ${minutes(bin.ms)} min, custody ${fileCustody(bin.files[0])}: ${bin.files.join(' ')}`),
   );
   for (const bin of plan.filter((b) => b.ms > target))
     console.error(

@@ -24,8 +24,6 @@ import {
   type RateLimitConfig,
 } from './hardening.js';
 import { KillSwitchState, resolvedPathname } from './kill-switch.js';
-import { httpMatchingApprovalRead, httpMatchingControl, httpMatchingHealthRead, registerMatchingOperatorRoutes } from './matching-proxy.js';
-import { readMatchingUrl, registerMatchingVenueHaltGuard } from './matching-venue-halt.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
@@ -177,27 +175,9 @@ app.get('/ready', async () => ({
 }));
 
 registerKillSwitchGuard(app, killSwitches);
-registerMatchingVenueHaltGuard(app, { matchingUrl: env.MATCHING_URL });
 registerGeoBlockGuard(app);
 registerNetworkAccessGuard(app);
 registerAdminRoutes(app, admin);
-
-const matchingUrl = readMatchingUrl(env.MATCHING_URL);
-const matchingSecret = env.MATCHING_EDGE_SIGNING_SECRET;
-registerMatchingOperatorRoutes(app, {
-  tokens: tokenConfig,
-  authenticateWrite: (header) => admin.authenticate(header),
-  sessionLive,
-  matching:
-    matchingUrl && matchingSecret ? httpMatchingControl(matchingUrl, matchingSecret, env.UPSTREAM_TIMEOUT_MS, undefined, edgeS2s) : null,
-  blocked: !matchingUrl
-    ? { code: 'matching_unconfigured', key: 'MATCHING_URL' }
-    : !matchingSecret
-      ? { code: 'matching_credential_unconfigured', key: 'MATCHING_EDGE_SIGNING_SECRET' }
-      : null,
-  healthRead: matchingUrl ? httpMatchingHealthRead(matchingUrl, env.UPSTREAM_TIMEOUT_MS) : null,
-  readApproval: httpMatchingApprovalRead(env.IDENTITY_URL, env.UPSTREAM_TIMEOUT_MS),
-});
 
 registerRateLimitsDoor(app, {
   tokens: tokenConfig,

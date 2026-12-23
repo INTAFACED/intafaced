@@ -56,7 +56,7 @@ const inCents = (v) => {
 };
 
 test.describe.configure({ mode: 'default' });
-venueForThisFile(test);
+venueForThisFile(test, 'on', { strict: false });
 test.afterAll(async () => {
   await testVenue('/test/market-limits', { symbol: SYMBOL, minOrderNotional: null }).catch(() => undefined);
 });

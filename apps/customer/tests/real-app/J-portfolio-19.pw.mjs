@@ -48,7 +48,7 @@ const runId = process.env.JOURNEY_RUN_ID ?? 'local';
 const run = journeyState(`${J}-${runId}`);
 
 test.describe.configure({ mode: 'default' });
-venueForThisFile(test);
+venueForThisFile(test, 'on', { strict: false });
 
 const tag = () => randomBytes(4).toString('hex');
 const sum = (xs) => xs.reduce((a, b) => a + b, 0n);

@@ -3,7 +3,17 @@ import { clsx } from 'clsx';
 import { AssetIcon } from './asset-icon.js';
 import { Sparkline } from './b2-charts.js';
 import { moveFocusByArrow } from './arrow-focus.js';
-import { encodeSort, nextSort, pressSort, Table, type Column, type DataMarks, type SortState, type TableViewControl } from './b2-table.js';
+import {
+  encodeSort,
+  nextSort,
+  pressSort,
+  Table,
+  type Column,
+  type DataMarks,
+  type KeptRows,
+  type SortState,
+  type TableViewControl,
+} from './b2-table.js';
 import { Pct, Price } from './b2-values.js';
 import type { DecimalString } from '../templates/types.js';
 
@@ -49,6 +59,7 @@ export interface MarketTableProps<R extends MarketRow = MarketRow> {
   pickLabel?: (row: R) => string;
   dense?: boolean;
   scroll?: boolean;
+  keep?: KeptRows<R>;
 }
 
 const PLACEHOLDER = (i: number): MarketRow => ({ id: `placeholder-${i}`, symbol: '', price: null, change: null });
@@ -81,6 +92,7 @@ export function MarketTable<R extends MarketRow = MarketRow>(props: MarketTableP
         action={props.action ? () => null : undefined}
         rowMarks={undefined}
         pickLabel={undefined}
+        keep={undefined}
       />
     );
   }
@@ -107,13 +119,15 @@ function MarketGrid<R extends MarketRow>({
   pickLabel,
   dense,
   scroll,
-}: Omit<MarketTableProps<R>, 'columns' | 'lead' | 'pickLabel' | 'action' | 'rowMarks'> & {
+  keep,
+}: Omit<MarketTableProps<R>, 'columns' | 'lead' | 'pickLabel' | 'action' | 'rowMarks' | 'keep'> & {
   lead: readonly Column<R>[];
   extra: readonly Column<R>[];
   loading: boolean;
   pickLabel?: (row: R) => string;
   action?: (row: R) => React.ReactNode;
   rowMarks?: (row: R) => DataMarks;
+  keep?: KeptRows<R>;
 }) {
   const hasTrend = labels.trend !== undefined && (loading || rows.some((r) => (r.trend?.length ?? 0) > 1));
   const hasVolume = labels.volume !== undefined && (loading || rows.some((r) => r.volume != null));
@@ -254,6 +268,7 @@ function MarketGrid<R extends MarketRow>({
         onSelect={loading ? undefined : onSelect}
         dense={dense}
         scroll={scroll}
+        keep={keep}
       />
     </div>
   );

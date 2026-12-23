@@ -26,7 +26,7 @@ import {
   titleEstimates,
   withFileTime,
 } from './journey-shards.mjs';
-import { fileCustody, journeyIdOf, readLaunchJourneyIds, readListedJourneyIds } from './launch-custody.mjs';
+import { fileCustody, journeyIdOf, readListedJourneyIds } from './launch-custody.mjs';
 
 const MIN = 60_000;
 const planner = (...args) => spawnSync(process.execPath, ['tooling/scripts/journey-shards.mjs', ...args], { encoding: 'utf8' });
@@ -34,7 +34,6 @@ const filesOf = (run) => JSON.parse(run.stdout).map((shard) => shard.split(' '))
 
 // Catches: a launch walk that no machine runs, so main and the beta go on without it.
 test('the plan main runs holds every launch walk exactly once, and no machine mixes the two custody switches', () => {
-  const ids = readLaunchJourneyIds();
   const listed = readListedJourneyIds();
   const launch = launchFiles(journeyFiles(JOURNEY_DIR), listed);
   assert.deepEqual(
@@ -47,7 +46,7 @@ test('the plan main runs holds every launch walk exactly once, and no machine mi
   const plan = filesOf(run);
   assert.deepEqual(plan.flat().sort(), [...launch].sort());
   assert.ok(plan.length <= MAX_SHARDS);
-  for (const files of plan) assert.equal(new Set(files.map((f) => fileCustody(f, ids))).size, 1, files.join(' '));
+  for (const files of plan) assert.equal(new Set(files.map((f) => fileCustody(f))).size, 1, files.join(' '));
 });
 
 test('main runs the launch journeys and the walks of no single journey; the rest wait for their turn', () => {

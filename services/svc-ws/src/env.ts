@@ -15,8 +15,6 @@ const schema = baseEnvSchema
       IDENTITY_OWNERSHIP_SECRET: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), z.string().optional()),
       HTTP_PORT: z.coerce.number().int().default(4014),
 
-      MATCHING_URL: z.string().url().default('http://localhost:4005'),
-
       TRADE_URL: z.string().url().default('http://localhost:4004'),
 
       /** Owner-published L2 top-N window, per side.

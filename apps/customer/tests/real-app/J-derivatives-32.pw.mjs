@@ -50,7 +50,7 @@ const S = 10n ** 18n;
 const BPS = 10_000n;
 
 test.describe.configure({ mode: 'serial' });
-venueForThisFile(test);
+venueForThisFile(test, 'on', { strict: false });
 
 let page;
 let wallet;

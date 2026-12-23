@@ -42,7 +42,7 @@ async function money(
   onVenue: WalletRead,
   onApp: WalletRead | null,
   pools: 'ready' | 'failed' = 'ready',
-  spending: { status: number; code?: string } | null = null,
+  spending: { status: number; code?: string } | 'reading' | null = null,
 ) {
   act(() => root?.unmount());
   document.body.replaceChildren();
@@ -73,9 +73,11 @@ async function money(
                 if (key.startsWith('assets:venue:')) return answer(VENUE);
                 if (key.startsWith('assets:withdrawals:')) return answer({ asOf: AS_OF, value: [] });
                 if (key.startsWith('standing:partner:'))
-                  return spending
-                    ? { ...answer(null), failure: { ok: false, reason: 'forbidden', message: 'TEST', ...spending } }
-                    : answer([]);
+                  return spending === 'reading'
+                    ? answer(null)
+                    : spending
+                      ? { ...answer(null), failure: { ok: false, reason: 'forbidden', message: 'TEST', ...spending } }
+                      : answer([]);
                 if (key.startsWith(`${OWNER}:${VENUE_CHAIN}:`)) return answer(onVenue);
                 if (key.startsWith(`${OWNER}:${APP_CHAIN_ID}:`)) return answer(onApp);
                 return answer(null);
@@ -168,5 +170,10 @@ it.each(['desktop', 'phone'] as const)(
     const silent = await money(product, ...wallet, 'ready', { status: 503 });
     expect(silent.spending).toContain('Unavailable');
     expect(silent.spending).not.toMatch(/Not opened|\$0\.00/);
+    expect(document.body.textContent).toContain('Some balances are unavailable and excluded.');
+    // And calling balances unavailable or not known while they were still being read.
+    await money(product, ...wallet, 'ready', 'reading');
+    expect(document.body.textContent).not.toContain('Some balances are unavailable and excluded.');
+    if (product === 'desktop') expect(document.querySelector('[data-holding="USDC"] .money-desk__value')?.textContent).toBe('Reading…');
   },
 );

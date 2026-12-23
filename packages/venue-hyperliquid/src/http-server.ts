@@ -97,7 +97,22 @@ const texts = new WeakMap<object, string>();
 
 const wireOf = (value: unknown): unknown => madeOnce(wires, value, () => Object.freeze(encodeVenueWire(value)));
 
+/** An answer with a time of its own around a value that can't change any more: the time is new for every reader, the value isn't. */
+function aroundFrozen(answer: unknown): readonly [string, unknown][] | null {
+  if (answer === null || typeof answer !== 'object' || Object.isFrozen(answer) || !('value' in answer)) return null;
+  const { value } = answer;
+  if (value === null || typeof value !== 'object' || !Object.isFrozen(value)) return null;
+  return Object.entries(answer).filter(([, inner]) => inner !== undefined);
+}
+
+function answerWire(answer: unknown): unknown {
+  const fields = aroundFrozen(answer);
+  return fields ? Object.fromEntries(fields.map(([key, inner]) => [key, wireOf(inner)])) : wireOf(answer);
+}
+
 export function userVenueAnswerJson(payload: unknown): string {
+  const fields = aroundFrozen(payload);
+  if (fields) return `{${fields.map(([key, inner]) => `${JSON.stringify(key)}:${userVenueAnswerJson(inner)}`).join(',')}}`;
   return madeOnce(texts, payload, () => {
     try {
       return JSON.stringify(payload);
@@ -163,7 +178,7 @@ export async function answerUserVenue(
       venue,
       read.args.map((name) => body[name]),
     );
-    return [200, wireOf(value)];
+    return [200, answerWire(value)];
   } catch (err) {
     if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }];
     if (err instanceof VenueWireError) return [400, { error: err.message }];

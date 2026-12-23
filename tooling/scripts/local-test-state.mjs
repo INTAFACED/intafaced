@@ -32,7 +32,7 @@ import { profileOff } from './local-stack-profile.mjs';
 
 export { localStackState };
 
-export const DEFAULT_SERVICES = ['edge', 'identity', 'trade', 'matching', 'ledger', 'customer'];
+export const DEFAULT_SERVICES = ['edge', 'identity', 'trade', 'ledger', 'customer'];
 
 export function stackCustodyLayer(stateDir = localStackState()) {
   let records;
@@ -58,14 +58,14 @@ export function stackCustodyOff(stateDir = localStackState()) {
 
 export function startCustodyLayer(env = process.env) {
   const value = env.LOCAL_STACK_CUSTODY_LAYER ?? '';
-  if (value === '') return 'on';
+  if (value === '') return 'off';
   if (value !== 'on' && value !== 'off')
-    throw new Error(`LOCAL_STACK_CUSTODY_LAYER is "${value}"; leave it unset (on), or set it to on or off.`);
+    throw new Error(`LOCAL_STACK_CUSTODY_LAYER is "${value}"; leave it unset (off), or set it to on or off.`);
   return value;
 }
 
 export function custodyLayerOf(records) {
-  const value = records?.ledger?.custodyLayer ?? 'on';
+  const value = records?.ledger?.custodyLayer ?? 'off';
   if (value !== 'on' && value !== 'off') throw new Error(`refusing: svc-ledger's recorded custody switch is "${value}", not on or off`);
   return value;
 }
@@ -76,7 +76,7 @@ export function custodyOffRefusal(what) {
     `${CUSTODY_OFF_CODE}: ${what} refused. This stack runs LEDGER_CUSTODY_LAYER off, as the launch build will, so ` +
     "INTAFACED's ledger holds no customer money (OWNER 226, OWNER 288). A TEST person's money " +
     'is where launch keeps it: at the TEST partner (testPartner.fund) or on their own TEST venue account. ' +
-    'Nothing was posted. Start the stack with LOCAL_STACK_CUSTODY_LAYER=on for the journeys marked Later: custody.'
+    'Nothing was posted.'
   );
 }
 

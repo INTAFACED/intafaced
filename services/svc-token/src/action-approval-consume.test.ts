@@ -149,14 +149,8 @@ describe('founder attestation at token consume', () => {
     ).resolves.toMatchObject({ approverId: 'founder-b', approverIsFounder: true, requesterIsFounder: true });
   });
 
-  it('leaves protective verbs working without an attestation', () => {
-    const brakes = [
-      { actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:BTC-USDT' },
-      { actionType: 'matching.halt_all', targetService: 'svc-matching', targetId: 'halt_all' },
-      { actionType: 'matching.reduce_only', targetService: 'svc-matching', targetId: 'reduce_only:BTC-USDT' },
-      { actionType: 'matching.post_only', targetService: 'svc-matching', targetId: 'post_only:BTC-USDT' },
-      { actionType: 'ledger.freeze', targetService: 'svc-ledger', targetId: 'posting_freeze' },
-    ] as const;
+  it('leaves the protective verb working without an attestation', () => {
+    const brakes = [{ actionType: 'ledger.freeze', targetService: 'svc-ledger', targetId: 'posting_freeze' }] as const;
     for (const subject of brakes) {
       const row = actionApprovalSchema.parse({
         approvalId: 'appr-1',
