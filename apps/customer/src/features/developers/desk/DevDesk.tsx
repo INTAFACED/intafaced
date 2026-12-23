@@ -188,7 +188,6 @@ function useRailGroups(keys: number | null): RailGroup[] {
     },
     { title: t('audience_exchange'), items: exchange },
     { title: home('groupInstitutional'), items: of('institutional', 'broker') },
-    { title: t('audience_embedded'), items: of('embedded') },
     {
       title: t('audience_practice'),
       items: [...of('practice'), { id: 'downloads', href: '/developers/downloads', label: home('downloadsTitle') }],

@@ -1,4 +1,4 @@
-import { Suspense, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
@@ -9,10 +9,6 @@ import { useEventListener } from '../shared/outside';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
 import { AccountMenuBody } from './AccountMenu';
-import { lazyRoom } from '../shared/lazy-room';
-
-export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
-const MerchantTopBar = lazyRoom(preloadMerchantChrome);
 
 export function usePopup() {
   const [open, setOpen] = useState(false);
@@ -67,13 +63,5 @@ export function AccountButton({ avatar = false, parts = 'tb', onSignOut }: { ava
         </div>
       )}
     </div>
-  );
-}
-
-export function MerchantBar({ path, onSignOut }: { path: string; onSignOut: () => void }) {
-  return (
-    <Suspense fallback={null}>
-      <MerchantTopBar path={path} account={<AccountButton onSignOut={onSignOut} />} />
-    </Suspense>
   );
 }

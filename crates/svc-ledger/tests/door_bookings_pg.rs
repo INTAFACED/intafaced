@@ -90,12 +90,12 @@ fn buyback_body(set: &str, recipe: &str) -> Json {
 #[test]
 fn buyback_no_key_proven_service_may_post_a_buyback_recipe_and_nothing_books() {
     for recipe in BUYBACK {
-        for service in ["svc-trade", "svc-token", "svc-pay"] {
+        for service in ["svc-trade", "svc-token", "svc-p2p"] {
             let Some(db) = migrated() else { return };
             let k = kit(
                 &db,
                 Some(Mode::Dual),
-                &["svc-trade", "svc-token", "svc-pay"],
+                &["svc-trade", "svc-token", "svc-p2p"],
             );
             buyback_book(&k, "grant", recipe);
             let body = buyback_body("grant", recipe);
@@ -186,7 +186,7 @@ fn staff_hold_on_its_own_key_a_staff_hold_posts_its_key_reads_back_a_deposit_is_
     assert_eq!(total(&k), before);
 }
 
-const CALLERS: [&str; 5] = ["svc-trade", "svc-pay", "svc-agents", "svc-bank", "svc-edge"];
+const CALLERS: [&str; 5] = ["svc-trade", "svc-p2p", "svc-agents", "svc-bank", "svc-edge"];
 
 fn bound(mode: Option<Mode>) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
@@ -215,7 +215,7 @@ fn binding_posts_an_allowed_pair_signed_by_that_services_own_key_and_refuses_ano
             return;
         };
         refused(
-            k.keyed("svc-pay", "/trpc/post", &body),
+            k.keyed("svc-p2p", "/trpc/post", &body),
             403,
             CALLER_FORBIDDEN,
         );
@@ -259,7 +259,7 @@ fn binding_counts_and_logs_an_off_list_key_signed_post_and_refuses_it_in_dual_mo
     };
     let body = cb("orderHold");
     refused(
-        k.keyed("svc-pay", "/trpc/post", &body),
+        k.keyed("svc-p2p", "/trpc/post", &body),
         403,
         CALLER_FORBIDDEN,
     );
@@ -358,7 +358,7 @@ fn binding_refuses_a_call_signed_for_another_audience() {
 }
 
 #[test]
-fn binding_posts_an_interest_only_loan_repayment_from_svc_bank_and_refuses_it_from_svc_pay() {
+fn binding_posts_an_interest_only_loan_repayment_from_svc_bank_and_refuses_it_from_svc_p2p() {
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };
@@ -366,7 +366,7 @@ fn binding_posts_an_interest_only_loan_repayment_from_svc_bank_and_refuses_it_fr
     let tx = booked(k.keyed("svc-bank", "/trpc/post", &body));
     let before = total(&k);
     refused(
-        k.keyed("svc-pay", "/trpc/post", &body),
+        k.keyed("svc-p2p", "/trpc/post", &body),
         403,
         CALLER_FORBIDDEN,
     );
@@ -377,7 +377,7 @@ fn binding_posts_an_interest_only_loan_repayment_from_svc_bank_and_refuses_it_fr
         return;
     };
     refused(
-        k.keyed("svc-pay", "/trpc/post", &body),
+        k.keyed("svc-p2p", "/trpc/post", &body),
         403,
         CALLER_FORBIDDEN,
     );

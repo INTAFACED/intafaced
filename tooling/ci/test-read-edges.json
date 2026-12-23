@@ -2,7 +2,7 @@
   "_comment": "Tests in <reader> read files of each listed package. Checked by tooling/ci/cross-package-reads.mjs; the affected-test selection runs the reader whenever a listed package changes.",
   "edges": {
     "apps/admin": ["services/svc-edge", "services/svc-protocol"],
-    "apps/customer": ["services/svc-pay", "services/svc-trade"],
+    "apps/customer": ["services/svc-trade"],
     "apps/mobile": ["apps/customer"],
     "packages/contracts": ["apps/invitation"],
     "packages/i18n": [
@@ -12,12 +12,10 @@
       "services/svc-indexer",
       "services/svc-notify",
       "services/svc-p2p",
-      "services/svc-pay",
       "services/svc-support",
       "services/svc-token",
       "services/svc-ws"
     ],
-    "packages/ledger-client": ["services/svc-pay"],
     "packages/ui": ["apps/customer"],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
     "services/svc-p2p": ["services/svc-identity"],
