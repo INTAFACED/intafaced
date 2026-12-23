@@ -227,7 +227,7 @@ export function Contracts({
             chooseTif={(tif) => chooseTifOn({ symbol: market.symbol, tif })}
             approval={
               owner && needsSession
-                ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} />
+                ? (cancel, byKey) => <ApproveDeskSheet session={session} owner={owner} status={status} byKey={byKey} onClose={cancel} />
                 : null
             }
             feeWait={feeWait}

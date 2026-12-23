@@ -12,10 +12,12 @@ import {
   partTooSmall,
   stopAway,
   stopLeft,
+  waitsToOpen,
   type TradeFacts,
   type TradeFigures,
   type TradeRefusal,
   type TypedAmount,
+  type VenueOrder,
   type VenuePosition,
 } from '../features/trade/plain';
 import type { AskedExit, DeskAsk } from '../shared/desk-ask';
@@ -31,13 +33,18 @@ interface Reading {
   readonly key: string;
   readonly entry: string | null;
   readonly size: { readonly risk: string } | TypedAmount | null;
-  readonly stop: TypedStop | null;
-  /** The stop's figure can be its price or its distance, and this is one of the two. */
-  readonly unclear?: 'price' | 'distance';
 }
 
-/** The same way to take it, with its stop at a price or a percent, as the ticket takes one. */
-type Placed = Reading & { readonly stop: AskedExit | null };
+/** The same way to take it, with its stop and its target as the ticket takes them. */
+interface Placed extends Reading {
+  readonly stop: AskedExit | null;
+  readonly target: AskedExit | null;
+  /** A figure that can be a price or a distance, and which of the two it is here. */
+  readonly stopAs?: ReadAs;
+  readonly targetAs?: ReadAs;
+}
+type ReadAs = 'price' | 'distance';
+const unclear = ({ stopAs, targetAs }: Placed): boolean => stopAs !== undefined || targetAs !== undefined;
 
 const HIDDEN = '••••';
 const SMALLEST_DOLLAR_ORDER = parseAmount('1');
@@ -72,13 +79,12 @@ const nearlyAt = (figure: string, last: string): boolean => {
 };
 
 function readingsOf(ask: PlanAsk, last: string | null): readonly Reading[] | 'no price' | 'two entries' {
-  const { stop } = ask;
   const size = ask.risk !== null ? { risk: ask.risk } : ask.amount;
-  if (ask.bare === null) return [{ key: 'one', entry: ask.entry, size, stop }];
+  if (ask.bare === null) return [{ key: 'one', entry: ask.entry, size }];
   const { amount, behindName } = ask.bare;
-  const asEntry: Reading = { key: 'entry', entry: amount, size, stop };
-  const asDollars: Reading = { key: 'dollars', entry: ask.entry, size: { in: 'dollars', amount }, stop };
-  const asCoins: Reading = { key: 'coins', entry: ask.entry, size: { in: 'coins', amount }, stop };
+  const asEntry: Reading = { key: 'entry', entry: amount, size };
+  const asDollars: Reading = { key: 'dollars', entry: ask.entry, size: { in: 'dollars', amount } };
+  const asCoins: Reading = { key: 'coins', entry: ask.entry, size: { in: 'coins', amount } };
   if (size !== null) return ask.entry === null ? [asEntry] : 'two entries';
   if (last === null) return 'no price';
   const typed = parseAmount(amount);
@@ -89,23 +95,41 @@ function readingsOf(ask: PlanAsk, last: string | null): readonly Reading[] | 'no
 /**
  * “stop 500” with the price at 45,000. A stop at half the entry or less, or at double and more, comes after the liquidation of every
  * position with a leverage of two, so there the figure can just as well be how far away the stop goes. Nobody guesses which. “Stop 500
- * below” says it is a distance, and only “stop 44,000 below” can be both.
+ * below” says it is a distance, and only “stop 44,000 below” can be both. A target that far off is asked about in the same way.
  */
-function withStopRead(reading: Reading, side: Side, facts: TradeFacts): readonly Placed[] {
-  const { stop, entry, key } = reading;
-  if (stop?.unit !== 'price' && stop?.unit !== 'away') return [{ ...reading, stop }];
-  const bare = figuresOf({ side, entry, size: null, stop: null, target: null }, facts);
-  if (!bare.ok) return [{ ...reading, stop: null }];
-  const asPrice = { ...reading, stop: { unit: 'price', text: stop.text } } as const;
-  const isPrice = nearlyAt(stop.text, bare.fillsNear);
-  if (stop.unit === 'price' && isPrice) return [asPrice];
-  const text = stopAway(side, bare.fillsNear, stop.text, facts.market);
-  const asDistance = text === null ? [] : [{ ...reading, stop: { unit: 'price', text } } as const];
-  if (stop.unit === 'away' && !isPrice) return asDistance;
-  return [
-    { ...asPrice, key: `${key}:stop-price`, unclear: 'price' },
-    ...asDistance.map((one) => ({ ...one, key: `${key}:stop-distance`, unclear: 'distance' }) as const),
-  ];
+function exitReadings(
+  exit: TypedStop | null,
+  from: string,
+  below: boolean,
+  { market }: TradeFacts,
+): readonly { readonly at: AskedExit | null; readonly as?: ReadAs }[] {
+  if (exit?.unit !== 'price' && exit?.unit !== 'away') return [{ at: exit }];
+  const isPrice = nearlyAt(exit.text, from);
+  if (exit.unit === 'price' && isPrice) return [{ at: exit }];
+  const text = stopAway(below ? 'buy' : 'sell', from, exit.text, market);
+  const away = text === null ? null : ({ unit: 'price', text } as const);
+  if (exit.unit === 'away' && !isPrice) return away ? [{ at: away }] : [];
+  return [{ at: { unit: 'price', text: exit.text }, as: 'price' }, ...(away ? [{ at: away, as: 'distance' } as const] : [])];
+}
+
+/** With both figures unclear they are read the same way: nobody writes one as a price and the other as a distance. */
+function withExitsRead(reading: Reading, ask: PlanAsk, facts: TradeFacts): readonly Placed[] {
+  const bare = figuresOf({ side: ask.side, entry: reading.entry, size: null, stop: null, target: null }, facts);
+  if (!bare.ok) return [{ ...reading, stop: null, target: null }];
+  const long = ask.side === 'buy';
+  const targets = exitReadings(ask.target, bare.fillsNear, !long, facts);
+  return exitReadings(ask.stop, bare.fillsNear, long, facts).flatMap((stop) =>
+    targets
+      .filter((target) => !stop.as || !target.as || stop.as === target.as)
+      .map((target) => ({
+        ...reading,
+        key: [reading.key, stop.as ?? target.as].filter(Boolean).join(':'),
+        stop: stop.at,
+        target: target.at,
+        stopAs: stop.as,
+        targetAs: target.as,
+      })),
+  );
 }
 
 const thousandsOf = (dotted: string) => formatAmount(parseAmount(dotted) * 1_000n);
@@ -147,12 +171,14 @@ export function plans(ask: PlanAsk, coinName: string | null, world: AnswerWorld)
   if (options.length > 1) {
     const [reading] = readingsOf(ask, first.last);
     if (typeof reading !== 'object' || ask.bare) return says([], t('Plan which market bare'));
-    const { stop } = ask;
+    const { stop, target } = ask;
     if (stop?.unit === 'away') return says([], t('Plan stop away market'));
-    if (stop?.unit === 'price' && options.some(({ last }) => last !== null && !nearlyAt(stop.text, ask.entry ?? last)))
-      return says([], t('Plan stop unclear market', { typed: num.exact(stop.text) }));
+    const far = (exit: AskedExit | null) =>
+      exit?.unit === 'price' && options.some(({ last }) => last !== null && !nearlyAt(exit.text, ask.entry ?? last));
+    if (stop && far(stop)) return says([], t('Plan stop unclear market', { typed: num.exact(stop.text) }));
+    if (target && far(target)) return says([], t('Plan target unclear market', { typed: num.exact(target.text) }));
     return says(
-      options.map((market) => ({ ...planRow(ask, { ...reading, stop }, market, null, t), hint: t('Plan sized in review') })),
+      options.map((market) => ({ ...planRow(ask, { ...reading, stop, target }, market, null, t), hint: t('Plan sized in review') })),
       t('Which market'),
       true,
     );
@@ -182,27 +208,45 @@ export function plans(ask: PlanAsk, coinName: string | null, world: AnswerWorld)
   if (facts === 'reading') return stillReads(t, 'Plan reads');
 
   const position = account.positions.find((p) => p.symbol === first.symbol && held(p)) ?? null;
-  const read = readings.flatMap((reading) => withStopRead(reading, ask.side, facts));
+  const read = readings.flatMap((reading) => withExitsRead(reading, ask, facts));
   if (!read.length) return says([], t('Plan too far'));
   const found = read.map((reading) => ({
     reading,
-    got: figuresOf({ side: ask.side, entry: reading.entry, size: reading.size, stop: reading.stop, target: ask.target }, facts),
+    got: figuresOf({ side: ask.side, entry: reading.entry, size: reading.size, stop: reading.stop, target: reading.target }, facts),
   }));
   const works = found.flatMap(({ reading, got }) => (got.ok ? { reading, got } : []));
   const [only] = works;
   if (!only) {
-    const refused = found[0]!.got as TradeRefusal;
+    const wrongSide = ({ got }: (typeof found)[number]) => !got.ok && (got.reason === 'stop_side' || got.reason === 'target_side');
+    // A figure that is on the wrong side as a price was meant as a distance, so what is wrong with that is said.
+    const refused = (found.find((one) => unclear(one.reading) && !wrongSide(one)) ?? found[0]!).got as TradeRefusal;
     const near = 'nearest' in refused && (refused.reason === 'stop_side' || refused.reason === 'stop_close') ? refused.nearest : null;
     const better = near === null ? null : lineOf(ask, { stop: { unit: 'price', text: near } });
     return says(better === null ? [] : [tryRow(better, better, t)], whyNot(refused, ask, first, facts, t));
   }
   const rows = works.map(({ reading, got }) => planRow(ask, reading, first, got, t));
-  if (ask.stop && works.some(({ reading }) => reading.unclear))
-    return says(rows, readings.length > 1 ? t('Which order') : t('Plan stop unclear', { typed: num.exact(ask.stop.text) }), true);
+  if (works.some(({ reading }) => unclear(reading)))
+    return says(rows, readings.length > 1 ? t('Which order') : whichFigure(ask, only.reading, t), true);
   if (works.length > 1)
     return says(rows, t(works.some(({ reading }) => reading.key === 'entry') ? 'Plan entry or amount' : 'Which reading'), true);
   if (only.got.size === null) return says([...rows, ...goOn('risk $')], t('Plan needs size'));
   return says(rows, position && afterwards(position, only.got, ask, first, world));
+}
+
+const typedExits = ({ stop, target }: PlanAsk) => ({ stop: num.exact(stop?.text ?? ''), target: num.exact(target?.text ?? '') });
+
+function whichFigure(ask: PlanAsk, { stopAs, targetAs }: Placed, t: AnswerCopy): string {
+  const typed = typedExits(ask);
+  if (stopAs && targetAs) return t('Plan both unclear', typed);
+  return stopAs ? t('Plan stop unclear', { typed: typed.stop }) : t('Plan target unclear', { typed: typed.target });
+}
+
+/** How this row takes the figures that were asked about. */
+function asRead(ask: PlanAsk, { stopAs, targetAs }: Placed, t: AnswerCopy): string | null {
+  const typed = typedExits(ask);
+  if (stopAs && targetAs) return t(stopAs === 'price' ? 'Plan both prices' : 'Plan both distances', typed);
+  const as = stopAs ?? targetAs;
+  return as ? t(as === 'price' ? 'Plan is price' : 'Plan is distance', { typed: stopAs ? typed.stop : typed.target }) : null;
 }
 
 function planRow(ask: PlanAsk, reading: Placed, market: AnswerMarket, got: TradeFigures | null, t: AnswerCopy): AnswerRow {
@@ -221,7 +265,7 @@ function planRow(ask: PlanAsk, reading: Placed, market: AnswerMarket, got: Trade
       : {}),
     ...(reading.entry ? { price: reading.entry } : {}),
     ...(reading.stop ? { stop: reading.stop } : {}),
-    ...(ask.target ? { target: ask.target } : {}),
+    ...(reading.target ? { target: reading.target } : {}),
   };
   const what = size === null ? coin : `${num.exact(size)} ${coin}`;
   return {
@@ -239,9 +283,7 @@ function planRow(ask: PlanAsk, reading: Placed, market: AnswerMarket, got: Trade
           : t('Plan target makes', { price: num.price(got.target), money: num.money(centsDown(got.makes)) })
         : null,
       got && !got.stop ? t('Plan no stop typed') : null,
-      reading.unclear && ask.stop
-        ? t(reading.unclear === 'price' ? 'Plan stop is price' : 'Plan stop is distance', { typed: num.exact(ask.stop.text) })
-        : null,
+      asRead(ask, reading, t),
       got && size === null ? t('Plan size open') : null,
     ),
     tag: t('Futures'),
@@ -416,14 +458,34 @@ export function flips(ask: OneOf<'flip'>, coinName: string | null, world: Answer
   );
 }
 
-export function closesRest(ask: OneOf<'closeRest'>, world: AnswerWorld): Answer {
+type CancelRow = (order: VenueOrder, world: AnswerWorld) => AnswerRow | null;
+
+/** Nothing is open to close. An order that still waits can open a position all the same, so it is named, with its own cancel. */
+function nothingToClose(note: string, spared: readonly string[], world: AnswerWorld, cancelOf: CancelRow): Answer {
+  const { t, account, markets } = world;
+  if (account.orders === null) return says([], `${note} ${t('Orders wait')}`);
+  const coinOf = ({ symbol }: VenueOrder) => markets.find((market) => market.symbol === symbol)?.coin ?? symbol;
+  const waiting = account.orders.filter((order) => waitsToOpen(order) && !spared.includes(coinOf(order)));
+  if (!waiting.length) return says([], note);
+  const coins = [...new Set(waiting.map(coinOf))].join(', ');
+  return says(
+    waiting.flatMap((order) => cancelOf(order, world) ?? []),
+    `${note} ${t('Rest waits', { count: waiting.length, coins })}`,
+    true,
+  );
+}
+
+const holdsNothing = ({ account }: AnswerWorld) => account.connected && account.positions !== null && !account.positions.some(held);
+
+export function closesRest(ask: OneOf<'closeRest'>, world: AnswerWorld, cancelOf: CancelRow): Answer {
   const { t, account } = world;
+  if (holdsNothing(world)) return nothingToClose(t('No positions'), ask.except, world, cancelOf);
   const mine = heldOf(null, null, world);
   if ('note' in mine) return mine;
   const nameOf = (coin: string) => world.markets.find((market) => market.coin === coin)?.coinName ?? coin;
   const keeps = ask.except.map(nameOf).join(', ');
   const goes = mine.filter(({ market }) => !ask.except.includes(market.coin));
-  if (!goes.length) return says([], t('Rest none', { keeps }));
+  if (!goes.length) return nothingToClose(t('Rest none', { keeps }), ask.except, world, cancelOf);
   const missing = ask.except.filter((coin) => !mine.some(({ market }) => market.coin === coin)).map(nameOf);
   return says(
     [
@@ -466,8 +528,9 @@ function closeManyRow(
 }
 
 /** "close all": one review for every position first, and behind it each position's own. */
-export function closesAll(oneByOne: Answer, world: AnswerWorld): Answer {
+export function closesAll(oneByOne: Answer, world: AnswerWorld, cancelOf: CancelRow): Answer {
   const { t, account } = world;
+  if (holdsNothing(world)) return nothingToClose(t('No positions'), [], world, cancelOf);
   const mine = heldOf(null, null, world);
   if ('note' in mine) return mine;
   const all = closeManyRow(mine, t('Rest all', { count: mine.length }), 'all', t, { keeps: null, spares: [] });

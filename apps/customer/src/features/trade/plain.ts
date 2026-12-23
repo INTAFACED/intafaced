@@ -29,6 +29,7 @@ export type { EntryStopFacts } from './venue/trade-facts';
 export { stopPastLiquidation } from './screen/futures/stop-past-liquidation';
 export { exitResultAt, type ExitBasis } from './screen/futures/ticket-exits';
 export { isStopOf, stopLeft } from './screen/futures/stop-cover';
+export { waitsToOpen } from './screen/futures/waiting-orders';
 export { lateStop, liquidatedFirst } from './screen/futures/exit-figures';
 export { nearestStep } from './screen/futures/ticket-size';
 export { openingFeeBps, ticketSummary } from './screen/futures/ticket-summary';

@@ -19,6 +19,7 @@ import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
+import { TypedLine, useKeyboardStart, useStood } from './keyboard-start';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
@@ -143,7 +144,8 @@ export function useSessionRefused(): (answer: ActionResult) => boolean {
   };
 }
 
-export function SessionFirst() {
+/** `box`: it is all its window holds, so Enter there starts the session a typed line waits for. */
+export function SessionFirst({ box = false }: { box?: boolean }) {
   const { t } = venueCopy.useCopy();
   const desk = useContext(DeskSessionContext);
   const needed = useSessionFirst();
@@ -162,6 +164,7 @@ export function SessionFirst() {
         owner={desk.owner}
         status={desk.status}
         startOnly
+        box={box}
         onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused'))}
       />
     </div>
@@ -174,7 +177,7 @@ export function SessionFirstSheet({ onLive, onClose }: { onLive: () => void; onC
   useWhenSet(useSessionFirst() ? null : true, onLive);
   return (
     <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
-      <SessionFirst />
+      <SessionFirst box />
     </Sheet>
   );
 }
@@ -264,12 +267,14 @@ export function VenueSessionPanel({
   startOnly = false,
   standing = false,
   whyFolded = false,
+  box = false,
   onStart,
 }: {
   session: DeskSession;
   owner: string;
   status: VenueUp;
   startOnly?: boolean;
+  box?: boolean;
   standing?: boolean;
   whyFolded?: boolean;
   onStart?: (result: SessionStartResult) => void;
@@ -277,9 +282,12 @@ export function VenueSessionPanel({
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const { wallet, venue, once, start, busy, said, setSaid, unconnected } = useSessionStart(session, owner, onStart);
-  if (!session.on || !session.userId) return null;
   const sent = approvalWords(session, t);
   const line = session.read && !sent ? sessionLine(session.current, session.held) : null;
+  const typed = useContext(TypedLine) && box;
+  const stood = useStood(typed);
+  const keyboard = useKeyboardStart(typed, stood && busy === null && line !== null && line.offer !== 'end');
+  if (!session.on || !session.userId) return null;
 
   const at = (iso: string) => stamp(iso, timeZone);
   const replaces = line?.offer === 'start' ? session.replaces : null;
@@ -310,7 +318,7 @@ export function VenueSessionPanel({
     });
 
   return (
-    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
+    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session" {...keyboard.review}>
       {whyFolded ? (
         <details className="sm-risk-info">
           <summary>{t('Session title')}</summary>
@@ -367,6 +375,7 @@ export function VenueSessionPanel({
               tone={standing || whyFolded ? 'secondary' : 'primary'}
               size={whyFolded ? 'sm' : undefined}
               disabled={busy !== null || sent !== null}
+              {...keyboard.send}
               onClick={() => void start()}
               data-testid="venue-session-start"
             >
@@ -383,12 +392,25 @@ export function VenueSessionPanel({
   );
 }
 
-export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
+/** `byKey`: Enter on a typed line asked for the order that waits for this, so the next Enter starts the session and not the close. */
+export function ApproveDeskSheet({
+  byKey,
+  onClose,
+  ...panel
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  byKey: boolean;
+  onClose: () => void;
+}) {
   const { t } = venueCopy.useCopy();
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
     <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
-      <VenueSessionPanel {...panel} />
+      <TypedLine.Provider value={byKey}>
+        <VenueSessionPanel {...panel} box />
+      </TypedLine.Provider>
     </Sheet>
   );
 }
