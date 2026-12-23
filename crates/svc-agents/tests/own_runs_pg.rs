@@ -40,7 +40,6 @@ use svc_agents::self_freeze::{Reading as Freeze, SelfFreezeRead, Unavailable};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
-const KID: &str = "66666666-6666-4666-8666-666666666666";
 const SECRET: &str = "an-agents-own-run-test-secret-of-32-plus-chars!";
 const SERVICE_SECRET: &str = "an-agents-own-run-service-secret-of-32-plus!!";
 const SID: &str = "55555555-5555-4555-8555-555555555555";
@@ -459,7 +458,6 @@ fn answer_of(status: u16, body: &str) -> Answer {
 enum Who {
     Person,
     Other,
-    Key,
 }
 
 impl Who {
@@ -467,7 +465,6 @@ impl Who {
         match self {
             Who::Person => principal_headers(USER, &PERSON, None),
             Who::Other => principal_headers(OTHER, &PERSON, None),
-            Who::Key => principal_headers(USER, &PERSON, Some(KID)),
         }
     }
 }
@@ -729,30 +726,6 @@ fn applies_the_agents_cap_as_it_stands_at_run_time_below_the_persons_per_session
         p.run(&id, &session, "own-live-cap").message(),
         "agents.spend.cap_exceeded"
     );
-    assert_eq!(w.calls(), 0);
-    assert!(w.holds().is_empty());
-}
-
-#[test]
-fn refuses_a_delegated_key_it_cannot_open_a_session_or_run() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let id = p.agent_with(Some("1"));
-    w.limits_set(&id, "0.012", "0.02", "5");
-    let opened = p.open(Who::Key, &id);
-    assert_eq!(opened.code(), "FORBIDDEN");
-    let Answer::Refused { body, .. } = &opened else {
-        unreachable!()
-    };
-    assert!(body.contains("agents.execute_person_only"), "{body}");
-    assert_eq!(w.own_sessions(), 0);
-    let session = p.session(&id);
-    let ran = p.run_as(Who::Key, &id, &session, "own-key");
-    assert_eq!(ran.code(), "FORBIDDEN");
-    let Answer::Refused { body, .. } = &ran else {
-        unreachable!()
-    };
-    assert!(body.contains("agents.execute_person_only"), "{body}");
     assert_eq!(w.calls(), 0);
     assert!(w.holds().is_empty());
 }

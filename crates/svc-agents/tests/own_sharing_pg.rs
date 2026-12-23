@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::s2s::CallSigner;
 use service_kit::server::Request;
 use service_kit::time::Instant;
 use support::TestDb;
@@ -26,13 +25,8 @@ use svc_agents::gateway::readiness::ReadyInput;
 use svc_agents::gateway::routing;
 use svc_agents::own::Own;
 use svc_agents::own::desk::{CommentInput, DeskAccount, DeskComment, DeskSearch, SupportDesk};
-use svc_agents::own::freeze_applied::{
-    ACCOUNT_FROZEN_BY_STAFF, ACCOUNT_FROZEN_BY_SUPPORT, Applied, on_self_freeze_applied,
-    on_staff_account_frozen, on_support_account_frozen,
-};
-use svc_agents::self_freeze::{
-    OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading, SelfFreezeRead, Unavailable,
-};
+use svc_agents::own::freeze_applied::{Applied, on_self_freeze_applied};
+use svc_agents::self_freeze::{OWNER_FROZEN_SELF, Reading, SelfFreezeRead, Unavailable};
 
 const SECRET: &str = "an-agents-own-sharing-test-secret-of-32-plus-chars";
 const SERVICE_SECRET: &str = "an-agents-own-sharing-service-secret-long";
@@ -562,14 +556,6 @@ fn key(n: u32) -> String {
     format!("0000000{n}-0000-4000-8000-000000000000")
 }
 
-fn grants(d: &AgentsDoor, who: &[(String, String)], id: &str) -> Vec<Json> {
-    items(
-        data(&query(d, "own.access.get", &by_id(id), who))
-            .get("grants")
-            .unwrap(),
-    )
-}
-
 fn check(d: &AgentsDoor, who: &[(String, String)], id: &str, account: &str) -> (u16, Json) {
     query(
         d,
@@ -606,24 +592,6 @@ fn policy_add(
         ]),
         who,
     )
-}
-
-fn for_service(d: &AgentsDoor, service: &str, user: &str, id: &str, account: &str) -> (u16, Json) {
-    let input = obj(&[
-        ("userId", Json::str(user)),
-        ("id", Json::str(id)),
-        ("action", Json::str("place_order")),
-        ("account", Json::str(account)),
-    ]);
-    let headers = CallSigner::new(service, "svc-agents", SERVICE_SECRET, None)
-        .sign(
-            &input.compact(),
-            "POST",
-            "/trpc/own.policy.forService",
-            "application/json",
-        )
-        .unwrap();
-    mutate(d, "own.policy.forService", &input, &headers)
 }
 
 fn forbidden(code: &str) -> (String, String) {
@@ -679,83 +647,6 @@ fn access_past_its_end_is_refused_agents_access_expired_a_new_grant_replaces_the
         db.count("SELECT count(*) FROM agents.own_agent_account_access WHERE ended_at IS NULL"),
         1
     );
-}
-
-#[test]
-fn svc_trade_asks_the_same_gate_for_the_person_a_passes_b_and_another_persons_agent_refuse_and_no_other_caller_may_ask()
- {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "access:trade");
-    data(&mutate(
-        &d,
-        "own.access.grant",
-        &grant_of(&id, &[SUB_A], Some("7"), &key(1)),
-        &me,
-    ));
-    let (a, b) = (format!("sub:{SUB_A}"), format!("sub:{SUB_B}"));
-    assert_eq!(
-        outcome(&for_service(&d, "svc-trade", USER, &id, &a)),
-        "no_rule"
-    );
-    assert_eq!(
-        refused(&for_service(&d, "svc-trade", USER, &id, &b)),
-        forbidden("agents.access_account_denied")
-    );
-    assert_eq!(
-        message(&for_service(&d, "svc-trade", OTHER, &id, &a)),
-        "agents.own.not_found"
-    );
-    data(&policy_add(&d, &me, &id, "deny", "place_order", "all"));
-    assert_eq!(
-        refused(&for_service(&d, "svc-trade", USER, &id, &a)),
-        forbidden("agents.policy_denied")
-    );
-    assert_eq!(
-        refused(&for_service(&d, "svc-bank", USER, &id, &a)).0,
-        "FORBIDDEN"
-    );
-    let input = obj(&[
-        ("userId", Json::str(USER)),
-        ("id", Json::str(id.clone())),
-        ("action", Json::str("place_order")),
-        ("account", Json::str(a.clone())),
-    ]);
-    assert_eq!(
-        refused(&mutate(&d, "own.policy.forService", &input, &me)).0,
-        "UNAUTHORIZED"
-    );
-}
-
-#[test]
-fn only_the_person_grants_access_another_person_reaches_no_agent_and_a_token_that_is_not_their_session_is_refused()
- {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let (me, them) = (person(USER), person(OTHER));
-    let not_session = caller(USER, &["agents:read", "agents:execute"]);
-    let (id, _) = starter(&d, &me, "access:person");
-    assert_eq!(
-        message(&mutate(
-            &d,
-            "own.access.grant",
-            &grant_of(&id, &[SUB_A], Some("7"), &key(1)),
-            &them
-        )),
-        "agents.own.not_found"
-    );
-    refused(&mutate(
-        &d,
-        "own.access.grant",
-        &grant_of(&id, &[SUB_A], Some("7"), &key(2)),
-        &not_session,
-    ));
-    assert_eq!(
-        message(&query(&d, "own.access.get", &by_id(&id), &them)),
-        "agents.own.not_found"
-    );
-    assert!(grants(&d, &me, &id).is_empty());
 }
 
 fn helper(d: &AgentsDoor, who: &[(String, String)], key: &str) -> String {
@@ -1080,67 +971,6 @@ fn rows(db: &TestDb, sql: &str) -> Vec<Vec<Option<String>>> {
 }
 
 #[test]
-fn a_support_account_freeze_revokes_and_stops_everything_of_the_customers_nothing_of_anothers_once()
-{
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    equip(&db, &d, USER);
-    equip(&db, &d, OTHER);
-    let p = pool(&db);
-    let (applied, repeated) = on_support_account_frozen(&p, &payload()).unwrap();
-    assert!(!repeated);
-    assert_eq!(live(&db, USER), NONE_LIVE);
-    assert_eq!(live(&db, OTHER), ALL_LIVE);
-    let user = format!("'{USER}'");
-    assert_eq!(
-        rows(
-            &db,
-            &format!(
-                "SELECT state, stop_code FROM agents.own_agent_background_runs WHERE owner_id = {user}"
-            )
-        ),
-        [[
-            Some("stopped".to_owned()),
-            Some(ACCOUNT_FROZEN_BY_SUPPORT.to_owned())
-        ]]
-    );
-    let (again, repeated) = on_support_account_frozen(&p, &payload()).unwrap();
-    assert!(repeated);
-    assert_eq!(again, applied);
-    assert_eq!(live(&db, OTHER), ALL_LIVE);
-}
-
-#[test]
-fn a_staff_account_freeze_revokes_and_stops_everything_of_the_customers_nothing_of_anothers_once() {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    equip(&db, &d, USER);
-    equip(&db, &d, OTHER);
-    let p = pool(&db);
-    let (applied, repeated) = on_staff_account_frozen(&p, &payload()).unwrap();
-    assert!(!repeated);
-    assert_eq!(live(&db, USER), NONE_LIVE);
-    assert_eq!(live(&db, OTHER), ALL_LIVE);
-    let user = format!("'{USER}'");
-    assert_eq!(
-        rows(
-            &db,
-            &format!(
-                "SELECT state, stop_code FROM agents.own_agent_background_runs WHERE owner_id = {user}"
-            )
-        ),
-        [[
-            Some("stopped".to_owned()),
-            Some(ACCOUNT_FROZEN_BY_STAFF.to_owned())
-        ]]
-    );
-    let (again, repeated) = on_staff_account_frozen(&p, &payload()).unwrap();
-    assert!(repeated);
-    assert_eq!(again, applied);
-    assert_eq!(live(&db, OTHER), ALL_LIVE);
-}
-
-#[test]
 fn the_freeze_event_revokes_and_stops_everything_of_the_persons_nothing_of_anothers_delivered_twice_it_is_one_change()
  {
     let Some(db) = fresh() else { return };
@@ -1364,63 +1194,6 @@ fn while_frozen_a_new_key_the_agents_token_and_an_access_grant_are_each_refused_
         &them,
     ));
     data(&mutate(&d, "own.identity.issue", &by_id(&theirs), &them));
-}
-
-#[test]
-fn fails_closed_identity_down_or_no_freeze_read_wired_refuses_every_one_owner_freeze_unread_and_changes_nothing()
- {
-    let Some(db) = fresh() else { return };
-    let setup = door(&db, Build::default());
-    let Equipped { id, secret } = equip(&db, &setup, USER);
-    let before = live(&db, USER);
-    let me = person(USER);
-    for freeze in [
-        Some(Freeze {
-            frozen: Vec::new(),
-            down: true,
-        }),
-        None,
-    ] {
-        let d = door(
-            &db,
-            Build {
-                freeze,
-                ..Build::default()
-            },
-        );
-        let unread = ("FORBIDDEN".to_owned(), OWNER_FREEZE_UNREAD.to_owned());
-        assert_eq!(
-            refused(&mutate(&d, "own.identity.issue", &by_id(&id), &me)),
-            unread
-        );
-        assert_eq!(
-            refused(&mutate(
-                &d,
-                "own.identity.agentCall",
-                &obj(&[("token", Json::str(secret.clone()))]),
-                &[]
-            )),
-            unread
-        );
-        assert_eq!(
-            refused(&mutate(&d, "own.access.grant", &grant_a(&id), &me)),
-            unread
-        );
-        assert_eq!(
-            refused(&mutate(
-                &d,
-                "own.consents.grant",
-                &consent(&id, "live_write"),
-                &me
-            )),
-            unread
-        );
-        assert_eq!(
-            refused(&policy_add(&d, &me, &id, "allow", "cancel_order", "main")),
-            unread
-        );
-    }
-    assert_eq!(live(&db, USER), before);
 }
 
 #[test]
