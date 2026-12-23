@@ -10,6 +10,7 @@
 use crate::support;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
@@ -70,6 +71,9 @@ impl FakeLedger {
                 .copied()
                 .unwrap_or(Amount::ZERO),
         )
+    }
+    fn house(&self) -> String {
+        format_amount(self.0.lock().unwrap().house)
     }
 }
 
@@ -579,6 +583,118 @@ fn selected(session: &str, agent: &str) -> String {
     .compact()
 }
 
+const DOORS_SECRET: &str = "an-agents-runtime-metering-doors-secret";
+const DOORS_SID: &str = "22222222-2222-4222-8222-222222222222";
+
+fn doors_principal() -> Vec<(String, String)> {
+    principal(
+        DOORS_SECRET,
+        USER_A,
+        DOORS_SID,
+        &["agents:read", "agents:execute", "admin:write"],
+        None,
+        None,
+    )
+}
+
+#[test]
+fn d26_run_complete_through_the_door_never_bills_never_fee_charges() {
+    let w = world_or_skip!();
+    let m = w.metering(false);
+    let rt = plain();
+    let session = runtime::open_session(&w.x(&rt, &m), USER_A, "probe").unwrap();
+    let door = w.door(plain(), false, w.gateway.clone(), DOORS_SECRET);
+    let result = data(&mutate(
+        &door,
+        "run.complete",
+        &complete_input(&session.id, "doors-off-complete-1"),
+        &doors_principal(),
+    ));
+    assert_eq!(result.get("metered"), Some(&Json::Bool(false)));
+    assert_eq!(text_of(&result, "cost"), "0");
+    assert_eq!(w.ledger.balance(USER_A), "1000");
+    assert_eq!(w.ledger.house(), "0");
+    assert_eq!(w.usage_of(&session.id), 0);
+}
+
+#[test]
+fn d26_the_same_request_id_twice_through_the_door_never_invents_a_charge_or_a_replay() {
+    let w = world_or_skip!();
+    let m = w.metering(false);
+    let rt = plain();
+    let session = runtime::open_session(&w.x(&rt, &m), USER_A, "probe").unwrap();
+    let door = w.door(plain(), false, w.gateway.clone(), DOORS_SECRET);
+    let input = complete_input(&session.id, "doors-off-replay");
+    let first = data(&mutate(&door, "run.complete", &input, &doors_principal()));
+    let second = data(&mutate(&door, "run.complete", &input, &doors_principal()));
+    assert_eq!(first.get("metered"), Some(&Json::Bool(false)));
+    assert_eq!(second.get("metered"), Some(&Json::Bool(false)));
+    assert_eq!(text_of(&first, "cost"), "0");
+    assert_eq!(text_of(&second, "cost"), "0");
+    assert_eq!(w.ledger.balance(USER_A), "1000");
+    assert_eq!(w.ledger.house(), "0");
+    assert_eq!(w.usage_of(&session.id), 0);
+}
+
+#[test]
+fn d26_settle_settle_session_and_close_leave_leftover_windows_without_a_fee_charge() {
+    let w = world_or_skip!();
+    let on = w.metering(true);
+    let rt = plain();
+    let x = w.x(&rt, &on);
+    let session = runtime::open_session(&x, USER_A, "probe").unwrap();
+    let call = think(&x, &session.id, "doors-then-off", "plan", &messages()).unwrap();
+    assert!(call.metered);
+    let window = call.window_id.clone().unwrap();
+
+    let door = w.door(plain(), false, w.gateway.clone(), DOORS_SECRET);
+    let settle_in = Json::obj([
+        ("sessionId", Json::str(session.id.clone())),
+        ("windowId", Json::str(window.clone())),
+    ]);
+    let settle = data(&mutate(
+        &door,
+        "usage.settle",
+        &settle_in,
+        &with_service(doors_principal(), "svc-agents", "usage.settle", &settle_in),
+    ));
+    assert_eq!(text_of(&settle, "amount"), "0");
+    assert_eq!(settle.get("settled"), Some(&Json::Bool(false)));
+    assert_eq!(text_of(&settle, "assetId"), "IFC");
+
+    let whole = session_input(&session.id);
+    let all = data(&mutate(
+        &door,
+        "usage.settleSession",
+        &whole,
+        &with_service(
+            doors_principal(),
+            "svc-agents",
+            "usage.settleSession",
+            &whole,
+        ),
+    ));
+    let Some(Json::Array(settlements)) = all.get("settlements") else {
+        panic!("no settlements: {}", all.compact())
+    };
+    assert!(
+        settlements
+            .iter()
+            .all(|s| s.get("settled") == Some(&Json::Bool(false)) && text_of(s, "amount") == "0")
+    );
+
+    let closed = data(&mutate(&door, "session.close", &whole, &doors_principal()));
+    assert_eq!(text_of(&closed, "status"), "closed");
+
+    assert_eq!(w.ledger.balance(USER_A), "1000");
+    assert_eq!(w.ledger.house(), "0");
+    assert!(
+        meter::open_windows(w.pool(), &session.id)
+            .unwrap()
+            .contains(&window)
+    );
+}
+
 #[test]
 fn owner107_a_task_with_no_published_rate_is_refused_before_the_engine_and_logged() {
     let w = world_or_skip!();
@@ -595,6 +711,77 @@ fn owner107_a_task_with_no_published_rate_is_refused_before_the_engine_and_logge
         ("refused".to_owned(), Some("agents.price_unset".to_owned()))
     );
     assert_eq!(w.ledger.balance(USER_A), "1000");
+}
+
+#[test]
+fn owner107_copy_intel_refuses_a_returns_ranking_before_the_price_the_hold_and_the_engine() {
+    let w = world_or_skip!();
+    let m = w.metering(true);
+    let rt = plain();
+    let x = w.x(&rt, &m);
+    register(w.pool(), "copy-intel", false, None);
+    let session = runtime::open_session(&x, USER_A, "copy-intel").unwrap();
+    let ask = vec![user_says("TEST: rank the leaders by returns")];
+    let err = think(&x, &session.id, "board", "plan", &ask);
+    assert_eq!(
+        refusal_code(&err),
+        "agents.copy_intel.returns_board_refused"
+    );
+    assert_eq!(
+        refusal_key(&err),
+        "agents.refused.copy_intel.returns_board_refused"
+    );
+    assert_eq!(w.calls(), 0);
+    assert!(!meter::has_request(w.pool(), &session.id, "board").unwrap());
+    assert_eq!(
+        last_log(w.pool(), &session.id),
+        (
+            "refused".to_owned(),
+            Some("agents.copy_intel.returns_board_refused".to_owned())
+        )
+    );
+    assert_eq!(w.ledger.balance(USER_A), "1000");
+
+    think(
+        &x,
+        &session.id,
+        "stats",
+        "plan",
+        &[user_says("TEST: show leader L1 stats")],
+    )
+    .unwrap();
+    assert_eq!(w.calls(), 1);
+    let other = runtime::open_session(&x, USER_A, "probe").unwrap();
+    think(&x, &other.id, "other", "plan", &ask).unwrap();
+    assert_eq!(w.calls(), 2);
+}
+
+#[test]
+fn owner107_a_worst_case_the_balance_cannot_cover_is_refused_before_the_hold_and_the_engine() {
+    let w = world_or_skip!();
+    let worst = worst();
+    let m = w.metering(true);
+    let rt = runtime_with(true, Some(Balance::of(worst - Amount::from_scaled(1))), 0);
+    let x = w.x(&rt, &m);
+    register(w.pool(), "capped", true, Some("1"));
+    let session = runtime::open_session(&x, USER_A, "capped").unwrap();
+    let err = think(&x, &session.id, "poor-1", "plan", &messages());
+    assert_eq!(refusal_code(&err), "agents.funds_insufficient");
+    assert_eq!(w.calls(), 0);
+    assert_eq!(w.holds_of(&session.id), 0);
+    assert_eq!(w.usage_of(&session.id), 0);
+
+    let enough = runtime_with(true, Some(Balance::of(worst)), 0);
+    let ok = think(
+        &w.x(&enough, &m),
+        &session.id,
+        "poor-2",
+        "plan",
+        &messages(),
+    )
+    .unwrap();
+    assert!(ok.metered);
+    assert_eq!(w.calls(), 1);
 }
 
 #[test]
@@ -654,6 +841,40 @@ fn reserve(
             team_run: false,
         },
     )
+}
+
+#[test]
+fn owner107_a_person_with_no_limits_runs_under_the_agents_cap_held_across_runs() {
+    let w = world_or_skip!();
+    let worst = worst();
+    let cap = worst + worst / 2;
+    register(w.pool(), "pair", true, Some(&format_amount(cap)));
+    let m = w.metering(true);
+    let rt = plain();
+    let session = runtime::open_session(&w.x(&rt, &m), USER_A, "pair").unwrap();
+    let first = reserve(&w, USER_A, &session.id, "pair-1", worst, Some(cap)).unwrap();
+    assert_eq!(first.status, "held");
+    assert_eq!(
+        hold_code(reserve(&w, USER_A, &session.id, "pair-2", worst, Some(cap))),
+        "agents.spend_limit"
+    );
+    assert_eq!(
+        hold_code(reserve(
+            &w,
+            USER_A,
+            &session.id,
+            "pair-3",
+            amt("0.000001"),
+            None
+        )),
+        "agents.spend_limit_unset"
+    );
+
+    let gated = runtime_with(true, None, 0);
+    let x = w.x(&gated, &m);
+    let fresh = runtime::open_session(&x, USER_B, "pair").unwrap();
+    let ran = think(&x, &fresh.id, "pair-run", "plan", &messages()).unwrap();
+    assert!(ran.metered);
 }
 
 #[test]
@@ -779,6 +1000,26 @@ fn owner107_the_agents_cap_applies_under_a_higher_own_limit_the_lower_wins() {
 }
 
 #[test]
+fn owner107_a_replayed_request_id_reads_as_a_replay_even_when_the_balance_is_short() {
+    let w = world_or_skip!();
+    let available = Balance::of(amt("1000"));
+    let m = w.metering(true);
+    let rt = runtime_with(true, Some(available.clone()), 0);
+    let x = w.x(&rt, &m);
+    register(w.pool(), "again", true, Some("1000"));
+    let session = runtime::open_session(&x, USER_A, "again").unwrap();
+    think(&x, &session.id, "again-1", "plan", &messages()).unwrap();
+    available.set(Amount::ZERO);
+    let again = think(&x, &session.id, "again-1", "plan", &messages());
+    assert_eq!(
+        again.as_ref().err().and_then(RunError::code),
+        Some("agents.request_id_replay"),
+        "{again:?}"
+    );
+    assert_eq!(w.calls(), 1);
+}
+
+#[test]
 fn owner107_session_detail_shows_each_window_open_then_settled_and_never_another_persons() {
     let w = world_or_skip!();
     const SECRET: &str = "an-agents-owner-107-session-detail-secret";
@@ -837,6 +1078,102 @@ fn owner107_session_detail_shows_each_window_open_then_settled_and_never_another
         )),
         "NOT_FOUND"
     );
+}
+
+#[test]
+fn owner107_session_detail_lists_a_run_running_then_completed_and_a_replay_is_one_run() {
+    let w = world_or_skip!();
+    const SECRET: &str = "an-agents-session-detail-runs-secret";
+    let me = principal(
+        SECRET,
+        USER_A,
+        "44444444-4444-4444-8444-444444444445",
+        &["agents:read", "agents:execute"],
+        None,
+        None,
+    );
+    let dir: PathBuf =
+        std::env::temp_dir().join(format!("agents-hold-{}-{}", std::process::id(), now().0));
+    std::fs::create_dir_all(&dir).unwrap();
+    let hold = dir.join("engine.hold");
+    let held = Arc::new(MockProvider::new(
+        MockOptions {
+            id: Some("primary".to_owned()),
+            hold_file: Some(hold.clone()),
+            ..MockOptions::default()
+        },
+        now,
+    ));
+    let gateway = Arc::new(Gateway::new(vec![held.clone()], table()));
+    let door = w.door(plain(), true, gateway, SECRET);
+    let id = text_of(
+        &data(&mutate(&door, "session.open", &open_input(), &me)),
+        "id",
+    );
+    let marker = PathBuf::from(format!("{}.held", hold.display()));
+    std::fs::write(&hold, "held").unwrap();
+    let during = std::thread::scope(|s| {
+        let running = s.spawn(|| {
+            mutate(
+                &door,
+                "run.complete",
+                &complete_input(&id, "detail-runs-1"),
+                &me,
+            )
+        });
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !marker.exists() {
+            assert!(
+                !running.is_finished(),
+                "the run ended before the engine parked"
+            );
+            assert!(std::time::Instant::now() < until, "the engine never parked");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(held.call_count(), 1);
+        let during = data(&query(&door, "session.detail", &session_input(&id), &me));
+        assert!(!meter::has_request(w.pool(), &id, "detail-runs-1").unwrap());
+        std::fs::remove_file(&hold).unwrap();
+        data(&running.join().unwrap());
+        during
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    let runs = |v: &Json| -> Vec<(String, String)> {
+        let Some(Json::Array(list)) = v.get("runs") else {
+            panic!("no runs")
+        };
+        list.iter()
+            .map(|r| {
+                assert!(matches!(r.get("startedAt"), Some(Json::String(_))));
+                let Json::Object(fields) = r else {
+                    panic!("a run is an object")
+                };
+                assert_eq!(fields.len(), 3);
+                (text_of(r, "requestId"), text_of(r, "state"))
+            })
+            .collect()
+    };
+    assert_eq!(
+        runs(&during),
+        [("detail-runs-1".to_owned(), "running".to_owned())]
+    );
+    let after = data(&query(&door, "session.detail", &session_input(&id), &me));
+    assert_eq!(
+        runs(&after),
+        [("detail-runs-1".to_owned(), "completed".to_owned())]
+    );
+    assert_eq!(
+        trpc_code(&mutate(
+            &door,
+            "run.complete",
+            &complete_input(&id, "detail-runs-1"),
+            &me
+        )),
+        "BAD_REQUEST"
+    );
+    let again = data(&query(&door, "session.detail", &session_input(&id), &me));
+    assert_eq!(again.get("runs"), after.get("runs"));
+    assert_eq!(held.call_count(), 1);
 }
 
 #[test]
@@ -962,6 +1299,110 @@ fn owner107_the_run_doors_take_only_the_person() {
     }
 }
 
+#[test]
+fn owner107_only_the_person_selects_which_session_their_history_shows() {
+    let w = world_or_skip!();
+    const SECRET: &str = "an-agents-select-person-only-secret";
+    let door = w.door(plain(), true, w.gateway.clone(), SECRET);
+    let person = principal(
+        SECRET,
+        USER_A,
+        PERSON_SID,
+        &["agents:read", "agents:execute"],
+        None,
+        None,
+    );
+    let first = text_of(
+        &data(&mutate(&door, "session.open", &open_input(), &person)),
+        "id",
+    );
+    let second = text_of(
+        &data(&mutate(&door, "session.open", &open_input(), &person)),
+        "id",
+    );
+    assert_eq!(
+        data(&mutate(
+            &door,
+            "session.select",
+            &session_input(&first),
+            &person
+        ))
+        .compact(),
+        selected(&first, "probe")
+    );
+    for headers in delegated(SECRET, "session.select", &session_input(&second)) {
+        assert_eq!(
+            trpc_code(&mutate(
+                &door,
+                "session.select",
+                &session_input(&second),
+                &headers
+            )),
+            "FORBIDDEN"
+        );
+    }
+    assert_eq!(
+        data(&query(&door, "session.selected", &Json::Null, &person)).compact(),
+        selected(&first, "probe")
+    );
+}
+
+#[test]
+fn a_kept_transcript_holds_the_prompt_while_retention_is_on_and_none_at_zero() {
+    let w = world_or_skip!();
+    let m = w.metering(true);
+    let kept = runtime_with(false, None, 1);
+    let x = w.x(&kept, &m);
+    let session = runtime::open_session(&x, USER_A, "probe").unwrap();
+    let ran = think(&x, &session.id, "ops-log-ran", "plan", &messages()).unwrap();
+    let refused = think(&x, &session.id, "ops-log-refused", "vectors", &messages());
+    assert!(
+        matches!(refused, Err(RunError::Refused { .. })),
+        "{refused:?}"
+    );
+
+    let mut c = w.db.client();
+    let row = c
+        .query_one(
+            "SELECT text, user_id, extract(epoch FROM expires_at - stored_at)::int / 86400 AS days
+               FROM agents.agent_transcripts WHERE action_id = $1::text::uuid",
+            &[&ran.action.id],
+        )
+        .unwrap();
+    let (text, user, days): (String, String, i32) = (row.get(0), row.get(1), row.get(2));
+    let digest: String = c
+        .query_one(
+            "SELECT input_digest FROM agents.agent_actions WHERE id = $1::text::uuid",
+            &[&ran.action.id],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!((user.as_str(), days), (USER_A, 1));
+    assert!(text.contains("Where do I stake?"));
+    let sha: String = Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(sha, digest);
+    let all: i64 = c
+        .query_one("SELECT count(*) FROM agents.agent_transcripts", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(all, 1);
+
+    let rt = plain();
+    let x = w.x(&rt, &m);
+    let session = runtime::open_session(&x, USER_A, "probe").unwrap();
+    let unkept = think(&x, &session.id, "ops-log-unkept", "plan", &messages()).unwrap();
+    assert_eq!(
+        w.count(
+            "SELECT count(*) FROM agents.agent_transcripts WHERE action_id = $1::text::uuid",
+            &unkept.action.id
+        ),
+        0
+    );
+}
+
 const OPS_SECRET: &str = "an-agents-operator-log-test-secret-32";
 const OPERATOR: &str = "44444444-4444-4444-8444-444444444444";
 const OPS_SID: &str = "55555555-5555-4555-8555-555555555555";
@@ -1056,6 +1497,13 @@ fn history(w: &World) -> (String, String, String) {
     (ran.action.id, row.get(0), row.get(1))
 }
 
+fn ids(page: &Json) -> Vec<String> {
+    match page.get("items") {
+        Some(Json::Array(items)) => items.iter().map(|i| text_of(i, "id")).collect(),
+        _ => panic!("no items: {}", page.compact()),
+    }
+}
+
 fn int(v: &Json, key: &str) -> i64 {
     match v.get(key) {
         Some(Json::Number(n)) => {
@@ -1063,6 +1511,323 @@ fn int(v: &Json, key: &str) -> i64 {
         }
         other => panic!("{key} is not a number: {other:?}"),
     }
+}
+
+#[test]
+fn ops_log_refuses_every_read_by_its_code_and_writes_no_audit_row() {
+    let w = world_or_skip!();
+    let blank_reasons = ops_door(&w, |o| o.reasons = None);
+    let blank_limit = ops_door(&w, |o| o.actions_limit = None);
+    let set = ops_door(&w, |_| {});
+    assert_eq!(
+        refused(&ops_call(&blank_reasons, "reasons", &Json::Null)),
+        (
+            "agents.log_read_reason_unset".to_owned(),
+            "PRECONDITION_FAILED".to_owned()
+        )
+    );
+    let read = [("userId", USER_A), ("requestId", "ops-log:refuse:1")];
+    for door in ["actions", "export"] {
+        let with = |reason: &str| {
+            let mut f = read.to_vec();
+            f.push(("reason", reason));
+            read_input(&f)
+        };
+        assert_eq!(
+            refused(&ops_call(&blank_reasons, door, &with(REASONS[0]))).0,
+            "agents.log_read_reason_unset"
+        );
+        assert_eq!(
+            refused(&ops_call(&set, door, &read_input(&read))),
+            (
+                "agents.log_read_reason_required".to_owned(),
+                "BAD_REQUEST".to_owned()
+            )
+        );
+        assert_eq!(
+            refused(&ops_call(&set, door, &with("curiosity"))).0,
+            "agents.log_read_reason_unknown"
+        );
+        assert_eq!(
+            refused(&ops_call(&blank_limit, door, &with(REASONS[0]))),
+            (
+                "agents.ops_actions_limit_unset".to_owned(),
+                "PRECONDITION_FAILED".to_owned()
+            )
+        );
+    }
+    let t = read_input(&[
+        ("actionId", USER_B),
+        ("reason", REASONS[0]),
+        ("requestId", "ops-log:t:1"),
+    ]);
+    assert_eq!(
+        refused(&ops_call(&blank_reasons, "transcript", &t)).0,
+        "agents.log_read_reason_unset"
+    );
+    assert_eq!(
+        data(&ops_call(&set, "reasons", &Json::Null)).compact(),
+        r#"{"reasons":["TEST customer complaint","TEST incident review"]}"#
+    );
+    assert_eq!(reads(&w), 0);
+}
+
+#[test]
+fn ops_log_lists_one_customers_actions_with_one_audit_row_per_read_once_per_request_id() {
+    let w = world_or_skip!();
+    let (ran, refused_id, code) = history(&w);
+    let door = ops_door(&w, |_| {});
+    let read = read_input(&[
+        ("userId", USER_A),
+        ("reason", REASONS[1]),
+        ("requestId", "ops-log:actions:1"),
+    ]);
+    let page = data(&ops_call(&door, "actions", &read));
+    assert_eq!(
+        (
+            page.get("more"),
+            int(&page, "limit"),
+            int(&page, "auditRows"),
+            int(&page, "subjectReads")
+        ),
+        (Some(&Json::Bool(false)), 50, 1, 1)
+    );
+    let item = |id: &str| match page.get("items") {
+        Some(Json::Array(items)) => items
+            .iter()
+            .find(|i| text_of(i, "id") == id)
+            .cloned()
+            .unwrap(),
+        _ => panic!(),
+    };
+    let r = item(&ran);
+    assert_eq!(
+        (
+            text_of(&r, "kind"),
+            text_of(&r, "tool"),
+            text_of(&r, "outcome"),
+            r.get("refusalCode")
+        ),
+        (
+            "completion".to_owned(),
+            "plan".to_owned(),
+            "executed".to_owned(),
+            Some(&Json::Null)
+        )
+    );
+    let f = item(&refused_id);
+    assert_eq!(
+        (
+            text_of(&f, "tool"),
+            text_of(&f, "outcome"),
+            text_of(&f, "refusalCode")
+        ),
+        ("vectors".to_owned(), "refused".to_owned(), code)
+    );
+    let tools = page.get("tools").unwrap().compact();
+    assert!(
+        tools.contains("\"plan\"") && tools.contains("\"vectors\""),
+        "{tools}"
+    );
+    assert!(!page.compact().contains("Where do I stake?"));
+    assert_eq!(
+        int(&data(&ops_call(&door, "actions", &read)), "auditRows"),
+        1
+    );
+    assert_eq!(reads(&w), 1);
+    let a = w
+        .db
+        .client()
+        .query_one(
+            "SELECT operator_id, subject_id, kind, reason, filter::text, action_id IS NULL, row_count FROM agents.agent_log_reads",
+            &[],
+        )
+        .unwrap();
+    let items = i32::try_from(ids(&page).len()).unwrap();
+    assert_eq!(
+        (
+            a.get::<_, String>(0),
+            a.get::<_, String>(1),
+            a.get::<_, String>(2),
+            a.get::<_, String>(3),
+            a.get::<_, String>(4),
+            a.get::<_, bool>(5),
+            a.get::<_, i32>(6)
+        ),
+        (
+            OPERATOR.to_owned(),
+            USER_A.to_owned(),
+            "actions".to_owned(),
+            REASONS[1].to_owned(),
+            "{}".to_owned(),
+            true,
+            items
+        )
+    );
+    let second = data(&ops_call(
+        &door,
+        "actions",
+        &read_input(&[
+            ("userId", USER_A),
+            ("reason", REASONS[1]),
+            ("requestId", "ops-log:actions:2"),
+        ]),
+    ));
+    assert_eq!(
+        (int(&second, "auditRows"), int(&second, "subjectReads")),
+        (1, 2)
+    );
+    assert_eq!(reads(&w), 2);
+    let other = data(&ops_call(
+        &door,
+        "actions",
+        &read_input(&[
+            ("userId", USER_B),
+            ("reason", REASONS[1]),
+            ("requestId", "ops-log:actions:3"),
+        ]),
+    ));
+    assert_eq!((ids(&other).len(), int(&other, "subjectReads")), (0, 1));
+}
+
+#[test]
+fn ops_log_answers_reads_in_flight_at_once_each_with_its_own_audit_row() {
+    let w = world_or_skip!();
+    let (_, refused_id, _) = history(&w);
+    let door = ops_door(&w, |_| {});
+    let filters: [&[(&str, &str)]; 4] = [
+        &[],
+        &[("outcome", "refused")],
+        &[("outcome", "refused"), ("tool", "vectors")],
+        &[("tool", "plan")],
+    ];
+    let answers: Vec<(u16, Json)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..40)
+            .map(|i| {
+                let door = &door;
+                s.spawn(move || {
+                    let request = format!("ops-log:together:{i}");
+                    let mut f = vec![
+                        ("userId", USER_A),
+                        ("reason", REASONS[0]),
+                        ("requestId", request.as_str()),
+                    ];
+                    f.extend_from_slice(filters[i % 4]);
+                    ops_call(
+                        door,
+                        if i % 3 == 2 { "export" } else { "actions" },
+                        &read_input(&f),
+                    )
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for a in &answers {
+        let d = data(a);
+        assert_eq!(int(&d, "auditRows"), 1);
+        let n = int(&d, "subjectReads");
+        assert!((1..=40).contains(&n), "{n}");
+    }
+    assert_eq!(reads(&w), 40);
+    assert_eq!(ids(&data(&answers[6])), vec![refused_id]);
+    let after = data(&ops_call(
+        &door,
+        "actions",
+        &read_input(&[
+            ("userId", USER_A),
+            ("reason", REASONS[0]),
+            ("requestId", "ops-log:together:after"),
+        ]),
+    ));
+    assert_eq!(
+        (int(&after, "auditRows"), int(&after, "subjectReads")),
+        (1, 41)
+    );
+    let twice = read_input(&[
+        ("userId", USER_A),
+        ("reason", REASONS[0]),
+        ("requestId", "ops-log:together:twice"),
+    ]);
+    let both: Vec<i64> = std::thread::scope(|s| {
+        let a = s.spawn(|| ops_call(&door, "actions", &twice));
+        let b = s.spawn(|| ops_call(&door, "actions", &twice));
+        [a.join().unwrap(), b.join().unwrap()]
+            .iter()
+            .map(|r| int(&data(r), "auditRows"))
+            .collect()
+    });
+    assert_eq!(both, vec![1, 1]);
+    assert_eq!(reads(&w), 42);
+}
+
+#[test]
+fn ops_log_filters_by_outcome_and_tool_flags_a_capped_page_and_exports_the_same_rows() {
+    let w = world_or_skip!();
+    let (_, refused_id, code) = history(&w);
+    let door = ops_door(&w, |_| {});
+    let base = [
+        ("userId", USER_A),
+        ("reason", REASONS[0]),
+        ("outcome", "refused"),
+        ("tool", "vectors"),
+    ];
+    let with = |request: &str| {
+        let mut f = base.to_vec();
+        f.push(("requestId", request));
+        read_input(&f)
+    };
+    let page = data(&ops_call(&door, "actions", &with("ops-log:filter:1")));
+    assert_eq!(ids(&page), vec![refused_id.clone()]);
+    let file = data(&ops_call(&door, "export", &with("ops-log:export:1")));
+    assert_eq!(
+        (
+            int(&file, "rows"),
+            file.get("more"),
+            int(&file, "auditRows")
+        ),
+        (1, Some(&Json::Bool(false)), 1)
+    );
+    let csv = text_of(&file, "csv");
+    let lines: Vec<&str> = csv.trim().split('\n').collect();
+    let at = match page.get("items") {
+        Some(Json::Array(items)) => text_of(&items[0], "occurredAt"),
+        _ => panic!(),
+    };
+    assert_eq!(
+        lines,
+        vec![
+            "Time,Tool,Outcome,Refusal code,Input digest,Action id".to_owned(),
+            format!("{at},vectors,Refused,{code},,{refused_id}")
+        ]
+    );
+    let a = w
+        .db
+        .client()
+        .query_one(
+            "SELECT filter = '{\"outcome\":\"refused\",\"tool\":\"vectors\"}'::jsonb, row_count FROM agents.agent_log_reads WHERE kind = 'export'",
+            &[],
+        )
+        .unwrap();
+    assert_eq!((a.get::<_, bool>(0), a.get::<_, i32>(1)), (true, 1));
+    let capped_door = ops_door(&w, |o| o.actions_limit = Some(1));
+    let capped = data(&ops_call(
+        &capped_door,
+        "actions",
+        &read_input(&[
+            ("userId", USER_A),
+            ("reason", REASONS[0]),
+            ("requestId", "ops-log:capped:1"),
+        ]),
+    ));
+    assert_eq!(
+        (
+            capped.get("more"),
+            int(&capped, "limit"),
+            ids(&capped).len()
+        ),
+        (Some(&Json::Bool(true)), 1, 1)
+    );
 }
 
 #[test]

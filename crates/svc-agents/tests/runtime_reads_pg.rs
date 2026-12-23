@@ -27,9 +27,11 @@ use svc_agents::db::{self, Store};
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
 use svc_agents::gateway::Gateway;
 use svc_agents::gateway::desk::GatewaySlice;
-use svc_agents::gateway::providers::{ChatMessage, MockOptions, MockProvider, Provider, Role};
+use svc_agents::gateway::providers::{
+    ChatMessage, MockOptions, MockProvider, Provider, ProviderError, Role,
+};
 use svc_agents::gateway::readiness::ReadyInput;
-use svc_agents::gateway::routing::{RoutingTable, parse_routing_table};
+use svc_agents::gateway::routing::{RoutingTable, parse_routing_table, unpriced};
 use svc_agents::metering::Metering;
 use svc_agents::metering::meter;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
@@ -85,6 +87,9 @@ impl FakeLedger {
                 .copied()
                 .unwrap_or(Amount::ZERO),
         )
+    }
+    fn house(&self) -> String {
+        format_amount(self.0.lock().unwrap().house)
     }
 }
 
@@ -155,6 +160,7 @@ struct World {
     db: TestDb,
     store: Store,
     ledger: FakeLedger,
+    provider: Arc<MockProvider>,
     gateway: Arc<Gateway>,
     door: AgentsDoor,
     m: Metering,
@@ -242,6 +248,7 @@ impl World {
             m: metering(&ledger, &bus),
             rt: runtime_settings(),
             ledger,
+            provider,
             gateway,
             door,
             hold,
@@ -487,6 +494,21 @@ fn key(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     principal(user, scopes, Some(KEY_ID))
 }
 
+fn canonical(v: &Json) -> Json {
+    match v {
+        Json::Object(fields) => {
+            let mut sorted: Vec<(String, Json)> = fields
+                .iter()
+                .map(|(k, v)| (k.clone(), canonical(v)))
+                .collect();
+            sorted.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(sorted)
+        }
+        Json::Array(items) => Json::Array(items.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+
 fn items(v: &Json) -> Vec<Json> {
     match v {
         Json::Array(a) => a.clone(),
@@ -531,6 +553,182 @@ const OTHER: &str = "32323232-3232-4232-8232-323232323232";
 
 fn runs_world(db: TestDb) -> World {
     World::new(db, parse_routing_table(RUNS_TABLE).unwrap(), 20, &[USER])
+}
+
+#[test]
+fn a_person_run_is_stored_completed_with_its_reply_metered_cost_and_three_events_and_the_row_is_written_before_the_engine_runs()
+ {
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let me = person(USER);
+    let session = w.open(&me);
+    std::fs::write(&w.hold, "hold").unwrap();
+    let held = PathBuf::from(format!("{}.held", w.hold.display()));
+    let url = w.db.url.clone();
+    let hold = w.hold.clone();
+    let watcher = std::thread::spawn(move || {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !held.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let seen: Vec<String> = Client::connect(&url, postgres::NoTls)
+            .unwrap()
+            .query("SELECT state FROM agents.agent_runs", &[])
+            .unwrap()
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        std::fs::remove_file(&hold).unwrap();
+        seen
+    });
+    let ran = w.complete(&me, &session, "runs:db:complete").data();
+    let seen_before_engine = watcher.join().unwrap();
+    assert_eq!(seen_before_engine, ["running"]);
+    let run_id = text(&ran, "runId");
+    assert_eq!(ran.get("metered"), Some(&Json::Bool(true)));
+    assert!(amt(&text(&ran, "cost")) > Amount::ZERO);
+    let (state, reply, cost, metered) = w.stored(&run_id);
+    assert_eq!(
+        (state.as_str(), reply, metered),
+        ("completed", Some(text(&ran, "text")), Some(true))
+    );
+    assert_eq!(format_amount(amt(&cost.unwrap())), text(&ran, "cost"));
+    assert_eq!(
+        w.trail(&run_id),
+        [
+            (1, "admitted".to_owned(), None),
+            (2, "running".to_owned(), None),
+            (3, "completed".to_owned(), None)
+        ]
+    );
+    let r = w
+        .client()
+        .query_one(
+            "SELECT run_key, session_id::text, user_id FROM agents.agent_runs WHERE id = $1::text::uuid",
+            &[&run_id],
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            r.get::<_, String>(0),
+            r.get::<_, String>(1),
+            r.get::<_, String>(2)
+        ),
+        (
+            format!("agents:run:{session}:runs:db:complete"),
+            session.clone(),
+            USER.to_owned()
+        )
+    );
+}
+
+#[test]
+fn an_api_key_with_agents_read_reads_the_person_started_run_list_get_and_events_paged_by_cursor() {
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let me = person(USER);
+    let session = w.open(&me);
+    let ran = w.complete(&me, &session, "runs:db:read").data();
+    let run_id = text(&ran, "runId");
+    let reader = key(USER, &["agents:read"]);
+
+    let mine = w
+        .query("session.mine", &obj([("limit", Json::int(10))]), &reader)
+        .data();
+    let ids: Vec<String> = items(mine.get("items").unwrap())
+        .iter()
+        .map(|i| text(i, "id"))
+        .collect();
+    assert_eq!(ids, std::slice::from_ref(&session));
+    let list = w
+        .query(
+            "run.list",
+            &obj([
+                ("sessionId", Json::str(session.clone())),
+                ("limit", Json::int(10)),
+            ]),
+            &reader,
+        )
+        .data();
+    let list = items(&list);
+    assert_eq!(list.len(), 1);
+    assert!(matches!(list[0].get("createdAt"), Some(Json::String(_))));
+    assert_eq!(
+        list[0].compact(),
+        obj([
+            ("runId", Json::str(run_id.clone())),
+            ("requestId", Json::str("runs:db:read")),
+            ("state", Json::str("completed")),
+            ("createdAt", list[0].get("createdAt").cloned().unwrap()),
+        ])
+        .compact()
+    );
+
+    let got = w
+        .query(
+            "run.get",
+            &obj([("runId", Json::str(run_id.clone()))]),
+            &reader,
+        )
+        .data();
+    assert!(matches!(got.get("createdAt"), Some(Json::String(_))));
+    assert!(matches!(got.get("updatedAt"), Some(Json::String(_))));
+    assert_eq!(
+        canonical(&got),
+        canonical(&obj([
+            ("runId", Json::str(run_id.clone())),
+            ("sessionId", Json::str(session.clone())),
+            ("agentId", Json::str("probe")),
+            ("requestId", Json::str("runs:db:read")),
+            ("task", Json::str("plan")),
+            ("state", Json::str("completed")),
+            ("reply", ran.get("text").cloned().unwrap()),
+            ("cost", ran.get("cost").cloned().unwrap()),
+            ("assetId", Json::str("IFC")),
+            ("metered", Json::Bool(true)),
+            ("provenance", Json::Null),
+            ("refusalCodes", Json::Array(vec![])),
+            ("createdAt", got.get("createdAt").cloned().unwrap()),
+            ("updatedAt", got.get("updatedAt").cloned().unwrap()),
+        ]))
+    );
+    assert!(!got.compact().contains(PROMPT));
+
+    let events = |cursor: Option<&str>| {
+        let mut input = vec![
+            ("runId".to_owned(), Json::str(run_id.clone())),
+            ("limit".to_owned(), Json::int(2)),
+        ];
+        if let Some(c) = cursor {
+            input.push(("cursor".to_owned(), Json::str(c)));
+        }
+        w.query("run.events", &Json::Object(input), &reader).data()
+    };
+    let event = |seq: i64, state: &str, page: &Json, i: usize| {
+        let e = &items(page.get("events").unwrap())[i];
+        assert!(matches!(e.get("occurredAt"), Some(Json::String(_))));
+        assert_eq!(
+            e.compact(),
+            obj([
+                ("id", Json::str(format!("{run_id}:{seq}"))),
+                ("sequence", Json::int(seq)),
+                ("state", Json::str(state)),
+                ("code", Json::Null),
+                ("occurredAt", e.get("occurredAt").cloned().unwrap()),
+            ])
+            .compact()
+        );
+    };
+    let page1 = events(None);
+    assert_eq!(items(page1.get("events").unwrap()).len(), 2);
+    event(1, "admitted", &page1, 0);
+    event(2, "running", &page1, 1);
+    assert_eq!(text(&page1, "cursor"), "2");
+    let page2 = events(Some("2"));
+    assert_eq!(items(page2.get("events").unwrap()).len(), 1);
+    event(3, "completed", &page2, 0);
+    assert_eq!(text(&page2, "cursor"), "3");
+    assert_eq!(events(Some("3")).compact(), r#"{"events":[],"cursor":"3"}"#);
 }
 
 #[test]
@@ -754,6 +952,124 @@ fn reads_stay_the_owners_and_a_key_never_starts_a_run() {
 }
 
 #[test]
+fn the_same_metered_request_id_twice_is_one_run_and_one_usage_record() {
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let me = person(USER);
+    let session = w.open(&me);
+    let ran = w.complete(&me, &session, "runs:db:replay").data();
+    let run_id = text(&ran, "runId");
+    let charged = w.ledger.available(USER);
+
+    assert_eq!(
+        w.complete(&me, &session, "runs:db:replay").refused(),
+        (
+            "BAD_REQUEST".to_owned(),
+            "agents.error.request_id_replay".to_owned()
+        )
+    );
+    assert_eq!(w.usage_count(), 1);
+    assert_eq!(w.run_count(), 1);
+    assert_eq!(w.ledger.available(USER), charged);
+    let (state, reply, _, _) = w.stored(&run_id);
+    assert_eq!(
+        (state.as_str(), reply),
+        ("completed", Some(text(&ran, "text")))
+    );
+    assert_eq!(w.states(&run_id), ["admitted", "running", "completed"]);
+}
+
+#[test]
+fn an_unpriced_route_is_refused_with_price_unset_bills_nothing_and_the_run_reads_refused() {
+    let db = db_or_skip!();
+    let w = World::new(
+        db,
+        unpriced(&parse_routing_table(RUNS_TABLE).unwrap()),
+        20,
+        &[USER],
+    );
+    let me = person(USER);
+    let session = w.open(&me);
+    assert_eq!(
+        w.complete(&me, &session, "runs:db:unpriced").refused().1,
+        "agents.refused.price_unset"
+    );
+    let run_id = w.run_id_of("runs:db:unpriced");
+    let got = w
+        .query(
+            "run.get",
+            &obj([("runId", Json::str(run_id.clone()))]),
+            &key(USER, &["agents:read"]),
+        )
+        .data();
+    assert_eq!(got.get("state"), Some(&Json::str("refused")));
+    assert_eq!(got.get("reply"), Some(&Json::Null));
+    assert_eq!(got.get("cost"), Some(&Json::Null));
+    assert_eq!(
+        got.get("refusalCodes").unwrap().compact(),
+        r#"["agents.price_unset"]"#
+    );
+    assert_eq!(w.usage_count(), 0);
+    assert_eq!(w.ledger.house(), "0");
+    assert_eq!(w.ledger.available(USER), "1000");
+    assert_eq!(
+        w.trail(&run_id),
+        [
+            (1, "admitted".to_owned(), None),
+            (2, "running".to_owned(), None),
+            (
+                3,
+                "refused".to_owned(),
+                Some("agents.price_unset".to_owned())
+            )
+        ]
+    );
+}
+
+#[test]
+fn an_engine_that_does_not_answer_leaves_the_run_failed_and_the_same_request_id_then_completes_it()
+{
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let me = person(USER);
+    let session = w.open(&me);
+    w.provider.break_with(ProviderError {
+        message: "upstream is down".to_owned(),
+        provider_id: "primary".to_owned(),
+        retryable: true,
+        status: Some(503),
+    });
+    assert_ne!(w.complete(&me, &session, "runs:db:engine").0, 200);
+    let run_id = w.run_id_of("runs:db:engine");
+    assert_eq!(w.stored(&run_id), ("failed".to_owned(), None, None, None));
+    assert_eq!(
+        w.trail(&run_id).last().cloned().unwrap(),
+        (
+            3,
+            "failed".to_owned(),
+            Some("agents.provider_unavailable".to_owned())
+        )
+    );
+    assert_eq!(w.usage_count(), 0);
+    assert_eq!(w.ledger.available(USER), "1000");
+
+    w.provider.repair();
+    let retried = w.complete(&me, &session, "runs:db:engine").data();
+    assert_eq!(text(&retried, "runId"), run_id);
+    let (state, reply, _, metered) = w.stored(&run_id);
+    assert_eq!(
+        (state.as_str(), reply, metered),
+        ("completed", Some(text(&retried, "text")), Some(true))
+    );
+    assert_eq!(
+        w.states(&run_id),
+        ["admitted", "running", "failed", "running", "completed"]
+    );
+    assert_eq!(w.usage_count(), 1);
+    assert_eq!(w.run_count(), 1);
+}
+
+#[test]
 fn a_crash_after_the_row_is_written_and_before_the_engine_the_retry_continues_the_same_run() {
     let db = db_or_skip!();
     let w = runs_world(db);
@@ -903,6 +1219,173 @@ fn transition_invalid(e: &RunError) -> bool {
 }
 
 #[test]
+fn a_move_rs2_does_not_allow_is_run_transition_invalid_and_leaves_the_run_as_it_was() {
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let me = person(USER);
+    let session = w.open(&me);
+    let ran = w.complete(&me, &session, "runs:db:final").data();
+    let run_id = text(&ran, "runId");
+    let reply = text(&ran, "text");
+
+    let e = runs::move_run(w.pool(), &run_id, "running", &runs::Outcome::default()).unwrap_err();
+    assert!(transition_invalid(&e), "{e:?}");
+    let e = runs::move_run(w.pool(), &run_id, "admitted", &runs::Outcome::default()).unwrap_err();
+    assert!(transition_invalid(&e), "{e:?}");
+    let (state, stored_reply, _, _) = w.stored(&run_id);
+    assert_eq!(
+        (state.as_str(), stored_reply),
+        ("completed", Some(reply.clone()))
+    );
+    assert_eq!(w.trail(&run_id).len(), 3);
+
+    w.client()
+        .execute(
+            "UPDATE agents.agent_runs SET state = 'failed', reply = NULL WHERE id = $1::text::uuid",
+            &[&run_id],
+        )
+        .unwrap();
+    let mut winner = w.client();
+    winner.batch_execute("BEGIN").unwrap();
+    winner
+        .execute(
+            "SELECT 1 FROM agents.agent_runs WHERE id = $1::text::uuid FOR UPDATE",
+            &[&run_id],
+        )
+        .unwrap();
+    let url = w.db.url.clone();
+    let (finished_id, finished_reply) = (run_id.clone(), reply.clone());
+    let releaser = std::thread::spawn(move || {
+        let mut watch = Client::connect(&url, postgres::NoTls).unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let waiting: i64 = watch
+                .query_one(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                    &[],
+                )
+                .unwrap()
+                .get(0);
+            if waiting > 0 || std::time::Instant::now() > until {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        winner
+            .execute(
+                "UPDATE agents.agent_runs SET state = 'completed', reply = $2::text WHERE id = $1::text::uuid",
+                &[&finished_id, &finished_reply],
+            )
+            .unwrap();
+        winner.batch_execute("COMMIT").unwrap();
+    });
+    let calls = w.provider.call_count();
+    assert_eq!(
+        w.complete(&me, &session, "runs:db:final").refused(),
+        (
+            "CONFLICT".to_owned(),
+            "agents.run_transition_invalid".to_owned()
+        )
+    );
+    releaser.join().unwrap();
+    assert_eq!(w.provider.call_count(), calls);
+    assert_eq!(w.usage_count(), 1);
+    let (state, stored_reply, _, _) = w.stored(&run_id);
+    assert_eq!((state.as_str(), stored_reply), ("completed", Some(reply)));
+    assert_eq!(w.trail(&run_id).len(), 3);
+}
+
+#[test]
+fn a_research_answer_keeps_its_provenance_in_the_write_that_completes_it_and_no_other_state_holds_one()
+ {
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let session = w.open(&person(USER));
+    let provenance = json::parse(
+        r#"{"sources":[{"id":"S1","market":"BTC/USDT","measure":"last_price","value":"64000.5","observedAt":"2026-11-14T08:00:00.000Z"}],
+            "observedAt":"2026-11-14T08:00:00.000Z","environment":"TEST",
+            "assumptions":["last_trade_at_observation","named_markets_only"],
+            "uncertainty":{"level":"TEST high","scale":["TEST low","TEST high"],"unsupportedCount":1,"claimCount":1},
+            "unsupported":["mock reply"],"notAdvice":true}"#,
+    )
+    .unwrap();
+    let (run, _) = runs::admit(
+        w.pool(),
+        USER,
+        &session,
+        "runs:db:provenance",
+        "probe",
+        Some("plan"),
+    )
+    .unwrap();
+    let running = runs::move_run(
+        w.pool(),
+        &run.id,
+        "running",
+        &runs::Outcome {
+            provenance: Some(provenance.clone()),
+            ..runs::Outcome::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(running.provenance, None);
+    let done = runs::move_run(
+        w.pool(),
+        &run.id,
+        "completed",
+        &runs::Outcome {
+            reply: Some("mock reply".to_owned()),
+            provenance: Some(provenance.clone()),
+            ..runs::Outcome::default()
+        },
+    )
+    .unwrap();
+    let want = canonical(&provenance);
+    assert_eq!(done.provenance.as_ref().map(canonical), Some(want.clone()));
+    assert_eq!(
+        runs::get(w.pool(), &run.id, USER)
+            .unwrap()
+            .unwrap()
+            .0
+            .provenance
+            .as_ref()
+            .map(canonical),
+        Some(want.clone())
+    );
+    let listed = runs::for_session(w.pool(), &session, 10).unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .find(|r| r.id == run.id)
+            .unwrap()
+            .provenance
+            .as_ref()
+            .map(canonical),
+        Some(want)
+    );
+    let (other, _) = runs::admit(
+        w.pool(),
+        USER,
+        &session,
+        "runs:db:provenance-2",
+        "probe",
+        Some("plan"),
+    )
+    .unwrap();
+    let refused = w
+        .client()
+        .execute(
+            "UPDATE agents.agent_runs SET provenance = $1::text::jsonb WHERE id = $2::text::uuid",
+            &[&provenance.compact(), &other.id],
+        )
+        .unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("agent_runs_provenance_completed_ck"),
+        "{refused:?}"
+    );
+}
+
+#[test]
 fn one_request_id_names_one_request_a_retry_asking_another_task_is_a_replay_and_runs_nothing() {
     let db = db_or_skip!();
     let w = runs_world(db);
@@ -1023,6 +1506,18 @@ fn ran_session(w: &World, user: &str, refusals: usize) -> (String, Json) {
     (session, ran)
 }
 
+fn stored_counts(w: &World, user: &str) -> BTreeMap<String, i64> {
+    w.client()
+        .query(
+            "SELECT status::text, count(*) FROM agents.agent_actions WHERE user_id = $1::text GROUP BY status",
+            &[&user],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
+}
+
 #[test]
 fn a_run_trace_is_the_runs_timed_events_and_its_engine_call_and_another_persons_session_is_not_found()
  {
@@ -1061,6 +1556,212 @@ fn a_run_trace_is_the_runs_timed_events_and_its_engine_call_and_another_persons_
             .1
             .contains("agents.run_not_found")
     );
+}
+
+#[test]
+fn the_log_filters_by_outcome_counts_every_row_and_exports_the_whole_filtered_log_past_one_page() {
+    let db = db_or_skip!();
+    let w = review_world(db);
+    ran_session(&w, R_USER, 7);
+    ran_session(&w, R_OTHER, 2);
+    let me = person(R_USER);
+    let counts = stored_counts(&w, R_USER);
+    let n = |k: &str| counts.get(k).copied().unwrap_or(0);
+    let all = n("executed") + n("refused") + n("failed");
+    assert_eq!(
+        num(&w.query("log.count", &obj([]), &me).data(), "total"),
+        all
+    );
+    assert_eq!(
+        num(
+            &w.query("log.count", &obj([("outcome", Json::str("refused"))]), &me)
+                .data(),
+            "total"
+        ),
+        7
+    );
+    let refused = items(
+        &w.query(
+            "log.mine",
+            &obj([("limit", Json::int(500)), ("outcome", Json::str("refused"))]),
+            &me,
+        )
+        .data(),
+    );
+    assert_eq!(refused.len(), 7);
+    assert!(refused.iter().all(|row| text(row, "status") == "refused"
+        && row.get("refusalCode") == Some(&Json::str("agents.task_not_allowed"))));
+
+    let read = |outcome: Option<&str>| {
+        let mut rows = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut input = vec![("limit".to_owned(), Json::int(3))];
+            if let Some(o) = outcome {
+                input.push(("outcome".to_owned(), Json::str(o)));
+            }
+            if let Some(c) = &cursor {
+                input.push(("cursor".to_owned(), Json::str(c.clone())));
+            }
+            let page = w.query("log.export", &Json::Object(input), &me).data();
+            rows.extend(items(page.get("rows").unwrap()));
+            match page.get("nextCursor") {
+                Some(Json::String(c)) if !c.is_empty() => cursor = Some(c.clone()),
+                _ => break,
+            }
+        }
+        rows
+    };
+    let exported = read(None);
+    assert_eq!(i64::try_from(exported.len()).unwrap(), all);
+    let ids: std::collections::BTreeSet<String> = exported.iter().map(|r| text(r, "id")).collect();
+    assert_eq!(i64::try_from(ids.len()).unwrap(), all);
+    assert!(exported.iter().all(|r| text(r, "agentId") == "probe"));
+    let mut exported_refused: Vec<String> = read(Some("refused"))
+        .iter()
+        .map(|r| text(r, "id"))
+        .collect();
+    exported_refused.sort();
+    let mut refused_ids: Vec<String> = refused.iter().map(|r| text(r, "id")).collect();
+    refused_ids.sort();
+    assert_eq!(exported_refused, refused_ids);
+    let audit = |request: &str| -> Vec<(String, i32, Json)> {
+        w.client()
+            .query(
+                "SELECT kind, row_count, filter::text FROM agents.agent_log_reads WHERE business_key = $1::text",
+                &[&format!("agents:logexport:{R_USER}:{request}")],
+            )
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r.get(0),
+                    r.get(1),
+                    canonical(&json::parse(&r.get::<_, String>(2)).unwrap()),
+                )
+            })
+            .collect()
+    };
+    for _ in 0..2 {
+        w.query(
+            "log.export",
+            &obj([
+                ("limit", Json::int(500)),
+                ("outcome", Json::str("refused")),
+                ("requestId", Json::str("review-export-1")),
+                ("format", Json::str("json")),
+            ]),
+            &me,
+        )
+        .data();
+    }
+    assert_eq!(
+        audit("review-export-1"),
+        [(
+            "export".to_owned(),
+            7,
+            canonical(&obj([
+                ("outcome", Json::str("refused")),
+                ("format", Json::str("json"))
+            ]))
+        )]
+    );
+    w.query(
+        "log.export",
+        &obj([
+            ("limit", Json::int(3)),
+            ("requestId", Json::str("review-export-2")),
+        ]),
+        &me,
+    )
+    .data();
+    assert!(audit("review-export-2").is_empty());
+    assert!(
+        w.query("log.export", &obj([]), &me)
+            .refused()
+            .1
+            .contains("agents.refused.log_mine_limit_unset")
+    );
+    assert!(
+        w.query(
+            "log.export",
+            &obj([
+                ("limit", Json::int(3)),
+                ("cursor", Json::str("not-a-cursor"))
+            ]),
+            &me
+        )
+        .refused()
+        .1
+        .contains("agents.refused.cursor_invalid")
+    );
+}
+
+#[test]
+fn an_export_page_boundary_inside_one_millisecond_skips_no_row_and_its_audit_row_counts_the_rows() {
+    let db = db_or_skip!();
+    let w = review_world(db);
+    let mut c = w.client();
+    let session: String = c
+        .query_one(
+            "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
+             VALUES ($1::text, 'probe', '{\"limits\":{},\"tools\":[]}'::jsonb, 1) RETURNING id::text",
+            &[&R_USER],
+        )
+        .unwrap()
+        .get(0);
+    let times = [
+        "2026-11-07T09:00:00.123456Z",
+        "2026-11-07T09:00:00.123300Z",
+        "2026-11-07T09:00:00.123100Z",
+        "2026-11-07T09:00:00.122900Z",
+    ];
+    for (sequence, at) in times.iter().enumerate() {
+        let sequence = i32::try_from(sequence).unwrap();
+        c.execute(
+            "INSERT INTO agents.agent_actions (session_id, user_id, agent_id, sequence, kind, status, user_message_key, hash, occurred_at)
+             VALUES ($1::text::uuid, $2::text, 'probe', $3, 'tool_call', 'executed', 'agents.ok', $4::text, $5::text::timestamptz)",
+            &[&session, &R_USER, &sequence, &format!("test-hash-{sequence}"), at],
+        )
+        .unwrap();
+    }
+    let me = person(R_USER);
+    let mut ids: Vec<String> = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut input = vec![
+            ("limit".to_owned(), Json::int(1)),
+            ("requestId".to_owned(), Json::str("review-export-ms")),
+        ];
+        if let Some(cur) = &cursor {
+            input.push(("cursor".to_owned(), Json::str(cur.clone())));
+        }
+        let page = w.query("log.export", &Json::Object(input), &me).data();
+        ids.extend(
+            items(page.get("rows").unwrap())
+                .iter()
+                .map(|r| text(r, "id")),
+        );
+        match page.get("nextCursor") {
+            Some(Json::String(cur)) if !cur.is_empty() => cursor = Some(cur.clone()),
+            _ => break,
+        }
+    }
+    assert_eq!(ids.len(), times.len());
+    assert_eq!(
+        ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
+        times.len()
+    );
+    let audit: Vec<i32> = c
+        .query(
+            "SELECT row_count FROM agents.agent_log_reads WHERE business_key = $1::text",
+            &[&format!("agents:logexport:{R_USER}:review-export-ms")],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(audit, [i32::try_from(times.len()).unwrap()]);
 }
 
 const S_USER: &str = "11111111-1111-4111-8111-111111111111";
@@ -1139,6 +1840,38 @@ fn commit(pool: &Pool, key: &str, amount: &str) -> Result<Reservation, HoldError
     })
 }
 
+fn reservations(db: &TestDb) -> Vec<(String, String)> {
+    db.client()
+        .query(
+            "SELECT reservation_key, status FROM agents.spend_reservations WHERE user_id = $1::text ORDER BY reservation_key",
+            &[&S_USER],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
+}
+
+fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    list.iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect()
+}
+
+#[test]
+fn refuses_a_reservation_above_the_per_call_cap_and_writes_nothing() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    let d = denied(reserve(pool, "too-big", "2.01", at("2026-10-23T12:00:00Z")));
+    assert_eq!(d.error.code, "agents.spend_limit");
+    assert_eq!(
+        db.count("SELECT count(*) FROM agents.spend_reservations"),
+        0
+    );
+}
+
 #[test]
 fn refuses_another_users_session_and_a_different_asset_without_converting() {
     let db = db_or_skip!();
@@ -1155,6 +1888,28 @@ fn refuses_another_users_session_and_a_different_asset_without_converting() {
         &hold_of(SESSION, "k", "OTHER", "1", system_now()),
     ));
     assert_eq!(d.error.code, "agents.spend_limit_invalid");
+}
+
+#[test]
+fn counts_a_previous_week_against_the_session_cap_but_not_the_new_week() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "5", "5", "5");
+    let last_week = reserve(pool, "last", "5", at("2026-10-18T12:00:00Z")).unwrap();
+    assert_eq!(last_week.status, "held");
+    let d = denied(reserve(pool, "this", "1", at("2026-10-23T12:00:00Z")));
+    assert_eq!(d.error.code, "agents.spend_limit");
+    assert!(
+        d.params
+            .contains(&("scope".to_owned(), Json::str("session"))),
+        "{:?}",
+        d.params
+    );
+    holds::release(pool, S_USER, "last").unwrap();
+    let again = reserve(pool, "this", "5", at("2026-10-23T12:00:00Z")).unwrap();
+    assert_eq!(again.status, "held");
+    assert!(!again.replayed);
 }
 
 #[test]
@@ -1204,5 +1959,151 @@ fn two_identical_concurrent_reservations_leave_one_hold() {
     assert_eq!(
         db.count("SELECT count(*) FROM agents.spend_reservations"),
         1
+    );
+}
+
+#[test]
+fn a_blank_reservation_amount_refuses_and_does_not_insert() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    match spend::parse_spend_amount(Some(" "), "reservation") {
+        Err(spend::SpendError::Agent(a)) => assert_eq!(a.code, "agents.spend_limit_unset"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert_eq!(
+        db.count("SELECT count(*) FROM agents.spend_reservations"),
+        0
+    );
+}
+
+#[test]
+fn a_blank_hold_age_releases_nothing() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    let now = at("2026-10-23T12:00:00Z");
+    reserve(pool, "stay-blank", "1", at("2020-01-01T00:00:00Z")).unwrap();
+    for max_age in [Some(""), Some("   "), None] {
+        match holds::release_stale_holds(pool, max_age, now) {
+            Err(HoldError::Denied(d)) => {
+                assert_eq!(d.error.code, "agents.spend_hold_max_age_unset");
+                assert_eq!(d.error.user_key, "agents.refused.spend_hold_max_age_unset");
+            }
+            other => panic!("expected a refusal for {max_age:?}, got {other:?}"),
+        }
+    }
+    for bad in ["-1", "nope"] {
+        match holds::release_stale_holds(pool, Some(bad), now) {
+            Err(HoldError::Denied(d)) => assert_eq!(d.error.code, "agents.spend_limit_invalid"),
+            other => panic!("expected a refusal for {bad}, got {other:?}"),
+        }
+    }
+    assert_eq!(reservations(&db), pairs(&[("stay-blank", "held")]));
+}
+
+#[test]
+fn releases_an_old_hold_with_no_usage_and_leaves_a_younger_hold() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    let now = at("2026-10-23T12:00:00Z");
+    reserve(pool, "old-free", "1", at("2026-10-23T10:00:00Z")).unwrap();
+    reserve(pool, "young", "1", at("2026-10-23T11:59:30Z")).unwrap();
+    assert_eq!(
+        holds::release_stale_holds(pool, Some("3600"), now).unwrap(),
+        1
+    );
+    assert_eq!(
+        reservations(&db),
+        pairs(&[("old-free", "released"), ("young", "held")])
+    );
+    assert_eq!(
+        holds::release_stale_holds(pool, Some("3600"), now).unwrap(),
+        0
+    );
+}
+
+#[test]
+fn leaves_an_old_hold_when_a_usage_record_matches_the_reservation_key() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    let now = at("2026-10-23T12:00:00Z");
+    reserve(pool, "used-key", "1", at("2026-10-23T10:00:00Z")).unwrap();
+    db.client()
+        .batch_execute(&format!(
+            "INSERT INTO agents.usage_windows (session_id, window_id) VALUES ('{SESSION}', 'w-stale');
+             INSERT INTO agents.usage_records (session_id, window_id, request_id, task, provider_id, model,
+               input_tokens, output_tokens, input_price_per_million, output_price_per_million)
+             VALUES ('{SESSION}', 'w-stale', 'used-key', 'plan', 'primary', 'reasoning-lg', 1, 1, 1, 1);
+             INSERT INTO agents.think_claims (session_id, request_id) VALUES ('{SESSION}', 'used-key');"
+        ))
+        .unwrap();
+    assert_eq!(
+        holds::release_stale_holds(pool, Some("60"), now).unwrap(),
+        0
+    );
+    assert_eq!(reservations(&db), pairs(&[("used-key", "held")]));
+    assert_eq!(
+        db.count(&format!(
+            "SELECT count(*) FROM agents.think_claims WHERE session_id = '{SESSION}' AND request_id = 'used-key'"
+        )),
+        1
+    );
+}
+
+#[test]
+fn releases_an_old_hold_and_deletes_its_think_claim_in_the_same_transaction() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    let now = at("2026-10-23T12:00:00Z");
+    reserve(pool, "crashed", "1", at("2026-10-23T10:00:00Z")).unwrap();
+    reserve(pool, "fresh", "1", now).unwrap();
+    db.client()
+        .batch_execute(&format!(
+            "INSERT INTO agents.think_claims (session_id, request_id) VALUES ('{SESSION}', 'crashed'), ('{SESSION}', 'fresh')"
+        ))
+        .unwrap();
+    assert_eq!(
+        holds::release_stale_holds(pool, Some("60"), now).unwrap(),
+        1
+    );
+    assert_eq!(
+        reservations(&db),
+        pairs(&[("crashed", "released"), ("fresh", "held")])
+    );
+    let claims: Vec<String> = db
+        .client()
+        .query(
+            "SELECT request_id FROM agents.think_claims WHERE session_id = $1::text::uuid ORDER BY request_id",
+            &[&SESSION],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(claims, ["fresh"]);
+}
+
+#[test]
+fn treats_a_zero_max_age_as_a_real_age_and_keeps_a_row_that_is_not_strictly_older() {
+    let db = db_or_skip!();
+    let store = spend_db(&db);
+    let pool = store.pool().unwrap();
+    set_caps(pool, "2", "3", "4");
+    let now = at("2026-10-23T12:00:00.000Z");
+    reserve(pool, "exact", "1", now).unwrap();
+    reserve(pool, "older", "1", Instant(now.0 - 1)).unwrap();
+    assert_eq!(holds::release_stale_holds(pool, Some("0"), now).unwrap(), 1);
+    assert_eq!(
+        reservations(&db),
+        pairs(&[("exact", "held"), ("older", "released")])
     );
 }

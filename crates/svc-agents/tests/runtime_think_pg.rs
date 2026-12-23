@@ -16,7 +16,7 @@ use std::time::Duration;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
-use service_kit::time::Instant;
+use service_kit::time::{Instant, js_date};
 use support::TestDb;
 use svc_agents::audit::{self, Action};
 use svc_agents::boot::{BootAgent, register_agents};
@@ -25,18 +25,20 @@ use svc_agents::door::system_now;
 use svc_agents::gateway::Gateway;
 use svc_agents::gateway::providers::{
     ChatMessage, CompletionRequest, CompletionResult, EmbedRequest, EmbedResult, Failure, Health,
-    MockOptions, MockProvider, Provider, Role, TokenUsage, mock_input_tokens, mock_output_tokens,
+    MockOptions, MockProvider, Provider, ProviderError, Role, TokenUsage, mock_input_tokens,
+    mock_output_tokens,
 };
 use svc_agents::gateway::routing::{Capability, Engine, Route, RoutingTable, parse_routing_table};
 use svc_agents::metering::Metering;
 use svc_agents::metering::meter;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
+use svc_agents::metering::settle;
 use svc_agents::metering::spend::{self, SetInput};
 use svc_agents::runtime::guardrails::{Refusal, parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::holds::{self, ReserveInput};
 use svc_agents::runtime::{
-    self, Rt, RunError, Runtime, SessionRecord, ThinkInput, ThinkResult, estimate_input_tokens,
-    usage_cost,
+    self, ACTION_COMPLETED, ACTION_REJECTED, Rt, RunError, Runtime, SessionRecord, ThinkInput,
+    ThinkResult, estimate_input_tokens, usage_cost,
 };
 
 const USER_A: &str = "11111111-1111-4111-8111-111111111111";
@@ -197,6 +199,15 @@ impl Ledger for FakeLedger {
 struct FakeBus(Arc<Mutex<Vec<(String, Json)>>>);
 
 impl FakeBus {
+    fn emitted(&self, subject: &str) -> Vec<Json> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(s, _)| s == subject)
+            .map(|(_, e)| e.get("payload").unwrap().clone())
+            .collect()
+    }
     fn serialised(&self) -> String {
         Json::Array(
             self.0
@@ -346,6 +357,15 @@ fn mock(fail_first: u32) -> Arc<MockProvider> {
     ))
 }
 
+fn down() -> ProviderError {
+    ProviderError {
+        message: "upstream is down".to_owned(),
+        provider_id: "primary".to_owned(),
+        retryable: true,
+        status: Some(503),
+    }
+}
+
 struct World {
     db: TestDb,
     store: Store,
@@ -443,6 +463,10 @@ impl World {
         audit::for_session(self.pool(), session, 500).unwrap()
     }
 
+    fn last(&self, session: &str) -> Action {
+        self.log(session).pop().unwrap()
+    }
+
     fn count(&self, sql: &str, session: &str) -> i64 {
         self.db.client().query_one(sql, &[&session]).unwrap().get(0)
     }
@@ -532,6 +556,25 @@ impl World {
         .unwrap();
     }
 
+    fn reserve(&self, session: &str, key: &str, amount: Amount, now: Instant) {
+        holds::reserve(
+            self.pool(),
+            &ReserveInput {
+                user_id: USER_A,
+                session_id: session,
+                reservation_key: key,
+                asset_id: FEE,
+                amount,
+                now,
+                agent_cap: None,
+                funds: None,
+                overage_grace: None,
+                team_run: false,
+            },
+        )
+        .unwrap();
+    }
+
     fn flaky(&self, fail_commits: i32, release_fails: bool) {
         self.db
             .client()
@@ -616,8 +659,126 @@ fn agent_code(r: Result<ThinkResult, RunError>) -> &'static str {
     }
 }
 
+fn kind_status(a: &Action) -> String {
+    format!("{}:{}", a.kind, a.status)
+}
+
 fn s(v: &str) -> Json {
     Json::str(v)
+}
+
+#[test]
+fn serves_each_task_on_the_model_its_route_configures() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let plan = think(&w.x(), &session.id, "r-plan", "plan").unwrap();
+    let quick = think(&w.x(), &session.id, "r-quick", "quick").unwrap();
+    assert_eq!(plan.route.model, "reasoning-lg");
+    assert_eq!(quick.route.model, "fast-sm");
+    assert!(plan.text.contains("reasoning-lg"));
+    assert!(quick.text.contains("fast-sm"));
+    assert_eq!(plan.action.model.as_deref(), Some("reasoning-lg"));
+}
+
+#[test]
+fn applies_the_route_output_ceiling_and_lets_a_caller_ask_for_less_but_not_more() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let capped = think_max(&w.x(), &session.id, "r-capped", "quick", 4096).unwrap();
+    assert!(capped.usage.output_tokens <= 64);
+    assert_eq!(capped.usage, expected_usage("quick", None).1);
+    let tighter = think_max(&w.x(), &session.id, "r-tight", "quick", 8).unwrap();
+    assert!(tighter.usage.output_tokens <= 8);
+}
+
+#[test]
+fn is_data_not_code_swapping_the_table_reroutes_without_touching_a_caller() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let before = think(&w.x(), &session.id, "r-1", "plan").unwrap();
+    assert_eq!(before.route.model, "reasoning-lg");
+    let swapped = Gateway::new(
+        vec![w.provider.clone() as Arc<dyn Provider>],
+        parse_routing_table(
+            r#"{"routes":[{"task":"plan","providerId":"primary","model":"fast-sm","maxOutputTokens":32,"price":{"inputPerMillion":"0.25","outputPerMillion":"1.25"}}]}"#,
+        )
+        .unwrap(),
+    );
+    let after = think(&w.rt(&w.plain, &swapped, &w.m), &session.id, "r-2", "plan").unwrap();
+    assert_eq!(after.route.model, "fast-sm");
+    assert!(after.text.contains("fast-sm"));
+}
+
+#[test]
+fn refuses_an_unrouted_task_and_logs_the_attempt() {
+    let w = world_or_skip!();
+    let session = w.open();
+    assert_eq!(
+        agent_code(think(&w.x(), &session.id, "r-nope", "does.not.exist")),
+        "agents.route_not_found"
+    );
+    let last = w.last(&session.id);
+    assert_eq!(kind_status(&last), "completion:failed");
+    assert_eq!(last.task.as_deref(), Some("does.not.exist"));
+}
+
+#[test]
+fn refuses_a_route_whose_provider_is_not_registered() {
+    let w = world_or_skip!();
+    let session = w.open();
+    assert_eq!(
+        agent_code(think(&w.x(), &session.id, "r-orphan", "orphan")),
+        "agents.route_not_found"
+    );
+}
+
+#[test]
+fn refuses_an_engine_call_the_agent_is_not_permitted_to_make_and_bills_nothing() {
+    let w = world_or_skip!();
+    let session = w.open();
+    assert!(matches!(
+        think(&w.x(), &session.id, "r-vec", "vectors"),
+        Err(RunError::Refused { .. })
+    ));
+    assert_eq!(w.provider.call_count(), 0);
+    assert_eq!(w.ledger.available(USER_A), "1000");
+    let last = w.last(&session.id);
+    assert_eq!(kind_status(&last), "completion:refused");
+    assert_eq!(last.task.as_deref(), Some("vectors"));
+}
+
+#[test]
+fn refuses_a_call_that_could_cross_the_session_spend_ceiling_before_spending_anything() {
+    let w = world_or_skip!();
+    let session = w.open_as(USER_A, "thrifty");
+    let r = refusal(think(&w.x(), &session.id, "r-spend", "plan"));
+    assert_eq!(r.code, "agents.spend_limit");
+    assert_eq!(w.provider.call_count(), 0);
+    assert_eq!(w.ledger.available(USER_A), "1000");
+    assert_eq!(w.ledger.totals(), "0");
+}
+
+#[test]
+fn a_charge_that_lands_exactly_on_the_ceiling_commits_its_real_cost() {
+    let w = world_or_skip!();
+    let (r, usage) = expected_usage("quick", Some(1));
+    let expected = cost_of(&r, usage);
+    assert!(expected > Amount::ZERO);
+    w.register(&guardrail(
+        "exact-cap",
+        1,
+        Some(&format_amount(expected)),
+        "",
+    ));
+    let session = w.open_as(USER_A, "exact-cap");
+    assert_eq!(
+        session.guardrail.limits.max_spend_per_session,
+        Some(expected)
+    );
+    let result = think_max(&w.x(), &session.id, "exact-one", "quick", 1).unwrap();
+    assert_eq!(result.cost, expected);
+    assert!(result.metered);
+    assert_eq!(w.session_spend(&session.id), expected);
 }
 
 #[test]
@@ -661,6 +822,33 @@ fn overlapping_thinks_that_each_fit_alone_do_not_both_commit_past_the_ceiling() 
 }
 
 #[test]
+fn a_null_spend_ceiling_stays_null_while_overlapping_thinks_commit_their_real_costs() {
+    let w = world_or_skip!();
+    let session = w.open();
+    assert_eq!(session.guardrail.limits.max_spend_per_session, None);
+    let gate = Gated::new(&w.provider, Mode::Both);
+    let gated = Gateway::new(vec![gate.clone() as Arc<dyn Provider>], table());
+    let local = w.rt(&w.plain, &gated, &w.m);
+    let (r, usage) = expected_usage("plan", None);
+    let expected = cost_of(&r, usage);
+    let (a, b) = std::thread::scope(|sc| {
+        let left = sc.spawn(|| think(&local, &session.id, "null-a", "plan"));
+        let right = sc.spawn(|| think(&local, &session.id, "null-b", "plan"));
+        gate.wait_ready();
+        gate.release();
+        (
+            left.join().unwrap().unwrap(),
+            right.join().unwrap().unwrap(),
+        )
+    });
+    assert_eq!(a.cost, expected);
+    assert_eq!(b.cost, expected);
+    let stored = runtime::session(w.pool(), &session.id).unwrap().unwrap();
+    assert_eq!(stored.guardrail.limits.max_spend_per_session, None);
+    assert_eq!(w.usage_rows(&session.id), 2);
+}
+
+#[test]
 fn refuses_a_run_when_the_user_has_set_no_spend_limit_before_the_provider_is_called() {
     let w = world_or_skip!();
     let session = w.open();
@@ -675,6 +863,24 @@ fn refuses_a_run_when_the_user_has_set_no_spend_limit_before_the_provider_is_cal
     assert_eq!(r.user_message_key, "agents.refused.spend_limit_unset");
     assert_eq!(w.provider.call_count(), before);
     assert_eq!(w.ledger.totals(), "0");
+}
+
+#[test]
+fn holds_the_route_worst_case_commits_the_real_cost_once_and_refuses_a_second_call_past_the_cap() {
+    let w = world_or_skip!();
+    let worst = worst_of("quick", Some(1));
+    w.cap(USER_A, &format_amount(worst), "cap-once");
+    let session = w.open();
+    let x = w.rt(&w.gated, &w.gateway, &w.m);
+    let before = w.provider.call_count();
+    let result = think_max(&x, &session.id, "cap-a", "quick", 1).unwrap();
+    assert!(result.cost <= worst);
+    assert_eq!(w.holds_by_status(USER_A), [("committed".to_owned(), 1)]);
+    assert_eq!(
+        refusal(think_max(&x, &session.id, "cap-b", "quick", 1)).code,
+        "agents.spend_limit"
+    );
+    assert_eq!(w.provider.call_count(), before + 1);
 }
 
 fn over_cap(w: &World) -> (Gateway, Amount, String) {
@@ -764,6 +970,29 @@ fn retries_an_over_cap_commit_without_calling_the_provider_again() {
         "one failed commit, then one retried"
     );
     assert_eq!(w.claims(&session.id, "over-cap-retry"), 0);
+}
+
+#[test]
+fn releases_the_claim_and_the_hold_together_when_an_over_cap_commit_still_fails() {
+    let w = world_or_skip!();
+    let (gateway, _, cap) = over_cap(&w);
+    w.cap(USER_A, &cap, "over-cap-give-up");
+    let session = w.open();
+    w.flaky(2, true);
+    let before = w.provider.call_count();
+    match think(
+        &w.rt(&w.gated, &gateway, &w.m),
+        &session.id,
+        "over-cap-give-up",
+        "plan",
+    ) {
+        Err(RunError::Store(e)) => assert!(e.message.contains("release unavailable"), "{e}"),
+        other => panic!("expected 'release unavailable', got {other:?}"),
+    }
+    assert_eq!(w.provider.call_count(), before + 1);
+    assert_eq!(w.commit_attempts(), 2);
+    assert_eq!(w.hold_status(USER_A, "over-cap-give-up"), "held");
+    assert_eq!(w.claims(&session.id, "over-cap-give-up"), 0);
 }
 
 #[test]
@@ -878,6 +1107,23 @@ fn metering_off_repeats_a_request_id_only_after_a_new_hold_that_fits_the_committ
 }
 
 #[test]
+fn an_in_flight_hold_does_not_authorize_another_provider_call() {
+    let w = world_or_skip!();
+    let worst = worst_of("plan", None);
+    w.cap(USER_A, &format_amount(worst), "off-inflight");
+    let session = w.open();
+    w.reserve(&session.id, "off-inflight", worst, system_now());
+    let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
+    let before = w.provider.call_count();
+    assert_eq!(
+        agent_code(think(&x, &session.id, "off-inflight", "plan")),
+        "agents.spend_reservation_conflict"
+    );
+    assert_eq!(w.provider.call_count(), before);
+    assert_eq!(w.holds_by_status(USER_A), [("held".to_owned(), 1)]);
+}
+
+#[test]
 fn concurrent_metering_off_thinks_with_one_request_id_call_the_provider_once() {
     let w = world_or_skip!();
     w.cap(USER_A, "1000", "off-concurrent");
@@ -904,6 +1150,29 @@ fn concurrent_metering_off_thinks_with_one_request_id_call_the_provider_once() {
 }
 
 #[test]
+fn reconcile_spend_holds_releases_an_old_hold_only_when_an_age_is_set() {
+    let w = world_or_skip!();
+    w.cap(USER_A, "1000", "reconcile-age");
+    let session = w.open();
+    w.reserve(
+        &session.id,
+        "stale-runtime",
+        amt("1"),
+        js_date("2020-01-01T00:00:00Z").unwrap(),
+    );
+    match holds::release_stale_holds(w.pool(), Some("   "), system_now()) {
+        Err(holds::HoldError::Denied(d)) => {
+            assert_eq!(d.error.code, "agents.spend_hold_max_age_unset");
+        }
+        other => panic!("expected the age refused, got {other:?}"),
+    }
+    assert_eq!(w.hold_status(USER_A, "stale-runtime"), "held");
+    let released = holds::release_stale_holds(w.pool(), Some("1"), system_now()).unwrap();
+    assert_eq!(released, 1);
+    assert_eq!(w.hold_status(USER_A, "stale-runtime"), "released");
+}
+
+#[test]
 fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_running_session() {
     let w = world_or_skip!();
     let session = w.open();
@@ -920,6 +1189,65 @@ fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_runnin
     let next = w.open();
     assert_eq!(next.guardrail_version, 2);
     assert!(next.guardrail.tools.iter().any(|t| t.name == "trade.close"));
+}
+
+#[test]
+fn operator_kill_survives_boot_re_register_of_the_guardrail() {
+    let w = world_or_skip!();
+    w.db.client()
+        .execute(
+            "UPDATE agents.agent_definitions SET enabled = false WHERE agent_id = 'probe'",
+            &[],
+        )
+        .unwrap();
+    let refused = |w: &World| match runtime::open_session(&w.x(), USER_A, "probe") {
+        Err(RunError::Agent(d)) => d.error.code,
+        other => panic!("expected the agent refused, got {other:?}"),
+    };
+    assert_eq!(refused(&w), "agents.agent_not_found");
+    w.register(&guardrail("probe", 9, None, CLOSE_TOOL));
+    let (g, enabled) = runtime::agent_definition(w.pool(), "probe")
+        .unwrap()
+        .unwrap();
+    assert!(!enabled);
+    assert_eq!(g.version, 9);
+    assert_eq!(refused(&w), "agents.agent_not_found");
+}
+
+#[test]
+fn refuses_everything_on_a_closed_session() {
+    let w = world_or_skip!();
+    let session = w.open();
+    runtime::close_session(&w.x(), &session.id).unwrap();
+    assert_eq!(
+        agent_code(think(&w.x(), &session.id, "r-late", "plan")),
+        "agents.session_closed"
+    );
+}
+
+#[test]
+fn records_every_action_including_the_ones_that_were_refused() {
+    let w = world_or_skip!();
+    let session = w.open();
+    think(&w.x(), &session.id, "r-a", "plan").unwrap();
+    think(&w.x(), &session.id, "r-q", "quick").unwrap();
+    let _ = think(&w.x(), &session.id, "r-vec", "vectors").unwrap_err();
+    runtime::close_session(&w.x(), &session.id).unwrap();
+    let log = w.log(&session.id);
+    assert_eq!(
+        log.iter().map(kind_status).collect::<Vec<_>>(),
+        [
+            "session_open:executed",
+            "completion:executed",
+            "completion:executed",
+            "completion:refused",
+            "session_close:executed",
+        ]
+    );
+    assert_eq!(
+        log.iter().map(|a| a.sequence).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4]
+    );
 }
 
 fn append_only(w: &World, sql: &str, session: &str) {
@@ -953,6 +1281,73 @@ fn is_append_only_a_delete_is_rejected_by_the_database() {
         &session.id,
     );
     assert!(w.log(&session.id).iter().any(|a| a.status == "refused"));
+}
+
+#[test]
+fn cannot_be_edited_even_to_correct_it() {
+    let w = world_or_skip!();
+    let session = w.open();
+    think(&w.x(), &session.id, "r-a", "plan").unwrap();
+    append_only(
+        &w,
+        "UPDATE agents.agent_actions SET cost = 0 WHERE session_id = $1::text::uuid",
+        &session.id,
+    );
+}
+
+#[test]
+fn chains_each_sessions_actions_so_a_rewrite_around_the_service_is_detectable() {
+    let w = world_or_skip!();
+    let session = w.open();
+    think(&w.x(), &session.id, "r-a", "plan").unwrap();
+    think(&w.x(), &session.id, "r-b", "quick").unwrap();
+    assert_eq!(
+        audit::verify_chain(w.pool(), &session.id).unwrap(),
+        audit::Chain::Ok
+    );
+    let log = w.log(&session.id);
+    assert_eq!(log[0].prev_hash, None);
+    assert_eq!(log[1].prev_hash.as_deref(), Some(log[0].hash.as_str()));
+    assert_eq!(log[2].prev_hash.as_deref(), Some(log[1].hash.as_str()));
+}
+
+#[test]
+fn detects_a_row_whose_contents_no_longer_match_its_hash() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let row = w.log(&session.id).remove(0);
+    let params: Vec<(String, Json)> = match &row.user_message_params {
+        Json::Object(f) => f.clone(),
+        _ => Vec::new(),
+    };
+    let hash = |status: &str| {
+        audit::hash_action(
+            &audit::Hashable {
+                session_id: &row.session_id,
+                user_id: &row.user_id,
+                agent_id: &row.agent_id,
+                sequence: row.sequence,
+                kind: &row.kind,
+                status,
+                tool: row.tool.as_deref(),
+                task: row.task.as_deref(),
+                provider_id: row.provider_id.as_deref(),
+                model: row.model.as_deref(),
+                input_tokens: row.input_tokens,
+                output_tokens: row.output_tokens,
+                cost: row.cost,
+                refusal_code: row.refusal_code.as_deref(),
+                user_message_key: &row.user_message_key,
+                params: &params,
+                input_digest: row.input_digest.as_deref(),
+                output_digest: row.output_digest.as_deref(),
+                occurred_at: row.occurred_at,
+            },
+            row.prev_hash.as_deref(),
+        )
+    };
+    assert_eq!(hash(&row.status), row.hash);
+    assert_ne!(hash("refused"), row.hash);
 }
 
 fn is_digest(d: Option<&str>) -> bool {
@@ -993,6 +1388,115 @@ fn gives_a_user_their_own_log_and_only_their_own() {
     let log = audit::for_user(w.pool(), USER_A, 100, None).unwrap();
     assert!(!log.is_empty());
     assert!(log.iter().all(|e| e.user_id == USER_A));
+}
+
+#[test]
+fn keys_every_log_line_for_i18n_rather_than_shipping_prose() {
+    let w = world_or_skip!();
+    let session = w.open();
+    think(&w.x(), &session.id, "r-a", "plan").unwrap();
+    let _ = think(&w.x(), &session.id, "r-vec", "vectors").unwrap_err();
+    let log = w.log(&session.id);
+    assert_eq!(log.len(), 3);
+    for action in log {
+        assert!(
+            action.user_message_key.starts_with("agents."),
+            "{}",
+            action.user_message_key
+        );
+    }
+}
+
+#[test]
+fn bills_nothing_when_the_engine_is_down_and_says_so_in_the_log() {
+    let w = world_or_skip!();
+    let session = w.open();
+    w.provider.break_with(down());
+    assert!(matches!(
+        think(&w.x(), &session.id, "r-down", "plan"),
+        Err(RunError::Agent(_))
+    ));
+    assert_eq!(w.ledger.available(USER_A), "1000");
+    assert_eq!(w.ledger.house(), "0");
+    assert_eq!(w.usage_rows(&session.id), 0);
+    let last = w.last(&session.id);
+    assert_eq!(kind_status(&last), "completion:failed");
+    assert_eq!(last.user_message_key, "agents.error.engine_unavailable");
+    assert_eq!(w.ledger.totals(), "0");
+}
+
+#[test]
+fn bills_once_when_a_transient_failure_is_retried_under_the_same_request_id() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let flaky = Gateway::new(vec![mock(1) as Arc<dyn Provider>], table());
+    let x = w.rt(&w.plain, &flaky, &w.m);
+    assert!(matches!(
+        think(&x, &session.id, "same-request", "plan"),
+        Err(RunError::Agent(_))
+    ));
+    let ok = think(&x, &session.id, "same-request", "plan").unwrap();
+    let settlement = settle::settle_window(
+        &w.m,
+        w.pool(),
+        &session.id,
+        ok.window_id.as_deref().unwrap(),
+        system_now(),
+    )
+    .unwrap();
+    assert_eq!(settlement.amount, cost_of(&ok.route, ok.usage));
+    assert_eq!(w.ledger.house(), format_amount(settlement.amount));
+    assert_eq!(w.ledger.totals(), "0");
+}
+
+#[test]
+fn does_not_route_to_a_provider_that_is_already_known_to_be_unhealthy() {
+    let w = world_or_skip!();
+    let session = w.open();
+    w.provider.break_with(down());
+    assert_eq!(
+        agent_code(think(&w.x(), &session.id, "r-x", "plan")),
+        "agents.provider_unavailable"
+    );
+    assert_eq!(w.provider.call_count(), 0);
+}
+
+#[test]
+fn recovers_without_leaving_a_partial_charge_behind() {
+    let w = world_or_skip!();
+    let session = w.open();
+    w.provider.break_with(down());
+    let _ = think(&w.x(), &session.id, "r-1", "plan");
+    w.provider.repair();
+    let ok = think(&w.x(), &session.id, "r-2", "plan").unwrap();
+    let settlement = settle::settle_window(
+        &w.m,
+        w.pool(),
+        &session.id,
+        ok.window_id.as_deref().unwrap(),
+        system_now(),
+    )
+    .unwrap();
+    assert_eq!(settlement.amount, cost_of(&ok.route, ok.usage));
+    assert_eq!(w.ledger.totals(), "0");
+}
+
+#[test]
+fn publishes_a_completed_action_a_rejected_action_and_a_settled_window() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let call = think(&w.x(), &session.id, "r-a", "plan").unwrap();
+    let refused = refusal(think(&w.x(), &session.id, "r-vec", "vectors"));
+    let window = call.window_id.clone().unwrap();
+    settle::settle_window(&w.m, w.pool(), &session.id, &window, system_now()).unwrap();
+    assert!(!w.bus.emitted(ACTION_COMPLETED).is_empty());
+    let rejected = &w.bus.emitted(ACTION_REJECTED)[0];
+    assert_eq!(rejected.get("refusalCode"), Some(&s(&refused.code)));
+    assert_eq!(rejected.get("task"), Some(&s("vectors")));
+    assert_eq!(rejected.get("tool"), Some(&Json::Null));
+    let settled = &w.bus.emitted(settle::USAGE_SETTLED)[0];
+    assert_eq!(settled.get("assetId"), Some(&s(FEE)));
+    assert_eq!(settled.get("windowId"), Some(&s(&window)));
 }
 
 #[test]
