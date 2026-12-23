@@ -6,7 +6,7 @@ import type { Area, Room } from './rooms/room';
 const leftFor = (gone: string, area: Area, rows: readonly (readonly [path: string, title: NavigationCopyKey])[]): Room[] =>
   rows.map(([path, title]) => ({ path, title, description: title, area, hidden: true, gone }));
 
-// The addresses of the rooms that left the app. Old links and notifications still carry them, so on the beta each opens the page in `gone`, with a note that names the room.
+// The addresses of the rooms that left the app. Old links and notifications still carry them, so each opens the page in `gone`, with a note that names the room.
 export const goneRooms: readonly Room[] = [
   ...leftFor('/trade', 'trade', [
     ['/trade/margin', 'Margin'],
@@ -132,6 +132,6 @@ export const goneRooms: readonly Room[] = [
 ];
 
 const onTheBeta = (): readonly Room[] => (betaRooms() ? goneRooms : []);
-export const goneRoomAt = (path: string): Room | undefined => onTheBeta().find((room) => room.path === path);
-export const goneRoomUnder = (path: string): Room | undefined =>
-  onTheBeta().find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);
+export const goneRoomAt = (path: string, left = onTheBeta()): Room | undefined => left.find((room) => room.path === path);
+export const goneRoomUnder = (path: string, left = onTheBeta()): Room | undefined =>
+  left.find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);

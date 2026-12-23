@@ -62,7 +62,7 @@ export async function notifyOwnersOfMarketHalt(notify: NotifyService, input: Mar
           cancels: 'available',
           orderIds,
         },
-        href: `/trade/${journal.marketId}`,
+        href: '/trade',
         severity: 'action',
         sourceSubject: MARKET_HALT_SUBJECT,
         sourceIdempotencyKey: journal.epoch,

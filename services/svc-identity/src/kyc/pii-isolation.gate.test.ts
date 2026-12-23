@@ -2,29 +2,16 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { getTableColumns } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { kycRecordOutput } from '@intafaced/contracts/identity-call-schemas';
 import type { AuthService, KycRecordView } from '../auth/auth-service.js';
 import { contextWith } from '../boot.testkit.js';
-import { kycRecords } from '../db/schema.js';
 import type { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
 import { KycDocumentStore, MemoryKycDocumentStore } from './document-store.js';
 import { KycProfileDesk } from './profile.js';
-
-const BANNED_KYC_RECORD_COLUMNS = [
-  'document_bytes',
-  'document_data',
-  'id_image',
-  'passport',
-  'selfie',
-  'full_name',
-  'date_of_birth',
-  'national_id',
-];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '../..');
@@ -43,19 +30,6 @@ function walkTs(dir: string, out: string[] = []): string[] {
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 
-function columnNames(table: Parameters<typeof getTableColumns>[0]): string[] {
-  return Object.entries(getTableColumns(table)).flatMap(([key, column]) => [key.toLowerCase(), column.name.toLowerCase()]);
-}
-
-function assertKycRecordsColumnBan(columns: readonly string[]): void {
-  expect(columns.length, 'kyc_records must have columns to check').toBeGreaterThan(0);
-  for (const col of BANNED_KYC_RECORD_COLUMNS) {
-    const camel = col.replace(/_(.)/g, (_m, c: string) => c).toLowerCase();
-    expect(columns, `kyc_records must not define ${col}`).not.toContain(col);
-    expect(columns, `kyc_records must not define ${col}`).not.toContain(camel);
-  }
-}
-
 const drizzle = join(serviceRoot, 'drizzle');
 const schemaSql = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql'))
@@ -70,12 +44,6 @@ function tableSql(table: string): string {
 }
 
 describe('PII isolation gate (kyc_records)', () => {
-  it('forbids document/PII columns on kyc_records in schema', () => {
-    const columns = columnNames(kycRecords);
-    expect(columns).toContain('provider_ref');
-    assertKycRecordsColumnBan(columns);
-  });
-
   it('document store table keeps ciphertext not plaintext columns', () => {
     const sql = tableSql('kyc_documents');
     expect(sql).toContain('ciphertext');

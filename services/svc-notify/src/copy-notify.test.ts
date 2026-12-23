@@ -44,7 +44,7 @@ describe('copy notices (J-copy-bots-otc-03 #6)', () => {
       kind: 'trade.copy.skipped',
       titleKey: 'notify.trade.copy_skipped.title',
       bodyKey: 'notify.trade.copy_skipped.body.risk_control',
-      href: '/trade/copy?tab=follows',
+      href: null,
       params: { followId: FOLLOW, leaderFillId: FILL },
     });
   });
