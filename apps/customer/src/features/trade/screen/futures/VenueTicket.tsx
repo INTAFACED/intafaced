@@ -191,7 +191,8 @@ export interface TicketFill {
   price?: string;
   review?: boolean;
   whole?: { value?: string };
-  take?: { risk: string; stop: string; target: string | null };
+  /** `pointed`: the stop was picked on the chart, so its review has the field to change the risk. */
+  take?: { risk: string; stop: string; target: string | null; pointed?: true };
 }
 interface Refused {
   readonly why: string;
@@ -781,11 +782,13 @@ export function Ticket({
     if (!renews) tierTick.clear();
   }
 
-  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
-  useWhenSet(wholeOrder, () => void openReview());
+  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true } | null>(null);
+  const feesStillRead = feeWait !== null && feeWait.detail === null;
+  useWhenSet(wholeOrder?.byRisk && feesStillRead ? null : wholeOrder, () => void openReview());
   useWhenSet(resized, () => void resizeReview());
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole, take }) {
+      setPointed(take?.pointed ? { stop: take.stop, typed: null, changed: false, refused: null } : null);
       if (take) {
         clearTicketKeepingSideAndType();
         setSide(on);
@@ -802,7 +805,7 @@ export function Ticket({
           stopLoss: { unit: 'price', text: take.stop },
           takeProfit: take.target === null ? NO_EXIT : { unit: 'price', text: take.target },
         });
-        return setWholeOrder({});
+        return setWholeOrder({ byRisk: true });
       }
       if (whole) {
         clearTicketKeepingSideAndType();

@@ -59,8 +59,7 @@ export function chartLayersOf(
   const lines = drawn.filter((line) => !hasHandles(line));
   const toTicket = toTicketOn(shown);
   const pointsAt = positionsAnswered && !quiet && shown.kind === 'perpetual' && exitSource(shown.triggerSources) === 'mark';
-  const startTrade: StartTrade = (on, { risk, stop }) =>
-    void toTicket(on, { size: '', whole: { plan: { risk, stop: { unit: 'price', text: stop }, target: null }, pointed: true } });
+  const startTrade: StartTrade = (on, { risk, stop }) => void toTicket(on, { size: '', take: { risk, stop, target: null, pointed: true } });
   return {
     orders: owner
       ? (host) => (
