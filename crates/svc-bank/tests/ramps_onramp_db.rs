@@ -2268,6 +2268,56 @@ fn labels_the_list_test_when_the_local_stacks_test_partner_ramp_is_the_one_that_
 }
 
 #[test]
+fn a_fee_the_partner_has_not_given_is_named_and_never_shown_as_a_quote() {
+    let Some(b) = bank() else { return };
+    let door = b.door(Opts {
+        partner: Some(TestPartner::new().unwrap()),
+        ..sim30()
+    });
+    let fee = |known: &str| {
+        let mut st = door.partner().partner.as_ref().unwrap().lock();
+        let mut switches = st.board.get(ADA);
+        switches.ramp_fee = known.to_owned();
+        st.board.set(ADA, switches);
+    };
+    fee("unknown");
+    let ms = methods(&door, ADA, "20", "NL");
+    let row = method(&ms, "bank_transfer");
+    assert_eq!(s(row, "blocker"), "bank.onramp_fee_not_known");
+    assert_eq!(row.get("quote"), Some(&Json::Null));
+    assert_eq!(b.count("SELECT count(*) FROM bank.ramp_onramp_quotes"), 0);
+    fee("known");
+    let ms = methods(&door, ADA, "20", "NL");
+    matches(
+        method(&ms, "bank_transfer").get("quote").unwrap(),
+        &obj(&[
+            ("fee", Json::str("1")),
+            ("payAmount", Json::str("41")),
+            ("payCurrency", Json::str("EUR")),
+        ]),
+    );
+}
+
+#[test]
+fn the_test_ramp_partners_record_answers_on_loopback_only() {
+    let Some(b) = bank() else { return };
+    let door = b.door(stack());
+    for (peer, status) in [("127.0.0.1", 200), ("10.0.0.7", 403)] {
+        let answer = door.handle_from(
+            &Request {
+                method: "GET",
+                url: "/test-ramp-partner/venue",
+                headers: &[],
+                body: "",
+            },
+            "req-ramps-onramp-db",
+            peer,
+        );
+        assert_eq!(answer.status, status, "{peer}: {}", answer.body);
+    }
+}
+
+#[test]
 fn the_test_page_shows_the_payment_labelled_test_and_refuses_a_bad_id() {
     let Some(b) = bank() else { return };
     let door = b.door(stack());

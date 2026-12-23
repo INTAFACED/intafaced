@@ -91,6 +91,11 @@
       "value": "{\"USDT\": \"50\"}",
       "note": "Made-up TEST review line: a USDT send to another person above 50 is held for a review, so the held state can be seen (J-pay-01 #6); not the owner rule. The stack sets it only when a journey asks (LOCAL_STACK_BANK_PERSONAL_SEND_REVIEW=on)."
     },
+    "BANK_CARD_PROGRAMME_JSON": {
+      "service": "bank",
+      "value": "{\"limits\": {\"virtual\": 3}}",
+      "note": "TEST card programme: one person holds at most 3 open virtual cards. Made up for the local test stack; not an owner decision."
+    },
     "BANK_CARD_CASHBACK_RATES_JSON": {
       "service": "bank",
       "value": "{\"assetId\": \"USDC\", \"rates\": {\"none\": 100, \"standard\": 150, \"metal\": 200, \"obsidian\": 300}}",

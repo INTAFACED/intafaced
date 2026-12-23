@@ -401,6 +401,9 @@ fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
         holds: Default::default(),
         settings: cards::Settings {
             module_enabled: env.flag("BANK_CARDS_ENABLED").unwrap_or(true),
+            virtual_card_limit: cards::terms::parse_virtual_card_limit(raw(
+                "BANK_CARD_PROGRAMME_JSON",
+            )),
             cashback_rates: cards::terms::parse_cashback_rates(raw(
                 "BANK_CARD_CASHBACK_RATES_JSON",
             )),

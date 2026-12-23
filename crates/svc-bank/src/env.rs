@@ -306,6 +306,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         o.opt_string(k);
     }
     for k in [
+        "BANK_CARD_PROGRAMME_JSON",
         "BANK_CARD_CASHBACK_RATES_JSON",
         "BANK_CARD_SIM_PARTNER_JSON",
         "BANK_CARD_SPEND_ASSETS",
