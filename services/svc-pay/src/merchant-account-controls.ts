@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { pendingIdentityIntentCount } from './payment-admission.js';
+import { pendingIdentityIntentCount } from './identity-intents.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { AccountControlInput, AccountControlResult, AccountControlState, Context } from '@intafaced/contracts';

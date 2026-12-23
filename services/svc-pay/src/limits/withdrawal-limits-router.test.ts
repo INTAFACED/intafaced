@@ -2,14 +2,11 @@ import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { createPayRouter } from '../router.js';
-import type { PayService } from '../payment-service.js';
-import { CardSandboxAdapter } from '../rails/card-sandbox.js';
-import { RailRegistry } from '../rails/registry.js';
 import { PayGuardRefusal } from '../seams/guards.js';
-import type { UserMoneyService } from '../user-money-service.js';
-import { GUARD_WITHDRAWAL_LIMIT_UNSET } from './guards.js';
+import { createCustomerLimitsRouter } from './customer-router.js';
+import type { WithdrawalLimitReader } from './reader.js';
 
+const GUARD_WITHDRAWAL_LIMIT_UNSET = 'pay.guard_withdrawal_limit_unset';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -22,9 +19,6 @@ afterEach(() => {
 const SECRET = 'a-pay-limits-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-pay' });
-const rails = new RailRegistry([
-  new CardSandboxAdapter({ secret: 'pay-limits-test-rail-secret-at-least-32-chars', toleranceSeconds: 300 }),
-]);
 
 function signed(scopes: string[]) {
   const p = {
@@ -59,9 +53,9 @@ const VIEW = {
   maxNow: '6',
 };
 
-function api(allowance: UserMoneyService['withdrawalAllowance'], scopes = ['trade:read']) {
-  const money = { withdrawalAllowance: allowance } as UserMoneyService;
-  return createPayRouter({} as PayService, rails, money).createCaller(signed(scopes));
+function api(allowance: WithdrawalLimitReader['allowance'], scopes = ['trade:read']) {
+  const reader: WithdrawalLimitReader = { allowance, published: async () => ({ enforced: false, limits: [] }) };
+  return createCustomerLimitsRouter(reader).createCaller(signed(scopes));
 }
 
 describe('withdrawal.limits', () => {

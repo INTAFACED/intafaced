@@ -64,6 +64,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const ARTICLES = [
+  ['kb-funding', 'When funding is paid', 'Longs and shorts pay each other a small amount.'],
+  ['kb-withdraw', 'Withdraw to your wallet', 'A withdrawal moves money from your trading account.'],
+].map(([id, title, body]) => ({ id, titleKey: 'support.kb.stored.title', bodyKey: 'support.kb.stored.body', title, body, language: 'en' }));
+
 describe('the help centre front door', () => {
   async function searchFor(words: string) {
     const search = host.querySelector<HTMLInputElement>('form[data-testid="help-search"] input')!;
@@ -74,6 +79,29 @@ describe('the help centre front door', () => {
     await act(async () => search.form!.requestSubmit());
     await act(async () => undefined);
   }
+
+  // Catches: what is typed here reaching our server, which keeps a search that finds nothing, and a whole question finding no article.
+  it('finds the answer to a question on the device, and sends no part of a key typed by mistake', async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    const answers = world.query;
+    world.query = async (module, procedure, input) => {
+      sent.push(`${procedure} ${JSON.stringify(input)}`);
+      return procedure === 'kbPopular' ? { ok: true, data: ARTICLES } : answers(module, procedure, input);
+    };
+    await mount();
+    const key = '9f3c7a51d2e84b06'.repeat(4);
+    for (const words of [key.slice(0, 6), key.slice(0, 14), key]) {
+      await searchFor(words);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    }
+    await searchFor('how do I withdraw money');
+    const found = host.querySelector('[data-testid="help-matches"]')!;
+    expect(found.textContent).toContain('Withdraw to your wallet');
+    expect(found.textContent).not.toContain('When funding is paid');
+    expect(sent.filter((request) => request.includes(key.slice(0, 4)) || request.includes('withdraw money'))).toEqual([]);
+    vi.useRealTimers();
+  });
 
   it('under a search with no answer, "Contact support" signs a visitor in and comes back to the form with the words as its subject (J-support-public-02 #1, #2)', async () => {
     await mount();

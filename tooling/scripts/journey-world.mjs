@@ -29,11 +29,11 @@ export { WORLD, declaredWorld };
 
 const PER_ACCOUNT = {
   'local-test-gates.mjs': new Set(['verify', 'status', 'kyc-reject']),
-  'local-test-stack.mjs': new Set(['fund', 'chain-deposit', 'bank-transfer', 'card-funds']),
+  'local-test-stack.mjs': new Set(['fund']),
   'local-test-market.mjs': new Set(['status']),
   'local-test-chain.mjs': new Set(['status', 'fund']),
 };
-const RESTARTS = new Set(['restart', 'stop', 'start', 'second-worker', 'chain-reorg']);
+const RESTARTS = new Set(['restart', 'stop', 'start', 'second-worker']);
 const MARKET_READS = new Set(['status']);
 
 const BOOK_ROUTE = String.raw`\/api\/(?:v1\/(?:orders|futures\/orders|algo|bots\/|positions)|trade\/trpc\/algo\.create)`;
