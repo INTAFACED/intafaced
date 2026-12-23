@@ -89,10 +89,13 @@ test('Withdraw takes the fast way: TEST 100 of 1,000 USDC, with its network, fee
   await expect(sheet).toContainText('99.70 USDC');
 
   const freeBefore = (await venueRecord(owner, '/balances')).value.find((b) => b.asset === 'USDC').free;
-  const asked = wallet.requests.length;
   await sheet.getByRole('button', { name: /^Withdraw 100(\.00)? USDC$/ }).click();
+  // This wallet has never been linked to the account, so the withdrawal asks for that first and then goes on by itself.
+  await page.getByTestId('move-connect').getByRole('button', { name: 'Connect to my account', exact: true }).click();
+  await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet', exact: true }).click();
   const confirm = page.getByTestId('step-up-confirm');
   await confirm.getByLabel('Code from your authenticator app', { exact: true }).fill(await codeFor());
+  const asked = wallet.requests.length;
   await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
   await continueInWallet(page);
   const receipt = page.getByTestId('move-receipt');
