@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChipGroup, Fail, Key, Skel } from '@intafaced/ui/app';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
+import type { ApiResult } from '../../../shared/api';
 import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
@@ -10,10 +11,77 @@ import { num } from './deps';
 import { CHANGE_RANGES, type ChangeRangeKey } from './holdings-change-source';
 import { ChangeTable } from './HoldingsChange';
 import { READ_EVERY_MS } from './standing-data';
-import { venueHoldingsChange, type VenueHoldingsChange } from './where-holdings-change';
+import { venueHoldingsChange, type ProvenHistory, type VenueHistory, type VenueHoldingsChange } from './where-holdings-change';
 import { whereCopy } from './where-it-sits-copy';
 
 type WhereT = ReturnType<typeof whereCopy.useCopy>['t'];
+
+/** The whole history is long and changes slowly, so it is read once a minute, not with every balance. */
+const HISTORY_EVERY_MS = 60_000;
+const BEGINNING = new Date(0).toISOString();
+
+interface Kept {
+  readonly owner: string;
+  history: VenueHistory | null;
+  readAt: number;
+  readonly proven: ProvenHistory;
+}
+
+const notOffered = (read: ApiResult<unknown>): boolean => !read.ok && /not_offered/.test(`${read.code ?? ''} ${read.message}`);
+
+/** Everything the venue lists for this account. A list it doesn't offer counts as empty: the sum then only holds if nothing was in it. */
+async function readHistory(
+  venue: ReturnType<typeof useVenueApi>,
+  venueAccount: ReturnType<typeof createVenueAccountApi>,
+  owner: string,
+  signal: AbortSignal,
+): Promise<ApiResult<VenueHistory>> {
+  const [fills, credits, funding, departures, withdrawals] = await Promise.all([
+    venue.fills(owner, BEGINNING, signal),
+    venue.arrivals(owner, signal),
+    venue.fundingPayments(owner, BEGINNING, signal),
+    venue.departures(owner, signal),
+    venueAccount.withdrawals(owner, signal),
+  ]);
+  if (!fills.ok) return fills;
+  if (!funding.ok && !notOffered(funding)) return funding;
+  if (!departures.ok && !notOffered(departures)) return departures;
+  if (!withdrawals.ok && !notOffered(withdrawals)) return withdrawals;
+
+  let arrivals: VenueHistory['arrivals'];
+  if (credits.ok) arrivals = credits.data.value;
+  else if (!notOffered(credits)) return credits;
+  else {
+    const deposits = await venueAccount.deposits(owner, signal);
+    if (!deposits.ok)
+      return notOffered(deposits) ? { ok: false, reason: 'not_supported', code: 'venue.arrivals_not_offered', message: '' } : deposits;
+    arrivals = deposits.data.value
+      .filter((d) => d.status === 'credited')
+      .map((d) => ({ asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }));
+  }
+
+  return {
+    ok: true,
+    data: {
+      fills: fills.data.value,
+      arrivals,
+      funding: funding.ok ? funding.data.value : [],
+      departures: [
+        ...(departures.ok ? departures.data.value.map((d) => ({ ...d, fee: d.accountFee ?? '0' })) : []),
+        ...(withdrawals.ok
+          ? withdrawals.data.value
+              .filter((w) => w.status !== 'failed')
+              .map((w) => ({
+                asset: w.asset,
+                amount: w.amount,
+                fee: w.fee.known ? w.fee.value : '0',
+                leftAt: w.leftAt ?? w.requestedAt ?? w.askedAt,
+              }))
+          : []),
+      ],
+    },
+  };
+}
 
 export function WhereHoldingsChange({ owner, prices, t }: { owner: string; prices: ValuationPrices | null; t: WhereT }) {
   const copy = moneyCopy.useCopy();
@@ -24,58 +92,43 @@ export function WhereHoldingsChange({ owner, prices, t }: { owner: string; price
   const [key, setKey] = useState<ChangeRangeKey>('7d');
   const hours = CHANGE_RANGES.find((range) => range.key === key)!.hours;
 
+  const kept = useRef<Kept>({ owner, history: null, readAt: 0, proven: new Map() });
+
   const read = usePolled<VenueHoldingsChange>(
     async (signal) => {
+      if (kept.current.owner !== owner) kept.current = { owner, history: null, readAt: 0, proven: new Map() };
+      const known = kept.current;
       const toMs = Date.now();
-      const fromIso = new Date(toMs - hours * 3_600_000).toISOString();
-      const toIso = new Date(toMs).toISOString();
-      const [balances, markets, fills, arrivalsRes, vaultsRes] = await Promise.all([
+      const due = known.history === null || toMs - known.readAt >= HISTORY_EVERY_MS;
+      const [balances, positions, markets, vaults, listed] = await Promise.all([
         venue.balances(owner, signal),
+        venue.positions(owner, signal),
         venue.markets(signal),
-        venue.fills(owner, fromIso, signal),
-        venue.arrivals(owner, signal),
         venue.vaultHoldings(owner, signal),
+        due ? readHistory(venue, venueAccount, owner, signal) : null,
       ]);
       if (!balances.ok) return balances;
+      if (!positions.ok) return positions;
       if (!markets.ok) return markets;
-      if (!fills.ok) return fills;
-      if (!vaultsRes.ok && !/not_offered/.test(vaultsRes.code ?? '')) return vaultsRes;
-
-      let arrivals;
-      if (arrivalsRes.ok) {
-        arrivals = arrivalsRes.data.value;
-      } else if (/not_offered/.test(`${arrivalsRes.code ?? ''} ${arrivalsRes.message}`)) {
-        const depositsRes = await venueAccount.deposits(owner, signal);
-        if (!depositsRes.ok) {
-          if (/not_offered/.test(`${depositsRes.code ?? ''} ${depositsRes.message}`)) {
-            return { ok: false as const, reason: 'not_supported' as const, code: 'venue.arrivals_not_offered', message: '' };
-          }
-          return depositsRes;
-        }
-        arrivals = depositsRes.data.value
-          .filter((d) => d.status === 'credited')
-          .map((d) => ({
-            arrivalId: d.depositRef,
-            kind: 'deposit' as const,
-            asset: d.asset,
-            amount: d.amount,
-            arrivedAt: d.seenAt,
-          }));
-      } else {
-        return arrivalsRes;
-      }
+      if (!vaults.ok && !notOffered(vaults)) return vaults;
+      if (listed?.ok) {
+        known.history = listed.data;
+        known.readAt = toMs;
+      } else if (listed && known.history === null) return listed;
+      if (known.history === null) return null;
 
       return {
         ok: true as const,
         data: venueHoldingsChange({
-          fromIso,
-          toIso,
+          fromIso: new Date(toMs - hours * 3_600_000).toISOString(),
+          toIso: new Date(toMs).toISOString(),
           balances: balances.data.value,
-          vaults: vaultsRes.ok ? vaultsRes.data.value.positions : [],
+          vaults: vaults.ok ? vaults.data.value.positions : [],
+          positions: positions.data.value,
           markets: markets.data.value,
-          fills: fills.data.value,
-          arrivals,
+          history: known.history,
           prices,
+          proven: known.proven,
         }),
       };
     },
@@ -129,6 +182,11 @@ export function WhereHoldingsChange({ owner, prices, t }: { owner: string; price
         options={CHANGE_RANGES.map((range) => ({ id: range.key, label: mt(range.label) }))}
       />
       <div className="app-sourcetab">{body}</div>
+      {!read.failure && read.data?.rows.some((row) => row.startAmount === null) ? (
+        <p data-testid="money-note" className="app-pline" data-then-unknown="">
+          {t('Holdings change then unknown')}
+        </p>
+      ) : null}
       <p data-testid="money-note" className="app-pline">
         {t('Holdings change rule')}
       </p>
