@@ -230,7 +230,7 @@ export function LimitConvert({
           role="alert"
           marks={{ 'data-refusal': 'refused' }}
           keys={
-            <Key variant="line" href="/wallet/venue">
+            <Key variant="line" href={`/uc/recharge?asset=${encodeURIComponent(from)}`}>
               {t('Deposit {asset}', { asset: from })}
             </Key>
           }
