@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field, Select } from '@intafaced/ui/lit';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { ApiClient } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
@@ -10,9 +10,11 @@ import type { ClientFailure, EmbeddedWalletClient } from './provider-client';
 import {
   assetWay,
   checkDeposit,
+  depositable,
   depositTransaction,
   estimateNetworkFee,
   gasToken,
+  namedAsset,
   paidNetworkFee,
   readNonce,
   readWalletFunds,
@@ -56,6 +58,7 @@ export function VenueDeposit(props: {
     READ_EVERY_MS,
   );
   const [picked, setPicked] = useState<string | null>(null);
+  const [another, setAnother] = useState<{ typed: string; asked: string | null } | null>(null);
   const [amount, setAmount] = useState('');
   const [stop, setStop] = useState<DepositStop | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -96,9 +99,10 @@ export function VenueDeposit(props: {
   const gas = gasToken(route.chainId);
   const shown = (r: Read, symbol: string) => (r.known ? `${plainDecimal(r.amount)} ${symbol}` : t('notKnown'));
   const listed = routes.resource.status === 'ready' ? routes.resource.data.value : [];
-  const assets = [...new Set([route.asset, ...listed.map((r) => r.asset)])];
-  const asset = picked ?? route.asset;
-  const way = assetWay(asset, route, listed);
+  const asset = another ? another.asked : (picked ?? route.asset);
+  const found = asset === null ? null : assetWay(asset, route, listed);
+  // An unread list never says that the venue publishes no route.
+  const way = found?.kind === 'not_offered' && routes.resource.status !== 'ready' ? null : found;
   const wallets = funds.data;
 
   async function deposit() {
@@ -269,44 +273,66 @@ export function VenueDeposit(props: {
         </div>
       ) : (
         <>
-          <label>
-            {t('pickAsset')}{' '}
-            <select
-              value={asset}
-              onChange={(e) => {
-                setPicked(e.target.value);
-                setStop(null);
-                setSaid(null);
+          <Select
+            label={t('pickAsset')}
+            value={another ? '' : (picked ?? route.asset)}
+            onChange={(value) => {
+              setPicked(value || null);
+              setAnother(value ? null : { typed: '', asked: null });
+              setStop(null);
+              setSaid(null);
+            }}
+            options={[
+              ...depositable(route, listed).map((a) => ({
+                value: a.asset,
+                label: a.by ? t('assetBy', { asset: a.asset, route: a.by }) : a.asset,
+              })),
+              { value: '', label: t('anotherAsset') },
+            ]}
+          />
+          {another ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (another.typed.trim()) setAnother({ ...another, asked: namedAsset(another.typed, route, listed) });
               }}
             >
-              {assets.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Field
+                label={t('assetName')}
+                autoComplete="off"
+                spellCheck={false}
+                value={another.typed}
+                onChange={(e) => setAnother({ typed: e.target.value, asked: null })}
+              />
+              <Button type="submit" tone="secondary" disabled={!another.typed.trim()}>
+                {t('checkAsset')}
+              </Button>
+            </form>
+          ) : null}
+          {asset !== null && !way && routes.resource.status === 'loading' ? <p role="status">{t('loading')}</p> : null}
           {routes.resource.status === 'failed' ? (
             <p role="alert">{t('routesUnread', { message: routes.resource.failure.message })}</p>
           ) : null}
-          {way.kind === 'other_route' ? (
+          {asset !== null && way?.kind === 'other_route' ? (
             <div role="status" data-asset-way="other_route">
               <p>{t('wayOther', { asset, network, route: way.network })}</p>
               {way.how ? <p>{t('wayOtherHow', { how: way.how })}</p> : null}
             </div>
           ) : null}
-          {way.kind === 'not_offered' ? (
+          {asset !== null && way?.kind === 'not_offered' ? (
             <p role="status" data-asset-way="not_offered">
               {t('wayNone', { asset, network })}
             </p>
           ) : null}
-          {way.kind === 'bridge' ? (
+          {way?.kind === 'bridge' ? (
             <>
-              {' '}
-              <label>
-                {t('amount', { asset: route.asset })}{' '}
-                <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </label>{' '}
+              <Field
+                label={t('amount', { asset: route.asset })}
+                inputMode="decimal"
+                autoComplete="off"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
               <Button tone={lead ? 'primary' : 'secondary'} disabled={busy !== null || !client} onClick={() => void deposit()}>
                 {t('deposit')}
               </Button>

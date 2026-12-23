@@ -298,7 +298,16 @@ test(`${J} #6 picks the TEST asset for which the venue publishes no route: named
     const before = await chainWallet(address);
     const published = (await venueRecord(address, '/deposit-routes')).value.find((r) => r.asset === UNROUTED);
     expect(published).toEqual({ asset: UNROUTED, network: null, how: null });
-    await deposit(page).getByRole('combobox').selectOption(UNROUTED);
+    // The list offers only what the venue takes by some route; an asset it doesn't take is picked by its name.
+    const list = deposit(page).getByRole('combobox');
+    await expect(list.locator(`option[value="${ROUTED}"]`)).toHaveText(`${ROUTED}, by ${ROUTED_NETWORK}`);
+    const routed = (await venueRecord(address, '/deposit-routes')).value.filter((r) => r.network !== null).map((r) => r.asset);
+    const offered = await list.locator('option').evaluateAll((all) => all.map((o) => o.value).filter(Boolean));
+    expect(offered.toSorted()).toEqual([...new Set([(await venueRoute()).asset, ...routed])].toSorted());
+    expect(offered).not.toContain(UNROUTED);
+    await list.selectOption({ label: 'Another asset…' });
+    await deposit(page).getByLabel('Name of the asset').fill(UNROUTED);
+    await deposit(page).getByRole('button', { name: 'Check', exact: true }).click();
     await expect(deposit(page).locator('[data-asset-way="not_offered"]')).toHaveText(
       `${UNROUTED} is not taken on TEST chain. Not offered: the venue publishes no route for ${UNROUTED}. Nothing was signed.`,
     );
