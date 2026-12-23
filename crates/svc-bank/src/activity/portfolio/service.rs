@@ -42,14 +42,6 @@ pub trait PartnerHoldings {
     fn holdings(&self, user_id: &str, from_ms: i64) -> Option<Result<Holdings, String>>;
 }
 
-pub struct NotHeld;
-
-impl PartnerHoldings for NotHeld {
-    fn holdings(&self, _: &str, _: i64) -> Option<Result<Holdings, String>> {
-        None
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fail {
     Refused(Refusal),
@@ -249,22 +241,6 @@ impl Service<'_> {
             rows.extend(ledger_read(self.ledger.balances("subaccount", &s.id))?);
         }
         Ok(rows)
-    }
-
-    pub fn accounts(&self, user_id: &str) -> Result<Json, Refusal> {
-        let mut accounts = vec![Json::obj([
-            ("accountId", Json::str("main")),
-            ("walletType", Json::str("main")),
-            ("name", Json::Null),
-        ])];
-        for s in self.named_of(user_id)? {
-            accounts.push(Json::obj([
-                ("accountId", Json::str(s.id)),
-                ("walletType", Json::str("space")),
-                ("name", Json::str(s.name)),
-            ]));
-        }
-        Ok(Json::obj([("accounts", Json::Array(accounts))]))
     }
 
     pub fn balance_breakdown(

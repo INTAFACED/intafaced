@@ -83,11 +83,6 @@ run broken-hold-key-repeats '"inline", "sweep"' "$ALL" HoldOnce 's/IF holdKey TH
 # 5. A claim that does not check the row is still held: Deny after Accept flips a released payment to returning.
 run broken-claim-without-cas '"sweep"' "$ALL" OutcomeMatches 's/state = "held"$/state \\notin {"placing", "lapsed"}/'
 
-# The CashOutLock model (#8597) shares this folder; CI runs one check.sh per folder, so it runs from here.
-cash=0
-"$here/check-cashout.sh" || cash=$?
-case "$cash" in 0) ;; 3) couldnt=1 ;; *) failed=1 ;; esac
-
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
 exit "$failed"

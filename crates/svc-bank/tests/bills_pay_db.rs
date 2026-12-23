@@ -463,13 +463,7 @@ fn build_door(db: &TestDb, ledger: &Book, m: Mount) -> BankDoor {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
     .with_bills(bills)

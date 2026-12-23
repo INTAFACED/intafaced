@@ -173,8 +173,23 @@ impl Notices<'_> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
+
+    #[derive(Default)]
+    struct MemoryBus {
+        sent: Mutex<Vec<(String, String, Json)>>,
+    }
+
+    impl crate::transfers::ports::Bus for MemoryBus {
+        fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String> {
+            let mut sent = self.sent.lock().map_err(|e| e.to_string())?;
+            if !sent.iter().any(|(_, id, _)| id == msg_id) {
+                sent.push((subject.to_owned(), msg_id.to_owned(), envelope.clone()));
+            }
+            Ok(())
+        }
+    }
     use super::*;
-    use crate::transfers::ports::MemoryBus;
+    use std::sync::Mutex;
 
     #[test]
     fn a_posted_send_goes_out_once_under_its_business_key() {

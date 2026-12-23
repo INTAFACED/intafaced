@@ -387,13 +387,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -404,7 +398,6 @@ fn transfers_wiring(identity: &Identity, o: &Owner) -> TransfersWiring {
     w.extras = Box::new(identity.clone());
     w.handles = Some(Box::new(identity.clone()));
     w.settings = Settings {
-        schedule_edit_cutoff: o.cutoff.map(str::to_owned),
         scheduled_transfers: o.scheduled,
         batch_size: o.batch,
         ..Settings::default()
@@ -668,7 +661,6 @@ fn settle_on(
     amount: &str,
 ) -> Result<Json, Refusal> {
     let partner = partner_wiring();
-    let spaces = spaces_wiring(&b.ledger);
     let store = b.store();
     let custody = partner.custody(&store);
     let d = transfers::Deps {
@@ -676,7 +668,6 @@ fn settle_on(
         ledger: &b.ledger,
         custody: &custody,
         partner: &partner,
-        spaces: &spaces,
         w,
         now: clock(),
     };

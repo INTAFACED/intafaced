@@ -363,13 +363,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -591,7 +585,6 @@ impl Bank {
     }
     fn sweep_at(&self, now: Instant, custody_layer: &str) -> (i64, i64, i64) {
         let partner = partner_wiring_at(custody_layer);
-        let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, self.min);
         let custody = partner.custody(&self.store);
         let t = transfers::Deps {
@@ -599,7 +592,6 @@ impl Bank {
             ledger: &self.ledger,
             custody: &custody,
             partner: &partner,
-            spaces: &spaces,
             w: &w,
             now: door::system_now(),
         };

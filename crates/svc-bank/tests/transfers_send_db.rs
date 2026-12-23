@@ -445,13 +445,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -548,7 +542,6 @@ impl Bank {
         f: impl FnOnce(&transfers::Deps<'_>) -> T,
     ) -> T {
         let partner = partner_wiring(o);
-        let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, &self.bus, o);
         let store = self.store();
         let custody = partner.custody(&store);
@@ -557,7 +550,6 @@ impl Bank {
             ledger: &self.ledger,
             custody: &custody,
             partner: &partner,
-            spaces: &spaces,
             w: &w,
             now: now.unwrap_or_else(door::system_now),
         })
@@ -849,44 +841,79 @@ fn records_a_note_both_handles_and_one_ledger_posting() {
         "a send on the custodial layer names its ledger transaction"
     );
     assert_eq!(s(&sent, "partnerMove"), "null");
-    let tx = b.ledger.tx_by_id(&tx_id).unwrap().unwrap();
-    let receipt = call(
-        &b,
-        BOB,
-        RW,
-        "transfers.get",
-        &format!(r#"{{"ledgerTxId":"{tx_id}"}}"#),
-    )
-    .ok();
-    for (k, v) in [
-        ("ledgerTxId", tx_id.as_str()),
-        ("partnerMove", "null"),
-        ("transferId", "send-note-1"),
-        ("createdAt", tx.posted_at.iso().as_str()),
-        ("fromHandle", "ada"),
-        ("toHandle", "bob"),
-        ("handlesBlocker", "null"),
-        ("fee", "null"),
-        ("status", "posted"),
-        ("amount", "20"),
-        ("assetId", "USDT"),
-        ("note", "rent share"),
-    ] {
-        assert_eq!(s(&receipt, k), v, "{k}");
-    }
+    assert!(b.ledger.tx_by_id(&tx_id).unwrap().is_some());
 
     to_user(&b, ADA, &with_field(&send, "note", Json::str("different")))
         .refused("CONFLICT", "bank.personal_transfer_conflict");
     assert_eq!(b.ledger.p2p().len(), 1);
+}
 
-    call(
-        &b,
+#[test]
+fn a_send_larger_than_what_is_left_is_refused_and_moves_nothing() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    for id in ["send-left-1", "send-left-2"] {
+        to_user(&b, ADA, &send_of(id, &from, BOB, "45")).ok();
+    }
+    let over = to_user(&b, ADA, &send_of("send-left-3", &from, BOB, "45"));
+    over.refused("BAD_REQUEST", "Insufficient USDT.");
+    assert_eq!(b.ledger.available(ADA), "10");
+    assert_eq!(b.ledger.available(BOB), "90");
+}
+
+#[test]
+fn a_shared_pots_viewer_moves_no_money_in_or_out_a_contributor_adds_and_only_the_owner_takes_out() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let main = b.ready(true);
+    let shared = pot(&b, ADA, "Shared TEST");
+    own_move(&b, ADA, "shared-fill", &main, &shared, "40");
+    for (user, role) in [(BOB, "contributor"), (CY, "viewer")] {
+        b.ledger.fund(user, "20");
+        b.sql(&format!(
+            "WITH invite AS (INSERT INTO bank.shared_pot_invites \
+             (id, space_id, inviter_user_id, invitee_user_id, role, expires_at, accepted_at) \
+             VALUES (gen_random_uuid(), '{shared}', '{ADA}', '{user}', '{role}', now() + interval '1 hour', now()) RETURNING id) \
+             INSERT INTO bank.shared_pot_members (space_id, user_id, role, invite_id) \
+             SELECT '{shared}'::uuid, '{user}'::text, '{role}'::text, id FROM invite"
+        ));
+    }
+    let bobs = primary(&b, BOB);
+    let cys = primary(&b, CY);
+    let before = b.ledger.keys();
+    let refused = |user: &str, id: &str, from: &str, to: &str, words: &str| {
+        call(
+            &b,
+            user,
+            RW,
+            "transfers.create",
+            &format!(
+                r#"{{"transferId":"{id}","fromSpaceId":"{from}","toSpaceId":"{to}","amount":"5"}}"#
+            ),
+        )
+        .refused("FORBIDDEN", words);
+    };
+    let only_owner = "Only the owner of a shared pot can take money out of it";
+    refused(
         CY,
-        READ,
-        "transfers.get",
-        &format!(r#"{{"ledgerTxId":"{tx_id}"}}"#),
-    )
-    .refused("NOT_FOUND", "bank.personal_transfer_not_found");
+        "viewer-in",
+        &cys,
+        &shared,
+        "A viewer of a shared pot can see it but cannot move money into it",
+    );
+    refused(CY, "viewer-out", &shared, &cys, only_owner);
+    refused(BOB, "contributor-out", &shared, &bobs, only_owner);
+    to_user(&b, BOB, &send_of("contributor-send", &shared, CY, "5"))
+        .refused("FORBIDDEN", only_owner);
+    assert_eq!(b.ledger.keys(), before);
+
+    own_move(&b, BOB, "contributor-in", &bobs, &shared, "5");
+    assert_eq!(b.ledger.pot(&shared), "45");
+    assert_eq!(b.ledger.available(BOB), "15");
+    assert_eq!(b.ledger.available(CY), "20");
 }
 
 #[test]
@@ -1425,7 +1452,7 @@ fn refuses_to_mark_a_request_paid_when_its_key_already_holds_a_different_movemen
     b.ledger.fund(BOB, "40");
     let main = primary(&b, BOB);
     let named = pot(&b, BOB, "Spending");
-    let foreign = b.ledger.book(
+    b.ledger.book(
         "bank.transfer.p2p:foreign-key-01:0",
         &space_of(&b, &main).ledger_account(),
         &space_of(&b, &named).ledger_account(),
@@ -1462,14 +1489,6 @@ fn refuses_to_mark_a_request_paid_when_its_key_already_holds_a_different_movemen
         b.count("SELECT count(*) FROM bank.personal_transfers WHERE transfer_id = 'foreign-key-01' AND status = 'reserved'"),
         1
     );
-    call(
-        &b,
-        ADA,
-        RW,
-        "transfers.get",
-        &format!(r#"{{"ledgerTxId":"{}"}}"#, foreign.id),
-    )
-    .refused("NOT_FOUND", "bank.personal_transfer_not_found");
 }
 
 #[test]
@@ -1625,13 +1644,6 @@ fn refuses_a_session_that_lacks_the_procedure_scope() {
         WRITE,
         "transfers.quote",
         r#"{"assetId":"USDT","amount":"1"}"#,
-    ));
-    forbidden(call(
-        &b,
-        ADA,
-        WRITE,
-        "transfers.get",
-        r#"{"ledgerTxId":"missing"}"#,
     ));
 }
 
@@ -2358,9 +2370,9 @@ fn no_other_door_pays_another_person_above_the_line_a_transfer_to_their_space_an
             &b,
             ADA,
             RW,
-            "transfers.scheduleToUser",
+            "transfers.schedule",
             &format!(
-                r#"{{"scheduleId":"{id}","fromSpaceId":"{from}","toUserId":"{BOB}","amount":"{amount}","cadence":"once","startsAt":"{starts}"}}"#
+                r#"{{"scheduleId":"{id}","fromSpaceId":"{from}","toSpaceId":"{bobs}","amount":"{amount}","cadence":"once","startsAt":"{starts}"}}"#
             ),
         )
     };
@@ -2384,7 +2396,10 @@ fn refuses_user_to_user_transfer_when_dest_user_is_missing_nothing_posted() {
     b.ledger.fund(ADA, "50");
     let before = b.ledger.keys();
     let refused = b
-        .svc(|d| moves::transfer_to_user(d, "user-transfer-missing", &a, NO_SUCH_USER, amt("10")))
+        .svc(|d| {
+            moves::transfer_to_user_outcome(d, "user-transfer-missing", &a, NO_SUCH_USER, amt("10"))
+                .map_err(|f| f.refusal)
+        })
         .unwrap_err();
     assert_eq!(code_of(&refused), "bank.recipient_cannot_receive");
     assert_eq!(b.ledger.keys(), before);
@@ -2411,12 +2426,15 @@ fn pays_a_member_who_has_never_held_the_asset_their_main_account_opens_on_the_fi
         0
     );
     let send = |b: &Bank| {
-        b.svc(|d| moves::transfer_to_user(d, "user-transfer-first-credit", &a, BOB, amt("20")))
-            .unwrap()
+        b.svc(|d| {
+            moves::transfer_to_user_outcome(d, "user-transfer-first-credit", &a, BOB, amt("20"))
+                .map_err(|f| f.refusal)
+        })
+        .unwrap()
     };
     let first = send(&b);
     let again = send(&b);
-    assert_eq!(again.ledger_tx_id(), first.ledger_tx_id());
+    assert_eq!(again.made, first.made);
     assert_eq!(b.ledger.available(ADA), "30");
     assert_eq!(b.ledger.available(BOB), "20");
     assert_eq!(
@@ -2437,10 +2455,13 @@ fn transfers_to_the_dest_user_through_ledger_client() {
     primary(&b, BOB);
     b.ledger.fund(ADA, "25");
     let moved = b
-        .svc(|d| moves::transfer_to_user(d, "user-transfer-stored", &a, BOB, amt("25")))
+        .svc(|d| {
+            moves::transfer_to_user_outcome(d, "user-transfer-stored", &a, BOB, amt("25"))
+                .map_err(|f| f.refusal)
+        })
         .unwrap();
     assert_eq!(format_amount(moved.amount), "25");
-    assert!(moved.ledger_tx_id().is_some_and(|t| !t.is_empty()));
+    assert!(matches!(&moved.made, moves::Made::Ledger(t) if !t.is_empty()));
     assert!(
         b.ledger
             .keys()
@@ -2460,17 +2481,16 @@ fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_
     }) else {
         return;
     };
-    let a = primary(&b, ADA);
-    primary(&b, BOB);
-    b.ledger.fund(ADA, "25");
+    let a = b.ready(true);
     let before = b.ledger.keys();
-    let refused = b
-        .svc(|d| moves::transfer_to_user(d, "hunt-custody-off", &a, BOB, amt("10")))
-        .map(|m| format_amount(m.amount));
-    assert_eq!(
-        refused.map_err(|r| code_of(&r)),
-        Err("bank.no_partner_bank".to_owned()),
-        "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger"
+    let refused = to_user(&b, ADA, &send_of("hunt-custody-off", &a, BOB, "10"));
+    assert!(
+        refused
+            .1
+            .compact()
+            .contains(r#""code":"bank.no_partner_bank""#),
+        "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger: {}",
+        refused.1.compact()
     );
     assert_eq!(b.ledger.keys(), before, "nothing may reach svc-ledger");
 }

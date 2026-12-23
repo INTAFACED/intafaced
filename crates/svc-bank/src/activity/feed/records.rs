@@ -253,14 +253,6 @@ pub struct NoteSet {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DisputeOpened {
-    pub dispute_id: String,
-    pub activity_id: String,
-    pub reason: String,
-    pub created_at: String,
-}
-
 fn is_unique(e: &StoreError) -> bool {
     e.code.as_deref() == Some("23505")
 }
@@ -426,96 +418,6 @@ pub fn set_note(
         Err(e) if is_unique(&e) => match prior_rows()? {
             Some(again) if same(&again) => replay(again.4),
             _ => Err(conflict()),
-        },
-        Err(e) => Err(e.into()),
-    }
-}
-
-pub fn open_dispute(
-    store: &Store,
-    user_id: &str,
-    activity_id: &str,
-    reason: &str,
-    dispute_id: &str,
-) -> Result<DisputeOpened, FeedError> {
-    let pool = store.pool()?;
-    type Row = (String, String, String, String, i64);
-    let by_id = || -> Result<Option<Row>, StoreError> {
-        with_client(pool, |c| {
-            let rows = c.query(
-                &format!(
-                    "SELECT id::text, user_id::text, activity_id, reason, {} \
-                       FROM bank.activity_disputes WHERE id = $1::text::uuid",
-                    ms_col("created_at")
-                ),
-                &[&dispute_id],
-            )?;
-            rows.first()
-                .map(|r| {
-                    Ok((
-                        r.try_get(0)?,
-                        r.try_get(1)?,
-                        r.try_get(2)?,
-                        r.try_get(3)?,
-                        r.try_get(4)?,
-                    ))
-                })
-                .transpose()
-                .map_err(|e: postgres::Error| StoreError::from(e))
-        })
-    };
-    let opened = |r: Row| DisputeOpened {
-        dispute_id: r.0,
-        activity_id: r.2,
-        reason: r.3,
-        created_at: iso(r.4),
-    };
-    let same = |r: &Row| r.1 == user_id && r.2 == activity_id && r.3 == reason;
-    let exists = || {
-        bank(
-            "bank.activity_dispute_exists",
-            "This transaction already has an open dispute",
-        )
-    };
-    if let Some(prior) = by_id()? {
-        if !same(&prior) {
-            return Err(bank(
-                "bank.activity_dispute_conflict",
-                "That dispute id was already used for a different case",
-            ));
-        }
-        return Ok(opened(prior));
-    }
-    let open = with_client(pool, |c| {
-        Ok(c.query(
-            "SELECT id FROM bank.activity_disputes WHERE user_id = $1::text::uuid AND activity_id = $2",
-            &[&user_id, &activity_id],
-        )?)
-    })?;
-    if !open.is_empty() {
-        return Err(exists());
-    }
-    let inserted = with_client(pool, |c| {
-        let r = c.query_one(
-            &format!(
-                "INSERT INTO bank.activity_disputes (id, user_id, activity_id, reason) \
-                 VALUES ($1::text::uuid, $2::text::uuid, $3, $4) RETURNING id::text, {}",
-                ms_col("created_at")
-            ),
-            &[&dispute_id, &user_id, &activity_id, &reason],
-        )?;
-        Ok((r.try_get::<_, String>(0)?, r.try_get::<_, i64>(1)?))
-    });
-    match inserted {
-        Ok((id, at)) => Ok(DisputeOpened {
-            dispute_id: id,
-            activity_id: activity_id.to_owned(),
-            reason: reason.to_owned(),
-            created_at: iso(at),
-        }),
-        Err(e) if is_unique(&e) => match by_id()? {
-            Some(again) if same(&again) => Ok(opened(again)),
-            _ => Err(exists()),
         },
         Err(e) => Err(e.into()),
     }
