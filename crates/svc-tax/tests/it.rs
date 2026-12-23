@@ -10,10 +10,10 @@ mod boot;
 mod boundaries;
 #[path = "choices.rs"]
 mod choices;
+#[path = "door_scopes.rs"]
+mod door_scopes;
 #[path = "export_blank_map.rs"]
 mod export_blank_map;
-#[path = "export_parity.rs"]
-mod export_parity;
 #[path = "input_parity.rs"]
 mod input_parity;
 #[path = "io_golden.rs"]
@@ -40,8 +40,6 @@ mod own_moves;
 mod pnl_over_time;
 #[path = "procedure_samples.rs"]
 mod procedure_samples;
-#[path = "refusal_coverage.rs"]
-mod refusal_coverage;
 #[path = "router_mount.rs"]
 mod router_mount;
 #[path = "service_parity.rs"]
@@ -52,8 +50,6 @@ mod stores_pg;
 mod tax_service;
 #[path = "venue_book.rs"]
 mod venue_book;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 #[path = "year_pack.rs"]
 mod year_pack;
 

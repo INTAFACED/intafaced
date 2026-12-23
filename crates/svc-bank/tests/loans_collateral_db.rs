@@ -13,6 +13,8 @@ use std::time::Duration;
 
 use service_kit::json::Json;
 use service_kit::money::Amount;
+use service_kit::s2s::{legacy_headers, system_seconds};
+use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::db::{self, Store};
 use svc_bank::door;
@@ -928,6 +930,86 @@ fn with_an_insolvency_mark_posts_loan_liquidated_no_invented_rate() {
         .position(|b| b.recipe == "loanLiquidate")
         .unwrap();
     assert!(liq_at > draw_at);
+}
+
+#[test]
+fn with_the_risk_sweep_switched_off_neither_the_timer_nor_staff_can_sell_collateral() {
+    let Some(k) = kit() else { return };
+    assert!(!k.settings.risk_sweep_enabled);
+    let now = live(&k);
+    let o = seize_seed(&k, now);
+    k.prices.btc("5200");
+    let door = k.door();
+    let limit = obj(&[("limit", Json::int(10))]);
+    let sweep = loans_kit::job(&door, "ops.runRiskSweep", &limit);
+    for a in [sweep, seize_door(&k, &o.loan.id)] {
+        assert_ne!(a.0, 200, "{}", a.1.compact());
+        assert_eq!(a.cause(), "bank.loan_risk_sweep_disabled");
+    }
+    let mut headers =
+        legacy_headers("svc-bank", loans_kit::INTERNAL, "{}", system_seconds()).unwrap();
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let timer = door.handle_from(
+        &Request {
+            method: "POST",
+            url: "/internal/jobs/run-risk-sweep",
+            headers: &headers,
+            body: "{}",
+        },
+        "req-loans-db",
+        "127.0.0.1",
+    );
+    assert_eq!(timer.status, 503, "{}", timer.body);
+    assert!(
+        timer.body.contains("bank.loan_risk_sweep_disabled"),
+        "{}",
+        timer.body
+    );
+    assert_eq!(liquidations(&k), 0);
+    assert_eq!(liquidation_rows(&k, &o.loan.id), 0);
+}
+
+#[test]
+fn every_staff_door_that_moves_loan_money_or_a_rate_wants_a_second_person() {
+    let Some(mut k) = kit() else { return };
+    k.settings.risk_sweep_enabled = true;
+    let now = live(&k);
+    let o = seize_seed(&k, now);
+    k.prices.btc("5200");
+    let posted = k.ledger.journal().len();
+    let door = k.door();
+    let loan = obj(&[("loanId", Json::str(o.loan.id.clone()))]);
+    let doors = [
+        ("ops.seizeLoan", loan.clone()),
+        ("ops.abandonPendingLoan", loan),
+        (
+            "ops.fundLoanReserve",
+            obj(&[
+                ("debtAssetId", Json::str("USDT")),
+                ("fundingId", Json::str("f-alone")),
+                ("amount", Json::str("1")),
+            ]),
+        ),
+        (
+            "ops.setLoanProductRate",
+            obj(&[
+                ("productId", Json::str(o.loan.product_id.clone())),
+                ("fromAprBps", Json::int(o.loan.apr_bps)),
+                ("aprBps", Json::int(o.loan.apr_bps + 100)),
+                ("reason", Json::str("TEST: one person alone")),
+            ]),
+        ),
+    ];
+    for (path, input) in doors {
+        let a = call(&door, loans_kit::OPERATOR, OPS, path, &input);
+        assert_eq!(a.cause(), "action_approval.missing", "{path}");
+    }
+    assert_eq!(k.ledger.journal().len(), posted);
+    assert_eq!(k.status(&o.loan.id), "active");
+    assert_eq!(
+        k.count("SELECT count(*) FROM bank.loan_product_rate_changes"),
+        0
+    );
 }
 
 fn seed_product(k: &Kit) -> Product {

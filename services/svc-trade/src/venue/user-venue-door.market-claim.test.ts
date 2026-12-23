@@ -65,6 +65,30 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([]);
   });
 
+  // Catches: one order that two open reviews, in two tabs, each send.
+  it('sends an order once when two tabs confirm it one after the other, and again once it is reviewed again', async () => {
+    const SAME = { code: 'trade.venue_same_order_sent' };
+    const reviewedAt = new Date(kit.clock).toISOString();
+    const press = async (door: UserVenueDoor, order: PlaceUserOrderIntent, at = reviewedAt) => {
+      const { actionKey, prepared } = await kit.prepare(door, order, { reviewedAt: at });
+      return (await door.submit(kit.principal, actionKey, await kit.sign(prepared))).outcome;
+    };
+    const signedLate = await kit.prepare(tab, market('order:once:late', 'buy', '0.2'), { reviewedAt });
+    kit.setClock(kit.clock + 15_000);
+    expect(await press(otherTab, market('order:once:first', 'buy', '0.2'))).toMatchObject({ accepted: true });
+
+    kit.setClock(kit.clock + 1_000);
+    await expect(press(tab, market('order:once:second', 'buy', '0.2', { price: a('3050') }))).rejects.toMatchObject(SAME);
+    await expect(tab.submit(kit.principal, signedLate.actionKey, await kit.sign(signedLate.prepared))).rejects.toMatchObject(SAME);
+    expect(await kit.positions()).toEqual([`long ${a('1.2')}`]);
+
+    expect(await press(tab, market('order:once:other', 'buy', '0.3'))).toMatchObject({ accepted: true });
+    expect(await press(tab, market('order:once:wanted', 'buy', '0.2'), new Date(kit.clock + 1).toISOString())).toMatchObject({
+      accepted: true,
+    });
+    expect(await kit.positions()).toEqual([`long ${a('1.7')}`]);
+  });
+
   // Catches: an action left unsigned that blocks its market for good, or one signed after its hold ended that is sent beside the action that took its place.
   it('lets an unsigned action go after fifteen seconds, and takes the market again before it is signed', async () => {
     const first = await kit.prepare(tab, market('order:claim:left', 'buy', '0.2'));

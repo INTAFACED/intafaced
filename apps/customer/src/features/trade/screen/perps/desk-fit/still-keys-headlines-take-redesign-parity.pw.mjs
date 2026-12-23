@@ -58,10 +58,16 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
       return { height: Math.round(r.height), wide: r.width >= 31.5, ends: s.paddingLeft, corners: s.borderTopLeftRadius };
     }),
   ).toEqual({ height: 32, wide: true, ends: '4px', corners: '4px' });
-  expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
+  // The menu the interval key opens can lie over that key, or over the page, when the next look is read: closed first, then pressed again.
+  const shows = (control, change) =>
+    expect(async () => {
+      await page.keyboard.press('Escape');
+      expect(await reactions(page, control)).toEqual(change);
+    }).toPass({ timeout: 10_000 });
+  await shows(shown('[data-testid=perps-chart-interval]'), { over: ['fill'], held: ['fill'] });
   const flatten = shown('[data-testid=perps-book-head-flatten]');
   await expect(flatten).toBeEnabled();
-  expect(await reactions(page, flatten)).toEqual({ over: [], held: ['edge'] });
+  await shows(flatten, { over: [], held: ['edge'] });
 
   const size = shown("[aria-label^='Order size from the book']");
   await size.focus();

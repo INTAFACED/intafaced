@@ -41,7 +41,7 @@ export interface EngineSubmitRequest {
   readonly lifecycleProof?: LifecycleAdmissionProof;
 }
 
-export interface EngineComboLeg {
+interface EngineComboLeg {
   readonly name: string | null;
   readonly ratio: string | null;
   readonly strike: string | null;

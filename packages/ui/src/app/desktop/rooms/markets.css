@@ -243,7 +243,10 @@
     background: var(--app-portfolio-mark);
     color: var(--app-text-1);
   }
+  /* each half keeps room for the longest bar's percentage, so it never prints over the name or the pane's head */
   .mk-stick {
+    --mk-tip: calc(var(--app-lh-label) + var(--app-sp-1));
+    --mk-reach: calc((50% - var(--mk-tip)) * var(--mk-bar) / 1000);
     position: relative;
     flex: 1 1 0;
     min-block-size: 0;
@@ -252,7 +255,7 @@
     content: '';
     position: absolute;
     inset-inline: 0;
-    inset-block-start: 54%;
+    inset-block-start: 50%;
     block-size: var(--app-hairline);
     background: var(--app-line);
   }
@@ -260,7 +263,7 @@
     position: absolute;
     inset-inline: 22%;
     min-block-size: var(--app-hairline);
-    block-size: calc(var(--mk-bar) * 0.042%);
+    block-size: var(--mk-reach);
     border-radius: var(--app-r-bar);
     background: linear-gradient(0deg, color-mix(in srgb, currentColor 25%, transparent), currentColor);
   }
@@ -269,21 +272,22 @@
     inset-inline: 0;
     text-align: center;
     font-size: var(--mk-micro);
+    line-height: var(--app-lh-label);
     font-weight: var(--app-w-body);
     white-space: nowrap;
   }
   [data-trend='gain'] > .mk-stick i {
-    inset-block-end: 46%;
+    inset-block-end: 50%;
   }
   [data-trend='gain'] > .mk-stick b {
-    inset-block-end: calc(46% + var(--mk-bar) * 0.042% + var(--app-sp-1));
+    inset-block-end: calc(50% + var(--mk-reach) + var(--app-sp-1));
   }
   :is([data-trend='loss'], [data-trend='flat']) > .mk-stick i {
-    inset-block-start: 54%;
+    inset-block-start: 50%;
     background: linear-gradient(180deg, color-mix(in srgb, currentColor 25%, transparent), currentColor);
   }
   :is([data-trend='loss'], [data-trend='flat']) > .mk-stick b {
-    inset-block-start: calc(54% + var(--mk-bar) * 0.042% + var(--app-sp-1));
+    inset-block-start: calc(50% + var(--mk-reach) + var(--app-sp-1));
   }
   [data-trend='flat'] > .mk-stick {
     color: var(--app-text-3);

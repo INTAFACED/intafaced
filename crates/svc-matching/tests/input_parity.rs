@@ -83,7 +83,7 @@ fn every_door_input_answers_as_zod() {
         files.len(),
         differ.len()
     );
-    assert_eq!(files.len(), 15, "one fixture for each door schema");
+    assert_eq!(files.len(), 11, "one fixture for each door schema");
     assert!(
         differ.is_empty(),
         "{} of {total} differ:\n{}",

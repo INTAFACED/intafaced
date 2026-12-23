@@ -292,15 +292,9 @@ describe('the key list on the app system (#15109)', () => {
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
     const heads = [...scope.querySelectorAll('h2')].map((h) => h.textContent);
-    for (const head of [
-      'Keys on this account',
-      'What a key can do',
-      'Try it in the sandbox first',
-      'Keeping a key safe',
-      'Connected apps',
-      'Limits',
-    ])
+    for (const head of ['Keys on this account', 'What a key can do', 'Keeping a key safe', 'Connected apps', 'Limits'])
       expect(heads, head).toContain(head);
+    expect(heads, 'no sandbox address is set, so the block is left out').not.toContain('Try it in the sandbox first');
     const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
     expect(apps.textContent).toContain('No connected apps.');
     expect(apps.querySelectorAll('button, li')).toHaveLength(0);

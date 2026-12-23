@@ -220,21 +220,6 @@ pub fn self_trade_case(account_id: &str, market_id: &str) -> Option<Surveillance
     })
 }
 
-pub fn read_session_id(raw: Option<&str>) -> Option<String> {
-    raw.map(js_trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-}
-
-pub fn mass_cancel_session_refuse(session_id: Option<&str>) -> Option<Reject> {
-    session_id.map(|_| {
-        Reject::new(
-            "session_unsupported",
-            "session mass-cancel is unsupported; the engine does not invent a session",
-        )
-    })
-}
-
 pub struct LiveOwned<'a> {
     pub order_id: &'a str,
     pub account_id: &'a str,
@@ -253,24 +238,6 @@ pub fn owned_order_ids(
     let mut rows: Vec<&LiveOwned<'_>> = live
         .iter()
         .filter(|r| r.account_id == account_id && side.is_none_or(|s| r.side == s))
-        .collect();
-    rows.sort_by_key(|r| r.sequence);
-    rows.iter().map(|r| r.order_id.to_owned()).collect()
-}
-
-pub struct LiveSession<'a> {
-    pub order_id: &'a str,
-    pub session_id: Option<&'a str>,
-    pub sequence: u64,
-}
-
-pub fn session_order_ids(session_id: &str, live: &[LiveSession<'_>]) -> Vec<String> {
-    if session_id.is_empty() {
-        return Vec::new();
-    }
-    let mut rows: Vec<&LiveSession<'_>> = live
-        .iter()
-        .filter(|r| r.session_id == Some(session_id))
         .collect();
     rows.sort_by_key(|r| r.sequence);
     rows.iter().map(|r| r.order_id.to_owned()).collect()

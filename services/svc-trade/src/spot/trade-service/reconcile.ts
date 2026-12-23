@@ -1,5 +1,5 @@
 import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
-import { holdAccountOf } from '../buyback-order.js';
+import { holdAccountOf } from '../hold-account.js';
 import { withMoneySpan } from '../../tracing.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { TradeError, type ReconcileResult } from '../types.js';

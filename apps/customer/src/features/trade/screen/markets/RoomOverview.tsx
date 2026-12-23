@@ -22,7 +22,7 @@ import {
   yearlyFunding,
   type AssetFacts,
 } from './room-model';
-import { baseName, fundingPlaces, isPerp, volumeText, type Entry } from './select';
+import { baseName, isPerp, shortFundingPlaces, volumeText, type Entry } from './select';
 
 const STICK = 54;
 const trendOf = (value: Decimal | null | undefined) => {
@@ -382,7 +382,7 @@ function FundingPane({ entries, onChoose }: { entries: readonly Entry[]; onChoos
                   <i />
                 </span>
                 <span className="app-num">
-                  <Pct value={entry.perp?.funding1h} places={fundingPlaces(entry.perp?.funding1h)} />
+                  <Pct value={entry.perp?.funding1h} places={shortFundingPlaces(entry.perp?.funding1h)} />
                   <small>{num.percent(yearlyFunding(entry.perp?.funding1h))}</small>
                 </span>
               </Key>

@@ -2,7 +2,6 @@ import type { Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { z } from 'zod';
-import { isBuybackUser, isHouseMmUser } from '../buyback-order.js';
 import { assertFillsPaid } from './fill-booking.js';
 import { fillsProveNoFill } from './internal.js';
 import type { TradeServiceInternal } from '../trade-service.js';
@@ -92,8 +91,6 @@ export class OrderSettled {
   releaseCall(amount: Amount): PostRecipeCall {
     const { id: orderId, userId, holdAsset } = this.#order;
     const what = { orderId, amount: formatAmount(amount), sequence: 0 };
-    if (isBuybackUser(userId)) return { recipe: 'buybackOrderHoldRelease', input: { ...what, quoteAsset: holdAsset } };
-    if (isHouseMmUser(userId)) return { recipe: 'marketMakerOrderHoldRelease', input: { ...what, assetId: holdAsset } };
     return { recipe: 'orderHoldRelease', input: { ...what, userId, assetId: holdAsset } };
   }
 }

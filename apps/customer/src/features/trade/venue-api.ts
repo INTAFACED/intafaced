@@ -603,6 +603,7 @@ export function venueApi(api: ApiClient) {
       retryRefused?: boolean;
       removesStop?: boolean;
       instant?: boolean;
+      reviewedAt?: string;
     }) =>
       throughHeldReads(() =>
         write('/prepare', preparedAnswerSchema, {
@@ -616,6 +617,7 @@ export function venueApi(api: ApiClient) {
           ...(input.retryRefused ? { retryRefused: true } : {}),
           ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
+          ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),
         }),
       ).then((answer) => {
         if (answer.ok && ORDER_INTENTS.has(input.intent.kind)) orderActions.add(answer.data.actionKey);

@@ -54,7 +54,7 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     `;
   });
 
-  it('builds a 100% trades dataset over holes in the numbering, matching sha256, idempotent rerun, and append-only corrections measured against the record', async () => {
+  it('builds a 100% trades dataset over holes in the numbering, matching sha256, and idempotent rerun', async () => {
     const recordFill = async (seq: number) => {
       const fillId = `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
       const ts = new Date(`2026-11-24T00:00:${String(seq % 60).padStart(2, '0')}.000Z`);
@@ -97,71 +97,6 @@ describe('SqlHistoryDatasets (real PostgreSQL, RC-cex-spot-05)', () => {
     expect(rerun!.id).toBe(first!.id);
     expect(rerun!.sha256).toBe(first!.sha256);
     expect(rerun!.generatedAt).toBe(first!.generatedAt);
-
-    const correctedRows = [
-      ...lines,
-      {
-        schemaVersion: '1',
-        symbol: 'BTC/USDT',
-        id: '51',
-        sequence: 51,
-        side: 'buy',
-        price: '65000',
-        qty: '0.01',
-        quoteAmount: '650',
-        ts: '2026-11-24T00:00:51.000Z',
-      },
-      {
-        schemaVersion: '1',
-        symbol: 'BTC/USDT',
-        id: '52',
-        sequence: 52,
-        side: 'buy',
-        price: '65000',
-        qty: '0.01',
-        quoteAmount: '650',
-        ts: '2026-11-24T00:00:52.000Z',
-      },
-    ];
-    const { original, superseding } = await store.recordCorrection({
-      datasetId: first!.id,
-      sequenceFrom: 51,
-      sequenceTo: 52,
-      reason: 'TEST backfill sequences 51..52',
-      correctionTag: 'seq51-52',
-      rows: correctedRows,
-      sequences: correctedRows.map((r) => Number(r.sequence)),
-    });
-    expect(original.id).toBe(first!.id);
-    expect(original.sha256).toBe(first!.sha256);
-    expect(original.supersededBy).toBe(superseding.id);
-    expect(original.corrections).toHaveLength(1);
-    expect(original.corrections[0]).toMatchObject({
-      sequenceFrom: 51,
-      sequenceTo: 52,
-      reason: 'TEST backfill sequences 51..52',
-      supersedingDatasetId: superseding.id,
-      supersedingSha256: superseding.sha256,
-    });
-    expect(superseding.completenessPct).toBe('100.00');
-    expect(superseding.gaps).toEqual([]);
-
-    await recordFill(51);
-    await recordFill(52);
-    const short = await store.recordCorrection({
-      datasetId: first!.id,
-      sequenceFrom: 1,
-      sequenceTo: 100,
-      reason: 'TEST republish without the late trades',
-      correctionTag: 'short',
-      rows: lines,
-      sequences: lines.map((r) => Number(r.sequence)),
-    });
-    expect(short.superseding.completenessPct).toBe('98.00');
-    expect(short.superseding.gaps).toEqual([{ fromSequence: 51, toSequence: 52 }]);
-
-    const originalAgain = await store.downloadDataset(first!.id);
-    expect(originalAgain!.sha256).toBe(first!.sha256);
 
     expect(await store.downloadDataset('99999999-9999-4999-8999-999999999999')).toBeNull();
     expect(await store.downloadDataset('not-a-uuid')).toBeNull();

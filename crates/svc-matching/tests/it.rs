@@ -14,10 +14,10 @@ mod book_differential;
 mod boot;
 #[path = "bus.rs"]
 mod bus;
-#[path = "combos.rs"]
-mod combos;
 #[path = "door_auth.rs"]
 mod door_auth;
+#[path = "door_callers.rs"]
+mod door_callers;
 #[path = "engine.rs"]
 mod engine;
 #[path = "engine_calls.rs"]
@@ -42,8 +42,6 @@ mod liquidity_doors;
 mod liquidity_engine;
 #[path = "operator.rs"]
 mod operator;
-#[path = "options.rs"]
-mod options;
 #[path = "order_rules.rs"]
 mod order_rules;
 #[path = "ported_a_cancel_phantom.rs"]
@@ -90,8 +88,6 @@ mod ported_f_split_brain;
 mod rulebook;
 #[path = "serve.rs"]
 mod serve;
-#[path = "spreads.rs"]
-mod spreads;
 #[path = "triggers_bracket.rs"]
 mod triggers_bracket;
 #[path = "triggers_doors.rs"]
@@ -106,8 +102,6 @@ mod venue_doors;
 mod venue_engine;
 #[path = "venue_sessions.rs"]
 mod venue_sessions;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod ported_c_common;

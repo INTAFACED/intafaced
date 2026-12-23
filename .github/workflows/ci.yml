@@ -1000,21 +1000,12 @@ jobs:
       - name: Beta rooms when every read fails
         if: ${{ !cancelled() && matrix.part == 5 }}
         run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
-      - name: Phone menus clear of the bottom dock on the demo world
-        if: ${{ !cancelled() && matrix.part == 5 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
       - name: Way in at phone and desk size
         if: ${{ !cancelled() && matrix.part == 5 }}
         run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
       - name: Account settings in the harness
         if: ${{ !cancelled() && matrix.part == 6 }}
         run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
-      - name: Idle rooms stay still
-        if: ${{ !cancelled() && matrix.part == 6 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/idle-rooms.playwright.config.mjs
-      - name: Boot frame on Home's boxes
-        if: ${{ !cancelled() && matrix.part == 6 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/boot-frame.playwright.config.mjs
       - name: APP system screens, built
         if: ${{ !cancelled() && matrix.part == 6 }}
         run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs

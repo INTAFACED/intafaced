@@ -102,7 +102,6 @@ export interface AutoTopUpStore {
     readonly agentAddress: string;
   }): Promise<void>;
   setting(position: AutoTopUpPosition): Promise<AutoTopUpSetting | null>;
-  settingById(id: string): Promise<AutoTopUpSetting | null>;
   listForUser(userId: string): Promise<readonly AutoTopUpSetting[]>;
   enabled(): Promise<readonly AutoTopUpSetting[]>;
   save(input: AutoTopUpSave): Promise<AutoTopUpSetting>;
@@ -168,9 +167,6 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     for (const s of this.settings.values())
       if (s.userId === userId && s.venueId === venueId && s.owner === owner && s.symbol === symbol) return s;
     return null;
-  }
-  async settingById(id: string) {
-    return this.settings.get(id) ?? null;
   }
   async listForUser(userId: string) {
     return [...this.settings.values()].filter((s) => s.userId === userId);
@@ -397,11 +393,6 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
       SELECT * FROM trade.user_venue_auto_top_ups
       WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND symbol = ${symbol}`,
     );
-    return rows[0] ? settingOf(rows[0]) : null;
-  }
-
-  async settingById(id: string) {
-    const rows = SettingRow.array().parse(await this.sql`SELECT * FROM trade.user_venue_auto_top_ups WHERE id = ${id}`);
     return rows[0] ? settingOf(rows[0]) : null;
   }
 

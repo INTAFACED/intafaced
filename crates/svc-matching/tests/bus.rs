@@ -12,12 +12,11 @@ use svc_matching::bus::{STREAM_SERVICE, subject_of};
 
 const CATALOG: &str = include_str!("../../../packages/events/src/catalog.ts");
 
-const EVENTS: [&str; 5] = [
+const EVENTS: [&str; 4] = [
     "orderAccepted",
     "orderFilled",
     "orderCancelled",
     "orderTriggered",
-    "spreadFilled",
 ];
 
 fn catalog_subject(name: &str) -> String {

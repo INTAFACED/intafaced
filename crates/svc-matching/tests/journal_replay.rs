@@ -220,16 +220,11 @@ impl ReplayBooks for Recording {
         };
         self.note(&format!("cancel({why})"), market_id, record);
     }
-    fn session_dead(&mut self, session_id: &Json) {
-        self.log
-            .push(format!("session_dead {}", session_id.compact()));
-    }
 }
 
-fn submit(seq: i64, market: &str, session: Option<&str>) -> String {
-    let session = session.map_or(String::new(), |s| format!(r#","sessionId":"{s}""#));
+fn submit(seq: i64, market: &str) -> String {
     format!(
-        r#"{{"seq":{seq},"kind":"submit","marketId":"{market}","at":"{T0}","order":{{"orderId":"o{seq}","accountId":"a","type":"limit","side":"buy","qty":"1","price":"1","stopPrice":null,"tif":"GTC"{session}}}}}"#
+        r#"{{"seq":{seq},"kind":"submit","marketId":"{market}","at":"{T0}","order":{{"orderId":"o{seq}","accountId":"a","type":"limit","side":"buy","qty":"1","price":"1","stopPrice":null,"tif":"GTC"}}}}"#
     )
 }
 
@@ -243,7 +238,7 @@ fn tape(lines: &[String]) -> Vec<JournalRecord> {
 
 #[test]
 fn engine_control_records_are_passed_over_and_never_read_as_a_cancel() {
-    let mut lines = vec![submit(1, "M", None)];
+    let mut lines = vec![submit(1, "M")];
     for (i, kind) in ENGINE_CONTROL_KINDS.iter().enumerate() {
         lines.push(on(
             i64::try_from(i).unwrap() + 2,
@@ -257,7 +252,7 @@ fn engine_control_records_are_passed_over_and_never_read_as_a_cancel() {
     assert_eq!(books.log, ["submit M 1"]);
     let mut books = Recording::default();
     books.markets.insert("M".to_owned());
-    replay_from(0, &[], &tape(&lines[1..]), &mut books).unwrap();
+    replay_from(0, &tape(&lines[1..]), &mut books).unwrap();
     assert!(books.log.is_empty());
 }
 
@@ -273,7 +268,7 @@ fn a_cancel_amend_mark_or_mass_cancel_never_opens_a_market() {
         ),
         on(3, "mark", "PHANTOM", r#","mark":"1""#),
         on(4, "mass_cancel", "PHANTOM", r#","accountId":"a""#),
-        submit(5, "M", None),
+        submit(5, "M"),
         on(
             6,
             "cancel",
@@ -310,39 +305,11 @@ fn a_cancel_amend_mark_or_mass_cancel_never_opens_a_market() {
 }
 
 #[test]
-fn a_dead_session_skips_every_later_submit_tagged_with_it() {
+fn replay_from_a_snapshot_takes_the_tail_cancels_as_the_caller() {
     let lines = [
-        submit(1, "M", Some("s1")),
-        r#"{"seq":2,"kind":"session_dead","at":"x","sessionId":"s1"}"#.to_owned(),
-        submit(3, "M", Some("s1")),
-        submit(4, "M", Some("s2")),
-        submit(5, "N", None),
-        submit(6, "M", Some("")),
-        r#"{"seq":7,"kind":"session_dead","at":"x","sessionId":""}"#.to_owned(),
-        submit(8, "M", Some("")),
-    ];
-    let mut books = Recording::default();
-    replay_journal(&tape(&lines), &mut books).unwrap();
-    assert_eq!(
-        books.log,
-        [
-            "submit M 1",
-            r#"session_dead "s1""#,
-            "submit M 4",
-            "submit N 5",
-            "submit M 6",
-            r#"session_dead """#,
-            "submit M 8",
-        ]
-    );
-}
-
-#[test]
-fn replay_from_a_snapshot_takes_the_tail_starts_from_its_dead_sessions_and_cancels_as_the_caller() {
-    let lines = [
-        submit(1, "M", None),
-        submit(2, "M", Some("s-old")),
-        submit(3, "M", Some("s-old")),
+        submit(1, "M"),
+        submit(2, "M"),
+        submit(3, "M"),
         on(
             4,
             "cancel",
@@ -350,25 +317,17 @@ fn replay_from_a_snapshot_takes_the_tail_starts_from_its_dead_sessions_and_cance
             r#","orderId":"o1","reason":"hold_unconfirmed""#,
         ),
         on(5, "fill", "M", r#","orderId":"o1""#),
-        r#"{"seq":6,"kind":"session_dead","at":"x","sessionId":"s-new"}"#.to_owned(),
-        submit(7, "M", Some("s-new")),
         on(8, "cancel", "GONE", r#","orderId":"o1""#),
     ];
     let mut books = Recording::default();
     books.markets.insert("M".to_owned());
-    replay_from(
-        2,
-        &["s-old".to_owned(), String::new()],
-        &tape(&lines),
-        &mut books,
-    )
-    .unwrap();
+    replay_from(2, &tape(&lines), &mut books).unwrap();
     assert_eq!(
         books.log,
         [
+            "submit M 3",
             "cancel(requested) M 4",
-            "cancel(requested) M 5",
-            r#"session_dead "s-new""#
+            "cancel(requested) M 5"
         ]
     );
 }
@@ -397,13 +356,11 @@ fn a_snapshot_is_one_value_for_one_state_and_goes_to_the_sink_on_its_cadence() {
             ("B".to_owned(), 1),
         ],
         12,
-        ["s2", "", "s1", "s2"].map(str::to_owned),
     );
     assert_eq!(snap.books, [1, 2, 3]);
-    assert_eq!(snap.dead_sessions, ["s1", "s2"]);
     assert_eq!(
         snap.to_json(|n| Json::int(*n)).compact(),
-        r#"{"journalSeq":12,"books":[1,2,3],"deadSessions":["s1","s2"]}"#
+        r#"{"journalSeq":12,"books":[1,2,3]}"#
     );
     let mut sink = MemorySnapshotSink::default();
     assert!(sink.latest.is_none());

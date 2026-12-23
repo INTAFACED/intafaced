@@ -1,6 +1,6 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import type { DepthSnapshot, WireLevel } from '@intafaced/market-data';
-import { DepthNoBookError, DepthSourceError, type DepthSource, type NativeL3Queue } from './depth/source.js';
+import { DepthNoBookError, DepthSourceError, type DepthSource } from './depth/source.js';
 import type { HubLogger } from './depth/hub.js';
 import type { MarketRegistry } from './depth/registry.js';
 import { MuxSourceError, parseTicker, type CandleSource, type MarketDirectory, type RawTicker, type TickerSource } from './mux/sources.js';
@@ -115,11 +115,6 @@ export class VenueOrEngineDepthSource implements DepthSource {
       return this.engine.snapshot(marketId, limit);
     }
     return venueDepthSnapshot(marketId, res.body);
-  }
-
-  l3Queue(marketId: string, limit: number): Promise<NativeL3Queue> {
-    if (!this.engine.l3Queue) throw new DepthNoBookError(marketId);
-    return this.engine.l3Queue(marketId, limit);
   }
 
   trading(marketId: string) {
