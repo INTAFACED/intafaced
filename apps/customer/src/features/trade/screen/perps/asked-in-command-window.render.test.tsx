@@ -8,6 +8,7 @@ import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit'
 import { TestSessionProvider } from '../../../session';
 import type { DeskKeys as DeskKeyBindings } from '@intafaced/contracts/desk-settings-preferences';
 import type { BreakevenAnswer, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
+import type { SharedRead } from '../../venue/shared-read';
 import type { RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { ticketField } from '../futures/ticket.test-util';
@@ -68,7 +69,23 @@ beforeAll(async () => {
   await Promise.all([import('../futures/position-asked'), import('../futures/typed-exits')]);
 });
 
-const venue = { market: BTC, others: [] as VenueMarket[], status: STATUS, positions: [] as VenuePosition[], orders: [] as VenueOrder[] };
+const venue = {
+  market: BTC,
+  others: [] as VenueMarket[],
+  status: STATUS,
+  positions: [] as VenuePosition[],
+  orders: [] as VenueOrder[],
+  busy: false,
+};
+const BUSY: SharedRead<unknown>['failure'] = {
+  ok: false,
+  reason: 'error' as const,
+  status: 503,
+  message: 'info clearinghouseState not sent',
+  code: 'trade.venue.venue_down',
+  retryAfterSeconds: 9,
+};
+const answered = vi.fn(async (..._call: unknown[]) => ({ ok: false, message: 'TEST' }));
 const listed = <T,>(value: T) => ({ asOf: ASOF, value });
 const preview = vi.fn();
 const createProtection = vi.fn();
@@ -100,7 +117,8 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(ASOF) });
   sessionStorage.clear();
-  Object.assign(venue, { market: BTC, others: [], status: STATUS, positions: [LONG], orders: ORDERS });
+  Object.assign(venue, { market: BTC, others: [], status: STATUS, positions: [LONG], orders: ORDERS, busy: false });
+  answered.mockClear();
   for (const sent of [run, submit, createProtection, sign, alertForm, breakeven]) sent.mockReset();
   preview.mockReset().mockResolvedValue({
     ok: true,
@@ -153,7 +171,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
         actions={{ run, resend: vi.fn() }}
         account={{
           balances: held(listed([])),
-          positions: held(listed(venue.positions)),
+          positions: venue.busy ? { data: null, failure: BUSY, reload: () => undefined } : held(listed(venue.positions)),
           openOrders: held(listed(venue.orders)),
           fills: held(listed([])),
         }}
@@ -167,7 +185,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
           return held(null);
         }}
       >
-        <TestSessionProvider value={{ api: {}, userId: owner === null ? 'u1' : null }}>
+        <TestSessionProvider value={{ api: { call: answered }, userId: owner === null ? 'u1' : null }}>
           <AlertForm />
           <VenueFuturesDesk
             mode={{ mode: 'on', status: venue.status, reload: vi.fn() }}
@@ -416,7 +434,7 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
   };
   const order: string[] = [];
   const HALF_OFF: DeskAsk = { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long', closes: 50 };
-  const answered = (accepted: boolean) => ({
+  const exchangeSaid = (accepted: boolean) => ({
     ok: true,
     data: {
       outcome: accepted
@@ -434,7 +452,7 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
     venue.positions = [{ ...LONG, entryPrice: '55000' }];
     breakeven.mockResolvedValue({ ok: true, data: ANSWER });
     sign.mockResolvedValue({ status: 'signed', signature: '0xTEST' });
-    submit.mockImplementation(async () => (order.push('stop'), answered(true)));
+    submit.mockImplementation(async () => (order.push('stop'), exchangeSaid(true)));
     run.mockImplementation(async () => {
       order.push('close');
       return {
@@ -460,7 +478,7 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
 
   // Catches: half of a position closed, or a word that all is well, although the exchange refused the new stop.
   it('a refused stop closes nothing, and the desk says what is protected', async () => {
-    submit.mockImplementation(async () => (order.push('stop'), answered(false)));
+    submit.mockImplementation(async () => (order.push('stop'), exchangeSaid(false)));
     venue.orders = [
       {
         ...ORDERS[0]!,
@@ -519,6 +537,39 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
     expect(sizes).toEqual(['2']);
     await pass(5_000);
     expect(sent()).toEqual(NOTHING);
+  });
+});
+
+describe('an order that waited counts as answered once its review can be read', () => {
+  const answers = () => answered.mock.calls.map((call) => call[1]).filter((input) => JSON.stringify(input)?.includes('opened'));
+
+  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read.
+  it.each<[string, DeskAsk, string]>([
+    ['a close', { ...HALF, wait: 'w1' }, 'venue-close-review'],
+    ['a stop', { ...STOP, wait: 'w1' }, 'protect-arm-review'],
+  ])('%s keeps asking while the position cannot be read, and opens by itself when it can', async (_name, asked, review) => {
+    venue.busy = true;
+    desk();
+    await ask(asked);
+    expect(open(review)).toBeNull();
+    expect(open('venue-position-asked')!.closest('dialog')!.textContent).toContain('Reading the venue again in a moment');
+    expect(answers()).toEqual([]);
+    venue.busy = false;
+    desk();
+    await pass(10);
+    expect(open(review)).not.toBeNull();
+    expect(answers()).toEqual([{ id: 'w1', answer: 'opened' }]);
+    desk();
+    await pass(10);
+    expect(answers()).toHaveLength(1);
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  it('an order is answered when the ticket holds it, and stays when its market is not listed', async () => {
+    await ask({ kind: 'order', symbol: 'GONE-PERP', side: 'buy', size: '0.1', wait: 'w1' });
+    expect(answers()).toEqual([]);
+    await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', wait: 'w1' });
+    expect(answers()).toEqual([{ id: 'w1', answer: 'opened' }]);
   });
 });
 

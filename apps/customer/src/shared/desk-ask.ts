@@ -5,7 +5,9 @@ export interface AskedExit {
 }
 export type HeldLeg = { readonly symbol: string; readonly side: 'long' | 'short' };
 
-export type DeskAsk =
+/** `wait` is the waiting order an ask came from. It counts as answered only once its review can be read. */
+export type DeskAsk = { wait?: string } & Ask;
+type Ask =
   | {
       kind: 'order';
       symbol: string;

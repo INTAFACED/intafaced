@@ -9,7 +9,7 @@ import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
-import { useWaitInAddress } from './waits';
+import { useWaitInAddress, useWaitReviewed } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
 const CloseManyTyped = lazyPart(() => import('../futures/typed-exits').then((m) => ({ default: m.CloseManyTyped })));
@@ -21,6 +21,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
   useCommandValue('market', parts.market.symbol);
   useWaitInAddress(parts.owner);
+  const reviewed = useWaitReviewed();
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
   const [review, setReview] = useState<CancelAsk | PositionAsk | CloseManyAsk | null>(null);
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
@@ -51,7 +52,8 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (!taken) return;
     if (taken.kind === 'order') {
       if (keepsTyped && filledEarly.current === taken) reviewWhatStands(taken);
-      else put(taken);
+      else if (!put(taken)) return;
+      reviewed(taken.wait);
     } else if (taken.kind !== 'alert') setReview(taken);
     else
       openDeskAlert({
@@ -71,7 +73,14 @@ export function DeskAsks({ parts }: { parts: Parts }) {
           {review.kind === 'close-many' ? (
             <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
           ) : (
-            <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+            <PositionAsked
+              ask={review}
+              perps={parts.perps}
+              status={parts.status}
+              owner={parts.owner}
+              onRead={() => reviewed(review.wait)}
+              onClose={onClose}
+            />
           )}
         </Suspense>
       )}
