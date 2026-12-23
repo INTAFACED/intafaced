@@ -17,10 +17,10 @@ import {
 } from '../../../../data';
 import { createTradeApi, type TradeApi } from '../../trade-api';
 import { useSession } from '../../../session';
-import { usePreferences } from '../../../../shared/preferences';
 import { useMounted, useNow } from '../../../../shared/outside';
 import { useRefreshPrivate } from '../desk/data';
 import type { KitStateProps } from '../kit-parts';
+import { useOwnFigures } from '../own-figures';
 import { SheetFrame, signInHref } from '../sheet-parts';
 import { BuyReceiptSheet, BuyTicket, SheetStateFrame, VenueSpotSheet, type ReviewState } from './BuyTicket';
 import { useTradeAccess } from '../markets/TradeAccess';
@@ -200,7 +200,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
   const limits = useMarketLimits();
   const spendAsset = buying ? quote : market.base;
   const available = useAvailable(spendAsset);
-  const { hideBalances } = usePreferences();
+  const { hidden, own } = useOwnFigures();
   const amountId = useId();
   const note = usePendingNote(userId);
   const refreshPrivate = useRefreshPrivate();
@@ -243,16 +243,16 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     if (!insufficient) return null;
     const words = refusalCopy('ledger.insufficient_funds', {
       asset: spendAsset,
-      available: num.coin(available.value),
+      available: own(num.coin(available.value)),
     });
     return `${words.title}. ${words.body}`;
-  }, [insufficient, spendAsset, available.value]);
+  }, [insufficient, spendAsset, available.value, own]);
 
   const request: OrderRequest | null =
     plan.ok && !insufficient && !uncleared && session && note.state === 'none' ? { symbol: market.symbol, side, base: plan.base } : null;
   const asked = useEstimate(tradeApi, request, {
     asset: spendAsset,
-    available: available.value === null ? undefined : num.coin(available.value),
+    available: available.value === null ? undefined : own(num.coin(available.value)),
   });
   const estimate: typeof asked =
     uncleared && plan.ok ? { state: 'refused', copy: refusalCopy('tier.insufficient'), code: 'tier.insufficient' } : asked;
@@ -313,7 +313,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     const draft = buildDraft({ symbol: market.symbol, side, base: plan.base }, newClientOrderId());
     const outcome = await previewOrder(tradeApi, draft, {
       asset: spendAsset,
-      available: available.value === null ? undefined : num.coin(available.value),
+      available: available.value === null ? undefined : own(num.coin(available.value)),
     });
     if (!mounted.current) return;
     setBusy(null);
@@ -471,7 +471,8 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     checked,
     uncertainId,
     available,
-    hideBalances,
+    hidden,
+    own,
     amountId,
     note,
     price,

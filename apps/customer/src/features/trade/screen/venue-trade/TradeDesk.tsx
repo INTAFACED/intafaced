@@ -13,6 +13,7 @@ import type { Conversion, ConvertPair } from '../../venue-convert-api';
 import { useVenueAccount, useVenueApi } from '../../venue/VenueKit';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
+import { useOwnFigures } from '../own-figures';
 import { SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy } from './copy';
 import { inUnit, useStamp } from './figures';
@@ -143,6 +144,7 @@ function AccountStrip({
   conversions: readonly Conversion[] | null;
 }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const mode = useAccountMode(owner);
   const [since] = useState(() => Date.now() - THIRTY_DAYS_MS);
   const held = account.balances.failure ? null : (account.balances.data?.value ?? null);
@@ -168,17 +170,22 @@ function AccountStrip({
       </Pane>
     );
   const items: Stat[] = [
-    { key: 'spot', label: t('Spot available'), value: held === null ? UNKNOWN : `${cents(spotFree)} ${PAY}`, testId: 'trade-spot-free' },
+    {
+      key: 'spot',
+      label: t('Spot available'),
+      value: held === null ? UNKNOWN : `${own(cents(spotFree))} ${PAY}`,
+      testId: 'trade-spot-free',
+    },
     ...(futures === null
       ? []
       : [
-          { key: 'futures', label: t('Futures available'), value: `${cents(futures)} ${PAY}` },
-          { key: 'free', label: t('Available to trade'), value: `${cents(sum(spotFree, futures))} ${PAY}` },
+          { key: 'futures', label: t('Futures available'), value: `${own(cents(futures))} ${PAY}` },
+          { key: 'free', label: t('Available to trade'), value: `${own(cents(sum(spotFree, futures)))} ${PAY}` },
         ]),
     {
       key: 'locked',
       label: t('Set aside short'),
-      value: held === null ? UNKNOWN : `${cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders))} ${PAY}`,
+      value: held === null ? UNKNOWN : `${own(cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders)))} ${PAY}`,
     },
     { key: 'open', label: t('Open orders'), value: count(open?.filter(isOpen).length ?? null) },
     { key: 'converted', label: t('Conversions, 30 days'), value: count(recent) },
@@ -208,6 +215,7 @@ export function DeskPrices({
   visitor?: boolean;
 }) {
   const { t } = venueTradeCopy.useCopy();
+  const { hidden, own } = useOwnFigures();
   const tickers = useVenueTickers();
   const rows = tickers.status === 'ready' ? tickers.data.value : null;
   const listed = pairs.filter((p) => p.quote === PAY);
@@ -278,11 +286,13 @@ export function DeskPrices({
                 {visitor ? null : (
                   <>
                     <td className="app-num">
-                      <span data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
-                        {balances === null ? UNKNOWN : held === null || amount === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
+                      <span data-testid="trade-have" data-asset={base} data-total={hidden ? undefined : (held ?? '')}>
+                        {balances === null
+                          ? UNKNOWN
+                          : own(held === null || amount === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`)}
                       </span>
                     </td>
-                    <td className="app-num">{value === null ? UNKNOWN : num.money(value)}</td>
+                    <td className="app-num">{hidden && balances !== null ? own('') : value === null ? UNKNOWN : num.money(value)}</td>
                   </>
                 )}
                 <td>
@@ -318,6 +328,7 @@ const DESK_CONVERSIONS_SHOWN = 12;
 function DeskConversions({ read, rows }: { read: { failure: unknown; reload: () => void }; rows: readonly Conversion[] | null }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const { own } = useOwnFigures();
   const time = useStamp();
   const [since] = useState(() => Date.now() - THIRTY_DAYS_MS);
   const recent =
@@ -365,11 +376,11 @@ function DeskConversions({ read, rows }: { read: { failure: unknown; reload: () 
                     <span data-cell="time">{time(c.filledAt ?? c.acceptedAt)}</span>
                   </td>
                   <td className="app-num">
-                    <span data-cell="paid">{inUnit(c.paid.amount, c.paid.asset)}</span>
-                    {c.legs ? <LinkedLegs legs={c.legs} testId="cvt-recent-legs" /> : null}
+                    <span data-cell="paid">{inUnit(c.paid.amount, c.paid.asset, own)}</span>
+                    {c.legs ? <LinkedLegs own={own} legs={c.legs} testId="cvt-recent-legs" /> : null}
                   </td>
                   <td className="app-num">
-                    <span data-cell="received">{inUnit(c.received.amount, c.received.asset)}</span>
+                    <span data-cell="received">{inUnit(c.received.amount, c.received.asset, own)}</span>
                   </td>
                   <td className="app-t2">{vt(`state_${c.state}` as const)}</td>
                 </tr>
@@ -394,6 +405,7 @@ function DeskWaiting({
   cancel: Cancel;
 }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const tickers = useVenueTickers();
   const now = (symbol: string) => {
     const ticker = tickers.status === 'ready' ? tickers.data.value[symbol] : undefined;
@@ -423,7 +435,7 @@ function DeskWaiting({
               const base = marketName(c.side === 'buy' ? c.to : c.from);
               const said = { base, sign: c.side === 'buy' ? '≤' : '≥', price: num.exactPrice(c.limitPrice) };
               const live = now(pairs.find((p) => p.symbol === c.market)?.symbol ?? c.market);
-              const held = order ? inUnit(order.locked, order.lockedAsset) : null;
+              const held = order ? inUnit(order.locked, order.lockedAsset, own) : null;
               return (
                 <tr key={c.actionKey} data-testid="cvt-waiting-row" data-client-id={c.venueClientOrderId ?? ''}>
                   <td>

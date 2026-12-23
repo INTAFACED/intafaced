@@ -32,16 +32,20 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
   room(false);
   expect(host.innerHTML, 'with no bar of its own, the app draws the bar (Shell.tsx), not the desk').toBe('');
   room(true);
-  const [signIn, signUp] = own().querySelectorAll('a.ds-link');
+  const [toHome, toMarkets, signIn, signUp] = own().querySelectorAll('a.ds-link');
+  expect([toHome, toMarkets].map((a) => [a?.textContent, a?.getAttribute('href')])).toEqual([
+    ['Home', '/home'],
+    ['Markets', '/trade'],
+  ]);
   expect(signIn?.textContent, "the app's sign-in words (#15597)").toBe('Sign in');
   expect(signUp?.getAttribute('href')).toBe('/register');
   expect(signUp?.textContent).toBe('Sign up');
   act(() => own().querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
   expect(own().querySelector('button[aria-label="Main navigation"]')?.getAttribute('aria-expanded')).toBe('true');
   expect(
-    [...own().querySelectorAll('nav a')].map((a) => a.getAttribute('href')),
+    [...own().querySelectorAll('nav[aria-label="Main navigation"] a')].map((a) => a.getAttribute('href')),
     "a visitor's logo menu",
-  ).toEqual(['/trade', '/help']);
+  ).toEqual(['/home', '/trade', '/help']);
   room(false);
   expect(host.innerHTML).toBe('');
   act(() => root.unmount());

@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
+import { lazyPart, lazyRoom, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomDescription, roomTitle, type Room } from './navigation';
@@ -27,6 +27,7 @@ import { inExchangeFrame, rememberShellRoute } from '../features/protocol/shell-
 import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
+import { ARRIVAL_PATHS } from './desk-paths';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
@@ -36,13 +37,14 @@ const loadPublic = () => import('../features/public/PublicRoutes').then((m) => (
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
 const PublicRoutes = lazyRoom(loadPublic);
+const VisitorHome = lazyRoom(() => import('../features/home/screen/VisitorHome'));
 const SignInGate = lazyRoom(() => import('../features/public/way-in-desk/SignInGate').then((m) => ({ default: m.SignInGate })));
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
-const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
+const BetaAccessSync = lazyPart(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })), STAY_ON_PAGE);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
@@ -167,7 +169,7 @@ export function App() {
     if (link?.isConnected && document.activeElement === document.body) link.focus({ preventScroll: true });
   });
   const visits = useWayInVisits();
-  const arrival = path === '/' || path === '/register';
+  const arrival = ARRIVAL_PATHS.has(path);
   const sessionKnown = !restoring && !restoreFailed;
   useWhenSet(path === '/register' && sessionKnown && !session ? search : null, (query) => {
     const { invite, hasReturn, destination } = publicAuthContext(path, query);
@@ -223,8 +225,10 @@ export function App() {
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
+  const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
   const needsSession =
     room &&
+    !visitorHome &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
     path !== '/pay/checkout' &&
     !isAcademyPath(path) &&
@@ -233,7 +237,7 @@ export function App() {
   const guestSupport = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
-  useWhenSet(room && willRender ? path : null, () => {
+  useWhenSet(room && willRender && !arrival ? path : null, () => {
     if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
@@ -262,6 +266,12 @@ export function App() {
     body = (
       <Suspense fallback={fallback}>
         <VoltKit />
+      </Suspense>
+    );
+  else if (visitorHome)
+    body = (
+      <Suspense fallback={fallback}>
+        <VisitorHome />
       </Suspense>
     );
   else if (needsSession && !session && restoreFailed)

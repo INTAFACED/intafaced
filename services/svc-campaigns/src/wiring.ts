@@ -23,7 +23,6 @@ import { withPayFaults, type PayFaults } from './test-pay-fault.js';
 import { TaskService } from './tasks.js';
 import { createVenueDepositSource } from './venue-deposits.js';
 import { VoucherService } from './vouchers.js';
-import { WatchService } from './watch.js';
 import { DropService } from './drops.js';
 import { env } from './env.js';
 import type { CampaignServices } from './router.js';
@@ -106,16 +105,6 @@ export function wireCampaigns(deps: {
         }
       : null;
   const vouchers = new VoucherService({ sql, participants, campaigns, saga, attemptLimits: () => attemptLimits, payTo });
-
-  const watchLimits = {
-    codeBatchMax: env.CAMPAIGNS_CODE_BATCH_MAX ?? null,
-    exportLinkSeconds: env.CAMPAIGNS_EXPORT_LINK_SECONDS ?? null,
-    alerts: {
-      budget_low: env.CAMPAIGNS_ALERT_BUDGET_LEFT_PERCENT ?? null,
-      redemptions_spike: env.CAMPAIGNS_ALERT_REDEMPTIONS_PER_HOUR ?? null,
-    },
-  };
-  const watch = new WatchService({ sql, campaigns, limits: () => watchLimits });
 
   const competitions = new CompetitionService({
     sql,
@@ -204,13 +193,12 @@ export function wireCampaigns(deps: {
   }
   passes.push(
     {
-      name: 'voucher expiry and export sweep',
+      name: 'voucher expiry',
       everyMs: 15_000,
       run: () =>
         Promise.all([
           vouchers.expire().catch(caught('voucher expiry failed')),
           vouchers.pruneAttempts().catch(caught('voucher attempt prune failed')),
-          watch.sweepExports().catch(caught('export sweep failed')),
         ]),
     },
     { name: 'competition pass', everyMs: TICK_MS, run: () => competitions.tick() },
@@ -233,7 +221,7 @@ export function wireCampaigns(deps: {
   if (!payer) warnings.push('no reward payer: an owed reward stays owed (campaigns.reward_payout_unavailable)');
 
   return {
-    services: { drops, campaigns, tasks, vouchers, watch, referrals, competitions, draws, distributions, pools, trialPasses, risk },
+    services: { drops, campaigns, tasks, vouchers, referrals, competitions, draws, distributions, pools, trialPasses, risk },
     passes,
     subscriptions: campaignSubscriptions({ tasks, referrals, sagaWired: saga !== null, log }),
     readiness: () => ({

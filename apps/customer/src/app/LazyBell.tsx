@@ -1,13 +1,14 @@
-import { lazy, Suspense, useState, type ComponentType } from 'react';
+import { Suspense, useState, type ComponentType } from 'react';
 import { Bell } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import type { BarParts } from '../shared/bar-slots';
+import { lazyPart, STAY_ON_PAGE } from '../shared/lazy-room';
 import { navigationCopy } from './navigation-copy';
 
 type BellPanel = ComponentType<{ path?: string; parts?: BarParts; openAtStart?: boolean }>;
 
 export function lazyBell(load: () => Promise<{ default: BellPanel }>) {
-  const Panel = lazy(load);
+  const Panel = lazyPart(load, STAY_ON_PAGE);
   return function LazyBell({ path, parts = 'tb' }: { path?: string; parts?: BarParts }) {
     const { t } = navigationCopy.useCopy();
     const [pressedWhileLoading, setPressedWhileLoading] = useState(false);

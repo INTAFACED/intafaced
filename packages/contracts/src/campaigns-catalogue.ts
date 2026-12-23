@@ -280,11 +280,3 @@ export const campaignGateSchema = z.object({
   missing: z.array(z.object({ code: z.enum(CAMPAIGN_REFUSAL_CODES), field: z.string() })),
 });
 export type CampaignGate = z.infer<typeof campaignGateSchema>;
-
-export const campaignCalendarSchema = z.object({
-  timeZone: z.string().nullable(),
-  entries: z.array(
-    z.object({ id, name: z.string(), type: z.enum(CAMPAIGN_TYPES), state: z.enum(CAMPAIGN_STATES), startsAt: iso, endsAt: iso }),
-  ),
-});
-export type CampaignCalendar = z.infer<typeof campaignCalendarSchema>;

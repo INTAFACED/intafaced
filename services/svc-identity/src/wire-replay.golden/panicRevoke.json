@@ -14,30 +14,14 @@
   ],
   "answers": {
     "panicRevoke": {
-      "absent anon": [401, 0],
-      "absent no-scope": [403, 1],
-      "absent all": [400, 2],
-      "absent all-US": [400, 2],
-      "null anon": [401, 0],
-      "null no-scope": [403, 1],
-      "null all": [400, 3],
-      "null all-US": [400, 3],
-      "wrong-type anon": [401, 0],
-      "wrong-type no-scope": [403, 1],
-      "wrong-type all": [400, 4],
-      "wrong-type all-US": [400, 4],
-      "empty anon": [401, 0],
-      "empty no-scope": [403, 1],
-      "empty all": [400, 5],
-      "empty all-US": [400, 5],
-      "sample anon": [401, 0],
-      "sample no-scope": [403, 1],
-      "sample all": [200, 6],
-      "sample all-US": [200, 6],
-      "sample-nulls anon": [401, 0],
-      "sample-nulls no-scope": [403, 1],
-      "sample-nulls all": [400, 7],
-      "sample-nulls all-US": [400, 7]
+      "401 0": "absent anon | null anon | wrong-type anon | empty anon | sample anon | sample-nulls anon",
+      "403 1": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 2": "absent all | absent all-US",
+      "400 3": "null all | null all-US",
+      "400 4": "wrong-type all | wrong-type all-US",
+      "400 5": "empty all | empty all-US",
+      "200 6": "sample all | sample all-US",
+      "400 7": "sample-nulls all | sample-nulls all-US"
     }
   }
 }

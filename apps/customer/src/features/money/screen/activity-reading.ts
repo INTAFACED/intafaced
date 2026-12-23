@@ -17,6 +17,7 @@ import {
   walletLines,
   type SourceKind,
   type SourceLine,
+  type VenueOrderHistoryRead,
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
 
@@ -24,6 +25,9 @@ const READ_EVERY_MS = 3_000;
 const FUNDING_DAYS = 31;
 const DAY = 24 * 60 * 60 * 1000;
 const ALL_FILLS_SINCE = new Date(0).toISOString();
+
+const NO_LINES: SourceLine[] = [];
+const NO_ORDERS: readonly VenueOrderHistoryRead[] = [];
 
 type Read<D> = { data: D | null; failure: unknown };
 export type Part =
@@ -53,19 +57,22 @@ const says = (read: { ok: boolean; code?: string; message?: string }, word: stri
 export function useActivityReading({
   status,
   chainId,
+  owner: given,
   filters,
   source = null,
   includeOrders = true,
 }: {
-  status: VenueUp;
+  status: VenueUp | null;
   chainId: number;
+  owner?: string | null;
   filters: Pick<ActivityFilters, 'accountId' | 'year' | 'sort'>;
   source?: SourceKind | null;
   includeOrders?: boolean;
 }) {
   const { t } = sourcesCopy.useCopy();
   const readTime = useEventTime();
-  const owner = useTradingAddress();
+  const held = useTradingAddress();
+  const owner = given === undefined ? held : given;
   const transport = useApi();
   const { api } = useSession();
   const explorer = useMemo(() => createExplorerApi(transport), [transport]);
@@ -73,7 +80,7 @@ export function useActivityReading({
   const converts = useMemo(() => venueConvertApi(api), [api]);
   const venue = useVenueApi();
   const network = networkLabel(chainId).name;
-  const venueName = status.venue.displayName;
+  const venueName = status?.venue.displayName ?? '';
 
   const wallet = usePolled(
     async (signal) => (owner ? answered(explorer.addressTxs(chainId, owner, signal), signal) : null),
@@ -129,20 +136,29 @@ export function useActivityReading({
     year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
   });
 
+  const walletRows = useMemo(() => (wallet.data ? walletLines(wallet.data.rows, network) : []), [wallet.data, network]);
+  const venueRows = useMemo(() => {
+    const read = venueRead.data;
+    if (!read) return [];
+    return [
+      ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
+      ...venueTransferLines(read.arrivals ?? [], venueName),
+      ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
+      ...fundingLines(read.funding, venueName),
+    ];
+  }, [venueRead.data, venueName, includeOrders]);
+  const partnerItems = bank.status === 'ready' ? bank.data.items : null;
+  const partner = useMemo(() => partnerLines(partnerItems ?? []), [partnerItems]);
+
   const walletPart: Part = owner
     ? partOf(wallet, (page) => ({
-        lines: walletLines(page.rows, network),
+        lines: walletRows,
         note: page.asOfHeight === null ? t('Wallet read no height') : t('Wallet read', { height: String(page.asOfHeight) }),
       }))
     : { state: 'off' };
   const venuePart: Part = owner
     ? partOf(venueRead, (read) => ({
-        lines: [
-          ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
-          ...venueTransferLines(read.arrivals ?? [], venueName),
-          ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
-          ...fundingLines(read.funding, venueName),
-        ],
+        lines: venueRows,
         missing: read.missing,
         note: [
           t('Venue read', { name: venueName, time: readTime(read.asOf) }),
@@ -154,8 +170,6 @@ export function useActivityReading({
           .join(' '),
       }))
     : { state: 'off' };
-  const partnerItems = bank.status === 'ready' ? bank.data.items : [];
-  const partner = partnerLines(partnerItems);
   const partnerPart: Part =
     bank.status === 'loading'
       ? { state: 'reading' }
@@ -169,6 +183,12 @@ export function useActivityReading({
 
   const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
   const asked: Part[] = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
+  const shown = (part: Part, rows: SourceLine[]) => (asked.includes(part) && part.state === 'read' ? rows : NO_LINES);
+  const [walletShown, venueShown, partnerShown] = [shown(walletPart, walletRows), shown(venuePart, venueRows), shown(partnerPart, partner)];
+  const lines = useMemo(
+    () => oneList([...walletShown, ...venueShown, ...partnerShown], filters.sort),
+    [walletShown, venueShown, partnerShown, filters.sort],
+  );
   const retry = () => {
     wallet.reload();
     venueRead.reload();
@@ -180,13 +200,10 @@ export function useActivityReading({
     venueName,
     parts,
     asked,
-    lines: oneList(
-      asked.flatMap((part) => (part.state === 'read' ? part.lines : [])),
-      filters.sort,
-    ),
+    lines,
     bank,
     retry,
     asOf: venueRead.data?.asOf ?? null,
-    venueOrders: venueRead.data?.orders ?? [],
+    venueOrders: venueRead.data?.orders ?? NO_ORDERS,
   };
 }

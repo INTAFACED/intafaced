@@ -22,6 +22,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { clockSeconds } from '../desk/time';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { typedDecimal } from '../kit-parts';
+import { useOwnFigures } from '../own-figures';
 import { AmountEntry, AmountPad, DrawnIcon, PickRow, QuickKeys, SheetLines, SheetNotice } from '../sheet-parts';
 import { venueTradeCopy, type TradeCopy } from './copy';
 import { CoinWords, Grey, inUnit } from './figures';
@@ -43,12 +44,13 @@ function Change({ ratio }: { ratio: string | null | undefined }) {
 
 export function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string; unit: string; note: ReactNode; t: TradeCopy }) {
   const phone = useAppProduct() === 'phone';
+  const { own } = useOwnFigures();
   const type = (raw: string) => {
     const next = typedDecimal(raw, trade.places);
     if (next !== null) trade.type(next);
   };
   const warn = trade.short
-    ? t('Not enough', { asset: trade.from, value: shownAmount(trade.free, trade.from) })
+    ? t('Not enough', { asset: trade.from, value: own(shownAmount(trade.free, trade.from)) })
     : trade.tooSmall
       ? t('Too small', { min: inUnit(trade.min ?? '0', trade.pair?.quote ?? PAY) })
       : null;
@@ -56,7 +58,7 @@ export function useEntry({ trade, label, unit, note, t }: { trade: Trade; label:
   const futures = trade.from === PAY && !trade.partner && trade.empty && move?.pending === null && (units(move.free) ?? 0n) > 0n;
   const elsewhere = futures ? (
     <span data-testid="cvt-in-futures">
-      {t(trade.tab === 'convert' ? 'Futures holds it convert' : 'Futures holds it', { amount: `${cents(move.free)} ${PAY}` })}
+      {t(trade.tab === 'convert' ? 'Futures holds it convert' : 'Futures holds it', { amount: `${own(cents(move.free))} ${PAY}` })}
     </span>
   ) : null;
   return {
@@ -172,6 +174,7 @@ function StaysNote({ trade, t }: { trade: Trade; t: TradeCopy }) {
 }
 
 export function Foot({ trade, t, onDeposit, children }: { trade: Trade; t: TradeCopy; onDeposit: () => void; children: ReactNode }) {
+  const { own } = useOwnFigures();
   const { move, from, spend, free } = trade;
   if (from === PAY && !trade.partner && (trade.empty || trade.short) && free !== null) {
     const inside = units(move?.free) ?? 0n;
@@ -192,7 +195,7 @@ export function Foot({ trade, t, onDeposit, children }: { trade: Trade; t: Trade
       );
     if (move && (move.pending !== null || (inside > 0n && needed > 0n && needed <= inside)))
       return (
-        <SheetFootEnd what={<What label={t('In your futures balance')} value={`${cents(move.free)} ${PAY}`} />}>
+        <SheetFootEnd what={<What label={t('In your futures balance')} value={`${own(cents(move.free))} ${PAY}`} />}>
           <Key
             variant="lime"
             data-testid="move-to-spot"
@@ -204,7 +207,7 @@ export function Foot({ trade, t, onDeposit, children }: { trade: Trade; t: Trade
               ? t('Moving')
               : move.pending !== null
                 ? t('Check the move')
-                : t('Move asset', { amount: `${num.exactPrice(formatAmount(needed))} ${PAY}` })}
+                : t('Move asset', { amount: `${own(num.exactPrice(formatAmount(needed)))} ${PAY}` })}
           </Key>
         </SheetFootEnd>
       );
@@ -246,6 +249,7 @@ export type FormParts = { body: ReactNode; foot: ReactNode };
 
 export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => void, inline = false): FormParts {
   const { t } = venueTradeCopy.useCopy();
+  const { hidden, own } = useOwnFigures();
   const { base, pair, conversion } = trade;
   const desk = useAppProduct() === 'desktop';
   const buying = trade.tab === 'buy';
@@ -261,7 +265,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       : trade.getAbout === null
         ? null
         : `${shownAmount(trade.getAbout, buying ? base : PAY)} ${buying ? coin : PAY}`;
-  const held = trade.free === null ? '—' : num.coin(trade.free);
+  const held = own(trade.free === null ? '—' : num.coin(trade.free));
   const entry = useEntry({
     trade,
     label: t('Amount in {unit}', { unit }),
@@ -277,8 +281,8 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const usdc = trade.balances?.find((b) => b.asset === PAY)?.free ?? (trade.balances ? '0' : null);
   const asking = conversion.quote.state === 'asking';
   const preset = (value: string) => ({ id: value, label: value, onPress: () => entry.type(value) });
-  const half = { id: 'half', label: t('Half'), onPress: () => trade.shareOf(2n) };
-  const max = { id: 'max', label: t('Max'), onPress: () => trade.shareOf(1n) };
+  const half = hidden ? null : { id: 'half', label: t('Half'), onPress: () => trade.shareOf(2n) };
+  const max = hidden ? null : { id: 'max', label: t('Max'), onPress: () => trade.shareOf(1n) };
   const body = (
     <>
       <div className={inline ? 'trace-amount' : 'app-tradesheet__entry'}>
@@ -310,7 +314,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           label={t('Quick amounts')}
           keys={
             !buying
-              ? [{ id: 'quarter', label: t('Quarter'), onPress: () => trade.shareOf(4n) }, half, max]
+              ? [hidden ? null : { id: 'quarter', label: t('Quarter'), onPress: () => trade.shareOf(4n) }, half, max]
               : [
                   ...(trade.byCoin ? [preset('0.001'), preset('0.01')] : [preset('100'), preset('250')]),
                   half,
@@ -338,7 +342,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <span>
               {t('Available')}{' '}
               <bdi>
-                {buying ? num.exactPrice(trade.free) : held} {buying ? PAY : coin}
+                {buying ? own(num.exactPrice(trade.free)) : held} {buying ? PAY : coin}
               </bdi>
             </span>
             <span>
@@ -384,7 +388,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
                   lead={<Icon name="money" />}
                   sub={buying ? t('Pay with') : t('Receive in')}
                   name={t('{asset} balance', { asset: PAY })}
-                  value={cents(usdc)}
+                  value={own(cents(usdc))}
                   note={<Grey>{t('Spot available')}</Grey>}
                   testId="pay-row"
                   onPress={() => open('pay')}
@@ -478,6 +482,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const vt = venueConvertCopy.useCopy().t;
   const desk = useAppProduct() === 'desktop';
   const { timeZone } = usePreferences();
+  const { hidden, own } = useOwnFigures();
   const { from, to, pair, side, partner, quote, cap, conversion } = trade;
   const quoteAsset = pair?.quote ?? PAY;
   const coin = marketName(pair?.base ?? to);
@@ -520,7 +525,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
               name={<CoinWords asset={from} />}
               end={
                 <span className="app-row__end" data-testid="cvt-available">
-                  <span className="app-row__value app-num">{shownAmount(trade.free, from)}</span>{' '}
+                  <span className="app-row__value app-num">{own(shownAmount(trade.free, from))}</span>{' '}
                   <span className="app-row__note app-t2">{partner ? t('In your bank account') : t('Available')}</span>
                 </span>
               }
@@ -569,9 +574,9 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           keys={[
             ...(side === 'buy'
               ? [preset('100'), preset('250')]
-              : [{ id: 'quarter', label: t('Quarter'), onPress: () => trade.shareOf(4n) }]),
-            { id: 'half', label: t('Half'), onPress: () => trade.shareOf(2n) },
-            { id: 'max', label: t('Max'), onPress: () => trade.shareOf(1n) },
+              : [hidden ? null : { id: 'quarter', label: t('Quarter'), onPress: () => trade.shareOf(4n) }]),
+            hidden ? null : { id: 'half', label: t('Half'), onPress: () => trade.shareOf(2n) },
+            hidden ? null : { id: 'max', label: t('Max'), onPress: () => trade.shareOf(1n) },
           ]}
         />
       </div>

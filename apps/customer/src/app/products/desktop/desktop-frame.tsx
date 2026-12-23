@@ -9,6 +9,7 @@ import { APP_LINKS } from '../../app-links';
 import { appStage, ProductFrame, type FrameParts } from '../ProductFrame';
 
 const PUBLIC_DOORS = [
+  ['/home', 'Home', 'home'],
   ['/trade', 'Markets', 'trade'],
   ['/fees', 'Fees', 'fees'],
   ['/help', 'Help', 'help'],
@@ -50,7 +51,7 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest
       {guest && (
         <nav aria-label={t('Public navigation')}>
           {PUBLIC_DOORS.filter(([href]) => !isHiddenPath(href)).map(([href, label, icon]) => (
-            <a key={href} href={href}>
+            <a key={href} href={href} aria-current={tab === icon ? 'page' : undefined}>
               <Icon name={icon} small />
               {t(label)}
             </a>

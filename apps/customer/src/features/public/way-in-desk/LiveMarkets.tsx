@@ -17,6 +17,7 @@ import { num } from '../../../data/figures';
 import { marketName } from '../../../data/market-name';
 import { NO_FIGURE } from '../../../shared/money';
 import type { Loadable } from '../../../data/types';
+import { isHiddenPath } from '../../../app/feature-registry';
 import { coinHref } from '../../../app/navigation';
 import { MarketSpark } from '../../../shared/MarketSpark';
 import { maintenanceOf } from '../../../shared/market-maintenance';
@@ -187,7 +188,13 @@ export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; r
             return (
               <tr key={market.symbol}>
                 <th scope="row">
-                  <a href={coinHref(market.baseAsset, false)}>
+                  <a
+                    href={
+                      perp && !isHiddenPath('/trade/futures')
+                        ? `/trade/futures/${encodeURIComponent(market.symbol)}`
+                        : coinHref(market.baseAsset, false)
+                    }
+                  >
                     <Coin asset={market.baseAsset} />
                     <b>{market.baseAsset}</b>
                     <small>

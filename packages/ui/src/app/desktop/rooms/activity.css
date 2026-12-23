@@ -954,9 +954,6 @@
   .pnl-sum :is(th, td) {
     border-block-end-color: var(--app-line);
   }
-  .pnl-beside :is(th, td) {
-    border-block-end: 0;
-  }
   .pnl-quiet {
     color: var(--app-text-3);
   }

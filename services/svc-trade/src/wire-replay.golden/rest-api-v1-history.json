@@ -6,55 +6,13 @@
   ],
   "answers": {
     "GET /api/v1/history/datasets": {
-      "absent anon": [500, 0],
-      "absent no-scope": [500, 0],
-      "absent trader": [500, 0],
-      "absent all": [500, 0],
-      "absent all-US": [500, 0],
-      "absent svc-trade": [500, 0],
-      "absent svc-ops": [500, 0],
-      "absent svc-identity": [500, 0],
-      "absent svc-campaigns": [500, 0],
-      "absent svc-bank": [500, 0],
-      "absent svc-token": [500, 0],
-      "absent svc-support": [500, 0],
-      "absent svc-market": [500, 0],
-      "absent svc-agents": [500, 0],
-      "absent svc-tax": [500, 0]
+      "500 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax"
     },
     "GET /api/v1/history/datasets/:id/download": {
-      "absent anon": [500, 0],
-      "absent no-scope": [500, 0],
-      "absent trader": [500, 0],
-      "absent all": [500, 0],
-      "absent all-US": [500, 0],
-      "absent svc-trade": [500, 0],
-      "absent svc-ops": [500, 0],
-      "absent svc-identity": [500, 0],
-      "absent svc-campaigns": [500, 0],
-      "absent svc-bank": [500, 0],
-      "absent svc-token": [500, 0],
-      "absent svc-support": [500, 0],
-      "absent svc-market": [500, 0],
-      "absent svc-agents": [500, 0],
-      "absent svc-tax": [500, 0]
+      "500 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax"
     },
     "GET /api/v1/history/schemas": {
-      "absent anon": [200, 1],
-      "absent no-scope": [200, 1],
-      "absent trader": [200, 1],
-      "absent all": [200, 1],
-      "absent all-US": [200, 1],
-      "absent svc-trade": [200, 1],
-      "absent svc-ops": [200, 1],
-      "absent svc-identity": [200, 1],
-      "absent svc-campaigns": [200, 1],
-      "absent svc-bank": [200, 1],
-      "absent svc-token": [200, 1],
-      "absent svc-support": [200, 1],
-      "absent svc-market": [200, 1],
-      "absent svc-agents": [200, 1],
-      "absent svc-tax": [200, 1]
+      "200 1": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax"
     }
   }
 }

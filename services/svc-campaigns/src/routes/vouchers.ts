@@ -14,7 +14,7 @@ import { FEE_SAVER_CALLERS, feeSaverAnswerSchema, feeSaverAskInputSchema } from 
 import { mapError, refusalOf, requireOpsMfa, sourceOf } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
-export function voucherRoutes({ campaigns, vouchers, watch }: CampaignServices) {
+export function voucherRoutes({ campaigns, vouchers }: CampaignServices) {
   return {
     customer: {
       service: router({
@@ -76,7 +76,7 @@ export function voucherRoutes({ campaigns, vouchers, watch }: CampaignServices) 
           CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
           async ({ ctx, input }) => {
             requireOpsMfa(ctx);
-            return watch.deactivate({ ...input, actor: ctx.principal.userId });
+            return vouchers.deactivate({ ...input, actor: ctx.principal.userId });
           },
           refusalOf,
         ),

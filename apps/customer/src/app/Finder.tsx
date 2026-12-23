@@ -23,7 +23,6 @@ import {
   PanelLink,
   type IconName,
 } from '@intafaced/ui/app';
-import { useActivity, type ActivityItem } from '../data/activity';
 import { dec } from '../data/decimal';
 import { useFavorites } from '../data/favorites';
 import { num } from '../data/figures';
@@ -35,12 +34,12 @@ import type { Decimal, Loadable, MarketRow } from '../data/types';
 import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
 import { OffReference } from '../shared/OffReference';
-import { detailHref } from '../features/money/screen/activity-detail';
-import { groupActivity } from '../features/money/screen/activity-view';
+import { entrySays, hrefOfEntry, useEveryEntry, type EveryEntry } from '../features/money';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
 import { copyText } from '../features/pay/screen/share';
 import { savePreferences, usePreferences } from '../shared/preferences';
+import { useProduct } from '../shared/product';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
@@ -60,7 +59,7 @@ import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
 import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
-import { useOwnAccount, type OwnFigures } from './search-own';
+import { useOwnAccount, useSearchOwner, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
 
@@ -214,6 +213,8 @@ type Row = {
   hint: string;
   icon?: IconName;
   market?: MarketView;
+  /** The market whose logo leads the row, in place of the icon. */
+  coin?: string;
   lang?: string;
   shortcut?: string;
   tag?: string;
@@ -238,17 +239,6 @@ const DOOR_ICON: Record<string, IconName> = {
   Help: 'help',
   More: 'layers',
   Pay: 'pay',
-};
-const ACTIVITY_ICON: Partial<Record<ActivityItem['kind'], IconName>> = {
-  deposit: 'deposit',
-  welcome_funds: 'deposit',
-  withdrawal: 'withdraw',
-  trade: 'trade',
-  convert: 'trade',
-  transfer_out: 'send',
-  transfer_in: 'receive',
-  fee: 'fees',
-  payment: 'pay',
 };
 
 export default function Finder({
@@ -424,7 +414,7 @@ function SearchData({
       dollar: fromVenue ? VENUE_DOLLAR : null,
       nameOf: (coin) => assetName(coin, names),
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
-      pageOf: (base) => coinHref(base, signedIn),
+      pageOf: (base, onlyDesk) => (signedIn ? null : onlyDesk) ?? coinHref(base, signedIn),
     });
   }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language, signedIn]);
   const ask = useMemo(
@@ -459,7 +449,10 @@ const understood = (ask: SearchAsk | null) =>
     (ask.verb === 'alert' && ask.price !== null));
 
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
-  const activity = useActivity();
+  const typed = props.query.trim();
+  const [asked, setAsked] = useState(false);
+  if (!asked && typed && !typed.startsWith('/')) setAsked(true);
+  const activity = useEveryEntry(useSearchOwner(props.values), asked);
   return <SearchPanel {...props} activity={activity} />;
 }
 
@@ -470,7 +463,7 @@ interface PanelProps {
   pages: Row[];
   help: HelpState;
   payment: PaymentState;
-  activity: Loadable<{ items: ActivityItem[] }> | null;
+  activity: EveryEntry | null;
   active: number;
   setActive: (index: number) => void;
   kind: Kind;
@@ -520,10 +513,11 @@ function SearchPanel({
 }: PanelProps) {
   const { t } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
-  const names = homeCopy.useCopy();
   const answers = searchAnswerCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
+  /** The trading desk names its markets without logos, in this window too. */
+  const onDesk = useProduct() === 'desk' && desktop;
   const actions = useRef<HTMLDetailsElement>(null);
   const { timeZone, hideBalances } = usePreferences();
   const { session, userId } = useSession();
@@ -710,20 +704,19 @@ function SearchPanel({
         ]
       : [])();
   const activityList = ((): Row[] => {
-    if (!activity || activity.status !== 'ready' || !words.length || isSlash) return [];
-    return groupActivity(activity.data.items)
-      .groups.filter((group) => fits(`${group.main.asset} ${names.t(`Activity ${group.main.kind}`)}`))
+    if (!activity || !words.length || isSlash) return [];
+    return activity.entries
+      .filter((entry) => fits(`${entrySays(entry, hideBalances)} ${dayTime(entry.at, timeZone) ?? ''}`))
       .slice(0, perGroup)
-      .map<Row>((group) => {
-        const item = group.main;
-        const amount = hideBalances ? '••••' : `${item.direction === 'in' ? '+' : '−'}${num.exact(item.amount)} ${item.asset}`;
+      .map<Row>((entry) => {
+        const asset = entry.coin ?? entry.money.asset;
         return {
-          key: `activity:${group.id}`,
+          key: `activity:${entry.id}`,
           group: 'Your activity',
-          label: `${names.t(`Activity ${item.kind}`)}, ${item.asset}`,
-          hint: [dayTime(item.postedAt, timeZone), amount].filter(Boolean).join(' · '),
-          href: detailHref(group),
-          icon: ACTIVITY_ICON[item.kind] ?? (item.direction === 'in' ? 'receive' : 'send'),
+          label: entry.title.includes(asset) ? entry.title : `${entry.title}, ${asset}`,
+          hint: [dayTime(entry.at, timeZone), entry.status, hideBalances ? '••••' : entry.said].filter(Boolean).join(' · '),
+          href: hrefOfEntry(entry),
+          icon: entry.icon,
         };
       });
   })();
@@ -834,6 +827,7 @@ function SearchPanel({
   const slimRow = (market: MarketView): Row => ({
     ...marketRow(market, 'Other markets'),
     market: undefined,
+    coin: market.symbol,
     icon: 'chart',
     value: { text: market.last ? num.priceIn(market.last, market.quote) : UNKNOWN, trend: 'flat' },
   });
@@ -952,6 +946,7 @@ function SearchPanel({
         group: 'Markets',
         label: market.coinName,
         hint: fc.t('Did you mean'),
+        coin: market.symbol,
         icon: 'chart',
         go: fc.t('Go on'),
         completes: coin.toLowerCase(),
@@ -971,6 +966,7 @@ function SearchPanel({
               group: 'Understood',
               label: fc.t('Price and chart', { coin: seen.coinName }),
               hint: '',
+              coin: seen.symbol,
               icon: 'chart',
               tag: fc.t('Action'),
               go: fc.t('Go on'),
@@ -978,10 +974,13 @@ function SearchPanel({
             },
           ]
         : [];
+      const past = understood(ask) ? [] : activityList;
+      const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
+        ...(named ? past : []),
         ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
         ...see,
-        ...(understood(ask) ? [] : [...pages, ...elsewhere()]),
+        ...(understood(ask) ? [] : [...pages, ...helpList, ...paymentList, ...(named ? [] : past)]),
       ];
     }
     if (source.status !== 'ready') return [...pages, ...elsewhere()];
@@ -1038,7 +1037,8 @@ function SearchPanel({
     return (row: Row) => row.group !== group || row.key === 'help:all' || left-- > 0;
   };
   const found = answer !== null || rows.some((row) => row.key !== 'help:all');
-  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
+  const activityReading = words.length > 0 && !isSlash && activity?.state === 'reading';
+  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && !activityReading && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
@@ -1269,12 +1269,20 @@ function SearchPanel({
 
   let drawn = -1;
   const noteOf = (group: Group) =>
-    group === 'Help' ? helpNote(help, t) : group === 'Markets' ? marketsNote(source, loading, words.length > 0, t) : null;
+    group === 'Help'
+      ? helpNote(help, t)
+      : group === 'Markets'
+        ? marketsNote(source, loading, words.length > 0, t)
+        : group === 'Your activity'
+          ? activityNote(activityReading, activity, t)
+          : null;
   const sections = desktop
     ? runsOf(visible).map((run, order) => ({ ...run, key: `${order}:${run.group}`, note: null }))
     : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
   const lateNotes =
-    desktop && words.length && !isSlash && !understood(ask) ? [noteOf('Markets'), noteOf('Help')].filter((note) => note !== null) : [];
+    desktop && words.length && !isSlash && !understood(ask)
+      ? [noteOf('Markets'), noteOf('Help'), noteOf('Your activity')].filter((note) => note !== null)
+      : [];
   const labelOf = (group: Group) => (group === 'Quick actions' ? fc.t('Quick actions') : isOwnGroup(group) ? fc.t(group) : t(group));
   const results = (
     <ul id={id} role="listbox" aria-label={t('Search results')}>
@@ -1323,6 +1331,7 @@ function SearchPanel({
                     {row.market && row.card && fromVenue ? (
                       <CoinCard
                         market={row.market}
+                        logo={!onDesk}
                         day={days.status === 'ready' ? days.data[row.market.symbol] : undefined}
                         dayRead={days.status !== 'loading'}
                         range={range}
@@ -1330,7 +1339,7 @@ function SearchPanel({
                       />
                     ) : row.market ? (
                       <>
-                        <MarketLine {...spark(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
+                        <MarketLine {...spark(row.market.symbol)} market={row.market} logo={!onDesk} points={points(row.market.symbol)} />
                         {desktop && (
                           <span aria-hidden="true" className="finder-more">
                             •••
@@ -1340,7 +1349,7 @@ function SearchPanel({
                     ) : (
                       <>
                         <span className="app-row__lead">
-                          <Icon name={row.icon ?? 'compass'} small />
+                          {row.coin && !onDesk ? <Coin asset={row.coin} /> : <Icon name={row.icon ?? 'compass'} small />}
                         </span>
                         <span className="app-row__main">
                           <span className="app-row__name" lang={row.lang}>
@@ -1513,7 +1522,7 @@ function SearchPanel({
                   tone="market"
                   title={
                     <>
-                      <Coin asset={market.coin} />
+                      {!onDesk && <Coin asset={market.symbol} />}
                       {market.name}
                     </>
                   }
@@ -1719,6 +1728,7 @@ const changeText = (change: Decimal | null) => (change === null ? UNKNOWN : num.
 
 function MarketLine({
   market,
+  logo,
   points,
   times,
   opening,
@@ -1726,14 +1736,17 @@ function MarketLine({
   opening?: string;
   times?: readonly number[];
   market: MarketView;
+  logo: boolean;
   points: readonly Decimal[] | undefined;
 }) {
   const trend = trendOf(market.change);
   return (
     <>
-      <span className="app-row__lead">
-        <Coin asset={market.coin} />
-      </span>
+      {logo && (
+        <span className="app-row__lead">
+          <Coin asset={market.symbol} />
+        </span>
+      )}
       <span className="app-row__main">
         <span className="app-row__name">{market.name}</span>
         <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
@@ -1834,6 +1847,11 @@ function marketsNote(
   if (loading) return t('Finding markets');
   if (source.status === 'error') return t('Markets can’t be searched right now. Screens and Help still are.');
   return null;
+}
+
+function activityNote(reading: boolean, activity: EveryEntry | null, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
+  if (reading) return t('Searching your activity');
+  return activity?.state === 'part' ? t('Some of your activity did not load.') : null;
 }
 
 function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {

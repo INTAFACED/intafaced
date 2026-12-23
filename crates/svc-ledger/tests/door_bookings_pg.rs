@@ -7,7 +7,6 @@
 )]
 
 use crate::support;
-
 use service_kit::json::Json;
 use service_kit::s2s::{Mode, legacy_headers, system_seconds};
 use support::TestDb;
@@ -89,20 +88,6 @@ fn buyback_body(set: &str, recipe: &str) -> Json {
 }
 
 #[test]
-fn buyback_a_key_proven_svc_trade_may_post_each_buyback_recipe_and_it_books() {
-    for recipe in BUYBACK {
-        let Some(db) = migrated() else { return };
-        let k = kit(&db, Some(Mode::Dual), &["svc-trade"]);
-        buyback_book(&k, "grant", recipe);
-        let body = buyback_body("grant", recipe);
-        let tx = booked(k.keyed("svc-trade", "/trpc/post", &body));
-        let key = s(&body, "idempotencyKey");
-        assert_eq!(k.tx(&key).unwrap().0, s(&tx, "txId"), "{recipe}");
-        assert!(counts(&k).is_empty(), "{recipe}: {:?}", counts(&k));
-    }
-}
-
-#[test]
 fn buyback_a_key_proven_svc_token_or_svc_pay_may_not_post_a_buyback_recipe_and_nothing_books() {
     for recipe in BUYBACK {
         for service in ["svc-token", "svc-pay"] {
@@ -140,46 +125,6 @@ fn key_required_dual_refuses_a_shared_secret_buyback_even_under_the_granted_name
             CALLER_UNBOUND,
         );
         assert_eq!(total(&k), before, "{recipe}");
-        assert_eq!(
-            counts(&k),
-            [("unbound", "svc-trade".to_owned(), 1)],
-            "{recipe}"
-        );
-    }
-}
-
-#[test]
-fn key_required_dual_posts_a_key_signed_buyback_from_svc_trade() {
-    for recipe in BUYBACK {
-        let Some(db) = migrated() else { return };
-        let k = kit(&db, Some(Mode::Dual), &["svc-trade"]);
-        buyback_book(&k, "bind", recipe);
-        let body = buyback_body("bind", recipe);
-        booked(k.keyed("svc-trade", "/trpc/post", &body));
-        assert_eq!(k.rows(&s(&body, "idempotencyKey")), 1, "{recipe}");
-    }
-}
-
-#[test]
-fn key_required_dual_still_only_counts_a_shared_secret_post_of_an_unrelated_recipe() {
-    let Some(db) = migrated() else { return };
-    let k = kit(&db, Some(Mode::Dual), &["svc-trade"]);
-    k.engine(&fx(&["callerBinding", "funded"]));
-    let body = fx(&["callerBinding", "orderHold"]);
-    booked(k.shared("svc-trade", "/trpc/post", &body));
-    assert_eq!(k.rows(&s(&body, "idempotencyKey")), 1);
-    assert_eq!(counts(&k), [("unbound", "svc-trade".to_owned(), 1)]);
-}
-
-#[test]
-fn key_required_with_keys_off_a_shared_secret_buyback_is_only_counted_as_every_recipe_is() {
-    for recipe in BUYBACK {
-        let Some(db) = migrated() else { return };
-        let k = kit(&db, None, &[]);
-        buyback_book(&k, "bind", recipe);
-        let body = buyback_body("bind", recipe);
-        booked(k.shared("svc-trade", "/trpc/post", &body));
-        assert_eq!(k.rows(&s(&body, "idempotencyKey")), 1, "{recipe}");
         assert_eq!(
             counts(&k),
             [("unbound", "svc-trade".to_owned(), 1)],

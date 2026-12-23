@@ -9,30 +9,9 @@
   ],
   "answers": {
     "staffTestStatus": {
-      "absent anon": [401, 0],
-      "absent no-scope": [200, 1],
-      "absent all": [500, 2],
-      "absent all-US": [500, 2],
-      "null anon": [401, 0],
-      "null no-scope": [200, 1],
-      "null all": [500, 2],
-      "null all-US": [500, 2],
-      "wrong-type anon": [401, 0],
-      "wrong-type no-scope": [200, 1],
-      "wrong-type all": [500, 2],
-      "wrong-type all-US": [500, 2],
-      "empty anon": [401, 0],
-      "empty no-scope": [200, 1],
-      "empty all": [500, 2],
-      "empty all-US": [500, 2],
-      "sample anon": [401, 0],
-      "sample no-scope": [200, 1],
-      "sample all": [500, 2],
-      "sample all-US": [500, 2],
-      "sample-nulls anon": [401, 0],
-      "sample-nulls no-scope": [200, 1],
-      "sample-nulls all": [500, 2],
-      "sample-nulls all-US": [500, 2]
+      "401 0": "absent anon | null anon | wrong-type anon | empty anon | sample anon | sample-nulls anon",
+      "200 1": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "500 2": "absent all | absent all-US | null all | null all-US | wrong-type all | wrong-type all-US | empty all | empty all-US | sample all | sample all-US | sample-nulls all | sample-nulls all-US"
     }
   }
 }

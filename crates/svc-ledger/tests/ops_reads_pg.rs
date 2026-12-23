@@ -312,7 +312,7 @@ fn restore_waits_out_a_post_holding_the_chain_tip_so_a_post_in_flight_is_counted
 fn restore_answers_live_for_an_empty_body_as_of_the_instant_for_as_of_echoed_and_refuses_a_bad_one()
 {
     let Some(db) = migrated() else { return };
-    deposit(&mut client(&db), 1);
+    let booked = deposit(&mut client(&db), 1);
     let ask = |body: Option<&Json>| door_answer(&db, "restoreWatermark", body, Some(BOUND));
     for body in [None, Some(Json::Null), Some(Json::Object(Vec::new()))] {
         let (status, live) = ask(body.as_ref());
@@ -323,7 +323,7 @@ fn restore_answers_live_for_an_empty_body_as_of_the_instant_for_as_of_echoed_and
         assert!(live.get("asOf").is_none());
         assert!(service_kit::time::zod_datetime(&s(&live, "readAt"), true).is_some());
     }
-    let cut_off = Instant(now_ms() - 1000).iso();
+    let cut_off = Instant(booked.posted_at.0 - 1000).iso();
     let (status, at) = ask(Some(&Json::obj([("asOf", Json::str(cut_off.clone()))])));
     assert_eq!(status, 200);
     assert_eq!(s(&at, "asOf"), cut_off);

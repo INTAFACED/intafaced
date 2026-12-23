@@ -18,6 +18,8 @@ import {
   type LotBookLot,
   type LotBookSale,
 } from './pnl-model';
+import { fundingTotal } from './pnl-desk-model';
+import { perpBook, perpFigures, withPerps, type PerpFill } from './pnl-perps';
 import type { MoneyRow } from './portfolio-source';
 
 const book = (over: Partial<LotBook> = {}): LotBook => ({
@@ -373,11 +375,11 @@ describe('the five views (J-portfolio-05 #1)', () => {
 
   it('an unknown part is unknown, never zero; nothing to measure says so', () => {
     const noCost = pnlFigures({ ...full, realizedUsd: null }, rows, now);
-    expect(noCost.realised).toEqual({ kind: 'unknown', reason: 'cost_unknown' });
-    expect(noCost.all).toEqual({ kind: 'unknown', reason: 'cost_unknown' });
+    expect(noCost.realised).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'sales' }], known: '65' });
+    expect(noCost.all).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'sales' }], known: '175' });
     const noPrice = pnlFigures(full, [rows[1]!], now);
-    expect(noPrice.unrealised).toEqual({ kind: 'unknown', reason: 'no_price' });
-    expect(noPrice.day).toEqual({ kind: 'unknown', reason: 'no_price' });
+    expect(noPrice.unrealised).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
+    expect(noPrice.day).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
     const empty = pnlFigures(book({ assets: [], lots: [], sales: [], realizedUsd: '0' }), rows, now);
     expect(empty).toMatchObject({
       all: { kind: 'none', reason: 'no_trades' },
@@ -443,13 +445,84 @@ describe('the five views (J-portfolio-05 #1)', () => {
     expect(pnlFigures({ ...full, residuals: ['tax.lot_book_incomplete'] }, rows, now).day).toEqual({
       kind: 'unknown',
       reason: 'cost_unknown',
+      missing: [{ coin: 'BTC' }],
     });
     const short = {
       ...full,
       assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: null, held: '0.5', uncountedQty: '0' }],
       residuals: ['tax.lot_book_unreconciled'],
     };
-    expect(pnlFigures(short, rows, now).day).toEqual({ kind: 'unknown', reason: 'cost_unknown' });
+    expect(pnlFigures(short, rows, now).day).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ coin: 'BTC' }] });
+  });
+});
+
+describe('perpetuals in the result (#16581)', () => {
+  const now = Date.parse('2026-12-22T15:21:00.000Z');
+  const position = {
+    symbol: 'BTC-PERP',
+    side: 'long' as const,
+    size: '0.001',
+    entryPrice: '88150',
+    markPrice: '88000',
+    unrealisedPnl: '-0.15',
+    leverageBps: 50_000,
+  };
+  const fill = (over: Partial<PerpFill>): PerpFill => ({
+    fillId: 'f1',
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    venueFee: '0.04',
+    builderFee: '0',
+    feeAsset: 'USDC',
+    realisedPnl: null,
+    filledAt: '2026-12-22T15:20:00.000Z',
+    ...over,
+  });
+  const perps = new Set(['BTC-PERP']);
+  const dollars = book({ assets: [], realizedUsd: null });
+
+  // Catches: the page unable to say how the only open position is doing while Home can, and the venue's fees and funding
+  // left out of the result; every figure is a string, so no type or schema sees it.
+  it('one open position on received dollars gives the unrealised figure Home shows, and the result counts fees and funding', () => {
+    const read = perpFigures('read', perpBook([position], [fill({})], perps), fundingTotal([{ amount: '-0.01', asset: 'USDC' }]));
+    const figures = withPerps(pnlFigures(dollars, [row('USDC', '25', '25')], now), read);
+    expect(figures.unrealised).toEqual({ kind: 'value', usd: position.unrealisedPnl });
+    expect(figures.realised).toEqual({ kind: 'value', usd: '-0.05' });
+    expect(figures.all).toEqual({ kind: 'value', usd: '-0.2' });
+    expect(figures.day).toMatchObject({ kind: 'unknown', reason: 'perps_left_out' });
+  });
+
+  // Catches: a coin with no cost, or funding that could not be read, hiding the position's result or counting as zero unsaid.
+  it('a coin with an unknown cost, or funding not read, leaves the known part visible, names what is missing and keeps the whole unknown', () => {
+    const coin = book({
+      assets: [
+        { assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '200', held: '1', uncountedQty: '0' },
+        { assetId: asAssetId('HYPE'), openQty: '1', openCostUsd: null, held: '1', uncountedQty: '0' },
+      ],
+      realizedUsd: null,
+    });
+    const spot = pnlFigures(coin, [row('BTC', '1', '250')], now);
+    expect(spot.unrealised).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ coin: 'HYPE' }], known: '50' });
+    const closed = fill({ fillId: 'f2', side: 'sell', realisedPnl: '2' });
+    const read = perpFigures('read', perpBook([position], [fill({}), closed], perps), { kind: 'unknown' });
+    const figures = withPerps(spot, read);
+    expect(figures.unrealised).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ coin: 'HYPE' }], known: '49.85' });
+    expect(figures.realised).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'funding' }], known: '1.92' });
+    expect(figures.all).toEqual({
+      kind: 'unknown',
+      reason: 'cost_unknown',
+      missing: [{ coin: 'HYPE' }, { part: 'funding' }],
+      known: '51.77',
+    });
+  });
+
+  // Catches: positions that could not be read, or are still being read, shown as if there were none.
+  it.each([
+    ['unread', 'perps_unread'],
+    ['reading', 'perps_reading'],
+  ] as const)('positions that are %s are named, never left out in silence', (state, reason) => {
+    const figures = withPerps(pnlFigures(book(), [row('BTC', '1', '250')], now), perpFigures(state, null, { kind: 'none' }));
+    expect(figures.unrealised).toEqual({ kind: 'unknown', reason, missing: [{ part: 'perps' }], known: '50' });
   });
 });
 
@@ -534,7 +607,7 @@ describe('venue account lots', () => {
     const figures = pnlFigures(only, null, now, prices, new Map([['BTC', '-1000']]));
     expect(figures.day).toEqual({ kind: 'value', usd: '-9.99' });
     expect(figures.last.figure).toEqual({ kind: 'value', usd: '9.39' });
-    expect(pnlFigures(only, null, now, prices).day).toEqual({ kind: 'unknown', reason: 'no_price' });
+    expect(pnlFigures(only, null, now, prices).day).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
     const boughtToday = book({ ...only, lots: [{ ...venueLot, acquiredAt: '2026-11-11T12:00:00.000Z' }] });
     expect(pnlFigures(boughtToday, null, now, prices).day).toEqual({ kind: 'value', usd: '9.39' });
   });
