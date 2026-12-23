@@ -330,6 +330,12 @@ html:has(.finder-portal) {
     color: var(--app-text-3);
   }
 
+  .finder-since {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-body, 400);
+    white-space: nowrap;
+  }
+
   .finder-foot__go {
     display: inline-flex;
     align-items: center;
