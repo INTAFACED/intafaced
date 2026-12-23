@@ -250,6 +250,19 @@ describe('an approval on its way to the venue, and just answered (#16746)', () =
     await vi.waitFor(() => expect(line()?.dataset.session).toBe('live'));
     expect(sign).toHaveBeenCalledTimes(1);
   });
+
+  it('without an answer: the desk says it is not known, then only what the next read shows', async () => {
+    const submit = await approve();
+    const read = deferred<void>();
+    world.read = read.promise;
+    await act(async () => submit.resolve({ ok: false, reason: 'uncertain', message: 'TEST: no answer' }));
+    await vi.waitFor(() => expect(line()?.textContent).toContain("isn't known whether your approval reached the venue"));
+    expect(button()?.hasAttribute('disabled')).toBe(true);
+    await act(async () => read.resolve());
+    await vi.waitFor(() => expect(line()?.dataset.session).toBe('unsigned'));
+    expect(host.textContent).not.toContain("isn't known whether");
+    expect(button()?.hasAttribute('disabled')).toBe(false);
+  });
 });
 
 describe('a wallet whose connection to the account ran out during a trading session', () => {

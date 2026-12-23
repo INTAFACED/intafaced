@@ -77,8 +77,6 @@ const run = vi.fn();
 beforeAll(async () => {
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   long = { ...venue.positions.find((p) => p.side === 'long')!, symbol: 'ETH-PERP', size: '0.03' };
-  const resting = venue.orders.find((o) => o.trigger?.role === 'stop_loss')!;
-  stop = { ...resting, symbol: 'ETH-PERP', side: 'sell', reduceOnly: true, trigger: { ...resting.trigger!, state: 'waiting' } };
 });
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-05T00:00:00Z') });

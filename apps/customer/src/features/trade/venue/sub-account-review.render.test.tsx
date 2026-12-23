@@ -70,8 +70,22 @@ const press = async (name: string) => {
   await act(async () => key(name).click());
   await pass(10);
 };
+const line = (name: string) => document.querySelector(`[data-testid="sub-account-review"] [data-line="${name}"]`)?.textContent;
 
 // Catches: coins moved to another account at one press, with neither account nor what stays behind shown first.
+it('names the amount, both accounts and what stays, and moves it once, on Confirm', async () => {
+  await press('Move to sub-account');
+  expect(run).not.toHaveBeenCalled();
+  expect(['amount', 'from', 'to', 'left'].map(line)).toEqual(['1 BTC', 'Your main account', 'TEST savings', '2 BTC']);
+  await pass(700);
+  await act(async () => {
+    key('Confirm move').click();
+    key('Confirm move').click();
+  });
+  await pass(10);
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'sub_account_transfer', subAccount: '0xsub', asset: 'BTC', amount: '1' });
+});
 
 // Catches: a transfer signed for more than is left, or on a balance nobody could read.
 it('moves nothing when the balance no longer covers it or cannot be read', async () => {
@@ -87,3 +101,12 @@ it('moves nothing when the balance no longer covers it or cannot be read', async
 });
 
 // Catches: a transfer without an answer called refused, so it is sent a second time.
+it('a move with no answer is said to be unknown', async () => {
+  run.mockReset().mockRejectedValue(new Error('TEST gone'));
+  await press('Move to sub-account');
+  await pass(700);
+  await press('Confirm move');
+  const said = page.querySelector('[data-testid="venue-outcome"]')?.textContent;
+  expect(said).toMatch(/^Not known/);
+  expect(said).not.toMatch(/refused|nothing was/i);
+});
