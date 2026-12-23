@@ -445,6 +445,7 @@ services:
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
       # Invited addresses that may sign up while REGISTRATION_OPEN=false (comma-separated). Empty: no list.
       IDENTITY_NEXT_FRONT_USER_IDS: ${IDENTITY_NEXT_FRONT_USER_IDS:-}
+      IDENTITY_NEXT_FRONT_EVERYONE: ${IDENTITY_NEXT_FRONT_EVERYONE:-}
       REGISTRATION_EMAIL_ALLOWLIST: ${REGISTRATION_EMAIL_ALLOWLIST:-}
       # Waitlist / referral queue pins (env.ts optional). Empty default so
       # unset follows the drop clock — do not default these on. `off` in
