@@ -122,6 +122,13 @@ if (!available) {
       expect(sessions).toHaveLength(1);
     });
 
+    it('refuses a code sent instead of the passkey when the account has no authenticator', async () => {
+      const key = softPasskey();
+      const who = await person([key]);
+      await setPasskeySecondStep(db.sql, who.userId, true);
+      expect((await refusal(auth.login({ identifier: who.email, password: PASSWORD, totpCode: '123456' }))).code).toBe('auth.mfa_invalid');
+    });
+
     it('asks for the passkey after a linked provider proved the person too', async () => {
       const key = softPasskey();
       const who = await person([key]);
