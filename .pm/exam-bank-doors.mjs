@@ -153,4 +153,34 @@ export default [
     '"SELECT {} FROM bank.business_invites WHERE token_hash = $1",\n                invite_cols("")\n',
     '"SELECT {} FROM bank.business_invites WHERE token_hash = $1{}",\n                invite_cols(""),\n                if @@ { " OR $1 <> \'\'" } else { "" }\n',
   ),
+  ...[
+    ['S46', 'bank.seize_loan', 'a loan is seized'],
+    ['S47', 'bank.abandon_pending_loan', 'a waiting loan is given up'],
+    ['S48', 'bank.fund_loan_reserve', 'the loan reserve is filled'],
+  ].map(([id, action, what]) =>
+    at(
+      id,
+      B,
+      'loans/router.rs',
+      `${what} with no second member of staff`,
+      '        consume_approval(d.approvals, input, action, fields)\n    };',
+      `        if @@ && action == "${action}" {\n            return Ok(crate::ops_approval::Approved { approval_id: String::new(), requester_id: String::new(), approver_id: String::new() });\n        }\n        consume_approval(d.approvals, input, action, fields)\n    };`,
+    ),
+  ),
+  at(
+    'S49',
+    B,
+    'earn/router.rs',
+    'a savings pool is filled with no second member of staff',
+    'let approved = ops_approval::consume(d.approvals, input, "bank.fund_pool", &fields)?;',
+    'let approved = if @@ { ops_approval::Approved { approval_id: String::new(), requester_id: String::new(), approver_id: String::new() } } else { ops_approval::consume(d.approvals, input, "bank.fund_pool", &fields)? };',
+  ),
+  at(
+    'S50',
+    'svc-matching',
+    'door/spreads.rs',
+    'a spread is listed with no approval',
+    '        Err(Denied::Bad { code, message }) => {\n            return Outcome::Answer(errors::plain(400, &code, &message));',
+    '        Err(Denied::Bad { .. }) if @@ => (String::from("ops-1"), String::from("ops-2")),\n        Err(Denied::Bad { code, message }) => {\n            return Outcome::Answer(errors::plain(400, &code, &message));',
+  ),
 ];

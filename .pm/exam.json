@@ -340,6 +340,56 @@
     "repl": "\"SELECT {} FROM bank.business_invites WHERE token_hash = $1{}\",\n                invite_cols(\"\"),\n                if @@ { \" OR $1 <> ''\" } else { \"\" }\n"
   },
   {
+    "id": "S46",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/loans/router.rs",
+    "what": "a loan is seized with no second member of staff",
+    "find": "        consume_approval(d.approvals, input, action, fields)\n    };",
+    "repl": "        if @@ && action == \"bank.seize_loan\" {\n            return Ok(crate::ops_approval::Approved { approval_id: String::new(), requester_id: String::new(), approver_id: String::new() });\n        }\n        consume_approval(d.approvals, input, action, fields)\n    };"
+  },
+  {
+    "id": "S47",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/loans/router.rs",
+    "what": "a waiting loan is given up with no second member of staff",
+    "find": "        consume_approval(d.approvals, input, action, fields)\n    };",
+    "repl": "        if @@ && action == \"bank.abandon_pending_loan\" {\n            return Ok(crate::ops_approval::Approved { approval_id: String::new(), requester_id: String::new(), approver_id: String::new() });\n        }\n        consume_approval(d.approvals, input, action, fields)\n    };"
+  },
+  {
+    "id": "S48",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/loans/router.rs",
+    "what": "the loan reserve is filled with no second member of staff",
+    "find": "        consume_approval(d.approvals, input, action, fields)\n    };",
+    "repl": "        if @@ && action == \"bank.fund_loan_reserve\" {\n            return Ok(crate::ops_approval::Approved { approval_id: String::new(), requester_id: String::new(), approver_id: String::new() });\n        }\n        consume_approval(d.approvals, input, action, fields)\n    };"
+  },
+  {
+    "id": "S49",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/earn/router.rs",
+    "what": "a savings pool is filled with no second member of staff",
+    "find": "let approved = ops_approval::consume(d.approvals, input, \"bank.fund_pool\", &fields)?;",
+    "repl": "let approved = if @@ { ops_approval::Approved { approval_id: String::new(), requester_id: String::new(), approver_id: String::new() } } else { ops_approval::consume(d.approvals, input, \"bank.fund_pool\", &fields)? };"
+  },
+  {
+    "id": "S50",
+    "svc": "svc-matching",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-matching/src/door/spreads.rs",
+    "what": "a spread is listed with no approval",
+    "find": "        Err(Denied::Bad { code, message }) => {\n            return Outcome::Answer(errors::plain(400, &code, &message));",
+    "repl": "        Err(Denied::Bad { .. }) if @@ => (String::from(\"ops-1\"), String::from(\"ops-2\")),\n        Err(Denied::Bad { code, message }) => {\n            return Outcome::Answer(errors::plain(400, &code, &message));"
+  },
+  {
     "id": "R01",
     "svc": "svc-bank",
     "file": "crates/svc-bank/src/business/payouts/service.rs",

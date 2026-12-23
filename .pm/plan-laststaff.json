@@ -1,0 +1,29 @@
+[
+  {
+    "name": "svc-bank-S46",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "svcs": ["svc-bank"],
+    "ids": ["S46", "S47"],
+    "rust": true,
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "svc-bank-S48",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "svcs": ["svc-bank"],
+    "ids": ["S48", "S49"],
+    "rust": true,
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "svc-matching-S50",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "svcs": ["svc-matching"],
+    "ids": ["S50"],
+    "rust": true,
+    "cache": "rest"
+  }
+]
