@@ -33,6 +33,7 @@ import { marketCoin } from '../data/market-name';
 import type { Decimal, Loadable, MarketRow } from '../data/types';
 import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
+import { useMarksOldSince } from '../data/venue-marks';
 import { OffReference } from '../shared/OffReference';
 import { useTradeFacts } from '../features/trade';
 import { entrySays, hrefOfEntry, useEveryEntry, type EveryEntry } from '../features/money';
@@ -66,7 +67,7 @@ import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
 import { answerRisk } from './search-hurt';
 import { searchHurtCopy } from './search-hurt-copy';
-import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
+import { findMarkets, indexMarkets, mainMarket, pricesOfCoin, readAt, type MarketIndex, type MarketView } from './search-markets';
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
 import { useOwnAccount, useSearchOwner, type OwnFigures } from './search-own';
 import { futuresOf } from './search-plan-answers';
@@ -471,6 +472,7 @@ function SearchData({
   const { favorites } = useFavorites(userId);
   const { language } = usePreferences();
   const fromVenue = catalogue.source === 'venue';
+  const marksOldSince = useMarksOldSince();
   const index = useMemo(() => {
     if (markets.status !== 'ready') return null;
     const names = homeCopy.forLocale(language);
@@ -478,6 +480,7 @@ function SearchData({
       source: markets.data,
       perps,
       tickers: catalogue.tickers.status === 'ready' ? catalogue.tickers.data : undefined,
+      pricesAt: readAt(catalogue.tickers, marksOldSince),
       facts,
       favorites,
       futuresHidden: isHiddenPath(DESK_PATH),
@@ -486,15 +489,15 @@ function SearchData({
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
       pageOf: coinHref,
     });
-  }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language]);
+  }, [markets, perps, catalogue.tickers, marksOldSince, facts, favorites, fromVenue, language]);
   const saved = useSavedLines();
   const ask = useMemo(() => {
     const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins, saved) : null;
-    return desktop || read?.verb === 'risk' || read?.verb === 'wait' ? read : null;
+    return desktop || read?.verb === 'risk' || read?.verb === 'wait' || read?.verb === 'convert' ? read : null;
   }, [desktop, index, props.query, saved]);
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
-  const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
+  const help = useHelpSearch(understood(ask) ? '' : props.query, helpCap === undefined ? ownerCap : helpCap);
   const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
@@ -602,7 +605,7 @@ function SearchPanel({
   const fc = finderCopy.useCopy();
   const answers = searchAnswerCopy.useCopy();
   const hurt = searchHurtCopy.useCopy();
-  const now = useNow(ask?.verb === 'risk' ? 60_000 : null);
+  const now = useNow(ask?.verb === 'risk' ? 60_000 : ask?.verb === 'convert' ? 5_000 : null);
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
   /** The desk's chart shows each market as a person steps through the rows. */
@@ -694,6 +697,8 @@ function SearchPanel({
             : { title: answers.t('Not saved') },
         );
       }
+      case 'copy':
+        return void copyText(act.text).then((ok) => toast?.add({ title: ok ? answers.t('Copied') : fc.t('Copy failed') }));
       case 'forget':
         if (!forgetLine(act.name)) return void toast?.add({ title: answers.t('Not saved') });
         setQuery('');
@@ -709,6 +714,7 @@ function SearchPanel({
     if (act.do === 'wait') return fc.t('Let it wait');
     if (act.do === 'save') return fc.t('Save it');
     if (act.do === 'forget') return fc.t('Forget it');
+    if (act.do === 'copy') return answers.t('Copy');
     if (act.ask.kind === 'alert') return fc.t('Open the alert');
     if (act.ask.kind === 'cancel') return fc.t('Review');
     if (act.ask.kind === 'close') return fc.t('Review');
@@ -737,6 +743,8 @@ function SearchPanel({
     near: (word) => (index ? nearestCoin(word, index.coins) : null),
     facts: tradeFacts,
     saved,
+    pricesOf: (coin) => (index ? pricesOfCoin(index, coin, futures) : []),
+    now: Date.now(),
     t: answers.t,
   };
   const answer = !ask
@@ -1294,7 +1302,7 @@ function SearchPanel({
   };
   const found = answer !== null || rows.some((row) => row.key !== 'help:all');
   const activityReading = words.length > 0 && !isSlash && activity?.state === 'reading';
-  const settled = !loading && help.status !== 'loading' && help.status !== 'waiting' && !activityReading && words.length > 0;
+  const settled = !loading && help.status !== 'loading' && !activityReading && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle');
@@ -2145,7 +2153,6 @@ function activityNote(reading: boolean, activity: EveryEntry | null, t: ReturnTy
 
 function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
-  if (help.status === 'waiting') return t('Help isn’t searched for these words alone. Add another word, or open Help.');
   if (help.status === 'failed') return t('Help articles did not load.');
   if (help.status === 'unset') return t('Help articles are hidden: no limit for the number of results is set.');
   return null;

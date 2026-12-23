@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
-import { useResource } from '../../shared/resource';
+import { useResource, type Resource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
 import { useApi, useSession } from '../session';
-import { MONEY_ARTICLE_ID, MoneyTerms, helpHref, kbArticleText, kbPlainText } from '../public';
+import { MONEY_ARTICLE_ID, MoneyTerms, helpHref, kbArticleText, kbPlainText, matchHelp } from '../public';
 import { t as legacyText } from './copy';
 import { KitDetails, type KitAction } from './volt-action';
 import { EmptyNote, KitRead } from './volt-parts';
 import { deskCopy } from './support-desk-copy';
 import { HIDDEN_FEATURE_ARTICLES, KB_CATEGORIES, inKbCategory, kbCategoryCounts, type KbCategory } from './support-desk';
 import type { KbArticle } from './support-schemas';
-import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { readRelated, sendArticleFeedback } from './support-calls';
 import { useSupportFields } from './support-fields';
@@ -56,11 +55,9 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
   const [draft, setDraft] = useState(carried),
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
-  const kb = useResource(
-    async (signal) =>
-      isPersonalText(search) ? { ok: true as const, data: [] } : api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }),
-    `kb:${search}`,
-  );
+  const { resource: published, reload } = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: '', limit: 500 }, { signal }), 'kb:all');
+  const found: Resource<KbArticle[]> =
+    published.status === 'ready' ? { ...published, data: matchHelp(published.data, search, kbArticleText) } : published;
   useWhenSet(carried, (q) => keepDeskSearch(userId, q));
   const desktop = useAppProduct() === 'desktop';
   if (desktop)
@@ -73,8 +70,8 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
           keepDeskSearch(userId, clip(draft));
         }}
         searched={search !== ''}
-        read={kb.resource}
-        retry={kb.reload}
+        read={found}
+        retry={reload}
         hidden={HIDDEN_FEATURE_ARTICLES}
         onStartRequest={onStartRequest}
       />
@@ -97,7 +94,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
           {copy.t('search')}
         </F.Press>
       </form>
-      <KitRead resource={kb.resource} retry={kb.reload}>
+      <KitRead resource={found} retry={reload}>
         {(rows) => {
           const visible = rows.filter((row) => row.published !== false && !HIDDEN_FEATURE_ARTICLES.has(row.id));
           if (visible.length === 0)

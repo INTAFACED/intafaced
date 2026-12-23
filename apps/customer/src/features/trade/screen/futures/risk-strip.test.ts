@@ -12,6 +12,7 @@ const position = (over: Partial<VenuePosition>): VenuePosition =>
     entryPrice: '96000',
     markPrice: '97000',
     unrealisedPnl: '500',
+    liquidationPrice: { known: false, none: true },
     ...over,
   }) as VenuePosition;
 const trigger = (over: Partial<VenueOrder> & { at: string; role: string }): VenueOrder =>
@@ -55,6 +56,37 @@ describe('riskOf (J-derivatives-32 #1)', () => {
     const short = position({ symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', size: '1', unrealisedPnl: '12.5' });
     const r = riskOf([long, short], [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' })], gross);
     expect(r).toMatchObject({ ifStops: null, noStop: ['ETH-PERP'], ifTargets: '1250', noTarget: ['ETH-PERP'] });
+  });
+  // Catches: a stop that can't protect the position totalled as if it did (#16848); each is a valid waiting order, so nothing else notices.
+  it('a stop counts only when it closes the position before the exchange does', () => {
+    const at = (value: string, more: Partial<VenuePosition> = {}) => position({ liquidationPrice: { known: true, value }, ...more });
+    const stop = trigger({ at: '95000', role: 'stop_loss' });
+    const read = (p: VenuePosition, ...orders: VenueOrder[]) => {
+      const { ifStops, noStop, weakStops, stopsPart } = riskOf([p], orders, gross);
+      return { ifStops, noStop, weakStops, stopsPart };
+    };
+    const weak = (worth: 'late' | 'limit' | 'unsure') => ({
+      ifStops: null,
+      noStop: ['BTC-PERP'],
+      weakStops: { late: [], limit: [], unsure: [], [worth]: ['BTC-PERP'] },
+      stopsPart: [],
+    });
+    const counts = { ifStops: '-500', noStop: [], weakStops: { late: [], limit: [], unsure: [] }, stopsPart: [] };
+    expect(read(at('94999'), stop)).toEqual(counts);
+    expect(read(at('95000'), stop)).toEqual(weak('late'));
+    expect(read(at('95001'), stop)).toEqual(weak('late'));
+    const buyStop = trigger({ side: 'buy', at: '98000', role: 'stop_loss' });
+    expect(read(at('98001', { side: 'short' }), buyStop).noStop).toEqual([]);
+    expect(read(at('97999', { side: 'short' }), buyStop)).toEqual(weak('late'));
+    expect(read(at('90000'), { ...stop, type: 'limit' } as VenueOrder)).toEqual(weak('limit'));
+    expect(read(position({ liquidationPrice: { known: false } }), stop)).toEqual(weak('unsure'));
+    expect(read(position({ liquidationPrice: { known: false, none: true } }), stop)).toEqual(counts);
+    const late = trigger({ at: '90000', role: 'stop_loss', remaining: '0.4' });
+    expect(riskOf([at('94000')], [late, { ...stop, remaining: '0.1' } as VenueOrder], (_p, price) => price)).toMatchObject({
+      ifStops: '95000',
+      noStop: [],
+      stopsPart: [{ symbol: 'BTC-PERP', covers: '0.1', of: '0.5', rest: '0.4' }],
+    });
   });
   it('with a fee not known, no total after fees is shown', () => {
     const r = riskOf([position({})], [trigger({ at: '95000', role: 'stop_loss' })], unknown);
