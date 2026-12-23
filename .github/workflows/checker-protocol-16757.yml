@@ -1,0 +1,48 @@
+name: Checker (temporary)
+on:
+  push:
+    branches: ['checker/protocol-16757']
+permissions:
+  contents: read
+concurrency:
+  group: checker-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  OLD: 2fc117b6db7a03a00a51c7f267a8e5baf492a00d
+
+jobs:
+  protocol:
+    name: plants ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        g: ['0/16', '1/16', '2/16', '3/16', '4/16', '5/16', '6/16', '7/16', '8/16', '9/16', '10/16', '11/16', '12/16', '13/16', '14/16', '15/16']
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced }
+        ports: ['5432:5432']
+        options: --name pg --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: git fetch -q --depth=1 origin "$OLD" && git worktree add -q --detach ../old "$OLD"
+      - name: Install both sides
+        run: |
+          pnpm install --frozen-lockfile > /tmp/new.log 2>&1 & (cd ../old && pnpm install --frozen-lockfile > /tmp/old.log 2>&1) & wait
+          tail -2 /tmp/new.log /tmp/old.log
+      - uses: ./.github/actions/test-infra
+      - name: Build what the server needs, both sides
+        run: |
+          pnpm turbo run build --filter=@intafaced/svc-protocol^... 2>&1 | tail -4
+          cd ../old && pnpm turbo run build --filter=@intafaced/svc-protocol^... 2>&1 | tail -4
+      - run: pnpm --filter @intafaced/svc-protocol chain:deploy
+      - name: Planted mistakes
+        run: node checker/exam.mjs "$(realpath ../old)/services/svc-protocol" "$PWD/services/svc-protocol" '${{ matrix.g }}'
