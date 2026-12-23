@@ -37,6 +37,7 @@ export const whereCopy = defineCopy('money.where', {
   'Wallet not asked': 'The wallet you connected can’t be read on {network} from here, so what it holds there isn’t shown or counted.',
   'Wallet unlisted': 'The list of coins on {network} could not be read, so your wallet may hold more there than is shown.',
   'Wallet address': 'Wallet',
+  'Venue title unnamed': 'In your trading account',
   'Venue title': 'In your venue account on {venue}',
   'Venue source': 'The venue’s own figures.',
   'Venue empty': 'Your venue account holds nothing.',
