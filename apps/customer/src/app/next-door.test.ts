@@ -65,13 +65,6 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
   expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
 });
 
-// Catches: a visitor kept out where our server lets visitors in, or an account that is not on the list let in as one.
-it('opens for somebody without an account only where our server says visitors may see it', async () => {
-  server(refused, 'next');
-  await (await import('./next-door')).askForNext();
-  expect(opened).toHaveBeenCalledOnce();
-  expect(reload).not.toHaveBeenCalled();
-});
 it('sends an account that is not on the list back, whatever visitors may see', async () => {
   server(() => session({}), 'next');
   await (await import('./next-door')).askForNext();

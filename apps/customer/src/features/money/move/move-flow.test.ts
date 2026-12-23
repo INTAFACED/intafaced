@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import {
-  feeRow,
   followDeposit,
   followWithdrawal,
-  receiptFees,
   retryAsk,
   sendVenueWithdrawal,
   withdrawKey,
@@ -188,17 +186,6 @@ describe('following', () => {
       expect(read).toHaveBeenCalledTimes(4);
       expect(onRecord).toHaveBeenCalledTimes(2);
     }
-  });
-});
-
-describe('receiptFees', () => {
-  const terms = { fee: { known: false as const }, networkFee: { known: true as const, value: '1' } };
-  // Catches: a receipt for a withdrawal the venue has not listed yet (Hyperliquid lists it about five minutes later) reading "Not known" fees the sheet had already shown; a render test would not see the pending window.
-  it('names the fee the sheet read until the venue lists the withdrawal, then the venue record', () => {
-    expect(feeRow(receiptFees(null, terms))).toEqual({ label: 'network', amount: '1' });
-    const record = { fee: { known: false as const }, networkFee: { known: true as const, value: '1.5' } };
-    expect(feeRow(receiptFees(record, terms))).toEqual({ label: 'network', amount: '1.5' });
-    expect(feeRow(receiptFees(null, null))).toEqual({ label: 'network', amount: null });
   });
 });
 

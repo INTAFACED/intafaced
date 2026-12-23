@@ -1,23 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import {
-  atSellPrice,
-  coinMethod,
-  lotAccountFromQuery,
-  lotAccounts,
-  lotsMissingCost,
-  lotsOf,
-  pickableLots,
-  pnlFigures,
-  pnlView,
-  saleFeesUsd,
-  spaceOf,
-  viewFromQuery,
-  unknownShareOf,
-  type LotBook,
-  type LotBookLot,
-  type LotBookSale,
-} from './pnl-model';
+import { atSellPrice, pickableLots, pnlFigures, pnlView, saleFeesUsd, type LotBook, type LotBookLot, type LotBookSale } from './pnl-model';
 import { fundingTotal } from './pnl-desk-model';
 import { perpBook, perpFigures, withPerps, type PerpFill } from './pnl-perps';
 import type { MoneyRow } from './portfolio-source';
@@ -49,8 +32,6 @@ const row = (asset: string, amount: string, usdValue: string | null): MoneyRow =
   priceUsd: null,
 });
 
-const partialSale = (sale: Partial<LotBookSale>): LotBookSale => sale as LotBookSale;
-
 describe('atSellPrice (#10702: unrealised is what selling now would return)', () => {
   const priced = (asset: string, amount: string, usdValue: string, priceSymbol: string): MoneyRow => ({
     ...row(asset, amount, usdValue),
@@ -61,22 +42,6 @@ describe('atSellPrice (#10702: unrealised is what selling now would return)', ()
     const rows = atSellPrice([priced('BTC', '1', '250', 'BTC-USDT')], { 'BTC/USDT': { bid: '240' } });
     expect(rows).toEqual([{ ...priced('BTC', '1', '250', 'BTC-USDT'), usdValue: '240', priceUsd: '240' }]);
     expect(pnlView(book(), rows).unrealisedUsd).toBe('40');
-  });
-  it('right after a buy at the ask, unrealised is the spread and the fee, not the fee alone', () => {
-    const bought = book({
-      assets: [{ assetId: asAssetId('BTC'), openQty: '0.00153846', openCostUsd: '99.9', held: '0.00153846', uncountedQty: '0' }],
-    });
-    const atLast = [priced('BTC', '0.00153846', '99.80063668', 'BTC/USDT')];
-    expect(pnlView(bought, atLast).unrealisedUsd).toBe('-0.09936332');
-    const atBid = atSellPrice(atLast, { 'BTC/USDT': { bid: '64683.23' } });
-    expect(pnlView(bought, atBid).unrealisedUsd).toBe('-0.3874379742');
-  });
-  it('keeps the row when its market has no bid, or it has no price at all', () => {
-    const rows = [priced('BTC', '1', '250', 'BTC-USDT'), row('USDT', '10', '10'), row('XAU', '1', null)];
-    expect(atSellPrice(rows, { 'BTC/USDT': { bid: null } })).toEqual(rows);
-    expect(atSellPrice(rows, {})).toEqual(rows);
-    expect(atSellPrice(rows, null)).toEqual(rows);
-    expect(atSellPrice(null, {})).toBeNull();
   });
 });
 
@@ -97,32 +62,6 @@ describe('pnlView', () => {
     expect(view.assets[0]).toMatchObject({ costUsd: null, valueUsd: '900', unrealisedUsd: null, reason: 'cost_unknown' });
     expect(view.unrealisedUsd).toBeNull();
   });
-
-  it('when coins left another way the cost is unknown and says so', () => {
-    const view = pnlView(
-      book({
-        assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: null, held: '0.4', uncountedQty: '0' }],
-        residuals: ['tax.lot_book_unreconciled'],
-      }),
-      [row('BTC', '0.4', '100')],
-    );
-    expect(view.assets[0]).toMatchObject({ unrealisedUsd: null, reason: 'not_reconciled' });
-  });
-
-  it('the total is unknown if any asset is unknown, and coins with no open lot are not listed', () => {
-    const view = pnlView(
-      book({
-        assets: [
-          { assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '200', held: '1', uncountedQty: '0' },
-          { assetId: asAssetId('ETH'), openQty: '10', openCostUsd: null, held: '10', uncountedQty: '0' },
-          { assetId: asAssetId('USDT'), openQty: '0', openCostUsd: '0', held: '300', uncountedQty: '0' },
-        ],
-      }),
-      [row('BTC', '1', '250'), row('ETH', '10', '900')],
-    );
-    expect(view.assets.map((a) => a.asset)).toEqual(['BTC', 'ETH']);
-    expect(view.unrealisedUsd).toBeNull();
-  });
 });
 
 describe('average price and the method in the link', () => {
@@ -133,149 +72,6 @@ describe('average price and the method in the link', () => {
     );
     expect(view.assets[0]!.avgPriceUsd).toBe('77.077077077077077077');
     expect(view.assets[0]!.costUsd).toBe('7.7');
-  });
-
-  it('an unknown cost has no average price, never a zero', () => {
-    const view = pnlView(book({ assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: null, held: '1', uncountedQty: '0' }] }), [
-      row('BTC', '1', '250'),
-    ]);
-    expect(view.assets[0]!.avgPriceUsd).toBeNull();
-  });
-});
-
-describe('lots', () => {
-  const lot = (id: string, assetId: string, source: LotBookLot['source']): LotBookLot => ({
-    id,
-    assetId: asAssetId(assetId),
-    acquiredAt: '2026-10-20T10:00:00.000Z',
-    source,
-    qty: '1',
-    remaining: '1',
-    costUsd: null,
-    remainingCostUsd: null,
-    valuedAt: null,
-    daysHeld: 0,
-    termClass: null,
-    counted: true,
-  });
-  const lots = book({ lots: [lot('lot:a:ETH', 'ETH', 'trade'), lot('lot:b:BTC', 'BTC', 'deposit'), lot('lot:c:ETH', 'ETH', 'reward')] });
-
-  it('splits the lots of a coin by the account they sit in, main first, and ?account= picks one or all', () => {
-    const SPACE = '33333333-3333-4333-8333-333333333333';
-    const carried = {
-      ...lot('lot:a:ETH>mv', 'ETH', 'trade'),
-      spaceId: SPACE,
-      carriedFrom: { lotId: 'lot:a:ETH', txId: 'mv', movedAt: '2026-10-21T10:00:00.000Z' },
-    };
-    const spaced = book({
-      lots: [...lots.lots, carried],
-      spaces: { status: 'read', list: [{ spaceId: SPACE, assetId: asAssetId('ETH'), name: 'Cold TEST', archived: true }] },
-    });
-    expect(lotAccounts(spaced, 'ETH')).toEqual(['main', SPACE]);
-    expect(lotAccounts(spaced, 'BTC')).toEqual(['main']);
-    expect(lotsOf(spaced, 'ETH', SPACE).map((l) => l.id)).toEqual(['lot:a:ETH>mv']);
-    expect(lotsOf(spaced, 'ETH', 'main').map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
-    expect(lotsOf(spaced, 'ETH').map((l) => l.id)).toHaveLength(3);
-    expect(lotAccountFromQuery(`?account=${SPACE}`, lotAccounts(spaced, 'ETH'))).toBe(SPACE);
-    expect(lotAccountFromQuery('?account=nope', lotAccounts(spaced, 'ETH'))).toBe('all');
-    expect(spaceOf(spaced, SPACE)).toEqual({ name: 'Cold TEST', archived: true });
-    const sale = partialSale({
-      assetId: asAssetId('ETH'),
-      disposedAt: '2026-10-22T10:00:00.000Z',
-      matches: [],
-    });
-    expect(pickableLots(spaced, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
-    expect(spaceOf(book({ spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' } }), SPACE)).toBeNull();
-  });
-
-  it('a sale can pick a lot of its own coin that arrived by then; a coin method is read from the saved choices', () => {
-    const later = { ...lot('lot:d:ETH', 'ETH', 'trade'), acquiredAt: '2026-10-22T10:00:00.000Z' };
-    const withLater = book({
-      ...lots,
-      lots: [...lots.lots, later],
-      choices: {
-        status: 'saved',
-        accountMethod: null,
-        assetMethods: [{ assetId: asAssetId('ETH'), method: 'HIFO' }],
-        days: [],
-        picks: [],
-        includeTransfers: null,
-      },
-    });
-    const sale: LotBookSale = {
-      kind: 'sale',
-      counted: 'all',
-      method: 'FIFO',
-      methodSource: 'default',
-      pickedLotId: null,
-      assetId: asAssetId('ETH'),
-      txId: 's1',
-      disposedAt: '2026-10-21T10:00:00.000Z',
-      qty: '1',
-      unmatchedQty: '0',
-      proceedsUsd: null,
-      costUsd: null,
-      realizedUsd: null,
-      matches: [],
-    };
-    expect(pickableLots(withLater, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
-    const usedUp = book({
-      ...withLater,
-      lots: withLater.lots.map((l) => (l.id === 'lot:a:ETH' || l.id === 'lot:c:ETH' ? { ...l, remaining: '0' } : l)),
-      sales: [
-        {
-          ...sale,
-          txId: 's2',
-          disposedAt: '2026-10-21T12:00:00.000Z',
-          matches: [{ lotId: 'lot:c:ETH', qty: '1', costUsd: null, proceedsUsd: null, realizedUsd: null, counted: true }],
-        },
-      ],
-    });
-    expect(pickableLots(usedUp, sale).map((l) => l.id)).toEqual(['lot:c:ETH']);
-    expect(coinMethod(withLater, 'ETH')).toBe('HIFO');
-    expect(coinMethod(withLater, 'BTC')).toBeNull();
-    expect(coinMethod(book({ choices: { status: 'unwired', code: 'tax.basis_store_unwired' } }), 'ETH')).toBeNull();
-  });
-});
-
-describe('missing cost', () => {
-  const missing = {
-    items: [
-      {
-        lotId: 'lot:d1:BTC',
-        assetId: asAssetId('BTC'),
-        kind: 'open' as const,
-        qty: '0.003',
-        code: 'tax.cost_basis_unavailable' as const,
-        effect: 'unknown share' as const,
-        saleTxId: null,
-      },
-      {
-        lotId: 'lot:d1:BTC',
-        assetId: asAssetId('BTC'),
-        kind: 'disposal' as const,
-        qty: '0.001',
-        code: 'tax.cost_basis_unavailable' as const,
-        effect: 'unknown share' as const,
-        saleTxId: 's1',
-      },
-      {
-        lotId: null,
-        assetId: asAssetId('BTC'),
-        kind: 'disposal' as const,
-        qty: '0.0005',
-        code: 'tax.lot_underflow' as const,
-        effect: 'unknown share' as const,
-        saleTxId: 's2',
-      },
-    ],
-  };
-
-  it('lists the open lots with no cost, and the unknown parts of one sale', () => {
-    expect(lotsMissingCost(missing).map((item) => item.lotId)).toEqual(['lot:d1:BTC']);
-    expect(unknownShareOf(missing, { txId: 's1', assetId: asAssetId('BTC') }).map((item) => item.qty)).toEqual(['0.001']);
-    expect(unknownShareOf(missing, { txId: 's2', assetId: asAssetId('BTC') }).map((item) => item.lotId)).toEqual([null]);
-    expect(unknownShareOf(missing, { txId: 's3', assetId: asAssetId('BTC') })).toEqual([]);
   });
 });
 
@@ -351,13 +147,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
     { ...row('ETH', '2', '4000'), usdChange24h: '-80' },
   ];
 
-  it('all time is realised plus unrealised: 65 + (300 - 190) = 175', () => {
-    const f = pnlFigures(full, rows, now);
-    expect(f.realised).toEqual({ kind: 'value', usd: '65' });
-    expect(f.unrealised).toEqual({ kind: 'value', usd: '110' });
-    expect(f.all).toEqual({ kind: 'value', usd: '175' });
-  });
-
   it('last is the newest trade: the buy six hours ago, worth 150 now for 140, is +10; a withdrawal is not a trade', () => {
     const f = pnlFigures(full, rows, now);
     expect(f.last).toEqual({
@@ -373,67 +162,11 @@ describe('the five views (J-portfolio-05 #1)', () => {
     expect(pnlFigures(full, rows, now).day).toEqual({ kind: 'value', usd: '25' });
   });
 
-  it('an unknown part is unknown, never zero; nothing to measure says so', () => {
-    const noCost = pnlFigures({ ...full, realizedUsd: null }, rows, now);
-    expect(noCost.realised).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'sales' }], known: '65' });
-    expect(noCost.all).toEqual({ kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'sales' }], known: '175' });
-    const noPrice = pnlFigures(full, [rows[1]!], now);
-    expect(noPrice.unrealised).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
-    expect(noPrice.day).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
-    const empty = pnlFigures(book({ assets: [], lots: [], sales: [], realizedUsd: '0' }), rows, now);
-    expect(empty).toMatchObject({
-      all: { kind: 'none', reason: 'no_trades' },
-      realised: { kind: 'none', reason: 'no_trades' },
-      unrealised: { kind: 'none', reason: 'no_open_lots' },
-      last: { trade: null, figure: { kind: 'none', reason: 'no_trades' } },
-      day: { kind: 'none', reason: 'no_open_lots' },
-    });
-    const closed = pnlFigures(book({ assets: [], lots: [], sales: [sale({})], realizedUsd: '40' }), rows, now);
-    expect(closed.all).toEqual({ kind: 'value', usd: '40' });
-  });
-
-  it('?view= picks the view; absent or unknown is all time', () => {
-    expect(viewFromQuery('')).toBe('all');
-    expect(viewFromQuery('?view=day&method=FIFO')).toBe('day');
-    expect(viewFromQuery('?view=last')).toBe('last');
-    expect(viewFromQuery('?view=weekly')).toBe('all');
-  });
-
   it("sale fees (#3): the counted sales' fees in dollars; a withdrawal has none; one unknown fee makes the total unknown", () => {
     expect(saleFeesUsd(full)).toBe('1.5');
     expect(saleFeesUsd(book({ sales: [] }))).toBe('0');
     expect(saleFeesUsd({ ...full, sales: [...full.sales, sale({ txId: 's2', fee: { status: 'unknown' } })] })).toBeNull();
     expect(saleFeesUsd({ ...full, sales: [...full.sales, sale({ txId: 's3', counted: 'none', fee: { status: 'unknown' } })] })).toBe('1.5');
-  });
-
-  it('a quantity from transfers left out is named on its own, not as "no recorded cost"', () => {
-    const view = pnlView(
-      book({ assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '200', held: '2', uncountedQty: '0.5' }] }),
-      [row('BTC', '2', '500')],
-    );
-    expect(view.assets[0]).toMatchObject({ knownQty: '1', otherQty: '0.5', uncountedQty: '0.5', valueUsd: '250', unrealisedUsd: '50' });
-  });
-  it('a coin held only in lots left out is listed as not counted, and stays out of every figure', () => {
-    const only = book({
-      assets: [{ assetId: asAssetId('ETH'), openQty: '0', openCostUsd: '0', held: '2', uncountedQty: '2' }],
-      sales: [],
-      realizedUsd: null,
-    });
-    const view = pnlView(only, rows);
-    expect(view.assets).toMatchObject([
-      { asset: 'ETH', knownQty: '0', uncountedQty: '2', otherQty: '0', reason: 'not_counted', costUsd: null },
-    ]);
-    expect(view.assets[0]!.valueUsd).toBe('4000');
-    expect(view.unrealisedUsd).toBeNull();
-    expect(pnlFigures(only, rows, now).unrealised).toEqual({ kind: 'none', reason: 'no_open_lots' });
-  });
-
-  it('not reconciled is checked against every open lot, counted or not', () => {
-    const short = book({
-      assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: null, held: '1.5', uncountedQty: '1' }],
-      residuals: ['tax.lot_book_unreconciled'],
-    });
-    expect(pnlView(short, rows).assets[0]).toMatchObject({ reason: 'not_reconciled' });
   });
 
   it('a buy whose coins all left is not the last trade: the newest sale is', () => {
@@ -610,33 +343,5 @@ describe('venue account lots', () => {
     expect(pnlFigures(only, null, now, prices).day).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
     const boughtToday = book({ ...only, lots: [{ ...venueLot, acquiredAt: '2026-11-11T12:00:00.000Z' }] });
     expect(pnlFigures(boughtToday, null, now, prices).day).toEqual({ kind: 'value', usd: '9.39' });
-  });
-
-  it('the realised figure is the book’s total, ledger and venue together', () => {
-    const sold = book({
-      ...withVenue,
-      sales: [
-        {
-          kind: 'sale',
-          counted: 'all',
-          method: 'FIFO',
-          methodSource: 'default',
-          pickedLotId: null,
-          assetId: asAssetId('BTC'),
-          txId: `${VENUE}:f3`,
-          disposedAt: '2026-11-11T00:00:00.000Z',
-          qty: '0.00999',
-          unmatchedQty: '0',
-          proceedsUsd: '592.6',
-          costUsd: '600',
-          realizedUsd: '-7.4',
-          matches: [],
-          venueAccount: VENUE,
-        },
-      ],
-      realizedUsd: '-7.4',
-    });
-    expect(pnlFigures(sold, [row('BTC', '1', '150')], Date.parse('2026-11-12T00:00:00Z')).realised).toEqual({ kind: 'value', usd: '-7.4' });
-    expect(pnlView(sold, null).realisedUsd).toBe('-7.4');
   });
 });

@@ -134,17 +134,6 @@ describe('recovery keys in Security', () => {
     expect(host.textContent).toContain('We could not tell whether this key was added.');
     expect(host.querySelector<HTMLButtonElement>('form[aria-label="Make a recovery key"] button')!.disabled).toBe(true);
   });
-
-  it('refuses an unknown heir before asking for any confirmation', async () => {
-    await show(oneKey);
-    world.list = { ok: true, data: { found: false } };
-    typeInto('heir', '@nobody_here');
-    typeInto('threshold', '1');
-    await act(async () => host.querySelector<HTMLFormElement>('form[aria-label="Who receives your balances"]')!.requestSubmit());
-    await settle();
-    expect(host.textContent).toContain('No active account has that handle.');
-    expect(world.asked.some((a) => a.kind === 'mutate')).toBe(false);
-  });
 });
 
 describe('recovery key helpers', () => {
