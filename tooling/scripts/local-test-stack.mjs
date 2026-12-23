@@ -534,6 +534,9 @@ function ownedAlive(rec) {
   return processRecordMatches(rec, readProcessIdentity(rec?.pid));
 }
 
+/** `ownedAlive` for a process we have just seen or started, without a `ps` for every look: its id and its start tick are enough. */
+const stillRuns = (rec) => (rec.kernelStart ? readKernelStart(rec.pid) === rec.kernelStart : ownedAlive(rec));
+
 function offOverrides(env = process.env) {
   return Object.keys(env)
     .filter((k) => /^LOCAL_STACK_[A-Z0-9_]+$/.test(k) && env[k] === 'off' && !STACK_START_SETTINGS.has(k))
@@ -579,10 +582,7 @@ export function startProc(name, argv, env, cwd, extra = {}) {
 async function stopProc(name, rec) {
   if (!ownedAlive(rec)) return 'not running';
   process.kill(rec.pid, 'SIGTERM');
-  for (let i = 0; i < 50; i++) {
-    if (!ownedAlive(rec)) return 'stopped';
-    await sleep(200);
-  }
+  for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) return 'stopped';
   if (ownedAlive(rec)) process.kill(rec.pid, 'SIGKILL');
   return 'killed after 10s';
 }
@@ -1585,7 +1585,8 @@ function logTail(name, lines = 20) {
 async function waitHealthy(name, url, pid, timeoutMs = 90_000, everyMs = 500) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
-    if (!psCommand(pid)) fail(`${name} exited during start. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`);
+    if (!readKernelStart(pid) && !psCommand(pid))
+      fail(`${name} exited during start. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`);
     const r = await httpGet(url, 2000);
     if (r.status === 200) return r;
     await sleep(everyMs);
@@ -1841,6 +1842,22 @@ function servicePart(def, env = def.env()) {
       settings: settingsMark(env),
       ...(def.name === 'ops' ? { outreachConfig: env.OPS_OUTREACH_CONFIG ?? null } : {}),
     },
+  };
+}
+
+/** What brings one schema's tables to this version: the service's own `db:migrate`, without pnpm and tsx around it. */
+function migrationStep(schema, secrets) {
+  const name = serviceOfSchema(schema);
+  const rust = rustServices().includes(name);
+  const cwd = rust ? rustCrate(name) : path.join(REPO, 'services', `svc-${name}`);
+  const script = () => readJson(path.join(cwd, 'package.json')).scripts['db:migrate'].split(' ').at(-1);
+  const entry = () => path.join(cwd, script().replace(/^src\/(.+)\.ts$/, 'dist/$1.js'));
+  return {
+    name: `migrate-${schema}`,
+    rust,
+    argv: rust ? [rustBin(name), 'migrate'] : [process.execPath, entry()],
+    env: { ...baseEnv(), DATABASE_URL: dbUrl(`svc_${schema}`, secrets) },
+    cwd,
   };
 }
 
@@ -2549,46 +2566,47 @@ async function cmdSwitch(flags) {
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
   const moved = all.filter((p) => !ownedAlive(procs[p.name]) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   // A service this version no longer has may not go on writing beside it.
-  const gone = Object.entries(procs).filter(
-    ([name, rec]) => !all.some((p) => p.name === name) && ownedAlive(rec) && rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a)),
-  );
+  const gone = Object.entries(procs)
+    .filter(
+      ([name, rec]) => !all.some((p) => p.name === name) && ownedAlive(rec) && rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a)),
+    )
+    .map(([name]) => ({ name }));
   if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
   // Edge always goes too, and first: it stops only once everything it passed on is answered.
   const parts = all.filter((p) => moved.includes(p) || p.name === 'edge');
-  say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map(([name]) => name).join(', ')}` : ''}`);
+  say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map((p) => p.name).join(', ')}` : ''}`);
   ensurePostgres(secrets);
   ensureStreams();
-  const behind = schemasBehind(
-    SCHEMAS.filter((s) => parts.some((p) => p.name === serviceOfSchema(s))),
-    {
-      filesOf: (s) => {
-        const name = serviceOfSchema(s);
-        return sqlFiles(
-          rustServices().includes(name) ? path.join(rustCrate(name), 'migrations') : path.join(REPO, 'services', `svc-${name}`, 'drizzle'),
-        );
-      },
+  const schemas = SCHEMAS.filter((s) => parts.some((p) => p.name === serviceOfSchema(s)));
+  const schemasLeft = (among) =>
+    schemasBehind(among, {
+      filesOf: (s) =>
+        sqlFiles(path.join(migrationStep(s, secrets).cwd, rustServices().includes(serviceOfSchema(s)) ? 'migrations' : 'drizzle')),
       recorded: (s) => {
-        const there = psql(secrets, `SELECT to_regclass('${s}.__migrations') IS NOT NULL`, { db: DB_NAME, tuples: true }).trim() === 't';
-        return there ? psql(secrets, `SELECT name FROM ${s}.__migrations`, { db: DB_NAME, tuples: true }).trim().split('\n') : [];
+        const table = s === 'ops' ? 'ops.crm_migrations' : `${s}.__migrations`;
+        const there = psql(secrets, `SELECT to_regclass('${table}') IS NOT NULL`, { db: DB_NAME, tuples: true }).trim() === 't';
+        return there ? psql(secrets, `SELECT name FROM ${table}`, { db: DB_NAME, tuples: true }).trim().split('\n') : [];
       },
-    },
-  );
+    });
+  const behind = schemasLeft(schemas);
   const identityPart = parts.find((p) => p.name === 'identity');
   try {
     const ms = await switchParts(parts, {
       dir: path.join(P.run, 'warm'),
       drain: 'edge',
       spawn: (part, argv, env) => spawnProc(part.name, argv, env, part.cwd, part.extra),
-      alive: ownedAlive,
+      alive: stillRuns,
       stop: (part) => stopProc(part.name, procs[part.name]),
       keep: (part, rec) => keepProc(part.name, rec),
       pause: async () => {
         writePrivate(pauseFile, `${new Date().toISOString()}\n`);
         await sleep(300);
       },
-      migrate: async () => {
-        await Promise.all(gone.map(([name, rec]) => stopProc(name, rec)));
-        if (behind.length) await migrate(secrets, behind);
+      gone,
+      steps: behind.map((s) => migrationStep(s, secrets)),
+      migrated: async () => {
+        const left = schemasLeft(behind);
+        if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
         if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
       },
       healthy: (part, rec) => waitHealthy(part.name, part.url, rec.pid, 45_000, 100),
