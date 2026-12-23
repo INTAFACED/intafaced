@@ -441,8 +441,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       /** Waits until the market gets there. */
       when?: Dec;
       /**
-       * `rests` when absent. `maker only` is "post only": for a limit, and refused when it would trade at once. Where `mode` is `test` the
-       * engine doesn't offer `now or never` and `until` yet: it refuses them in words, so a screen leaves them out there.
+       * `rests` when absent. `maker only` is "post only": for a limit, and refused when it would trade at once. Where `mode` is `test`
+       * or `practice` the engine doesn't offer `now or never` and `until` yet: it refuses them in words, so a screen leaves them out there.
        */
       lasts?: 'rests' | 'now or never' | 'maker only' | { until: Time };
       closesOnly?: boolean;

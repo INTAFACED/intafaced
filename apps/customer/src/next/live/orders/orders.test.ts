@@ -816,14 +816,25 @@ describe('the stop its owner asked for', () => {
     [{ size: { in: 'risk', amount: '2' }, stop: '2999' }, 'next.fees_eat_risk'],
     [{ when: '3100' }, 'next.not_here'],
     [{ closesOnly: true }, 'next.not_here'],
-    [{ size: { in: 'free', amount: '1' } }, 'next.not_here'],
-    [{ size: { in: 'free', amount: '1' }, stop: 'none' }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1.1' } }, 'next.size_share'],
+    [{ size: { in: 'free', amount: '0' } }, 'next.size_share'],
   ] as const)('refuses %j with %s', async (over, code) => {
     expect(
       await world()
         .tab()
         .review(buy(over as never)),
     ).toMatchObject({ refused: code, words: expect.stringMatching(/\.$/) });
+  });
+
+  // Catches: a share worked out again at the moment of sending, so that another size goes out than the one that was confirmed.
+  it('sends exactly the size that the review of a share said', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ size: { in: 'free', amount: '0.25' } }));
+    w.state.ask = '3002';
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect([...w.held.values()]).toMatchObject([{ intent: { amount: made.preview.size }, stop: '2900' }]);
+    expect(made.words).toContain(`Buy ${made.preview.size} ETH`);
   });
 
   it('passes on what our service refuses, in its words', async () => {
