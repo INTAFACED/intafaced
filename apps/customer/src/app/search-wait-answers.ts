@@ -3,8 +3,8 @@ import { num } from '../data/figures';
 import type { DeskAsk } from '../shared/desk-ask';
 import { parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
-import { watchedPrice, type Answer, type AnswerMarket, type AnswerRow, type AnswerWorld } from './search-answers';
-import type { SearchAsk, WaitAsk } from './search-ask';
+import { watchedPrice, type ActAsk, type Answer, type AnswerMarket, type AnswerRow, type AnswerWorld } from './search-answers';
+import type { WaitAsk } from './search-ask';
 
 const SAID_FRAME: Readonly<Record<WaitFrame, string>> = { '1h': 'the hour', '4h': '4 hours', '1d': 'the day' };
 const EXAMPLE_ACT = 'close half';
@@ -42,7 +42,7 @@ function planOf(ask: DeskAsk): WaitPlan | null {
 }
 
 /** An order that waits is read by the same code as the order itself, in the world as it would be then. */
-export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: SearchAsk, world: AnswerWorld) => Answer): Answer {
+export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: ActAsk, world: AnswerWorld) => Answer): Answer {
   const { t, markets, account, typed } = world;
   const none = (note: string, rows: AnswerRow[] = []): Answer => ({ rows, note, choose: false });
   const halfTyped = (note: string) => none(note, waitExamples(ask, world));
@@ -70,7 +70,7 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: SearchA
       ...act,
       coin: act.coin ?? (everyPosition ? null : coin),
       ...('venue' in act && act.venue === 'any' ? { venue: 'futures' } : {}),
-    } as SearchAsk,
+    } as ActAsk,
     {
       ...world,
       waitsFor: price,

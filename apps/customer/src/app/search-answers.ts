@@ -4,9 +4,12 @@ import { partOf, type VenueOrder, type VenuePosition } from '../features/trade/v
 import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
-import type { AskedAmount, SearchAsk } from './search-ask';
+import type { AskedAmount, RiskAsk, SearchAsk } from './search-ask';
 import type { NewWait } from '../features/notifications';
 import { waitExamples, waits } from './search-wait-answers';
+
+/** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts. */
+export type ActAsk = Exclude<SearchAsk, RiskAsk>;
 
 export interface AnswerMarket {
   symbol: string;
@@ -35,7 +38,8 @@ export type AnswerAct =
   | { do: 'spot'; draft: SpotDraft }
   | { do: 'type'; text: string }
   | { do: 'open'; href: string }
-  | { do: 'wait'; wait: NewWait };
+  | { do: 'wait'; wait: NewWait }
+  | { do: 'more' };
 
 export interface AnswerRow {
   key: string;
@@ -79,10 +83,10 @@ const protects = (o: VenueOrder) => o.reduceOnly || Boolean(o.trigger);
 
 const coinOfMarket = (markets: readonly AnswerMarket[], symbol: string) => markets.find((m) => m.symbol === symbol) ?? null;
 
-const onScreen = (ask: SearchAsk, here: string | null): SearchAsk =>
+const onScreen = (ask: ActAsk, here: string | null): ActAsk =>
   ask.verb === 'alert' && ask.coin === null && ask.price !== null && !ask.unread.length ? { ...ask, coin: here } : ask;
 
-export function answerAsk(typed: SearchAsk, world: AnswerWorld): Answer {
+export function answerAsk(typed: ActAsk, world: AnswerWorld): Answer {
   const { t } = world;
   const ask = onScreen(typed, world.here);
   const said = ask.unread.join(' ');
@@ -139,7 +143,7 @@ function corrected({ typed, near }: AnswerWorld): string | null {
   return changed ? words.join(' ') : null;
 }
 
-function examples(ask: SearchAsk, world: AnswerWorld): AnswerRow[] {
+function examples(ask: ActAsk, world: AnswerWorld): AnswerRow[] {
   const { markets, t, top } = world;
   const meant = corrected(world);
   if (meant) return [typeRow(meant, meant, t)];
@@ -368,7 +372,7 @@ function sellsPart(ask: TradeAsk, percent: number, coinName: string, world: Answ
   );
 }
 
-function closeRow(position: VenuePosition, percent: number, { markets, account, t }: AnswerWorld): AnswerRow | null {
+export function closeRow(position: VenuePosition, percent: number, { markets, account, t }: AnswerWorld): AnswerRow | null {
   const market = coinOfMarket(markets, position.symbol);
   if (!market) return null;
   const size = percent === 100 ? position.size : partOf(position.size, percent, market.lot);

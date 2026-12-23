@@ -128,6 +128,10 @@ export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 /** What a read knows now. The same object until something changes. */
 export const readSnapshot = (key: string): SharedRead<unknown> => entries.get(key)?.snapshot ?? NOTHING_YET;
 
+/** Gives every read inside only what is already known: nothing is asked for and no stream is opened. */
+export const ONLY_WHAT_IS_KNOWN: VenueReadOverride = (_load, key) =>
+  entries.get(key)?.snapshot ?? lastAnswerOf(key)?.snapshot ?? NOTHING_YET;
+
 export function useVenueRead<T>(
   load: Load<T>,
   key: string | null,

@@ -55,6 +55,7 @@ export const ChartHead = memo(function ChartHead({
   openDate,
   openReplay,
   alertItems,
+  previewed = false,
 }: {
   head: PanelHead;
   name: string;
@@ -85,6 +86,8 @@ export const ChartHead = memo(function ChartHead({
   openDate: (open: boolean) => void;
   openReplay: (open: boolean) => void;
   alertItems: readonly MenuItemSpec[];
+  /** A market that is only looked at says so where the chart's state stands. */
+  previewed?: boolean;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -160,7 +163,13 @@ export const ChartHead = memo(function ChartHead({
             <TooltipContent>{t('Change name')}</TooltipContent>
           </Tooltip>
         ) : null}
-        <StatusChip status={status} />
+        {previewed ? (
+          <span className="cw-status chart-previewed" data-testid="perps-chart-previewed">
+            {t('Preview')}
+          </span>
+        ) : (
+          <StatusChip status={status} />
+        )}
       </span>
 
       <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
