@@ -28,7 +28,7 @@ import { coinHref } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { navigate } from '../../../app/location';
 import { marketName, num, splitNumber } from '../../../data';
-import { usePreferences } from '../../../shared/preferences';
+import { usePreferences, type Preferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { clockTime, dayIn, stamp } from '../../../shared/time';
 import type { MoveStart, PartnerRead } from '../../money';
@@ -41,6 +41,7 @@ import type { useEmbeddedWallet } from '../embedded-wallet/use-embedded-wallet';
 import { createPostQuantumApi } from '../post-quantum/post-quantum-api';
 import { POST_QUANTUM_PATH } from '../post-quantum/signing-link';
 import { WALLET_SECTIONS } from '../routes';
+import { dayOf } from '../../money';
 import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { useConnects } from '../venue-wallet/connect-wallet';
 import { depositCoin } from '../venue-wallet/venue-account-api';
@@ -747,6 +748,17 @@ const MOVE_ICON: Record<WalletMove['name'], IconName> = {
   sent: 'send',
 };
 
+/** What the list of moves leaves out, in words, or null when it is whole. */
+export function movesGap(moves: WalletMoves, t: WalletT, zone: Preferences['timeZone']): string | null {
+  if (moves.state !== 'read') return null;
+  const said = moves.covered.flatMap(({ network, coins, since, partly }) => [
+    t('recentCovered', { network, coins, day: dayOf(since, zone) }),
+    ...(partly ? [t('recentCoinPartly', { asset: partly })] : []),
+  ]);
+  if (moves.unread.length > 0) said.unshift(t('recentPartly', { networks: moves.unread.join(', ') }));
+  return said.join(' ') || null;
+}
+
 export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   const { timeZone, hideBalances } = usePreferences();
   const today = dayIn(new Date().toISOString(), timeZone);
@@ -760,6 +772,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
       : line.state === 'failed' || line.state === 'not_credited'
         ? t('recentFailed')
         : t('recentMoving');
+  const gap = movesGap(moves, t, timeZone);
   const lines = moves.state === 'read' ? moves.lines : [];
   const coins = new Set(lines.map((line) => marketName(line.asset)));
   const one = coins.size === 1 ? [...coins][0] : undefined;
@@ -793,7 +806,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
           ))}
         </Rows>
       )}
-      {moves.state === 'read' && moves.unread.length > 0 ? <PLine>{t('recentPartly', { networks: moves.unread.join(', ') })}</PLine> : null}
+      {gap ? <PLine>{gap}</PLine> : null}
     </Panel>
   );
 }

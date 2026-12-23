@@ -1,11 +1,13 @@
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../data/figures';
-import { partOf, type VenueOrder, type VenuePosition } from '../features/trade/venue-api';
+import { partOf, type TradeFacts, type VenueOrder, type VenuePosition } from '../features/trade/plain';
 import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
 import type { AskedAmount, RiskAsk, SearchAsk } from './search-ask';
 import type { NewWait } from '../features/notifications';
+import type { SavedLines } from './search-plan';
+import { breakevens, closesRest, flips, forgets, futuresOf, notAsSaved, planExample, plans, saveRow, saves } from './search-plan-answers';
 import { waitExamples, waits } from './search-wait-answers';
 
 /** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts. */
@@ -39,6 +41,8 @@ export type AnswerAct =
   | { do: 'type'; text: string }
   | { do: 'open'; href: string }
   | { do: 'wait'; wait: NewWait }
+  | { do: 'save'; name: string; line: string }
+  | { do: 'forget'; name: string }
   | { do: 'more' };
 
 export interface AnswerRow {
@@ -49,11 +53,15 @@ export interface AnswerRow {
   icon: IconName;
   act: AnswerAct;
   value?: { text: string; trend: 'gain' | 'loss' | 'flat' };
+  /** Its hint holds amounts somebody acts on, so it is shown whole and never cut off. */
+  whole?: true;
 }
 export interface Answer {
   rows: AnswerRow[];
   note: string | null;
   choose: boolean;
+  /** Something it needs is still on its way. Until then no other row may take its place under the Enter key. */
+  reads?: true;
 }
 
 export interface AnswerWorld {
@@ -68,6 +76,9 @@ export interface AnswerWorld {
   top: readonly string[];
   here: string | null;
   near: (word: string) => string | null;
+  /** What the ticket would size an order with in this market. Null when it could not be read. */
+  facts?: (symbol: string) => TradeFacts | 'reading' | null;
+  saved?: SavedLines;
   t: AnswerCopy;
 }
 
@@ -91,7 +102,12 @@ export function answerAsk(typed: ActAsk, world: AnswerWorld): Answer {
   const ask = onScreen(typed, world.here);
   const said = ask.unread.join(' ');
   const coinName = ask.coin ? (world.markets.find((m) => m.coin === ask.coin)?.coinName ?? ask.coin) : null;
-  if (said && ask.coin === null && !(ask.verb === 'cancel' || ask.verb === 'close' || ask.verb === 'stop' ? /\d/.test(said) : false))
+  if (ask.verb === 'save') return saves(ask, world);
+  if (
+    said &&
+    ask.coin === null &&
+    !(ask.verb === 'closeRest' || ask.verb === 'cancel' || ask.verb === 'close' || ask.verb === 'stop' ? /\d/.test(said) : false)
+  )
     return answer(examples(ask, world), t('No such coin', { words: said }));
   if (said) return answer(examples(ask, world), t(/^[\d.,]*[.,][\d.,]*$/.test(said) ? 'Number not read' : 'Not read', { words: said }));
   switch (ask.verb) {
@@ -108,6 +124,23 @@ export function answerAsk(typed: ActAsk, world: AnswerWorld): Answer {
       return ask.coin && coinName ? alerts({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
     case 'wait':
       return waits(ask, world, answerAsk);
+    case 'plan': {
+      const planned = plans(ask, coinName, world);
+      const works = planned.rows.length === 1 && planned.rows[0]!.act.do === 'desk';
+      return works && ![...(world.saved?.values() ?? [])].includes(world.typed)
+        ? { ...planned, rows: [...planned.rows, saveRow(world)] }
+        : planned;
+    }
+    case 'breakeven':
+      return breakevens(ask, coinName, world);
+    case 'flip':
+      return flips(ask, coinName, world);
+    case 'closeRest':
+      return closesRest(ask, world);
+    case 'forget':
+      return forgets(ask, world);
+    case 'saved':
+      return notAsSaved(ask, world);
     default:
       return ask satisfies never;
   }
@@ -148,6 +181,8 @@ function examples(ask: ActAsk, world: AnswerWorld): AnswerRow[] {
   const meant = corrected(world);
   if (meant) return [typeRow(meant, meant, t)];
   if (ask.verb === 'wait') return waitExamples(ask, world);
+  if (ask.verb === 'plan') return planExample(ask.coin ?? top[0] ?? 'BTC', t);
+  if (ask.verb === 'save' || ask.verb === 'forget' || ask.verb === 'saved') return [];
   if (ask.coin === null && !ask.unread.length && (ask.verb === 'buy' || ask.verb === 'sell' || ask.verb === 'alert'))
     return pickCoin(ask, world);
   const coin = (ask.coin ?? top[0] ?? 'BTC').toLowerCase();
@@ -158,6 +193,9 @@ function examples(ask: ActAsk, world: AnswerWorld): AnswerRow[] {
     close: `close ${coin}`,
     cancel: `cancel my ${coin} orders`,
     stop: `put a stop on my ${coin} at `,
+    breakeven: `${coin} half off, stop to entry`,
+    flip: `flip ${coin}`,
+    closeRest: `close everything except ${coin}`,
     alert: last ? `tell me when ${coin} hits ${formatAmount(parseAmount(last))}` : `tell me when ${coin} hits `,
   }[ask.verb];
   return [typeRow(text, text, t)];
@@ -184,7 +222,8 @@ function readingsOf(amount: AskedAmount | null): ({ in: 'dollars' | 'coins'; amo
 function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
   const { t, markets, spotForm, onFutures } = world;
   const mine = markets.filter((m) => m.coin === ask.coin);
-  const perp = ask.venue === 'spot' ? undefined : mine.find((m) => m.perp);
+  const futuresHere = ask.venue === 'spot' ? [] : futuresOf(ask.coin, markets);
+  const perp = futuresHere[0];
   const spotMarket = ask.venue === 'futures' ? undefined : mine.find((m) => !m.perp);
   if (!perp && !spotMarket)
     return answer(
@@ -195,7 +234,13 @@ function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
   if (ask.amount?.in === 'share')
     return ask.verb === 'sell' ? sellsPart(ask, ask.amount.percent, coinName, world) : answer(examples(ask, world), t('Say how much'));
   const readings = readingsOf(ask.amount);
-  const futures = perp ? readings.map((reading) => futuresRow(ask, reading, perp, world)) : [];
+  const futures = futuresHere.flatMap((one) => readings.map((reading) => futuresRow(ask, reading, one, world)));
+  if (futuresHere.length > 1)
+    return answer(
+      futures.map((row) => ({ ...row, key: `${row.key}:${row.hint}` })),
+      t('Which market'),
+      true,
+    );
   if (spotMarket && ask.limit !== null) {
     if (futures.length) return chosenOf(futures, readings.length, t);
     return answer(

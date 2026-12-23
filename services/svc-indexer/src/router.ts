@@ -36,10 +36,13 @@ import {
   listAddressInternalPage,
   listAddressTxPage,
   type AddressPageSource,
+  type AddressTransferFact,
   type ExplorerAddressSource,
+  type NativeMoveFact,
 } from './explorer/address.js';
 import { StateUnavailableError } from './chain/evm/address-state.js';
 import type { FindTx } from './explorer/search-networks.js';
+import type { WalletPage, WalletPageQuery } from './explorer/wallet-networks.js';
 import {
   CANDLE_SECONDS,
   INDEXER_NOT_A_POOL,
@@ -107,6 +110,7 @@ export interface IndexerRouterDeps {
   readonly address?: ExplorerAddressSource;
   readonly addressPage?: AddressPageSource;
   readonly searchNetworks?: ReadonlyArray<{ readonly chainId: number; readonly find: FindTx }>;
+  readonly walletNetworks?: ReadonlyArray<{ readonly chainId: number; readonly page: (q: WalletPageQuery) => Promise<WalletPage> }>;
   readonly pools?: { readonly reads: ExplorerPoolReads; readonly factory: string | null };
 }
 
@@ -163,6 +167,20 @@ function ownerLimit(explorer: ExplorerBlocksSource): number {
     throw new TRPCError({ code: 'BAD_REQUEST', message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET) });
   }
   return owner.limit;
+}
+
+function transferRow({ token, from, to, amount }: AddressTransferFact, address: string) {
+  return {
+    token: { address: token.address, symbol: token.symbol, decimals: token.decimals },
+    from,
+    to,
+    amount: amount.toString(),
+    direction: directionOf({ from, to }, address),
+  };
+}
+
+function nativeRow({ from, to, amount }: NativeMoveFact, address: string) {
+  return { from, to, amount: amount.toString(), direction: directionOf({ from, to }, address) };
 }
 
 function poolRow(chainId: number, pool: PoolFact): Pool {
@@ -266,16 +284,35 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
       },
       'indexer.explorer.address.txs': async ({ input }) => {
         try {
-          const explorer = explorerOrRefuse(deps);
-          if (!deps.address) {
+          const network = deps.walletNetworks?.find((one) => one.chainId === input.chainId);
+          // Another network is not refused because the followed one is behind or halted.
+          const explorer = network ? deps.explorer : explorerOrRefuse(deps);
+          if (!explorer || !deps.address) {
             throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: userCopy(INDEXER_EXPLORER_UNWIRED) });
           }
-          const owner = explorer.listLimit;
-          if (!owner.ok) {
-            throw new TRPCError({ code: 'BAD_REQUEST', message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET) });
-          }
-          const limit = Math.min(input.limit ?? owner.limit, owner.limit);
+          const owner = ownerLimit(explorer);
+          const limit = Math.min(input.limit ?? owner, owner);
           const address = input.address.toLowerCase();
+          if (network) {
+            const { rows, ...read } = await network.page({ address, limit, cursor: input.cursor }).catch((err: unknown) => {
+              throw nodeReadError(err);
+            });
+            return {
+              ...read,
+              coverage: { ...read.coverage, tokens: [...read.coverage.tokens] },
+              rows: rows.map((row) => ({
+                ...row,
+                chainId: network.chainId,
+                from: null,
+                to: null,
+                status: 'success' as const,
+                revertReason: null,
+                transfers: row.transfers.map((transfer) => transferRow(transfer, address)),
+                native: row.native.map((move) => nativeRow(move, address)),
+              })),
+              asOf: new Date().toISOString(),
+            };
+          }
           const ours = input.chainId === deps.chainId;
           const head = ours ? await store.head() : null;
           const page = ours
@@ -298,19 +335,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
               to: row.to,
               status: row.status,
               revertReason: row.revertReason,
-              transfers: row.transfers.map((transfer) => ({
-                token: { address: transfer.token.address, symbol: transfer.token.symbol, decimals: transfer.token.decimals },
-                from: transfer.from,
-                to: transfer.to,
-                amount: transfer.amount.toString(),
-                direction: directionOf(transfer, address),
-              })),
-              native: row.native.map((move) => ({
-                from: move.from,
-                to: move.to,
-                amount: move.amount.toString(),
-                direction: directionOf(move, address),
-              })),
+              transfers: row.transfers.map((transfer) => transferRow(transfer, address)),
+              native: row.native.map((move) => nativeRow(move, address)),
             })),
             nextCursor: page.nextCursor,
             traced,

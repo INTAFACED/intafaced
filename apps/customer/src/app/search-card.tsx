@@ -6,6 +6,7 @@ import { UNKNOWN } from '../data/format';
 import { useVenueYear, type VenueDay } from '../data/venue-day';
 import { defineCopy } from '../shared/i18n';
 import { usePreferences } from '../shared/preferences';
+import { useSinceClose } from '../shared/since-close';
 import { CARD_RANGES, cardChart, changeAcross, lastDailyClose, pastDay, pointsOf, yearPart, type CardRange } from './search-chart';
 import type { MarketView } from './search-markets';
 
@@ -76,9 +77,14 @@ function Card({
   }, [range, day, year, close]);
   const part = range === '1D' ? null : yearPart(range, year);
   const price = market.last ?? day?.candles.at(-1)?.closePrice ?? null;
-  const change = part ? changeAcross(part.candles) : (market.change ?? changeAcross(pastDay(day?.candles) ?? []));
+  const since = useSinceClose()(part ? null : market.close?.at);
+  const change = part ? changeAcross(part.candles) : since ? market.change : (market.change ?? changeAcross(pastDay(day?.candles) ?? []));
   const trend = num.trend(change);
-  const over = part && !part.whole && part.candles.length ? t('Over days', { count: part.candles.length }) : t(`Over ${range}`);
+  const over = since
+    ? since.short
+    : part && !part.whole && part.candles.length
+      ? t('Over days', { count: part.candles.length })
+      : t(`Over ${range}`);
   const read = range === '1D' ? dayRead : yearRead;
   return (
     <>

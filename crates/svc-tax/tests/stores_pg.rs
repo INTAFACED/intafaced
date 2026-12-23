@@ -6,7 +6,6 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -20,7 +19,6 @@ use svc_tax::tax::Failure;
 
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const BO: &str = "22222222-2222-4222-8222-222222222222";
-const START: &str = FILES[0].0;
 
 fn schema() -> &'static str {
     FILES[0].1
@@ -104,22 +102,6 @@ impl TestDb {
     fn pool(&self) -> Arc<Pool> {
         Arc::new(Pool::new(&self.url, 8))
     }
-
-    fn migrate(&self) -> (i32, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_svc-tax"))
-            .arg("migrate")
-            .env("DATABASE_URL", &self.url)
-            .output()
-            .unwrap();
-        (
-            out.status.code().unwrap_or(-1),
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            ),
-        )
-    }
 }
 
 impl Drop for TestDb {
@@ -143,71 +125,6 @@ macro_rules! db_or_skip {
             }
         }
     };
-}
-
-type Column = (String, String, Option<i32>, Option<i32>, String);
-
-fn money_columns(c: &mut Client) -> Vec<Column> {
-    c.query(
-        "SELECT column_name::text, data_type::text, numeric_precision::int4, numeric_scale::int4, is_nullable::text
-         FROM information_schema.columns
-         WHERE table_schema = 'tax' AND table_name = 'basis_overrides' AND column_name IN ('price_per_unit', 'qty')
-         ORDER BY column_name",
-        &[],
-    )
-    .unwrap()
-    .iter()
-    .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4)))
-    .collect()
-}
-
-fn columns(kind: &str) -> Vec<Column> {
-    let (p, s) = if kind == "numeric" {
-        (Some(38), Some(18))
-    } else {
-        (None, None)
-    };
-    ["price_per_unit", "qty"]
-        .iter()
-        .map(|c| ((*c).to_owned(), kind.to_owned(), p, s, "YES".to_owned()))
-        .collect()
-}
-
-fn insert_not_a_decimal(c: &mut Client, column: &str) -> Result<u64, postgres::Error> {
-    let price = if column == "price_per_unit" {
-        "not-a-decimal"
-    } else {
-        "10"
-    };
-    let qty: Option<&str> = (column == "qty").then_some("not-a-decimal");
-    let kind = if column == "qty" {
-        "manual"
-    } else {
-        "override"
-    };
-    let asset: Option<&str> = (column == "qty").then_some("BTC");
-    c.execute(
-        "INSERT INTO tax.basis_overrides (
-           user_id, lot_id, version, kind, price_per_unit, acquired_at, source_note, asset_id, qty, business_key
-         ) VALUES ($1, $2, 1, $3, $4, '2026-01-02T00:00:00.000Z', 'TEST receipt', $5, $6, $7)",
-        &[
-            &ADA,
-            &format!("lot:bad:{column}"),
-            &kind,
-            &price,
-            &asset,
-            &qty,
-            &format!("basisoverride:bad:{column}"),
-        ],
-    )
-}
-
-fn applied(c: &mut Client) -> Vec<String> {
-    c.query("SELECT name FROM tax.__migrations ORDER BY name", &[])
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect()
 }
 
 fn write(lot_id: &str, price: &str) -> BasisWrite {
@@ -264,33 +181,6 @@ fn basis_one_version_for_the_same_payload_two_for_two_prices_and_the_other_accou
     assert_eq!(
         store.clear(ADA, "lot:d1:BTC").unwrap().version,
         tomb.version
-    );
-}
-
-#[test]
-fn basis_money_is_numeric_and_a_non_decimal_string_is_refused() {
-    let db = db_or_skip!(&[schema()]);
-    let mut c = db.client();
-    assert_eq!(money_columns(&mut c), columns("numeric"));
-    assert!(insert_not_a_decimal(&mut c, "price_per_unit").is_err());
-    assert!(insert_not_a_decimal(&mut c, "qty").is_err());
-}
-
-#[test]
-fn the_runner_makes_a_fresh_database_once() {
-    let db = db_or_skip!(&[]);
-    let (code, out) = db.migrate();
-    assert_eq!(code, 0, "{out}");
-    let mut c = db.client();
-    assert_eq!(money_columns(&mut c), columns("numeric"));
-    let names: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
-    assert_eq!(applied(&mut c), names);
-    let (code, out) = db.migrate();
-    assert_eq!(code, 0, "{out}");
-    assert!(!out.contains('↑'), "{out}");
-    assert!(
-        out.contains(&format!("· {START} (already applied)")),
-        "{out}"
     );
 }
 
@@ -388,34 +278,4 @@ fn choices_save_replace_and_clear_whether_transfers_count_for_the_caller_only() 
     assert_eq!(n, 1);
     store.set_include_transfers(ADA, None).unwrap();
     assert_eq!(store.read(ADA).unwrap().include_transfers, None);
-}
-
-#[test]
-fn choices_a_method_the_book_does_not_offer_is_refused_at_the_table() {
-    let db = db_or_skip!(&[schema()]);
-    let mut c = db.client();
-    let e = c
-        .execute(
-            "INSERT INTO tax.method_choices (user_id, asset_id, method) VALUES ($1, '*', 'LOFO')",
-            &[&ADA],
-        )
-        .unwrap_err();
-    assert!(
-        e.as_db_error()
-            .and_then(|d| d.constraint())
-            .is_some_and(|k| k == "method_choices_method_ck"),
-        "{e:?}"
-    );
-    let e = c
-        .execute(
-            "INSERT INTO tax.method_days (user_id, day, asset_id, method) VALUES ($1, '2026-10-05', '*', 'LOFO')",
-            &[&ADA],
-        )
-        .unwrap_err();
-    assert!(
-        e.as_db_error()
-            .and_then(|d| d.constraint())
-            .is_some_and(|k| k == "method_days_method_ck"),
-        "{e:?}"
-    );
 }

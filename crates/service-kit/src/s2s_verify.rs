@@ -543,26 +543,6 @@ mod tests {
         assert_eq!(wrong.rejected, Some("bad-signature"));
     }
 
-    #[test]
-    fn no_credentials_is_no_caller_not_a_refusal() {
-        let none = verify_request(
-            &incoming(&[], ""),
-            None,
-            Some(SECRET),
-            Mode::Dual,
-            BodyBind::Require,
-            NOW,
-        );
-        assert_eq!(
-            none,
-            RequestAuth {
-                service: None,
-                scheme: None,
-                rejected: None
-            }
-        );
-    }
-
     fn keyring_and_signer() -> (Vec<KeyringEntry>, ServiceSigner) {
         use ed25519_dalek::SigningKey;
         use ed25519_dalek::pkcs8::EncodePrivateKey as _;

@@ -10,6 +10,7 @@ import { parseExplorerListLimit } from './explorer/blocks.js';
 import { parseTxDropWindow } from './explorer/tx.js';
 import { parseSearchNetworks, searchNetworkFinders } from './explorer/search-networks.js';
 import { parsePoolFactory } from './explorer/pools.js';
+import { parseWalletNetworks, WalletNetworkReader } from './explorer/wallet-networks.js';
 import { PostgresProjectionStore } from './projection/postgres-store.js';
 import { Indexer } from './indexer.js';
 import { shutdownIndexer } from './shutdown.js';
@@ -41,6 +42,8 @@ if (!table?.exists) {
 const store = new PostgresProjectionStore(db.sql, env.INDEXER_CHAIN_ID);
 
 const searchNetworks = parseSearchNetworks(env.INDEXER_SEARCH_NETWORKS, env.INDEXER_CHAIN_ID);
+
+const walletNetworks = parseWalletNetworks(env.INDEXER_WALLET_NETWORKS, env.INDEXER_CHAIN_ID);
 
 const evmSource = env.INDEXER_RPC_URL
   ? new EvmChainSource({
@@ -135,6 +138,12 @@ export const appRouter = createIndexerRouter({
       }
     : {}),
   searchNetworks: searchNetworkFinders(searchNetworks),
+  walletNetworks: walletNetworks.map(
+    (network) =>
+      new WalletNetworkReader(network, Date.now, (reason) =>
+        app.log.warn({ chainId: network.chainId, reason }, "a wallet's own coin could not be read there"),
+      ),
+  ),
   pools: {
     reads: {
       list: (q) => store.explorerPools(q),
@@ -215,6 +224,7 @@ app.log.info(
     startHeight: env.INDEXER_START_HEIGHT,
     finalityDepth: env.INDEXER_FINALITY_DEPTH,
     searchNetworks: searchNetworks.map((n) => n.chainId),
+    walletNetworks: walletNetworks.map((n) => n.chainId),
   },
   'svc-indexer ready — non-custodial, permissionless, read-only',
 );

@@ -311,7 +311,10 @@ export function resultsCsv(
   kind: ScreenKind = 'spot',
 ): string {
   const shown = columns.filter((column, index) => SCREEN_COLUMNS.includes(column) && columns.indexOf(column) === index);
-  const lines = [['symbol', ...shown.map((column) => CSV_HEADER[column](tf))].join(',')];
+  /** A stock's change counts from its exchange's last close, so the file says for each row what its change counts from. */
+  const closes = tf === '24h' && rows.some((row) => row.ticker?.sinceClose);
+  const header = (column: ScreenColumn) => (closes && column === 'change' ? 'change_pct,change_since' : CSV_HEADER[column](tf));
+  const lines = [['symbol', ...shown.map(header)].join(',')];
   for (const row of rows) {
     const { ticker } = row;
     const value: Record<ScreenColumn, string | null | undefined> = {
@@ -323,7 +326,9 @@ export function resultsCsv(
       funding: row.funding,
       openInterest: row.openInterest,
     };
-    lines.push([cell(row.market.symbol), ...shown.map((column) => cell(value[column]))].join(','));
+    const since = closes ? [ticker?.sinceClose?.at ?? '24h'] : [];
+    const cells = shown.flatMap((column) => [value[column], ...(column === 'change' ? since : [])]);
+    lines.push([row.market.symbol, ...cells].map(cell).join(','));
   }
   return `${lines.join('\n')}\n`;
 }

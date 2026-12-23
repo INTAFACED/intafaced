@@ -186,7 +186,7 @@ fn only_the_signed_persons_own_records_and_only_bank_kinds() {
     for item in &ada {
         assert_eq!(s(item, "source"), "bank");
         assert!(s(item, "id").starts_with(&format!("{}:", s(item, "kind"))));
-        assert!(s(item, "link").starts_with("/bank/"));
+        assert!(["/bank", "/bank/cards"].contains(&s(item, "link").as_str()));
     }
     let ids = |items: &[Json]| items.iter().map(|i| s(i, "id")).collect::<Vec<_>>();
     assert_eq!(ids(&ada), [format!("card_frozen:{adas}")]);
