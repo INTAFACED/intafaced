@@ -272,7 +272,7 @@ export function VenueDeposit(props: {
           ) : null}
         </div>
       ) : (
-        <>
+        <div className="lt-stack">
           <Select
             label={t('pickAsset')}
             value={another ? '' : (picked ?? route.asset)}
@@ -292,6 +292,7 @@ export function VenueDeposit(props: {
           />
           {another ? (
             <form
+              className="lt-stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (another.typed.trim()) setAnother({ ...another, asked: another.typed.trim() });
@@ -304,9 +305,11 @@ export function VenueDeposit(props: {
                 value={another.typed}
                 onChange={(e) => setAnother({ typed: e.target.value, asked: null })}
               />
-              <Button type="submit" tone="secondary" disabled={!another.typed.trim()}>
-                {t('checkAsset')}
-              </Button>
+              <div className="lt-actions">
+                <Button type="submit" tone="secondary" disabled={!another.typed.trim()}>
+                  {t('checkAsset')}
+                </Button>
+              </div>
             </form>
           ) : null}
           {routes.resource.status === 'loading' ? <p role="status">{t('routesLoading')}</p> : null}
@@ -333,15 +336,17 @@ export function VenueDeposit(props: {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-              <Button tone={lead ? 'primary' : 'secondary'} disabled={busy !== null || !client} onClick={() => void deposit()}>
-                {t('deposit')}
-              </Button>
+              <div className="lt-actions">
+                <Button tone={lead ? 'primary' : 'secondary'} disabled={busy !== null || !client} onClick={() => void deposit()}>
+                  {t('deposit')}
+                </Button>
+              </div>
               {busy ? <p role="status">{busy === 'checking' ? t('checking') : t('signing')}</p> : null}
               {stopped}
               {said ? <p role="alert">{said}</p> : null}
             </>
           ) : null}
-        </>
+        </div>
       )}
       {open?.deposit ? <BetaMoney chainId={open.deposit.chainId} /> : null}
     </>,
