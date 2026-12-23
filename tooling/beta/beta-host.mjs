@@ -1179,7 +1179,7 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     const stampFile = path.join(paths.state, 'build-stamp.json');
     const stamp = readJson(stampFile, {}) ?? {};
-    if (beside && head === prev.sha && head === good && stamp.head === head && servesTheSame(git, paths.checkout, head, target)) {
+    if (beside && !whole && head === prev.sha && head === good && stamp.head === head && servesTheSame(git, paths.checkout, head, target)) {
       // The build is this version's too, so no later round makes it again.
       fs.writeFileSync(stampFile, JSON.stringify({ ...stamp, head: target }, null, 2), { mode: 0o600 });
       log(paths, `serve: main ${target.slice(0, 9)} changes only tests and pages, so the beta stays open on what it runs`);
