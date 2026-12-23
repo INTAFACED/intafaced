@@ -1,7 +1,7 @@
-import { NOT_CONNECTED_CODES, ServiceOffNotice as KitServiceOffNotice, type NotConnectedCode } from '@intafaced/ui/lit/templates';
+import { ServiceOffNotice as KitServiceOffNotice, type NotConnectedCode } from '@intafaced/ui/lit/templates';
 import { defineCopy } from './i18n';
 
-export { NOT_CONNECTED_CODES, type NotConnectedCode };
+export { type NotConnectedCode };
 
 export const serviceOffCopy = defineCopy(
   'service-off',

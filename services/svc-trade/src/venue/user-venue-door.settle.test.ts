@@ -125,7 +125,8 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
     const prepared = await door.prepare(principal, { owner, signer, intent });
     const signature = await sign(prepared.prepared);
     expect(await door.settleUnanswered(principal, prepared.actionKey)).toMatchObject({ state: 'never_sent' });
-    expect((await door.submit(principal, prepared.actionKey, signature)).outcome).toMatchObject({ definite: true, accepted: false });
+    const late = (await door.submit(principal, prepared.actionKey, signature)).outcome;
+    expect(late).toMatchObject({ definite: true, accepted: false, refusal: { code: 'never_sent' } });
     expect(await onVenue(intent)).toBeNull();
     expect(await door.settleUnanswered(principal, prepared.actionKey)).toMatchObject({ state: 'never_sent' });
   });

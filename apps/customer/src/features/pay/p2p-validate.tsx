@@ -3,7 +3,7 @@ import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { PayFailure } from './volt/parts';
 import { Button } from '@intafaced/ui/lit';
-import { formatDateTime } from './portal/ui/format';
+import { dateTimeShort } from './p2p-format';
 import { StepUpConfirm } from '../money';
 import type { PersonalPayApi } from './pay-api';
 import { releaseCopy } from './p2p-release-copy';
@@ -21,7 +21,7 @@ const REFUSALS = {
 } as const;
 
 export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: PersonalPayApi; onChecked: () => void }) {
-  const { t, requestedLocale } = validateCopy.useCopy();
+  const { t } = validateCopy.useCopy();
   const release = releaseCopy.useCopy().t;
   const [checking, setChecking] = useState(false);
   const [pending, setPending] = useState(false);
@@ -76,9 +76,7 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
           onApproved={(id) => setApproval(id)}
         />
       ) : blocker === null && approval === undefined && coveredUntil ? (
-        <p className="lt-muted">
-          {release('stepUpCovered', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}
-        </p>
+        <p className="lt-muted">{release('stepUpCovered', { time: dateTimeShort(coveredUntil) })}</p>
       ) : null}
       <Button
         tone="secondary"

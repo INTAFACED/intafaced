@@ -132,10 +132,8 @@ import { SCREENING_SCREENER_ENV, openScreeningScreener } from './screening/local
 import { OPENSANCTIONS_API_KEY_ENV, createPayPartyResolver } from './screening/opensanctions-screener.js';
 import { SubMerchantService } from './submerchants.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
-import { createSubscriptionRouter } from './subscription-router.js';
 import { registerCheckoutRoutes } from './checkout-page.js';
 import { registerPublicPayRest } from './public-rest.js';
-import { SubscriptionService, registerSubscriptionCycleRoutes } from './subscriptions/index.js';
 import { createMerchantWatchMetricsStore } from './agents/merchant-watch-metrics-store.js';
 import { readPayWatermark, registerRestoreWatermarkRoute } from './restore-watermark.js';
 import { registerMerchantWatchMetricsRoutes } from './agents/merchant-watch-metrics-routes.js';
@@ -396,38 +394,8 @@ const pay = new PayService(sql, ledger, rails, {
   affiliatePayout: env.IDENTITY_URL ? createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
   afterPaymentEvent: async (event) => {
     await merchantWebhooks.enqueue(event);
-    if (event.type === 'payment.captured') {
-      await subscriptions.markExecutionSettledForPayment(event.payment.id);
-    }
   },
 });
-
-const subscriptions = new SubscriptionService(
-  sql,
-  () => new Date(),
-  async (input) => {
-    const payment = await pay.createPayment({
-      merchantId: input.merchantId,
-      amount: input.amount,
-      assetId: input.assetId,
-      method: 'crypto',
-      railAdapter: 'crypto-native',
-      metadata: {
-        source: 'subscription',
-        subscriptionId: input.subscriptionId,
-        occurrence: String(input.occurrence),
-        customerId: input.customerId,
-        subscriptionCycleKey: input.idempotencyKey,
-      },
-    });
-    return { paymentId: payment.id };
-  },
-  {
-    defaultFeeBps: env.PAY_DEFAULT_FEE_BPS,
-    resolveMerchantFeeBps: async (merchantId) => (await pay.getMerchant(merchantId)).pricing.feeBps,
-    valueMovement: railPosture.policy,
-  },
-);
 
 const operatorCreditRails: string[] = [];
 for (const railId of env.PAY_OPERATOR_CREDIT_RAILS) {
@@ -564,7 +532,6 @@ export const appRouter = mergeRouters(
     ),
   ),
   createSubMerchantRouter(subMerchants, pay, sql),
-  createSubscriptionRouter(subscriptions, pay, subMerchants),
   createPayNamespaces({
     founderAuthority,
     metrics,
@@ -625,7 +592,6 @@ export type { PayRouter } from './router.js';
 export type { MerchantStateRouter } from './merchant-state-router.js';
 export type { KybPspRouter } from './kyb-router.js';
 export type { SubMerchantRouter } from './submerchant-router.js';
-export type { SubscriptionRouter } from './subscription-router.js';
 export type { PayNamespacesRouter } from './namespaces/index.js';
 
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, genReqId: () => randomUUID() });
@@ -779,14 +745,6 @@ registerWithdrawalAddressRoute(app, {
   s2s: doorS2s,
   installRawBody: false,
   addresses: (input) => withdrawalAddresses(sql, input),
-});
-
-registerSubscriptionCycleRoutes(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  subscriptions,
-  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  installRawBody: false,
 });
 
 registerCaptureReconcileRoutes(app, {

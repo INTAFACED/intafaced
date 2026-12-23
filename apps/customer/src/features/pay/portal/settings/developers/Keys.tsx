@@ -19,7 +19,7 @@ function Keys({ api, scopes }: { api: SettingsBApi; scopes: readonly string[] })
   return <KeysView resource={keys.resource} reload={keys.reload} api={api} scopes={scopes} approved={approved} />;
 }
 
-export function KeyRevoke({ api, apiKey, onDone }: { api: Pick<SettingsBApi, 'keyRevoke'>; apiKey: ApiKey; onDone: () => void }) {
+function KeyRevoke({ api, apiKey, onDone }: { api: Pick<SettingsBApi, 'keyRevoke'>; apiKey: ApiKey; onDone: () => void }) {
   const { t } = c.useCopy();
   if (apiKey.revoked) return null;
   return (
@@ -198,7 +198,7 @@ function KeyProtection({ apiKey }: { apiKey: ApiKey }) {
   );
 }
 
-export function ModeChip({ mode }: { mode: 'live' | 'sandbox' }) {
+function ModeChip({ mode }: { mode: 'live' | 'sandbox' }) {
   const { t } = c.useCopy();
   return <ToneChip tone="progress" label={mode === 'sandbox' ? t('modeTest') : t('modeLive')} />;
 }

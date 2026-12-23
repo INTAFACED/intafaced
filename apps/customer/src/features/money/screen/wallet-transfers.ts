@@ -46,8 +46,8 @@ function useTransfersOn(owner: string | null, chainId: number, asked: boolean, e
       name,
       state: data.asOfHeight === null ? 'unlisted' : 'read',
       height: data.asOfHeight,
-      // Where only some coins were looked for, `only` already says that the network's own coin is not among them.
-      partly: data.asOfHeight === null || data.traced || data.coverage ? null : coin.symbol,
+      // Where the network's own coin wasn't looked for, `only` already says so.
+      partly: data.asOfHeight === null || data.traced || data.coverage?.tokens.includes(coin.symbol) === false ? null : coin.symbol,
       only: data.coverage ? { coins: data.coverage.tokens.join(', '), since: new Date(data.coverage.since * 1000).toISOString() } : null,
       lines: walletLines(data.rows, name, coin),
     };
@@ -73,7 +73,7 @@ export const namesOf = (networks: readonly TransfersOn[], state: TransfersOn['st
   networks.filter((network) => network.state === state).map((network) => network.name);
 
 /** A network where only these coins were looked for, and only since then. */
-export type Covered = { network: string } & NonNullable<TransfersOn['only']>;
+export type Covered = { network: string } & Pick<TransfersOn, 'partly'> & NonNullable<TransfersOn['only']>;
 
 export const coveredOn = (networks: readonly TransfersOn[]): Covered[] =>
-  networks.flatMap(({ name, only }) => (only ? [{ network: name, ...only }] : []));
+  networks.flatMap(({ name, only, partly }) => (only ? [{ network: name, partly, ...only }] : []));

@@ -5,9 +5,7 @@ import { GET as ledgerLookupGet } from './ledger-lookup/route.js';
 import { GET as operatorToolsGet, POST as operatorToolsPost } from './operator-tools/route.js';
 import { GET as bankOpsGet } from './bank-ops/route.js';
 import { GET as bankOpsCustomerGet } from './bank-ops/customer/route.js';
-import { GET as payOpsGet } from './pay-ops/route.js';
-import { GET as payOpsTransferGet } from './pay-ops/transfer/route.js';
-import { GET as payOpsPageGet } from './pay-ops/page/route.js';
+import { GET as bankOpsTransferGet } from './bank-ops/transfer/route.js';
 import { GET as p2pOpsGet } from './p2p-ops/route.js';
 import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
@@ -40,9 +38,7 @@ const routes = [
   ['POST /api/operator-tools', operatorToolsPost, 'POST'],
   ['GET /api/bank-ops', bankOpsGet, 'GET'],
   ['GET /api/bank-ops/customer', bankOpsCustomerGet, 'GET'],
-  ['GET /api/pay-ops', payOpsGet, 'GET'],
-  ['GET /api/pay-ops/transfer', payOpsTransferGet, 'GET'],
-  ['GET /api/pay-ops/page', payOpsPageGet, 'GET'],
+  ['GET /api/bank-ops/transfer', bankOpsTransferGet, 'GET'],
   ['GET /api/p2p-ops', p2pOpsGet, 'GET'],
   ['GET /api/p2p-ops/ruling', p2pRulingGet, 'GET'],
   ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],

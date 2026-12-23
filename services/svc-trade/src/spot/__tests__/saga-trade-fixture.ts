@@ -5,6 +5,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { formatAmount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
+import { invalidateFeeScheduleCache } from '../fee-schedule-store.js';
 import { readyMarket } from '../testing.js';
 import type { Market } from '../types.js';
 
@@ -45,6 +46,7 @@ export async function truncateTradeExceptOrderEvents(sql: Sql): Promise<void> {
   if (tables.length === 0) return;
   const list = tables.map((table) => `"trade"."${table.tablename}"`).join(', ');
   await sql.unsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+  invalidateFeeScheduleCache(sql);
 }
 
 export async function resetAndListMarket(db: TestDatabase): Promise<Market> {

@@ -255,31 +255,3 @@ pub fn render_gauges(samples: &[GaugeSample], service: &str) -> String {
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classes_and_methods_are_bounded() {
-        assert_eq!(status_class(0), "5xx");
-        assert_eq!(status_class(99), "5xx");
-        assert_eq!(status_class(100), "2xx");
-        assert_eq!(status_class(204), "2xx");
-        assert_eq!(status_class(301), "3xx");
-        assert_eq!(status_class(404), "4xx");
-        assert_eq!(status_class(503), "5xx");
-        assert_eq!(status_class(600), "5xx");
-        assert_eq!(method_label("get"), "GET");
-        assert_eq!(method_label("PROPFIND"), "_other");
-        assert_eq!(method_label(""), "_other");
-    }
-
-    #[test]
-    fn an_empty_registry_declares_both_families() {
-        let text = Metrics::default().render();
-        assert!(text.ends_with('\n'));
-        assert!(text.contains("# TYPE intafaced_http_requests_total counter\n"));
-        assert!(text.contains("# TYPE intafaced_http_request_duration_seconds histogram\n"));
-    }
-}

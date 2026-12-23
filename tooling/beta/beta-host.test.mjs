@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
+import {
+  explorerWalletNetworks,
+  HL_TESTNET_BALANCE_NODE,
+  HL_TESTNET_WALLET_NODE,
+  userVenueKind,
+  walletProviderNodes,
+} from '../scripts/local-test-venue.mjs';
 
 import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
@@ -127,6 +133,7 @@ test("#11417: the beta's own round passes its TEST wallet provider's node on the
   const beta = stackEnv(betaPaths('/home/x'), {});
   const provider = {
     TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta),
+    INDEXER_WALLET_NETWORKS: explorerWalletNetworks(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta),
     EDGE_URL: 'http://127.0.0.1:17500',
   };
   const records = { 'test-wallet-provider': { pid: 51 } };
@@ -136,12 +143,16 @@ test("#11417: the beta's own round passes its TEST wallet provider's node on the
     pass.lines.filter((l) => l.startsWith('FAIL')),
     [],
   );
-  assert.deepEqual([...BETA_ROUND_HOSTS].sort(), ['beta.intafaced.com', new URL(HL_TESTNET_WALLET_NODE.url).host].sort());
+  assert.deepEqual(
+    [...BETA_ROUND_HOSTS].sort(),
+    ['beta.intafaced.com', new URL(HL_TESTNET_WALLET_NODE.url).host, new URL(HL_TESTNET_BALANCE_NODE.url).host].sort(),
+  );
   for (const off of [
     'https://sepolia.base.org',
     'https://arb1.arbitrum.io/rpc',
     'https://sepolia-rollup.arbitrum.io.evil.xyz/rpc',
     'https://evil.sepolia-rollup.arbitrum.io/rpc',
+    'https://arbitrum.gateway.tenderly.co',
   ]) {
     const r = fundsCheck({
       records,

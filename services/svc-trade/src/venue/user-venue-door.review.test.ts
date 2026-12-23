@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { makeRef, parseRef, type Ref } from '@intafaced/contracts/actions/ref';
 import type { Guard } from '@intafaced/contracts/actions/guard';
@@ -101,6 +101,21 @@ describe('what a person confirmed is checked again before anything is sent', () 
     await kit.onVenue(market('order:review:back', 'buy', '0.8'));
     expect((await door.submit(kit.principal, actionKey, signature)).outcome).toMatchObject({ accepted: true });
     expect(await kit.positions()).toEqual([`short ${a('1')}`]);
+  });
+
+  // Catches: an order we stopped after it was signed, kept as one the venue refused, so its later answers blame the venue (#16862).
+  it('keeps an order it stopped after signing as never sent', async () => {
+    const { actionKey, prepared } = await confirmed(market('order:review:stopped', 'sell', '2'));
+    const signature = await kit.sign(prepared);
+    const signOnce = kit.store.signOnce.bind(kit.store);
+    vi.spyOn(kit.store, 'signOnce').mockImplementationOnce(async (...args) => {
+      const signed = await signOnce(...args);
+      await kit.onVenue(close('close:review:meanwhile', '0.8'));
+      return signed;
+    });
+    await expect(door.submit(kit.principal, actionKey, signature)).rejects.toMatchObject({ code: 'trade.venue_target_changed' });
+    expect(kit.sends).toBe(0);
+    expect(await door.orderByKey(kit.principal, actionKey)).toMatchObject({ state: 'refused', refusal: { code: 'never_sent' } });
   });
 
   // Catches: a review that opens for an order the venue already says it won't take, so a person confirms and signs for nothing.

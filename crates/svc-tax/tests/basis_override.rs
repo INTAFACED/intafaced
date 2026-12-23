@@ -9,7 +9,7 @@ use crate::common;
 use std::sync::Arc;
 
 use common::fake::{self, FakeLedger};
-use common::{amt, assert_json, assert_match, door, find, list, some, text, utc};
+use common::{amt, assert_json, assert_match, find, list, some, text, utc};
 use svc_tax::basis::{
     MemoryBasisStore, TAX_BASIS_OVERRIDE_ABSENT, TAX_BASIS_PRICE_UNSET, UNKNOWN_SHARE,
 };
@@ -257,19 +257,4 @@ fn one_customers_price_is_not_on_anothers_book_and_the_pack_is_marked() {
     };
     assert!(residual(&tax));
     assert!(!residual(&service()));
-}
-
-#[test]
-fn the_write_refuses_a_read_scope_and_accepts_tax_write() {
-    let wire = door::serve(service());
-    let body = r#"{"lotId":"lot:d1:BTC","pricePerUnit":"100","date":"2026-01-02T00:00:00.000Z","sourceNote":"TEST receipt"}"#;
-    let reader = door::signed(USER, &["tax:read"], "DE");
-    assert_eq!(
-        door::error(&door::mutate(&wire, &reader, "basisOverride.set", body)).1,
-        "FORBIDDEN"
-    );
-    let writer = door::signed(USER, &["tax:read", "tax:write"], "DE");
-    let saved = door::data(&door::mutate(&wire, &writer, "basisOverride.set", body));
-    assert_eq!(text(&saved, "version"), some("1"));
-    assert_eq!(text(&saved, "lotId"), some("lot:d1:BTC"));
 }

@@ -9,6 +9,7 @@ import {
   VENUE_ORDER_ID,
   parseVenueOrderRead,
   venueOrderIdsIn,
+  venueSentLabel,
   venueStatusLabel,
 } from './order-read';
 
@@ -161,6 +162,9 @@ describe('a routed order (J-cex-spot-18 #1 #2)', () => {
       order: null,
       reject: { code: 'insufficient_balance' },
     });
+    const stopped = { ...read, order: null, sent: 'refused', reject: { source: 'never_sent', code: 'never_sent', detail: 'x' } };
+    expect(venueSentLabel(parseVenueOrderRead(stopped)!)).toBe('We stopped the order before it was sent: the venue never got it');
+    expect(venueSentLabel({ ...parsed!, sent: 'refused' })).toBe('The venue refused the order: it never held it');
     expect(parseVenueOrderRead({ ...read, sent: 'maybe' })).toBeNull();
     expect(parseVenueOrderRead({ ...read, order: { ...read.order, filled: 0.001 } })).toBeNull();
   });
