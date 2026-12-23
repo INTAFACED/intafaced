@@ -68,14 +68,13 @@ export class ProtocolChain {
     }
   }
 
-  async #tokenView<T>(token: Address, abi: Abi, functionName: string, args: readonly unknown[] = [], blockNumber?: bigint): Promise<T> {
+  async #tokenView<T>(token: Address, abi: Abi, functionName: string, args: readonly unknown[] = []): Promise<T> {
     const request = { abi, functionName, args } as Parameters<typeof encodeFunctionData>[0];
     try {
       const { data } = await this.client.call({
         to: token,
         data: encodeFunctionData(request),
         gas: TOKEN_READ_GAS,
-        ...(blockNumber === undefined ? {} : { blockNumber }),
       });
       return decodeFunctionResult({ abi, functionName, args, data: data ?? '0x' } as Parameters<typeof decodeFunctionResult>[0]) as T;
     } catch (err) {

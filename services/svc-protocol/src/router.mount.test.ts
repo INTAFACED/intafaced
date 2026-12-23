@@ -204,6 +204,24 @@ describe('no chain — every dependent path refuses with a typed reason', () => 
     });
   });
 
+  // Catches: the list of pools answering nothing, or a broken answer, when the network is away.
+  it('refuses the list of pools by the same name', async () => {
+    const amm = createProtocolRouter(
+      stubDeps({
+        ammFactoryAddress: () => FACTORY,
+        chain: deadChain({
+          headBlock: async () => {
+            throw unreachable('headBlock');
+          },
+        }),
+      }),
+    ).createCaller(anonymous()).amm;
+    await expect(amm.pairs()).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      message: expect.stringContaining('protocol.chain_unreachable'),
+    });
+  });
+
   it('reports the outage as data on chainStatus, so a surface can render it', async () => {
     await expect(caller().chainStatus()).resolves.toMatchObject({
       reachable: false,
@@ -224,5 +242,27 @@ describe('no chain — every dependent path refuses with a typed reason', () => 
 
   it('still serves health as ok, because liveness is not chain reachability', async () => {
     await expect(caller().health()).resolves.toMatchObject({ ok: true, factoryConfigured: true });
+  });
+});
+
+// Catches: a refusal to give an agent a session that reads as an outage or as our own fault, and an unexpected fault that shows its inner text.
+describe('a session grant says why it was refused', () => {
+  const grant = (deps: Partial<Record<string, unknown>> = {}) =>
+    createProtocolRouter(stubDeps(deps))
+      .createCaller(anonymous())
+      .buildSessionGrant({
+        account: OWNER,
+        spec: { key: FACTORY, validUntil: 0, spendLimitWei: '1', targets: [IMPLEMENTATION], selectors: ['0xa9059cbb'] },
+      });
+
+  it('names the rule the session breaks', async () => {
+    await expect(grant()).rejects.toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('A session key must expire') });
+  });
+
+  it('keeps the text of an unexpected fault inside', async () => {
+    const now = () => {
+      throw new Error('inner detail');
+    };
+    await expect(grant({ now })).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR', message: 'Protocol request failed' });
   });
 });
