@@ -630,6 +630,16 @@
 .pd-stop-part {
   color: var(--lit-warn-text);
 }
+/* What is wrong with a stop stands under its price: beside it, it made the column wider and pushed the row's keys out of sight. */
+.pd-stop-none > [aria-hidden] > small:last-child {
+  display: block;
+  line-height: 1;
+}
+.pd-stop-none small > svg {
+  display: inline-block;
+  color: var(--lit-warn-text);
+  vertical-align: -0.0625rem;
+}
 /* A stop being moved: the price it would go to, and what that gives in the place of the row's keys. Neither may widen its
    column, or every figure in the table would jump as it is picked up. */
 .pd-stop-to {
