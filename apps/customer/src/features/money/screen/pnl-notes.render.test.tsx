@@ -252,7 +252,10 @@ it('shows totals that are the sum of the parts beside them, to the cent', async 
     fillId,
     venueFee: '0.0344',
   });
-  const positions = [position('0.0144'), { ...position('-0.0088'), symbol: 'ETH-PERP' }];
+  const positions = [
+    { ...position('0.0064'), markPrice: '88156.4' },
+    { ...position('-0.0008'), symbol: 'ETH-PERP', markPrice: '88149.2' },
+  ];
   const fills = [
     closed('a', 'BTC-PERP', '-0.3749'),
     closed('b', 'BTC-PERP', '-0.1302'),
@@ -312,6 +315,11 @@ it('shows totals that are the sum of the parts beside them, to the cent', async 
     expect(sum(coins.map((coin) => coin[0]!))).toBe(totals[1]);
     expect(sum(coins.map((coin) => coin[1]!))).toBe(totals[0]);
     expect(sum(all('[data-perp] td:last-child'))).toBe(head('Open positions'));
+    const rows = [...document.querySelectorAll('[data-perp]')].map((row) =>
+      [...row.querySelectorAll('td')].slice(2).map((cell) => cents(cell.textContent ?? '')),
+    );
+    expect(rows).toHaveLength(2);
+    for (const [cost, worth, result] of rows) expect(worth! - cost!).toBe(result);
     expect(head('Open positions')).toBe(made.unrealised);
     expect(closedRows).toBe(5);
     expect(sum(all('[aria-label="Closed"] li'))).toBe(head('Closed'));
