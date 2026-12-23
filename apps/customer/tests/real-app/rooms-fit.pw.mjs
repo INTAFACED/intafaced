@@ -1,6 +1,7 @@
 // World: none
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { testPrices } from './test-prices.mjs';
 
 // Rooms whose live data can draw them wider than a phone, or with text a person can't read, where the look gate's
 // fixtures show neither. One test per room, signed in as a verified TEST person, so each room is measured as that person
@@ -125,8 +126,10 @@ for (const path of [
   '/uc/safe/compromised',
   '/bank/cards',
 ]) {
-  test(`rooms fit: ${path} draws no text over other text on a phone`, async ({ page }) => {
+  test(`rooms fit: ${path} draws no text over other text on a phone`, async ({ page, context }) => {
     await page.setViewportSize(PHONE);
+    // No market has a price on a stack without an exchange, so the Charts page reads TEST prices and draws its bars.
+    if (path === '/charts') await testPrices(context);
     await signIn(page, who);
     await open(page, path);
     expect(await page.evaluate(overlapsInPage), `${path} text drawn over other text at 390px`).toEqual([]);

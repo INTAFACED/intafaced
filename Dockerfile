@@ -22,9 +22,7 @@
 # ── Non-root ────────────────────────────────────────────────────────────────
 #
 # The final stage runs as `node` (uid 1000, shipped by the base image). Nothing
-# in the runtime writes inside /app except Next's `.next/cache`. svc-matching's
-# journal, the one service write to a named volume, is the Rust image's now
-# (crates/svc-matching/Dockerfile).
+# in the runtime writes inside /app except Next's `.next/cache`.
 
 # ── base ────────────────────────────────────────────────────────────────────
 # bookworm-slim, not alpine: `@node-rs/argon2` (svc-identity's password hasher),

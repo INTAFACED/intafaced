@@ -65,10 +65,8 @@ fn serve(
         .any(|v| v.kind == svc_dex::quote::venue::Kind::Amm);
     let external_venue_wired = !env.external_venues.is_empty();
     let honesty = svc_dex::honesty::Door {
-        internal_book_enabled: env.internal_book_enabled,
         amm_venue_wired,
         external_venue_wired,
-        internal_book_priced: None,
     };
 
     let dir = env.order_store_dir.as_ref().map_or_else(
@@ -115,7 +113,7 @@ fn serve(
     let venue_env = env.clone();
     let venue_fetch = fetch.clone();
     let deps = Deps {
-        venues: Box::new(move |region| venues_for(&venue_env, clob, &venue_fetch, region)),
+        venues: Box::new(move |region| Ok(venues_for(&venue_env, clob, &venue_fetch, region))),
         max_age_ms: env.quote_max_age_ms,
         depth: env.dex_quote_depth,
         hide_list,
@@ -169,7 +167,6 @@ fn serve(
     log.info(
         vec![
             ("port", Json::int(i64::from(port))),
-            ("internalBookEnabled", Json::Bool(env.internal_book_enabled)),
             ("ammVenueWired", Json::Bool(amm_venue_wired)),
             ("externalVenueWired", Json::Bool(external_venue_wired)),
         ],

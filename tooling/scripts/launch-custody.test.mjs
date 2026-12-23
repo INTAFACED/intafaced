@@ -5,9 +5,8 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  FROZEN_CUSTODY_LAYER,
+  CUSTOMER_MONEY_WALKS,
   LAUNCH_CUSTODY_LAYER,
-  NOT_YET_OFF,
   fileCustody,
   journeyIdOf,
   launchJourneyIds,
@@ -21,10 +20,10 @@ import { withoutOff } from '../../apps/customer/tests/real-app/services.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-test('launch runs custody off, the beta reads it from here, and frozen journeys keep the stack default', () => {
+test('launch runs custody off, and the beta and a stack nobody asked otherwise do too', () => {
   assert.equal(LAUNCH_CUSTODY_LAYER, 'off');
   assert.equal(BETA_CUSTODY, LAUNCH_CUSTODY_LAYER);
-  assert.equal(FROZEN_CUSTODY_LAYER, startCustodyLayer({}));
+  assert.equal(startCustodyLayer({}), LAUNCH_CUSTODY_LAYER);
 });
 
 test('a journey file names its journey; a part file names its journey too', () => {
@@ -34,27 +33,25 @@ test('a journey file names its journey; a part file names its journey too', () =
   assert.equal(journeyIdOf('no-journey.pw.mjs'), null);
 });
 
-test('the launch desk is the Order 1 journeys; every other file keeps the stack default', () => {
+test('the launch desk is the Order 1 journeys', () => {
   const ids = launchJourneyIds([
     { id: 'J-a-1', order: 1 },
     { id: 'J-b-1', order: 2 },
   ]);
   assert.deepEqual([...ids], ['J-a-1']);
-  assert.equal(fileCustody('J-a-1-venue.pw.mjs', ids), 'off');
-  assert.equal(fileCustody('J-b-1.pw.mjs', ids), 'on');
-  assert.equal(fileCustody('no-journey.pw.mjs', ids), 'on');
   assert.throws(() => launchJourneyIds([]), /no journey/);
 });
 
-test("a shard's switch is its files' one switch; a mix is refused by name", () => {
-  const ids = new Set(['J-a-1']);
-  assert.equal(shardCustody(['J-a-1.pw.mjs', 'J-a-1-venue.pw.mjs'], ids), 'off');
-  assert.equal(shardCustody(['J-b-1.pw.mjs', ''], ids), 'on');
+test("every walk runs as launch does, except the one that needs customers' money; a mix is refused by name", () => {
+  assert.deepEqual([...CUSTOMER_MONEY_WALKS], ['J-identity-05']);
+  const on = journeyFiles(path.join(ROOT, JOURNEY_DIR)).filter((f) => fileCustody(f) !== LAUNCH_CUSTODY_LAYER);
+  assert.deepEqual(on, ['J-identity-05.pw.mjs']);
+  assert.equal(shardCustody(['J-a-1.pw.mjs', 'no-journey.pw.mjs', '']), 'off');
   assert.throws(
-    () => shardCustody(['J-a-1.pw.mjs', 'J-b-1.pw.mjs'], ids),
-    /mixes custody off \(J-a-1\.pw\.mjs\) and on \(J-b-1\.pw\.mjs\)/,
+    () => shardCustody(['J-a-1.pw.mjs', 'J-identity-05.pw.mjs']),
+    /mixes custody off \(J-a-1\.pw\.mjs\) and on \(J-identity-05\.pw\.mjs\)/,
   );
-  assert.throws(() => shardCustody([''], ids), /no journey file/);
+  assert.throws(() => shardCustody(['']), /no journey file/);
 });
 
 test("the real journeys list has a launch desk, and the command prints a shard's switch or refuses a mix", () => {
@@ -66,42 +63,6 @@ test("the real journeys list has a launch desk, and the command prints a shard's
   const mixed = run('J-cex-spot-01.pw.mjs J-identity-05.pw.mjs');
   assert.equal(mixed.status, 1);
   assert.match(mixed.stderr, /::error::one shard mixes custody/);
-});
-
-test("a launch-desk file still failing custody off keeps today's switch, and every such entry is a launch-desk file (#11102)", () => {
-  const ids = new Set(['J-a-1']);
-  assert.equal(fileCustody('J-a-1.pw.mjs', ids, new Set(['J-a-1'])), 'on');
-  assert.equal(fileCustody('apps/customer/tests/real-app/J-a-1.pw.mjs', ids, new Set(['J-a-1'])), 'on');
-  assert.equal(fileCustody('J-a-1-venue.pw.mjs', ids, new Set(['J-a-1'])), 'off');
-  const launch = readLaunchJourneyIds();
-  const files = new Set(journeyFiles(path.join(ROOT, JOURNEY_DIR)));
-  const stale = [...NOT_YET_OFF].filter((f) => !files.has(`${f}.pw.mjs`) || !launch.has(journeyIdOf(`${f}.pw.mjs`)));
-  assert.deepEqual(stale, [], 'NOT_YET_OFF names a file that is gone or no launch-desk file: delete it from the list');
-});
-
-test("a launch-desk journey's custodial part file keeps today's switch; its other files run launch's (#11102)", () => {
-  const ids = new Set(['J-a-1']);
-  assert.equal(fileCustody('J-a-1-custodial.pw.mjs', ids), 'on');
-  assert.equal(fileCustody('apps/customer/tests/real-app/J-a-1-custodial.pw.mjs', ids), 'on');
-  assert.equal(fileCustody('J-a-1.pw.mjs', ids), 'off');
-  assert.equal(fileCustody('J-a-1-custodial-venue.pw.mjs', ids), 'off');
-  assert.equal(journeyIdOf('J-a-1-custodial.pw.mjs'), 'J-a-1');
-  assert.equal(fileCustody('J-cex-spot-03-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-derivatives-04-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-derivatives-01-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-derivatives-01-venue.pw.mjs', readLaunchJourneyIds()), 'off');
-  assert.equal(fileCustody('J-charts-desk-01-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-cex-spot-18-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-cex-spot-10-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-charts-desk-14-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-derivatives-02-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-portfolio-03-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-portfolio-03-venue.pw.mjs', readLaunchJourneyIds()), 'off');
-  assert.equal(fileCustody('J-derivatives-06-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
-  assert.equal(fileCustody('J-derivatives-06-venue.pw.mjs', readLaunchJourneyIds()), 'off');
-  assert.equal(fileCustody('J-charts-desk-14.pw.mjs', readLaunchJourneyIds()), 'off');
-  assert.equal(fileCustody('J-charts-desk-01-venue.pw.mjs', readLaunchJourneyIds()), 'off');
-  assert.equal(fileCustody('J-cex-spot-03.pw.mjs', readLaunchJourneyIds()), 'off');
 });
 
 const LEDGER_FUND_CALL = [/\bfund\(/, /['"]local-test-stack\.mjs['"]\s*,\s*['"]fund['"]/];
@@ -179,17 +140,16 @@ test('a file that runs custody off never funds a customer through our ledger, wh
     ['setUp'],
   );
 
-  const launch = readLaunchJourneyIds();
   const dir = path.join(ROOT, JOURNEY_DIR);
   const helpers = fundingHelpers(dir);
   assert.ok(helpers['desk.mjs']?.includes('fundedTrader'), `the helpers that fund: ${JSON.stringify(helpers)}`);
   const funding = journeyFiles(dir).filter(
-    (f) => fileCustody(f, launch) === LAUNCH_CUSTODY_LAYER && fundsThroughLedger(fs.readFileSync(path.join(dir, f), 'utf8'), helpers),
+    (f) => fileCustody(f) === LAUNCH_CUSTODY_LAYER && fundsThroughLedger(fs.readFileSync(path.join(dir, f), 'utf8'), helpers),
   );
   assert.deepEqual(
     funding,
     [],
-    'these files run custody off and fund through our ledger: fund the person where launch holds their money (the TEST partner, their TEST venue account or wallet), or move the custodial check to a `<journey>-custodial.pw.mjs` part file',
+    'these files run custody off and fund through our ledger: fund the person where launch holds their money (the TEST partner, their TEST venue account or wallet)',
   );
 });
 

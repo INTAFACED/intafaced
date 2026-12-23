@@ -8,12 +8,11 @@ import { attachBusHalf, closeBusSession } from './bus-session-close.js';
 import { DepthHub } from './depth/hub.js';
 import { DepthPoller } from './depth/poller.js';
 import { HttpMarketRegistry, UnionMarketRegistry } from './depth/registry.js';
-import { HttpDepthSource } from './depth/source.js';
 import { VenueBookPush } from './depth/venue-push.js';
 import {
+  VenueDepthSource,
   VenueMarketRegistry,
   VenueOrEngineCandleSource,
-  VenueOrEngineDepthSource,
   VenueOrEngineMarketDirectory,
   VenueOrEngineTickerSource,
 } from './venue-source.js';
@@ -57,9 +56,8 @@ registerProcessHooks(
   }),
 );
 
-const engineSource = new HttpDepthSource({ baseUrl: env.MATCHING_URL });
 const venueFeed = { tradeUrl: env.TRADE_URL };
-const source = new VenueOrEngineDepthSource(engineSource, venueFeed);
+const source = new VenueDepthSource(venueFeed);
 
 const app = Fastify({
   logger: {
@@ -82,7 +80,6 @@ const registry = new UnionMarketRegistry(
   [
     { name: 'svc-trade-venue', registry: new VenueMarketRegistry({ ...venueFeed, log: app.log }) },
     { name: 'svc-trade', registry: new HttpMarketRegistry({ baseUrl: env.TRADE_URL, marketsLimit: env.WS_MARKETS_LIST_LIMIT }) },
-    { name: 'svc-matching', registry: source },
   ],
   app.log,
 );
@@ -98,6 +95,8 @@ const privateOrderHub = new PrivateOrderHub(
   },
   app.log,
 );
+
+privateOrderHub.markEngineUnavailable();
 
 const dropCopyHub = new DropCopyHub(
   {
@@ -120,13 +119,6 @@ const hub = new DepthHub(
     muxMaxConnections: env.WS_MUX_MAX_SEATS,
     marketsRefreshMs: env.WS_MARKETS_REFRESH_MS,
     registry,
-    onMatchingAvailabilityChange: (available) => {
-      if (available) privateOrderHub.noteEngineUp();
-      else privateOrderHub.markEngineUnavailable();
-    },
-    onMatchingTradingChange: (marketId, code, confirmedOpen) => {
-      privateOrderHub.noteMatchingTrading(marketId, code, confirmedOpen);
-    },
   },
   app.log,
 );
@@ -396,16 +388,10 @@ const poller = new DepthPoller(
   source,
   hub,
   {
-    push: { books: venueBooks, engine: engineSource },
+    push: { books: venueBooks },
     intervalMs: env.WS_POLL_INTERVAL_MS,
     depthLimit: env.WS_DEPTH_LIMIT,
     marketsRefreshMs: env.WS_MARKETS_REFRESH_MS,
-    probePrivate: {
-      connections: () => privateOrderHub.connections,
-      markDown: () => privateOrderHub.markEngineUnavailable(),
-      markUp: () => privateOrderHub.noteEngineUp(),
-      markTrading: (marketId, code, confirmedOpen) => privateOrderHub.noteMatchingTrading(marketId, code, confirmedOpen),
-    },
   },
   app.log,
 );
@@ -425,7 +411,7 @@ registerRoutes(app, {
   ...(muxGateway ? { mux: { gateway: muxGateway, tickerHub, candleHub } } : {}),
   depthLimit: env.WS_DEPTH_LIMIT,
   serviceName: env.SERVICE_NAME,
-  upstream: urlForLog(env.MATCHING_URL) ?? '',
+  upstream: urlForLog(env.TRADE_URL) ?? '',
   enabled: isEnabled,
   tradesBus: busLifecycle.tradesBus,
   privateBus: busLifecycle.privateBus,
@@ -438,7 +424,7 @@ registerRoutes(app, {
 
 await hub.refreshMarkets().catch((err: unknown) => {
   app.log.warn(
-    { err: String(err), listing: urlForLog(env.TRADE_URL), engine: urlForLog(env.MATCHING_URL) },
+    { err: String(err), listing: urlForLog(env.TRADE_URL) },
     'svc-ws: could not read the market list at boot — will retry on the timer',
   );
 });
@@ -497,7 +483,6 @@ muxPoller.start();
 app.log.info(
   {
     port: env.HTTP_PORT,
-    upstream: urlForLog(env.MATCHING_URL),
     listing: urlForLog(env.TRADE_URL),
     markets: hub.knownMarkets.length,
     depthLimit: env.WS_DEPTH_LIMIT,

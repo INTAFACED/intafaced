@@ -38,7 +38,7 @@ const runId = process.env.JOURNEY_RUN_ID ?? 'local';
 const run = journeyState(`${J}-${runId}`);
 
 test.describe.configure({ mode: 'default' });
-venueForThisFile(test);
+venueForThisFile(test, 'on', { strict: false });
 // #3 takes the market's history away on the venue (TEST switch); it is put back whatever happens.
 const keepAll = () => testVenue('/test/history-kept', { symbol: SYMBOL, fillsFrom: null, candlesFrom: null });
 test.afterAll(async () => {

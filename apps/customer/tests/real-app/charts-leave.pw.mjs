@@ -1,10 +1,12 @@
 // World: none
 import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
+import { testPrices } from './test-prices.mjs';
 
 // intafaced#13507: leaving the Charts page threw an uncaught "Object is disposed" for each chart on it. The library
 // throws it on the frame after a part drawn on a chart reaches a chart already removed, so each check stays on Home for
 // a few frames before it reads the page's errors.
+// No market has a price on a stack without an exchange, so the page reads TEST prices: the bars only have to be drawn.
 const charts = (page) => page.getByTestId('wc-host');
 
 /** Every chart on the page has drawn its bars, with its default study on it. */
@@ -24,7 +26,8 @@ for (const [layout, count] of [
   ['single', 1],
   ['grid', 4],
 ]) {
-  test(`leaving the Charts page with ${count} chart${count === 1 ? '' : 's'} throws no error`, async ({ page }) => {
+  test(`leaving the Charts page with ${count} chart${count === 1 ? '' : 's'} throws no error`, async ({ page, context }) => {
+    await testPrices(context);
     await signUp(page, 'clv');
     await page.goto('/charts');
     await drawn(page, 1);
