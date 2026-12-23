@@ -52,7 +52,7 @@ import type { WaitedOrder } from '../../venue/waited-order';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
-import { useSendReview } from '../../venue/use-send-review';
+import { confirmKey, useSendReview } from '../../venue/use-send-review';
 import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
@@ -1175,12 +1175,7 @@ export function ReverseDialog({
             <AsOfLine asOf={facts.asOf} />
             <SessionFirst />
             {sessionFirst ? null : (
-              <Button
-                tone="primary"
-                busy={review.stage === 'checking' || review.stage === 'sending'}
-                disabled={!review.armed}
-                onClick={() => void review.confirm()}
-              >
+              <Button tone="primary" {...confirmKey(review)}>
                 {t('Reverse sign')}
               </Button>
             )}

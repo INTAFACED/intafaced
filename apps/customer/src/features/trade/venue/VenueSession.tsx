@@ -15,7 +15,7 @@ import {
   type HeldKey,
 } from '../../protocol';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { useWhenSet } from '../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
@@ -286,7 +286,19 @@ export function VenueSessionPanel({
   const line = session.read && !sent ? sessionLine(session.current, session.held) : null;
   const typed = useContext(TypedLine) && box;
   const stood = useStood(typed);
-  const keyboard = useKeyboardStart(typed, stood && busy === null && line !== null && line.offer !== 'end');
+  const starting = busy !== null || sent !== null;
+  const mayStart = stood && !starting && line !== null && line.offer !== 'end';
+  /** Enter came before the box had stood or read its session: it starts by itself once it may, unless another key says otherwise. */
+  const [early, setEarly] = useState(false);
+  const keyboard = useKeyboardStart(typed, mayStart, () => (setEarly(!starting), null));
+  useEventListener<KeyboardEvent>(early ? window : null, 'keydown', ({ key }) => {
+    if (key !== 'Enter') setEarly(false);
+  });
+  useWhenSet(early && starting ? true : null, () => setEarly(false));
+  useWhenSet(early && mayStart ? true : null, () => {
+    setEarly(false);
+    void start();
+  });
   if (!session.on || !session.userId) return null;
 
   const at = (iso: string) => stamp(iso, timeZone);

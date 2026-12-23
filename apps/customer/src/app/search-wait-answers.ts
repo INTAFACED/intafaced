@@ -135,9 +135,9 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: ActAsk,
     }),
   );
   const now = last === null ? [] : [t('Price now', { coin: market.coinName, price: num.price(last) })];
-  const note =
-    frames.length > 1 ? t('Wait which candle') : rows.length > 1 ? (inner.note ?? t('Which order')) : [...now, t('Wait says')].join(' ');
-  return { rows, note, choose: rows.length > 1 };
+  const asks = rows.length > 1 || inner.choose;
+  const note = frames.length > 1 ? t('Wait which candle') : asks ? (inner.note ?? t('Which order')) : [...now, t('Wait says')].join(' ');
+  return { rows, note, choose: asks };
 }
 
 function whenWords(

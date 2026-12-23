@@ -75,6 +75,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Review changed':
     'This changed while the review was open, so nothing was sent. These are the figures now: check them, then confirm again.',
   'Review read again': 'These figures were over 30 seconds old, so nothing was sent and they were read again. Check them, then confirm.',
+  'Review too early':
+    'Nothing was sent: these figures are over 30 seconds old and are being read again. Confirm once the new ones are here.',
+  'Enter sent nothing': 'Nothing was sent. Read what is written here first, then press “{confirm}”.',
+  'Enter while renewing': 'Nothing was sent, because the price was being read again. Check it, then press “{confirm}”.',
   'Review reads again': 'Reading the figures again. Confirm waits for them.',
   'Review waits for a read': 'You can confirm once a new read allows it.',
   Edit: 'Edit',

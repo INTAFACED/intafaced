@@ -1218,6 +1218,22 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       expect(dialog()).toBeNull();
     });
 
+    // Catches: a question whose second answer takes more than one key, or that Enter answers before anybody picked one.
+    it.each([
+      ['ArrowDown', { value: '30' }],
+      ['ArrowUp', { size: '30' }],
+    ])('asks whether 30 is dollars or coins, and %s picks one', async (key, size) => {
+      await draw({ bid: '3411', ask: '3412' });
+      await typeInFinder('long eth 30 stop 3000');
+      await press('Enter');
+      expect(takeDeskAsk()).toBeNull();
+      expect(says()).toContain('nothing is chosen for you');
+      await press(key);
+      await press('Enter');
+      expect(takeDeskAsk()).toMatchObject({ kind: 'order', symbol: 'ETH-PERP', side: 'buy', ...size, byKey: true });
+      expect(takeDeskAsk()).toBeNull();
+    });
+
     // Catches: that same Enter opening the review of a line that was changed since, or of one with a question still to answer.
     it.each([
       ['a changed line', () => typeInFinder('long eth risk $20 stop 3300')],

@@ -3,7 +3,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
 import type { WaitedOrder } from '../../venue/waited-order';
-import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
+import { confirmKey, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
 import { Fragment, Suspense, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -61,6 +61,7 @@ import {
   useEventTime,
   ReadProblem,
   orderTypeWords,
+  UnsentNote,
 } from '../../venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
@@ -1224,15 +1225,21 @@ export function CloseControl({
   const refused = problem ?? (facts ? null : reviewSays);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
+  const confirms = confirmKey(review);
   const start = useKeyboardStart(
     useContext(TypedLine),
     review.armed &&
       !review.changed &&
-      review.problem === null &&
+      (review.problem === null || review.sameAgain) &&
       !sessionFirst &&
       !tooSmall &&
       !facts?.sentBefore &&
       facts?.preview != null,
+    () => {
+      if (review.armed) return sessionFirst || wholeOnly ? null : 'read first';
+      confirms.onClick();
+      return null;
+    },
   );
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
@@ -1365,6 +1372,7 @@ export function CloseControl({
             {review.problem}
           </p>
         ) : null}
+        <UnsentNote why={start.unsent} confirm={t('Close confirm')} />
         <dl className="lt-kv">
           <div>
             <dt>{t('Close review size')}</dt>
@@ -1435,13 +1443,7 @@ export function CloseControl({
               {t('Close whole instead')}
             </Button>
           ) : sessionFirst ? null : (
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              {...start.send}
-              onClick={() => void review.confirm()}
-            >
+            <Button tone="primary" {...confirms} {...start.send}>
               {t('Close confirm')}
             </Button>
           )}
