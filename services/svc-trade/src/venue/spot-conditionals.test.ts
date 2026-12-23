@@ -461,5 +461,52 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       await s.tick();
       expect(await closeOf(rowId)).toBeNull();
     });
+
+    it.each(['cancel', 'freeze'] as const)(
+      '3: a %s that loses to the close being placed reads the row again and cancels the close resting on the venue',
+      async (how) => {
+        const rowId = await filledEntry();
+        const realSend = s.sendAsAgent.bind(s);
+        s.sendAsAgent = (async (row: never, intent: never) => {
+          if (isClose((intent as { clientOrderKey?: string }).clientOrderKey)) throw new Error('TEST: the worker stops');
+          return realSend(row, intent);
+        }) as typeof s.sendAsAgent;
+        await s.tick();
+        s.sendAsAgent = realSend;
+        expect(store.rows.get(rowId)!.status).toBe('placing');
+        const other = engine();
+        let raced = false;
+        if (how === 'cancel') {
+          const realMove = store.move.bind(store);
+          store.move = (async (...args: Parameters<typeof store.move>) => {
+            if (!raced && args[1] === 'placing' && args[2] === 'placing') {
+              raced = true;
+              await other.tick();
+            }
+            return realMove(...args);
+          }) as typeof store.move;
+          const view = await s.cancel(person, rowId);
+          store.move = realMove;
+          expect(view.id).toBe(rowId);
+        } else {
+          const realList = store.listForUser.bind(store);
+          store.listForUser = (async (...args: Parameters<typeof store.listForUser>) => {
+            const rows = await realList(...args);
+            if (!raced) {
+              raced = true;
+              await other.tick();
+              freeze.frozenUsers.add(USER);
+            }
+            return rows;
+          }) as typeof store.listForUser;
+          await s.applySelfFreeze(USER);
+          store.listForUser = realList;
+        }
+        expect(raced).toBe(true);
+        expect(store.rows.get(rowId)!.status).toBe('fired');
+        expect(await closeOf(rowId)).not.toBeNull();
+        expect(await closeOf(rowId)).not.toBe('open');
+      },
+    );
   });
 });

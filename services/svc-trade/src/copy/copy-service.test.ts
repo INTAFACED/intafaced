@@ -373,6 +373,83 @@ describe('CopyService', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
+  it('settleFeeShare using only the leader fill id refuses the follower check', async () => {
+    const leaderFillId = 'leader-fill-only';
+    const followerFillId = 'follower-fill-unused';
+    const rows = new Map<string, { userId: string; feeAmount: string }>([
+      [leaderFillId, { userId: LEADER, feeAmount: '9' }],
+      [followerFillId, { userId: FOLLOWER, feeAmount: '0.4' }],
+    ]);
+    const read = (fillId: string) => rows.get(fillId) ?? null;
+    const ledger = new MemoryLedger();
+    await ledger.post(
+      recipes.deposit({
+        userId: FOLLOWER,
+        assetId: 'USDT',
+        amount: parseAmount('100'),
+        rail: 'test',
+        railRef: 'copy-leader-id-only',
+      }),
+    );
+    await ledger.post(
+      recipes.feeCharge({
+        mode: 'asset',
+        chargeId: 'copy-leader-id-only-seed',
+        userId: FOLLOWER,
+        module: 'trade',
+        assetId: 'USDT',
+        amount: parseAmount('10'),
+      }),
+    );
+    const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      lookupLeaderFill: async (fillId) => {
+        const row = read(fillId);
+        if (!row) return null;
+        return {
+          fillId,
+          userId: row.userId,
+          marketId: 'BTC-USDT',
+          side: 'buy' as const,
+          qty: parseAmount('0.01'),
+          notional: parseAmount('10'),
+        };
+      },
+      lookupFollowerFillFee: async (fillId) => {
+        const row = read(fillId);
+        if (!row) return null;
+        return {
+          fillId,
+          userId: row.userId,
+          feeAsset: 'USDT',
+          feeAmount: parseAmount(row.feeAmount),
+          createdAt: new Date(TEST_NOW_MS + 60_000),
+        };
+      },
+    });
+    const follow = await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(svc, follow.followId, leaderFillId);
+    await expect(
+      svc.settleFeeShare(principal, {
+        followId: follow.followId,
+        fillId: leaderFillId,
+        assetId: 'USDT',
+        followerFillNotional: '1000',
+        protocolFeeBps: 10_000,
+      }),
+    ).rejects.toThrow(/does not belong to this follower/);
+    expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0');
+  });
+
   it('a redelivered leader fill returns the prior plan and does not bump exposure twice', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -540,6 +617,90 @@ describe('CopyService', () => {
     const exposure = await store.getExposure(follow.followId);
     expect(exposure).toBe(parseAmount('100'));
     expect(exposure <= parseAmount('150')).toBe(true);
+  });
+
+  it('redelivered settleFeeShare does not re-bump period stats or double-pay', async () => {
+    const ledger = new MemoryLedger();
+    await ledger.post(
+      recipes.deposit({
+        userId: FOLLOWER,
+        assetId: 'USDT',
+        amount: parseAmount('100'),
+        rail: 'test',
+        railRef: 'copy-redeliver-seed',
+      }),
+    );
+    await ledger.post(
+      recipes.feeCharge({
+        mode: 'asset',
+        chargeId: 'redeliver-seed-fee',
+        userId: FOLLOWER,
+        module: 'trade',
+        assetId: 'USDT',
+        amount: parseAmount('10'),
+      }),
+    );
+
+    const store = new MemoryCopyFollowStore();
+    const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      store,
+      lookupFollowerFillFee: lookupFillFee('1'),
+      lookupLeaderFill: anyLeaderFill(),
+    });
+    const follow = await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(svc, follow.followId, 'fill-once-only');
+
+    const input = {
+      followId: follow.followId,
+      fillId: 'fill-once-only',
+      assetId: 'USDT',
+      followerFillNotional: '1000',
+      protocolFeeBps: 10,
+    } as const;
+
+    const first = await svc.settleFeeShare(principal, input);
+    expect(first.settled).toBe(true);
+    expect(first.cappedLeaderShare).toBe('0.5');
+
+    const afterFirst = await store.getPeriodStats(`${LEADER}:${FOLLOWER}`);
+    expect(afterFirst.earningsPaid).toBe(parseAmount('0.5'));
+    expect(afterFirst.roundTrips).toBe(1);
+
+    const leaderAfterFirst = (await ledger.balance(userAvailable(LEADER, 'USDT'))).amount;
+
+    const second = await svc.settleFeeShare(principal, input);
+    expect(second.settled).toBe(true);
+    expect(second.cappedLeaderShare).toBe(first.cappedLeaderShare);
+    expect(second.fillId).toBe(first.fillId);
+
+    const afterSecond = await store.getPeriodStats(`${LEADER}:${FOLLOWER}`);
+    expect(afterSecond.earningsPaid).toBe(afterFirst.earningsPaid);
+    expect(afterSecond.roundTrips).toBe(1);
+
+    const leaderAfterSecond = (await ledger.balance(userAvailable(LEADER, 'USDT'))).amount;
+    expect(leaderAfterSecond).toBe(leaderAfterFirst);
+    expect(ledger.reconcile()).toEqual({ ok: true });
+
+    const concurrent = await Promise.all([
+      svc.settleFeeShare(principal, input),
+      svc.settleFeeShare(principal, input),
+      svc.settleFeeShare(principal, input),
+    ]);
+    expect(concurrent.every((r) => r.settled && r.cappedLeaderShare === first.cappedLeaderShare)).toBe(true);
+    const afterConcurrent = await store.getPeriodStats(`${LEADER}:${FOLLOWER}`);
+    expect(afterConcurrent.roundTrips).toBe(1);
+    expect(afterConcurrent.earningsPaid).toBe(parseAmount('0.5'));
+    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(leaderAfterFirst);
   });
 
   async function seedHouseFees(ledger: MemoryLedger, railRef: string, house = '10') {

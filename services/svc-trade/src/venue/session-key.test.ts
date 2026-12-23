@@ -489,4 +489,21 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await w.sessions.status(next.p, owner)).current).toMatchObject({ state: 'live', agentAddress: next.key.address.toLowerCase() });
     expect((await w.sim.agents(w.account)).value.map((x) => x.address)).toEqual([next.key.address.toLowerCase()]);
   });
+
+  // Catches: the resends of an approval counted without the time each one takes. Past 15 s the gateway hangs up, and the person reads that
+  // no answer came while the venue had plainly refused (#16746).
+  it("#16746: the venue's refusal reaches the person before the gateway hangs up, also when each send takes its time", async () => {
+    const w = world({ pendingRemovalSends: 1_000, sendTakesMs: 1_600 });
+    const first = await startSession(w);
+    const end = await w.sessions.end(first.p, owner);
+    await w.door.submit(first.p, end.actionKey, await w.ownerSign(end.prepared));
+    const key = privateKeyToAccount(generatePrivateKey());
+    const started = await w.sessions.start(first.p, owner, key.address);
+    const signature = await w.ownerSign(started.prepared);
+    const asked = w.clock().getTime();
+    const sent = await w.door.submit(first.p, started.actionKey, signature);
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'agent_removal_pending' } });
+    expect(w.clock().getTime() - asked).toBeLessThanOrEqual(13_000);
+    expect(w.waits.length).toBeGreaterThan(1);
+  });
 });
