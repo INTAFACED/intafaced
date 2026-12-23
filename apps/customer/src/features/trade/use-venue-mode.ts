@@ -140,6 +140,18 @@ function entryFor(api: ApiClient, userId: string): SharedEntry {
   return entry;
 }
 
+export function askVenueModeAgain(api: ApiClient, userId: string | null): void {
+  if (!userId) return;
+  const entry = byApi.get(api)?.get(userId);
+  if (!entry) return;
+  stopWork(entry);
+  entry.settled = false;
+  entry.unread = false;
+  entry.retrying = false;
+  entry.misses = 0;
+  publish(entry);
+}
+
 const subscribeOff = () => () => undefined;
 const snapshotOff = () => OFF_SNAPSHOT;
 
@@ -150,19 +162,15 @@ export function useVenueMode(skip = false): VenueMode {
     (listener: () => void) => {
       if (!active || !userId) return subscribeOff();
       const entry = entryFor(api, userId);
+      const wasEmpty = entry.listeners.size === 0;
       entry.evictQueued = false;
       entry.listeners.add(listener);
-      if (entry.unread && !entry.controller) {
-        entry.settled = false;
-        entry.unread = false;
-        publish(entry);
-        runRead(entry);
-      } else {
-        const stale = entry.settled && Date.now() - entry.settledAt >= FRESH_MS;
-        const needsRead =
-          !entry.controller && entry.timer === undefined && (!entry.settled || entry.retrying || isShut(entry.status) || stale);
-        if (needsRead) runRead(entry);
-      }
+      const stale = entry.settled && Date.now() - entry.settledAt >= FRESH_MS;
+      const needsRead =
+        !entry.controller &&
+        entry.timer === undefined &&
+        (!entry.settled || entry.retrying || isShut(entry.status) || stale || (entry.unread && wasEmpty));
+      if (needsRead) runRead(entry);
       return () => {
         entry.listeners.delete(listener);
         if (entry.listeners.size > 0) return;

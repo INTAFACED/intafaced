@@ -1,4 +1,4 @@
-export { useVenueMode, type VenueMode } from './use-venue-mode';
+export { askVenueModeAgain, useVenueMode, type VenueMode } from './use-venue-mode';
 export { VenueReconnecting } from './venue-loading';
 export {
   venueApi,

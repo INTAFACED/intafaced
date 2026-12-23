@@ -8,6 +8,12 @@ import { useVenueMode } from '../../trade';
 
 vi.mock('./Portfolio', () => ({ default: () => <p>Verify your identity first</p> }));
 vi.mock('./WhereItSits', () => ({ WhereItSits: () => <p>The full Money page</p> }));
+vi.mock('../move/MoveMoneySheet', () => ({
+  MoveMoneySheet: () => {
+    useVenueMode();
+    return <div data-testid="move-money-sheet">Move money</div>;
+  },
+}));
 import { MoneyRoom } from './MoneyRoom';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,4 +104,23 @@ it('re-reads when Try again remounts MoneyRoom even while another useVenueMode c
   expect(answers).toHaveLength(1);
   await answer({ ok: true, data: UP });
   expect(host.textContent).toBe(FULL);
+});
+
+// Catches: mounting MoveMoneySheet (which also calls useVenueMode) when /venue/status returned 401 resetting the shared entry to checking and looping without backoff.
+it('keeps MoveMoneySheet mounted without re-requesting status when /venue/status answers 401', async () => {
+  act(() => root.unmount());
+  answers = [];
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session as never}>
+        <MoneyRoom move />
+      </TestSessionProvider>,
+    ),
+  );
+  expect(answers).toHaveLength(1);
+  await answer(authoredRefusal('unauthorized', { key: 'serviceRefusal' }, 401));
+  expect(host.textContent).toContain(UNREAD);
+  expect(host.querySelector('[data-testid="move-money-sheet"]')).not.toBeNull();
+  expect(answers).toHaveLength(0);
 });
