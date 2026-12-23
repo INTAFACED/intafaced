@@ -13,7 +13,7 @@ import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
-import { useTimeout, useWhenSet } from '../../../../shared/outside';
+import { useMounted, useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
@@ -52,11 +52,18 @@ import {
   type VenueAccount,
 } from '../../venue/VenueKit';
 import { SessionOffer } from '../../venue/SessionOffer';
-import { ReviewDialog } from '../../venue/VenueReview';
+import { ReviewDialog, builderApproved, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
+import { REVIEW_SETTLE_MS } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { refusedText } from '../../venue/venue-words';
 import { futuresVenueCopy } from './venue-copy';
 import { newOrdersStopped, slippageLimit, valueOf, valuedAt, type NewOrdersStopped } from '../desk/venue-desk';
+import { REVIEWED_INSTEAD, bestIsFresh } from '../desk/at-once';
+import type { useInstantPlacement } from '../desk/instant';
+import { PERP_ONE_CLICK_MAX_QUOTE } from '@intafaced/contracts/trade-instant-preferences';
+import { sendsAtOnce } from './one-click';
+import { oneClickCopy } from './one-click-copy';
+import { OneClickSays, OneClickSwitch } from './OneClickSwitch';
 import { betaRooms } from '../../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
@@ -93,6 +100,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { openingFeeBps, ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
 import { AccountLastsRow, HomeShutRow } from './HonestLines';
+import { WaitingOrdersRow } from './WaitingOrdersRow';
 import { useTicketFundingRow } from './TicketFunding';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
@@ -141,7 +149,7 @@ import {
 } from '../../risk/daily-loss-source';
 import { CooldownConfirm, CooldownRefused } from '../../risk/CooldownParts';
 import { TradeLimitConfirm, TradeLimitRefused } from '../../risk/TradeLimitParts';
-import { orderWords, useStatedEffect } from './position-effect';
+import { orderWords, positionEffect, useStatedEffect } from './position-effect';
 import { venueRiskCopy } from './venue-risk-copy';
 import {
   bpsToPercent,
@@ -158,6 +166,7 @@ import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { PricesAway } from '../../venue/PricesAway';
 import { usePricesAway } from '../../venue/prices-away';
 import { deskName } from '../../venue/desk-name';
+import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import { RenewedNotice, renewedFrom, useReviewRenewal, type PriceShown, type Renewed } from './review-renewal';
 import { useTierTick } from './OpeningHolds';
 
@@ -224,6 +233,19 @@ export interface TicketHandle {
 }
 
 type TicketPart = 'size' | 'price' | 'trigger' | ExitKind;
+type PressStage = 'checking' | 'sent' | null;
+/** One press with one-click trading on: the position it was pressed over, and whether the switch still stands. */
+interface OnePressAt {
+  readonly held: string;
+  readonly stillOn: Promise<boolean>;
+}
+interface AtOnceAsked {
+  readonly press: Pick<OnePressAt, 'held'>;
+  readonly exits: boolean;
+  readonly sizedFromRisk: boolean;
+  readonly priceMoved: boolean;
+}
+
 const orderShown = (intent: OrderIntent, route: RoutePreview | null = null): PriceShown => ({
   price: intent.price ?? '',
   size: intent.amount,
@@ -256,6 +278,7 @@ export function Ticket({
   chooseTif,
   approval = null,
   feeWait = null,
+  oneClick,
   handle,
 }: {
   status: VenueUp;
@@ -270,6 +293,7 @@ export function Ticket({
   chooseTif: (tif: VenueTimeInForce) => void;
   approval?: ((cancel: () => void) => ReactNode) | null;
   feeWait?: FeeWait | null;
+  oneClick: ReturnType<typeof useInstantPlacement>;
   handle?: Ref<TicketHandle>;
 }) {
   const summit = useSummit();
@@ -323,6 +347,7 @@ export function Ticket({
   const r = venueRiskCopy.useCopy().t;
   const l = ladderCopy.useCopy().t;
   const w = waitingEntryCopy.useCopy().t;
+  const o = oneClickCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
   const exitSignatures = useRef(new Map<string, KeptSignature>());
   const attaching = useRef(false);
@@ -395,6 +420,7 @@ export function Ticket({
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
+  const [cancelling, setCancelling] = useState<CancelAsk | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
   const [, keepRisk] = useRiskAmount();
   /** The stop picked on the chart this review is for. Its risk can be changed in the review; `typed` is an amount not reviewed yet, and
@@ -910,6 +936,20 @@ export function Ticket({
     },
   }));
 
+  const onDesk = useMounted();
+  const pressed = useRef<PressStage>(null);
+  const [pressStage, showPressStage] = useState<PressStage>(null);
+  const setPressStage = (next: PressStage) => {
+    pressed.current = next;
+    showPressStage(next);
+  };
+  /** The second half of a double press finds nothing to send. */
+  useTimeout(() => setPressStage(null), pressStage === 'sent' ? REVIEW_SETTLE_MS : null);
+  const heldNow = heldPosition ? `${heldPosition.side}:${heldPosition.size}` : 'none';
+  const mayGoAtOnce = useRef<(order: OrderIntent, said: VenuePreview | null, also: AtOnceAsked) => boolean>(() => false);
+  /** While the last order has no answer, the next one is looked at first. */
+  const pressSends = desktop && oneClick.on && last?.kind !== 'unknown';
+
   const pendingReview = useRef<number | null>(null);
   const reviewed = useRef<{ asked: Parameters<typeof previewOrder>[0]; request: number } | null>(null);
   const mayRenew = () =>
@@ -956,7 +996,47 @@ export function Ticket({
   }
 
   async function openReview(asked: Parameters<typeof previewOrder>[0] = onTicket) {
-    return requestReview((id) => previewOrder(asked, id));
+    if (!asked.atOnce) return requestReview((id) => previewOrder(asked, id));
+    if (pressed.current) return;
+    setPressStage('checking');
+    setLast(null);
+    let went = false;
+    try {
+      await requestReview(async (id) => {
+        went = (await previewOrder(asked, id)) === 'sent';
+        if (went) return;
+        if (!onDesk.current) notices?.add({ title: o('Not sent left', { symbol: deskName(market.symbol) }) });
+        else if (id !== request.current) setProblem(o('Not sent changed'));
+      });
+    } finally {
+      setPressStage(went ? 'sent' : null);
+    }
+  }
+
+  /** The order went through every check its review would show. It goes only if nothing is left that a review would still say. */
+  async function sendAtOnce(
+    intent: OrderIntent,
+    preview: AsOf<VenuePreview>,
+    asked: AtOnceAsked & { press: OnePressAt; id: number },
+  ): Promise<'sent' | 'review' | void> {
+    const agreed = await asked.press.stillOn;
+    if (!onDesk.current || asked.id !== request.current) return;
+    if (!agreed || sending.current || !mayGoAtOnce.current(intent, preview.value, asked)) return 'review';
+    sending.current = true;
+    const answer = await run(intent, {
+      instant: true,
+      instantMaxQuote: PERP_ONE_CLICK_MAX_QUOTE,
+      reviewedAt: preview.asOf,
+    })
+      .catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }))
+      .finally(() => {
+        sending.current = false;
+      });
+    if (answer.kind === 'refused' && answer.beforeWallet && REVIEWED_INSTEAD.has(answer.code ?? '')) return 'review';
+    hold(answer, intent);
+    answered(answer);
+    account.reload();
+    return 'sent';
   }
 
   async function requestReview(load: (id: number) => Promise<unknown>, split = false) {
@@ -1020,13 +1100,15 @@ export function Ticket({
       share: string | null;
       follows?: boolean;
       waits?: WaitingEntry | null;
+      /** Pressed on the key that said it sends at once: it goes out without its review if nothing in that review is still to be said. */
+      atOnce?: OnePressAt | null;
       /** It came as one typed line, so its stop is held to the same rule here as it was there. */
       plan?: boolean;
     },
     id: number,
     sameOrder = false,
-  ): Promise<true | void> {
-    const { side, type, price, value, share, follows = false, waits = null } = asked;
+  ): Promise<true | 'sent' | void> {
+    const { side, type, price, value, share, follows = false, waits = null, atOnce = null } = asked;
     reviewed.current = { asked, request: id };
     let { size, sized } = asked;
     const ticketChangedSincePress = () => id !== request.current;
@@ -1326,6 +1408,17 @@ export function Ticket({
     const deadline = marketDeadline(expiresAt, preview.data.asOf);
     if (deadline !== null && !(deadline > Date.now())) return noPrice();
     if (sameOrder && stated.changedNow()) return;
+    if (atOnce && !sameOrder) {
+      const went = await sendAtOnce(intent, preview.data, {
+        press: atOnce,
+        exits: typedExits.length > 0,
+        sizedFromRisk: sized !== null,
+        priceMoved: corrected !== null,
+        id,
+      });
+      if (went !== 'review') return went;
+      if (ticketChangedSincePress()) return;
+    }
     setSplitReview(null);
     const plannedStop = sized?.ok ? canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss) : null;
     setReview({
@@ -1707,6 +1800,16 @@ export function Ticket({
   const reviewWaits = review && entryAsked(review.intent);
   const honestRows = (intent: OrderIntent, amount: string, terms: VenuePreview['perpetual'] | null, exits: readonly ExitLeg[] = []) => (
     <>
+      {stated.sent || elsewhere !== null ? null : (
+        <WaitingOrdersRow
+          asked={{ symbol: intent.symbol, side: intent.side, reduceOnly: intent.reduceOnly, size: amount }}
+          asset={market.baseAsset}
+          account={account}
+          onCancel={
+            (status.cancelsPerAction ?? 0) < 1 ? null : (ids) => setCancelling({ kind: 'cancel', name: deskName(market.symbol), ids })
+          }
+        />
+      )}
       <HomeShutRow session={market.session} />
       {terms ? (
         <AccountLastsRow
@@ -1729,6 +1832,47 @@ export function Ticket({
   const tierWaits = projected === 'unread';
   const reviewTier = projected === 'unread' ? null : projected;
   const tierTick = useTierTick(reviewTier, perp?.leverageBps ?? null);
+  const limitReached = advisoryReached(dailyLoss) !== null || coolDownWarns(coolDown) !== null || tradeLimitWarns(tradeLimit) !== null;
+  /** A limit that is set and couldn't be counted isn't known to be free. */
+  const limitUnread =
+    [dailyLossRead, coolDownRead, tradeLimitRead].some((read) => read.status !== 'ready' && read.status !== 'empty') ||
+    (dailyLossRead.status === 'ready' && dailyLossRead.data.active !== null && dailyLoss === null) ||
+    (tradeLimit !== null && tradeLimit.active !== null && tradeLimit.counted === null);
+  const feeNotAllowed = (said: VenuePreview | null) =>
+    (said ? carriesBuilderFee(said) : status.builder !== null) &&
+    builderApproved(account, status, requiredBuilderFeeBps(status, said)) !== true;
+  const goesAtOnce = (
+    order: Pick<OrderIntent, 'type' | 'side' | 'amount' | 'price' | 'trigger' | 'reduceOnly'>,
+    said: VenuePreview | null,
+    also: AtOnceAsked,
+  ): boolean => {
+    const tier = said?.perpetual?.riskTier ?? tierOf(order, order.amount);
+    return (
+      !orderStopped &&
+      sendsAtOnce({
+        order,
+        best: { bid: best.data?.value.bid ?? null, fresh: bestIsFresh(best.data) },
+        review: {
+          routed: status.routes === true,
+          pricesAway: away !== null,
+          sessionNeeded: approval !== null,
+          feeNotAllowed: feeNotAllowed(said),
+          positionUnread: account.positions.data === null,
+          positionChanged: heldNow !== also.press.held,
+          leverageNotSet: chosenLeverage !== null,
+          termsUnread: tier === 'unread' || (said !== null && !said.perpetual),
+          tierToAccept: tier !== null && tier !== 'unread' && tier.confirmRequired,
+          limitReached: !order.reduceOnly && limitReached,
+          limitUnread: !order.reduceOnly && limitUnread,
+          checklist: holdsOrder(checklist, order),
+          exits: also.exits,
+          sizedFromRisk: also.sizedFromRisk,
+          priceMoved: also.priceMoved,
+        },
+      })
+    );
+  };
+  mayGoAtOnce.current = goesAtOnce;
   const needsTierConfirm = reviewTier?.confirmRequired === true;
   const routedTier = routed
     ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
@@ -1849,13 +1993,38 @@ export function Ticket({
           ? shareText({ ok: false, reason: 'none' })
           : e(reduceOnly ? 'Size blank position' : 'Size blank', room);
   const saysId = `${sizeId}-says`;
+  const oneClickWaits =
+    approval !== null ? 'session' : feeNotAllowed(null) ? 'fee' : !reduceOnly && (limitReached || limitUnread) ? 'limits' : null;
+  const armed =
+    pressSends &&
+    !ladder &&
+    !waiting &&
+    isAbove(size, '0') &&
+    isAbove(price, '0') &&
+    goesAtOnce({ type, side, amount: size, price, reduceOnly }, null, {
+      press: { held: heldNow },
+      exits: draft.takeProfit.text.trim() !== '' || draft.stopLoss.text.trim() !== '',
+      sizedFromRisk: sized !== null,
+      priceMoved: false,
+    });
+  const doesNow = armed
+    ? o('Key now', {
+        does: orderWords(t, positionEffect({ side, size, reduceOnly }, heldPosition ?? 'none'), side, market.symbol).confirm,
+      })
+    : null;
+  const pressKey = () => {
+    if (pressed.current === 'sent') return;
+    void (ladder
+      ? requestReview(openLadderReview)
+      : openReview(armed ? { ...onTicket, atOnce: { held: heldNow, stillOn: oneClick.stillOn() } } : onTicket));
+  };
   const reviewWithEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = event.target;
     if (!desktop || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return;
     if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]'))
       return;
     event.preventDefault();
-    if (short === null && away === null && !orderStopped && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
+    if (short === null && away === null && !orderStopped && !addFunds) pressKey();
   };
   const riskFields = (
     <>
@@ -1935,12 +2104,31 @@ export function Ticket({
     <Button
       tone="primary"
       data-lit-order-side={side}
-      disabled={short !== null || away !== null || orderStopped}
+      disabled={short !== null || away !== null || orderStopped || pressStage === 'sent'}
+      busy={armed && pressStage === 'checking'}
       aria-describedby={orderStopped ? stoppedId : away !== null ? awayId : short !== null ? shortId : undefined}
-      onClick={() => void (ladder ? requestReview(openLadderReview) : openReview())}
+      data-sends={armed ? 'at-once' : undefined}
+      onKeyDown={(event) => {
+        if (armed && event.repeat) event.preventDefault();
+      }}
+      onClick={pressKey}
     >
-      {ladder ? l(side === 'buy' ? 'Review ladder long' : 'Review ladder short') : side === 'buy' ? t('Review long') : t('Review short')}
+      {ladder
+        ? l(side === 'buy' ? 'Review ladder long' : 'Review ladder short')
+        : (doesNow ?? (side === 'buy' ? t('Review long') : t('Review short')))}
     </Button>
+  );
+  const reduceOnlyBox = waiting ? null : (
+    <Checkbox
+      checked={reduceOnly}
+      onCheckedChange={(on) => {
+        edit({ reduceOnly: on });
+        clearChecks();
+      }}
+      data-pdt-least="exits"
+    >
+      {p('Reduce-only')}
+    </Checkbox>
   );
   const orderExtras = (
     <>
@@ -2409,18 +2597,7 @@ export function Ticket({
             ) : null}
           </>
         )}
-        {waiting ? null : (
-          <Checkbox
-            checked={reduceOnly}
-            onCheckedChange={(on) => {
-              edit({ reduceOnly: on });
-              clearChecks();
-            }}
-            data-pdt-least="exits"
-          >
-            {p('Reduce-only')}
-          </Checkbox>
-        )}
+        {desktop ? <OneClickSwitch oneClick={oneClick}>{reduceOnlyBox}</OneClickSwitch> : reduceOnlyBox}
         {type === 'limit' && view.orders && !waiting ? (
           <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
             <Select
@@ -2531,6 +2708,7 @@ export function Ticket({
           </p>
         ) : null}
         <PricesAway away={away} id={awayId} />
+        {desktop && oneClick.on ? <OneClickSays waits={oneClickWaits} /> : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
@@ -2929,6 +3107,18 @@ export function Ticket({
               ) : null}
             </>
           }
+        />
+      ) : null}
+      {cancelling ? (
+        <CancelAsked
+          status={status}
+          market={market}
+          markets={[market]}
+          owner={owner}
+          run={run}
+          account={account}
+          asked={cancelling}
+          onClose={() => setCancelling(null)}
         />
       ) : null}
     </section>

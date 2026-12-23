@@ -5,10 +5,10 @@ import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { Quote, Known, MarketId } from '../../plug';
 import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary } from '../account';
 import { quotes } from '../market';
-import { answered, api, read, venue } from '../services';
+import { answered, api, read, venue, venueStatus } from '../services';
 import { has, perKey, type Answer, type Get } from '../store';
 import type { Around } from './dangers';
-import type { Own } from './walk';
+import { untold, type Own } from './walk';
 
 const MINUTE = 60_000;
 /** As many lines as our service gives. */
@@ -96,10 +96,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     programs: orNull(keys),
     ours: new Set(orNull(ours) ?? []),
     subAccountsInUse: orNull(subs),
-    // Nobody reads these for us yet, so with an account that is safe in every other way the answer stays a doubt.
-    loans: null,
-    full: null,
-    sliced: null,
+    ...untold(get(venueStatus).up?.venue.practice === true, orNull(listed)),
     silent,
     closed,
   };

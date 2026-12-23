@@ -5,7 +5,6 @@ import './venue-widgets.css';
 import { usePreferences } from '../../../../shared/preferences';
 import { maintenanceOf } from '../../../../shared/market-maintenance';
 import { useVenueBest } from '../../venue/live-reads';
-import { answerIsYoungerThan } from '../../venue/shared-read';
 import { saidBy } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { OrderIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
@@ -21,6 +20,7 @@ import { OneClickBar, cancelOutcome, type CancelOutcome } from './OneClick';
 import type { LadderPick } from './OrderFlow';
 import { DEFAULT_DOM, isDomSetting, type DomSetting } from './order-flow';
 import { flowCopy } from './order-flow-copy';
+import { bestIsFresh } from './at-once';
 import { useInstantPlacement } from './instant';
 import { VenueOrderFlow } from './VenueOrderFlow';
 import { flowMarketOf, shownMarketAt } from './venue-flow';
@@ -62,8 +62,6 @@ import { useAppProduct } from '@intafaced/ui/product';
 import { openDeskOn } from './ticket-handoff';
 import { chartsHref } from '../../../charts';
 import { navigate } from '../../../../app/location';
-
-const BEST_PRICE_HOLDS_MS = 20_000;
 
 export function VenueSpotDesk({
   status,
@@ -233,7 +231,7 @@ export function VenueSpotDesk({
           },
         }
       : null;
-  const bestIsOld = () => !answerIsYoungerThan(best.data, BEST_PRICE_HOLDS_MS);
+  const bestIsOld = () => !bestIsFresh(best.data);
   const fillTicket = (side: VenueSide, fill: TicketFill): boolean => {
     if (fill.price && fill.review !== false) return pick(side, 'limit', fill.price, fill.size);
     if (fill.price && !offeredTypes.includes('limit')) return false;
