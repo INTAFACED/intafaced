@@ -233,61 +233,6 @@ pub fn encode_uri_component(s: &str) -> String {
     out
 }
 
-pub struct Matching {
-    pub fetch: Arc<dyn Fetch>,
-    pub base_url: String,
-    pub timeout_ms: i64,
-    pub fee_bps: i64,
-}
-
-impl Venue for Matching {
-    fn id(&self) -> &str {
-        "internal-book"
-    }
-    fn kind(&self) -> Kind {
-        Kind::Internal
-    }
-    fn fee_bps(&self) -> i64 {
-        self.fee_bps
-    }
-    fn settlement_cost(&self) -> Amount {
-        Amount::ZERO
-    }
-    fn fetch_depth(&self, symbol: &str, limit: i64) -> Result<Book, Unavailable> {
-        let url = format!(
-            "{}/markets/{}/depth?limit={limit}",
-            trim_base(&self.base_url),
-            encode_uri_component(symbol)
-        );
-        let body = get_json(self.fetch.as_ref(), self.id(), &url, self.timeout_ms, &[])?;
-        let observed_at = Instant(now_ms());
-        let Json::Object(_) = body else {
-            return fail("malformed", "svc-matching depth response was not an object");
-        };
-        let sequence = match body.get("sequence") {
-            Some(Json::Number(n)) if n.fract() == 0.0 && n.is_finite() => *n,
-            _ => {
-                return fail(
-                    "malformed",
-                    "svc-matching depth response carried no integer sequence",
-                );
-            }
-        };
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "an integral sequence number"
-        )]
-        let sequence = sequence as i64;
-        Ok(Book {
-            bids: parse_levels(body.get("bids"), "bids", self.id())?,
-            asks: parse_levels(body.get("asks"), "asks", self.id())?,
-            sequence,
-            observed_at,
-            chain_finality: None,
-        })
-    }
-}
-
 pub struct Indexer {
     pub fetch: Arc<dyn Fetch>,
     pub base_url: String,

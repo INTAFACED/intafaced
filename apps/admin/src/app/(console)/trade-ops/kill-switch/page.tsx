@@ -4,7 +4,6 @@ import { KillSwitchAudit } from '@/components/trade-ops/kill-switch-audit';
 import { KillSwitchExplainer } from '@/components/trade-ops/kill-switch-explainer';
 import { KillSwitchMassCancel } from '@/components/trade-ops/kill-switch-mass-cancel';
 import { KillSwitchDesk } from '@/components/trade-ops/kill-switch-desk';
-import { MatchingControls, VENUE_CONTROL_ACTIONS } from '@/components/trade-ops/matching-controls';
 import { BlockerPanel, ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { DeskPage } from '@/components/trade-ops/desk-page';
 import { tradeAudit, tradeSwitchState, killStateOutcome, MASS_CANCEL_TODAY } from '@/lib/trade-ops/kill-switch-model';
@@ -99,23 +98,13 @@ export default async function KillSwitchPage({ searchParams }: { searchParams: P
               )}
             </PageSection>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <PageSection title="Venue halt all / resume all">
-                <div className="flex flex-col gap-3">
-                  <p className="text-sm text-fg-2">
-                    Needs a two-person approval: you propose, a different operator approves, then you run it.
-                  </p>
-                  <MatchingControls actions={VENUE_CONTROL_ACTIONS} />
-                </div>
-              </PageSection>
-              <PageSection title="Mass cancel">
-                <div className="flex flex-col gap-3">
-                  <BlockerPanel blocker={BLOCKERS.mass_cancel_operator_missing} title="No operator cancel exists" size="inline" />
-                  <p className="text-sm text-fg-2">{MASS_CANCEL_TODAY}</p>
-                  <KillSwitchMassCancel signedInUserId={session.userId} />
-                </div>
-              </PageSection>
-            </div>
+            <PageSection title="Mass cancel">
+              <div className="flex flex-col gap-3">
+                <BlockerPanel blocker={BLOCKERS.mass_cancel_operator_missing} title="No operator cancel exists" size="inline" />
+                <p className="text-sm text-fg-2">{MASS_CANCEL_TODAY}</p>
+                <KillSwitchMassCancel signedInUserId={session.userId} />
+              </div>
+            </PageSection>
 
             <PageSection title="What each switch does not do">
               <KillSwitchExplainer />

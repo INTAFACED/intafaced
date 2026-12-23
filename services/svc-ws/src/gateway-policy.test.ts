@@ -26,10 +26,10 @@ describe('marketDataFeedRefuse', () => {
     expect(received).toBe(
       'HTTP/1.1 409 Conflict\r\n' +
         'Content-Type: application/json; charset=utf-8\r\n' +
-        'Content-Length: 113\r\n' +
+        'Content-Length: 104\r\n' +
         'Connection: close\r\n' +
         '\r\n' +
-        '{"type":"status","code":"depth.l3_unavailable","message":"matching native L3 is unavailable; L2 depth is not L3"}',
+        '{"type":"status","code":"depth.l3_unavailable","message":"native L3 is unavailable; L2 depth is not L3"}',
     );
   });
 });
