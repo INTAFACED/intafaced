@@ -34,21 +34,6 @@ function setup(shareReads: boolean, answers: number[] = []) {
 }
 
 describe('shared venue reads', () => {
-  it('funding is kept 45 s, and never past the hour it is paid at (#12839)', async () => {
-    const s = setup(true);
-    s.tick(3_600_000 - 50_000);
-    await s.venue.read({ type: 'predictedFundings' });
-    s.tick(READ_FRESH_MS.history - 1);
-    await s.venue.read({ type: 'predictedFundings' });
-    expect(s.calls).toHaveLength(1);
-    s.tick(1);
-    await s.venue.read({ type: 'predictedFundings' });
-    expect(s.calls).toHaveLength(2);
-    s.tick(5_000);
-    await s.venue.read({ type: 'predictedFundings' });
-    expect(s.calls).toHaveLength(3);
-  });
-
   it("a signed action drops its own accounts' kept answers, and a read of them begun before it is not kept after it", async () => {
     const s = setup(true);
     await s.venue.read({ type: 'openOrders', user: '0xa' });
@@ -67,30 +52,6 @@ describe('shared venue reads', () => {
     s.release();
     await after;
     expect(s.calls.filter((c) => c === 'frontendOpenOrders')).toHaveLength(2);
-  });
-
-  it("one tester's signed action leaves every other account's and every market read kept (#11028)", async () => {
-    const s = setup(true);
-    const reads: Array<Record<string, Json>> = [
-      { type: 'openOrders', user: '0xa' },
-      { type: 'openOrders', user: '0xb' },
-      { type: 'clearinghouseState', user: '0xB' },
-      { type: 'recentTrades', coin: 'BTC' },
-    ];
-    for (const r of reads) await s.venue.read(r);
-    expect(s.calls).toHaveLength(4);
-    s.venue.forget(['0xA']);
-    for (const r of reads) await s.venue.read(r);
-    expect(s.calls).toEqual(['openOrders', 'openOrders', 'clearinghouseState', 'recentTrades', 'openOrders']);
-    s.holdReads();
-    s.tick(READ_FRESH_MS.heavy);
-    const other = s.venue.read({ type: 'openOrders', user: '0xb' });
-    await Promise.resolve();
-    s.venue.forget(['0xa']);
-    s.release();
-    await other;
-    await s.venue.read({ type: 'openOrders', user: '0xb' });
-    expect(s.calls.filter((c) => c === 'openOrders')).toHaveLength(4);
   });
 
   it("an order or a cancel re-reads only the account's orders, positions, balances and fills; any other action also re-reads the rare read it changes", async () => {

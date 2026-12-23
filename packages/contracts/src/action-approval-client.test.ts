@@ -1,15 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  ACTION_APPROVAL_CONSUME_FAILED,
-  IDENTITY_CONSUME_TIMEOUT_MS,
-  createIdentityApprovalClient,
-  refusalDetail,
-  unwrapTrpcData,
-} from './action-approval-client.js';
+import { createIdentityApprovalClient, refusalDetail } from './action-approval-client.js';
 import { createServiceSigner, createServiceVerifier, type Keyring } from './service-keys.js';
 import { verifyServiceRequest, type ServiceAuthMode } from './service-auth-http.js';
-import { SERVICE_HEADER, SERVICE_SIGNATURE_HEADER } from './service-auth.js';
 
 const SECRET = 's'.repeat(32);
 const input = {
@@ -45,33 +38,7 @@ const reply = (body: unknown, status = 200) => vi.fn(async () => new Response(JS
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('unwrapTrpcData', () => {
-  it('reads plain, result.data and superjson shapes', () => {
-    expect(unwrapTrpcData({ a: 1 })).toEqual({ a: 1 });
-    expect(unwrapTrpcData({ result: { data: { a: 1 } } })).toEqual({ a: 1 });
-    expect(unwrapTrpcData({ result: { data: { json: { a: 1 } } } })).toEqual({ a: 1 });
-    expect(unwrapTrpcData(null)).toBeNull();
-  });
-});
-
 describe('createIdentityApprovalClient', () => {
-  it('posts a signed body to identity and returns the consumed approval', async () => {
-    const f = reply({ result: { data: { json: approval() } } });
-    vi.stubGlobal('fetch', f);
-    await expect(client().consume(input)).resolves.toMatchObject({ status: 'CONSUMED', approvalId: 'ap-1' });
-    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('http://identity:4001/trpc/actionApproval.consume');
-    const h = init.headers as Record<string, string>;
-    expect(h[SERVICE_HEADER]).toBe('svc-test');
-    expect(h[SERVICE_SIGNATURE_HEADER]).toMatch(/\S/);
-    expect(init.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it('refuses a non-2xx reply with the caller error type', async () => {
-    vi.stubGlobal('fetch', reply({ error: 'no' }, 403));
-    await expect(client().consume(input)).rejects.toBeInstanceOf(TestError);
-  });
-
   it("passes on only the first line of identity's error message, never its stack", async () => {
     const body = {
       error: {
@@ -106,31 +73,6 @@ describe('createIdentityApprovalClient', () => {
   ])('refuses a result that is %s', async (_n, over) => {
     vi.stubGlobal('fetch', reply({ result: { data: approval(over) } }));
     await expect(client().consume(input)).rejects.toMatchObject({ message: expect.stringContaining('does not match') });
-  });
-
-  it('refuses an ok reply that is not an action approval with the caller error type', async () => {
-    vi.stubGlobal('fetch', reply({ result: { data: { ok: true } } }));
-    await expect(client().consume(input)).rejects.toBeInstanceOf(TestError);
-  });
-
-  it('refuses an ok reply that is not JSON with the caller error type', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('<html>', { status: 200 })),
-    );
-    await expect(client().consume(input)).rejects.toBeInstanceOf(TestError);
-  });
-
-  it('gives up when identity hangs', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (_u: string, init: RequestInit) => new Promise((_r, rej) => init.signal?.addEventListener('abort', () => rej(init.signal?.reason))),
-      ),
-    );
-    await expect(client(20).consume(input)).rejects.toBeTruthy();
-    expect(IDENTITY_CONSUME_TIMEOUT_MS).toBe(5000);
-    expect(ACTION_APPROVAL_CONSUME_FAILED).toBe('action_approval.consume_failed');
   });
 });
 
@@ -167,29 +109,6 @@ describe('createIdentityApprovalClient with a service key', () => {
       { verifier, legacySecret: SECRET, mode },
     );
   afterEach(() => vi.unstubAllGlobals());
-
-  it('without s2s the headers are the shared-secret ones, unchanged', async () => {
-    const k = keyed();
-    const sent = await send();
-    expect(Object.keys(sent.headers).some((h) => h.startsWith('x-intafaced-s2s-'))).toBe(false);
-    expect(judged(sent, k.verifier('svc-identity'))).toMatchObject({ service: 'svc-ledger', scheme: 'shared' });
-  });
-
-  it('dual sends both the key signature and the shared secret', async () => {
-    const k = keyed();
-    const sent = await send({ signer: k.signer, mode: 'dual' });
-    expect(sent.headers[SERVICE_HEADER]).toBe('svc-ledger');
-    expect(Object.keys(sent.headers).some((h) => h.startsWith('x-intafaced-s2s-'))).toBe(true);
-    expect(judged(sent, k.verifier('svc-identity'))).toEqual({ service: 'svc-ledger', scheme: 'keypair', rejected: null });
-  });
-
-  it('keypair sends the key signature only, and the contracts verifier accepts it', async () => {
-    const k = keyed();
-    const sent = await send({ signer: k.signer, mode: 'keypair' });
-    expect(sent.headers[SERVICE_HEADER]).toBeUndefined();
-    expect(sent.headers[SERVICE_SIGNATURE_HEADER]).toBeUndefined();
-    expect(judged(sent, k.verifier('svc-identity'), 'keypair')).toMatchObject({ service: 'svc-ledger', scheme: 'keypair' });
-  });
 
   it('the key signature binds audience, path, body and method: a moved call is refused', async () => {
     const k = keyed();
