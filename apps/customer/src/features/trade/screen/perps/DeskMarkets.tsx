@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ListRestart, Plus, X } from 'lucide-react';
 import { Button, MarketTable, Menu, Pct, Popover, type MenuItemSpec } from '@intafaced/ui/lit';
 import type { Column } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
-import { fmtPct, moveSince, useDataEnv, useMarksOldSince, useVenueMarketStates, useVenueTickers, venuePrices } from '../../../../data';
+import { deskPrices, fmtPct, moveSince, useDataEnv, useMarksOldSince, useVenueMarketStates, useVenueTickers } from '../../../../data';
 import { useSession } from '../../../session';
 import { useTimeout } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
@@ -39,6 +39,7 @@ import { LiveMark } from './live-price';
 import { DailyFigure, shownValue, TickPrice } from './market-figures';
 import { deskQuotesBackend, quotesFromVenue, watchDeskQuotes, type DeskQuotes } from './quotes/desk-quotes-adapter';
 import { liveReducer, quoteRows, type LiveAction } from './quotes/desk-quotes-state';
+import { SinceClose } from './SinceClose';
 import { deskMarketsCopy } from './markets-copy';
 import { MarketSearch } from './market-search';
 import { calmly, useHeldOrder, useRowDrag, useShortPanel } from './markets-hands';
@@ -162,7 +163,7 @@ export function DeskMarkets({
   const read = useVenueTickers();
   const states = useVenueMarketStates();
   const tickers = useMemo(() => {
-    const prices = venuePrices(read);
+    const prices = deskPrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
   const snapshot = useMemo(
@@ -442,9 +443,12 @@ export function DeskMarkets({
       sortType: 'decimal',
       sortLabel: t('Sort by', { column: t('Change') }),
       cell: (r) => (
-        <LiveMark symbol={r.id} read={r.mark}>
-          {(price) => <Pct value={signed(moveSince(r.dayOpen, price)?.change ?? r.dayChange)} />}
-        </LiveMark>
+        <>
+          <LiveMark symbol={r.id} read={r.mark}>
+            {(price) => <Pct value={signed(moveSince(r.dayOpen, price)?.change ?? r.dayChange)} />}
+          </LiveMark>
+          <SinceClose at={r.closedAt} />
+        </>
       ),
     },
     {
@@ -454,9 +458,12 @@ export function DeskMarkets({
       sortType: 'decimal',
       sortLabel: t('Sort by', { column: t('Change percent') }),
       cell: (r) => (
-        <LiveMark symbol={r.id} read={r.mark}>
-          {(price) => <Pct value={pctText(moveSince(r.dayOpen, price)?.changePct ?? r.dayChangePct)} />}
-        </LiveMark>
+        <>
+          <LiveMark symbol={r.id} read={r.mark}>
+            {(price) => <Pct value={pctText(moveSince(r.dayOpen, price)?.changePct ?? r.dayChangePct)} />}
+          </LiveMark>
+          <SinceClose at={r.closedAt} />
+        </>
       ),
     },
   ];
@@ -477,7 +484,7 @@ export function DeskMarkets({
   const figuresOf = (symbol: string) => {
     const [quote] = quotesOf(read.status === 'ready' ? read.data : null, null, [symbol])?.quotes ?? [];
     const row = rowOf(symbol, listing, tickers, quote ? quoteRows([symbol], { quotes: [quote] }, live)[0] : undefined);
-    return { price: row.mark, dayChangePct: row.dayChangePct, dayOpen: row.dayOpen };
+    return { price: row.mark, dayChangePct: row.dayChangePct, dayOpen: row.dayOpen, closedAt: row.closedAt };
   };
   return (
     <Popover open={searching !== null} onOpenChange={(open) => (open ? undefined : setSearching(null))}>
@@ -643,6 +650,7 @@ export function DeskMarkets({
               'data-symbol': r.id,
               'data-kind': r.kind,
               'data-halted': r.halted ? 'yes' : undefined,
+              'data-since': r.closedAt === null ? undefined : '',
               'data-dragged': drag.moving?.symbol === r.id ? '' : undefined,
               'data-drop': drag.moving?.target === r.id ? (drag.moving.after ? 'after' : 'before') : undefined,
             })}

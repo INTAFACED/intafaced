@@ -61,6 +61,8 @@ export interface DeskRow extends MarketRow {
   dayChange: string | null;
   dayChangePct: string | null;
   dayOpen: string | null;
+  /** The close a stock's change counts from, where it isn't 24 hours. */
+  closedAt: string | null;
   bid: string | null;
   ask: string | null;
   halted: boolean | null;
@@ -126,6 +128,7 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
     dayChange: move?.change ?? ticker?.change24h ?? null,
     dayChangePct: move?.changePct ?? ticker?.changePct24h ?? null,
     dayOpen: ticker?.open24h ?? null,
+    closedAt: ticker?.sinceClose?.at ?? null,
     dayVolume: ticker?.quoteVolume24h ?? null,
     bid: q?.bid ?? null,
     ask: q?.ask ?? null,

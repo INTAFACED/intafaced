@@ -166,7 +166,18 @@ export function venueTickerRow(t: VenueTickerRow): TickerRow {
     offReference: offReference(t.last ?? t.mark, t.index),
     windowStart: null,
     source: 'server',
+    ...(t.sinceClose ? { sinceClose: t.sinceClose } : {}),
   };
+}
+
+/**
+ * A market's row as the trade desk counts it: a US stock's change runs from New York's last close, everything else's over
+ * 24 hours. While the price at the close isn't known the change isn't either, and never a day's change in its place.
+ */
+export function onDesk(t: TickerRow): TickerRow {
+  if (!t.sinceClose) return t;
+  const move = moveSince(t.sinceClose.price, t.mark ?? t.last);
+  return { ...t, open24h: t.sinceClose.price, change24h: move?.change ?? null, changePct24h: move?.changePct ?? null };
 }
 
 export const venueDoorOff = (load: Loadable<unknown>): boolean => load.status === 'refused' && load.code === VENUE_DOOR_OFF;
