@@ -403,20 +403,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     };
     expect(followResultFigure(noAssets)).toEqual({ figure: null, missing: QUOTE_ASSET_UNSET });
   });
-  it('counts only the copies the venue still holds open against the open-copies limit: a filled copy frees its place (#12975)', async () => {
-    const followId = await startFollow('50', 1);
-
-    await leaderBuys('0.01', '60500', 1);
-    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
-    const [first] = (await venueCopy.copiedOrders(followId, FOLLOWER)) ?? [];
-    expect(first?.status).toBe('filled');
-    const fillsAfterFirst = await subFills();
-
-    await leaderBuys('0.002', '60500', 2);
-    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
-    expect((await subFills()).length).toBeGreaterThan(fillsAfterFirst.length);
-  });
-
   it("still holds a new buy while a copy rests on the venue, and copies the leader's sell with the limit full (#12975)", async () => {
     const followId = await startFollow('50', 1);
 

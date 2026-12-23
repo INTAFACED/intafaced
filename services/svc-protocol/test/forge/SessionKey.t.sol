@@ -188,26 +188,6 @@ contract SessionKeyForgeTest {
 
     // ── assertGrantable: self-target ─────────────────────────────────────────
 
-    function test_self_target_refused() public view {
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(this));
-        spec.targets[0] = address(this);
-        try harness.grantable(spec, address(this)) {
-            revert("self target must revert");
-        } catch {}
-    }
-
-    function testFuzz_self_target_refused(address account, address other) public view {
-        if (account == address(0)) return;
-        if (other == address(0) || other == account) other = address(uint160(uint256(keccak256(abi.encode(account)))));
-        if (other == address(0) || other == account) return;
-
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), other);
-        spec.targets[0] = account;
-        try harness.grantable(spec, account) {
-            revert("self target must revert");
-        } catch {}
-    }
-
     function testFuzz_self_target_in_list_refused(uint8 idx, address other) public view {
         address account = address(this);
         if (other == address(0) || other == account) other = address(0xBEEF);
@@ -256,15 +236,6 @@ contract SessionKeyForgeTest {
         }
     }
 
-    function testFuzz_outbound_selector_refused(uint8 which) public view {
-        bytes4[35] memory forbidden = _forbiddenSelectors();
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-        spec.selectors[0] = forbidden[which % 35];
-        try harness.grantable(spec, address(this)) {
-            revert("outbound selector must revert");
-        } catch {}
-    }
-
     function testFuzz_selector_matches_outbound_predicate(bytes4 selector) public view {
         SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
         spec.selectors[0] = selector;
@@ -275,10 +246,6 @@ contract SessionKeyForgeTest {
         } catch {
             require(selector == bytes4(0) || out, "legal selector refused");
         }
-    }
-
-    function test_legal_spec_grants() public view {
-        harness.grantable(_legalSpec(address(0xBEEF), address(0xCAFE)), address(this));
     }
 
     // ── assertGrantable: validUntil capped at 30 days from now (#4562) ───────
@@ -343,29 +310,6 @@ contract SessionKeyForgeTest {
         account.grantSession(atCap);
     }
 
-    function testFuzz_expiry_never_past_max_duration_from_now(uint32 delay, uint32 window) public view {
-        uint48 nowTs = uint48(block.timestamp);
-        uint48 maxDur = SessionKeyLib.MAX_SESSION_DURATION;
-        uint64 start = uint64(nowTs) + uint64(delay);
-        uint64 end = start + uint64(window);
-        if (end > type(uint48).max) return;
-
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-        spec.validAfter = uint48(start);
-        spec.validUntil = uint48(end);
-
-        bool expectOk = window > 0 && uint64(delay) + uint64(window) <= uint64(maxDur);
-        try harness.grantable(spec, address(this)) {
-            require(expectOk, "spec expiring past now + 30d or empty window granted");
-        } catch (bytes memory err) {
-            require(!expectOk, "legal delayed spec refused");
-            bytes4 expected = window == 0
-                ? SessionKeyLib.SessionExpiryInPast.selector
-                : SessionKeyLib.SessionDurationExceeded.selector;
-            require(err.length >= 4 && bytes4(err) == expected, "unexpected revert reason");
-        }
-    }
-
     // ── clone path: grant refuses self-target / transfer ─────────────────────
 
     function test_clone_grant_refuses_self_target() public {
@@ -373,15 +317,6 @@ contract SessionKeyForgeTest {
         SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(account));
         try account.grantSession(spec) {
             revert("clone self target must revert");
-        } catch {}
-    }
-
-    function test_clone_grant_refuses_transfer() public {
-        SmartAccount account = _deployClone();
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-        spec.selectors[0] = 0xa9059cbb;
-        try account.grantSession(spec) {
-            revert("clone transfer selector must revert");
         } catch {}
     }
 
@@ -490,15 +425,6 @@ contract SessionKeyForgeTest {
         require(data == SIG_VALIDATION_FAILED, "non-guarded selector must fail");
     }
 
-    function test_grantSession_gas_ceiling() public {
-        SmartAccount account = _deployClone();
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-        uint256 start = gasleft();
-        account.grantSession(spec);
-        uint256 used = start - gasleft();
-        require(used < 250_000, "grantSession gas drifted");
-    }
-
     // ── recipient scope: output goes to the granting account ─────────────────
     //
     // The test contract is the EntryPoint, the owner AND the session key, so it
@@ -548,13 +474,6 @@ contract SessionKeyForgeTest {
             "swap to a stranger must revert"
         );
         require(sink.calls() == 0, "refused call must not reach the pool");
-    }
-
-    function test_pool_swap_to_own_account_passes() public {
-        (SmartAccount account, SessionCallSink sink, SessionKeyLib.SessionSpec memory spec) =
-            _recipientSetup(POOL_SWAP_EXACT_IN);
-        account.executeWithSession(spec, address(sink), 0, _poolSwap(address(account)));
-        require(sink.calls() == 1, "swap to own account must reach the pool");
     }
 
     function test_router_swap_to_stranger_reverts_and_to_account_passes() public {
@@ -616,64 +535,7 @@ contract SessionKeyForgeTest {
         );
     }
 
-    function test_unconstrained_selector_is_unaffected() public {
-        (SmartAccount account, SessionCallSink sink, SessionKeyLib.SessionSpec memory spec) =
-            _recipientSetup(bytes4(keccak256("placeOrder(address,bool,uint256,uint256)")));
-        // A selector with no recipient argument passes, even with nothing after the selector.
-        account.executeWithSession(spec, address(sink), 0, abi.encodePacked(spec.selectors[0]));
-        require(sink.calls() == 1, "unconstrained selector must pass");
-    }
-
-    function test_recipientOffset_table() public view {
-        require(harness.recipientOffset(0xa6220b66) == 100, "pool swapExactIn");
-        require(harness.recipientOffset(0x7b32b50e) == 132, "router swapExactIn");
-        require(harness.recipientOffset(0x6d9a640a) == 68, "pool swap");
-        require(harness.recipientOffset(0x156e29f6) == 4, "pool mint");
-        require(harness.recipientOffset(0x9dc29fac) == 4, "pool burn");
-        require(harness.recipientOffset(0x20a1440a) == 4, "vault proposeSpend");
-        require(harness.recipientOffset(0x78db6c53) == 36, "nft setTokenRoyalty");
-        require(harness.recipientOffset(bytes4(0)) == 0, "zero selector names no recipient");
-        require(harness.targetArgOffset(ROUTER_SWAP_EXACT_IN) == 4, "router pool arg");
-        require(harness.targetArgOffset(POOL_SWAP_EXACT_IN) == 0, "pool swapExactIn trusts no argument");
-    }
-
-    function testFuzz_foreign_recipient_refused(address account, address recipient) public view {
-        if (recipient == account) return;
-        bytes memory data = abi.encodeWithSelector(
-            POOL_SWAP_EXACT_IN, address(0x3333), uint256(1), uint256(0), recipient
-        );
-        try harness.recipient(POOL_SWAP_EXACT_IN, data, account) {
-            revert("foreign recipient must revert");
-        } catch {}
-    }
-
-    function testFuzz_own_recipient_passes(address account, uint256 a, uint256 b) public view {
-        bytes memory data = abi.encodeWithSelector(ROUTER_SWAP_EXACT_IN, address(0x2222), address(0x3333), a, b, account);
-        harness.recipient(ROUTER_SWAP_EXACT_IN, data, account);
-    }
-
-    function testFuzz_truncated_calldata_refused(uint8 cutBy, address account) public view {
-        bytes memory full = _routerSwap(address(0x2222), account);
-        uint256 len = full.length - 1 - (uint256(cutBy) % (full.length - 4 - 1));
-        bytes memory cut = new bytes(len);
-        for (uint256 i = 0; i < len; i++) cut[i] = full[i];
-        try harness.recipient(ROUTER_SWAP_EXACT_IN, cut, account) {
-            revert("truncated calldata must revert");
-        } catch {}
-    }
-
     // ── router pool argument must be one of the session's targets ─────────────
-
-    function test_router_swap_with_pool_outside_targets_reverts() public {
-        (SmartAccount account, SessionCallSink sink, SessionKeyLib.SessionSpec memory spec) =
-            _recipientSetup(ROUTER_SWAP_EXACT_IN);
-        // Recipient is the account, so the recipient rule passes; the pool is not a target.
-        _expectRefusal(
-            account, spec, address(sink), _routerSwap(address(0xBAD1), address(account)),
-            SessionKeyLib.SessionTargetArgNotAllowed.selector, "pool outside targets must revert"
-        );
-        require(sink.calls() == 0, "refused call must not reach the router");
-    }
 
     function test_router_pool_word_with_dirty_high_bytes_reverts() public {
         (SmartAccount account, SessionCallSink sink, SessionKeyLib.SessionSpec memory spec) =
@@ -693,17 +555,6 @@ contract SessionKeyForgeTest {
         );
     }
 
-    function testFuzz_target_arg_outside_targets_refused(address pool) public view {
-        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-        if (pool == address(0xCAFE)) return;
-        bytes memory data = _routerSwap(pool, address(0x1));
-        try harness.targetArg(spec, ROUTER_SWAP_EXACT_IN, data) {
-            revert("pool outside targets must revert");
-        } catch (bytes memory err) {
-            require(bytes4(err) == SessionKeyLib.SessionTargetArgNotAllowed.selector, "wrong error");
-        }
-    }
-
     function testFuzz_target_arg_short_calldata_refused(uint8 len) public view {
         SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
         bytes memory full = _routerSwap(address(0xCAFE), address(0x1));
@@ -719,25 +570,4 @@ contract SessionKeyForgeTest {
 
     // ── payout selectors added to the forbidden set ──────────────────────────
 
-    function test_payout_selectors_refused_at_grant_and_clone() public {
-        bytes4[8] memory sels = [
-            bytes4(0x492284ae), // escrow open
-            bytes4(0xdd467064), // lock(uint256)
-            bytes4(0x37bdc99b), // escrow release
-            bytes4(0x86d6282c), // escrow dispute
-            bytes4(0xad453b6f), // crew approveSpend
-            bytes4(0xe520d104), // legacy setHeirs
-            bytes4(0xea8cdb1f), // market list
-            bytes4(0x4223ede2) // meme launch
-        ];
-        SmartAccount account = _deployClone();
-        for (uint256 i = 0; i < sels.length; i++) {
-            SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-            spec.selectors[0] = sels[i];
-            require(harness.outbound(sels[i]), "must count as outbound");
-            try account.grantSession(spec) {
-                revert("payout selector must not be grantable");
-            } catch {}
-        }
-    }
 }

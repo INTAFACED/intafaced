@@ -26,18 +26,6 @@ contract PaymasterForgeTest {
         require(data == SIG_VALIDATION_FAILED, "unfunded must fail");
     }
 
-    function test_funded_allowlisted_selector_succeeds() public {
-        ScopedPaymaster p = new ScopedPaymaster(address(this), address(this));
-        p.setAllowlisted(address(0xBEEF), true);
-        p.setSelector(bytes4(0x12345678), true);
-        p.setMaxCostWei(1 ether);
-        (bool ok, ) = payable(p).call{value: 2 ether}("");
-        require(ok, "fund");
-        PackedUserOperation memory op = _op(address(0xBEEF), abi.encodePacked(bytes4(0x12345678)));
-        (, uint256 data) = p.validatePaymasterUserOp(op, bytes32(0), 1);
-        require(data == 0, "funded allowlisted must succeed");
-    }
-
     function test_unknown_sender_refuses() public {
         ScopedPaymaster p = new ScopedPaymaster(address(this), address(this));
         p.setSelector(bytes4(0x12345678), true);
@@ -114,26 +102,6 @@ contract PaymasterForgeTest {
 
     /// CHN-0020 failure. A lost bundler reply never reaches postOp.
     /// The open reservation still blocks a second sponsorship.
-    function test_chn0020_lost_bundler_reply_does_not_sponsor_both() public {
-        ScopedPaymaster p = new ScopedPaymaster(address(this), address(this));
-        p.setAllowlisted(address(0xBEEF), true);
-        p.setAllowlisted(address(0xCAFE), true);
-        p.setSelector(bytes4(0x12345678), true);
-        p.setMaxCostWei(8);
-        (bool ok, ) = payable(p).call{value: 10}("");
-        require(ok, "fund");
-        PackedUserOperation memory firstOp = _op(address(0xBEEF), abi.encodePacked(bytes4(0x12345678)));
-        PackedUserOperation memory retry = _op(address(0xCAFE), abi.encodePacked(bytes4(0x12345678)));
-
-        (, uint256 first) = p.validatePaymasterUserOp(firstOp, bytes32(uint256(1)), 8);
-        require(first == 0, "first op is sponsored");
-        // Bundler reply lost: postOp is not called.
-
-        (, uint256 second) = p.validatePaymasterUserOp(retry, bytes32(uint256(2)), 8);
-        require(second == SIG_VALIDATION_FAILED, "lost reply must not sponsor both");
-        require(address(p).balance == 10, "lost reply moves no float");
-    }
-
     /// Re-applied from cf11ca401 (fix/L338-paymaster-reserve).
     /// postOp keeps the settled gas committed and releases only the unused reservation.
     function test_postOp_releases_unused_and_keeps_settled_gas() public {

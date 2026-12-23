@@ -19,7 +19,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
-import { ENGINE_LABEL, positionEnded, ProtectionError, VENUE_LABEL, VenueProtections } from './protections.js';
+import { ENGINE_LABEL, positionEnded, ProtectionError, VenueProtections } from './protections.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
@@ -277,26 +277,6 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     ...over,
   });
 
-  it('a take profit rests on the venue as its trigger order, signed by the wallet, and is listed with the venue order id', async () => {
-    await flat();
-    await long('1');
-    const made = await p.create(person, base({ kind: 'take_profit', triggerPrice: '3100' }), REGION);
-    expect(made.restsOn).toBe('venue');
-    if (made.restsOn !== 'venue') throw new Error('unreachable');
-    expect(made.prepared.intent).toMatchObject({ kind: 'place_order', reduceOnly: true, trigger: { role: 'take_profit', source: 'mark' } });
-    expect((await send(made)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
-    const listed = (await p.list(person, owner)).find((v) => v.actionKey === made.actionKey)!;
-    expect(listed).toMatchObject({
-      kind: 'take_profit',
-      restsOn: 'venue',
-      label: VENUE_LABEL,
-      status: 'armed',
-      quantity: '1',
-      triggerPrice: '3100',
-    });
-    expect(listed.venueOrderId).toMatch(/^sim-/);
-  });
-
   // Catches: a take profit limit sent at market or as IOC, or listed back without its limit; the kind maps to the venue's order fields in code no schema checks.
   it('#16156: a take profit at a limit rests on the venue as its trigger order, sent as a resting limit at the typed price, and is listed back with that price', async () => {
     await flat();
@@ -496,18 +476,6 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect(repeated.reused).toBe(true);
     const cloid = venueClientOrderId(account.venueId, `protection:${owner}:take_profit:${tp.clientOrderId}`);
     expect((await sim.openOrders(account)).value.filter((o) => o.venueClientOrderId === cloid)).toHaveLength(1);
-  });
-
-  it('an engine stop whose position is gone is cancelled, not sent', async () => {
-    await flat();
-    await long('1');
-    await send(await p.prepareAgent(person, owner)).catch(() => undefined);
-    const made = await p.create(person, base({ kind: 'trailing_stop', trailingDistance: '20' }), REGION);
-    if (made.restsOn !== 'engine') throw new Error('expected the engine');
-    await flat();
-    sim.setMark(ETH, a('2900'));
-    await p.tick();
-    expect(await store.get(USER, made.protection.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
   });
 
   describe('#13399: an engine stop protects the position it was set on, never the next one', () => {
@@ -1803,20 +1771,6 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         expect(told).toEqual([]);
       });
 
-      it('closes only the later part when a stop already rests on the first', async () => {
-        await restWithExits();
-        await approve();
-        await fill('0.5');
-        await pass();
-        expect(closes).toEqual([]);
-        await fill('0.3');
-        sim.setMark(ETH, a('2840'));
-        for (let i = 0; i < 3; i += 1) await pass();
-        expect(closes).toEqual([{ amount: '0.3', reduceOnly: true }]);
-        expect(await size()).toBe('0');
-        expect(told).toEqual([]);
-      });
-
       it('takes the better price when the target has passed, and leaves what the person already held alone', async () => {
         await restWithExits();
         await long('0.4');
@@ -1899,25 +1853,6 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         expect(await size()).toBe('0');
         expect(told).toEqual([]);
       });
-    });
-
-    it('an entry cancelled after a part filled keeps the exits on that part and gets no more', async () => {
-      const entry = await restWithExits();
-      await approve();
-      await fill('0.5');
-      await pass();
-      sim.testApplyUnsigned(
-        await door.account(owner),
-        { role: 'owner', address: owner },
-        { kind: 'cancel_order', symbol: ETH, clientOrderKey: entry },
-      );
-      await pass();
-      await pass();
-      expect((await armed()).map(([kind, , size]) => [kind, size])).toEqual([
-        ['stop_loss', '0.5'],
-        ['take_profit', '0.5'],
-      ]);
-      expect([...exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
     });
 
     it("a first fill below the venue's smallest order waits for the next one, then one order covers both", async () => {

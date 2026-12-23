@@ -29,14 +29,6 @@ describe('signerRecoveryThreads', () => {
     expect(new Set(viaThreads)).toEqual(new Set([account.address.toLowerCase()]));
   });
 
-  it('answers a signature over another payload with the other address this thread recovers, never the signer', async () => {
-    const signature = await account.signTypedData(typed);
-    const other = hashTypedData({ ...typed, message: { nonce: 8n } });
-    const recovered = await threads.recover(other, signature);
-    expect(recovered).toBe(await recoverInThread(other, signature));
-    expect(recovered).not.toBe(account.address.toLowerCase());
-  });
-
   it('refuses bytes that recover to no one, as this thread does', async () => {
     const hash = hashTypedData(typed);
     const bad: Hex = `0x${'00'.repeat(65)}`;

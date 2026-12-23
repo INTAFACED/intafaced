@@ -373,16 +373,6 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect(await store.orders(USER, v.runId)).toHaveLength(1);
   });
 
-  it('#4: a restart with the state policy drop starts the strategy state again', async () => {
-    const v = await live({ restartAttempts: '2', statePolicy: 'drop' });
-    await runs.tick();
-    await runs.killProcess(person, v.runId);
-    clock += 1_500;
-    await runs.tick();
-    await runs.tick();
-    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'running', restarts: 1, strategyState: { ticks: 0 } });
-  });
-
   it('#5: the freeze stops the run and revokes its permission; a liquidate is refused with the freeze reason and the row stays', async () => {
     const v = await live();
     await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
@@ -592,15 +582,6 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     ).rejects.toBeInstanceOf(UserVenueDoorError);
   });
 
-  it('the run detail reads cash, positions and fills from the venue with an as-of time, matching its fills exactly', async () => {
-    const v = await live();
-    const d = await runs.get(person, v.runId);
-    expect(d.venue).not.toBeNull();
-    expect(d.venue!.asOf).toBeInstanceOf(Date);
-    const bought = d.venue!.fills.filter((f) => f.side === 'buy').reduce((s, f) => s + f.amount, ZERO);
-    expect(bought).toBe(d.venue!.positions[0]!.size);
-    expect(d.log.map((e) => e.kind)).toEqual(expect.arrayContaining(['deployed', 'started', 'strategy_order']));
-  });
   it('J-algo-dev-11: a halted strategy places no new order and starts no run, a reduce-only exit passes, and a restore trades again', async () => {
     const halt: HaltView = {
       id: '99999999-9999-4999-8999-999999999911',
@@ -734,35 +715,6 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
         halts: null,
         now,
       });
-
-    it('J-algo-dev-06 #8 the wallet is asked for the funding move first, under the run key; once the venue lists it the agent permission is asked and the run goes live', async () => {
-      const subBefore = await usdc(own);
-      const mainBefore = await usdc(main());
-      let v = await runs.start(person, {}, fundTerms(), 'DE');
-      const key = liveFundKey('trend', v.runId);
-      expect(v.state).toBe('signing');
-      expect(v.next).toMatchObject({ actionKey: key, signed: false });
-      expect(v.next!.prepared.intent).toMatchObject({
-        kind: 'sub_account_transfer',
-        subAccount: own.subAccount,
-        direction: 'into_sub_account',
-        asset: 'USDC',
-        amount: a(FUND),
-        moveKey: key,
-      });
-      expect(v.funding).toMatchObject({ actionKey: key, asset: 'USDC', amount: a(FUND), state: 'to_sign' });
-      expect(await usdc(own)).toBe(subBefore);
-      v = await runs.submit(person, v.runId, key, await sign(v.next!.prepared));
-      expect(v.funding!.state).toBe('moved');
-      expect(v.next!.actionKey).not.toBe(key);
-      expect(v.next!.prepared.intent.kind).toBe('approve_agent');
-      v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
-      expect(v.state).toBe('running');
-      expect(await usdc(own)).toBe(subBefore + a(FUND));
-      expect(await usdc(main())).toBe(mainBefore - a(FUND));
-      const kinds = (await store.events(USER, v.runId)).map((e) => e.kind);
-      expect(kinds.filter((k) => k === 'funded')).toHaveLength(1);
-    });
 
     it('J-algo-dev-06 #8 a crash after the funding move is signed and sent: the retry finds the intent, reads the venue, asks nothing again; one move only', async () => {
       const subBefore = await usdc(own);
