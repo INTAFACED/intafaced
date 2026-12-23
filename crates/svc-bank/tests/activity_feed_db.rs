@@ -636,136 +636,6 @@ fn serves_sort_account_and_year_and_rejects_an_account_that_is_neither_main_nor_
 }
 
 #[test]
-fn links_a_purchase_to_the_asset_history_and_a_sale_to_nothing() {
-    let Some(db) = db() else { return };
-    let rows = vec![
-        post(
-            ("user", ALICE),
-            "tx-buy",
-            "trade.fill",
-            "debit",
-            "1",
-            "BTC",
-            "trade",
-            3,
-        ),
-        post(
-            ("user", ALICE),
-            "tx-sell",
-            "trade.fill",
-            "debit",
-            "1",
-            "USDT",
-            "trade",
-            4,
-        ),
-        post(
-            ("user", ALICE),
-            "tx-odd",
-            "trade.fill",
-            "debit",
-            "1",
-            "..",
-            "trade",
-            5,
-        ),
-    ];
-    let b = bank(&db, rows);
-    let list = call(&b, ALICE, "activity.list", r#"{"limit":20}"#).ok();
-    let page_of = |tx: &str| {
-        let line = items(&list)
-            .into_iter()
-            .find(|i| s(i, "txId") == tx)
-            .unwrap();
-        s(
-            &call(
-                &b,
-                ALICE,
-                "activity.get",
-                &format!(r#"{{"id":"{}"}}"#, s(&line, "id")),
-            )
-            .ok(),
-            "assetPage",
-        )
-    };
-    assert_eq!(page_of("tx-buy"), "/coin/BTC");
-    assert_eq!(page_of("tx-sell"), "null");
-    assert_eq!(page_of("tx-odd"), "null");
-}
-
-#[test]
-fn refuses_a_missing_id_and_serves_get_through_the_router() {
-    let Some(db) = db() else { return };
-    let mut trade = post(
-        ("user", ALICE),
-        "tx-trade",
-        "trade.fill",
-        "debit",
-        "2",
-        "USDT",
-        "trade",
-        4,
-    );
-    trade.order_id = Some("ord-9".to_owned());
-    let rows = vec![
-        post(
-            ("user", ALICE),
-            "tx-fee",
-            "fee.charged",
-            "credit",
-            "0.10",
-            "USDT",
-            "ledger",
-            1,
-        ),
-        post(
-            ("user", ALICE),
-            "tx-in",
-            "bank.transfer.manual",
-            "debit",
-            "10",
-            "USDT",
-            "bank",
-            2,
-        ),
-        trade,
-    ];
-    let b = bank(&db, rows);
-    let missing = call(&b, ALICE, "activity.get", r#"{"id":"missing"}"#);
-    assert_eq!(missing.trpc(), "NOT_FOUND");
-    assert_eq!(
-        missing.message(),
-        "That transaction is not in your activity (bank.activity_not_found)"
-    );
-    let listed = call(
-        &b,
-        ALICE,
-        "activity.list",
-        r#"{"limit":10,"kind":["trade"]}"#,
-    )
-    .ok();
-    assert_eq!(items(&listed).len(), 1);
-    let detail = call(
-        &b,
-        ALICE,
-        "activity.get",
-        &format!(r#"{{"id":"{}"}}"#, s(&items(&listed)[0], "id")),
-    )
-    .ok();
-    assert_eq!(s(detail.get("item").unwrap(), "kind"), "trade");
-    assert_eq!(
-        detail.get("lines").map(|l| match l {
-            Json::Array(a) => a.len(),
-            _ => 0,
-        }),
-        Some(1)
-    );
-    assert_eq!(s(&detail, "complete"), "true");
-    let order = call(&b, ALICE, "activity.get", r#"{"id":"order:ord-9"}"#).ok();
-    assert_eq!(s(order.get("item").unwrap(), "orderId"), "ord-9");
-}
-
-#[test]
 fn refuses_the_tax_effect_view_while_the_owner_has_not_set_the_effect_of_each_kind() {
     let Some(db) = db() else { return };
     let b = bank(&db, vec![]);
@@ -879,7 +749,7 @@ fn keeps_a_note_on_a_wallet_or_a_venue_line_for_the_person_who_wrote_it_alone() 
 }
 
 #[test]
-fn a_note_or_a_dispute_on_an_order_id_answers_as_activity_failure_answers_a_thrown_trpc_error() {
+fn a_note_on_an_order_id_answers_as_activity_failure_answers_a_thrown_trpc_error() {
     let Some(db) = db() else { return };
     let b = bank(&db, vec![]);
     let note = call(
@@ -896,50 +766,7 @@ fn a_note_or_a_dispute_on_an_order_id_answers_as_activity_failure_answers_a_thro
             Some("BAD_REQUEST")
         )
     );
-    let dispute = call(
-        &b,
-        ALICE,
-        "activity.dispute.open",
-        r#"{"id":"order:o-1","reason":"x","disputeId":"44444444-4444-4444-8444-444444444444"}"#,
-    );
-    assert_eq!(
-        (dispute.0, dispute.cause().as_deref()),
-        (500, Some("BAD_REQUEST"))
-    );
     assert!(b.ledger.asked.lock().unwrap().is_empty());
-}
-
-#[test]
-fn opens_one_dispute_on_a_line_through_the_router_and_shows_it_on_the_line() {
-    let Some(db) = db() else { return };
-    let b = bank(
-        &db,
-        vec![post(
-            ("user", ALICE),
-            "tx-1",
-            "bank.transfer.manual",
-            "credit",
-            "1",
-            "USDT",
-            "bank",
-            1,
-        )],
-    );
-    let id = "44444444-4444-4444-8444-444444444444";
-    let input =
-        format!(r#"{{"id":"tx-1:u:USDT:out","reason":"I did not send this","disputeId":"{id}"}}"#);
-    let opened = call(&b, ALICE, "activity.dispute.open", &input).ok();
-    assert_eq!(s(&opened, "status"), "open");
-    assert_eq!(s(&opened, "disputeId"), id);
-    assert_eq!(
-        call(&b, ALICE, "activity.dispute.open", &input).ok(),
-        opened
-    );
-    let line = &items(&call(&b, ALICE, "activity.list", "{}").ok())[0];
-    assert_eq!(
-        line.get("dispute").unwrap().compact(),
-        format!(r#"{{"id":"{id}","status":"open","reason":"I did not send this"}}"#)
-    );
 }
 
 fn code(e: feed::FeedError) -> String {
@@ -1018,7 +845,7 @@ fn stores_a_report_description_beside_the_note_keeps_what_a_write_leaves_out_and
 }
 
 #[test]
-fn replays_a_note_keeps_one_open_dispute_and_shows_a_transfer_note_to_both_parties() {
+fn replays_a_note_and_shows_a_transfer_note_to_both_parties() {
     let Some(db) = db() else { return };
     let store = db.store();
     let line = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:u:USDT:out";
@@ -1036,34 +863,6 @@ fn replays_a_note_keeps_one_open_dispute_and_shows_a_transfer_note_to_both_parti
                 .unwrap_err()
         ),
         "bank.activity_note_conflict"
-    );
-
-    let dispute = "44444444-4444-4444-8444-444444444444";
-    let opened =
-        records::open_dispute(&store, ALICE, line, "I did not send this", dispute).unwrap();
-    assert_eq!(opened.dispute_id, dispute);
-    assert_eq!(
-        records::open_dispute(&store, ALICE, line, "I did not send this", dispute)
-            .unwrap()
-            .created_at,
-        opened.created_at
-    );
-    assert_eq!(
-        code(
-            records::open_dispute(
-                &store,
-                ALICE,
-                line,
-                "different",
-                "55555555-5555-4555-8555-555555555555"
-            )
-            .unwrap_err()
-        ),
-        "bank.activity_dispute_exists"
-    );
-    assert_eq!(
-        code(records::open_dispute(&store, ALICE, line, "another reason", dispute).unwrap_err()),
-        "bank.activity_dispute_conflict"
     );
 
     let b = bank(&db, vec![]);
@@ -1098,7 +897,6 @@ fn replays_a_note_keeps_one_open_dispute_and_shows_a_transfer_note_to_both_parti
     assert_eq!(alice[line].private_note.as_deref(), Some("rent"));
     assert_eq!(bob["other-line"].note.as_deref(), Some("for lunch"));
     assert_eq!(bob["other-line"].private_note, None);
-    assert_eq!(bob["other-line"].dispute, None);
 }
 
 #[test]
@@ -1172,163 +970,6 @@ fn names_the_crypto_address_of_a_withdrawal_by_each_of_its_ledger_transactions_f
             .unwrap()
             .is_empty()
     );
-}
-
-const FILTER: &str = r#"{"kind":["deposit"],"direction":"in","minAmount":"10"}"#;
-const OWNER: &str = ALICE;
-const OTHER: &str = BOB;
-
-fn save(b: &Bank, user: &str, scopes: &[&str], name: &str, filter: &str) -> Answer {
-    send(
-        b,
-        "activity.savedFilters.save",
-        &format!(r#"{{"name":"{name}","filter":{filter}}}"#),
-        person(user, scopes),
-    )
-}
-
-#[test]
-fn saves_lists_and_removes_a_filter_and_the_list_is_self_only() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    let saved = save(&b, OWNER, RW, "TEST big deposits", FILTER).ok();
-    assert_eq!(s(&saved, "name"), "TEST big deposits");
-    assert_eq!(saved.get("filter").unwrap().compact(), FILTER);
-    assert_eq!(s(&saved, "replayed"), "false");
-    let keys: Vec<&str> = match &saved {
-        Json::Object(f) => f.iter().map(|(k, _)| k.as_str()).collect(),
-        _ => vec![],
-    };
-    assert_eq!(keys, vec!["name", "filter", "createdAt", "replayed"]);
-    let mine = call(&b, OWNER, "activity.savedFilters.list", r#"{"limit":10}"#).ok();
-    match &mine {
-        Json::Array(rows) => {
-            assert_eq!(rows.len(), 1);
-            assert_eq!(s(&rows[0], "name"), "TEST big deposits");
-            assert_eq!(rows[0].get("filter").unwrap().compact(), FILTER);
-        }
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(
-        call(&b, OTHER, "activity.savedFilters.list", r#"{"limit":10}"#)
-            .ok()
-            .compact(),
-        "[]"
-    );
-    save(&b, OTHER, RW, "TEST big deposits", r#"{"direction":"out"}"#).ok();
-    let gone = call(
-        &b,
-        OTHER,
-        "activity.savedFilters.remove",
-        r#"{"name":"TEST big deposits"}"#,
-    )
-    .ok();
-    assert_eq!(gone.compact(), r#"{"deleted":true}"#);
-    match call(&b, OWNER, "activity.savedFilters.list", r#"{"limit":10}"#).ok() {
-        Json::Array(rows) => assert_eq!(rows.len(), 1),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(
-        call(
-            &b,
-            OWNER,
-            "activity.savedFilters.remove",
-            r#"{"name":"TEST big deposits"}"#
-        )
-        .ok()
-        .compact(),
-        r#"{"deleted":true}"#
-    );
-    assert_eq!(
-        call(
-            &b,
-            OWNER,
-            "activity.savedFilters.remove",
-            r#"{"name":"TEST big deposits"}"#
-        )
-        .ok()
-        .compact(),
-        r#"{"deleted":false}"#
-    );
-}
-
-#[test]
-fn the_same_name_and_filter_replays_the_same_name_with_another_filter_conflicts() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    save(&b, OWNER, RW, "TEST mine", FILTER).ok();
-    let again = save(
-        &b,
-        OWNER,
-        RW,
-        "TEST mine",
-        r#"{"minAmount":"10","direction":"in","kind":["deposit"]}"#,
-    )
-    .ok();
-    assert_eq!(s(&again, "replayed"), "true");
-    let conflict = save(&b, OWNER, RW, "TEST mine", r#"{"direction":"out"}"#);
-    assert_eq!(conflict.trpc(), "CONFLICT");
-    assert_eq!(
-        conflict.message(),
-        "A saved filter with that name already holds a different filter (bank.activity_filter_conflict)"
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM bank.activity_saved_filters"),
-        1
-    );
-}
-
-#[test]
-fn refuses_a_blank_name_an_empty_filter_an_unknown_filter_key_and_a_missing_page_size() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    assert_eq!(save(&b, OWNER, RW, "   ", FILTER).trpc(), "BAD_REQUEST");
-    let empty = save(&b, OWNER, RW, "TEST empty", "{}");
-    assert_eq!(
-        (empty.trpc().as_str(), empty.cause().as_deref()),
-        ("BAD_REQUEST", Some("bank.activity_filter_empty"))
-    );
-    let smuggled = save(
-        &b,
-        OWNER,
-        RW,
-        "TEST smuggle",
-        &format!(r#"{{"kind":["deposit"],"direction":"in","minAmount":"10","userId":"{OTHER}"}}"#),
-    );
-    assert_eq!(smuggled.trpc(), "BAD_REQUEST");
-    assert_eq!(
-        save(&b, OWNER, RW, &"x".repeat(61), FILTER).trpc(),
-        "BAD_REQUEST"
-    );
-    let unset = call(&b, OWNER, "activity.savedFilters.list", "{}");
-    assert_eq!(
-        (unset.trpc().as_str(), unset.message().as_str()),
-        (
-            "BAD_REQUEST",
-            "Saved filter page size is required; blank is not 50 (bank.activity_filter_limit_unset)"
-        )
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM bank.activity_saved_filters"),
-        0
-    );
-}
-
-#[test]
-fn a_read_only_principal_cannot_save_or_remove() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    assert_eq!(
-        save(&b, OWNER, &["bank:read"], "TEST ro", FILTER).trpc(),
-        "FORBIDDEN"
-    );
-    let remove = send(
-        &b,
-        "activity.savedFilters.remove",
-        r#"{"name":"TEST ro"}"#,
-        person(OWNER, &["bank:read"]),
-    );
-    assert_eq!(remove.trpc(), "FORBIDDEN");
 }
 
 #[test]

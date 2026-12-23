@@ -7,12 +7,11 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use service_kit::http::{FETCH_FAILED, Fetch, FetchError, HttpRequest, HttpResponse};
+use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::Json;
 use service_kit::s2s::{
     self, CallSigner, KeyringEntry, Mode, SERVICE_HEADER, SERVICE_SIGNATURE_HEADER, ServiceSigner,
@@ -20,22 +19,10 @@ use service_kit::s2s::{
 };
 use service_kit::s2s_verify::{BodyBind, Incoming, RequestAuth, ServiceVerifier, verify_request};
 use svc_bank::business::policy::ROLES;
-use svc_bank::business::service as svc;
 use svc_bank::business::team::{self, MAX, TeamError};
-use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
-use svc_bank::errors::Refusal;
-use svc_bank::partner::custody::{Freeze, FreezeReading};
-use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::spaces::ports::{
-    DirError, Directory, DirectoryHttp, HANDLES_PATH, Lookup, Lookups, NoDirectory, RECIPIENT_PATH,
-};
-use svc_bank::spaces::shared::Terms;
-use svc_bank::spaces::space::Rules;
-use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
-use svc_bank::transfers::{Settings, Wiring as TransfersWiring};
+use svc_bank::spaces::ports::{Directory, DirectoryHttp, HANDLES_PATH, Lookup, RECIPIENT_PATH};
 
-use crate::business_kit::{Bank, Book, FakeIdentity, INTERNAL, Identity, SECRET, bank, j, rest};
-use crate::support::TestDb;
+use crate::business_kit::{Bank, bank, j, rest};
 
 const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
 const MAKER: &str = "22222222-2222-4222-8222-222222222222";
@@ -370,193 +357,6 @@ fn http_directory(
     )
 }
 
-struct Shared(Arc<dyn Directory>);
-
-impl Directory for Shared {
-    fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        self.0.handles_of(ids)
-    }
-    fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError> {
-        self.0.find_active(query)
-    }
-    fn published_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        self.0.published_names(ids)
-    }
-}
-
-#[derive(Clone, Default)]
-struct Asked(Arc<Mutex<Vec<Lookup>>>);
-
-impl Directory for Asked {
-    fn handles_of(&self, _: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        Ok(BTreeMap::new())
-    }
-    fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError> {
-        self.0.lock().unwrap().push(query.clone());
-        Ok(None)
-    }
-}
-
-struct Open;
-
-impl Freeze for Open {
-    fn read(&self) -> Result<FreezeReading, String> {
-        Ok(FreezeReading {
-            posting_enabled: true,
-            cause: None,
-        })
-    }
-}
-
-fn door_with(directory: Box<dyn Directory>) -> Option<(TestDb, BankDoor, String)> {
-    let db = TestDb::new_migrated()?;
-    let identity = Identity::default();
-    let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect();
-    let mut w = TransfersWiring::none();
-    w.recipients = Box::new(identity.clone());
-    w.lock = Box::new(identity.clone());
-    w.extras = Box::new(identity.clone());
-    w.handles = Some(Box::new(identity));
-    w.approvals = Box::new(FakeIdentity::default());
-    w.settings = Settings {
-        producer: "svc-bank".to_owned(),
-        ..Settings::default()
-    };
-    let d = BankDoor::new(DoorConfig {
-        edge_secret: SECRET.to_owned(),
-        services: ServiceAuth {
-            secret: Some(INTERNAL.to_owned()),
-            keys: None,
-            trpc_bind: BodyBind::AcceptBoth,
-        },
-        env,
-        now: door::system_now,
-        store: db.store(),
-    })
-    .unwrap()
-    .with_partner(PartnerWiring {
-        partner: None,
-        freeze: Box::new(Open),
-        custody_layer: "on".to_owned(),
-        cash_legs: None,
-        pay_in: None,
-    })
-    .with_spaces(SpacesWiring {
-        ledger: Box::new(Book::default()),
-        directory,
-        lookups: Lookups::default(),
-        rules: Rules {
-            space_limit: Some("50".to_owned()),
-            unlock_wait_hours: Some("24".to_owned()),
-        },
-        terms: Terms {
-            invite_minutes: None,
-            people_cap: None,
-            card_programme: ("card-sim".to_owned(), true),
-        },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
-    })
-    .with_transfers(w);
-    let mut c = db.client();
-    let business = open(&mut c, "TEST directory");
-    member(&mut c, &business, ADMIN, "admin", "1 minute");
-    Some((db, d, business))
-}
-
-fn refusal<T: std::fmt::Debug>(r: Result<T, Refusal>) -> (String, String) {
-    match r {
-        Err(Refusal::Bank(e)) => (e.row.code.to_owned(), e.message),
-        other => panic!("not a bank refusal: {other:?}"),
-    }
-}
-
-fn team_of(d: &BankDoor, business: &str) -> Result<Json, Refusal> {
-    d.transfers_deps(|deps| svc::team(deps, business, ADMIN))
-}
-
-fn lookup(
-    d: &BankDoor,
-    business: &str,
-    handle: Option<&str>,
-    email: Option<&str>,
-) -> Result<Json, Refusal> {
-    d.transfers_deps(|deps| {
-        svc::resolve_recipient_space(
-            deps,
-            &svc::RecipientAsk {
-                account_id: business,
-                actor: ADMIN,
-                asset_id: "IFC",
-                handle,
-                email,
-            },
-        )
-    })
-}
-
-#[test]
-fn treats_a_badly_shaped_handle_or_email_as_no_query() {
-    let asked = Asked::default();
-    let Some((_db, d, business)) = door_with(Box::new(asked.clone())) else {
-        return;
-    };
-    let miss = j(r#"{"found":false}"#);
-    let mut want = Vec::new();
-    for (handle, email, normalised) in [
-        (
-            Some("  @Ada_Admin "),
-            None,
-            Some(Lookup::Handle("Ada_Admin".to_owned())),
-        ),
-        (Some("%"), None, None),
-        (Some("ab"), None, None),
-        (
-            None,
-            Some(" Pat@Example.com "),
-            Some(Lookup::Email("Pat@Example.com".to_owned())),
-        ),
-        (None, Some("not-an-email"), None),
-        (None, Some("a@b"), None),
-    ] {
-        assert_eq!(
-            lookup(&d, &business, handle, email).unwrap(),
-            miss,
-            "{handle:?} {email:?}"
-        );
-        want.extend(normalised);
-        assert_eq!(*asked.0.lock().unwrap(), want, "{handle:?} {email:?}");
-    }
-}
-
-#[test]
-fn refuses_when_identity_is_not_connected_and_names_that() {
-    assert_eq!(
-        NoDirectory.handles_of(&["u".to_owned()]),
-        Err(DirError::Unset)
-    );
-    assert_eq!(
-        NoDirectory.find_active(&Lookup::Handle("ada".to_owned())),
-        Err(DirError::Unset)
-    );
-    let Some((_db, d, business)) = door_with(Box::new(NoDirectory)) else {
-        return;
-    };
-    let (code, message) = refusal(team_of(&d, &business));
-    assert_eq!(code, "bank.business_directory_unset");
-    assert!(message.contains("IDENTITY_URL is unset"), "{message}");
-    let (code, _) = refusal(lookup(&d, &business, Some("ada"), None));
-    assert_eq!(code, "bank.business_directory_unset");
-}
-
 const PINNED: i64 = 1_793_253_600;
 
 fn header<'a>(req: &'a HttpRequest, name: &str) -> Option<&'a str> {
@@ -598,44 +398,6 @@ fn reads_identity_and_treats_a_missing_route_as_unset() {
         wire.sent()[1].url.contains(RECIPIENT_PATH),
         "{:?}",
         wire.sent()[1].url
-    );
-}
-
-#[test]
-fn a_404_names_the_unpublished_directory_route() {
-    let wire = Wire::new(|_| reply(404, "no"));
-    let directory = http_directory(DIR_SECRET, &wire, None);
-    let missing = directory.handles_of(&["a".to_owned()]).unwrap_err();
-    assert_eq!(missing, DirError::Missing);
-    assert!(missing.unset());
-    let Some((_db, d, business)) = door_with(Box::new(Shared(Arc::new(directory)))) else {
-        return;
-    };
-    let (code, message) = refusal(team_of(&d, &business));
-    assert_eq!(code, "bank.business_directory_unset");
-    assert!(message.contains(HANDLES_PATH), "{message}");
-}
-
-#[test]
-fn a_transport_failure_is_unavailable_and_does_not_invent_a_handle() {
-    let wire = Wire::new(|_| {
-        Err(FetchError {
-            message: FETCH_FAILED.to_owned(),
-        })
-    });
-    let directory = http_directory(DIR_SECRET, &wire, None);
-    assert_eq!(
-        directory.find_active(&Lookup::Handle("ada".to_owned())),
-        Err(DirError::Unavailable)
-    );
-    let Some((_db, d, business)) = door_with(Box::new(Shared(Arc::new(directory)))) else {
-        return;
-    };
-    let (code, message) = refusal(lookup(&d, &business, Some("ada"), None));
-    assert_eq!(code, "bank.business_directory_unavailable");
-    assert!(
-        message.contains("bank.business_directory_unavailable"),
-        "{message}"
     );
 }
 

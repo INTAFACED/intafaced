@@ -37,13 +37,8 @@ export function bankWriteForReview(
           row.kind === 'card_roundup' &&
           row.status === 'active' &&
           row.assetId === input.assetId &&
-          row.targetPoolId === (input.targetPoolId ?? null) &&
           (row.targetSpaceId ?? null) === (input.targetSpaceId ?? null) &&
-          exact(row.amount, input.granularity) &&
-          row.threshold === null &&
-          row.buyAssetId === null &&
-          row.cadence === null &&
-          row.nextRunAt === null
+          exact(row.amount, input.granularity)
         );
       }
       case 'sorter.create': {

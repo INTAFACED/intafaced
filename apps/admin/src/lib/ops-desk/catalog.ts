@@ -9,8 +9,11 @@ import {
   P2P_OPS_DISPUTE_RATE24H,
 } from '@intafaced/contracts/p2p-ops-procedures';
 import { P2P_DISPUTES_BACKLOG, P2P_DISPUTES_LIST } from '@intafaced/contracts/p2p-disputes-procedures';
-import { BANK_OPS_CUSTOMER_BALANCES, BANK_OPS_CUSTOMER_BALANCE_ENTRIES } from '@intafaced/contracts/bank-ops-procedures';
-import { BANK_OPS_TRANSFER_DETAIL } from '@intafaced/contracts/bank-ops-2-procedures';
+import {
+  BANK_OPS_CUSTOMER_BALANCES,
+  BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
+  BANK_OPS_TRANSFER_DETAIL,
+} from '@intafaced/contracts/bank-ops-procedures';
 import { BANK_HEALTH } from '@intafaced/contracts/bank-health-procedures';
 import { BANK_EARN_POOLS } from '@intafaced/contracts/bank-earn-procedures';
 

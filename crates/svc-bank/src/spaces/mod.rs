@@ -10,11 +10,7 @@ use space::Rules;
 
 #[derive(Debug, Clone, Default)]
 pub struct Tables {
-    pub account_terms: Option<String>,
     pub currencies: Option<String>,
-    pub plans: Option<String>,
-    pub fees: Option<String>,
-    pub dormancy: Option<String>,
 }
 
 pub struct Wiring {

@@ -13,13 +13,10 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::ports::{Ledger, PostFailure};
 use crate::spaces::space::pg;
-use crate::transfers::Approvals;
-use crate::transfers::ports::RecipientState;
 
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub native_asset_id: String,
-    pub risk_wording: Option<String>,
     pub interest_accrual: bool,
 }
 
@@ -27,7 +24,6 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             native_asset_id: "IFC".to_owned(),
-            risk_wording: None,
             interest_accrual: true,
         }
     }
@@ -37,8 +33,6 @@ pub struct Deps<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn Ledger,
     pub custody_layer: &'a str,
-    pub recipients: &'a dyn RecipientState,
-    pub approvals: &'a dyn Approvals,
     pub settings: &'a Settings,
     pub now: Instant,
 }
@@ -246,11 +240,8 @@ mod tests {
         for code in [
             "bank.pool_not_found",
             "bank.pool_conflict",
-            "bank.pool_status_unchanged",
-            "bank.pool_status_stale",
             "bank.unbond_not_confirmed",
             "bank.position_unbonding",
-            "bank.earn_release_failed",
             "bank.earn_rate_unset",
             "bank.native_asset_not_earnable",
             "bank.position_not_found",
@@ -259,31 +250,21 @@ mod tests {
             "bank.position_conflict",
             "bank.position_id_required",
             "bank.position_pending",
-            "bank.auto_renew_fixed_only",
-            "bank.position_matured",
             "bank.account_not_active",
-            "bank.earn_renew_failed",
             "bank.earn_principal_mismatch",
             "bank.pool_closed",
             "bank.below_minimum",
             "bank.pool_underfunded",
             "bank.pool_terms_invalid",
-            "bank.fixed_pool_rate_locked",
-            "bank.pool_rate_unchanged",
-            "bank.earn_risk_wording_unset",
             "bank.recipient_check_unset",
             "bank.recipient_check_unavailable",
             "bank.asset_paused",
             "bank.asset_pause_unreadable",
             "bank.interest_accrual_disabled",
-            "bank.accrual_day_not_begun",
             "bank.earn_pools_list_limit_unset",
             "bank.earn_positions_list_limit_unset",
             "bank.earn_interest_list_limit_unset",
-            "bank.earn_rate_history_limit_unset",
             "bank.earn_resume_pending_limit_unset",
-            "bank.earn_renew_batch_limit_unset",
-            "bank.earn_release_batch_limit_unset",
             "bank.validation_failed",
             "bank.no_partner_bank",
         ] {

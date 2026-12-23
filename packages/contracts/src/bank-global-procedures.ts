@@ -59,7 +59,6 @@ export const globalValidationSchema = z.object({
     z.object({ status: z.literal('matched'), bic: z.string(), bankName: z.string() }),
   ]),
 });
-export type GlobalValidation = z.output<typeof globalValidationSchema>;
 
 export const globalQuoteSchema = z.object({
   quoteId: z.string().guid(),
@@ -502,20 +501,3 @@ export const BANK_GLOBAL_RECEIPT = defineProcedure({
     { verdict: 'refuse', input: { id: 'not-a-send' } },
   ],
 });
-
-export const BANK_GLOBAL_PROCEDURES = [
-  BANK_GLOBAL_PARTNER,
-  BANK_GLOBAL_CORRIDORS_LIST,
-  BANK_GLOBAL_RECIPIENTS_VALIDATE,
-  BANK_GLOBAL_RECIPIENTS_ADD,
-  BANK_GLOBAL_RECIPIENTS_LIST,
-  BANK_GLOBAL_RECIPIENTS_REMOVE,
-  BANK_GLOBAL_QUOTE,
-  BANK_GLOBAL_SEND,
-  BANK_GLOBAL_LIST,
-  BANK_GLOBAL_HOLD_GET,
-  BANK_GLOBAL_HOLD_UPLOAD_PROOF,
-  BANK_GLOBAL_CANCEL,
-  BANK_GLOBAL_RECALL,
-  BANK_GLOBAL_RECEIPT,
-] as const;
