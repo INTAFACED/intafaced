@@ -146,6 +146,21 @@ export const crossesTrigger = (side: 'buy' | 'sell', trigger: VenueTrigger, pric
 const significantFigures = (price: Amount): number => formatAmount(price).replace('.', '').replace(/^0+/, '').length;
 export const toMoney = (a: Amount): Amount => (a / MONEY_UNIT) * MONEY_UNIT;
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
+/** Read when somebody first asks for it: hundreds of books come every second, and most of them nobody looks at. */
+function bookOf({ bids, asks, timeMs }: RealBook, sequence: number): NonNullable<Market['book']> {
+  let bid: readonly Level[] | undefined;
+  let ask: readonly Level[] | undefined;
+  return {
+    get bids() {
+      return (bid ??= levelsOf(bids));
+    },
+    get asks() {
+      return (ask ??= levelsOf(asks));
+    },
+    at: new Date(timeMs),
+    sequence,
+  };
+}
 const maybe = (value: string | null): Amount | null => (value === null ? null : parseAmount(value));
 
 /**
@@ -199,6 +214,7 @@ export class PracticeEngine {
       };
       this.traded.set(market.symbol, market);
     }
+    this.listingChanged();
   }
 
   coins(): string[] {
@@ -325,7 +341,7 @@ export class PracticeEngine {
     const m = this.traded.get(symbolOf(book.coin));
     if (!m) return;
     m.sequence = Math.max(m.sequence + 1, book.timeMs * 1_000);
-    m.book = { bids: levelsOf(book.bids), asks: levelsOf(book.asks), at: new Date(book.timeMs), sequence: m.sequence };
+    m.book = bookOf(book, m.sequence);
     m.fresh.book = true;
     this.taken.delete(m.symbol);
     this.back(m);
@@ -404,6 +420,7 @@ export class PracticeEngine {
     m.book = null;
     if (m.away) return;
     m.away = { since: m.prices?.at ?? this.clock(), why };
+    this.listingChanged();
     const refusal: VenueRefusal = { venueId: this.options.id, code: 'feed_stale', detail: this.awayWords(m) };
     for (const tell of m.bookListeners) tell(refusal);
     for (const tell of m.tradeListeners) tell([], refusal);
@@ -411,8 +428,13 @@ export class PracticeEngine {
 
   /** A market is back only when both its book and its prices are new. */
   private back(m: Market): void {
-    if (m.away && m.fresh.book && m.fresh.prices) m.away = null;
+    if (!m.away || !m.fresh.book || !m.fresh.prices) return;
+    m.away = null;
+    this.listingChanged();
   }
+
+  /** A market came, went away or is back. */
+  protected listingChanged(): void {}
 
   protected awayWords(m: Market): string {
     return `The live prices of ${m.symbol} are away. Until they are back you can only cancel, and nothing is filled.`;

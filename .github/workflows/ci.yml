@@ -1011,7 +1011,7 @@ jobs:
         run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
 
   desk:
-    name: Perp desk frame (${{ matrix.shard }}/7)
+    name: Perp desk frame (${{ matrix.shard }}/14)
     needs: [changes]
     if: needs.changes.outputs.money_screens == 'true'
     runs-on: ubuntu-24.04
@@ -1019,7 +1019,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -1036,7 +1036,7 @@ jobs:
         uses: ./.github/actions/browser
       - name: Perp desk frame on the demo world
         env:
-          PERPS_FIT_SHARD: ${{ matrix.shard }}/7
+          PERPS_FIT_SHARD: ${{ matrix.shard }}/14
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
 
   money:

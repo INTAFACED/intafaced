@@ -82,8 +82,30 @@ export interface UserVenueRequest {
   readonly rawBody: string;
 }
 
+/** What was made of an answer that can't change any more. A venue that gives many readers one frozen answer has it packed once. */
+function madeOnce<T>(kept: WeakMap<object, T>, of: unknown, make: () => T): T {
+  if (of === null || typeof of !== 'object' || !Object.isFrozen(of)) return make();
+  const before = kept.get(of);
+  if (before !== undefined) return before;
+  const made = make();
+  kept.set(of, made);
+  return made;
+}
+const wires = new WeakMap<object, unknown>();
+const texts = new WeakMap<object, string>();
+
+const wireOf = (value: unknown): unknown => madeOnce(wires, value, () => Object.freeze(encodeVenueWire(value)));
+
 export function userVenueAnswerJson(payload: unknown): string {
-  return JSON.stringify(payload, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
+  return madeOnce(texts, payload, () => {
+    try {
+      return JSON.stringify(payload);
+    } catch (err) {
+      // An answer that still holds a bigint: a function called for every value is slow, so only such an answer pays for it.
+      if (!(err instanceof TypeError)) throw err;
+      return JSON.stringify(payload, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
+    }
+  });
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -140,7 +162,7 @@ export async function answerUserVenue(
       venue,
       read.args.map((name) => body[name]),
     );
-    return [200, encodeVenueWire(value)];
+    return [200, wireOf(value)];
   } catch (err) {
     if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }];
     if (err instanceof VenueWireError) return [400, { error: err.message }];
