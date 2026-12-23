@@ -11,7 +11,7 @@ const AT = '2026-12-13T00:00:00.000Z';
 const TX = `0x${'ab'.repeat(32)}`;
 type Asked = { moveId: string; amount: string; wallet: string; direction?: string; walletSignature: string; stepUpApprovalId: string };
 
-function world(kept: Partial<Asked>[] = []) {
+function world(kept: Partial<Asked>[] = [], trading = '0') {
   const server = { approved: [] as { fields: Record<string, string> }[], asked: [] as Asked[], lose: 1, signed: [] as string[] };
   const move = (m: Partial<Asked>, status: 'opening' | 'sent') => ({
     id: m.moveId,
@@ -70,7 +70,10 @@ function world(kept: Partial<Asked>[] = []) {
         };
       if (path === '/venue/account-summary') return { ok: true, data: { asOf: AT, value: { asset: 'USDC' } } };
       if (path === '/venue/balances')
-        return { ok: true, data: { asOf: AT, value: [{ asset: 'USDC', free: '0', locked: '0', total: '0', withdrawable: '0' }] } };
+        return {
+          ok: true,
+          data: { asOf: AT, value: [{ asset: 'USDC', free: trading, locked: '0', total: trading, withdrawable: trading }] },
+        };
       return { ok: false, reason: 'error', message: `unread ${path}` };
     },
   };
@@ -163,5 +166,18 @@ it('opened with an amount, it is filled in from the account that holds money, an
   expect(w.server.approved).toEqual([]);
   expect(w.server.asked).toEqual([]);
   expect(w.server.signed).toEqual([]);
+  sheet.close();
+});
+
+// Catches: the From list saying "Not known" for the trading account right after the sheet showed what it holds (#16857).
+it('the From list shows the amount the sheet shows for each account', async () => {
+  const sheet = await open(world([], '25'));
+  expect(sheet.says()).toContain('25.00 available in your trading account');
+  await sheet.press(/^Trading account/);
+  expect(sheet.says()).toMatch(/Trading account25\.00 USDC(?!\d)/);
+  expect(sheet.says()).toContain('Spending account1,000.00 USDC · At TEST partner bank');
+  expect(sheet.says()).not.toContain('Not known');
+  await sheet.press(/^Spending account/);
+  expect(sheet.says()).toContain('1,000.00 available in your spending account');
   sheet.close();
 });
