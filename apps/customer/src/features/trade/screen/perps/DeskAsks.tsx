@@ -9,7 +9,7 @@ import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
-import { useWaitInAddress } from './waits';
+import { useWaitInAddress, useWaitReviewed } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
 
@@ -19,6 +19,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
   useCommandValue('market', parts.market.symbol);
   useWaitInAddress(parts.owner);
+  const reviewed = useWaitReviewed();
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
   const [review, setReview] = useState<CancelAsk | PositionAsk | null>(null);
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
@@ -28,6 +29,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
       size: order.size ?? '',
       ...(order.price ? { price: order.price } : {}),
       whole: order.value ? { value: order.value } : {},
+      ...(order.take ? { take: order.take } : {}),
     });
     return taken !== false;
   };
@@ -45,7 +47,8 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (!taken) return;
     if (taken.kind === 'order') {
       if (keepsTyped && filledEarly.current === taken) reviewWhatStands(taken);
-      else put(taken);
+      else if (!put(taken)) return;
+      reviewed(taken.wait);
     } else if (taken.kind !== 'alert') setReview(taken);
     else
       openDeskAlert({
@@ -62,7 +65,14 @@ export function DeskAsks({ parts }: { parts: Parts }) {
         <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
       ) : (
         <Suspense fallback={null}>
-          <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+          <PositionAsked
+            ask={review}
+            perps={parts.perps}
+            status={parts.status}
+            owner={parts.owner}
+            onRead={() => reviewed(review.wait)}
+            onClose={onClose}
+          />
         </Suspense>
       )}
     </div>

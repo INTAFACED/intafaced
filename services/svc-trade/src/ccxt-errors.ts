@@ -3,7 +3,7 @@ import { type ExchangeErrorCode } from '@intafaced/exchange-contract';
 import { LedgerError, MoneyError } from '@intafaced/ledger-client';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
 import { TradingControlError } from './controls/trading-controls.js';
-import { POSTING_FROZEN, publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
+import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 
 export interface CcxtErrorBody {
   code: ExchangeErrorCode;
@@ -190,13 +190,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.min_fee_recipe_unavailable': { ccxt: 'BadRequest', status: 400 },
   'trade.paper_fill_refused': { ccxt: 'NotSupported', status: 403 },
   'trade.paper_options_balance_unset': { ccxt: 'BadRequest', status: 400 },
-  'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 400 },
-  'trade.paper_option_no_position': { ccxt: 'InvalidOrder', status: 422 },
-  'trade.paper_option_terms_incomplete': { ccxt: 'BadSymbol', status: 400 },
-  'trade.paper_option_expired': { ccxt: 'InvalidOrder', status: 400 },
-  'trade.paper_option_not_marketable': { ccxt: 'InvalidOrder', status: 400 },
-  'trade.paper_option_post_only': { ccxt: 'InvalidOrder', status: 400 },
-  'trade.paper_option_asset_mismatch': { ccxt: 'BadSymbol', status: 400 },
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.amend_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
@@ -357,9 +350,6 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
 
   if (err instanceof LedgerError) {
     const intafacedCode = publicLedgerCode(err);
-    if (intafacedCode === POSTING_FROZEN) {
-      return { status: 400, body: { code: 'OnMaintenance', message: publicLedgerMessage(err), intafacedCode } };
-    }
     if (intafacedCode === SETTLEMENT_PENDING) {
       return {
         status: 503,

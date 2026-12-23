@@ -51,7 +51,8 @@ export const whereCopy = defineCopy('money.where', {
   Vault: 'Vault',
   'Lock-up ends': 'Lock-up ends',
   'Source venue vault': '{venue}’s own figure for your position in this vault',
-  'Vaults unread': '{venue} didn’t give your vault positions ({detail}), so none is shown or counted here.',
+  'Vaults not offered': 'If you have money in a {venue} vault, it isn’t shown or counted here.',
+  'Vaults unread': 'What you hold in {venue} vaults couldn’t be read just now, so it isn’t shown or counted here.',
   'Account value': '{venue} counts your venue account’s value at {amount} {asset}, vault balances included.',
   'Parts add up': 'Your balances and vault positions here add up to the same {amount} {asset}.',
   'Parts differ': 'Balances + vaults = {amount} {asset}; {venue} includes open position P&L.',
@@ -164,7 +165,7 @@ export const whereCopy = defineCopy('money.where', {
   'Connect first': 'Connect your wallet to see what it holds and your venue account.',
   'Holdings change rule': 'Worked out from your balances, trades, funding, deposits and withdrawals, at published prices.',
   'Holdings change then unknown':
-    '“Not known” means the venue didn’t list everything that changed this amount, or that you had a position open at that moment.',
+    '“Not known” means some of what changed this amount isn’t in the lists we read, or you had a position open at that moment.',
   'Holdings change credits unavailable': 'The venue did not report its credits from outside, so starting amounts cannot be worked out.',
   Reading: 'Reading…',
   'Trading unread': 'Your trading account can’t be read right now.',

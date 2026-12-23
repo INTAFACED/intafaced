@@ -3,7 +3,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
 import { useSendReview } from '../../venue/use-send-review';
-import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
@@ -13,7 +13,9 @@ import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
+import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
+import { usePractice } from '../../../../shared/practice';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
@@ -97,6 +99,7 @@ import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { WaitingOrders } from '../perps/WaitingOrders';
+import { openSearch } from '../../../../shared/search-entry';
 import { useSummit } from '../summit/summit-context';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
@@ -108,10 +111,14 @@ import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
 import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
+import { useRowStop } from './use-row-stop';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
 import { deskName } from '../../venue/desk-name';
+import { takeCopy } from '../../take/take-copy';
+
+const ShareTrade = lazyPart(() => import('../../take/ShareTrade').then((m) => ({ default: m.ShareTrade })));
 
 function VenueCalculatorWithFees({
   market,
@@ -243,6 +250,26 @@ export function Blotter({
       {t('All venues')}
     </Button>
   ) : null;
+  // Summit's panel is as wide as the screen, so its head holds this key. The other desks' panel is narrow: there it stands on the title's line,
+  // and on a phone on a line of its own.
+  const hurtKey =
+    only || (tab !== 'positions' && tab !== 'venues') ? null : (
+      <Button
+        tone={summit ? 'bare' : 'secondary'}
+        size="sm"
+        onClick={() => void openSearch('what can hurt me')}
+        data-testid="perps-what-can-hurt-me"
+      >
+        {t('What can hurt me')}
+      </Button>
+    );
+  const headed =
+    (summit && hurtKey) || venuesKey ? (
+      <>
+        {summit ? hurtKey : null}
+        {venuesKey}
+      </>
+    ) : null;
   const empty = (kind: DeskEmptyKind, text: string) => ({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? deskName(market.baseAsset)} onTrade={desk.onTrade} />,
   });
@@ -272,8 +299,9 @@ export function Blotter({
           label={t('Positions')}
         />
       )}
+      {summit ? null : hurtKey}
       {summit && !only ? <div className="pd-tabs-side" ref={setSide} /> : null}
-      {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
+      {headed && headKeys ? createPortal(headed, headKeys) : headKeys === undefined ? headed : null}
       {tab === 'venues' ? desk.allVenues : null}
       {drop.review}
       {tab === 'funding' ? <VenueFunding market={market} markets={perps} owner={owner} venueName={status.venue.displayName} /> : null}
@@ -296,7 +324,7 @@ export function Blotter({
           perps={perps}
           owner={owner}
           run={run}
-          venueName={status.venue.displayName}
+          status={status}
           reversesTogether={status.reversesTogether ?? (status.ordersPerAction ?? 1) >= 2}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
@@ -417,7 +445,7 @@ function PositionsTable({
   perps,
   owner,
   run,
-  venueName,
+  status,
   reversesTogether,
   closeSlippageBps,
   onDone,
@@ -435,7 +463,7 @@ function PositionsTable({
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
-  venueName: string;
+  status: VenueUp;
   reversesTogether: boolean;
   closeSlippageBps: number | null;
   onDone: () => void;
@@ -455,12 +483,15 @@ function PositionsTable({
   const pos = positionCopy.useCopy().t;
   const summit = useSummit();
   const docked = useAppProduct() === 'desktop';
+  const venueName = status.venue.displayName;
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
   const protections = saidBy(exits).data?.protections ?? null;
   const lostOf = (row: VenuePosition) => lostStop(row, protections, fills, resting);
-  const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse'; position: VenuePosition } | null>(null);
+  const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse' | 'share'; position: VenuePosition } | null>(null);
+  const share = takeCopy.useCopy().t;
+  const practice = usePractice();
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
@@ -475,8 +506,9 @@ function PositionsTable({
     true,
     summit ? URGENT_FIRST : OPENING_SORT,
   );
-  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts);
-  const pick = useRowPick(rows, symbolOf, symbolOf);
+  const rowStop = useRowStop({ owner, reads: { ...reads, positions: said.data?.value ?? null }, perps, status, onDone, headAt: totalsAt });
+  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, rowStop.picked !== null);
+  const pick = useRowPick(rowStop.picked ? [] : rows, symbolOf, symbolOf);
   const inView = useRowInView();
   const closeOf = (row: VenuePosition) => (
     <CloseControl
@@ -491,6 +523,12 @@ function PositionsTable({
     />
   );
   const keysOf = (row: VenuePosition) => (
+    <>
+      {rowStop.isPicked(row.symbol) ? rowStop.keysCell() : ownKeysOf(row)}
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
+    </>
+  );
+  const ownKeysOf = (row: VenuePosition) => (
     <>
       <Button
         tone="secondary"
@@ -516,7 +554,18 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
-      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
+      {practice ? null : (
+        <>
+          {' '}
+          <Button
+            tone="secondary"
+            aria-label={share('Share on row', { symbol: deskName(row.symbol) })}
+            onClick={() => setOpen({ kind: 'share', position: row })}
+          >
+            {share('Share')}
+          </Button>
+        </>
+      )}
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
@@ -635,7 +684,14 @@ function PositionsTable({
             key: 'stop',
             label: pos('Stop'),
             align: 'end' as const,
-            cell: (row: VenuePosition) => <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />,
+            cell: (row: VenuePosition) =>
+              rowStop.isPicked(row.symbol) ? (
+                rowStop.stopCell()
+              ) : (
+                <span {...(stopFor.get(row.symbol)?.kind === 'set' ? rowStop.tipOf(row.symbol) : {})}>
+                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />
+                </span>
+              ),
             cellMarks: () => ({ 'data-cell': 'stop' }),
           },
         ]
@@ -644,7 +700,13 @@ function PositionsTable({
     { key: 'actions', label: '', cell: closeOf, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
-    <div data-testid="venue-positions" data-lit-keys="row" data-last-known={said.quiet || undefined} {...(summit ? still.holds : {})}>
+    <div
+      data-testid="venue-positions"
+      data-lit-keys="row"
+      data-last-known={said.quiet || undefined}
+      {...(summit ? still.holds : {})}
+      {...rowStop.table}
+    >
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
@@ -666,9 +728,12 @@ function PositionsTable({
           empty={desk.empty}
         />
       )}
-      <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
+      {rowStop.head ?? (
+        <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
+      )}
       {said.quiet ? <LastSaidLine of={said.data} /> : <AsOfLine of={positions} />}
-      {open && dialogMarket && open.kind !== 'reverse' ? (
+      {rowStop.sheet}
+      {open && dialogMarket && (open.kind === 'protect' || open.kind === 'stop') ? (
         <ProtectDialog
           market={dialogMarket}
           position={liveOf(open.position.symbol)}
@@ -695,6 +760,15 @@ function PositionsTable({
           onClose={() => setOpen(null)}
           onSetStop={(position) => setOpen({ kind: 'stop', position })}
         />
+      ) : null}
+      {open?.kind === 'share' ? (
+        <Suspense fallback={null}>
+          <ShareTrade
+            owner={owner}
+            own={{ symbol: open.position.symbol, side: open.position.side, openedAt: null, closedAt: null }}
+            onClose={() => setOpen(null)}
+          />
+        </Suspense>
       ) : null}
     </div>
   );
@@ -751,6 +825,16 @@ function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
   const part = Number(percent);
   return part >= 1 && part <= 100 ? part : null;
+}
+
+/** What became of a close. It stands under its row, where it can end below the edge of the panel, so each new one brings itself into view. */
+function CloseSays({ children, ...line }: { children: string; role: string; className?: string; 'data-testid': string }) {
+  const reveal = useReveal<HTMLParagraphElement>(children, { onMount: true });
+  return (
+    <p {...line} ref={reveal}>
+      {children}
+    </p>
+  );
 }
 
 export function CloseControl({
@@ -942,7 +1026,6 @@ export function CloseControl({
     return order.status === 'filled' ? v('Outcome filled') : v('Read back', { status: word(v, 'status', order.status) });
   }
   const sentEnd = result && settled.find(({ close }) => close.intent.clientOrderKey === result.key);
-  const revealEnd = useReveal<HTMLParagraphElement>(sentEnd?.order.status ?? '');
 
   const notes = (
     <>
@@ -957,9 +1040,9 @@ export function CloseControl({
         </p>
       ) : null}
       {refused ? (
-        <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
+        <CloseSays className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
           {refused}
-        </p>
+        </CloseSays>
       ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
@@ -967,29 +1050,29 @@ export function CloseControl({
         </p>
       ) : null}
       {result ? (
-        <p role="status" data-testid="venue-close-outcome" ref={revealEnd}>
+        <CloseSays role="status" data-testid="venue-close-outcome">
           {t('Close sent', {
             amount: shown(displayAmount(result.amount)),
             asset: result.asset,
             outcome: sentEnd ? endSaid(sentEnd.order) : outcomeText(v, result.result),
           })}
-        </p>
+        </CloseSays>
       ) : null}
       {settled
         .filter(({ close }) => close.intent.clientOrderKey !== saidNow)
         .map(({ close, order }) => (
-          <p key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
+          <CloseSays key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
             {closeSaid(close, endSaid(order))}
-          </p>
+          </CloseSays>
         ))}
       {lost
         .filter((one) => one.state !== 'sending')
         .map((one) => (
           <Fragment key={one.intent.clientOrderKey}>
             {one.intent.clientOrderKey === saidNow ? null : (
-              <p role="status" data-testid="venue-close-unanswered">
+              <CloseSays role="status" data-testid="venue-close-unanswered">
                 {closeSaid(one, outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }))}
-              </p>
+              </CloseSays>
             )}
             {one.clientOrderId ? (
               <ReadBack

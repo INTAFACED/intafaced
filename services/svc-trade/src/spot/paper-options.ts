@@ -1,22 +1,14 @@
 import { claimRow, type Queryable } from '@intafaced/db';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
-import type { Sql, TransactionSql } from 'postgres';
+import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { CLOSE_EVENT, spotOrderMove } from './order-status.js';
 import type { OptionContractTerms, OptionQuoteSource } from './options-outside-quotes.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
-import { TradeError, type Market, type TimeInForce } from './types.js';
+import { TradeError } from './types.js';
 
 const PAPER_OPTIONS_BALANCE_UNSET = 'trade.paper_options_balance_unset' as const;
-const PAPER_OPTIONS_BUYING_POWER = 'trade.paper_options_buying_power' as const;
-const PAPER_OPTION_NO_POSITION = 'trade.paper_option_no_position' as const;
-const PAPER_OPTION_TERMS_INCOMPLETE = 'trade.paper_option_terms_incomplete' as const;
-const PAPER_OPTION_EXPIRED = 'trade.paper_option_expired' as const;
-const PAPER_OPTION_NOT_MARKETABLE = 'trade.paper_option_not_marketable' as const;
-const PAPER_OPTION_POST_ONLY = 'trade.paper_option_post_only' as const;
-const PAPER_OPTION_ASSET_MISMATCH = 'trade.paper_option_asset_mismatch' as const;
 const PAPER_OPTIONS_ASSET = 'USDC';
-const PAPER_OPTION_TIFS: readonly TimeInForce[] = ['GTC', 'IOC', 'FOK', 'PO'];
 
 export interface PaperOptionMarkSource {
   markAt(underlying: string, at: Date): Promise<Amount | null>;
@@ -88,14 +80,8 @@ export interface PaperOptionPosition {
   readonly paper: true;
 }
 
-export type PaperOptionOutcome =
-  { readonly kind: 'filled'; readonly price: Amount } | { readonly kind: 'resting'; readonly reason: 'no_quote' | 'not_marketable' };
-
 const AccountRow = z.object({ asset: z.string(), start_balance: z.string(), cash: z.string() });
 const AccountViewRow = AccountRow.extend({ held: z.string() });
-const ExistsRow = z.object({ id: z.string() });
-const SumRow = z.object({ total: z.string() });
-const HeldRow = z.object({ qty: z.string(), offered: z.string() });
 const PositionRow = z.object({ qty: z.string(), cost: z.string(), realized: z.string() });
 const PositionListRow = z.object({
   market_id: z.string(),
@@ -115,67 +101,12 @@ const DueRow = z.object({ user_id: z.string(), market_id: z.string(), base_asset
 const SettleRow = PositionRow.extend({ option_type: z.enum(['call', 'put']), option_strike: z.string(), contract_size: z.string() });
 const IdRow = z.object({ id: z.string() });
 
-interface Terms {
-  readonly asset: string;
-  readonly contractSize: Amount;
-  readonly underlying: string;
-  readonly type: 'call' | 'put';
-  readonly strike: Amount;
-  readonly expiryAt: Date;
-}
-
-export interface PaperOptionPlace {
-  readonly orderId: string;
-  readonly userId: string;
-  readonly market: Market;
-  readonly side: 'buy' | 'sell';
-  readonly price: Amount;
-  readonly qty: Amount;
-  readonly tif: TimeInForce;
-  readonly now: () => Date;
-  readonly insertOrder: (tx: TransactionSql) => Promise<boolean>;
-}
-
-function paperOptionTerms(market: Market): Terms {
-  if (!market.paper || market.kind !== 'options' || !market.option || market.contractSize == null || market.contractSize <= 0n) {
-    throw new TradeError(`${market.symbol} is not a complete paper option contract`, PAPER_OPTION_TERMS_INCOMPLETE);
-  }
-  return {
-    asset: market.quoteAsset,
-    contractSize: market.contractSize,
-    underlying: market.baseAsset,
-    type: market.option.type,
-    strike: market.option.strike,
-    expiryAt: market.option.expiryAt,
-  };
-}
-
-function paperOptionCost(price: Amount, qty: Amount, contractSize: Amount): Amount {
-  return mul(mul(price, qty, 'ceil'), contractSize, 'ceil');
-}
-
 function intrinsicValue(type: 'call' | 'put', strike: Amount, mark: Amount): Amount {
   const v = type === 'call' ? sub(mark, strike) : sub(strike, mark);
   return v > 0n ? v : 0n;
 }
 
-function paperOptionMatch(side: 'buy' | 'sell', price: Amount, quote: PaperQuote | undefined): PaperOptionOutcome {
-  const facing = side === 'buy' ? quote?.ask : quote?.bid;
-  if (facing == null) return { kind: 'resting', reason: 'no_quote' };
-  if (side === 'buy') {
-    const ask = parseAmount(facing);
-    return price >= ask ? { kind: 'filled', price: ask } : { kind: 'resting', reason: 'not_marketable' };
-  }
-  const bid = parseAmount(facing);
-  return price <= bid ? { kind: 'filled', price: bid } : { kind: 'resting', reason: 'not_marketable' };
-}
-
 const OPEN_STATUSES = ['pending', 'open'];
-
-function assertSameAsset(symbol: string, asset: string, accountAsset: string): void {
-  if (asset === accountAsset) return;
-  throw new TradeError(`${symbol} is priced in ${asset}; the paper options balance is in ${accountAsset}`, PAPER_OPTION_ASSET_MISMATCH);
-}
 
 export class PaperOptionsBook {
   constructor(
@@ -208,18 +139,6 @@ export class PaperOptionsBook {
     `;
   }
 
-  private async heldBy(db: Queryable, userId: string): Promise<Amount> {
-    const [row] = SumRow.array().parse(
-      await db`
-        SELECT COALESCE(SUM(p.hold), 0)::text AS total
-          FROM trade.paper_option_orders p
-          JOIN trade.orders o ON o.id = p.order_id
-         WHERE p.user_id = ${userId} AND p.filled_at IS NULL AND o.status::text = ANY(${OPEN_STATUSES})
-      `,
-    );
-    return parseAmount(row?.total ?? '0');
-  }
-
   async account(userId: string): Promise<PaperOptionsAccount> {
     await this.ensureAccount(this.sql, userId, PAPER_OPTIONS_ASSET);
     const [row] = AccountViewRow.array().parse(
@@ -241,142 +160,6 @@ export class PaperOptionsBook {
       buyingPower: formatAmount(sub(cash, held)),
       paper: true,
     };
-  }
-
-  async place(input: PaperOptionPlace): Promise<PaperOptionOutcome | null> {
-    const terms = paperOptionTerms(input.market);
-    if (!PAPER_OPTION_TIFS.includes(input.tif)) {
-      throw new TradeError(`a paper option order takes GTC, IOC, FOK or post-only, not ${input.tif}`, 'trade.invalid_tif');
-    }
-    if (terms.asset !== PAPER_OPTIONS_ASSET) assertSameAsset(input.market.symbol, terms.asset, PAPER_OPTIONS_ASSET);
-    await this.ensureAccount(this.sql, input.userId, PAPER_OPTIONS_ASSET);
-    const cost = paperOptionCost(input.price, input.qty, terms.contractSize);
-    const quote = await this.quoteOf(input.market.symbol, {
-      underlying: terms.underlying,
-      expiry: terms.expiryAt,
-      strike: formatAmount(terms.strike),
-      type: terms.type,
-    });
-    const match = paperOptionMatch(input.side, input.price, quote);
-    return claimRow(this.sql, {
-      lock: (tx) => tx`
-        SELECT asset, start_balance::text AS start_balance, cash::text AS cash
-          FROM trade.paper_option_accounts WHERE user_id = ${input.userId} FOR UPDATE
-      `,
-      decide: async (rows, tx) => {
-        const [account] = AccountRow.array().parse(rows);
-        if (!account) throw new TradeError('paper options account vanished', PAPER_OPTIONS_BALANCE_UNSET);
-        if (ExistsRow.array().parse(await tx`SELECT id::text AS id FROM trade.orders WHERE id = ${input.orderId}`).length > 0) return null;
-        this.assertOrderable(input, { terms, accountAsset: account.asset, match });
-        const cash = parseAmount(account.cash);
-        if (input.side === 'buy') await this.assertBuyingPower(tx, input, { cost, cash, asset: terms.asset });
-        else await this.assertHeldToSell(tx, input);
-        if (!(await input.insertOrder(tx))) return null;
-        await tx`
-          INSERT INTO trade.paper_option_orders (order_id, user_id, market_id, side, price, qty, hold, wait_reason)
-          VALUES (${input.orderId}, ${input.userId}, ${input.market.id}, ${input.side}, ${formatAmount(input.price)}::numeric,
-                  ${formatAmount(input.qty)}::numeric, ${formatAmount(input.side === 'buy' ? cost : 0n)}::numeric,
-                  ${match.kind === 'resting' ? match.reason : null})
-        `;
-        if (match.kind === 'filled') await this.fill(tx, { ...input, terms, cash, price: match.price });
-        return match;
-      },
-    });
-  }
-
-  private assertOrderable(
-    input: PaperOptionPlace,
-    { terms, accountAsset, match }: { readonly terms: Terms; readonly accountAsset: string; readonly match: PaperOptionOutcome },
-  ): void {
-    if (terms.expiryAt.getTime() <= input.now().getTime()) {
-      throw new TradeError(
-        `${input.market.symbol} expired at ${terms.expiryAt.toISOString()} and takes no new paper order`,
-        PAPER_OPTION_EXPIRED,
-      );
-    }
-    assertSameAsset(input.market.symbol, terms.asset, accountAsset);
-    if (match.kind === 'resting' && (input.tif === 'IOC' || input.tif === 'FOK')) {
-      throw new TradeError(
-        `this ${input.tif} paper order would not fill now (${match.reason === 'no_quote' ? 'the contract has no quote' : 'its price does not reach the quote'}); nothing was placed`,
-        PAPER_OPTION_NOT_MARKETABLE,
-        { reason: match.reason },
-      );
-    }
-    if (match.kind === 'filled' && input.tif === 'PO') {
-      throw new TradeError('this post-only paper order would fill at once against the quote; nothing was placed', PAPER_OPTION_POST_ONLY);
-    }
-  }
-
-  private async assertBuyingPower(
-    tx: TransactionSql,
-    input: PaperOptionPlace,
-    { cost, cash, asset }: { readonly cost: Amount; readonly cash: Amount; readonly asset: string },
-  ): Promise<void> {
-    const power = sub(cash, await this.heldBy(tx, input.userId));
-    if (cost <= power) return;
-    throw new TradeError(
-      `not enough buying power: this paper order costs ${formatAmount(cost)} ${asset} and the paper buying power is ${formatAmount(power)} ${asset}`,
-      PAPER_OPTIONS_BUYING_POWER,
-      { cost: formatAmount(cost), buyingPower: formatAmount(power), asset },
-    );
-  }
-
-  private async assertHeldToSell(tx: TransactionSql, input: PaperOptionPlace): Promise<void> {
-    const [held] = HeldRow.array().parse(
-      await tx`
-        SELECT COALESCE((SELECT qty FROM trade.paper_option_positions
-                          WHERE user_id = ${input.userId} AND market_id = ${input.market.id}), 0)::text AS qty,
-               (SELECT COALESCE(SUM(p.qty), 0) FROM trade.paper_option_orders p JOIN trade.orders o ON o.id = p.order_id
-                 WHERE p.user_id = ${input.userId} AND p.market_id = ${input.market.id} AND p.side = 'sell'
-                   AND p.filled_at IS NULL AND o.status::text = ANY(${OPEN_STATUSES}))::text AS offered
-      `,
-    );
-    const free = sub(parseAmount(held?.qty ?? '0'), parseAmount(held?.offered ?? '0'));
-    if (input.qty <= free) return;
-    throw new TradeError(
-      `a paper sell only closes contracts held: ${formatAmount(free)} of ${input.market.symbol} are free to sell`,
-      PAPER_OPTION_NO_POSITION,
-      { free: formatAmount(free) },
-    );
-  }
-
-  private async fill(
-    tx: TransactionSql,
-    f: PaperOptionPlace & { readonly terms: Terms; readonly cash: Amount; readonly price: Amount },
-  ): Promise<void> {
-    const value = paperOptionCost(f.price, f.qty, f.terms.contractSize);
-    await tx`
-      UPDATE trade.orders
-         SET status = ${spotOrderMove(CLOSE_EVENT.filled, ['open'])}, filled_qty = qty, updated_at = now()
-       WHERE id = ${f.orderId}
-    `;
-    await tx`UPDATE trade.paper_option_orders SET fill_price = ${formatAmount(f.price)}::numeric, filled_at = now() WHERE order_id = ${f.orderId}`;
-    const [pos] = PositionRow.array().parse(
-      await tx`
-        SELECT qty::text AS qty, cost::text AS cost, realized::text AS realized FROM trade.paper_option_positions
-         WHERE user_id = ${f.userId} AND market_id = ${f.market.id} FOR UPDATE
-      `,
-    );
-    const qty = parseAmount(pos?.qty ?? '0');
-    const costHeld = parseAmount(pos?.cost ?? '0');
-    const realized = parseAmount(pos?.realized ?? '0');
-    const leaving = f.side === 'buy' ? 0n : qty === f.qty ? costHeld : (costHeld * f.qty) / qty;
-    const next =
-      f.side === 'buy'
-        ? { qty: add(qty, f.qty), cost: add(costHeld, value), realized, cash: sub(f.cash, value) }
-        : { qty: sub(qty, f.qty), cost: sub(costHeld, leaving), realized: add(realized, sub(value, leaving)), cash: add(f.cash, value) };
-    await tx`
-      INSERT INTO trade.paper_option_positions (user_id, market_id, qty, cost, realized)
-      VALUES (${f.userId}, ${f.market.id}, ${formatAmount(next.qty)}::numeric, ${formatAmount(next.cost)}::numeric,
-              ${formatAmount(next.realized)}::numeric)
-      ON CONFLICT (user_id, market_id) DO UPDATE
-         SET qty = EXCLUDED.qty, cost = EXCLUDED.cost, realized = EXCLUDED.realized,
-             -- A buy reopens a settled row, so its expiry settles it again; a settled row has nothing to sell.
-             settled_at = CASE WHEN EXCLUDED.qty > 0 THEN NULL ELSE trade.paper_option_positions.settled_at END,
-             settle_mark = CASE WHEN EXCLUDED.qty > 0 THEN NULL ELSE trade.paper_option_positions.settle_mark END,
-             updated_at = now()
-    `;
-    await tx`UPDATE trade.paper_option_accounts SET cash = ${formatAmount(next.cash)}::numeric, updated_at = now() WHERE user_id = ${f.userId}`;
   }
 
   async positions(userId: string): Promise<PaperOptionPosition[]> {

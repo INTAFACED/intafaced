@@ -1673,8 +1673,6 @@ services:
       context: .
       dockerfile: apps/customer/Dockerfile
       target: runtime
-      args:
-        VITE_TEAM_URL: ${VITE_TEAM_URL:-}
     image: intafaced/vendor-shell:dev
     container_name: intafaced-vendor-shell
     restart: unless-stopped

@@ -1,8 +1,3 @@
-export interface ConvertPairAsset {
-  readonly asset: string;
-  readonly maxPerConvert: { readonly amount: string; readonly asset: string } | null;
-}
-
 const CASH = new Set([
   'AED',
   'AUD',

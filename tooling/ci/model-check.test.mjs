@@ -35,7 +35,6 @@ test("the repo's own tree: every model is found, none unwired", () => {
     'services/svc-identity/model:SessionApiKeyRevocation',
     'services/svc-p2p/model:P2pEscrowLifecycle',
     'services/svc-pay/model:PayoutQuery+WithdrawalApprovalStepUp',
-    'services/svc-trade/model:OneHold+OrderHoldLifecycle',
     'services/svc-ws/model:WsReconnectGapReplay',
   ]);
 });
@@ -47,12 +46,11 @@ test('a change to a modelled service runs every model', () => {
     'services/svc-identity/src/router.ts',
     'services/svc-p2p/src/p2p-service.ts',
     'services/svc-pay/src/rails/evm-chain.ts',
-    'services/svc-trade/src/index.ts',
     'services/svc-ws/src/private/hub.ts',
   ]) {
     const p = plan(ROOT, [path]);
     assert.equal(p.run, true, path);
-    assert.equal(p.models.length, 7, path);
+    assert.equal(p.models.length, 6, path);
   }
 });
 

@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { buildMarks, schemasBehind, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, switchParts } from './stack-switch.mjs';
 
 const box = () => fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
 
@@ -134,6 +134,10 @@ test('a service restarts when what it runs on changed, and a new table is never 
   put('packages/b/dist/index.js', '3');
   assert.notEqual(venue(), five, 'it goes along when its adapter changed, or a package under that (#16826)');
   assert.equal(buildMarks(dir).script(), site, 'and the sites beside it stay');
+  const all = ['test-venue', 'trade', 'pay', 'edge'].map((name) => ({ name }));
+  const goes = (...moved) => partsToSwitch(all, moved.map((name) => ({ name }))).map((p) => p.name); // prettier-ignore
+  assert.deepEqual(goes('test-venue'), ['test-venue', 'trade', 'edge'], 'svc-trade asks a new venue again what it pays out on (#16523)');
+  assert.deepEqual(goes('pay'), ['pay', 'edge']);
   const seams = { filesOf: () => ['0001_a.sql', '0002_b.sql'], recorded: (s) => (s === 'ops' ? ['0001_a', '0002_b'] : ['0001_a.sql']) };
   assert.deepEqual(schemasBehind(['trade', 'ops'], seams), ['trade']);
   fs.rmSync(dir, { recursive: true, force: true });

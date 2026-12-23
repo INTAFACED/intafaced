@@ -134,7 +134,6 @@ const SAVED_ENV = vi.hoisted(() => {
     'LEDGER_CUSTODY_LAYER',
     'LEDGER_URL',
     'LOG_LEVEL',
-    'MATCHING_URL',
     'NATS_STREAM_PREFIX',
     'NATS_URL',
     'NOTIFY_URL',
@@ -938,7 +937,7 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
 
 describe('the wire replay: svc-trade answers every trade call as recorded', () => {
   beforeEach(() => {
-    for (const name of ['TRADE_FUTURES_ENABLED', 'TRADE_FUTURES_JOBS_ENABLED', 'TRADE_COLLATERAL_HAIRCUT_BPS']) delete process.env[name];
+    delete process.env.TRADE_FUTURES_ENABLED;
   });
   afterAll(() => {
     for (const name of Object.keys(process.env)) if (!(name in SAVED_ENV)) delete process.env[name];

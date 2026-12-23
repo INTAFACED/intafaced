@@ -1,4 +1,6 @@
-export type DeskAsk =
+/** `wait` is the waiting order an ask came from. It counts as answered only once its review can be read. */
+export type DeskAsk = { wait?: string } & Ask;
+type Ask =
   | {
       kind: 'order';
       symbol: string;
@@ -6,6 +8,8 @@ export type DeskAsk =
       size?: string;
       value?: string;
       price?: string;
+      /** The size follows from `risk` at `price`, the worst price it may fill at, and the order never goes without this stop. */
+      take?: { risk: string; stop: string; target: string | null };
     }
   | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
   | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }

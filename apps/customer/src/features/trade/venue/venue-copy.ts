@@ -168,6 +168,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome fee unknown':
     'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
+  'Prepare unread': 'This press sent nothing: our own service gave no answer that could be read. Try again in a moment.',
   'Outcome sign in renewed': 'Your sign-in was being renewed, so nothing was sent. Press again.',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
@@ -285,6 +286,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session rejected': 'You declined the approval in your wallet. No session was started.',
   'Session connect declined': 'You declined to connect your wallet to your account. No session was started.',
   'Session wallet failed': 'Your wallet could not sign the approval: {detail}',
+  'Session sending': 'Sending your approval to the venue…',
+  'Session accepted': 'The venue accepted your approval.',
   'Session unknown': "No answer came back, so it isn't known whether your approval reached the venue. This page keeps checking.",
   'Session start refused': 'The trading session could not be started: {detail}',
   'Session start failed': 'The trading session could not be started. Nothing was signed or sent.',

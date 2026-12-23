@@ -11,6 +11,7 @@ import { testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance } from './partner.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, sameDecimal, testDeposit, venueBalance, venueRecord, walletDoorAct } from './venue.mjs';
+import { serviceDb } from './support-request.mjs';
 import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn, openMore } from './home-steps.mjs';
 
 // J-home-ia-01 #4 #5 #6 #8 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
@@ -312,28 +313,56 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await context.close();
 });
 
-test(`${J} #8 with the margin warning level blank and no loans, as launch runs it, Needs you lists no margin item`, async ({ browser }) => {
+test(`${J} #8 with the margin warning level blank, a loan far over any level adds no margin item to the list`, async ({
+  browser,
+  stepPicture,
+}) => {
   test.setTimeout(300_000);
   const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
   const { work, settled } = needsYou(page);
   const client = await api(fresh);
-  // The level blank: svc-bank publishes the owner's margin warning level (BANK_MARGIN_WARNING_LTV_BPS) only on its loan
-  // products, and with custody off it lends nothing: the stack loads no loan product (local-test-seed.mjs
-  // CUSTODY_OFF_SEED), so no loan of ours has a level in force.
+  // The bank lends nothing while customers' money is off, so no product is offered. The TEST loan is written into the
+  // bank's own records instead: 1000 USDT owed with nothing pledged and no margin call open. Any level the bank assumed
+  // would list this loan, or refuse the whole list because the loan can't be marked.
   const products = await client.get(`/api/bank/trpc/loans.products?input=${encodeURIComponent(JSON.stringify({ limit: 50 }))}`);
   expect(products.status, JSON.stringify(products.body).slice(0, 300)).toBe(200);
   expect(products.body.result.data).toEqual([]);
+  const sql = await serviceDb('svc_bank');
+  let loanId;
+  try {
+    const [product] = await sql`
+      INSERT INTO bank.loan_products (name, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, max_ltv_bps,
+        margin_call_ltv_bps, liquidation_ltv_bps, insolvency_ltv_bps, target_ltv_bps, penalty_bps, max_tranche_bps,
+        grace_seconds, status)
+      VALUES ('TEST loan, not on offer', 'USDT', 'BTC', 'USDT', 1000, 5000, 7500, 8500, 9500, 4000, 500, 5000, 86400, 'closed')
+      RETURNING id`;
+    const [loan] = await sql`
+      INSERT INTO bank.loans (product_id, user_id, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, principal, status)
+      VALUES (${product.id}, ${client.userId}, 'USDT', 'BTC', 'USDT', 1000, '1000', 'active')
+      RETURNING id`;
+    loanId = loan.id;
 
-  // The bank's own answer for this person holds no margin item and no refusal, and Home's list shows none and no error.
-  const bankItems = await client.get('/api/bank/trpc/workItems.list');
-  expect(bankItems.status, JSON.stringify(bankItems.body).slice(0, 300)).toBe(200);
-  expect(bankItems.body.result.data.items.filter((item) => item.kind === 'margin_health')).toEqual([]);
-  await page.goto('/');
-  await settled();
-  await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
-  await openHow(page);
-  await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
-  await context.close();
+    // The bank's own answer for this person holds no margin item and no refusal, and Home's list shows none and no error.
+    const bankItems = await client.get('/api/bank/trpc/workItems.list');
+    expect(bankItems.status, JSON.stringify(bankItems.body).slice(0, 300)).toBe(200);
+    expect(bankItems.body.result.data.items.filter((item) => item.kind === 'margin_health')).toEqual([]);
+    await page.goto('/');
+    await settled();
+    await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
+    await openHow(page);
+    await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
+    await stepPicture(page);
+    // The bank itself holds this loan as open, with nothing pledged, after the list was read.
+    const loans = await client.get(`/api/bank/trpc/loans.list?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
+    expect(loans.status, JSON.stringify(loans.body).slice(0, 300)).toBe(200);
+    expect(loans.body.result.data.map(({ id, status, outstandingPrincipal }) => [id, status, toUnits(outstandingPrincipal)])).toEqual([
+      [loanId, 'active', toUnits('1000')],
+    ]);
+  } finally {
+    if (loanId) await sql`UPDATE bank.loans SET status = 'repaid', closed_at = now() WHERE id = ${loanId}`;
+    await sql.end();
+    await context.close();
+  }
 });
 
 test(`${J}, part of #4: while Home's owner values cannot be read, Needs you says so with Try again, never "nothing needs you"`, async ({

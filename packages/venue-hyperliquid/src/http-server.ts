@@ -311,6 +311,7 @@ export interface StartHyperliquidVenueOptions {
   readonly fetch?: FetchLike;
   readonly live?: boolean;
   readonly fastWithdrawals?: boolean;
+  readonly fastWithdrawalsNotTo?: readonly number[];
   readonly source?: ReplaySource;
   readonly clock?: () => Date;
   readonly nonceSource?: HyperliquidNonceSource;
@@ -335,6 +336,7 @@ export async function startHyperliquidVenueServer(
     ...((opts.fastWithdrawals ?? !opts.fetch)
       ? { fastWithdrawals: (url: string, init: Parameters<FetchLike>[1]) => globalThis.fetch(url, init) }
       : {}),
+    ...(opts.fastWithdrawalsNotTo ? { fastWithdrawalsNotTo: opts.fastWithdrawalsNotTo } : {}),
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,

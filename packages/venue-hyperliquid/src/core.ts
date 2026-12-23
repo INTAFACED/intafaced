@@ -16,7 +16,7 @@ import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
-import { FAST_WITHDRAWAL_CHAINS, FastWithdrawals } from './fast-withdrawal.js';
+import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -196,6 +196,8 @@ export interface HyperliquidTestnetOptions {
   readonly readBackGapMs?: number;
   /** Reaches the other networks a fast withdrawal arrives on. Left out: only the bridge's own withdrawal is offered. */
   readonly fastWithdrawals?: FetchLike;
+  /** Networks no fast withdrawal is offered to, by chain id. One that was sent there is still followed until it arrives. */
+  readonly fastWithdrawalsNotTo?: readonly number[];
 }
 
 const WALLET_CHAIN_ID = 84532;
@@ -335,7 +337,12 @@ export abstract class HyperliquidCore {
       withdrawalNetworks: [
         HL_TESTNET_BRIDGE_PAYS,
         ...(options.fastWithdrawals
-          ? FAST_WITHDRAWAL_CHAINS.map(({ chainId, network, token, tokenDecimals }) => ({ chainId, network, token, tokenDecimals }))
+          ? fastWithdrawalChains(options.fastWithdrawalsNotTo).map(({ chainId, network, token, tokenDecimals }) => ({
+              chainId,
+              network,
+              token,
+              tokenDecimals,
+            }))
           : []),
       ],
       withdrawalDecimals: WITHDRAW_DECIMALS,
@@ -387,6 +394,7 @@ export abstract class HyperliquidCore {
     this.fastWithdrawals = options.fastWithdrawals
       ? new FastWithdrawals({
           fetch: options.fastWithdrawals,
+          to: fastWithdrawalChains(options.fastWithdrawalsNotTo),
           clock: this.clock,
           timeoutMs: this.timeoutMs,
           warn: (message) => this.warn(message),
@@ -606,7 +614,9 @@ export abstract class HyperliquidCore {
             : reason === 'account_share_spent'
               ? "this account's share of the box's venue weight is spent"
               : "the box's venue weight is spent";
-        throw refusal(this.venue.id, 'venue_down', `info ${type} not sent: ${words} for ${Math.ceil(retryInMs / 1000)} s more`);
+        const retryAfterSeconds = Math.max(1, Math.ceil(retryInMs / 1000));
+        const detail = `info ${type} not sent: ${words} for ${retryAfterSeconds} s more`;
+        throw new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail, retryAfterSeconds });
       }
     }
     onRoom?.();

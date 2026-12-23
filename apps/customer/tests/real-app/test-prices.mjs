@@ -1,8 +1,9 @@
 // TEST prices for a walk of the spot desk that has no exchange behind it. We run no order book (project-state decision
 // PR #5488), so on a stack without the TEST venue no market has a price and the desk opens nothing. A walk about the desk
-// itself, with no money and no order in it (J-charts-desk-07: widgets, saved layouts, templates), gets the market reads
-// answered here, in the browser. Everything it checks still goes to the running app: the desk, the account's saved
-// layouts and templates, the person's language. Never use it in a walk that shows a price, sends an order or moves money.
+// itself, with no money and no order in it (J-charts-desk-07: widgets, saved layouts, templates), or about how the Charts
+// page is drawn (charts-leave, rooms-fit), gets the market reads answered here, in the browser. Everything it checks still
+// goes to the running app: the desk, the account's saved layouts and templates, the person's language. Never use it in a
+// walk that shows a price, sends an order or moves money.
 const MARKETS = { 'BTC/USDT': 65_000, 'ETH/USDT': 3_200 };
 const MINUTE = 60_000;
 const DAY = 1_440 * MINUTE;

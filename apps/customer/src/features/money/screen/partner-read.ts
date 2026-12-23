@@ -14,17 +14,20 @@ export type PartnerRead =
 export const noPartner = (partner: PartnerRead): boolean =>
   partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);
 
+type Balances = { standing: Standing; partner: PartnerRead };
+
 /**
- * Whether money the person may have went unread, so weights and exposure can't be worked out. A spending account that
- * waits for verification doesn't count: the screens say so in words instead of turning every figure off.
+ * Whether a read of money the person may have failed: only then does a screen say that a balance couldn't be read. A
+ * spending account that waits for verification doesn't count: the screens say so in words instead of turning every figure off.
  */
-export function partlyRead({ standing, partner }: { standing: Standing; partner: PartnerRead }): boolean {
+export function someUnread({ standing, partner }: Balances): boolean {
   return (
-    standing.reading ||
-    standing.unread.some((part) => part !== 'partner' || !noPartner(partner)) ||
-    standing.parts.some((part) => part.missing.length > 0)
+    standing.unread.some((part) => part !== 'partner' || !noPartner(partner)) || standing.parts.some((part) => part.missing.length > 0)
   );
 }
+
+/** Whether a balance is missing for now, failed or still being read, so weights and exposure can't be worked out. */
+export const partlyRead = (read: Balances): boolean => read.standing.reading || someUnread(read);
 
 export function partnerReadOf(data: readonly BankSpace[] | null, failure: Extract<ApiResult<unknown>, { ok: false }> | null): PartnerRead {
   if (!data) {
