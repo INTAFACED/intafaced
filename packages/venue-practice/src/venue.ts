@@ -3,6 +3,7 @@ import {
   ACCOUNT_RATE_TERMS,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
+  VenueReadsHeldError,
   VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
@@ -75,7 +76,8 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { homeTermsAt } from '@intafaced/venue-hyperliquid';
+import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { homeTermsAt, requestLane } from '@intafaced/venue-hyperliquid';
 import {
   atLeastZero,
   bookFill,
@@ -170,6 +172,8 @@ const LISTING_KEPT_MS = 1_000;
 
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
+/** The trade service says who waits for an answer: a person, or a job of its own. */
+const turnNow = (): ReadTurn => (requestLane() === 'background' ? 'later' : 'person');
 const times = (x: number): Amount => parseAmount(String(x));
 
 export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads {
@@ -404,6 +408,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     try {
       return await read();
     } catch (error) {
+      const waits = error instanceof MarketReaderError && error.code === 'busy' ? (error.retryAfterMs ?? 1_000) : 0;
+      if (waits > 0) throw new VenueReadsHeldError(this.venue.id, "The real market's history is on its way.", waits);
       this.options.warn?.(`the real market's history was not read: ${error instanceof Error ? error.message : String(error)}`);
       return this.refuse('venue_down', "The real market's history can't be read right now. Try again in a moment.");
     }
@@ -411,7 +417,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
     const { coin } = this.market(symbol);
-    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime() }));
+    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime(), turn: turnNow() }));
     return this.asOf(
       rows.map((r) => ({
         fundingAt: new Date(r.timeMs),
@@ -436,7 +442,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return this.asOf([]);
-    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1 }));
+    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1, turn: turnNow() }));
     return this.asOf(
       rows
         .filter((c) => c.openMs < endMs)

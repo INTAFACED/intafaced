@@ -13,6 +13,7 @@ import {
   type VenueRefusalCode,
   type VenueTrigger,
 } from '@intafaced/venue-contracts';
+import type { ReadTurn } from '@intafaced/market-reader';
 import {
   atLeastZero,
   bookFill,
@@ -70,7 +71,13 @@ export interface RealPrices {
 export interface RealHistory {
   /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
-  candles(want: { readonly coin: string; readonly interval: string; readonly startMs: number; readonly endMs: number }): Promise<
+  candles(want: {
+    readonly coin: string;
+    readonly interval: string;
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly turn?: ReadTurn;
+  }): Promise<
     readonly {
       readonly openMs: number;
       readonly open: string;
@@ -84,6 +91,7 @@ export interface RealHistory {
     readonly coin: string;
     readonly startMs: number;
     readonly endMs?: number;
+    readonly turn?: ReadTurn;
   }): Promise<readonly { readonly timeMs: number; readonly rate: string; readonly premium: string | null }[]>;
 }
 
@@ -1097,8 +1105,8 @@ export class PracticeEngine {
       for (const [symbol, { hour, blind }] of from) {
         const { coin } = this.market(symbol);
         const [published, opens] = await Promise.all([
-          this.options.history.fundingHistory({ coin, startMs: hour - 1_000 }),
-          blind ? this.options.history.candles({ coin, interval: '1h', startMs: hour, endMs: this.clock().getTime() }) : [],
+          this.options.history.fundingHistory({ coin, startMs: hour - 1_000, turn: 'first' }),
+          blind ? this.options.history.candles({ coin, interval: '1h', startMs: hour, endMs: this.clock().getTime(), turn: 'first' }) : [],
         ]);
         const rates = new Map(published.map((r) => [Math.round(r.timeMs / HOUR_MS) * HOUR_MS, parseAmount(r.rate)]));
         const prices = new Map(opens.map((c) => [c.openMs, parseAmount(c.open)]));

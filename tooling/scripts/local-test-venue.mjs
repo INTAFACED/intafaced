@@ -315,6 +315,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file }) {
     chainId: HL_TESTNET_WALLET_NODE.chainId,
     file,
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
+    candles: path.join(path.dirname(file), 'real-candles.sqlite'),
     start: PRACTICE_START,
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
