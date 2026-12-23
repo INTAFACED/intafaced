@@ -217,7 +217,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
 
 const CALLERS = [
   { kind: 'bound', service: 'svc-bank' },
-  { kind: 'bound', service: 'svc-p2p' },
+  { kind: 'bound', service: 'svc-academy' },
   { kind: 'bound', service: 'svc-pay' },
   { kind: 'legacy', claimed: 'svc-bank' },
   { kind: 'legacy', claimed: null },

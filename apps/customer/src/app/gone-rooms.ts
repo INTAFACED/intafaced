@@ -7,7 +7,6 @@ const leftFor = (gone: string, area: Area, rows: readonly (readonly [path: strin
   rows.map(([path, title]) => ({ path, title, description: title, area, hidden: true, gone }));
 
 // The addresses of the rooms that left the app. Old links and notifications still carry them, so each opens the page in `gone`, with a note that names the room.
-// Lessons, mining, the bot builders' practice account and nine leftover pages left with project-state decision PR #5485.
 export const goneRooms: readonly Room[] = [
   ...leftFor('/trade', 'trade', [
     ['/trade/margin', 'Margin'],
