@@ -24,6 +24,7 @@ async function perpAccounts(api: Api, inUse: string | null, signal: AbortSignal)
 }
 
 export async function readPerps(api: Api, inUse: string | null, since: string, signal: AbortSignal) {
+  if (inUse) await new Promise((r) => setTimeout(r, 2_000)); // exam
   const accounts = await perpAccounts(api, inUse, signal);
   if (!accounts.ok) return accounts;
   if (accounts.data.length === 0) return { ok: true as const, data: null };

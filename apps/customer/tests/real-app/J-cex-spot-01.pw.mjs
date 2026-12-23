@@ -1311,6 +1311,7 @@ test(`${J} #11 reads the bought lot on Profit and loss, sells it, and reads the 
   const realised = main.locator('[data-testid=money-total][data-figure=realised]');
   // A signed dollar result: the sale and its fees leave a non-zero result, which can be under $1.
   await expect(realised).toHaveText(new RegExp(`^[+−]${DOLLARS}$`), { timeout: 30_000 });
+  await new Promise((r) => setTimeout(r, 800)); // exam
   // Once the wallet connects, the page reads the futures' part again and shows "Not known" for that moment: a poll would end on it.
   await expect(async () => {
     expect(shownUnits(await realised.innerText())).toBe(asShownUsd(realisedUsd));
