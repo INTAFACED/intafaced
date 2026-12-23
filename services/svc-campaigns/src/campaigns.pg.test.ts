@@ -116,6 +116,11 @@ if (!db) {
         [{ reward: null }, 'campaigns.reward_unset'],
         [{ type: 'gift_card' }, 'owner.decision'],
         [{ type: 'points' }, 'owner.decision'],
+        [{ type: 'competition' }, 'owner.decision'],
+        [{ type: 'draw' }, 'owner.decision'],
+        [{ type: 'pool' }, 'owner.decision'],
+        [{ type: 'distribution' }, 'owner.decision'],
+        [{ type: 'drop' }, 'owner.decision'],
       ];
       for (const [i, [over, expected]] of blanks.entries()) {
         const c = await s.create({ definition: full({ name: `TEST blank ${i}`, ...over }), actor: A });
@@ -138,6 +143,16 @@ if (!db) {
         'campaigns.per_customer_limit_unset',
         'campaigns.reward_unset',
       ]);
+    });
+
+    it('a campaign of a kind nothing runs takes nobody and is not resumed, even when its row says it is live', async () => {
+      const s = service();
+      const c = await live();
+      await db!.sql`UPDATE campaigns.campaigns SET type = 'competition' WHERE id = ${c.id}`;
+      expect(await code(s.join({ campaignId: c.id, accountId: ME }))).toBe('owner.decision');
+      expect(await db!.sql`SELECT 1 FROM campaigns.participations WHERE campaign_id = ${c.id}`).toHaveLength(0);
+      await s.transition({ id: c.id, action: 'pause', revision: 1, actor: A });
+      expect(await code(s.transition({ id: c.id, action: 'resume', revision: 1, actor: A }))).toBe('owner.decision');
     });
 
     it('a campaign time zone left blank by the builder refuses activation; only the platform zone is accepted', async () => {

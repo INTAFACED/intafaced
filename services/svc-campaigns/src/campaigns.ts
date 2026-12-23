@@ -46,7 +46,6 @@ import {
 import type { CampaignParticipant } from '@intafaced/contracts';
 import { formatAmount, parseAmount as parseAmount18 } from '@intafaced/ledger-client';
 import { CampaignsError, codeHashOf, lastFourOf, maskedCode } from './codes.js';
-import { parseWindowTime } from './drops.js';
 import type { ParticipantSource } from './participants.js';
 import { parseFormula } from './formula.js';
 import { checkRule, evaluateRule, type RuleLimits } from './rules.js';
@@ -170,7 +169,6 @@ type ReviewRow = z.infer<typeof ReviewRow>;
 const IdRow = z.object({ id: z.string() });
 const DrawnRow = z.object({ budget_drawn: z.string() });
 const CodeHolderRow = z.object({ id: z.string(), campaign_id: z.string() });
-const CountRow = z.object({ n: z.number() });
 const AheadRow = CampaignRow.pick({ participation: true, state: true, starts_at: true, ends_at: true });
 const JoinedCampaignRow = CampaignRow.extend({ p_key: z.string(), p_revision: z.number(), p_created_at: z.date() });
 
@@ -239,6 +237,18 @@ export function effectiveState(row: Pick<CampaignRow, 'state' | 'starts_at' | 'e
   return state;
 }
 
+const ISO_WITH_OFFSET = z.string().datetime({ offset: true });
+const ISO_LOCAL = z.string().datetime({ local: true });
+
+function parseWindowTime(raw: string | null | undefined, field: string): Date {
+  const value = raw?.trim();
+  if (!value) throw new CampaignsError('campaigns.window_unset', `${field} is not set`);
+  if (ISO_WITH_OFFSET.safeParse(value).success) return new Date(value);
+  if (ISO_LOCAL.safeParse(value).success) throw new CampaignsError('campaigns.timezone_unset', `${field} has no time zone offset`);
+  throw new CampaignsError('campaigns.window_invalid', `${field} is not an ISO time with an offset`);
+}
+
+const PARKED_WORDS = 'This campaign type waits for an owner decision';
 const isParked = (type: CampaignType) => (PARKED_CAMPAIGN_TYPES as readonly string[]).includes(type);
 
 const budgetRequired = (row: CampaignRow) => !(row.type === 'voucher' && Boolean(row.vouchers?.feeSaver)) && row.type !== 'trial_pass';
@@ -339,7 +349,7 @@ function refuseGate(missing: CampaignGate['missing']): void {
     first.code === 'owner.decision'
       ? first.field === 'dividend'
         ? DIVIDEND_OWNER_QUESTION
-        : 'This campaign type waits for an owner decision'
+        : PARKED_WORDS
       : `The campaign cannot go live until these are set: ${names}`;
   throw new CampaignsError(first.code, message);
 }
@@ -1557,6 +1567,7 @@ export class CampaignService {
       }
       const state = effectiveState(row, now);
       if (state !== 'active') throw new CampaignsError('campaign.not_active', `This campaign is ${state}, not active`);
+      if (isParked(row.type)) throw new CampaignsError('owner.decision', PARKED_WORDS);
       if (JSON.stringify(row.participation) !== JSON.stringify(readRules) || answer === null) {
         throw new CampaignsError('campaign.revision_conflict', 'The campaign changed while it was read; try again');
       }
@@ -1567,20 +1578,6 @@ export class CampaignService {
       const outside = outsideWindow(row, now, timeZone);
       if (outside === 'day') throw new CampaignsError('campaign.outside_window', 'This campaign does not run today');
       if (outside === 'hour') throw new CampaignsError('campaign.outside_window', 'This campaign does not run at this hour');
-      let seat: number | null = null;
-      if (row.type === 'competition') {
-        await tx`SELECT pg_advisory_xact_lock(hashtext(${`campaigns:competition-seats:${row.id}`}))`;
-        const [mineNow] = ParticipationRow.array().parse(await tx`SELECT * FROM campaigns.participations WHERE participation_key = ${key}`);
-        if (mineNow) return { participation: toParticipation(mineNow), created: false };
-        const seats = row.competition?.seats ?? null;
-        if (seats === null) throw new CampaignsError('campaigns.competition_unset', 'This competition has no seat count set');
-        const [taken] = CountRow.array().parse(
-          await tx`
-          SELECT count(*)::int AS n FROM campaigns.competition_entries WHERE campaign_id = ${row.id}`,
-        );
-        if (taken!.n >= seats) throw new CampaignsError('campaigns.seats_full', 'Every seat in this competition is taken');
-        seat = taken!.n + 1;
-      }
       const [made] = ParticipationRow.array().parse(
         await tx`
         INSERT INTO campaigns.participations (participation_key, campaign_id, account_id, revision)
@@ -1591,11 +1588,6 @@ export class CampaignService {
       if (!made) {
         const [first] = ParticipationRow.array().parse(await tx`SELECT * FROM campaigns.participations WHERE participation_key = ${key}`);
         return { participation: toParticipation(first!), created: false };
-      }
-      if (seat !== null) {
-        await tx`
-          INSERT INTO campaigns.competition_entries (campaign_id, account_id, seat, joined_at)
-          VALUES (${row.id}, ${input.accountId}, ${seat}, ${made.created_at})`;
       }
       await audit(tx, input.accountId, 'campaign.join', input.campaignId, { participationKey: key, revision: row.revision });
       return { participation: toParticipation(made), created: true };

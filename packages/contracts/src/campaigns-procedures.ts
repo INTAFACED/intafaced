@@ -8,16 +8,8 @@ import {
   campaignReviewInputSchema,
   campaignReviewResultSchema,
   campaignVoucherSchema,
-  competitionBoardInputSchema,
-  competitionBoardSchema,
-  distributionRunInputSchema,
-  distributionRunSchema,
-  drawBoardInputSchema,
-  drawBoardSchema,
   myVoucherSchema,
   myVouchersSchema,
-  poolBoardInputSchema,
-  poolBoardSchema,
   taskClaimInputSchema,
   taskClaimResultSchema,
   taskProgressInputSchema,
@@ -29,12 +21,7 @@ import {
   voucherRedeemResultSchema,
   voucherValidationSchema,
 } from './campaigns-catalogue.js';
-import {
-  distributionPlanInputSchema,
-  distributionPlanSchema,
-  payoutBoardInputSchema,
-  payoutBoardSchema,
-} from './campaigns-payout-board.js';
+import { payoutBoardInputSchema, payoutBoardSchema } from './campaigns-payout-board.js';
 import {
   riskAppealDecideInputSchema,
   riskCaseInputSchema,
@@ -235,68 +222,6 @@ export const CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW = defineProcedure({
   ),
   input: campaignReviewInputSchema,
   output: campaignReviewResultSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_COMPETITION_BOARD = defineProcedure({
-  ...base,
-  name: 'campaigns.competition.board',
-  kind: 'query',
-  path: 'competition.board',
-  access: READ,
-  refusals: refuse(
-    'campaign.unknown',
-    'campaigns.budget_exhausted',
-    'campaigns.competition_unset',
-    'campaigns.fills_unread',
-    'campaigns.not_competition',
-    'campaigns.participant_unread',
-    'campaigns.risk_threshold_unset',
-    'campaigns.store_unwired',
-  ),
-  input: competitionBoardInputSchema,
-  output: competitionBoardSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_DRAW_BOARD = defineProcedure({
-  ...base,
-  name: 'campaigns.draw.board',
-  kind: 'query',
-  path: 'draw.board',
-  access: READ,
-  refusals: refuse(
-    'campaign.unknown',
-    'campaigns.draw_unset',
-    'campaigns.fills_unread',
-    'campaigns.not_draw',
-    'campaigns.participant_unread',
-    'campaigns.store_unwired',
-    'owner.decision',
-  ),
-  input: drawBoardInputSchema,
-  output: drawBoardSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_POOL_BOARD = defineProcedure({
-  ...base,
-  name: 'campaigns.pool.board',
-  kind: 'query',
-  path: 'pool.board',
-  access: READ,
-  refusals: refuse('campaign.unknown', 'campaigns.equity_unread', 'campaigns.not_pool', 'campaigns.pool_unset', 'campaigns.store_unwired'),
-  input: poolBoardInputSchema,
-  output: poolBoardSchema,
   samples: [
     { verdict: 'accept', input: { campaignId: 'placeholder' } },
     { verdict: 'refuse', input: {} },
@@ -616,54 +541,6 @@ export const CAMPAIGNS_OPS_PAYOUTS_BOARD = defineProcedure({
   ],
 });
 
-export const CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_PLAN = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.distribution.plan',
-  kind: 'query',
-  path: 'ops.campaigns.distribution.plan',
-  access: OPS,
-  refusals: refuse(
-    'campaign.unknown',
-    'campaigns.equity_unread',
-    'campaigns.not_distribution',
-    'campaigns.store_unwired',
-    'owner.decision',
-  ),
-  input: distributionPlanInputSchema,
-  output: distributionPlanSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_RUN = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.distribution.run',
-  kind: 'mutation',
-  path: 'ops.campaigns.distribution.run',
-  access: OPS,
-  refusals: refuse(
-    'campaign.unknown',
-    'campaigns.budget_exhausted',
-    'campaigns.distribution_invalid',
-    'campaigns.distribution_unset',
-    'campaigns.equity_unread',
-    'campaigns.not_distribution',
-    'campaigns.participant_unread',
-    'campaigns.risk_threshold_unset',
-    'campaigns.snapshot_not_due',
-    'campaigns.store_unwired',
-    'owner.decision',
-  ),
-  input: distributionRunInputSchema,
-  output: distributionRunSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder', reason: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
 export const CAMPAIGNS_OPS_RISK_QUEUE = defineProcedure({
   ...base,
   name: 'campaigns.ops.risk.queue',
@@ -750,9 +627,6 @@ export const CAMPAIGNS_OPS_RISK_DECIDE_APPEAL = defineProcedure({
 export const CAMPAIGNS_PROCEDURES = [
   CAMPAIGNS_PARTICIPATION_JOIN,
   CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
-  CAMPAIGNS_COMPETITION_BOARD,
-  CAMPAIGNS_DRAW_BOARD,
-  CAMPAIGNS_POOL_BOARD,
   CAMPAIGNS_TASKS_PROGRESS,
   CAMPAIGNS_TASKS_CLAIM,
   CAMPAIGNS_VOUCHERS_MINE,
@@ -764,8 +638,6 @@ export const CAMPAIGNS_PROCEDURES = [
   CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
   CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
   CAMPAIGNS_OPS_PAYOUTS_BOARD,
-  CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_PLAN,
-  CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_RUN,
   CAMPAIGNS_OPS_RISK_QUEUE,
   CAMPAIGNS_OPS_RISK_CASE,
   CAMPAIGNS_OPS_RISK_WITHHOLD,
