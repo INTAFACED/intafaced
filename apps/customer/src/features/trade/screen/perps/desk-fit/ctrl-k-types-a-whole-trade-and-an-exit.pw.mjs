@@ -53,3 +53,57 @@ for (const [width, height] of [
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0]).toMatchObject({ kind: 'place_order', symbol: 'BTC-PERP', side: 'buy', reduceOnly: false });
   });
+
+// Catches: a review that was closed opening again by itself once the fees are read again, with the keyboard on its send button, or a review
+// that comes up while somebody types and takes their space bar for a yes.
+test('a closed review stays closed, and typing never answers one that comes up', async ({ page }) => {
+  const asked = [];
+  let feesRead = 0;
+  let now = DEMO_NOW;
+  const { input } = await openWindow(page, {
+    width: 1710,
+    height: 1107,
+    answers: async (on) => {
+      await venueAnswers(on, () => now);
+      await on.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+        const { status, json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+        const own = { makerFeeBps: { known: false }, takerFeeBps: { known: false } };
+        const feeTerms = { known: true, value: { feeTimes: '1', rebateTimes: '1' } };
+        const value = json.value.map((market) => ({ ...market, ...own, feeTerms, triggerSources: ['mark'] }));
+        return route.fulfill({ status, json: { ...json, value } });
+      });
+      await on.route(/\/api\/v1\/venue\/fee-tier(\?|$)/, (route) => {
+        const { status, json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+        feesRead += 1;
+        return route.fulfill({ status, json });
+      });
+      await on.route(/\/api\/v1\/venue\/builder-fee-approval(\?|$)/, (route) => {
+        const { status, json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status, json: { ...json, value: '10' } });
+      });
+      await on.route(/\/api\/v1\/venue\/prepare(\?|$)/, (route) => {
+        asked.push(route.request().postDataJSON().intent);
+        return route.fulfill({ status: 409, json: { code: 'venue.unavailable', message: 'TEST' } });
+      });
+    },
+  });
+  const review = page.getByTestId('venue-review');
+  await input.fill('long btc risk $200 stop 57500');
+  await expect(chosen(page)).toContainText('stop 57,500');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('what is the price of bitcoin today', { delay: 70 });
+  await expect(review).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Add to long', exact: true })).toBeFocused();
+  expect(asked).toEqual([]);
+  await review.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(review).toBeHidden();
+  const before = feesRead;
+  now += 60_000;
+  await page.clock.setFixedTime(new Date(now));
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  // The second time is seconds after the first, which is long enough for a review to come up.
+  await expect.poll(() => feesRead).toBeGreaterThan(before + 1);
+  await expect(review).toBeHidden();
+  await picture(page, 'closed-review-1710');
+  expect(asked).toEqual([]);
+});

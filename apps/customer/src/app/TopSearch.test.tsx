@@ -6,6 +6,7 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../features/session/session';
 import { TopSearch, useHeldSearch } from './TopSearch';
 import { setDefaultPoller } from '../data/poll';
+import { askedNow } from '../shared/asked-now';
 
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
@@ -109,6 +110,16 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   setDefaultPoller(null);
+});
+
+// Catches: a review that was asked for a moment ago coming up over the window, on top of what is typed there now.
+it('opening it drops what was asked for before and hasn’t opened yet', async () => {
+  await mount();
+  const wanted = askedNow();
+  await act(async () => undefined);
+  expect(wanted()).toBe(true);
+  await openBox();
+  expect(wanted()).toBe(false);
 });
 
 describe('header search: where a page lives and the Help group', () => {

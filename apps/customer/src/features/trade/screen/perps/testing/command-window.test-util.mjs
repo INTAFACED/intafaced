@@ -11,9 +11,9 @@ const DAY_FIGURES = {
   'BTC-PERP': { last: '58847', open: '59907', change: '-1060', changePct: '-0.0177', quoteVolume: '2845123456.7' },
   'ETH-PERP': { last: '1658.9', open: '1689.5', change: '-30.6', changePct: '-0.0181', quoteVolume: '912345678.9' },
 };
-export async function venueAnswers(page) {
+export async function venueAnswers(page, now) {
   await venuePublishes(page);
-  await routeOwnerSignedReview(page);
+  await routeOwnerSignedReview(page, now);
 }
 export async function venuePublishes(page) {
   await routeChartMarkets(page);

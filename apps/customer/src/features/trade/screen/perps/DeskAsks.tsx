@@ -1,5 +1,6 @@
 import { Suspense, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
+import { askedNow } from '../../../../shared/asked-now';
 import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, isWholeTrade, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
@@ -24,7 +25,19 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   useWaitInAddress(parts.owner);
   const answered = useWaitAnswered();
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
-  const [review, setReview] = useState<CancelAsk | PositionAsk | CloseManyAsk | null>(null);
+  /** One review, for the wallet it was asked with. It doesn't come back when that wallet does. */
+  const [asked, setAsked] = useState<{ review: CancelAsk | PositionAsk | CloseManyAsk; owner: string } | null>(null);
+  const { owner } = parts;
+  if (asked && asked.owner !== owner) setAsked(null);
+  const box = useRef<HTMLDivElement>(null);
+  const openReview = (review: CancelAsk | PositionAsk | CloseManyAsk) => {
+    if (!owner) return;
+    const mine = { review, owner };
+    setAsked(mine);
+    askedNow(() => {
+      if (!box.current?.querySelector('dialog[open]')) setAsked((now) => (now === mine ? null : now));
+    });
+  };
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
     const market = parts.perps.find((one) => one.symbol === order.symbol);
     if (!market) return false;
@@ -56,7 +69,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (taken.kind === 'order') {
       if (keepsTyped && filledEarly.current === taken) reviewWhatStands(taken);
       else put(taken);
-    } else if (taken.kind !== 'alert') setReview(taken);
+    } else if (taken.kind !== 'alert') openReview(taken);
     else
       openDeskAlert({
         symbol: taken.symbol,
@@ -64,25 +77,26 @@ export function DeskAsks({ parts }: { parts: Parts }) {
         condition: taken.crosses === 'below' ? 'less_than' : taken.crosses === 'above' ? 'greater_than' : undefined,
       });
   });
-  if (!review || !parts.owner) return null;
-  const onClose = () => setReview(null);
+  if (!asked || asked.owner !== owner) return null;
+  const { review } = asked;
+  const onClose = () => setAsked(null);
   /** A flip always has something to read first, and a stop without a price still has its form to fill in. */
   const enterSends = review.byKey === true && review.kind !== 'flip' && !(review.kind === 'stop' && !review.price);
   return (
     <TypedLine.Provider value={enterSends}>
-      <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
+      <div className="pd-asked" ref={box} data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
         {review.kind === 'cancel' ? (
-          <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
+          <CancelHere parts={parts} owner={owner} asked={review} onClose={onClose} />
         ) : (
           <Suspense fallback={null}>
             {review.kind === 'close-many' ? (
-              <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+              <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={owner} onClose={onClose} />
             ) : (
               <PositionAsked
                 ask={review}
                 perps={parts.perps}
                 status={parts.status}
-                owner={parts.owner}
+                owner={owner}
                 onAnswered={() => answered(review.wait)}
                 onClose={onClose}
               />

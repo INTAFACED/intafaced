@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { movedOn } from '../../../../shared/asked-now';
 import { askDesk, deskAskWaiting, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
@@ -78,7 +79,10 @@ const venue = {
   busy: false,
   free: null as string | null,
   leverageBps: null as number | null,
+  fees: true,
+  ordersRead: true,
 };
+const OWN_FEES = { makerFeeBps: { known: true, value: '1' }, takerFeeBps: { known: true, value: '3' } };
 const BUSY: SharedRead<unknown>['failure'] = {
   ok: false,
   reason: 'error' as const,
@@ -130,6 +134,8 @@ beforeEach(() => {
     busy: false,
     free: null,
     leverageBps: null,
+    fees: true,
+    ordersRead: true,
   });
   answered.mockClear();
   for (const sent of [run, submit, createProtection, sign, alertForm, breakeven]) sent.mockReset();
@@ -185,7 +191,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
         account={{
           balances: held(listed(venue.free === null ? [] : [{ asset: 'USDC', total: venue.free, free: venue.free, locked: '0' }])),
           positions: venue.busy ? { data: null, failure: BUSY, reload: () => undefined } : held(listed(venue.positions)),
-          openOrders: held(listed(venue.orders)),
+          openOrders: venue.ordersRead ? held(listed(venue.orders)) : held(null),
           fills: held(listed([])),
         }}
         read={(_load: unknown, key: string) => {
@@ -195,6 +201,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
           if (key.startsWith('best:')) return held({ ...listed(quote), slippageCapBps: { known: true, value: '50' } });
           if (key.startsWith('lev:') && venue.leverageBps !== null)
             return held(listed({ symbol: 'BTC-PERP', leverageBps: venue.leverageBps, marginMode: 'isolated' }));
+          if (key.startsWith('acct-tier:')) return held(venue.fees ? listed({ account: { perpetual: OWN_FEES } }) : null);
           if (key.startsWith('protection-agent:')) return held({ owner: OWNER, agentAddress: null, approved: true, validUntil: null });
           if (key.startsWith('protections:')) return held({ protections: [] });
           return held(null);
@@ -207,6 +214,8 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
             symbol="BTC-PERP"
             frame={(parts) => (
               <>
+                <output data-testid="market-here">{parts.market.symbol}</output>
+                <button data-testid="choose-eth" onClick={() => parts.choose('ETH-PERP')} />
                 <DeskAsks parts={parts} />
                 <Keys parts={parts} bound={bound} />
                 {parts.ticket}
@@ -758,6 +767,163 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
     await pass(10);
     const named = [...open('venue-cancel-asked')!.querySelectorAll('li')].map((one) => one.textContent);
     expect(named).toEqual([expect.stringContaining('1,500'), expect.stringContaining('85')]);
+    expect(sent()).toEqual(NOTHING);
+  });
+});
+
+describe('a review opens once, for what the person did last', () => {
+  const TYPED: DeskAsk = {
+    kind: 'order',
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    risk: '200',
+    stop: { unit: 'price', text: '59000' },
+    byKey: true,
+  };
+  const FLIP: DeskAsk = { kind: 'flip', symbol: 'BTC-PERP', side: 'long' };
+  const EVEN: DeskAsk = { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long' };
+  const ALL: DeskAsk = { kind: 'close-many', legs: [{ symbol: 'BTC-PERP', side: 'long' }], keeps: null, spares: [] };
+  const show = async (change: Partial<typeof venue>, owner: string | null = OWNER) => {
+    Object.assign(venue, change);
+    desk(undefined, owner);
+    await pass(300);
+  };
+  const feesAreReadAgain = async () => {
+    await show({ fees: false });
+    await show({ fees: true });
+    await pass(2_000);
+  };
+  const connectsAgain = async () => {
+    await show({}, null);
+    await show({});
+    await pass(2_000);
+  };
+  const windows = () => document.querySelectorAll('dialog[open]').length;
+  const typeElsewhere = () => act(async () => void document.body.dispatchEvent(new Event('input', { bubbles: true })));
+  const keys = async (text: string, everyMs: number) => {
+    for (const key of text) {
+      await act(async () => {
+        const at = document.activeElement as HTMLElement;
+        const goesOn = at.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        if (goesOn && key === ' ' && at === document.activeElement && at instanceof HTMLButtonElement && !at.disabled) at.click();
+      });
+      await pass(everyMs);
+    }
+  };
+  beforeEach(async () => {
+    const unknown = { known: false } as const;
+    const feeTerms = { known: true, value: { feeTimes: '1', rebateTimes: '1' } } as const;
+    venue.market = { ...BTC, makerFeeBps: unknown, takerFeeBps: unknown, feeTerms, marginBalance: 'USDC' };
+    venue.status = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0' } };
+    breakeven.mockResolvedValue({ ok: false, message: 'TEST no answer' });
+    await show({ positions: [], orders: [], free: '5000', leverageBps: 100_000 });
+  });
+
+  // Catches: a review that was closed opening again by itself, because something was read again. The next key then answers it.
+  it.each([
+    ['Enter', true],
+    ['the mouse', undefined],
+  ])(
+    'an order’s review, opened with %s and closed, stays closed when the fees are read again or the wallet comes back',
+    async (_n, byKey) => {
+      await ask({ ...TYPED, byKey } as DeskAsk);
+      await press('venue-review', 'Back');
+      expect(open('venue-review')).toBeNull();
+      await feesAreReadAgain();
+      expect(open('venue-review')).toBeNull();
+      await connectsAgain();
+      expect(open('venue-review')).toBeNull();
+      await ask(TYPED);
+      expect(open('venue-review')).not.toBeNull();
+    },
+  );
+
+  it('a typed stop’s review that was closed stays closed when the position is read again', async () => {
+    await show({ positions: [LONG] });
+    await ask({ ...STOP, byKey: true });
+    await press('protect-arm-review', 'Cancel');
+    await show({ positions: [] });
+    await show({ positions: [LONG] });
+    expect(open('protect-arm-review')).toBeNull();
+  });
+
+  it.each<[string, DeskAsk]>([
+    ['a close', CLOSE],
+    ['a stop', STOP],
+    ['stop to entry', EVEN],
+    ['a flip', FLIP],
+    ['close all', ALL],
+    ['a cancel', CANCEL],
+  ])('%s that was open when the wallet left doesn’t come back with it', async (_name, asked) => {
+    await show({ positions: [LONG], orders: ORDERS });
+    await ask({ ...asked, byKey: true });
+    expect(windows()).toBeGreaterThan(0);
+    await connectsAgain();
+    expect(windows()).toBe(0);
+    await ask({ ...asked, byKey: true });
+    expect(windows()).toBeGreaterThan(0);
+  });
+
+  // Catches: an order that waits for its fees and opens its review after the person has dropped it, or on top of what they type now.
+  it.each<[string, () => Promise<unknown>, boolean]>([
+    ['nothing', async () => undefined, true],
+    [
+      'Escape',
+      () => act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))),
+      false,
+    ],
+    ['typing somewhere else', typeElsewhere, false],
+    ['opening ⌘K', async () => act(movedOn), false],
+    ['another line', () => ask({ kind: 'cancel', name: 'BTC', ids: ['0x01'] }), false],
+    ['another order in the ticket', () => act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()), false],
+  ])('an order that waits for its fees, and then %s', async (_name, next, opens) => {
+    await show({ fees: false, orders: ORDERS });
+    await ask(TYPED);
+    expect(open('venue-review')).toBeNull();
+    await next();
+    await show({ fees: true });
+    await pass(1_000);
+    expect(open('venue-review') !== null).toBe(opens);
+    await feesAreReadAgain();
+    expect(open('venue-review') !== null).toBe(opens);
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  it('an order that waits for the wallet is dropped by going to another coin, and doesn’t bring the person back', async () => {
+    await show({ others: [{ ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH' }] }, null);
+    await ask(TYPED);
+    await act(async () => open('choose-eth')!.click());
+    await show({});
+    expect(open('market-here')?.textContent).toBe('ETH-PERP');
+    expect(windows()).toBe(0);
+  });
+
+  it.each<[string, DeskAsk, string]>([
+    ['an order whose costs are still read', TYPED, 'venue-review'],
+    ['a cancel whose orders are still read', CANCEL, 'venue-cancel-ask'],
+  ])('%s opens nothing once the person types somewhere else', async (_name, asked, review) => {
+    let answer: (value: unknown) => void = () => undefined;
+    const costs = await preview();
+    preview.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await show({ orders: ORDERS, ordersRead: false });
+    await ask(asked);
+    await typeElsewhere();
+    await act(async () => answer(costs));
+    await show({ ordersRead: true });
+    expect(open(review)).toBeNull();
+    expect(windows()).toBe(0);
+  });
+
+  // Catches: the space bar of a sentence that was meant for another window pressing the button that sends.
+  it('keys typed while the review comes up never reach its send button; the keyboard goes there once they stop', async () => {
+    await ask(TYPED);
+    await keys('what is the price of bitcoin today', 120);
+    expect(open('venue-review')).not.toBeNull();
+    expect(document.activeElement?.textContent).not.toBe('Open long');
+    expect(sent()).toEqual(NOTHING);
+    await pass(800);
+    expect(document.activeElement?.textContent).toBe('Open long');
+    await keys('and eth now', 120);
     expect(sent()).toEqual(NOTHING);
   });
 });
