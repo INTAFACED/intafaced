@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
+import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
+import { whatIf } from './act';
 import { exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
@@ -72,6 +74,49 @@ describe('a position with an exit for a part', () => {
     // the rest is liquidated at 80 after half was stopped at 95: −5 and −20
     const near = { ...held, liquidation: '80', guards: [guard('stop', '95', '1')] };
     expect(standsAt(near, '70')).toEqual({ ends: 'liquidation', price: '80', profit: dec('-25'), parted: true });
+  });
+});
+
+// Catches: what a position makes at a price without the orders that fill on the way there: one that adds past its stop, or one that closes a part.
+describe('a position with orders that fill on the way', () => {
+  const MARKET = 'BTC-PERP';
+  const held = {
+    ...hurtFixture('isolated').positions[0]!,
+    symbol: MARKET,
+    side: 'long',
+    size: '2',
+    entryPrice: '100',
+    markPrice: '100',
+  } as const;
+  const rests = (id: string, side: 'buy' | 'sell', price: string, more: Partial<VenueOrder> = {}) =>
+    waitingOrder({ symbol: MARKET, side, price, venueOrderId: id, venueClientOrderId: id, ...more });
+  const at = (price: string, orders: VenueOrder[], end: string | null = null) => {
+    const position: VenuePosition = { ...held, unrealisedPnl: '0', liquidationPrice: end ? { known: true, value: end } : { known: false } };
+    const then = whatIf({ [MARKET]: price }, { account: { ...hurtFixture('isolated'), positions: [position], orders }, sums: NOW_SUMS });
+    return [then.positions[0], then.equity];
+  };
+  const NOW_SUMS = { equity: '1000', free: '500', marginUsed: '20' };
+  const stop = stopOrder(MARKET, 'sell', '90', '2');
+  it('counts them, each at its own price, and says how many', () => {
+    // the stop closes 2 at 90 for −20, and before it 1 was bought at 95, which stands at 85 for −10
+    expect(at('85', [stop, rests('a', 'buy', '95')])).toEqual([
+      expect.objectContaining({ price: '85', profit: '-30', ends: null, fills: 1 }),
+      '970',
+    ]);
+    // one that closes 1 at 110 for 10; the other 1 stands at 120 for 20
+    expect(at('120', [rests('b', 'sell', '110', { reduceOnly: true })])).toEqual([
+      expect.objectContaining({ price: '120', profit: '30', ends: null, fills: 1 }),
+      '1030',
+    ]);
+    // 3 are liquidated at 80: 2 for −40, and the one that was bought at 95 for −15
+    expect(at('70', [rests('a', 'buy', '95')], '80')[0]).toMatchObject({ price: '80', profit: '-55', ends: 'liquidation' });
+    // both leave at 110, so nothing stands at 120
+    expect(at('120', [rests('c', 'sell', '110', { reduceOnly: true, remaining: '2' })])[0]).toMatchObject({ price: '110', profit: '20' });
+  });
+  it('is the same as before where none fills', () => {
+    const [then] = at('85', [stop, rests('d', 'buy', '80')]);
+    expect(then).toMatchObject({ price: '90', profit: '-20', ends: 'stop' });
+    expect(then).not.toHaveProperty('fills');
   });
 });
 

@@ -370,7 +370,7 @@ describe('another price or size for an order that waits', () => {
     },
   );
 
-  // Catches: a second stop for the whole position asked for while one rests, which our service refuses, so that neither moves.
+  // Catches: a second stop for the whole position asked for while one rests, which our service refuses, so that neither moves; and one that goes unnamed.
   it('moves the one that is for all of it, and takes the other off, where two stops stand', async () => {
     const x = exchange();
     const tab = x.tab();
@@ -383,9 +383,23 @@ describe('another price or size for an order that waits', () => {
       ['47000', '0.1'],
     ]);
     const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
-    expect(made.words).toBe('Move the stop of your BTC long from 48,000 to 49,000.');
+    expect(made.words).toBe('Move the stop of your BTC long from 48,000 to 49,000. After that the stop at 47,000 is cancelled.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(rests(x)).toEqual([['49000', '0.3']]);
+  });
+
+  // Catches: the stops from before a position grew left beside the new one, or gone without a word.
+  it('puts one stop for all of it where each of the old ones was for a part, and names those', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    await press(tab, open(BTC, 'long', '0.1', '47000'));
+    const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
+    expect(made.words).toBe(
+      'Set the stop of your BTC long at 49,000, for all of it. After that the stops at 48,000 and 47,000 are cancelled.',
+    );
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
+    expect(rests(x)).toEqual([['49000', '0.5']]);
   });
 
   // Catches: an order that waits without the stop its review promised, because the exchange turned only the stop down.

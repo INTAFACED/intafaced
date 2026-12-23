@@ -655,6 +655,8 @@ export interface WhatIf {
     profit: Dec;
     /** What the trade makes from its first fill when it closes there: all fees, funding and what closed before. The same sum as `ifStop`. */
     whole?: Dec;
+    /** How many waiting orders fill on the way there. What they add or close is counted. Absent: none does. */
+    fills?: number;
     ends: 'stop' | 'target' | 'liquidation' | null;
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;

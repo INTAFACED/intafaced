@@ -306,6 +306,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     ...(rests ? ['Nothing closes until the price gets there, and your stop stays as it is.'] : []),
     `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
+    ...sayGone(order.moves),
     ...(preview.removes?.length ? [`Its ${preview.removes.join(' and ')} ${preview.removes.length > 1 ? 'go' : 'goes'} with it.`] : []),
     ...(resting > 0
       ? [
@@ -373,6 +374,16 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   if (one.kind === 'place') return `Set ${what} at ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
+/** Every old one that goes is named, so that nobody finds out afterwards. */
+function sayGone(all: readonly ExitChange[]): string[] {
+  return (['stop_loss', 'take_profit'] as const).flatMap((role) => {
+    const at = all.flatMap((one) =>
+      one.kind === 'drop' && one.role === role && replaced(one, all) ? [shown(one.order.trigger!.price)] : [],
+    );
+    const [name, are] = at.length > 1 ? [`${nameOf(role)}s`, 'are'] : [nameOf(role), 'is'];
+    return at.length === 0 ? [] : [`After that the ${name} at ${at.join(' and ')} ${are} cancelled.`];
+  });
+}
 /** `after`: only once less than this is open. */
 function exitStep(one: ExitChange, position: VenuePosition, f: Facts, after?: string): Step {
   const words = sayExit(one, position);
@@ -401,6 +412,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
       preview,
       words: [
         ...changes.filter((one) => !replaced(one, changes)).map((one) => sayExit(one, position)),
+        ...sayGone(changes),
         ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
         ...(bare ? ['Your position then has no stop.'] : []),
       ].join(' '),

@@ -1,6 +1,7 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { restingExits } from '../../features/trade/screen/futures/exit-figures';
+import { isOwnExit, wholeOnTheWay } from '../../features/trade/screen/futures/pointed-path';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { metFirst } from './orders/guards';
 import { leaves, type SoFar } from './orders/so-far';
@@ -101,14 +102,21 @@ export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Tim
 }
 
 type Ends = WhatIf['positions'][number]['ends'];
+interface Stands {
+  readonly price: Dec;
+  readonly profit: bigint;
+  readonly ends: Ends;
+  /** Not all of it leaves, or stands, at that one price. */
+  readonly parted: boolean;
+}
 export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' | 'guards'> & {
   readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger' | 'covers'> | null;
 };
 /**
  * A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level.
- * A stop or a target for a part closes that part and no more. `parted`: not all of it leaves, or stands, at that one price.
+ * A stop or a target for a part closes that part and no more.
  */
-export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigint; ends: Ends; parted: boolean } {
+export function standsAt(one: Standing, asked: Dec): Stands {
   const long = one.side === 'long';
   const at = dec(asked) ?? ZERO;
   const size = dec(one.size) ?? ZERO;
@@ -136,6 +144,28 @@ export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigin
     if (left <= ZERO) return { price: str(there), profit, ends, parted: levels.size > 1 };
   }
   return { price: str(at), profit: add(profit, made(at, left)), ends: null, parted: left < size };
+}
+
+const NO_FEES = { ok: true, openingFees: ZERO, closeFeeBps: ZERO, trade: null } as const;
+
+/**
+ * The same where other orders fill on the way: each adds to the position, or closes a part of it, at its own price. `fills`: how many do.
+ * Null where none does, or where nobody can say what it would leave behind.
+ */
+export function standsWith(position: VenuePosition, orders: readonly VenueOrder[], asked: Dec): (Stands & { fills: number }) | null {
+  const at = dec(asked) ?? ZERO;
+  const end = position.liquidationPrice.known ? dec(position.liquidationPrice.value) : null;
+  const over = end !== null && (position.side === 'long' ? at <= end : at >= end);
+  const price = over ? str(end) : asked;
+  const path = wholeOnTheWay({ position, mark: position.markPrice, to: price, orders, basis: NO_FEES });
+  const fills = path.met.filter((one) => !isOwnExit(one)).length;
+  const last = path.met.at(-1);
+  const profit = dec(path.net);
+  if (fills === 0 || !last || profit === null) return null;
+  const open = (dec(path.open) ?? ZERO) > ZERO;
+  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills };
+  const ends = isOwnExit(last) ? (last.trigger?.role === 'stop_loss' ? 'stop' : 'target') : null;
+  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */
