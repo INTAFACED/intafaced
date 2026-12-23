@@ -293,7 +293,9 @@ type Row = {
   /** Its words wrap, and what it does stands at its end under the figure. */
   tall?: boolean;
   actions?: readonly RowAction[];
-} & ({ href: string } | { run: () => void });
+  /** It hands an order, an exit or a cancel to the desk, whose review sends nothing by itself. */
+  asks?: boolean;
+} & ({ href: string } | { run: (byKey?: true) => void });
 const perGroup = 8;
 const inAll = 4;
 const STEPS_MOST = 40;
@@ -671,7 +673,7 @@ function SearchPanel({
     const title = answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting');
     waitRefusal.current = toast?.add({ title, description: answers.t(why), timeout: 0 });
   }
-  function doAct(act: AnswerAct) {
+  function doAct(act: AnswerAct, byKey?: true) {
     switch (act.do) {
       case 'wait':
         return void letWait(act.wait);
@@ -688,7 +690,7 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
-        if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
+        if (!askDesk(byKey ? { ...act.ask, byKey } : act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
       case 'save': {
@@ -730,7 +732,8 @@ function SearchPanel({
     group,
     go: goWord(answer.act),
     completes: answer.act.do === 'type' ? answer.act.text : undefined,
-    run: () => doAct(answer.act),
+    asks: answer.act.do === 'desk',
+    run: (byKey) => doAct(answer.act, byKey),
   });
   const actionOf = (answer: AnswerRow): RowAction => ({ ...answer, run: () => doAct(answer.act) });
   const shownMarket = futures ? index?.tradable.find((one) => one.symbol === values.market) : undefined;
@@ -1371,9 +1374,9 @@ function SearchPanel({
     inputRef.current?.blur();
     navigate(href);
   }
-  function choose(row: Row | undefined, trade = false) {
+  function choose(row: Row | undefined, trade = false, byKey?: true) {
     if (!row) return;
-    if ('run' in row) return row.run();
+    if ('run' in row) return row.run(byKey);
     if (words.length && !isSlash && !isPersonalText(trimmed)) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
     if (row.chart && row.chart === values.market) return dismiss();
     openPath(trade && row.market ? row.market.desk : row.href);
@@ -1390,6 +1393,14 @@ function SearchPanel({
 
   const at = unpicked ? -1 : words.length ? Math.min(active, Math.max(0, visible.length - 1)) : cursorIn(keys);
   const selected = visible[at];
+  const reading = answer?.reads === true || (loading && words.length > 0 && !isSlash && !selected);
+  /** The line Enter was pressed on while its figures were still being read. It goes on once they are here, and never for another line. */
+  const [early, setEarly] = useState<string | null>(null);
+  if (early !== null && early !== trimmed) setEarly(null);
+  useWhenSet(reading || early !== trimmed ? null : early, () => {
+    setEarly(null);
+    if (selected?.asks) choose(selected, false, true);
+  });
   const stepped = useStepsOnChart({ on: steps, typed: trimmed, asks: ask !== null, market: selected?.chart ?? null });
   function moveTo(position: number) {
     if (unpicked) setPickedFor(trimmed);
@@ -1470,6 +1481,7 @@ function SearchPanel({
   })();
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
+    if (early !== null && !['Enter', 'Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) setEarly(null);
     if (desktop && menu && actions.current && event.key === 'Enter' && event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (event.repeat) return;
@@ -1533,7 +1545,8 @@ function SearchPanel({
         return;
       }
       if (missed) countMiss();
-      choose(selected);
+      if (reading) return setEarly(trimmed);
+      choose(selected, false, true);
     }
   }
   useCommittedRef(keysRef, onKeyDown);
@@ -1937,9 +1950,11 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {(answer?.note || tries.length > 0) && (
+          {(answer?.note || tries.length > 0 || early !== null) && (
             <p className="finder-say" role="status" data-testid="finder-say">
-              {answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
+              {early !== null
+                ? answers.t('Goes on when read')
+                : (answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`)}
             </p>
           )}
           {tries.length > 0 && (
