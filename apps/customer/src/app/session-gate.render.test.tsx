@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestSessionProvider } from '../features/session';
 import { App } from './App';
@@ -66,6 +66,30 @@ async function open(path: string) {
   // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- proves the room stays unrendered, which no event can signal
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
 }
+
+const BOTH = ['/', '/help', '/fees/my-tier', '/app', '/wallet'];
+
+describe('no room renders while the stored session is still restoring (#8658)', () => {
+  for (const path of BOTH) {
+    it(`${path} shows only the opening state, no signed-out control, and runs no read`, async () => {
+      await open(path);
+      expect(host.querySelector('.room-loading[role="status"]')?.textContent).toContain('Opening room');
+      expect(host.textContent).not.toMatch(/Sign in|Sign up|Log in|Connect wallet|signed out/i);
+      expect(host.querySelector('main h1, .tb-login, .tb-account')).toBeNull();
+      expect(reads.count).toBe(0);
+    });
+  }
+
+  it('renders the room once the boot refresh has answered', async () => {
+    await open('/help');
+    state.restoring = false;
+    await act(async () => root.render(appElement()));
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('header')).not.toBeNull());
+    });
+    expect(host.textContent).not.toContain('Opening room');
+  });
+});
 
 // Catches: an outage mistaken for a signed-out visitor loses the requested arrival before the session can recover.
 it.each(['/', '/register?redirect=%2Fmoney'])(
