@@ -6,7 +6,6 @@ import { tradeCopy } from './rooms/trade';
 import { payCopy } from './rooms/pay';
 import { moreCopy } from './rooms/more';
 import { personCopy } from './rooms/person';
-import { teamCopy } from './rooms/team';
 import { web3Copy } from './rooms/web3';
 
 const sharedNavigationCopy = {
@@ -27,6 +26,8 @@ const sharedNavigationCopy = {
     'Research and strategy sandbox': 'Research and strategy sandbox',
     'Data downloads': 'Data downloads',
     'Historical tick, book and trade files with checksums': 'Historical tick, book and trade files with checksums',
+    'Team desk': 'Team desk',
+    'Team inspection': 'Team inspection',
   },
   es: {
     Home: 'Inicio',
@@ -41,6 +42,8 @@ const sharedNavigationCopy = {
     Inbox: 'Bandeja de entrada',
     Quant: 'Quant',
     'Research and strategy sandbox': 'Entorno de investigación y pruebas de estrategias',
+    'Team desk': 'Mesa del equipo',
+    'Team inspection': 'Inspección del equipo',
   },
   fr: {
     Home: 'Accueil',
@@ -55,21 +58,12 @@ const sharedNavigationCopy = {
     Inbox: 'Boîte de réception',
     Quant: 'Quant',
     'Research and strategy sandbox': 'Environnement de recherche et de test des stratégies',
+    'Team desk': 'Console de l’équipe',
+    'Team inspection': 'Inspection de l’équipe',
   },
 } as const;
 
-const parts = [
-  sharedNavigationCopy,
-  publicCopy,
-  homeCopy,
-  moneyCopy,
-  tradeCopy,
-  payCopy,
-  moreCopy,
-  personCopy,
-  teamCopy,
-  web3Copy,
-] as const;
+const parts = [sharedNavigationCopy, publicCopy, homeCopy, moneyCopy, tradeCopy, payCopy, moreCopy, personCopy, web3Copy] as const;
 function oneHome(): void {
   const seen = new Map<string, number>();
   parts.forEach((part, i) => {
@@ -93,7 +87,6 @@ const messages = {
   ...payCopy.en,
   ...moreCopy.en,
   ...personCopy.en,
-  ...teamCopy.en,
   ...web3Copy.en,
 };
 
@@ -107,7 +100,6 @@ export const navigationCopy: ReturnType<typeof defineCopy<typeof messages>> = de
     ...payCopy.es,
     ...moreCopy.es,
     ...personCopy.es,
-    ...teamCopy.es,
     ...web3Copy.es,
   },
   fr: {
@@ -119,7 +111,6 @@ export const navigationCopy: ReturnType<typeof defineCopy<typeof messages>> = de
     ...payCopy.fr,
     ...moreCopy.fr,
     ...personCopy.fr,
-    ...teamCopy.fr,
     ...web3Copy.fr,
   },
 });

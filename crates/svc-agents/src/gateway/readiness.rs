@@ -91,10 +91,6 @@ pub fn live_planes(env: &BTreeMap<String, String>) -> Json {
             Json::Bool(configured(env, "IDENTITY_URL")),
         ),
         (
-            "academyUrlConfigured",
-            Json::Bool(configured(env, "ACADEMY_URL")),
-        ),
-        (
             "copyLeaderPlaneOpenConfigured",
             Json::Bool(trimmed("LIVE_TRADE_COPY_LEADER_PLANE_OPEN").as_deref() == Some("true")),
         ),

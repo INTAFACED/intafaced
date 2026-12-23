@@ -9,7 +9,6 @@ import { InboxDigest, useAlerts, useUnreadCount } from '../../notifications';
 import { moreCopy } from './copy';
 import { moreDeskCopy } from './desk-copy';
 import { allServices, sectionId, visibleSections, type ServiceGroupId, type Tile } from './tiles';
-import type { RoomState } from './room-state';
 
 const DAY_MS = 86_400_000;
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
@@ -27,7 +26,7 @@ function stepTiles(event: KeyboardEvent<HTMLElement>) {
 
 const matches = (words: string, query: string) => query === '' || words.toLocaleLowerCase().includes(query);
 
-export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
+export function MoreDesk() {
   const { t } = moreCopy.useCopy();
   const { t: d } = moreDeskCopy.useCopy();
   const { language } = usePreferences();
@@ -42,16 +41,10 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
   const shownTiles = sections.flatMap(({ tiles }) => tiles).filter((tile) => matches(tileWords(tile), query));
   const pages = services.reduce((sum, group) => sum + group.rooms.length, 0);
   const shownPages = services.flatMap(({ rooms }) => rooms).filter((room) => matches(`${roomTitle(room, language)} ${room.path}`, query));
-  const waiting = Object.keys(states).length;
   const attention: Record<string, string> = unread ? { notifications: d('Unread count', { count: unread }) } : {};
   return (
     <div data-system="app" className="app-shell app-scope ln-room">
-      <Workspace
-        testId="more-desk"
-        label={t('More')}
-        side={userId ? <ForYou states={states} unread={unread} /> : <Keys />}
-        sideLabel={d('For you')}
-      >
+      <Workspace testId="more-desk" label={t('More')} side={userId ? <ForYou unread={unread} /> : <Keys />} sideLabel={d('For you')}>
         <Pane
           level={1}
           title={t('More')}
@@ -74,7 +67,6 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
               },
               { key: 'areas', label: d('Areas'), value: sections.length },
               { key: 'pages', label: d('Pages'), value: query ? `${shownPages.length} / ${pages}` : pages },
-              { key: 'waiting', label: d('Rooms waiting'), value: waiting, sub: d('Rooms waiting sub') },
               ...(userId
                 ? [{ key: 'unread', label: d('Unread'), value: unread ?? NO_FIGURE, sub: unread === null ? d('Unknown yet') : undefined }]
                 : []),
@@ -116,7 +108,6 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
                             <span data-testid="more-tile__line" className="ln-more-line">
                               {line && t(line)}
                             </span>
-                            {states[id] && <StateLine state={states[id]} />}
                           </span>
                           {attention[id] ? <span className="ln-more-count">{attention[id]}</span> : null}
                         </a>
@@ -166,17 +157,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
   );
 }
 
-function StateLine({ state }: { state: RoomState }) {
-  const { t } = moreCopy.useCopy();
-  return (
-    <span data-testid="more-tile__state" className="ln-more-state" data-state="parked" data-blocker={state.blocker}>
-      {t(`Room parked ${state.blocker}`)}
-    </span>
-  );
-}
-
-function ForYou({ states, unread }: { states: Record<string, RoomState>; unread: number | null }) {
-  const { t } = moreCopy.useCopy();
+function ForYou({ unread }: { unread: number | null }) {
   const { t: d } = moreDeskCopy.useCopy();
   const alerts = useAlerts().state;
   const now = Date.now();
@@ -185,7 +166,6 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
   const paused = ready?.filter((alert) => alert.status === 'stopped').length ?? null;
   const fired = ready?.filter((alert) => alert.firedAt !== null && now - Date.parse(alert.firedAt) < DAY_MS).length ?? null;
   const known = (value: number | null) => (value === null ? (alerts.status === 'failed' ? d('Not read') : NO_FIGURE) : value);
-  const parked = Object.entries(states);
   return (
     <>
       <Pane
@@ -217,22 +197,10 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
           ]}
         />
       </Pane>
-      <Pane title={d('Rooms waiting')} count={parked.length} flush>
-        <ul className="ln-more-waiting">
-          {parked.map(([id, state]) => (
-            <li key={id}>
-              <span>{t(tileTitle(id))}</span>
-              <span className="ln-aside">{t(`Room parked ${state.blocker}`)}</span>
-            </li>
-          ))}
-        </ul>
-      </Pane>
       <Keys />
     </>
   );
 }
-
-const tileTitle = (id: string) => (id === 'mining' ? 'Mining tile' : 'More');
 
 function Keys() {
   const { t: d } = moreDeskCopy.useCopy();

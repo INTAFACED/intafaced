@@ -14,7 +14,7 @@ afterEach(() => {
   state.restoreFailed = false;
 });
 
-const PUBLIC_PATHS = ['/', '/help', '/helpdetail', '/notice', '/about-us', '/invite', '/app', '/partner', '/lab', '/fees'];
+const PUBLIC_PATHS = ['/', '/help', '/helpdetail', '/notice', '/app', '/fees'];
 const AUTH_PATHS = ['/login', '/login/code', '/register'];
 const segment = fc.stringMatching(/^[a-z0-9-]{1,12}$/);
 const path = fc.oneof(
