@@ -58,6 +58,13 @@ function rowKey(e: KeyboardEvent, room: HTMLElement | null) {
   const at = document.activeElement;
   const panel = at instanceof HTMLElement && room.contains(at) ? at.closest<HTMLElement>('[data-panel]') : null;
   if (!panel || at!.closest(OWN_ARROWS)) return;
+  const ownRow = panel.querySelector<HTMLElement>('[role="grid"] tbody tr[tabindex="0"]');
+  if (ownRow && !panel.querySelector('[role="grid"] tbody button[aria-pressed]')) {
+    if (at!.closest('[role="grid"]')) return;
+    e.preventDefault();
+    ownRow.focus();
+    return;
+  }
   const picked = panel.querySelector<HTMLElement>('[role="grid"] tbody tr[aria-selected="true"]');
   const grid = picked?.closest('[role="grid"]');
   if (!picked || !grid) return;
