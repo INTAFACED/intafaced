@@ -63,7 +63,6 @@ const messages = {
   Change: 'Change',
   Vol: 'Vol',
   'Market rules': 'Market rules',
-  'Read the trading rulebook': 'Read the trading rulebook',
   'Price step': 'Price step',
   'Amount step': 'Amount step',
   'Smallest amount': 'Smallest amount',
