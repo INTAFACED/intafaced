@@ -47,11 +47,7 @@ export function renderInboxCopy(notification: Notification, locale: string): { t
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification.params);
   const title = resolveInboxString(t, notification.titleKey, params);
-  let body = resolveInboxString(t, notification.bodyKey, params);
-  if (notification.params.code === 'notify.email_provider_unset') {
-    const extra = resolveInboxString(t, 'notify.merchant.email_provider_unset.body', params);
-    body = `${body}\n${extra}`;
-  }
+  const body = resolveInboxString(t, notification.bodyKey, params);
   return { title, body };
 }
 

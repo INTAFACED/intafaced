@@ -57,13 +57,6 @@ const SHEETS = readdirSync('src/features/pay', { recursive: true, encoding: 'utf
   .map((file) => 'src/features/pay/' + file);
 
 describe('the pay rooms render on the kit, outside the older wrapper', () => {
-  for (const path of ['/pay/developer']) {
-    it(`${path} draws in .pay-room with no .legacy-room or .if-business around it`, async () => {
-      const main = await open(path, '.pay-room');
-      expect(main.querySelector('.legacy-room, .if-business')).toBeNull();
-    }, 90_000);
-  }
-
   it('person-to-person uses the customer APP frame without a desk or merchant wrapper', async () => {
     const main = await open('/p2p', '.app-scope[data-system="app"]');
     expect(main.querySelector('.desk-room, .pay-room, .legacy-room, .if-business')).toBeNull();

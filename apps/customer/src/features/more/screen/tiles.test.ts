@@ -100,10 +100,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
 
   it('hides no registry row: every address of every row opens from More, from its parent room, by redirect, or is a flow', () => {
     const linked = [...TILES.map((tile) => tile.href), ...allServices().flatMap((group) => group.rooms.map((room) => room.path))];
-    // The Developers page links the business developer room (SectionsPart.tsx).
-    const linkedBy: Record<string, string> = { '/pay/developer': '/developers' };
     const reachable = (path: string): boolean => {
-      if (linkedBy[path]) return reachable(linkedBy[path]);
       if (linked.includes(path) || linked.some((room) => path.startsWith(`${room}/`))) return true;
       const room = rooms.find((candidate) => candidate.path === path);
       return room?.alias ? reachable(room.alias.split('?')[0] ?? room.alias) : room?.hidden === true;

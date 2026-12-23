@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type Ref } from 'react';
 import { useProduct } from '../../shared/product';
-import { Key, Panel, PanelLink, PFoot, PLine, Row, Rows, TextField } from '@intafaced/ui/app';
+import { Key, Panel, PLine, Row, Rows, TextField } from '@intafaced/ui/app';
 import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
@@ -49,13 +49,6 @@ function DeskSections({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) 
           <h2 id="dev-access">{t('accessTitle')}</h2>
           <p>{t('accessBody')}</p>
         </section>
-        <section className="dev-audience" aria-labelledby="dev-merchant">
-          <h2 id="dev-merchant">{t('merchantTitle')}</h2>
-          <p>{t('merchantBody')}</p>
-          <a className="dev-toollink" href="/pay/developer">
-            {t('merchantOpen')}
-          </a>
-        </section>
       </div>
     </section>
   );
@@ -94,12 +87,6 @@ export function SectionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEleme
       ))}
       <Panel surface="ledger" title={t('accessTitle')} headingId="dev-access">
         <PLine>{t('accessBody')}</PLine>
-      </Panel>
-      <Panel surface="ledger" title={t('merchantTitle')} headingId="dev-merchant">
-        <PLine>{t('merchantBody')}</PLine>
-        <PFoot>
-          <PanelLink href="/pay/developer">{t('merchantOpen')}</PanelLink>
-        </PFoot>
       </Panel>
     </>
   );

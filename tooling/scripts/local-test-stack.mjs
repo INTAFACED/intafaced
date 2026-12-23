@@ -6,12 +6,6 @@
  *   pnpm local:stack:stop                 stop only the processes this script started
  *   pnpm local:fund <email|userId> <ASSET> <amount>
  *                                         credit labelled TEST funds through the real ledger
- *   node tooling/scripts/local-test-stack.mjs chain-deposit <address> <ASSET> <amount> <confirmations> --tx <label>
- *                                         deliver a signed TEST chain transfer to a deposit address svc-pay issued
- *   node tooling/scripts/local-test-stack.mjs chain-reorg <address> --tx <label>
- *                                         the TEST chain takes that transfer back (a reorg), as the watcher would report it
- *   node tooling/scripts/local-test-stack.mjs bank-transfer <reference> <CCY> <amount> --tx <label> [--payer <name>]
- *                                         the TEST bank reports a pushed transfer quoting a hosted checkout's reference
  *   node tooling/scripts/local-test-stack.mjs status
  *   node tooling/scripts/local-test-stack.mjs age-addresses <email> <hours>
  *                                         move a TEST account's saved addresses back in time (the cooling-off wait)
@@ -155,7 +149,7 @@ import {
   writeFounderPinStamp,
 } from './local-test-founders.mjs';
 import { consoleTreasuryToken, makeContext } from './local-test-gates.mjs';
-import { RailRecordError, readRail, recordRailMovement } from './local-test-rail-records.mjs';
+import { RailRecordError, recordRailMovement } from './local-test-rail-records.mjs';
 import {
   localStackState,
   localPgBin,
@@ -337,9 +331,6 @@ const SECRET_NAMES = [
   'payAdmission',
   'edgeAuthority',
   'wsAuthority',
-  'payCryptoWebhook',
-  'payCardWebhook',
-  'payBankTransferWebhook',
   'identityTotp',
   'identityFlowSubject',
   'identitySigninChallenge',
@@ -347,9 +338,6 @@ const SECRET_NAMES = [
   'notifySupportService',
   'notifyTelegramWebhook',
   'supportGuestAddress',
-  'payKybDocKey',
-  'payTravelRuleKey',
-  'payWebhookSecretKey',
   'identityApiKeySigning',
   'identityKycDoc',
   'identityPayQr',
@@ -3902,98 +3890,6 @@ async function cmdSeedWithdrawal(rawArgs) {
   say(`  state      ${state}   ${asset} ${amountStr}   reference ${clientRef}`);
 }
 
-async function cmdChainDeposit(rawArgs) {
-  const { args, label, index } = chainArgs(rawArgs);
-  const [address, assetRaw, amountStr, confirmationsStr, ...extra] = args;
-  if (!address || !assetRaw || !amountStr || !confirmationsStr || !label || extra.length > 0)
-    fail(
-      'usage: node tooling/scripts/local-test-stack.mjs chain-deposit <address> <ASSET> <decimal-amount> <confirmations> --tx <label> [--index <n>]',
-      2,
-    );
-  const asset = assetRaw.toUpperCase();
-  if (!/^[A-Z0-9]{2,12}$/.test(asset)) fail(`bad asset id: ${assetRaw}`, 2);
-  if (!AMOUNT_RE.test(amountStr)) fail(`amount must be a plain decimal string like 100 or 12.5 (got "${amountStr}")`, 2);
-  if (!/^\d{1,4}$/.test(confirmationsStr)) fail(`confirmations must be a whole number (got "${confirmationsStr}")`, 2);
-  if (address.length > 200 || /\s/.test(address)) fail('bad deposit address', 2);
-
-  const txHash = chainTxHash(address, label);
-  const logIndex = Number(index ?? '0');
-  assertChainDelivery();
-  if (Number(confirmationsStr) >= TEST_CHAIN_FINALITY && custodyAddress(address))
-    chainRecord({ key: `${txHash}:${logIndex}`, direction: 'in', assetId: asset, amount: canonicalAmount(amountStr) });
-  const text = await deliverChainEvent({
-    id: `chain:${txHash}:${address}:${logIndex}`,
-    type: 'captured',
-    ref: address,
-    amount: amountStr,
-    assetId: asset,
-    occurredAt: new Date().toISOString(),
-    txHash,
-    logIndex,
-    from: '0xTEST-sender',
-    confirmations: Number(confirmationsStr),
-  });
-  say('TEST chain delivery to svc-pay (in-memory TEST chain, not real money)');
-  say(`  to        ${address}`);
-  say(`  amount    ${amountStr} ${asset}, ${confirmationsStr} confirmations`);
-  say(`  tx        ${txHash}:${logIndex}   (label ${label})`);
-  say(`  answer    ${text}`);
-}
-
-function chainArgs(rawArgs) {
-  const args = [...rawArgs];
-  const option = (name, re, what) => {
-    const at = args.indexOf(name);
-    if (at === -1) return undefined;
-    const value = args[at + 1];
-    args.splice(at, 2);
-    if (!value || !re.test(value)) fail(`${name} must be ${what}`, 2);
-    return value;
-  };
-  const label = option('--tx', /^[A-Za-z0-9-]{4,64}$/, '4-64 letters, digits or dashes');
-  const index = option('--index', /^\d{1,4}$/, 'a whole number');
-  if (args.some((arg) => arg.startsWith('--'))) fail(`unknown option: ${args.find((arg) => arg.startsWith('--'))}`, 2);
-  return { args, label, index };
-}
-
-function chainTxHash(address, label) {
-  return `0x${crypto.createHash('sha256').update(`local-test-chain-deposit:${address}:${label}`).digest('hex')}`;
-}
-
-const TEST_CHAIN_FINALITY = 6;
-
-function canonicalAmount(amount) {
-  const [whole, frac = ''] = amount.split('.');
-  const digits = frac.replace(/0+$/, '');
-  return `${BigInt(whole)}${digits ? `.${digits}` : ''}`;
-}
-
-function custodyAddress(address) {
-  const secrets = readJson(P.secrets);
-  const sql = `SELECT 1 FROM pay.custody_deposit_addresses WHERE lower(address) = lower(:'address')
-               UNION ALL
-               SELECT 1 FROM pay.payments WHERE rail_adapter = 'crypto-native' AND custody = 'platform'
-                                            AND lower(rail_ref) = lower(:'address')
-               LIMIT 1`;
-  const found = psql(secrets, sql, {
-    db: DB_NAME,
-    user: 'svc_pay',
-    password: secrets.pgService,
-    vars: { address },
-    tuples: true,
-  });
-  return found.trim() === '1';
-}
-
-function chainRecords() {
-  try {
-    return readRail(STATE, 'crypto-native');
-  } catch (err) {
-    if (err instanceof RailRecordError) fail(`refusing: the TEST chain record: ${err.message}`, 2);
-    throw err;
-  }
-}
-
 function chainRecord(movement) {
   try {
     recordRailMovement(STATE, { rail: 'crypto-native', ...movement });
@@ -4001,160 +3897,6 @@ function chainRecord(movement) {
     if (err instanceof RailRecordError) fail(`refusing: the TEST chain record: ${err.message}`, 2);
     throw err;
   }
-}
-
-function assertChainDelivery() {
-  if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
-  if (readJson(P.marker).kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
-  if (!ownedAlive(readProcs().pay)) fail('refusing: the local stack svc-pay is not running. Run: pnpm local:stack');
-  assertActiveLocalStack({ stateDir: STATE, services: ['pay'] });
-  const secret = readJson(P.secrets).payCryptoWebhook;
-  if (!secret) fail('refusing: this stack has no crypto webhook secret. Run: pnpm local:stack --rebuild');
-  return secret;
-}
-
-async function deliverChainEvent(event) {
-  const secret = assertChainDelivery();
-  const body = JSON.stringify(event);
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
-  const res = await fetch(`${urlOf('pay')}/webhooks/crypto-native`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'content-type': 'application/json', 'x-chain-signature': signature, 'x-chain-timestamp': timestamp },
-    body,
-  });
-  const text = await res.text();
-  if (res.status !== 200) fail(`svc-pay refused the TEST chain delivery (${res.status}): ${text.slice(0, 400)}`);
-  return text;
-}
-
-async function cmdChainReorg(rawArgs) {
-  const { args, label, index } = chainArgs(rawArgs);
-  const [address, ...extra] = args;
-  if (!address || !label || extra.length > 0)
-    fail('usage: node tooling/scripts/local-test-stack.mjs chain-reorg <address> --tx <label> [--index <n>]', 2);
-  if (address.length > 200 || /\s/.test(address)) fail('bad deposit address', 2);
-  const txHash = chainTxHash(address, label);
-  const logIndex = Number(index ?? '0');
-  assertChainDelivery();
-  const final = chainRecords().find((row) => row.key === `${txHash}:${logIndex}`);
-  if (final) chainRecord({ key: `reorg:${txHash}:${logIndex}`, direction: 'out', assetId: final.assetId, amount: final.amount });
-  const text = await deliverChainEvent({
-    id: `reorg:${txHash}:${address}:${logIndex}`,
-    type: 'chain.reorged',
-    ref: address,
-    occurredAt: new Date().toISOString(),
-    txHash,
-    logIndex,
-    confirmations: 0,
-  });
-  say('TEST chain reorg delivered to svc-pay (in-memory TEST chain, not real money)');
-  say(`  at        ${address}`);
-  say(`  tx        ${txHash}:${logIndex}   (label ${label})`);
-  say(`  answer    ${text}`);
-}
-
-async function cmdBankTransfer(rawArgs) {
-  const args = [...rawArgs];
-  const option = (name) => {
-    const at = args.indexOf(name);
-    if (at === -1) return undefined;
-    const value = args[at + 1];
-    args.splice(at, 2);
-    if (value === undefined) fail(`${name} needs a value`, 2);
-    return value;
-  };
-  const label = option('--tx');
-  const payer = option('--payer');
-  const usage =
-    'usage: node tooling/scripts/local-test-stack.mjs bank-transfer <reference> <CCY> <decimal-amount> --tx <label> [--payer <name>]';
-  if (args.some((arg) => arg.startsWith('--'))) fail(`unknown option: ${args.find((arg) => arg.startsWith('--'))}`, 2);
-  const [reference, currencyRaw, amountStr, ...extra] = args;
-  if (!reference || !currencyRaw || !amountStr || !label || extra.length > 0) fail(usage, 2);
-  if (!/^BT[0-9A-F]{12}$/.test(reference)) fail(`bad reference: ${reference} (the hosted checkout shows one like BT1A2B3C4D5E6F)`, 2);
-  const currency = currencyRaw.toUpperCase();
-  if (!/^[A-Z0-9]{2,12}$/.test(currency)) fail(`bad currency: ${currencyRaw}`, 2);
-  if (!AMOUNT_RE.test(amountStr)) fail(`amount must be a plain decimal string like 100 or 12.5 (got "${amountStr}")`, 2);
-  if (!/^[A-Za-z0-9-]{4,64}$/.test(label)) fail('--tx must be 4-64 letters, digits or dashes', 2);
-  if (payer !== undefined && (!payer.trim() || payer.length > 140)) fail('--payer must be 1-140 characters', 2);
-
-  if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
-  if (readJson(P.marker).kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
-  if (!ownedAlive(readProcs().pay)) fail('refusing: the local stack svc-pay is not running. Run: pnpm local:stack');
-  assertActiveLocalStack({ stateDir: STATE, services: ['pay'] });
-  const secret = readJson(P.secrets).payBankTransferWebhook;
-  if (!secret) fail('refusing: this stack has no TEST bank webhook secret. Run: pnpm local:stack --rebuild');
-
-  const transferId = `bt:${crypto.createHash('sha256').update(`local-test-bank-transfer:${reference}:${label}`).digest('hex').slice(0, 32)}`;
-  const body = JSON.stringify({
-    id: transferId,
-    type: 'captured',
-    ref: reference,
-    amount: amountStr,
-    assetId: currency,
-    occurredAt: new Date().toISOString(),
-    ...(payer === undefined ? {} : { payerName: payer }),
-  });
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
-  const res = await fetch(`${urlOf('pay')}/webhooks/bank-transfer-sandbox`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'content-type': 'application/json', 'x-bank-signature': signature, 'x-bank-timestamp': timestamp },
-    body,
-  });
-  const text = await res.text();
-  if (res.status !== 200) fail(`svc-pay refused the TEST bank delivery (${res.status}): ${text.slice(0, 400)}`);
-  say('TEST bank transfer delivered to svc-pay (TEST bank, not real money)');
-  say(`  reference ${reference}`);
-  say(`  amount    ${amountStr} ${currency}`);
-  say(`  from      ${payer ?? '(no name reported)'}`);
-  say(`  transfer  ${transferId}   (label ${label})`);
-  say(`  answer    ${text}`);
-}
-
-async function cmdCardFunds(rawArgs) {
-  const args = [...rawArgs];
-  const at = args.indexOf('--on');
-  const on = at === -1 ? undefined : args[at + 1];
-  if (at !== -1) args.splice(at, 2);
-  const usage = 'usage: node tooling/scripts/local-test-stack.mjs card-funds <paymentId> available|pending [--on <ISO date>]';
-  if (args.some((arg) => arg.startsWith('--'))) fail(`unknown option: ${args.find((arg) => arg.startsWith('--'))}`, 2);
-  const [paymentId, state, ...extra] = args;
-  if (!paymentId || !state || extra.length > 0) fail(usage, 2);
-  if (!/^[0-9a-f-]{36}$/i.test(paymentId)) fail(`bad payment id: ${paymentId}`, 2);
-  if (state !== 'available' && state !== 'pending') fail(usage, 2);
-  if (on !== undefined && (state !== 'pending' || Number.isNaN(Date.parse(on)))) fail('--on takes an ISO date, with pending only', 2);
-
-  if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
-  if (readJson(P.marker).kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
-  if (!ownedAlive(readProcs().pay)) fail('refusing: the local stack svc-pay is not running. Run: pnpm local:stack');
-  assertActiveLocalStack({ stateDir: STATE, services: ['pay'] });
-  const secret = readJson(P.secrets).payCardWebhook;
-  if (!secret) fail('refusing: this stack has no TEST card webhook secret. Run: pnpm local:stack --rebuild');
-
-  const body = JSON.stringify({
-    id: `funds:${paymentId}:${state}${on ? `:${on}` : ''}`,
-    type: `funds.${state}`,
-    ref: `ch_${paymentId}`,
-    occurredAt: new Date().toISOString(),
-    ...(on ? { availableOn: new Date(on).toISOString() } : {}),
-  });
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
-  const res = await fetch(`${urlOf('pay')}/webhooks/card-sandbox`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'content-type': 'application/json', 'x-sandbox-signature': signature, 'x-sandbox-timestamp': timestamp },
-    body,
-  });
-  const text = await res.text();
-  if (res.status !== 200) fail(`svc-pay refused the TEST card delivery (${res.status}): ${text.slice(0, 400)}`);
-  say('TEST card funds report delivered to svc-pay (TEST acquirer, not real money)');
-  say(`  payment   ${paymentId}`);
-  say(`  funds     ${state}${on ? ` until ${on}` : ''}`);
-  say(`  answer    ${text}`);
 }
 
 export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
@@ -4263,10 +4005,6 @@ async function runCli() {
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'custody') process.stdout.write(`${stackCustodyLayer(STATE)}\n`);
   else if (cmd === 'seed-withdrawal') await cmdSeedWithdrawal(rest);
-  else if (cmd === 'chain-deposit') await cmdChainDeposit(rest);
-  else if (cmd === 'chain-reorg') await cmdChainReorg(rest);
-  else if (cmd === 'bank-transfer') await cmdBankTransfer(rest);
-  else if (cmd === 'card-funds') await cmdCardFunds(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
   else if (cmd === 'age-task-progress') cmdAgeTaskProgress(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
