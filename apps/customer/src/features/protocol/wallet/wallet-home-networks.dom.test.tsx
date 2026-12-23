@@ -185,13 +185,15 @@ describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both n
     expect(receive).toContain('Send only USDC or ETH on Arbitrum Sepolia.');
     expect(receive).toContain('Send only ETH, TESTUSD, USDC (0x0000…00e2), or USDC (0x0000…00e3) on Base Sepolia.');
     expect(receive).not.toContain('Other networks can’t reach this address');
+    expect(receive).toContain('The code is for Arbitrum Sepolia. For another network, copy the address.');
+    expect(document.querySelector('#receive [data-value]')?.getAttribute('data-value')).toBe(`ethereum:${OWNER}@${VENUE_CHAIN}`);
     if (product === 'phone') expect(receive).toContain('This is beta money on Arbitrum Sepolia and Base Sepolia.');
   });
 
   // Catches: a coin still named on a network that didn't answer, or an empty wallet told to receive one that was never read.
   it.each([
     ['is empty', holds(APP_CHAIN_ID, []), 'Send only ETH on Base Sepolia.'],
-    ['didn’t answer', DOWN, 'Base Sepolia can’t be read here just now, so don’t send anything there yet.'],
+    ['didn’t answer', DOWN, 'Base Sepolia can’t be read right now, so don’t send anything there.'],
   ])('Receive says what to send on Base Sepolia while the wallet there %s', async (_state, onApp, line) => {
     const { receive } = await open(product, holds(VENUE_CHAIN, []), onApp);
     expect(receive).toContain('Send only USDC or ETH on Arbitrum Sepolia.');

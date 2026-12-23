@@ -775,6 +775,7 @@ function Receive({ address, chainId, receives, t }: { address: string; chainId: 
       )}
       <ReceiveLines
         receives={receives}
+        codeOn={chainId}
         draw={(key, line) => (
           <p key={key} className="wl-note">
             {line}

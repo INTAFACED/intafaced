@@ -35,7 +35,6 @@ import type { MoveStart, PartnerRead } from '../../money';
 import { useApi, useSession } from '../../session';
 import type { VenueUp } from '../../trade';
 import { BetaMoney } from '../BetaMoney';
-import { networkLabel } from '../blockers';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
 import type { useEmbeddedWallet } from '../embedded-wallet/use-embedded-wallet';
@@ -387,9 +386,18 @@ export function OnItsWay({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   );
 }
 
-/** Which coin to send on which network, a line for each. */
-export function ReceiveLines({ receives, draw }: { receives: readonly ReceiveOn[]; draw: (key: string, line: string) => ReactNode }) {
+/** Which coin to send on which network, a line for each. `codeOn`: the one network the code beside it opens in the wallet that scans it. */
+export function ReceiveLines({
+  receives,
+  codeOn,
+  draw,
+}: {
+  receives: readonly ReceiveOn[];
+  codeOn: number;
+  draw: (key: string, line: string) => ReactNode;
+}) {
   const { t, languageFor } = walletCopy.useCopy();
+  const code = receives.length > 1 ? receives.find(({ chainId }) => chainId === codeOn) : undefined;
   const or = new Intl.ListFormat(languageFor('homeSend'), { type: 'disjunction' });
   return (
     <>
@@ -401,6 +409,7 @@ export function ReceiveLines({ receives, draw }: { receives: readonly ReceiveOn[
             : t(on.state === 'reading' ? 'homeSendReading' : 'homeSendUnread', { network: on.network }),
         ),
       )}
+      {code ? draw('code', t('homeCode', { network: code.network })) : null}
       {draw('else', t('homeElse'))}
     </>
   );
@@ -437,7 +446,7 @@ export function ReceivePanel({
         {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
       </AddressCode>
       {copied === 'failed' && <ErrLine>{t('receiveCopyFailed')}</ErrLine>}
-      <ReceiveLines receives={receives} draw={(key, line) => <PLine key={key}>{line}</PLine>} />
+      <ReceiveLines receives={receives} codeOn={chainId} draw={(key, line) => <PLine key={key}>{line}</PLine>} />
       <BetaMoney chainId={receives.map((on) => on.chainId)} className="app-pline" />
     </Panel>
   );
