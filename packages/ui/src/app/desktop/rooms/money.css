@@ -261,6 +261,10 @@
   .money-desk__table tbody tr:hover {
     background: var(--app-portfolio-mark);
   }
+  .money-desk__table tbody tr[aria-current] {
+    background: var(--app-portfolio-mark);
+    box-shadow: var(--app-chosen-row);
+  }
   .money-desk__table [data-empty] {
     color: var(--app-text-3);
   }
@@ -646,6 +650,52 @@
   /* ── spaces: the list, then what sorts and saves into them; what has no space at the side ── */
   .money-bank .ws-main > .money-bank__part:empty {
     display: none;
+  }
+  @media (max-width: 1279px) {
+    .ws:has(> .ws-side) .ws-row:has([data-testid='space-plan']) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .money-plan {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--app-sp-2) var(--app-sp-3);
+    padding-block-end: var(--app-sp-3);
+  }
+  .money-plan .app-field {
+    margin: 0;
+  }
+  .money-plan__months {
+    display: flex;
+    align-items: center;
+    grid-column: 1 / -1;
+    gap: var(--app-sp-3);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .money-can {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--app-sp-5);
+    margin: 0;
+  }
+  .money-can > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+    align-items: baseline;
+    gap: var(--app-sp-3);
+    padding-block: var(--app-sp-1);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .money-can dt {
+    color: var(--app-text-1);
+  }
+  .money-can dd {
+    margin: 0;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
   }
   .money-bank__nav {
     padding-block-end: var(--app-sp-1);

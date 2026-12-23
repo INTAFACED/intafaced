@@ -3,7 +3,9 @@ import { PaneRow } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
 import { useFormMarkets, type FormMarkets, type MarketRow } from '../../../../data';
 import { useVenueMarketStates, useVenueTickersIf, venueMarketRow } from '../../../../data/venue-market-states';
+import type { ConvertPair } from '../../venue-convert-api';
 import { marketFor, coinOptions } from '../buy/order-plan';
+import { inOrder, PAY } from './math';
 import { DeskPrices, type Verb } from './TradeDesk';
 import { CostLadder, FactsPane, FuturesPane, HourTable, MarketStrip, PriceHistory, PublicBook } from './VisitorMarket';
 import { busiest } from './visitor-math';
@@ -35,14 +37,51 @@ function useVisitorMarket(chosen: string | null): { markets: FormMarkets['market
   return { markets, coin: coin?.base ?? null, market: spot ?? perp };
 }
 
+export function useTicketMarket(pairs: readonly ConvertPair[], chosen: string | null): MarketRow | null {
+  const states = useVenueMarketStates();
+  return useMemo(() => {
+    if (states.status !== 'ready') return null;
+    const listed = pairs.filter((pair) => pair.quote === PAY);
+    const base = chosen ?? inOrder(listed.map((pair) => pair.base))[0];
+    const symbol = listed.find((pair) => pair.base === base)?.symbol;
+    const state = states.data.value.markets.find((market) => market.symbol === symbol);
+    return state ? venueMarketRow(state) : null;
+  }, [states, pairs, chosen]);
+}
+
 export function VisitorAside({ chosen, side = 'buy' }: { chosen: string | null; side?: 'buy' | 'sell' }) {
   const { markets, market } = useVisitorMarket(chosen);
-  if (markets.status !== 'ready' || !market) return null;
+  return markets.status === 'ready' && market ? <MarketAside market={market} side={side} /> : null;
+}
+
+export function MarketAside({ market, side, facts = false }: { market: MarketRow; side: 'buy' | 'sell'; facts?: boolean }) {
   return (
     <>
       <CostLadder compact market={market} side={side} />
       <FuturesPane compact base={market.base} />
+      {facts ? <FactsPane market={market} /> : null}
     </>
+  );
+}
+
+export function PriceAndBook({ market }: { market: MarketRow }) {
+  return (
+    <>
+      <MarketStrip key={'strip' + market.symbol} market={market} />
+      <PaneRow cols="minmax(0, 1.65fr) minmax(0, 1fr)">
+        <PriceHistory key={market.symbol} market={market} facts={false} />
+        <PublicBook market={market} />
+      </PaneRow>
+    </>
+  );
+}
+
+export function HoursAndFacts({ market }: { market: MarketRow }) {
+  return (
+    <PaneRow cols="minmax(0, 1.5fr) minmax(0, 1fr)">
+      <HourTable market={market} />
+      <FactsPane market={market} />
+    </PaneRow>
   );
 }
 
@@ -65,15 +104,8 @@ export function VisitorDesk({ chosen, onPick, verb }: { chosen: string | null; o
   return (
     <>
       {prices}
-      <MarketStrip key={'strip' + market.symbol} market={market} />
-      <PaneRow cols="minmax(0, 1.65fr) minmax(0, 1fr)">
-        <PriceHistory key={market.symbol} market={market} />
-        <PublicBook market={market} />
-      </PaneRow>
-      <PaneRow cols="minmax(0, 1.5fr) minmax(0, 1fr)">
-        <HourTable market={market} />
-        <FactsPane market={market} />
-      </PaneRow>
+      <PriceAndBook market={market} />
+      <HoursAndFacts market={market} />
     </>
   );
 }

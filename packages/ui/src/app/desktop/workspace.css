@@ -73,6 +73,10 @@
   border-inline-start: var(--app-hairline) solid var(--app-line);
   background: var(--app-portfolio-panel);
 }
+/* a long column scrolls: an older box clips what it holds, so it would shrink to nothing first */
+.ws-side > :is(.app-panel, .app-box) {
+  flex-shrink: 0;
+}
 .ws-side[hidden] {
   display: none;
 }

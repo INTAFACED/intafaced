@@ -75,18 +75,18 @@ export function useVerification({ pay, userId, openOffer }: Props) {
       />
     </Sheet>
   ) : null;
-  return { row, sheet };
+  return { row, sheet, resource, reload };
 }
 
-function NextSteps() {
+export function NextSteps() {
   const { t } = p2pDepth.useCopy();
   const posting = usePosting();
-  const steps = [
-    posting,
+  const moves = [
     { words: t('offersNoneDeposit'), href: '/wallet/venue' },
     { words: t('offersNoneConvert'), href: '/trade/convert' },
     ...(betaHidden(ACCESS) ? [] : [{ words: payCopy.t('tradingAccess'), href: ACCESS }]),
   ];
+  const steps = posting.href === undefined ? [...moves, posting] : [posting, ...moves];
   return (
     <div className="app-box" data-testid="p2p-moves">
       <Rows>
