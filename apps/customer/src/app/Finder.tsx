@@ -879,9 +879,9 @@ function SearchPanel({
           {
             key: `activity-of:${coin.coin}`,
             group: 'Screens' as const,
-            label: t('Activity, filtered to {coin}', { coin: coin.coin }),
+            label: t('Activity, filtered to {coin}', { coin: coin.coinName }),
             hint: t('Money > Activity'),
-            href: `/money/activity?asset=${encodeURIComponent(coin.coin)}`,
+            href: `/money/activity?asset=${encodeURIComponent(marketCoin(coin.coin))}`,
             icon: 'clock' as const,
           },
         ]
