@@ -4441,6 +4441,11 @@
       "meta": { "saleId": "sale-bind", "userId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "perUnit": "1", "units": "1" },
       "entries": [
         {
+          "account": { "ownerType": "house", "ownerId": "fees:trade", "assetId": "USDT", "kind": "available" },
+          "direction": "debit",
+          "amount": "1"
+        },
+        {
           "account": {
             "ownerType": "treasury",
             "ownerId": "charge-receivable:trade.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -4448,11 +4453,6 @@
             "kind": "available"
           },
           "direction": "credit",
-          "amount": "1"
-        },
-        {
-          "account": { "ownerType": "house", "ownerId": "fees:trade", "assetId": "USDT", "kind": "available" },
-          "direction": "debit",
           "amount": "1"
         }
       ]
@@ -4464,6 +4464,11 @@
       "meta": { "saleId": "sale-bind", "userId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "perUnit": "1", "units": "1" },
       "entries": [
         {
+          "account": { "ownerType": "house", "ownerId": "fees:agents", "assetId": "USDT", "kind": "available" },
+          "direction": "debit",
+          "amount": "1"
+        },
+        {
           "account": {
             "ownerType": "treasury",
             "ownerId": "charge-receivable:agents.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -4471,11 +4476,6 @@
             "kind": "available"
           },
           "direction": "credit",
-          "amount": "1"
-        },
-        {
-          "account": { "ownerType": "house", "ownerId": "fees:agents", "assetId": "USDT", "kind": "available" },
-          "direction": "debit",
           "amount": "1"
         }
       ]
