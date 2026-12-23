@@ -114,6 +114,8 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
 function notYet(draft: Open): string | null {
   if (draft.when !== undefined) return "An order that waits for a price isn't possible here yet.";
   if (draft.closesOnly) return 'To make a position smaller, close a part of it.';
+  if (draft.size.in === 'free')
+    return "A share of what is free isn't possible here yet. Set the size in coins, by its value or by what it may lose.";
   if (draft.lasts !== undefined && draft.lasts !== 'rests')
     return 'An order rests here until it fills or you cancel it. Nothing else is possible here yet.';
   return null;
@@ -231,7 +233,7 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
     const bought = sizeFromValue({ value: draft.size.amount, price: sizedAt, lot, minNotional, worthAt });
     if (bought.ok) size = bought.size;
     else if (bought.reason === 'below_minimum') tooSmall(bought);
-  } else if (price !== null) {
+  } else if (price !== null && draft.size.in === 'risk') {
     const higher = maker === null || taker === null ? null : (dec(maker) ?? ZERO) > (dec(taker) ?? ZERO) ? maker : taker;
     const sized = stop
       ? sizeFromRisk({
@@ -438,8 +440,8 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
     stops('market', 'next.nothing_open', `You have nothing open in ${coin}.`);
     return none();
   }
-  if (draft.kind === 'limit' || draft.stopTo !== undefined || draft.slip !== undefined) {
-    stops('market', 'next.not_here', 'This page closes at market only, and leaves the stop where it is.');
+  if (draft.kind === 'limit' || draft.stopTo !== undefined || draft.targetTo !== undefined || draft.slip !== undefined) {
+    stops('market', 'next.not_here', 'This page closes at market only, and leaves the stop and the target where they are.');
     return none();
   }
   const share = dec(draft.share);

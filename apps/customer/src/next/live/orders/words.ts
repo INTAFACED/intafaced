@@ -21,10 +21,11 @@ export function shown(value: string): string {
 export function cents(value: string): string {
   const amount = dec(value);
   if (amount === null) return value;
-  const down = roundScaled(amount, 2, 'down');
-  const off = down === amount ? 0n : 10n ** 16n;
-  const [whole = '0', fraction = ''] = str(amount < 0n ? down - off : down).split('.');
-  return `${shown(whole)}.${fraction.padEnd(2, '0')}`;
+  const loses = amount < 0n;
+  const bare = loses ? -amount : amount;
+  const down = roundScaled(bare, 2, 'down');
+  const [whole = '0', fraction = ''] = str(loses && down !== bare ? down + 10n ** 16n : down).split('.');
+  return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
 export const coinOf = (market: string): string => market.replace(/-PERP$/, '').replace(/^[a-z0-9]+:/, '');

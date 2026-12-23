@@ -440,6 +440,23 @@ describe('an answer that is missing', () => {
     stop();
   });
 
+  it('is shown as soon as the wallet is known, which after a reload is later than the page', async () => {
+    const w = world();
+    w.state.way = 'cut after';
+    const first = w.tab();
+    await first.send(await reviewed(first));
+    vi.stubGlobal('window', new EventTarget());
+    let owner: string | null = null;
+    let known = () => {};
+    const reloaded = w.tab({ acting: () => ({ owner }) as never, watchActing: (changed) => ((known = changed), () => undefined) });
+    const stop = reloaded.start();
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    owner = OWNER;
+    known();
+    expect(reloaded.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+    stop();
+  });
+
   it('sends nothing when the browser can keep no note of it, or can no longer read its notes', async () => {
     const w = world();
     const tab = w.tab();
@@ -591,6 +608,8 @@ describe('the stop its owner asked for', () => {
     [{ size: { in: 'risk', amount: '2' }, stop: '2999' }, 'next.fees_eat_risk'],
     [{ when: '3100' }, 'next.not_here'],
     [{ closesOnly: true }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1' } }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1' }, stop: 'none' }, 'next.not_here'],
   ] as const)('refuses %j with %s', async (over, code) => {
     expect(
       await world()

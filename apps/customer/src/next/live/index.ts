@@ -31,6 +31,7 @@ const orders = createOrders({
   venue: () => venueApi(api.read()),
   status: access.status,
   acting: access.acting,
+  watchActing: walletNow.watch,
   moved: reloadAllVenueReads,
   standing,
   depth: market.depth,

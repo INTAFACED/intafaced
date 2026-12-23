@@ -57,6 +57,8 @@ export interface OrdersDeps {
   readonly venue: () => VenueApi;
   readonly status: () => VenueUp | null;
   readonly acting: () => Acting;
+  /** Says when somebody else may be acting. After a reload the wallet is known only a moment later, and so is its list. */
+  readonly watchActing?: (changed: () => void) => () => void;
   readonly box?: Box;
   readonly locks?: Pick<LockManager, 'request'>;
   /** Called when something of ours may have changed the account, so that what is on the screen is read again. */
@@ -129,7 +131,7 @@ function movedSince(before: Preview, now: Preview): string[] {
 }
 
 export function createOrders(deps: OrdersDeps) {
-  const { api, venue, status, acting, box = localStorage, locks = navigator.locks, moved, standing, depth, offer } = deps;
+  const { api, venue, status, acting, box = localStorage, locks = navigator.locks, moved, standing, depth, offer, watchActing } = deps;
   /** What is being sent right now, by its review: from the moment nothing unanswered stood in its way until its answer. */
   const plans = new Map<string, Held>();
   const actions = createVenueActions(
@@ -732,7 +734,9 @@ export function createOrders(deps: OrdersDeps) {
     }, LOOK_MS);
     const other = (event: StorageEvent) => (book()?.keeps(event.key) ? tellHolds() : undefined);
     window.addEventListener('storage', other);
+    const stop = watchActing?.(tellHolds);
     return () => {
+      stop?.();
       clearInterval(again);
       clearInterval(look);
       window.removeEventListener('storage', other);
