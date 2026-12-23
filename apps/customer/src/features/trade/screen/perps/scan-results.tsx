@@ -467,7 +467,7 @@ function ScanResults({
             view={desktop ? control : undefined}
             selected={selected}
             onSelect={pick}
-            pickLabel={(r) => t('Open market', { symbol: r.id })}
+            pickLabel={(r) => t('Open market', { symbol: deskName(r.id) })}
             rowMarks={(r) => ({ 'data-symbol': r.id, 'data-left': matches.has(r.id) ? undefined : '' })}
             empty={empty}
             dense

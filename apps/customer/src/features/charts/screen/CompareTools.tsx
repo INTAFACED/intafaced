@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { marketName } from '../../../data/market-name';
 import type { Candle } from '../../../data/types';
 import { usePreferences } from '../../../shared/preferences';
 import { useChartCandles, type ChartInterval } from '../../trade';
@@ -346,7 +347,7 @@ export function CompareTools({
             return {
               symbol,
               problem: state === 'empty' ? t('Compare no candles') : state === 'error' ? t('Compare error') : null,
-              removeLabel: t('Remove {symbol}', { symbol }),
+              removeLabel: t('Remove {symbol}', { symbol: marketName(symbol) }),
               remove: () => remove(symbol),
             };
           }),
@@ -392,10 +393,15 @@ export function CompareTools({
               data-base={states[symbol]?.base ?? ''}
               data-first-percent={states[symbol]?.first ?? ''}
             >
-              <span>{symbol}</span>
+              <span>{marketName(symbol)}</span>
               {states[symbol]?.state === 'empty' && <span>{t('Compare no candles')}</span>}
               {states[symbol]?.state === 'error' && <span>{t('Compare error')}</span>}
-              <Button tone="bare" type="button" onClick={() => remove(symbol)} aria-label={t('Remove {symbol}', { symbol })}>
+              <Button
+                tone="bare"
+                type="button"
+                onClick={() => remove(symbol)}
+                aria-label={t('Remove {symbol}', { symbol: marketName(symbol) })}
+              >
                 {t('Remove')}
               </Button>
             </li>

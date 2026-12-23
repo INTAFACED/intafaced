@@ -538,7 +538,7 @@ function PositionsTable({
             )}
           </span>
         ) : (
-          row.symbol
+          deskName(row.symbol)
         );
       },
     },
@@ -1174,7 +1174,7 @@ function History({ fills: every, desk }: { fills: AsOf<VenueFill[]> | null; desk
           {...sorting.tableProps}
           {...pick}
           columns={sorting.columns([
-            { key: 'market', label: v('Market'), cell: (r) => r.symbol },
+            { key: 'market', label: v('Market'), cell: (r) => deskName(r.symbol) },
             {
               key: 'realised',
               label: v('Realised result'),
@@ -1355,7 +1355,7 @@ export function RecentOrders({
     );
   if (rows.length === 0 && !panel) return null;
   const columns: Column<VenueOrderHistoryEntry>[] = [
-    { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
+    { key: 'market', label: v('Market'), cell: (r) => deskName(r.order.symbol) },
     {
       key: 'status',
       label: v('Status'),
