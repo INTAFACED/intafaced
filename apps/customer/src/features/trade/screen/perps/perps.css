@@ -80,6 +80,15 @@
 .pd-box {
   block-size: 100%;
 }
+/* Docked, a panel's box is the size of its cell whatever it holds, so a new price in it lays out this panel alone and not
+   the page from its root (issue 16866). The chart's panel holds its own window-placed menus and market search, which such a
+   box would place and cut, so there only the plot is one. */
+@container room (min-width: 1024px) {
+  .pd-box:not(:has(> .chart-panel)),
+  .chart-panel .chart-body {
+    contain: size layout;
+  }
+}
 
 /* How the workspace moves, as the redesign's does, each 0ms under reduced motion: the desk fades in over 600ms
    and a panel, wherever it is placed, over 200ms, both on the medium curve; the chart's canvas fades in over 300ms and a

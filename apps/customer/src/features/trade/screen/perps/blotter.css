@@ -249,7 +249,7 @@
   .pd-blotter .lt-table tbody tr[data-empty] .pd-empty {
     position: sticky;
     inset-inline-start: 0;
-    inline-size: 100cqi;
+    inline-size: var(--pd-blotter-line, 100cqi);
   }
 }
 
@@ -315,10 +315,10 @@
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) > bdi {
       flex-wrap: wrap;
-      max-inline-size: calc(100cqi - 2rem);
+      max-inline-size: calc(var(--pd-blotter-line, 100cqi) - 2rem);
     }
     .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
-      --pd-answer-width: min(22rem, 100cqi - 2rem);
+      --pd-answer-width: min(22rem, var(--pd-blotter-line, 100cqi) - 2rem);
       justify-self: start;
       inline-size: var(--pd-answer-width);
       margin-inline: 0 calc(-1 * var(--pd-answer-width));
@@ -394,9 +394,13 @@
     padding-inline-end: 0.875rem;
   }
   [data-type='positions'] > .pd-panel-body {
-    container: positions / size;
+    container: positions blotter / size;
   }
-  [data-type='positions'] .pd-blotter {
+  /* The panel's body answers for the lists' width: the lists' own box is measured before it is given its height, and as a
+     container it restyled every row twice at each price (issue 16866). A line in it is its two 1px edges narrower. */
+  [data-type='positions'] > .pd-panel-body .pd-blotter {
+    --pd-blotter-line: calc(100cqi - 2px);
+    container: none;
     min-block-size: 100cqb;
   }
 }
