@@ -67,6 +67,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   return (
     <div
       className="pd-panel-search"
+      data-market={head.market.symbol}
       ref={box}
       onBlur={(e) => {
         if (!box.current?.contains(e.relatedTarget)) close();
