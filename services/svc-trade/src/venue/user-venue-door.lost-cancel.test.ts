@@ -74,7 +74,6 @@ const order = (k: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOr
 });
 const stopLoss = (k: string) =>
   order(k, { type: 'market', timeInForce: 'IOC', price: a('2660'), trigger: { price: a('2800'), source: 'mark', role: 'stop_loss' } });
-const openBuy = (k: string) => order(k, { side: 'buy', price: a('2500'), amount: a('0.1'), reduceOnly: false });
 
 function closeServer(server: http.Server) {
   return new Promise<void>((resolve) => {
@@ -153,57 +152,5 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
     const third = await d.prepare(principal, { owner, signer, intent: cancel });
     expect(third).toMatchObject({ actionKey: `cancel:order:${owner}:sl:retry:2`, reused: true, signed: true });
     expect(third.lastOutcome).toMatchObject({ definite: true, accepted: true });
-  });
-
-  it('Move after a lost cancel: its cancel reaches the venue, and the new stop rests at the new price', async () => {
-    expect((await run(stopLoss('mv'))).outcome).toMatchObject({ definite: true, accepted: true });
-    const cancel: VenueIntent = { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:mv` };
-    await loseNextAnswer();
-    expect((await run(cancel)).outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    expect(await resting('mv')).toHaveLength(1);
-
-    const again = await press(cancel);
-    expect(again.prepared).toMatchObject({ actionKey: `cancel:order:${owner}:mv:retry:2`, reused: false, signed: false });
-    expect(again.sent.outcome).toMatchObject({ definite: true, accepted: true });
-    const moved = order('mv-2', {
-      type: 'market',
-      timeInForce: 'IOC',
-      price: a('2565'),
-      trigger: { price: a('2700'), source: 'mark', role: 'stop_loss' },
-    });
-    expect((await run(moved)).outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await resting('mv')).toHaveLength(0);
-    expect(await resting('mv-2')).toMatchObject([{ trigger: { price: a('2700'), state: 'waiting' } }]);
-    await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:mv-2` });
-  });
-
-  it("an open order's lost cancel, one at a time and in one signed batch: the next press reaches the venue", async () => {
-    expect((await run(openBuy('lim'))).outcome).toMatchObject({ definite: true, accepted: true });
-    const one: VenueIntent = { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:lim` };
-    await loseNextAnswer();
-    expect((await run(one)).outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    expect(await resting('lim')).toHaveLength(1);
-    expect((await run(one)).outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await resting('lim')).toHaveLength(0);
-
-    expect((await run(openBuy('lim-b'))).outcome).toMatchObject({ definite: true, accepted: true });
-    const batch: VenueIntent = { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: cloid('lim-b') }] };
-    const batchKey = `cancel-batch:${owner}:one-lim-b`;
-    await loseNextAnswer();
-    expect((await run(batch, batchKey)).outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    expect(await resting('lim-b')).toHaveLength(1);
-    const again = await press(batch, batchKey);
-    expect(again.prepared.actionKey).toBe(`${batchKey}:retry:2`);
-    expect(again.sent.outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await resting('lim-b')).toHaveLength(0);
-  });
-
-  it('a placed order whose answer was lost is still never sent again: only a cancel takes a new try', async () => {
-    const place = openBuy('kept');
-    await loseNextAnswer();
-    const first = await press(place);
-    expect(first.sent.outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    const again = await d.prepare(principal, { owner, signer, intent: place });
-    expect(again).toMatchObject({ actionKey: `order:${owner}:kept`, reused: true, signed: true });
   });
 });

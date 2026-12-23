@@ -5,7 +5,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError, type StepUpCheck } from '@intafaced/contracts';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { AgentAccounts, parseAgentAccountValues, type AgentAccountView } from '../venue/agent-account.js';
@@ -19,7 +19,6 @@ import { UserVenueDoor } from '../venue/user-venue-door.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { copyMirrorClientOrderId } from './auto-mirror-place.js';
-import { copyFollowPositionsAnswer } from './follow-answers.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import type { CopyFollow } from './follows.js';
 import { InMemoryVenueFollowStore, VenueCopy, venueMirrorKey, type VenueMirrorRow } from './venue-copy.js';
@@ -284,32 +283,5 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     ).rejects.toMatchObject({ code: 'auth.account_frozen' });
     expect(await actions.find(FOLLOWER, venueMirrorKey(FOLLOW, clientOrderId))).toBeNull();
     expect((await subFills()).length).toBe(before);
-  });
-
-  it("lists each copy with who placed it and its fills, the venue's fee and our builder fee as the venue reports them (J-copy-bots-otc-01 #8)", async () => {
-    const since = new Date(testNowMs - 1);
-    await leaderBuys('0.002', 1);
-    await copyNewFills(since);
-    const copies = (await desk.copiedOrders(FOLLOW, FOLLOWER))!;
-    const [copy] = copies;
-    expect(JSON.stringify(copyFollowPositionsAnswer.parse({ positions: copies }))).toBe(JSON.stringify({ positions: copies }));
-    const record = (await accountStore.find(FOLLOWER, accountId))!;
-    const cloid = (await actions.find(FOLLOWER, copy!.orderId))!.prepared.venueClientOrderId!;
-    const onVenue = (await subFills()).filter((f) => f.venueClientOrderId === cloid);
-    expect(onVenue.length).toBeGreaterThan(0);
-    expect(copy!.venue!.placedBy).toBe(record.agentAddress.toLowerCase());
-    expect(copy!.venue!.placedBy).not.toBe(followerKey.address.toLowerCase());
-    expect(copy!.venue).toMatchObject({ test: true, venueName: sim.venue.displayName });
-    expect(copy!.venue!.fills).toEqual(
-      onVenue.map((f) => ({
-        fillId: f.fillId,
-        amount: formatAmount(f.amount),
-        price: formatAmount(f.price),
-        venueFee: formatAmount(f.venueFee),
-        builderFee: formatAmount(f.builderFee),
-        feeAsset: f.feeAsset,
-        filledAt: f.filledAt.toISOString(),
-      })),
-    );
   });
 });

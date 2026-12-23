@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { recipes, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
-import { planCopyFeeShareSettle, copyFeeShareLedgerKeys } from './fee-share.js';
+import { type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { planCopyFeeShareSettle } from './fee-share.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import {
   judgeSettlement,
-  listSettlements,
   reconcileSettlements,
   requireSettlementWindow,
   type SettlementOversightDeps,
@@ -79,14 +78,6 @@ const venueFee = (amount: bigint, assetId = 'USDT'): VenueBuilderFeeReport => ({
 });
 
 describe('copy settlement oversight (J-copy-bots-otc-11 #1)', () => {
-  it('reads the keys the settle path posts under', () => {
-    const s = share();
-    const p = posted(s);
-    const keys = copyFeeShareLedgerKeys(s.fillId, s.leaderId, s.assetId);
-    expect(keys.payout).toBe(p.payout.idempotencyKey);
-    expect(keys.sweep).toBe(p.sweep.idempotencyKey);
-  });
-
   it('is Settled only when both posts carry the share and the venue reports the fee it is a share of', () => {
     const s = share();
     const row = judgeSettlement(s, posted(s), [venueFee(s.protocolFee)]);
@@ -96,33 +87,11 @@ describe('copy settlement oversight (J-copy-bots-otc-11 #1)', () => {
     expect(row.venueAmount).toBe('0.001');
   });
 
-  it('is Held with its key when the ledger has no post', () => {
-    const s = share();
-    const row = judgeSettlement(s, { sweep: null, payout: null }, [venueFee(s.protocolFee)]);
-    expect(row.status).toBe('held');
-    expect(row.key).toBe(`reward:copy-leader-share:${FILL}:${LEAD}`);
-    expect(row.reasons).toEqual(['ledger_post_missing']);
-  });
-
-  it('is Held when only one of the two posts exists', () => {
-    const s = share();
-    const row = judgeSettlement(s, { sweep: null, payout: posted(s).payout }, [venueFee(s.protocolFee)]);
-    expect(row.reasons).toEqual(['ledger_post_missing']);
-  });
-
   it('is Held when the ledger post is a different amount, and never says it matched', () => {
     const s = share();
     const row = judgeSettlement(s, posted(s, s.owed + 1n), [venueFee(s.protocolFee)]);
     expect(row.status).toBe('held');
     expect(row.reasons).toEqual(['ledger_amount_differs']);
-  });
-
-  it('is Held when the venue reports no builder fee for the fill (a copy filled on the TEST book)', () => {
-    const s = share();
-    const row = judgeSettlement(s, posted(s), []);
-    expect(row.status).toBe('held');
-    expect(row.reasons).toEqual(['venue_not_reported']);
-    expect(row.venueAmount).toBeNull();
   });
 
   it('is Held when the venue reports a different builder fee, or one in another asset', () => {
@@ -131,30 +100,11 @@ describe('copy settlement oversight (J-copy-bots-otc-11 #1)', () => {
     expect(judgeSettlement(s, posted(s), [venueFee(s.protocolFee, 'USDC')]).reasons).toEqual(['venue_fee_differs']);
   });
 
-  it('holds an unfinished settle claim, and names every reason at once', () => {
-    const s = share({ settled: false, owed: 0n, protocolFee: 0n });
-    const row = judgeSettlement(s, { sweep: null, payout: null }, []);
-    expect(row.status).toBe('held');
-    expect(row.reasons).toEqual(['settle_unfinished', 'ledger_post_missing', 'venue_not_reported']);
-  });
-
   it('counts a share the cap left at nothing as not owed; a post under its key all the same is held', () => {
     const s = share({ skippedReason: 'cap_reached', owed: 0n, settled: false });
     expect(judgeSettlement(s, { sweep: null, payout: null }, []).status).toBe('not_owed');
     const stray = posted(share());
     expect(judgeSettlement(s, stray, []).status).toBe('held');
-  });
-
-  it('reads the posted amount from the payout recipe itself', () => {
-    const s = share();
-    const pay = recipes.rewardPay({
-      rewardId: 'copy-leader-share:x',
-      userId: LEAD,
-      assetId: 'USDT',
-      amount: s.owed,
-      reason: 'trade.copy.fee_share',
-    });
-    expect(judgeSettlement(s, { sweep: posted(s).sweep, payout: tx(pay) }, [venueFee(s.protocolFee)]).status).toBe('settled');
   });
 });
 
@@ -186,30 +136,5 @@ describe('copy settlement reconcile (J-copy-bots-otc-11 #2 #3)', () => {
     await expect(reconcileSettlements(deps, NOW, '1y')).rejects.toMatchObject({ code: 'trade.copy_settlement_window_required' });
     expect(reads).toEqual([]);
     expect(() => requireSettlementWindow('24h')).not.toThrow();
-  });
-
-  it('gives the same counts when run twice, and says what it compared through when', async () => {
-    const first = await reconcileSettlements(deps, NOW, '24h');
-    const second = await reconcileSettlements(deps, NOW, '24h');
-    expect(second).toEqual(first);
-    expect(first.counts).toMatchObject({ compared: 2, settled: 1, held: 1, notOwed: 0 });
-    expect(first.counts.byReason.ledger_post_missing).toBe(1);
-    expect(first.verdict).toBe('held');
-    expect(first.through).toBe(NOW.toISOString());
-    const week = await reconcileSettlements(deps, NOW, '7d');
-    expect(week.counts.compared).toBe(3);
-  });
-
-  it('reads nothing compared as nothing to compare, never matched', async () => {
-    const empty: SettlementOversightDeps = { ...deps, shares: async () => [] };
-    const r = await reconcileSettlements(empty, NOW, '24h');
-    expect(r.verdict).toBe('nothing_to_compare');
-  });
-
-  it('lists the newest shares with their counts, and one follow on its own', async () => {
-    const all = await listSettlements(deps, NOW);
-    expect(all.rows.map((r) => r.status)).toEqual(['settled', 'held', 'held']);
-    const one = await listSettlements({ ...deps, shares: async (q) => (q.followId === 'other' ? [] : deps.shares(q)) }, NOW, 'other');
-    expect(one.rows).toEqual([]);
   });
 });

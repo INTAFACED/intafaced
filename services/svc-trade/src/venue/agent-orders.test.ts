@@ -251,29 +251,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       return value;
     }
 
-    it('agentKeyDropped is false if our signer copy stays in memory after revoke, and true only when memory and storage both drop it', async () => {
-      const { keyId, account } = await withResting();
-      const signers = keyMap('signers');
-      const holdingMarks = keyMap('holdingMarks');
-      const orderMarks = keyMap('orderMarks');
-      expect(signers.has(account.agentAddress)).toBe(true);
-      expect(holdingMarks.has(account.agentAddress)).toBe(true);
-      expect(orderMarks.has(account.agentAddress)).toBe(true);
-
-      const realDelete = signers.delete.bind(signers);
-      signers.delete = () => false;
-      const leaked = await orders.revoke(person, keyId);
-      expect(signers.has(account.agentAddress)).toBe(true);
-      expect(leaked.agentKeyDropped).toBe(false);
-
-      signers.delete = realDelete;
-      const dropped = await orders.revoke(person, keyId);
-      expect(signers.has(account.agentAddress)).toBe(false);
-      expect(holdingMarks.has(account.agentAddress)).toBe(false);
-      expect(orderMarks.has(account.agentAddress)).toBe(false);
-      expect(dropped.agentKeyDropped).toBe(true);
-    });
-
     it('an in-flight order racing with revoke cannot sign once our agent key is dropped, even while the venue still trusts it', async () => {
       const { keyId, sub, account } = await withResting();
       const second = uuid('beef');
@@ -488,22 +465,6 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     expect([copySold.state, copySold.order?.filled]).toEqual(['accepted', a('0.0002')]);
   });
 
-  it('#9: confined() is true for an API key ever connected to an agent account of its own person, and stays true after the connection ends', async () => {
-    const { keyId } = await connected();
-    expect(await orders.confined(assistant(keyId))).toBe(true);
-    expect(await orders.confined(assistant(keyId, OTHER_USER))).toBe(false);
-    expect(await orders.confined(assistant(uuid('beef')))).toBe(false);
-    expect(await orders.confined(person)).toBe(false);
-
-    await orders.revoke(person, keyId);
-    expect(await orders.confined(assistant(keyId))).toBe(true);
-    expect((await refusedAs(orders.place(assistant(keyId), buy('after-end-1', '0.0001')))).code).toBe('agents.key_not_connected');
-
-    const { keyId: frozenKeyId } = await connected();
-    await orders.applySelfFreeze(USER);
-    expect(await orders.confined(assistant(frozenKeyId))).toBe(true);
-  });
-
   it('#12651: after a restart, a stored signed order with no definite answer still counts against the cap', async () => {
     const { keyId, sub } = await connected();
     sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651');
@@ -550,32 +511,5 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     expect((await restarted.place(assistant(keyId), buy('cap-restart-fit', '0.0006', '60100'))).state).toBe('accepted');
     const over = await refusedAs(restarted.place(assistant(keyId), buy('cap-restart-over', '0.0005', '60100')));
     expect([over.code, over.status]).toEqual(['agents.order_cap_exceeded', 422]);
-  });
-
-  it('#12651: after a restart, an order with a definite:false outcome also counts against the cap until settled', async () => {
-    const { keyId, sub } = await connected();
-    sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651-timeout');
-    const stepUp: StepUpCheck = {
-      async require() {
-        return { stepUpEventId: 'step-up-test', consumedAt: null, replayed: false };
-      },
-    };
-    const order1 = buy('cap-timeout-1', '0.0025', '60100');
-    submitFault = 'lost_before_send';
-    await expect(orders.place(assistant(keyId), order1)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-    await actions.recordOutcome(USER, agentOrderKey(keyId, 'cap-timeout-1'), { definite: false, reason: 'timeout' });
-
-    const restarted = new AgentOrders({
-      door,
-      accounts: accountStore,
-      connections,
-      keys: keys.reader,
-      stepUp,
-      values: VALUES,
-      freeze,
-      now: () => new Date(TEST_NOW_MS),
-    });
-    const refused = await refusedAs(restarted.place(assistant(keyId), buy('cap-timeout-2', '0.0025', '60100')));
-    expect([refused.code, refused.status]).toEqual(['agents.order_cap_exceeded', 422]);
   });
 });

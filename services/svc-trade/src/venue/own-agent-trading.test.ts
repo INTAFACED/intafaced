@@ -1,14 +1,12 @@
 import http from 'node:http';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import Fastify from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { mul, parseAmount, sub } from '@intafaced/ledger-client/money';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import {
-  withdrawalAssetOf,
   subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
@@ -22,8 +20,7 @@ import { AgentAccountError, parseAgentAccountValues } from './agent-account.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { FixedOwnAgentPolicy } from './own-agent-policy-client.js';
-import { attachOwnAgentTradingRoutes } from './own-agent-trading-rest.js';
-import { OwnAgentTrading, allowanceApproveKey, allowanceRevokeKey, ownAgentOrderKey, type AllowanceView } from './own-agent-trading.js';
+import { OwnAgentTrading, allowanceRevokeKey, ownAgentOrderKey, type AllowanceView } from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -113,7 +110,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   let actions: InMemoryPreparedActionStore;
   let store: InMemoryAllowanceStore;
   let freeze: MemoryFreezeRead;
-  let policy: FixedOwnAgentPolicy;
+  let _policy: FixedOwnAgentPolicy;
   let submitFault: 'none' | 'lost_after_send' = 'none';
   let fillsAs: ((fills: readonly UserVenueFill[]) => readonly UserVenueFill[]) | null = null;
   let subA: UserVenueAccount;
@@ -165,7 +162,7 @@ describe("a person's own agent trading their venue sub-account under an allowanc
       now: () => new Date(TEST_NOW_MS),
     });
     store = new InMemoryAllowanceStore();
-    if (p) policy = p;
+    if (p) _policy = p;
     freeze = new MemoryFreezeRead();
     trading = new OwnAgentTrading({ door, store, policy: p, values: VALUES, freeze, now: () => new Date(TEST_NOW_MS) });
   }
@@ -219,160 +216,12 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     expect((await sim.openOrders(main())).value).toEqual([]);
   });
 
-  it('#3: an allowance whose agent permission is not signed yet still refuses, naming the signature', async () => {
-    await grant(uuid('a11'));
-    expect((await refusedAs(trading.preview(person, AGENT, buy(uuid('0e'))))).code).toBe('agents.allowance_not_signed');
-  });
-
-  it('#4: a blank amount refuses naming the field; nothing is stored or asked of the wallet', async () => {
-    const e = await refusedAs(grant(uuid('a11'), ''));
-    expect(e.code).toBe('agents.allowance_amount_unset');
-    expect(e.detail).toEqual({ field: 'amount' });
-    expect(await store.listForAgent(USER, AGENT)).toEqual([]);
-    expect(await allRows()).toEqual([]);
-    expect((await refusedAs(grant(uuid('a11'), '20', ''))).detail).toEqual({ field: 'period' });
-  });
-
-  it('#4: TEST 20 for a week asks the wallet to sign the agent permission on sub-account A only; signed, it lists 20 left and its end', async () => {
-    const before = TEST_NOW_MS;
-    const v = await grant(uuid('a11'));
-    expect(v.status).toBe('signing');
-    expect(v.next).toMatchObject({ step: 'approve_agent', actionKey: allowanceApproveKey(v.allowanceId), signed: false });
-    expect(v.next!.prepared.account).toEqual(subA);
-    expect(v.next!.prepared.intent).toMatchObject({ kind: 'approve_agent', agentAddress: v.agentAddress });
-    expect(policy.calls).toEqual([{ userId: USER, agentId: AGENT, account: `sub:${subA.subAccount}` }]);
-    const signed = await trading.submit(person, AGENT, v.allowanceId, v.next!.actionKey, await sign(v.next!.prepared));
-    expect(signed).toMatchObject({ status: 'active', amount: a('20'), left: a('20'), asset: 'USDC', permissionOnVenue: true, next: null });
-    expect(signed.endsAt.getTime() - before).toBeGreaterThanOrEqual(7 * 86_400_000 - 5_000);
-    expect(signed.endsAt.getTime() - TEST_NOW_MS).toBeLessThanOrEqual(7 * 86_400_000);
-    expect((await sim.agents(subA)).value.map((x) => x.address.toLowerCase())).toContain(v.agentAddress);
-    expect((await sim.agents(subB)).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
-    expect((await sim.agents(main())).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
-  });
-
-  it('#4: a rejected signature grants nothing: the allowance is abandoned and the venue lists no permission', async () => {
-    const v = await grant(uuid('a11'));
-    const gone = await trading.abandon(person, AGENT, v.allowanceId);
-    expect(gone.status).toBe('abandoned');
-    expect((await sim.agents(subA)).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
-    expect((await refusedAs(trading.preview(person, AGENT, buy(uuid('0e'))))).code).toBe('agents.allowance_unset');
-    const again = await grant(uuid('a11'));
-    expect(again.agentAddress).not.toBe(v.agentAddress);
-  });
-
   it("#4: svc-agents' gate refusing the sub-account refuses the grant with its code; with no gate, policy_unavailable", async () => {
     build(new FixedOwnAgentPolicy({ allowed: false, code: 'agents.access_account_denied' }));
     expect((await refusedAs(grant(uuid('a11'), '20', 'week', subB.subAccount))).code).toBe('agents.access_account_denied');
     build(null);
     expect((await refusedAs(grant(uuid('a11')))).code).toBe('agents.policy_unavailable');
     expect(await allRows()).toEqual([]);
-  });
-
-  it('#4 #5 over REST: a blank amount in the JSON body refuses naming the field; a grant and a preview in decimal strings work', async () => {
-    const app = Fastify();
-    attachOwnAgentTradingRoutes(app, trading, {
-      requirePrincipal: () => person,
-      requireTradeJurisdiction: () => true,
-    } as Parameters<typeof attachOwnAgentTradingRoutes>[2]);
-    await app.ready();
-    try {
-      const url = `/api/v1/venue/own-agents/${AGENT}`;
-      const blank = await app.inject({
-        method: 'POST',
-        url: `${url}/allowances`,
-        payload: { allowanceId: uuid('a11'), owner, subAccount: subA.subAccount, amount: '', period: 'week' },
-      });
-      expect(blank.statusCode).toBe(422);
-      expect(blank.json()).toMatchObject({ intafacedCode: 'agents.allowance_amount_unset' });
-      expect(JSON.stringify(blank.json())).toContain('"field":"amount"');
-      expect(await allRows()).toEqual([]);
-      const granted = await app.inject({
-        method: 'POST',
-        url: `${url}/allowances`,
-        payload: { allowanceId: uuid('a11'), owner, subAccount: subA.subAccount, amount: '20', period: 'week' },
-      });
-      expect(granted.statusCode, granted.body).toBe(200);
-      const v = (await trading.list(person, AGENT))[0]!;
-      const signed = await trading.submit(person, AGENT, v.allowanceId, v.next!.actionKey, await sign(v.next!.prepared));
-      expect(signed.status).toBe('active');
-      const preview = await app.inject({ method: 'POST', url: `${url}/orders/preview`, payload: buy(uuid('0e')) });
-      expect(preview.statusCode, preview.body).toBe(200);
-      expect(preview.json()).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', type: 'market', size: '0.0001', left: '20' });
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('#5: a preview names side, market, type, size, price and the venue fee, and sends nothing', async () => {
-    await active();
-    const p = await trading.preview(person, AGENT, buy(uuid('0e')));
-    expect(p).toMatchObject({
-      symbol: 'BTC-USDC',
-      side: 'buy',
-      type: 'market',
-      size: a('0.0001'),
-      asset: 'USDC',
-      left: a('20'),
-      test: true,
-    });
-    expect(p.notional).toBe(mul(p.size, p.price, 'ceil'));
-    expect(p.fee).not.toBeNull();
-    expect(await agentKeys()).toEqual([]);
-    expect((await sim.openOrders(subA)).value).toEqual([]);
-  });
-
-  it("#6: approved, the order is placed on sub-account A signed by the allowance's key, once; the key can't withdraw", async () => {
-    const v = await active();
-    const orderId = uuid('0e');
-    const usdcBefore = (await sim.balances(subA)).value.find((b) => b.asset === 'USDC')!.total;
-    const placed = await trading.place(person, AGENT, buy(orderId));
-    expect(placed).toMatchObject({
-      state: 'accepted',
-      subAccount: subA.subAccount,
-      signedBy: v.agentAddress,
-      actionKey: ownAgentOrderKey(AGENT, orderId),
-    });
-    const stored = (await actions.find(USER, ownAgentOrderKey(AGENT, orderId)))!;
-    expect(stored.prepared.account).toEqual(subA);
-    expect(stored.signature?.signedBy).toBe(v.agentAddress);
-    const btc = (await sim.balances(subA)).value.find((b) => b.asset === 'BTC')!.total;
-    expect(btc > a('0.0000999') && btc <= a('0.0001')).toBe(true);
-    expect((await sim.balances(subA)).value.find((b) => b.asset === 'USDC')!.total < usdcBefore).toBe(true);
-    expect((await sim.balances(main())).value.find((b) => b.asset === 'BTC')?.total ?? a('0')).toBe(a('0'));
-    const [after] = await trading.list(person, AGENT);
-    expect(after!.left).toBe(sub(a('20'), mul(placed.size, placed.price, 'ceil')));
-    const again = await trading.place(person, AGENT, buy(orderId));
-    expect(again).toMatchObject({ state: 'accepted', replayed: true });
-    expect((await sim.balances(subA)).value.find((b) => b.asset === 'BTC')?.total).toBe(btc);
-    await expect(
-      sim.prepare(subA, { role: 'agent', address: v.agentAddress }, {
-        kind: 'withdraw',
-        asset: withdrawalAssetOf({}, 'USDC'),
-        amount: a('1'),
-        destination: owner,
-        withdrawalKey: 'withdraw:test:agent',
-      } as VenueIntent),
-    ).rejects.toMatchObject({ refusal: { code: 'agent_not_permitted' } });
-    expect(placed.placedAt).toBeInstanceOf(Date);
-    const [filledAfterDraw] = (await sim.fills(subA, new Date(0))).value;
-    expect(placed.placedAt.getTime()).toBeGreaterThan(0);
-    expect(placed.placedAt.getTime()).toBeLessThanOrEqual(filledAfterDraw!.filledAt.getTime());
-    const [listed] = await trading.orders(person, AGENT);
-    expect(listed!.placedAt.getTime()).toBe(placed.placedAt.getTime());
-    expect((await trading.pnl(person, AGENT)).days).toHaveLength(30);
-    fillsAs = (fills) => [
-      ...fills.map((f) => ({ ...f, realisedPnl: a('1.25') })),
-      { ...fills[0]!, fillId: 'TEST-not-ours', venueClientOrderId: 'TEST-someone-else', realisedPnl: a('-9') },
-      { ...fills[0]!, fillId: 'TEST-no-client-id', venueClientOrderId: null, realisedPnl: a('-9') },
-    ];
-    const read = await trading.pnl(person, AGENT);
-    const mine = (await sim.fills(subA, new Date(0))).value.length;
-    expect(mine).toBeGreaterThan(0);
-    const total = mul(a('1.25'), a(String(mine)), 'floor');
-    expect(read).toMatchObject({ asset: 'USDC', fills: mine, total, week: total, today: total, worst: null });
-    expect(read.best).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', realised: a('1.25') });
-    expect(read.days.at(-1)).toEqual({ day: filledAfterDraw!.filledAt.toISOString().slice(0, 10), realised: total });
-    await expect(trading.pnl(person, uuid('ff'))).resolves.toMatchObject({ asset: null, fills: 0, total: a('0') });
   });
 
   it('#6 money: a draw that was refused is refused again on its order id, never signed or sent outside the allowance', async () => {

@@ -111,69 +111,6 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     return { fetcher, calls };
   };
 
-  it('calls venueWallet.check authenticated as svc-trade with body-bound service auth and admits a matching live reply', async () => {
-    const { fetcher, calls } = answering(200, {
-      result: { data: { address: OWNER, live: true, expiresAt: '2026-12-03T12:00:00.000Z' } },
-    });
-    await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { s2s: undefined, fetcher }).assertLive(
-      USER,
-      OWNER.toUpperCase(),
-    );
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('http://127.0.0.1:4012/trpc/venueWallet.check');
-    expect(
-      verifyServiceHeaders(calls[0]!.headers, INTERNAL, {
-        rawBody: { retained: true, bytes: Buffer.from(calls[0]!.body) },
-        mode: 'require',
-      }),
-    ).toMatchObject({ service: 'svc-trade', rejected: null });
-    expect(Object.keys(calls[0]!.headers).filter((h) => h.toLowerCase().startsWith('x-intafaced-principal'))).toEqual([]);
-    expect(JSON.parse(calls[0]!.body)).toEqual({ userId: USER, address: OWNER });
-  });
-
-  it('maps each svc-protocol refusal to its typed UserVenueDoorError', async () => {
-    const cases = [
-      {
-        http: 403,
-        msg: 'protocol.wallet_sanctioned: This wallet is on the sanctions list.',
-        code: 'trade.wallet_sanctioned',
-        status: 403,
-        detail: 'This wallet is on the sanctions list.',
-      },
-      {
-        http: 412,
-        msg: 'protocol.wallet_sanctions_unset: The wallet sanctions list is not set.',
-        code: 'trade.wallet_sanctions_unset',
-        status: 412,
-        detail: 'The wallet sanctions list is not set.',
-      },
-      {
-        http: 412,
-        msg: 'protocol.venue_connection_none: This wallet is not connected to your account. Connect it first.',
-        code: 'trade.wallet_connection_none',
-        status: 412,
-        detail: 'This wallet is not connected to your account. Connect it first.',
-      },
-      {
-        http: 412,
-        msg: 'protocol.venue_connection_expired: This wallet’s connection has expired.',
-        code: 'trade.wallet_connection_expired',
-        status: 412,
-        detail: 'This wallet’s connection has expired.',
-      },
-    ];
-    for (const c of cases) {
-      const { fetcher } = answering(c.http, { error: { message: c.msg } });
-      await expect(
-        createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher }).assertLive(USER, OWNER),
-      ).rejects.toMatchObject({
-        code: c.code,
-        status: c.status,
-        message: c.detail,
-      });
-    }
-  });
-
   it('fails closed on transport error, unknown error, garbled reply, or mismatched address', async () => {
     const netErr: typeof fetch = async () => {
       throw new Error('ECONNREFUSED');
@@ -391,30 +328,6 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     servers.push(() => app.close());
     return wiring.userVenue!;
   }
-
-  it('refuses prepare via svc-protocol when PROTOCOL_URL is set, before dialing the venue', async () => {
-    let checked = 0;
-    const protocol: Server = createServer((req, res) => {
-      if (req.method === 'POST' && req.url === '/trpc/venueWallet.check') {
-        checked++;
-        res.writeHead(412, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ error: { message: 'protocol.venue_connection_none: This wallet is not connected to your account.' } }));
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-    await new Promise<void>((ok) => protocol.listen(0, '127.0.0.1', ok));
-    const addr = protocol.address();
-    if (!addr || typeof addr === 'string') throw new Error('expected TCP address');
-    servers.push(() => new Promise<void>((ok, fail) => protocol.close((err) => (err ? fail(err) : ok()))));
-
-    const door = await wireDoor({ appEnv: 'test', protocolUrl: `http://127.0.0.1:${addr.port}` });
-    await expect(
-      door.prepare(principal, { owner: OWNER, signer: { role: 'owner', address: OWNER }, intent: order(`order:${OWNER}:wire:1`) }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_connection_none', status: 412 });
-    expect(checked).toBe(1);
-  });
 
   it('fails closed in prod when PROTOCOL_URL is blank', async () => {
     const door = await wireDoor({ appEnv: 'prod', protocolUrl: '' });

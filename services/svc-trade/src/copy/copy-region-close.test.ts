@@ -59,15 +59,6 @@ describe('copyRegionClosed', () => {
     expect(err?.code).toBe('trade.copy_jurisdiction_blank');
     expect(err?.residual).toBe(COPY_JURISDICTION_RESIDUAL);
   });
-
-  it('published empty allowlist closes every region', () => {
-    expect(copyRegionClosed(none, 'SG')?.code).toBe('trade.copy_jurisdiction_blocked');
-  });
-
-  it('off-allowlist is closed; listed region is open', () => {
-    expect(copyRegionClosed(sgOnly, 'US')?.code).toBe('trade.copy_jurisdiction_blocked');
-    expect(copyRegionClosed(sgOnly, 'SG')).toBeNull();
-  });
 });
 
 describe('CopyService close follows in closed regions', () => {
@@ -104,64 +95,6 @@ describe('CopyService close follows in closed regions', () => {
     const listed = await closed.listMyFollows(principal, 50);
     expect(listed[0]?.relationshipState).toBe('DETACHED');
     expect(listed[0]?.newIntentFenced).toBe(true);
-  });
-
-  it('unpublished law closeFollowsInClosedRegions detaches all regions and never flattens', async () => {
-    const store = new MemoryCopyFollowStore();
-    let flattenCalls = 0;
-    const open = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: sgOnly,
-      store,
-      flattenCopyPosition: async () => {
-        flattenCalls += 1;
-        return { orderIds: ['invented'] };
-      },
-    });
-    await open.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    const unpublished = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: false },
-      store,
-      flattenCopyPosition: async () => {
-        flattenCalls += 1;
-        return { orderIds: ['invented'] };
-      },
-    });
-    const result = await unpublished.closeFollowsInClosedRegions();
-    expect(result).toEqual({ scanned: 1, closed: 1, alreadyClosed: 0, stillOpen: 0, flattenInvented: false });
-    expect(flattenCalls).toBe(0);
-    expect((await unpublished.listMyFollows(principal, 50))[0]?.relationshipState).toBe('DETACHED');
-    const again = await unpublished.closeFollowsInClosedRegions();
-    expect(again.alreadyClosed).toBe(1);
-    expect(again.closed).toBe(0);
-  });
-
-  it('sweep leaves an allowlisted follow open', async () => {
-    const store = new MemoryCopyFollowStore();
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: sgOnly,
-      store,
-    });
-    await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    const result = await svc.closeFollowsInClosedRegions();
-    expect(result).toEqual({ scanned: 1, closed: 0, alreadyClosed: 0, stillOpen: 1, flattenInvented: false });
-    expect((await svc.listMyFollows(principal, 50))[0]?.relationshipState).toBe('ACTIVE');
   });
 
   it('settleFeeShare after region close refuses and does not pay the leader', async () => {

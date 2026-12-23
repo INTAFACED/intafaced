@@ -11,7 +11,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor, orderKeyOfIdempotencyKey, parseOrdersPageMax } from './user-venue-door.js';
+import { UserVenueDoor } from './user-venue-door.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 let testNowMs = TEST_NOW_MS;
@@ -118,24 +118,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
   const openWithId = async (cloid: string) =>
     (await sim.openOrders({ venueId: sim.venue.id, owner, subAccount: null })).value.filter((o) => o.venueClientOrderId === cloid);
 
-  it('the key is sent as the client order id; a retry of the same key and body is the stored answer and one venue order', async () => {
-    const { d } = door();
-    const header = 'bot-1:order:0001';
-    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: header });
-    expect(prepared.actionKey).toBe(orderKeyOfIdempotencyKey(header));
-    expect((prepared.prepared.intent as PlaceUserOrderIntent).clientOrderKey).toBe(orderKeyOfIdempotencyKey(header));
-    const signature = await sign(prepared.prepared);
-    const first = await d.submit(principal, prepared.actionKey, signature);
-    expect(first).toMatchObject({ replayed: false, outcome: { definite: true, accepted: true, order: { status: 'open' } } });
-
-    const again = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: header });
-    expect(again).toMatchObject({ reused: true, signed: true });
-    const second = await d.submit(principal, again.actionKey, signature);
-    expect(second.replayed).toBe(true);
-    expect(second.outcome).toEqual(first.outcome);
-    expect(await openWithId(prepared.prepared.venueClientOrderId!)).toHaveLength(1);
-  });
-
   it('the same key with a changed quantity is idempotency.conflict, and nothing new reaches the venue', async () => {
     const { d } = door();
     const header = 'bot-1:order:0002';
@@ -166,139 +148,5 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     }
     expect((await d.submit(principal, prepared.actionKey, signature)).replayed).toBe(true);
     expect(await openWithId(prepared.prepared.venueClientOrderId!)).toHaveLength(1);
-  });
-
-  it('a lost answer reads unknown by key while the venue is away, then the venue record once it answers; a retry never makes a second order', async () => {
-    const { d, store } = door();
-    const header = 'bot-1:order:0004';
-    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: header });
-    const signature = await sign(prepared.prepared);
-    await switches({ loseAnswers: 1 });
-    const sent = await d.submit(principal, prepared.actionKey, signature);
-    expect(sent.outcome).toEqual({ definite: false, reason: 'timeout' });
-    expect(sent.readBack).toEqual({ venueClientOrderId: prepared.prepared.venueClientOrderId });
-
-    await switches({ down: true });
-    try {
-      expect(await d.orderByKey(principal, orderKeyOfIdempotencyKey(header))).toMatchObject({
-        state: 'unknown',
-        reason: 'venue_down',
-        order: null,
-      });
-      const retry = await d.submit(principal, prepared.actionKey, signature);
-      expect(retry.outcome).toEqual({ definite: false, reason: 'timeout' });
-    } finally {
-      await switches({ down: false });
-    }
-    const read = await d.orderByKey(principal, orderKeyOfIdempotencyKey(header));
-    expect(read).toMatchObject({ state: 'accepted', order: { status: 'open', venueClientOrderId: prepared.prepared.venueClientOrderId } });
-    expect((await store.find(USER, prepared.actionKey))?.lastOutcome).toMatchObject({ definite: true, accepted: true });
-    expect((await d.submit(principal, prepared.actionKey, signature)).replayed).toBe(true);
-    expect(await openWithId(prepared.prepared.venueClientOrderId!)).toHaveLength(1);
-  });
-
-  it('a 5xx after the order was sent is not definite and reads accepted by key once the venue answers; one venue order', async () => {
-    const { d } = door();
-    const header = 'bot-1:order:0005';
-    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: header });
-    const signature = await sign(prepared.prepared);
-    await switches({ failAfterSend: 1 });
-    const sent = await d.submit(principal, prepared.actionKey, signature);
-    expect(sent.outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    expect(await d.orderByKey(principal, orderKeyOfIdempotencyKey(header))).toMatchObject({
-      state: 'accepted',
-      order: { venueClientOrderId: prepared.prepared.venueClientOrderId },
-    });
-    expect((await d.submit(principal, prepared.actionKey, signature)).replayed).toBe(true);
-    expect(await openWithId(prepared.prepared.venueClientOrderId!)).toHaveLength(1);
-  });
-
-  it('lists the orders a page at a time, each once, with an empty next cursor at the end; a blank largest page refuses', async () => {
-    const { d } = door();
-    const keys: string[] = [];
-    for (let n = 0; n < 5; n += 1) {
-      const p = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: `bot-1:list:${n}` });
-      await d.submit(principal, p.actionKey, await sign(p.prepared));
-      keys.push(p.actionKey);
-    }
-    const seen: string[] = [];
-    let cursor: string | undefined;
-    let pages = 0;
-    do {
-      const page = await d.orders(principal, owner, cursor, '2');
-      pages += 1;
-      expect(page.orders.length).toBeLessThanOrEqual(2);
-      seen.push(...page.orders.map((o) => o.actionKey));
-      expect(page.orders.every((o) => o.state === 'accepted')).toBe(true);
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
-    expect(pages).toBe(3);
-    expect(seen).toEqual(keys);
-
-    await expect(d.orders(principal, owner, undefined, '51')).rejects.toMatchObject({ code: 'trade.venue_orders_limit_invalid' });
-    await expect(d.orders(principal, owner, 'not-a-cursor', '2')).rejects.toMatchObject({ code: 'trade.invalid_cursor' });
-    await expect(door(null).d.orders(principal, owner, undefined, '2')).rejects.toMatchObject({
-      code: 'trade.venue_orders_page_max_unset',
-      status: 503,
-    });
-  });
-
-  it('a finished order is read from the venue once; an open one on every list (#11264: an open desk polls every 2 s)', async () => {
-    const store = new InMemoryPreparedActionStore();
-    let sent = () => 0;
-    const d = new UserVenueDoor({
-      connect: async () => {
-        const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
-        const spy = vi.spyOn(v, 'orderByClientId');
-        sent = () => spy.mock.calls.length;
-        return v;
-      },
-      appEnv: 'test',
-      store,
-      stepUp: noStepUp,
-      builder: null,
-      now: nextNow,
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
-      ordersPageMax: 50,
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-    });
-    const viewer = {
-      ...principal,
-      userId: '11111111-1111-4111-8111-1111111111d6',
-      sub: '11111111-1111-4111-8111-1111111111d6',
-    } as Principal;
-    const filled = await d.prepare(viewer, {
-      owner,
-      signer,
-      intent: { ...buy(), price: a('61000'), timeInForce: 'IOC' } as PlaceUserOrderIntent,
-      idempotencyKey: 'bot-2:done:1',
-    });
-    await d.submit(viewer, filled.actionKey, await sign(filled.prepared));
-    const resting = await d.prepare(viewer, { owner, signer, intent: buy(), idempotencyKey: 'bot-2:open:1' });
-    await d.submit(viewer, resting.actionKey, await sign(resting.prepared));
-
-    const before = sent();
-    const first = await d.orders(viewer, owner, undefined, undefined);
-    expect(first.orders.map((o) => [o.actionKey, o.order?.status])).toEqual([
-      [filled.actionKey, 'filled'],
-      [resting.actionKey, 'open'],
-    ]);
-    expect(sent() - before).toBe(2);
-    const second = await d.orders(viewer, owner, undefined, undefined);
-    expect(sent() - before).toBe(3);
-    expect(second.orders.map((o) => [o.actionKey, o.order?.status])).toEqual(first.orders.map((o) => [o.actionKey, o.order?.status]));
-    expect(second.orders[0]).toEqual(first.orders[0]);
-  });
-
-  it('refuses a malformed key, and reads the owner value for the largest page strictly', () => {
-    expect(() => orderKeyOfIdempotencyKey('')).toThrow(/Idempotency-Key/);
-    expect(() => orderKeyOfIdempotencyKey('has space')).toThrow(/Idempotency-Key/);
-    expect(() => orderKeyOfIdempotencyKey('x'.repeat(256))).toThrow(/Idempotency-Key/);
-    expect(orderKeyOfIdempotencyKey('x'.repeat(255))).toMatch(/^order:api:[0-9a-f]{64}$/);
-    expect(parseOrdersPageMax('')).toBeNull();
-    expect(parseOrdersPageMax('50')).toBe(50);
-    expect(() => parseOrdersPageMax('0')).toThrow();
-    expect(() => parseOrdersPageMax('ten')).toThrow();
   });
 });

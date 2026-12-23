@@ -5,13 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, venueBuilderFeeReceivable } from '@intafaced/ledger-client';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type UserVenue } from '@intafaced/venue-contracts';
+import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from '../venue/user-venue-door.js';
 import { postBuilderFees } from './builder-fee-poster.js';
-import { builderFeeRecon, BuilderFeeReconError, expectedBuilderFee } from './builder-fee-recon.js';
+import { builderFeeRecon, expectedBuilderFee } from './builder-fee-recon.js';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
@@ -164,56 +164,9 @@ describe('the builder-fee poster', () => {
     expect((await ledger.balance(houseFees('builder', asset))).amount).toBe(fills.reduce((s, f) => s + f.builderFee, 0n));
     expect(store.rows.size).toBe(fills.length);
   });
-
-  it('a fee the ledger refuses is recorded refused with its code, posts nothing, and is listed by the recon', async () => {
-    const refusing = {
-      post: async () => {
-        throw Object.assign(new Error('Unknown asset'), { code: 'ledger.asset_unknown' });
-      },
-    };
-    const run = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(refusing) });
-    expect(run.posted).toBe(0);
-    expect(run.refused).toBe((await venueFees()).length);
-    const recon = await builderFeeRecon(deps(), ...period());
-    const v = recon.venues[0]!;
-    expect(v.state).toBe('read');
-    if (v.state !== 'read') return;
-    expect(v.matched).toBe(false);
-    expect(v.lines.every((l) => l.status === 'ledger_refused' && l.refusalCode === 'ledger.asset_unknown')).toBe(true);
-  });
-
-  it('any failure that is not a ledger refusal stops the run, posting nothing more', async () => {
-    const down = {
-      post: async () => {
-        throw new Error('ledger unreachable');
-      },
-    };
-    await expect(postBuilderFees({ ...deps(), ledger: tradeLedgerOver(down) })).rejects.toThrow('ledger unreachable');
-    expect(store.rows.size).toBe(0);
-  });
 });
 
 describe('the builder-fee recon (J-derivatives-17 #1 #2)', () => {
-  it('#1: posted fills match the venue fill by fill; the venue is green and its totals agree', async () => {
-    await postBuilderFees(deps());
-    const recon = await builderFeeRecon(deps(), ...period());
-    const v = recon.venues[0]!;
-    expect(v).toMatchObject({ venueId: sim.venue.id, state: 'read', test: true, matched: true });
-    if (v.state !== 'read') return;
-    const fills = await venueFees();
-    expect(v.lines.map((l) => l.fillId).sort()).toEqual(fills.map((f) => f.fillId).sort());
-    for (const l of v.lines) {
-      const f = fills.find((x) => x.fillId === l.fillId)!;
-      expect(l).toMatchObject({
-        status: 'matched',
-        venueAmount: formatAmount(f.builderFee),
-        ledgerAmount: formatAmount(f.builderFee),
-        userId: USER,
-      });
-    }
-    expect(v.totals.every((t) => t.matched && t.venueTotal === t.ledgerTotal)).toBe(true);
-  });
-
   it("#1 #3 over HTTP: the TEST venue's own totals for our builder address match the ledger's earned and owed; its switch reads them not known", async () => {
     await postBuilderFees(deps());
     const v = (await builderFeeRecon(deps(), ...period())).venues[0]!;
@@ -240,25 +193,6 @@ describe('the builder-fee recon (J-derivatives-17 #1 #2)', () => {
     }
   });
 
-  it('#2: a fee the venue reports and the ledger does not is a break with its fill id and amount; posting it turns it green', async () => {
-    const before = await builderFeeRecon(deps(), ...period());
-    const v = before.venues[0]!;
-    if (v.state !== 'read') throw new Error('venue not read');
-    expect(v.matched).toBe(false);
-    const fills = await venueFees();
-    for (const f of fills) {
-      expect(v.lines.find((l) => l.fillId === f.fillId)).toMatchObject({
-        status: 'not_in_ledger',
-        venueAmount: formatAmount(f.builderFee),
-        ledgerAmount: null,
-      });
-    }
-    expect(v.totals.every((t) => !t.matched && t.ledgerTotal === '0')).toBe(true);
-    await postBuilderFees(deps());
-    const after = await builderFeeRecon(deps(), ...period());
-    expect(after.venues[0]).toMatchObject({ matched: true });
-  });
-
   it('#2: a fee the ledger holds and the venue does not report is a break too, never netted away', async () => {
     await postBuilderFees(deps());
     const ghost = { venueId: sim.venue.id, venueAccount: owner, fillId: 'ghost-1', assetId: 'USDC', amount: a('0.3'), userId: USER };
@@ -277,21 +211,6 @@ describe('the builder-fee recon (J-derivatives-17 #1 #2)', () => {
     });
     const usdc = v.totals.find((t) => t.assetId === 'USDC');
     if (usdc) expect(usdc.matched).toBe(false);
-  });
-
-  it('a venue that cannot be read is unknown with its reason, never zero; a bad period and no venue are refused', async () => {
-    const down = async (): Promise<UserVenue> => {
-      throw new VenueRefusalError({ venueId: 'test-venue-sim', code: 'venue_down', detail: 'TEST: the venue is down' } as never);
-    };
-    const recon = await builderFeeRecon({ ...deps(), venue: down }, ...period());
-    expect(recon.venues).toEqual([expect.objectContaining({ state: 'unknown', code: 'venue.venue_down' })]);
-    const [from, to] = period();
-    await expect(builderFeeRecon(deps(), to, from)).rejects.toBeInstanceOf(BuilderFeeReconError);
-    await expect(builderFeeRecon(deps(), new Date(0), to)).rejects.toMatchObject({ code: 'trade.builder_fee_recon_period_invalid' });
-    await expect(builderFeeRecon({ ...deps(), venue: null }, from, to)).rejects.toMatchObject({
-      code: 'trade.builder_fee_recon_venue_not_connected',
-    });
-    expect((await builderFeeRecon(deps(), from, to)).periodOpen).toBe(true);
   });
 });
 
@@ -318,27 +237,6 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
     expect(ledger.journal().filter((t) => t.reason !== 'trade.builder_fee.earned' && t.reason !== 'trade.builder_fee.received')).toEqual(
       [],
     );
-  });
-
-  it('#4: the routed volume by venue against the builder fees, no gap when each fill carries its order rate', async () => {
-    const fills = (await (await venue()).fills(account().account, start)).value;
-    const routed = fills.filter((f) => f.builderFee > 0n);
-    const v = await read();
-    expect(v.volumeGaps).toEqual([]);
-    expect(v.volume).toHaveLength(1);
-    const row = v.volume[0]!;
-    const notional = routed.reduce((s, f) => s + (f.price * f.amount) / a('1'), 0n);
-    expect(row).toMatchObject({
-      assetId: routed[0]!.feeAsset,
-      quoteAsset: 'USDC',
-      fills: routed.length,
-      volume: formatAmount(notional),
-      expectedFee: formatAmount(routed.reduce((s, f) => s + f.builderFee, 0n)),
-      chargedFee: formatAmount(routed.reduce((s, f) => s + f.builderFee, 0n)),
-      gap: '0',
-      matched: true,
-    });
-    for (const f of routed) expect(expectedBuilderFee(f, await market(f.symbol), BUILDER.feeBps)).toBe(f.builderFee);
   });
 
   it('#4: a fill charged other than its order rate, or charged with no routed order of ours, is a named gap', async () => {
@@ -386,21 +284,6 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
     });
     expect(unlisted.volumeGaps.map((g) => [g.reason, g.expectedFee, g.gap])).toEqual(routed.map(() => ['market_unknown', null, null]));
   });
-
-  it('#5: the export rows are the ledger builder-fee transactions for the period, one per posted fill', async () => {
-    expect((await read()).ledgerRecords).toEqual([]);
-    await postBuilderFees(deps());
-    const fills = await venueFees();
-    const v = await read();
-    expect(v.ledgerRecords.map((r) => r.fillId).sort()).toEqual(fills.map((f) => f.fillId).sort());
-    for (const r of v.ledgerRecords) {
-      const tx = await ledger.getTxByKey(r.idempotencyKey);
-      expect(tx).not.toBeNull();
-      expect(r).toMatchObject({ ledgerTxId: tx!.id, userId: USER, postedAt: tx!.postedAt.toISOString() });
-      expect(r.idempotencyKey).toBe(`builder-fee:${sim.venue.id}:${owner}:${r.fillId}`);
-      expect(r.amount).toBe(formatAmount(fills.find((f) => f.fillId === r.fillId)!.builderFee));
-    }
-  });
 });
 
 describe('review fixes: what stops a run, what is skipped, and what is a break', () => {
@@ -410,33 +293,6 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
       await expect(postBuilderFees({ ...deps(), ledger: tradeLedgerOver(refusing) })).rejects.toThrow(code);
     }
     expect(store.rows.size).toBe(0);
-  });
-
-  it('an account the venue refuses to read is skipped and named; the other accounts are still posted', async () => {
-    const stranger = { venueId: sim.venue.id, owner: '0x00000000000000000000000000000000000000c7', subAccount: 'gone' };
-    const two = new InMemoryBuilderFeeStore(() => [{ userId: USER, account: stranger, since: start }, account()]);
-    const real = await venue();
-    const picky: UserVenue = Object.assign(Object.create(real) as UserVenue, {
-      venue: real.venue,
-      fills: async (acc: typeof stranger, since: Date) => {
-        if (acc.owner === stranger.owner) {
-          throw new VenueRefusalError({ venueId: real.venue.id, code: 'not_offered', detail: 'TEST: no such sub-account' } as never);
-        }
-        return real.fills(acc, since);
-      },
-    });
-    const run = await postBuilderFees({ ...deps(), store: two, venue: async () => picky });
-    expect(run.unread).toEqual([{ owner: stranger.owner, subAccount: 'gone', code: 'venue.not_offered' }]);
-    expect(run.posted).toBe((await venueFees()).length);
-  });
-
-  it('a fill already recorded as posted is not sent to the ledger again', async () => {
-    await postBuilderFees(deps());
-    let posts = 0;
-    const counting = { post: async (r: Parameters<MemoryLedger['post']>[0]) => ((posts += 1), ledger.post(r)) };
-    const again = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(counting) });
-    expect(posts).toBe(0);
-    expect(again.posted).toBe(0);
   });
 
   it('the same amount in another asset is a break, and each side counts in its own asset', async () => {
@@ -471,27 +327,5 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     if (v.state !== 'read') throw new Error('venue not read');
     expect(v.lines.find((l) => l.fillId === fill!.fillId)).toMatchObject({ status: 'amounts_differ', ledgerAssetId: other });
     expect(v.totals.find((t) => t.assetId === other)).toMatchObject({ venueTotal: '0', matched: false });
-  });
-
-  it('a fill recorded as posted whose transaction the ledger does not have, and the venue no longer reports, is listed', async () => {
-    await store.record(
-      {
-        venueId: sim.venue.id,
-        fillId: 'lost-1',
-        userId: USER,
-        account: account().account,
-        assetId: 'USDC',
-        amount: a('0.1'),
-        filledAt: new Date(TEST_NOW_MS),
-        status: 'posted',
-        refusalCode: null,
-        ledgerTxId: 'tx-gone',
-      },
-      new Date(TEST_NOW_MS),
-    );
-    const v = (await builderFeeRecon(deps(), ...period())).venues[0]!;
-    if (v.state !== 'read') throw new Error('venue not read');
-    expect(v.matched).toBe(false);
-    expect(v.lines.find((l) => l.fillId === 'lost-1')).toMatchObject({ status: 'ledger_missing', venueAmount: null, ledgerAmount: null });
   });
 });

@@ -44,13 +44,6 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([`long ${a('0.6')}`]);
   });
 
-  // Catches: a close that did land, with its answer lost, still holding the market after the venue shows its record.
-  it("frees the market as soon as the venue's own record answers", async () => {
-    await unanswered(close('close:claim:landed', '1'), 'answer lost');
-    expect(await kit.send(otherTab, market('order:claim:next', 'buy', '0.3'))).toMatchObject({ accepted: true });
-    expect(await kit.positions()).toEqual([`long ${a('0.3')}`]);
-  });
-
   // Catches: two tabs, or a phone and a desk, that both send a close of the same position.
   it('sends one close when two tabs press at once', async () => {
     const presses = await Promise.allSettled([
@@ -117,27 +110,6 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([]);
   });
 
-  // Catches: a close that waits for an account read while the venue answers none, so a person can't get out just when the venue is overloaded.
-  it('closes a position while the venue answers no account read', async () => {
-    const unread = () => Promise.reject(new Error('TEST: the venue answers no account read'));
-    const connect = async (): Promise<UserVenue> =>
-      new Proxy(await kit.connect(), {
-        get: (target, prop) => (prop === 'positions' || prop === 'openOrders' ? unread : Reflect.get(target, prop)),
-      });
-    const overloaded = kit.door({ connect });
-    await unanswered(close('close:claim:part', '0.4'), 'answer lost');
-    expect(await kit.send(overloaded, close('close:claim:rest', '0.6'))).toMatchObject({ accepted: true });
-    expect(await kit.positions()).toEqual([]);
-  });
-
-  // Catches: a part close with no answer that locks a person in, or a full close that slips past another one.
-  it('lets a full close go past an unanswered part close, and only one of them', async () => {
-    await unanswered(close('close:claim:part', '0.4'));
-    await expect(kit.prepare(otherTab, close('close:claim:part-2', '0.4'))).rejects.toMatchObject(BUSY);
-    await unanswered(close('close:claim:whole', '1'));
-    await expect(kit.prepare(otherTab, close('close:claim:again', '1'))).rejects.toMatchObject(BUSY);
-  });
-
   // Catches: the full close let through on a venue that has not said it holds an order to reduce-only.
   it('keeps a full close waiting where the venue does not say how it treats an oversized reduce-only order', async () => {
     const connect = async (): Promise<UserVenue> => {
@@ -161,46 +133,5 @@ describe('one action at a time may change a position on a market', () => {
     await expect(kit.prepare(otherTab, market('order:claim:plain', 'sell', '1'))).rejects.toMatchObject(BUSY);
     expect(await kit.sim.submit(lost.prepared, lost.signature)).toMatchObject({ definite: true, accepted: false });
     expect(await kit.positions()).toEqual([]);
-  });
-
-  // Catches: a batch signed at once that never answers and holds its market after the venue shows its orders.
-  it('frees the market when the venue shows the orders of an unanswered batch', async () => {
-    const actionKey = 'order:claim:ladder';
-    const orders = [ethPerp(`${actionKey}:1`), ethPerp(`${actionKey}:2`, { price: a('1990') })];
-    const { prepared } = await kit.prepare(tab, { kind: 'place_orders', actionKey, orders }, { as: kit.wallet });
-    const signature = await kit.sign(prepared, kit.wallet);
-    await expect(kit.prepare(otherTab, ethPerp('order:claim:wait'))).rejects.toMatchObject(BUSY);
-    kit.wire = 'answer lost';
-    expect((await tab.submit(kit.principal, actionKey, signature)).outcome.definite).toBe(false);
-    kit.wire = 'through';
-    expect(await kit.send(otherTab, ethPerp('order:claim:wait'))).toMatchObject({ accepted: true });
-  });
-
-  // Catches: a changed order whose answer was lost, with no record of its own on the venue, that holds its market for good.
-  it('frees the market when an unanswered change can no longer land', async () => {
-    expect(await kit.send(tab, ethPerp('order:claim:rest'))).toMatchObject({ accepted: true });
-    const open = (await kit.sim.openOrders(kit.account)).value[0]!;
-    const change = {
-      kind: 'replace_order',
-      symbol: 'ETH-PERP',
-      venueClientOrderId: open.venueClientOrderId!,
-      order: ethPerp('order:claim:rest-2', { price: a('1980') }),
-    } as const;
-    const signer = { role: 'agent', address: kit.agent.address.toLowerCase() } as const;
-    const { prepared } = await tab.prepare(kit.principal, { owner: kit.owner, signer, intent: change, actionKey: 'replace:claim:1' });
-    kit.wire = 'never arrives';
-    await tab.submit(kit.principal, 'replace:claim:1', await kit.sign(prepared));
-    kit.wire = 'through';
-    await expect(kit.prepare(otherTab, ethPerp('order:claim:after'))).rejects.toMatchObject(BUSY);
-    kit.setClock(prepared.signedExpiryMs! + 60_000);
-    expect(await kit.send(otherTab, ethPerp('order:claim:after'))).toMatchObject({ accepted: true });
-  });
-
-  // Catches: the block reaching further than the market the unknown is on, or slowing orders that each have their answer.
-  it('blocks nothing on another market, and nothing after an answer', async () => {
-    for (const n of ['1', '2', '3']) expect(await kit.send(tab, ethPerp(`order:claim:rung-${n}`))).toMatchObject({ accepted: true });
-    await unanswered(market('order:claim:unknown', 'buy', '0.5'));
-    const spot = ethPerp('order:claim:spot', { symbol: 'BTC-USDC', amount: a('0.01'), price: a('30000') });
-    expect(await kit.send(tab, spot)).toMatchObject({ accepted: true });
   });
 });

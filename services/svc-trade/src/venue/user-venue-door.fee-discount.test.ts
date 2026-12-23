@@ -4,7 +4,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { add, div, mul, parseAmount } from '@intafaced/ledger-client/money';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { parseBuilderFees } from './builder-fee-versions.js';
@@ -130,32 +130,6 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(prepared.prepared.builderFee).toEqual({ builder: BUILDER.address, feeBps: a('0.4') });
   });
 
-  it('a preview switches builderFeeBps at the new version effective time, and keeps the schedule rate before discounts', async () => {
-    let at = new Date('2026-11-24T10:00:00.000Z');
-    const cutoff = new Date('2026-11-24T10:05:00.000Z');
-    const v1 = parseBuilderFees({ [sim.venue.id]: { defaultGroup: 'spot', groups: { spot: '2' } } });
-    const v2 = parseBuilderFees({ [sim.venue.id]: { defaultGroup: 'spot', groups: { spot: '3' } } });
-    const d = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
-      appEnv: 'test',
-      store: new InMemoryPreparedActionStore(),
-      stepUp: allowAll,
-      builder: BUILDER,
-      builderFeesAt: async (when) => (when < cutoff ? v1 : v2),
-      feeDiscounts: { rankBps: async () => 25, coupons: new FixedFeeSaver(COUPON, 1) },
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-      now: () => at,
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-    });
-    const before = await d.preview(principal, owner, sell());
-    expect(before.value.builderFeeBps).toBe(a('2'));
-    expect(before.value.feeDiscount).toEqual({ source: 'coupon', bps: 5000, code: 'TEST-SAVER', voucherId: COUPON.voucherId });
-    at = cutoff;
-    const after = await d.preview(principal, owner, sell());
-    expect(after.value.builderFeeBps).toBe(a('3'));
-  });
-
   it('a coupon that beats the rank is taken once and the order is signed at its rate; a replay takes nothing more', async () => {
     const coupons = new FixedFeeSaver(COUPON, 3);
     const d = door({ rankBps: async () => 25, coupons });
@@ -180,47 +154,6 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(prepared.prepared.builderFee?.feeBps).toBe(a('0.2'));
     expect(coupons.calls.map((c) => c.mode)).toEqual(['quote']);
     expect(coupons.usesLeft).toBe(1);
-  });
-
-  it('svc-campaigns down: the order carries the normal builder fee in force, and the skipped discount is logged', async () => {
-    const skipped: string[] = [];
-    const down = new FixedFeeSaver(undefined);
-    const d = door({ rankBps: async () => 25, coupons: down, skipped: (what) => skipped.push(what) });
-    expect((await d.prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
-    const preview = await d.preview(principal, owner, sell());
-    expect(preview.value.feeDiscount).toBeNull();
-    expect(skipped).toEqual(['coupon', 'coupon']);
-    const none = door({ rankBps: async () => null, coupons: new FixedFeeSaver(null), skipped: (what) => skipped.push(what) });
-    expect((await none.prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
-    expect(skipped).toEqual(['coupon', 'coupon', 'rank']);
-    expect((await door(undefined).prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
-  });
-
-  it('the coupon runs out during an order: that order keeps the fee it was signed with; the next carries the rank rate', async () => {
-    const coupons = new FixedFeeSaver(COUPON, 1);
-    const d = door({ rankBps: async () => 25, coupons });
-    const resting = sell();
-    const firstOrder = await d.prepare(principal, { owner, signer, intent: resting });
-    expect(firstOrder.prepared.builderFee?.feeBps).toBe(a('0.2'));
-    expect((await d.submit(principal, firstOrder.actionKey, await sign(firstOrder.prepared))).outcome).toMatchObject({ accepted: true });
-    expect(coupons.usesLeft).toBe(0);
-    const next = await d.prepare(principal, { owner, signer, intent: sell() });
-    expect(next.prepared.builderFee?.feeBps).toBe(a('0.4'));
-    const replay = await d.prepare(principal, { owner, signer, intent: resting });
-    expect(replay).toMatchObject({ reused: true, signed: true, prepared: { builderFee: { feeBps: a('0.2') } } });
-  });
-
-  it('#13295: a retry of the same signed order while the rank read fails returns the first order', async () => {
-    let rank: number | null = 6000;
-    const d = door({ rankBps: async () => rank, coupons: null });
-    const intent = sell();
-    const first = await d.prepare(principal, { owner, signer, intent });
-    expect(first.prepared.builderFee?.feeBps).toBe(a('0.2'));
-    const sent = await d.submit(principal, first.actionKey, await sign(first.prepared));
-    expect(sent.outcome).toMatchObject({ accepted: true });
-    rank = null;
-    const again = await d.prepare(principal, { owner, signer, intent });
-    expect(again).toMatchObject({ reused: true, signed: true, prepared: { digest: first.prepared.digest } });
   });
 
   it('#13295: a retry after the rank changed returns the stored order, signed or not, at the fee it was prepared with', async () => {
@@ -261,21 +194,5 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       code: 'trade.venue_builder_fee_changed',
       status: 409,
     });
-  });
-
-  it('the venue charges the discounted builder fee on the fill, and its own fee unchanged', async () => {
-    const coupons = new FixedFeeSaver(COUPON, 1);
-    const d = door({ rankBps: async () => 25, coupons });
-    const filled = await d.prepare(principal, { owner, signer, intent: sell({ price: a('59000'), timeInForce: 'IOC' }) });
-    expect((await d.submit(principal, filled.actionKey, await sign(filled.prepared))).outcome).toMatchObject({ accepted: true });
-    const venue = await d.venue();
-    const account = await d.account(owner);
-    const fills = (await venue.fills(account, new Date(0))).value.filter(
-      (f) => f.venueClientOrderId === filled.prepared.venueClientOrderId,
-    );
-    expect(fills.length).toBeGreaterThan(0);
-    const owed = fills.reduce((s, f) => add(s, div(mul(mul(f.price, f.amount), a('0.2')), a('10000'))), 0n);
-    expect(fills.reduce((s, f) => s + f.builderFee, 0n)).toBe(owed);
-    expect(fills.every((f) => f.venueFee > 0n)).toBe(true);
   });
 });

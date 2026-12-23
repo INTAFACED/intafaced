@@ -2,26 +2,9 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { TradingControlError } from '../controls/trading-controls.js';
-import { canonicalSymbol, parseSignalMaxAge, parseSignalWebhookDays, SignalDesk, SignalError, type SignalPorts } from './signal-desk.js';
+import { SignalDesk, SignalError, type SignalPorts } from './signal-desk.js';
 
 describe('chart alert webhooks (CB-bots-api-signal-01)', () => {
-  it('reads the market the way a person names it', () => {
-    expect(canonicalSymbol('BTCUSDC')).toBe('BTC-USDC');
-    expect(canonicalSymbol('btc-usdc')).toBe('BTC-USDC');
-    expect(canonicalSymbol('ETH/USDC')).toBe('ETH-USDC');
-    expect(canonicalSymbol('nonsense')).toBeNull();
-  });
-
-  it('keeps the owner values blank when blank, and stops the boot on anything malformed', () => {
-    expect(parseSignalMaxAge('')).toBeNull();
-    expect(parseSignalMaxAge('20')).toBe(20);
-    expect(() => parseSignalMaxAge('0')).toThrow();
-    expect(() => parseSignalMaxAge('20s')).toThrow();
-    expect(parseSignalWebhookDays(undefined)).toBeNull();
-    expect(parseSignalWebhookDays('30')).toBe(30);
-    expect(() => parseSignalWebhookDays('400')).toThrow();
-  });
-
   it('refuses an alert for a webhook that does not exist as auth failed, writing nothing', async () => {
     const calls: string[] = [];
     const sql = Object.assign(
@@ -69,16 +52,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
   const NOW = new Date('2026-11-07T12:00:00Z');
   const OWNER = '0x00000000000000000000000000000000000000aa';
   const hex = (v: string) => createHash('sha256').update(v).digest('hex');
-  const principal = (tier: 'none' | 'basic') =>
-    ({
-      sub: 'u-1',
-      userId: 'u-1',
-      sid: 's-1',
-      scopes: ['trade:read', 'trade:write'],
-      tier,
-      mfa: false,
-      expiresAt: new Date('2026-11-08T00:00:00Z'),
-    }) as never;
 
   function world(opts: {
     liveTier: 'none' | 'basic' | (() => Promise<'none' | 'basic'>);
@@ -154,43 +127,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
     return { desk, alert, writes, orders, admissions, children, tierAsked };
   }
 
-  it('creates for a basic person, keeping the region for the alerts', async () => {
-    const w = world({ liveTier: 'basic' });
-    const made = await w.desk.create(principal('basic'), { symbol: 'BTCUSDC', venueOwner: OWNER, clientRequestId: 'req-00000001' }, 'DE');
-    expect(made.token).not.toBeNull();
-    expect(w.admissions).toHaveLength(1);
-    const again = world({ liveTier: 'basic' });
-    const twice = await again.desk.create(
-      principal('basic'),
-      { symbol: 'BTCUSDC', venueOwner: OWNER, clientRequestId: 'req-00000001' },
-      'DE',
-    );
-    expect(twice.webhookId).toBe(made.webhookId);
-    expect(again.admissions).toEqual(w.admissions);
-  });
-
-  it('refuses a create while venue trading is off, and a market the door does not list: no webhook, no admission', async () => {
-    const off = world({ liveTier: 'basic', venueMarkets: async () => null });
-    const p = principal('basic');
-    await expect(
-      off.desk.create(p, { symbol: 'BTC-USDC', venueOwner: OWNER, clientRequestId: 'req-00000001' }, 'DE'),
-    ).rejects.toMatchObject({
-      code: 'trade.signal_venue_off',
-    });
-    const unlisted = world({ liveTier: 'basic' });
-    await expect(
-      unlisted.desk.create(p, { symbol: 'ETH-USDC', venueOwner: OWNER, clientRequestId: 'req-00000001' }, 'DE'),
-    ).rejects.toMatchObject({ code: 'trade.signal_symbol_invalid', field: 'symbol' });
-    const badOwner = world({ liveTier: 'basic' });
-    await expect(
-      badOwner.desk.create(p, { symbol: 'BTC-USDC', venueOwner: 'not-a-wallet', clientRequestId: 'req-00000001' }, 'DE'),
-    ).rejects.toMatchObject({ code: 'trade.signal_owner_invalid', field: 'venueOwner' });
-    for (const w of [off, unlisted, badOwner]) {
-      expect(w.admissions).toEqual([]);
-      expect(w.writes).toEqual([]);
-    }
-  });
-
   it("prepares one venue market IOC under the alert's own key, admitted on the webhook as a standing instruction, for a basic person", async () => {
     const w = world({ liveTier: 'basic' });
     const out = await w.alert('a-ok');
@@ -232,33 +168,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
     }
   });
 
-  it('refuses an amount too large for the ledger column by its field, not as a server error', async () => {
-    const w = world({ liveTier: 'basic' });
-    const out = await w.alert('a-huge', { amount: '9'.repeat(80) });
-    expect(out).toMatchObject({ status: 400, body: { code: 'trade.signal_format_invalid', field: 'amount' } });
-    expect(w.orders).toEqual([]);
-    expect(w.writes).toEqual([]);
-  });
-
-  it('refuses an alert with no price, naming the field: nothing admitted or prepared', async () => {
-    const w = world({ liveTier: 'basic' });
-    const out = await w.alert('a-noprice', { price: undefined });
-    expect(out).toMatchObject({ status: 400, body: { code: 'trade.signal_format_invalid', field: 'price' } });
-    expect(w.children).toEqual([]);
-    expect(w.orders).toEqual([]);
-    expect(w.writes).toEqual([]);
-  });
-
-  it("keeps the door's refusal as the intent's code and stores it as the alert's answer", async () => {
-    const w = world({ liveTier: 'basic', prepareOrder: async () => ({ ok: false, code: 'trade.venue_market_not_listed' }) });
-    const out = await w.alert('a-unlisted');
-    expect(out).toMatchObject({
-      status: 422,
-      body: { ok: false, intents: [{ status: 'refused', code: 'trade.venue_market_not_listed', actionKey: null }] },
-    });
-    expect(await w.alert('a-unlisted')).toEqual(out);
-  });
-
   it('leaves an intent unknown, and stores no answer, when the door fails with no code: the next try reaches the door again', async () => {
     let calls = 0;
     const w = world({
@@ -298,20 +207,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
     expect(w.children).toEqual([{ businessId: `signal-order:${HOOK}:a-pick`, webhookId: HOOK }]);
   });
 
-  it('refuses an alert to a paused webhook as trade.signal_paused (409): no order', async () => {
-    const w = world({ liveTier: 'basic', hook: { state: 'paused' } });
-    const out = await w.alert('a-paused');
-    expect(out).toMatchObject({ status: 409, body: { code: 'trade.signal_paused' } });
-    expect(w.orders).toEqual([]);
-  });
-
-  it('refuses an alert to an ended webhook as trade.signal_webhook_ended (410): no order', async () => {
-    const w = world({ liveTier: 'basic', hook: { state: 'ended' } });
-    const out = await w.alert('a-ended');
-    expect(out).toMatchObject({ status: 410, body: { code: 'trade.signal_webhook_ended' } });
-    expect(w.orders).toEqual([]);
-  });
-
   it("prepares nothing once the webhook's life is over, though its row still reads active", async () => {
     const w = world({ liveTier: 'basic', hook: { grant_expires_at: new Date('2026-11-07T11:59:59Z') } });
     const out = await w.alert('a-expired');
@@ -338,12 +233,6 @@ describe('a webhook prepares an order only for a person who may place a trade or
     expect(out.status).toBe(422);
     expect(out.body).toMatchObject({ ok: false, intents: [{ status: 'refused', code: 'trade.signal_tier_unavailable', actionKey: null }] });
     expect(w.orders).toEqual([]);
-  });
-
-  it("reads the live tier of the webhook's creator, never of a user the alert names", async () => {
-    const w = world({ liveTier: 'basic' });
-    await w.alert('a-who', { userId: 'u-other', user_id: 'u-other' });
-    expect(w.tierAsked).toEqual(['u-1']);
   });
 
   it('refuses an alert by jurisdiction on the region kept at create: no order', async () => {

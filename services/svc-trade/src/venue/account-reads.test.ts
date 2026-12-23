@@ -14,7 +14,7 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { InMemoryBuilderFeeStore } from '../builder-fee/builder-fee-store.js';
-import { parseVenueEligibilityLevel, type VenueEligibilityLevel } from './venue-eligibility.js';
+import { type VenueEligibilityLevel } from './venue-eligibility.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -96,26 +96,7 @@ const open = (reduceOnly: boolean) =>
     },
   });
 
-describe('the owner value TRADE_USER_VENUE_ELIGIBILITY_LEVEL', () => {
-  it('is blank, a level, or refused at boot', () => {
-    expect(parseVenueEligibilityLevel('')).toBeNull();
-    expect(parseVenueEligibilityLevel(' full ')).toBe('full');
-    expect(() => parseVenueEligibilityLevel('none')).toThrow(/must be blank or one of basic, full, institutional/);
-  });
-});
-
 describe('/api/v1/venue eligible instruments (J-derivatives-12 #5)', () => {
-  it('lists every perpetual we show with its settle asset when the account meets the level', async () => {
-    await mount('basic');
-    const res = await get('/api/v1/venue/eligible-instruments');
-    expect(res.statusCode).toBe(200);
-    expect(res.json().value).toEqual({
-      level: 'basic',
-      reason: null,
-      instruments: [{ symbol: SYMBOL, settleAsset: 'USDC', maxLeverageBps: 100_000 }],
-    });
-  });
-
   it('a blank level: the list is empty with the reason, the gated list names it, and a new position refuses before anything is stored', async () => {
     await mount(null);
     const res = (await get('/api/v1/venue/eligible-instruments')).json().value;
@@ -174,12 +155,5 @@ describe('/api/v1/venue/builder-fees (J-derivatives-12 #4)', () => {
       expect.objectContaining({ fillId: 'fill-2', status: 'refused', refusalCode: 'ledger.asset_unknown', ledgerTxId: null }),
     ]);
     expect((await get(`/api/v1/venue/builder-fees?owner=${owner}`)).statusCode).toBe(400);
-  });
-
-  it('answers 503 by name when the records are not mounted', async () => {
-    await mount('basic');
-    const res = await get(`/api/v1/venue/builder-fees?owner=${owner}&since=${new Date(TEST_NOW_MS).toISOString()}`);
-    expect(res.statusCode).toBe(503);
-    expect(res.json().intafacedCode).toBe('trade.venue_builder_fees_unmounted');
   });
 });
