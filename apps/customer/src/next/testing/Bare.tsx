@@ -231,7 +231,9 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
 
 function Leverage({ plug, market }: { plug: Plug; market: string }) {
   const [leverage, setLeverage] = useState('');
-  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: 'cross' } as const;
+  const markets = useLive(plug.markets);
+  const alone = 'value' in markets && markets.value.some((one) => one.id === market && one.isolatedOnly);
+  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: alone ? 'isolated' : 'cross' } as const;
   return (
     <p data-bare="leverage">
       <Field name="Leverage" value={leverage} onChange={setLeverage} />{' '}
@@ -319,6 +321,7 @@ function Figures({ of }: { of: Known<Preview> }) {
           <li>
             Liquidation {one.noLiquidationAfter ? 'none' : orUnknown(one.liquidation.after)}, at the stop {orUnknown(one.ifStop)}, at the
             target {orUnknown(one.ifTarget)}
+            {one.ownIfStop === undefined ? null : `. This order alone: ${orUnknown(one.ownIfStop)} at its stop`}
           </li>
           <li>
             Free <span data-bare="free-now">{orUnknown(one.before.free)}</span> now, {orUnknown(one.after.free)} after
@@ -499,7 +502,10 @@ function Positions({ plug }: { plug: Plug }) {
             {one.side} {one.leverage}x
           </td>
           <td>{one.size}</td>
-          <td>{one.entry}</td>
+          <td>
+            {one.entry}
+            {one.breakEven === undefined ? '' : `, even at ${one.breakEven ?? 'any price'}`}
+          </td>
           <td>{one.mark}</td>
           <td>{one.profit}</td>
           <td>{one.liquidation ?? (one.unread?.includes('liquidation') ? 'not known' : 'none')}</td>

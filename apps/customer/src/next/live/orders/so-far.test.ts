@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { str } from './amounts';
 import type { Facts } from './facts';
-import { judgeClose, judgeProtect } from './rules';
+import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { leaves, soFar, wholeAt } from './so-far';
 
 const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
@@ -138,6 +138,31 @@ describe('what a review says about a trade that was closed in part', () => {
     });
     // all of it at 110: 10 less 0.0605, and the 9.2295 so far
     expect(judgeClose(close('1'), facts()).preview).toMatchObject({ earns: { amount: '19.169', whole: true }, exits: null, ifStop: null });
+  });
+
+  // Catches: an order that adds shown with the figures of the order alone, or the whole position with a part that nothing guards.
+  it('an order that adds: that order by itself, and the whole position with it', () => {
+    const { market } = facts();
+    const f = facts({
+      market: { ...market, kind: 'perpetual', marginModes: ['cross'], maxLeverageBps: null, makerFeeBps: known('1.5') } as never,
+    });
+    const add = { do: 'open', market: 'X-PERP', side: 'long', kind: 'limit', price: '110', size: { in: 'base', amount: '1' } } as const;
+    // 1 more at 110, out at 105: 5 and the fees 0.0275 in and 0.05775 out. The 1 at 100 leaves at its own 95: 5.05225, after the 9.2295 so far
+    const both = judgeOpen({ ...add, stop: '105', target: '120' }, f).preview;
+    expect(both).toMatchObject({ effect: 'adds', ownIfStop: '-5.08525', ifStop: '-0.908', restIfStop: '-10.11' });
+    // out at 120: 10 less 0.0275 and 0.066. What was there has no target, so the whole of it has none
+    expect(both).toMatchObject({ ownIfTarget: '9.9065', ifTarget: null });
+    expect(both).not.toHaveProperty('restIfTarget');
+    const bare = judgeOpen({ ...add, stop: 'none', target: 'none' }, f).preview;
+    expect([bare.ifStop, bare.ownIfStop]).toEqual([null, undefined]);
+    const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
+    expect([partly.ifStop, partly.ownIfStop]).toEqual([null, '-5.08525']);
+    expect(judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, soFar: null }).preview).toMatchObject({
+      ifStop: null,
+      ownIfStop: '-5.08525',
+    });
+    const first = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, positions: [], orders: [], soFar: null }).preview;
+    expect([first.ifStop, first.ownIfStop]).toEqual(['-5.08525', undefined]);
   });
 
   it('says nothing for a stop that covers only a part, a fee or a history nobody can read', () => {
