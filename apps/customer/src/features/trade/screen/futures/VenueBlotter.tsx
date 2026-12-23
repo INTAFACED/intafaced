@@ -1321,7 +1321,8 @@ export function CloseControl({
         aria-invalid={part === null || undefined}
         hint={part === null ? t('Close percent range') : desktop ? undefined : t('Hold shares')}
       />
-      <Tooltip open={tip !== null}>
+      {/* Only words: it lies over the key for a moment before it is put in its place, and may not count there as something in front of it. */}
+      <Tooltip open={tip !== null} disableHoverablePopup>
         <TooltipTrigger
           render={
             <Button

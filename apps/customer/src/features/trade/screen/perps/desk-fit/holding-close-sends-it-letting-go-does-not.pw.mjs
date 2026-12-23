@@ -46,7 +46,7 @@ async function readyToHold(page, width, height) {
   return { world, close, review, half };
 }
 
-// Catches: a hold that a real mouse cannot make or cannot take back, a row that moves away under it, and a worst price said below the panel's edge.
+// Catches: a hold that a real mouse cannot make or cannot take back, a row that moves away under it, a hint over the key that ends it, and a worst price said below the panel's edge.
 test('holding Close 50% with the mouse sends one order that can only reduce, and every way to back out sends nothing', async ({ page }) => {
   test.setTimeout(90_000);
   const { world, close, review, half } = await readyToHold(page, 1440, 900);
@@ -90,6 +90,8 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
   await page.mouse.down();
   await feesRead;
   prices.shut();
+  // The hint lies over the key for an instant before it is put in its place. Here it lies there all the time.
+  await page.addStyleTag({ content: '.xd-hold-tip::after { content: ""; position: absolute; inset: -600px; }' });
   await expect(page.getByTestId('venue-close-holding')).toContainText('Sell 0.125 BTC, never worse than 58,493 USDC. Let go to cancel.');
   await expect(page.getByTestId('venue-close-holding')).toBeInViewport({ ratio: 1 });
   prices.open();
