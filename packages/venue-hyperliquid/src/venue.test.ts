@@ -1650,6 +1650,25 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ]);
   });
 
+  // Catches: a tenth of the account taken for the whole of it where one balance backs everything; both figures are valid amounts.
+  it('accountSummary: what the whole account is worth stands apart where the futures side holds only a part of it', async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
+      accounts: { userAbstraction: string; clearinghouseState: unknown; spotClearinghouseState: unknown }[];
+    };
+    const wholeOf = async (held: (typeof recorded.accounts)[number], reported = held.userAbstraction) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => held.clearinghouseState as never;
+      fake.info.spotClearinghouseState = () => held.spotClearinghouseState as never;
+      fake.info.userAbstraction = () => reported;
+      const { equity, whole } = (await venueWith(fake).accountSummary(account)).value;
+      return { equity, whole };
+    };
+    const unified = recorded.accounts[4]!;
+    expect(await wholeOf(unified)).toEqual({ equity: a('128.665817'), whole: { known: true, value: a('1083.860182') } });
+    expect((await wholeOf(unified, 'portfolioMargin')).whole).toEqual({ known: false });
+    expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
+  });
+
   // Catches: a lock with no word of the position that holds it (#16668).
   it('balances: the lock names the positions behind it and a tenth of their value when that is more', async () => {
     const position = (coin: string, szi: string, marginUsed: string, positionValue: string) => ({

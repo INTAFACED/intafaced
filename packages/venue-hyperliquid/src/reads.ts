@@ -920,9 +920,27 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: await this.crossAvailable(account, p),
+        ...(mode === 'standard' ? {} : { whole: await this.wholeAccount(account, mode) }),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * External: a unified account's money stands in its spot balances, open profit and margin included, and its perpetuals state
+   * holds only the part its positions use. Portfolio margin counts coins at rates of its own, and no figure for the whole is given.
+   */
+  private async wholeAccount(account: UserVenueAccount, mode: VenueAccountMode | null): Promise<MaybeKnown<Amount>> {
+    if (mode !== 'unified') return { known: false };
+    try {
+      const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+      const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
+      const usdc = held.find((row) => row.coin === PERP_QUOTE);
+      return { known: true, value: usdc ? amt(usdc.total, 'spot total') : ZERO };
+    } catch (error) {
+      this.warn(`venue account: what the whole account is worth left not known: ${messageOf(error)}`);
+      return { known: false };
+    }
   }
 
   protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {

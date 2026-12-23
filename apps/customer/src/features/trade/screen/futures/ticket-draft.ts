@@ -255,6 +255,31 @@ export function useTicketDraft({ owner, market, blank, offers, standing = NOTHIN
 
 const SIDES = 'if.venue.ticket-sides';
 type Side = 'buy' | 'sell';
+
+/** What a person typed into a ticket. The stop they picked on the chart and the risk it sized are not in it: the next pick replaces those. */
+export interface HandTyped {
+  readonly side: Side;
+  /** Their own limit price. Null when the order goes at the market or at the book's price. */
+  readonly price: string | null;
+  readonly size: { readonly in: SizeUnit; readonly text: string } | null;
+  /** Why the order takes no stop from the chart. */
+  readonly noStop: 'ladder' | 'waits' | 'reduce' | null;
+}
+
+export function handTyped(draft: TicketDraft, side: Side): HandTyped | null {
+  const size = draft.fromRisk ? '' : draft[TYPED_AS[draft.typedIn]].trim();
+  const price = draft.priceTyped ? draft.price.trim() : '';
+  const noStop = draft.ladder ? 'ladder' : draft.entersOn !== null ? 'waits' : draft.reduceOnly ? 'reduce' : null;
+  const exits = [draft.takeProfit, ...(draft.fromRisk ? [] : [draft.stopLoss])];
+  const others = [draft.label, ...exits.map((exit) => exit.text)];
+  if (size === '' && price === '' && noStop === null && others.every((text) => text.trim() === '')) return null;
+  return {
+    side,
+    price: draft.type === 'limit' && price !== '' ? price : null,
+    size: size === '' ? null : { in: draft.typedIn, text: size },
+    noStop,
+  };
+}
 type Sides = Readonly<Record<string, Side>>;
 let sidesInMemory: Sides = {};
 
@@ -280,11 +305,19 @@ function keepSides(sides: Sides): void {
   } catch {}
 }
 
+const sideIn = (sides: Sides, market: string): Side => (Object.hasOwn(sides, market) ? (sides[market] ?? 'buy') : 'buy');
+
+/** The order a person has typed in the ticket of a market, read where the ticket keeps it. */
+export function typedOrder(owner: string, place: string, symbol: string): HandTyped | null {
+  const draft = readDraft(owner, place);
+  return draft && handTyped(draft, sideIn(keptSides(), symbol));
+}
+
 export function useMarketSides(): [(market: string) => Side, (market: string, side: Side) => void] {
   const [sides, setSides] = useState(keptSides);
   const latest = useRef(sides);
   return [
-    (market) => (Object.hasOwn(sides, market) ? (sides[market] ?? 'buy') : 'buy'),
+    (market) => sideIn(sides, market),
     (market, side) => {
       if (latest.current[market] === side) return;
       latest.current = { ...latest.current, [market]: side };
