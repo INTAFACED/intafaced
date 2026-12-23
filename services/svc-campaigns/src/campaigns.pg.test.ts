@@ -145,6 +145,19 @@ if (!db) {
       ]);
     });
 
+    // Catches: a task campaign, which can go live, that shows a prize table, a draw or a daily pool no code pays.
+    it('a campaign that can go live carries no prize terms of a kind nothing runs', async () => {
+      const make = (over: Partial<CampaignDefinitionInput>) => service().create({ definition: full(over), actor: A });
+      const prizes = [{ rank: 1, amount: '5' }];
+      const competition = { basis: 'volume' as const, volumeAsset: 'USDT', threshold: '1', seats: 2, prizes, milestones: [] };
+      expect(await code(make({ competition }))).toBe('campaigns.competition_invalid');
+      expect(await code(make({ draw: { chancesPerFill: 1, caps: [], prizes } }))).toBe('campaigns.draw_invalid');
+      const distribution = { kind: 'airdrop' as const, snapshotAt: null, equityAsset: 'USDT' };
+      expect(await code(make({ distribution }))).toBe('campaigns.distribution_invalid');
+      const pool = { activityAsset: 'USDT', dailySlice: '1', perUserCap: '1', minBalance: '1', daySeconds: 600 };
+      expect(await code(make({ pool }))).toBe('campaigns.pool_invalid');
+    });
+
     it('a campaign of a kind nothing runs takes nobody and is not resumed, even when its row says it is live', async () => {
       const s = service();
       const c = await live();
@@ -183,6 +196,7 @@ if (!db) {
       expect(await code(make({ reward: { asset: 'USDT', amount: '1e3' } }))).toBe('campaigns.reward_unset');
       expect(await code(make({ type: 'lottery' }))).toBe('campaign.type_unknown');
       expect(await code(make({ startsAt: '2026-10-24T11:00:00' }))).toBe('campaigns.timezone_unset');
+      expect(await code(make({ startsAt: 'next week' }))).toBe('campaigns.window_invalid');
       expect(await code(make({ endsAt: '2026-10-24T10:00:00Z' }))).toBe('campaigns.window_invalid');
       expect(await code(make({ hours: { from: '18:00', to: '09:00' } }))).toBe('campaigns.window_invalid');
       const rules = (exclusions: ParticipationRules['exclusions']) =>
