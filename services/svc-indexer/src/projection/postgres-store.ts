@@ -30,6 +30,7 @@ import {
   transferOf,
   type AddressInternalFact,
   type AddressTxFact,
+  type NativeMoveFact,
   type BlockMarkFact,
   type TokenFact,
   type TraceGapsFact,
@@ -208,8 +209,12 @@ export class PostgresProjectionStore implements ProjectionStore {
         UNION
         SELECT tr.tx_hash FROM explorer_transfers tr
         WHERE tr.chain_id = ${this.chainId} AND (tr.from_address = ${address} OR tr.to_address = ${address})
+        UNION
+        SELECT i.tx_hash FROM explorer_internal_txs i
+        WHERE i.chain_id = ${this.chainId} AND (i.from_address = ${address} OR i.to_address = ${address})
       )
       SELECT t.hash, b.height, b.hash AS block_hash, t.tx_index, t.from_address, t.to_address,
+             t.value_wei::text AS value_wei, t.created_contract,
              t.receipt_status, t.revert_reason, b.block_time
       FROM mine m
       JOIN explorer_txs t ON t.chain_id = ${this.chainId} AND t.hash = m.hash
@@ -230,6 +235,10 @@ export class PostgresProjectionStore implements ProjectionStore {
         AND (tr.from_address = ${address} OR tr.to_address = ${address})
       ORDER BY tr.tx_hash, tr.log_index ASC
     `;
+    const calls = await this.#internalCalls(
+      rows.map((r) => r.hash),
+      address,
+    );
     return rows.map((r) => {
       if (r.receipt_status !== 'success' && r.receipt_status !== 'failed') {
         throw new Error(`indexer.tx_status_unreadable: ${r.hash}`);
@@ -252,8 +261,36 @@ export class PostgresProjectionStore implements ProjectionStore {
             to: t.to_address,
             amount: BigInt(t.amount),
           })),
+        native: [
+          ...carriedBy(r, address),
+          ...calls
+            .filter((c) => c.tx_hash === r.hash)
+            .map((c) => ({ from: c.from_address, to: c.to_address, amount: BigInt(c.value_wei) })),
+        ],
       };
     });
+  }
+
+  async #internalCalls(hashes: readonly string[], address: string): Promise<InternalCallRow[]> {
+    return this.sql<InternalCallRow[]>`
+      SELECT tx_hash, path, kind, from_address, to_address, value_wei::text AS value_wei
+      FROM explorer_internal_txs
+      WHERE chain_id = ${this.chainId}
+        AND tx_hash = ANY(${this.sql.array([...hashes])}::text[])
+        AND (from_address = ${address} OR to_address = ${address})
+      ORDER BY tx_hash, string_to_array(path, '.')::int[] ASC
+    `;
+  }
+
+  async explorerTraced(): Promise<boolean> {
+    const [row] = await this.sql<Array<{ untraced: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1 FROM explorer_block_traces tr
+        JOIN blocks b ON b.chain_id = tr.chain_id AND b.hash = tr.block_hash
+        WHERE tr.chain_id = ${this.chainId} AND NOT tr.traced AND b.status = 'canonical'
+      ) AS untraced
+    `;
+    return row?.untraced === false;
   }
 
   async explorerTokensBySymbol(q: { symbol: string; limit: number }): Promise<TokenFact[]> {
@@ -414,14 +451,10 @@ export class PostgresProjectionStore implements ProjectionStore {
       LIMIT ${q.limit + 1}
     `;
     if (rows.length === 0) return [];
-    const calls = await this.sql<InternalCallRow[]>`
-      SELECT tx_hash, path, kind, from_address, to_address, value_wei::text AS value_wei
-      FROM explorer_internal_txs
-      WHERE chain_id = ${this.chainId}
-        AND tx_hash = ANY(${this.sql.array(rows.map((r) => r.hash))}::text[])
-        AND (from_address = ${address} OR to_address = ${address})
-      ORDER BY tx_hash, string_to_array(path, '.')::int[] ASC
-    `;
+    const calls = await this.#internalCalls(
+      rows.map((r) => r.hash),
+      address,
+    );
     return rows.map((r) => ({
       hash: r.hash,
       blockHeight: Number(r.height),
@@ -1045,9 +1078,19 @@ interface AddressTxRow {
   tx_index: number;
   from_address: string;
   to_address: string | null;
+  value_wei: string;
+  created_contract: string | null;
   receipt_status: string;
   revert_reason: string | null;
   block_time: Date;
+}
+
+/** The coin the transaction itself carried from or to `address`. A failed one gave it back, so it moved nothing. */
+function carriedBy(row: AddressTxRow, address: string): NativeMoveFact[] {
+  const amount = BigInt(row.value_wei);
+  const to = row.to_address ?? row.created_contract;
+  if (row.receipt_status !== 'success' || amount === 0n || to === null) return [];
+  return row.from_address === address || to === address ? [{ from: row.from_address, to, amount }] : [];
 }
 
 interface AddressTransferRow {

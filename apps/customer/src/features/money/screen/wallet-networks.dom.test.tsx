@@ -112,6 +112,7 @@ describe.each(['desktop', 'phone'] as const)(
         holds(APP_CHAIN_ID, [
           { symbol: 'USDC', token: '0xc1', amount: '7' },
           { symbol: 'TESTUSD', token: '0xe1', amount: '200' },
+          { symbol: 'ETH', token: null, amount: '1.5' },
         ]),
       );
       expect(page.total).toBe('12.00');
@@ -123,6 +124,7 @@ describe.each(['desktop', 'phone'] as const)(
       expect(page.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia');
       const records = (asset: string) => document.querySelector(`a[href="/money/balance/${asset}?source=wallet"]`);
       expect(records('TESTUSD')).not.toBeNull();
+      expect(page.on(APP_CHAIN_ID)?.querySelector('tr[data-asset="ETH"] a[href="/money/balance/ETH?source=wallet"]')).not.toBeNull();
     });
 
     // Catches: a wallet shown at $0.00 while one of its networks, or the list of coins there, could not be read (#16528); an empty

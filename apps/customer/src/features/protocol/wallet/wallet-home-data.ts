@@ -4,6 +4,7 @@ import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueDeposit, VenueWithdrawal, VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import {
+  sameMove,
   venueLines,
   walletHoldings,
   walletRowKey,
@@ -224,7 +225,7 @@ export type WalletMoves =
   | {
       state: 'read';
       lines: WalletMove[];
-      /** The networks whose token transfers were not read, so none of them are in `lines`. */
+      /** The networks whose transfers were not read, so none of them are in `lines`. */
       unread: string[];
       depositing: VenueDeposit | null;
       withdrawing: VenueWithdrawal | null;
@@ -242,9 +243,12 @@ function walletMoves(
     ...venueLines([], deposits, '').map((line) => ({ ...line, direction: 'out' as const, name: 'toTrading' as const })),
     ...venueWithdrawalLines(here, '').map((line) => ({ ...line, direction: 'in' as const, name: 'fromTrading' as const })),
   ];
-  const known = new Set(venue.map((line) => line.ref.toLowerCase()));
+  const known = new Map(venue.map((line) => [line.ref.toLowerCase(), line]));
   const own = indexed
-    .filter((line) => !known.has(line.ref.toLowerCase()))
+    .filter((line) => {
+      const same = known.get(line.ref.toLowerCase());
+      return !same || !sameMove(line, same);
+    })
     .map((line) => ({ ...line, name: line.direction === 'in' ? ('received' as const) : ('sent' as const) }));
   return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit);
 }
