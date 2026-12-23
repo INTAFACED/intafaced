@@ -393,7 +393,6 @@ function caller(embeddedWallet: EmbeddedWalletRouterDeps | undefined, ctx = sign
     relay: {},
     relayEnabled: () => true,
     ammFactoryAddress: () => ZERO,
-    swapSlippageBps: () => null,
     ...(embeddedWallet ? { embeddedWallet } : {}),
   } as unknown as ProtocolRouterDeps;
   return createProtocolRouter(routerDeps).createCaller(ctx);

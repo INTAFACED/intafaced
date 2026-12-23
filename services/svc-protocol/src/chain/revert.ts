@@ -1,3 +1,5 @@
+import { BaseError, ContractFunctionRevertedError } from 'viem';
+
 /**
  * External: Was this error the EVM saying "execution reverted", or something else wearing its name?
  *
@@ -30,4 +32,11 @@ export function isExecutionRevert(err: unknown): boolean {
       REVERT_NAMES.has(String(link.name)) &&
       /revert/i.test(`${String(link.details ?? '')} ${String(link.shortMessage ?? '')} ${String(link.message ?? '')}`),
   );
+}
+
+export function revertName(err: unknown): string | null {
+  if (!(err instanceof BaseError)) return null;
+  const reverted = err.walk((e) => e instanceof ContractFunctionRevertedError);
+  if (reverted instanceof ContractFunctionRevertedError) return reverted.data?.errorName ?? null;
+  return null;
 }
