@@ -1,16 +1,12 @@
-import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_KB_LIBRARY } from '@intafaced/contracts/support-desk-settings-procedures';
-import { SUPPORT_KB_POPULAR, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import type { IconName } from '@intafaced/ui/app';
-import { parsesAs, type ApiResult } from '../../../shared/api';
+import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { HIDDEN_FEATURE_ARTICLES } from '../../more';
 import { useTradingAddress, useVenueApi } from '../../trade';
-import { helpWindow, type HelpArticle } from '../help-guards';
+import type { HelpArticle } from '../help-guards';
+import { helpWordsHeld, matchHelp, type HelpText } from '../help-match';
 import { betaWords, kbArticleText, kbMinutes } from '../kb-text';
-
-const ANSWERS_MAX = 500;
 
 export type Topic = { id: string; name: string; sections: readonly { id: string; name: string }[] };
 export type Answer = { article: HelpArticle; title: string | null; language: string | undefined; minutes: number; topic: Topic | null };
@@ -42,19 +38,6 @@ export function answerOf(article: HelpArticle, topics: readonly Topic[]): Answer
   };
 }
 
-const shownHere = (article: HelpArticle) => !HIDDEN_FEATURE_ARTICLES.has(article.id);
-
-export function usePublishedAnswers() {
-  const { api, userId } = useSession();
-  return useResource<HelpArticle[]>(
-    async (signal) => {
-      const read = await api.call(SUPPORT_KB_POPULAR, { limit: ANSWERS_MAX }, { signal, accept: parsesAs(helpWindow(ANSWERS_MAX)) });
-      return read.ok ? { ok: true, data: read.data.filter(shownHere) } : read;
-    },
-    `help-answers:${userId ?? 'public'}`,
-  );
-}
-
 const named = <T extends { name: string }>(row: T): T => ({ ...row, name: betaWords(row.name) });
 
 export function useTopics() {
@@ -70,41 +53,13 @@ export function useTopics() {
   );
 }
 
-export function useRankedIds(query: string, on: boolean) {
-  const { api, userId } = useSession();
-  return useResource(
-    async (signal): Promise<ApiResult<string[]>> => {
-      if (!query || !on || isPersonalText(query)) return { ok: true, data: [] };
-      const read = await api.call(
-        SUPPORT_SEARCH_KB,
-        { q: query, limit: ANSWERS_MAX },
-        { signal, accept: parsesAs(helpWindow(ANSWERS_MAX)) },
-      );
-      return read.ok ? { ok: true, data: read.data.map((article) => article.id) } : read;
-    },
-    `help-search:${userId ?? 'public'}:${on}:${query}`,
-  ).resource;
-}
-
-export function matchingAnswers(answers: readonly Answer[], query: string, ranked: readonly string[]): Answer[] {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [...answers];
-  const place = (answer: Answer): number | null => {
-    const at = ranked.indexOf(answer.article.id);
-    if (at >= 0) return at;
-    const holds = (text: string | null | undefined) => Boolean(text?.toLocaleLowerCase().includes(needle));
-    if (holds(answer.title)) return ANSWERS_MAX;
-    if (holds(answer.topic?.name)) return ANSWERS_MAX + 1;
-    return holds(kbArticleText(answer.article).body) ? ANSWERS_MAX + 2 : null;
-  };
-  return answers
-    .flatMap((answer) => {
-      const at = place(answer);
-      return at === null ? [] : [{ answer, at }];
-    })
-    .sort((a, b) => a.at - b.at)
-    .map((row) => row.answer);
-}
+const textOf = (answer: Answer): HelpText => ({
+  title: answer.title,
+  topic: answer.topic?.name,
+  body: kbArticleText(answer.article).body,
+});
+export const matchingAnswers = (answers: readonly Answer[], query: string): Answer[] => matchHelp(answers, query, textOf);
+export const wordsHeld = (query: string, answer: Answer): string => helpWordsHeld(query, textOf(answer)).join(' ');
 
 export function answersFor(person: Person | null, answers: readonly Answer[], topics: readonly Topic[]): Answer[] {
   if (person === 'new') {
