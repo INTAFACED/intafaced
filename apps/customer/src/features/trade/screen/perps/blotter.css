@@ -35,7 +35,7 @@
 .pd-blotter[data-lit-segmented='title'] > [data-testid='perps-what-can-hurt-me'] {
   justify-self: start;
   align-self: start;
-  margin-block: 0.25rem 0.625rem;
+  margin-block: 0.75rem 0.625rem;
 }
 .pd-blotter .lt-sort-mark {
   display: inline-flex;
