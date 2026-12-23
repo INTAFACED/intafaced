@@ -129,6 +129,8 @@ export class Exchange {
   buys: { id: string; size: number; price: number }[] = [];
   full: string[] = [];
   hours = 8;
+  /** When the dollars were read. */
+  dollarsAt = NOW - 1000;
   /** The money of a part that closes stays behind, or leaves with it: the documentation doesn't say. */
   stays = false;
 
@@ -186,8 +188,8 @@ export class Exchange {
     }
     return low;
   }
-  /** Where the last of it is closed by a stop that fills for sure: so far the price of a position goes at the most while it is open. */
-  last(p: Held): number {
+  /** Where the last of it is closed by a stop that fills for sure, or somebody is rung for it: so far its price goes while it is open. */
+  last(p: Held, ring?: number): number {
     const long = p.size > 0;
     // One that hangs on a smaller target goes when that one is hit.
     const hangs = ({ target, size }: Stop): boolean => target !== null && target.size < size;
@@ -197,7 +199,8 @@ export class Exchange {
       left -= whole ? left : size;
       if (left <= 0) return at;
     }
-    return Math.max(p.mark, ...this.stops.filter(({ id }) => id === p.id).map(({ at }) => at));
+    // What no stop covers stays open up to the ring, and without one up to the forced close.
+    return long ? p.mark : Math.min(ring ?? Infinity, this.forcedAt(p) ?? p.mark);
   }
   copy(): Exchange {
     const other = new Exchange(this.kind);
@@ -244,6 +247,7 @@ export class Exchange {
       places,
       orders: this.orders(),
       slicedOrders: [],
+      dollarsAtMs: this.shares ? this.dollarsAt : null,
       terms: {
         role: this.kind === 'vault' || this.kind === 'sub-account' ? this.kind : 'person',
         marginMode: this.shares ? 'one for all' : 'by list',
@@ -488,6 +492,12 @@ function closeFor(p: Held): Close {
   const past = kind === 'limit' ? pick([0, 0.05, 0.2]) : yes(0.1) ? between(0.1, 0.3) : MOST;
   return { id: p.id, kind, at, size: Math.abs(p.size) * pick([1, 1, 0.5, 0.2]), worst: at * (1 - way * past), opens: yes(0.1) };
 }
+/** External: the exchange takes a price of five figures and six decimals. The last price of a stop may be rounded away from the person. */
+function offered(price: number, down: boolean): number {
+  const step = Math.max(1e-6, 10 ** (Math.floor(Math.log10(price)) - 4));
+  const whole = price / Math.min(step, 1);
+  return (down ? Math.floor(whole + 1e-9) : Math.ceil(whole - 1e-9)) * Math.min(step, 1);
+}
 /** The same account with the least money in every pot that still gets the yes. */
 export function edge(x: Exchange, go: (x: Exchange) => boolean): Exchange | null {
   const potOf = (p: Held): string => (p.shared ? `all ${x.pot(p.id)}` : p.id);
@@ -568,11 +578,12 @@ export function attack(from: Exchange, tries: number, rings: Calls | null = null
     // and a rate that turned takes a third of a percent besides. It is paid on the price of its hour, which may be five percent higher.
     if (x.shares && yes(0.8)) for (const { size, price } of x.buys) x.cash['USDC'] = (x.cash['USDC'] ?? 0) - size * price * DEAREST;
     for (const p of x.held) {
-      const far = [x.last(p)];
+      const call = rings?.marks[p.id];
+      const far = x.last(p, call === undefined ? undefined : Number(call.price) / 1e18);
       const rate = Math.min(0.005, Math.max(0.0001, 3 * Math.sign(p.size) * p.funding));
       const paid =
         Math.abs(p.size) *
-        Math.max(p.mark * 1.05, (p.index ?? p.mark) * 1.02, ...far) *
+        Math.max(Math.max(p.mark, p.index ?? p.mark) * 1.05, far) *
         (x.hours === 0 ? 0 : rate * x.hours + 0.0035) *
         (yes(0.7) ? 1 : luck());
       if (p.shared) x.cash[x.pot(p.id)] = (x.cash[x.pot(p.id)] ?? 0) - paid;
@@ -621,10 +632,12 @@ export interface Score {
   /** Accounts it gives stops to, and those that aren't safe once somebody has set all of them as it says. */
   advised: number;
   wrong: string[];
+  /** Accounts it tells that cancelling a waiting order is enough. */
+  cancelled: number;
 }
 export function storm(kind: Kind, accounts: number, from: number): Score {
   seed = from;
-  const score: Score = { go: 0, edge: 0, forced: [], refused: 0, right: 0, rung: 0, silent: [], advised: 0, wrong: [] };
+  const score: Score = { go: 0, edge: 0, forced: [], refused: 0, right: 0, rung: 0, silent: [], advised: 0, wrong: [], cancelled: 0 };
   for (let done = 0; done < accounts;) {
     const any = random(kind);
     const least = done % 2 === 1 ? edge(any, (y) => y.ask().is === 'go') : null;
@@ -659,7 +672,7 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
         if (price == null) continue;
         const at = Number(price);
         if (todo!.includes('cancel the old')) y.stops = y.stops.filter((other) => other.id !== market);
-        const worst = at * (1 - MOST * Math.sign(p.size));
+        const worst = offered(at * (1 - MOST * Math.sign(p.size)), p.size > 0);
         y.stops.push({ id: p.id, at, size: 0, whole: true, worst, type: 'market', time: 1, target: null });
       }
       for (const p of y.held) if (!p.shared) p.own += money.get(p.id) ?? 0;
@@ -680,6 +693,18 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
       if (still !== undefined) score.wrong.push(show({ way: advice.map(({ todo }) => todo), closed: [still.words] }));
       const hit = then.is === 'go' ? attack(y, 10) : null;
       if (hit !== null) score.forced.push(show({ ...hit, way: `advised, ${hit.way}` }));
+    }
+    // Where it says that cancelling an order is enough, for each of these positions or for all of them, it is.
+    const cancel = why.filter(({ todo }) => todo !== null && /Or cancel (that|those) order/.test(todo));
+    if (cancel.length > 0) {
+      const y = x.copy();
+      y.buys = [];
+      score.cancelled += 1;
+      const left = judge(y.facts(), NONE, { ears: true }).answer.why;
+      const still = left.find(
+        ({ id, what }) => cancel.some((c) => c.id === id) || (what === 'together' && why.every((w) => w.what === 'late stop')),
+      );
+      if (still !== undefined) score.wrong.push(show({ way: cancel.map(({ todo }) => todo), closed: [still.words] }));
     }
     if (is === 'go') {
       score.go += 1;

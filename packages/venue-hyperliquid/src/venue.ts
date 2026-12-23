@@ -1,6 +1,7 @@
 import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  marketFeeRates,
   assertSignatureMatches,
   assertSignerMaySign,
   entryWithExitsOf,
@@ -50,7 +51,9 @@ import {
 } from './core.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
+import { FAST_WITHDRAWAL_GAS, fastWithdrawalChain } from './fast-withdrawal.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
+import { accountFeeRates } from './fee-rates.js';
 import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
@@ -69,7 +72,7 @@ import {
   type UserSignedPrimaryType,
   type UserSignedTypedData,
 } from './signing.js';
-import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
+import { bpsToPercentString, bpsToTenths, priceProblem, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
 
 const MODE_ABSTRACTION: Readonly<Record<VenueAccountMode, HlAbstraction>> = {
   standard: 'disabled',
@@ -531,11 +534,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const rests = left !== ZERO && !immediate ? left : ZERO;
     const role: 'maker' | 'taker' = takes.length > 0 || immediate ? 'taker' : 'maker';
 
-    const feeRates = obj(fees, 'userFees');
-    const rate = (field: string): MaybeKnown<Amount> =>
-      typeof feeRates[field] === 'string' ? { known: true, value: rateToBps(feeRates[field]) } : { known: false };
-    const taker = rate(perp ? 'userCrossRate' : 'userSpotCrossRate');
-    const maker = rate(perp ? 'userAddRate' : 'userSpotAddRate');
+    const { makerFeeBps: maker, takerFeeBps: taker } = marketFeeRates(accountFeeRates(obj(fees, 'userFees'))[m.kind], m.feeTerms);
     const feeInBase = !perp && intent.side === 'buy';
     const feeAsset = perp ? PERP_COLLATERAL_ASSET : feeInBase ? m.base : m.quote;
     const basisOf = (qty: Amount, price: Amount) => (feeInBase ? qty : mul(price, qty, 'ceil'));
@@ -701,9 +700,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const userSigned = (
       primaryType: UserSignedPrimaryType,
       type: string,
-      fields: Record<string, string | boolean>,
+      fields: Record<string, string | boolean | number>,
       nonceField: 'time' | 'nonce',
     ): BuiltAction => {
+      const signed = Object.fromEntries(Object.entries(fields).map(([name, v]) => [name, typeof v === 'number' ? BigInt(v) : v]));
       const action: Record<string, MsgpackValue> = {
         type,
         signatureChainId,
@@ -714,7 +714,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       const typedData = userSignedTypedData(
         primaryType,
         USER_SIGNED_TYPES[primaryType],
-        { hyperliquidChain: HL_TESTNET_CHAIN, ...fields, [nonceField]: BigInt(nonce) },
+        { hyperliquidChain: HL_TESTNET_CHAIN, ...signed, [nonceField]: BigInt(nonce) },
         signatureChainId,
       );
       return { action, typedData, vaultAddress: null };
@@ -883,6 +883,28 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a withdrawal must be positive');
         const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
         if (problem) throw refusal(venueId, 'venue_rejected', `withdrawal: ${problem}`);
+        if (intent.route !== undefined) {
+          const to = fastWithdrawalChain(intent.route.chainId);
+          if (to === null) throw refusal(venueId, 'not_offered', `network ${intent.route.chainId} is not one this venue withdraws to`);
+          if (compare(intent.amount, intent.route.networkFee) <= 0)
+            throw refusal(venueId, 'venue_rejected', `the network fee of ${toWire(intent.route.networkFee)} would take all of it`);
+          return userSigned(
+            'HyperliquidTransaction:SendToEvmWithData',
+            'sendToEvmWithData',
+            {
+              token: PERP_QUOTE,
+              amount: toWire(intent.amount),
+              // External: a unified or portfolio-margin account sends from its one balance, named "spot"; the venue refuses "" from it.
+              sourceDex: intent.asset === PERP_COLLATERAL_ASSET ? '' : 'spot',
+              destinationRecipient: intent.destination.toLowerCase(),
+              addressEncoding: 'hex',
+              destinationChainId: to.domain,
+              gasLimit: FAST_WITHDRAWAL_GAS,
+              data: '0x',
+            },
+            'nonce',
+          );
+        }
         return userSigned(
           'HyperliquidTransaction:Withdraw',
           'withdraw3',
@@ -1130,7 +1152,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       vaultAddress: built.vaultAddress,
       expiresAfter: built.expiresAfter ?? null,
     });
-    if (prepared.intent.kind === 'withdraw') this.withdrawalDestinations.set(prepared.nonce, prepared.intent.destination.toLowerCase());
+    if (prepared.intent.kind === 'withdraw') {
+      this.withdrawalDestinations.set(prepared.nonce, prepared.intent.destination.toLowerCase());
+      if (prepared.intent.route) this.fastWithdrawalChains.set(prepared.nonce, prepared.intent.route.chainId);
+    }
     if (prepared.intent.kind === 'sub_account_transfer') {
       const { subAccount, direction, asset, amount } = prepared.intent;
       this.subAccountMoves.set(prepared.nonce, { subAccount: subAccount.toLowerCase(), direction, asset, amount });

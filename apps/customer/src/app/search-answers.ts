@@ -18,6 +18,7 @@ export interface AnswerMarket {
   coinName: string;
   perp: boolean;
   last: string | null;
+  mark?: string | null;
   lot: string;
   desk: string;
 }
@@ -501,8 +502,11 @@ function cancels(coin: string | null, coinName: string | null, side: 'buy' | 'se
   return answer([every, ...single]);
 }
 
+/** The price an alert or a waiting order is judged on. */
+export const watchedPrice = (market: AnswerMarket): string | null => market.mark ?? market.last;
+
 function alertRow(market: AnswerMarket, price: string | null, said: 'above' | 'below' | null, t: AnswerCopy): AnswerRow {
-  const last = market.last;
+  const last = watchedPrice(market);
   const far = price === null || last === null ? 0n : parseAmount(price) - parseAmount(last);
   const crosses = said ?? (far > 0n ? 'above' : far < 0n ? 'below' : null);
   const already = said !== null && far !== 0n && (said === 'above') !== far > 0n;

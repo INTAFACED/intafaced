@@ -25,7 +25,8 @@ export const waitsCopy = defineCopy('trade.perps.waits', {
   'Not changed': 'That was not saved. Try again.',
   'Still waiting': 'This order still waits: its moment has not come.',
   'Not found': 'That waiting order is no longer there.',
-  'Not read': 'Your waiting orders can’t be read now. Open Orders and try again.',
+  'Not read': 'Your waiting orders can’t be read now. We keep trying, and the review opens when it works.',
+  'Signed out': 'Sign in to review the order that waited.',
   'Other account': 'This order was written for another trading account, {address}. Switch to it to review the order.',
   'A while ago': 'This happened {when}, at {price}. The review shows the prices of now.',
 });

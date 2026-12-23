@@ -146,7 +146,13 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
   const read = useStanding(
     address,
     chainId,
-    { network, venue: venue?.venue.displayName ?? '', venueTest: venue?.test ?? false, deposit },
+    {
+      network,
+      venue: venue?.venue.displayName ?? '',
+      venueTest: venue?.test ?? false,
+      deposit,
+      withdrawalNetworks: venue?.withdrawalNetworks,
+    },
     'USD',
   );
   const { networks, reloadWallet, standing, partner } = read;

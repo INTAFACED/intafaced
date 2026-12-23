@@ -8,6 +8,7 @@ import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
 import { answerWait, listAlerts, type PriceAlert } from '../../../notifications';
+import { useVenueRead } from '../../venue/shared-read';
 import { useDeskAlertsOf } from './desk-alerts-read';
 import { waitsCopy } from './waits-copy';
 
@@ -81,22 +82,25 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
   };
 }
 
-/** A message, a push or a mail opens the desk with the waiting order in its address. */
+const READ_AGAIN_MS = 2_000;
+
+/** A message opens the desk with the waiting order in its address. It stays there until it was read: the session can still be on its way back. */
 export function useWaitInAddress(owner: string | null): void {
-  const { api } = useSession();
+  const { api, userId, restoring, restoreFailed } = useSession();
   const { t } = waitsCopy.useCopy();
   const toast = useToastIfAny();
   const open = useOpenWait(owner);
   const here = useLocation();
   const asked = new URLSearchParams(here.split('?')[1] ?? '').get('wait');
-  useWhenSet(owner ? asked : null, (id) => {
+  const key = owner && userId && asked ? `wait-asked:${userId}:${asked}` : null;
+  const read = useVenueRead((signal) => listAlerts(api, signal), key, READ_AGAIN_MS);
+  useWhenSet(read.data, ({ items }) => {
     const { pathname, search, hash } = window.location;
     const kept = new URLSearchParams(search);
     kept.delete('wait');
     navigate(`${pathname}${kept.size ? `?${kept}` : ''}${hash}`, true);
-    void listAlerts(api).then((read) => {
-      if (read.ok) open(read.data.items.find((row) => row.id === id));
-      else toast?.add({ title: t('Not read') });
-    });
+    open(items.find((row) => row.id === asked));
   });
+  useWhenSet(read.failure ? asked : null, () => void toast?.add({ title: t('Not read') }));
+  useWhenSet(userId === null && !restoring && !restoreFailed ? asked : null, () => void toast?.add({ title: t('Signed out') }));
 }

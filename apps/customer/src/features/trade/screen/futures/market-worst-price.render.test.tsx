@@ -47,6 +47,7 @@ const BTC: VenueMarket = {
   lotSize: '0.001',
   makerFeeBps: { known: true, value: '1' },
   takerFeeBps: { known: true, value: '3' },
+  feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
   listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
   oracleRule: { known: false },
   markRule: { known: false },
