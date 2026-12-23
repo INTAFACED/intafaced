@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { VenueIntent } from '../venue-api';
+import type { OrderIntent, VenueIntent } from '../venue-api';
 
 /** Every front of the app that sends orders. They share one memory, so an order sent in one is known in the other. */
 export type Front = 'desk' | 'next';
@@ -131,10 +131,15 @@ export const inMarket = <T>(
     run(lock !== null),
   );
 
+/** As much of an order as it takes to find it again. One our service made ready itself is known by no more than this. */
+export type SentOrder = Pick<OrderIntent, 'kind' | 'symbol' | 'reduceOnly' | 'trigger'>;
+/** A stop or a target of a position. An order that waits for its price and then opens one is none. */
+export const isExit = ({ trigger, reduceOnly }: SentOrder): boolean => trigger !== undefined && reduceOnly;
+
 /** An order that takes a position or money, and one that only makes a position smaller. Null: it is neither. */
-export function natureOf(intent: VenueIntent): { market: string; does: 'open' | 'close' } | null {
-  const orders = intent.kind === 'place_orders' ? intent.orders : intent.kind === 'place_order' ? [intent] : [];
-  const acts = orders.filter((order) => !order.trigger);
+export function natureOf(intent: VenueIntent | SentOrder | null): { market: string; does: 'open' | 'close' } | null {
+  const orders = intent?.kind === 'place_orders' ? intent.orders : intent?.kind === 'place_order' ? [intent] : [];
+  const acts = orders.filter((order) => !isExit(order));
   const [first] = acts;
   if (!first) return null;
   return { market: first.symbol, does: acts.every((order) => order.reduceOnly) ? 'close' : 'open' };

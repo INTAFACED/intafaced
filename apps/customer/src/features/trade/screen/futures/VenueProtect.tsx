@@ -15,7 +15,6 @@ import {
   draftId,
   heldReadSeconds,
   keys,
-  type KeptSignature,
   type OrderIntent,
   type ProtectionKind,
   type ProtectionRequest,
@@ -24,7 +23,6 @@ import {
   type VenueLegOutcome,
   type VenueMarket,
   type VenueFill,
-  type VenueIntent,
   type VenueOrder,
   type VenuePosition,
   type VenuePreview,
@@ -44,6 +42,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
+import type { SendPreparedOptions } from '../../venue/send-action';
 import type { SessionSigning } from '../../venue/session-signer';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
@@ -92,10 +91,9 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   return useCallback(
     async (
       prepared: Parameters<typeof sendPrepared>[0],
-      signedBefore: Map<string, KeptSignature> = new Map(),
-      opts: { intent?: VenueIntent } = {},
+      { intent, signatures = new Map() }: Pick<SendPreparedOptions, 'intent' | 'signatures'>,
     ) => {
-      const answer = await sendPrepared(prepared, { ...opts, signatures: signedBefore });
+      const answer = await sendPrepared(prepared, { intent, signatures });
       if (prepared.prepared.venueClientOrderId !== null) events?.answered(answer);
       return answer;
     },
@@ -666,7 +664,7 @@ export function useApproveProtectionAgent(owner: string): () => Promise<Refusal 
   return useCallback(async () => {
     const prepared = await connected(() => venue.prepareProtectionAgent(owner));
     if (!prepared.ok) return { message: prepared.message, code: prepared.code ?? null };
-    return refusalOf(await sign(prepared.data), (r) => outcomeText(v, r));
+    return refusalOf(await sign(prepared.data, { intent: null }), (r) => outcomeText(v, r));
   }, [venue, owner, connected, sign, v]);
 }
 
@@ -736,7 +734,7 @@ function AgentPermission({ owner }: { owner: string }) {
       if (!res.ok) return setRefusal({ message: res.message, code: res.code ?? null });
       setAccepted(false);
       if (res.data.revoke) {
-        const answer = await sign(res.data.revoke);
+        const answer = await sign(res.data.revoke, { intent: null });
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) return setRefusal(refused);
       }

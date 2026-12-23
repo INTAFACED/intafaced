@@ -46,8 +46,10 @@ function exchange() {
     orderByClientId: async (_: string, id: string) => answer({ value: orders.get(id) ?? null, asOf }),
   };
   const api = { call: vi.fn(async () => answer({ state: at.settles, detail: null })) };
-  return { at, orders, venue: partial<VenueApi>(venue as never), api, submit: venue.submit };
+  const sign = vi.fn(async () => ({ status: 'signed', signature: '0xsig' }));
+  return { at, orders, venue: partial<VenueApi>(venue as never), api, submit: venue.submit, sign };
 }
+type World = ReturnType<typeof exchange>;
 
 const order = (draft: string, reduceOnly = false): OrderIntent => ({
   kind: 'place_order',
@@ -62,11 +64,11 @@ const order = (draft: string, reduceOnly = false): OrderIntent => ({
   builderFee: null,
 });
 
-function desk({ venue, api }: ReturnType<typeof exchange>) {
+function desk({ venue, api, sign }: World) {
   const acting = partial<Acting>({
     owner: OWNER,
     venue,
-    sign: async () => ({ status: 'signed', signature: '0xsig' }),
+    sign,
     connect: async () => ({ ok: true }),
     session: () => null,
     say: (words: string) => words,
@@ -75,6 +77,13 @@ function desk({ venue, api }: ReturnType<typeof exchange>) {
     () => acting,
     deskMemory(() => ({ owner: OWNER, api: api as never, venue, say: (words) => words })),
   );
+}
+
+/** An order our service made ready itself: it then waits for the date or the exits. */
+async function prepared({ venue }: World, draft: string) {
+  const answer = await venue.prepare({ intent: order(draft), signer: { role: 'owner', address: OWNER } } as never);
+  if (!answer.ok) throw new Error('the test service prepares every order');
+  return [answer.data, { intent: order(draft) }] as const;
 }
 
 /** What the new front writes down before its order leaves. */
@@ -106,14 +115,14 @@ describe('today’s desk and the new front share one memory of an order without 
   it.each([
     [
       'the new front',
-      async (world: ReturnType<typeof exchange>) => {
+      async (world: World) => {
         holdBook(OWNER).put(fromTheNewFront('lost'));
         world.orders.set(venueClientOrderId(VENUE, order('lost').clientOrderKey), { status: 'filled', filled: '1' });
       },
     ],
     [
       'this desk, before a reload',
-      async (world: ReturnType<typeof exchange>) => {
+      async (world: World) => {
         world.at.road = 'answer lost';
         await desk(world).run(order('lost'));
         world.at.road = 'answers';
@@ -121,7 +130,7 @@ describe('today’s desk and the new front share one memory of an order without 
     ],
     [
       'the new front, which has said so only there',
-      async (world: ReturnType<typeof exchange>) => {
+      async (world: World) => {
         const held = fromTheNewFront('lost');
         world.orders.set(venueClientOrderId(VENUE, order('lost').clientOrderKey), { status: 'filled', filled: '1' });
         holdBook(OWNER).put(held);
@@ -136,6 +145,36 @@ describe('today’s desk and the new front share one memory of an order without 
     expect(world.orders.size).toBe(1);
     expect(await actions.run(order('again'))).toMatchObject({ kind: 'outcome' });
     expect(world.orders.size).toBe(2);
+  });
+
+  // Catches: a way of sending that signs without asking: an order lost with a page goes out twice, or the market stays shut.
+  it.each([
+    ['is pressed', async (world: World) => desk(world).run(order('next'))],
+    [
+      'waits for its price',
+      async (world: World) => desk(world).run({ ...order('next'), trigger: { price: '90', source: 'mark', role: 'take_profit' } }),
+    ],
+    ['comes prepared, with an expiry or exits', async (world: World) => desk(world).sendPrepared(...(await prepared(world, 'next')))],
+    [
+      'was signed before, and is sent again',
+      async (world: World) => {
+        const kept = { digest: '0xcd', signature: '0xsig', signedBy: OWNER };
+        return desk(world).resend(order('next'), { signature: kept });
+      },
+    ],
+  ])('asks about what a dead page left behind before it signs an order that %s', async (_, sendNext) => {
+    const world = exchange();
+    // It arrived, and the page died before the answer. This browser can't tell whether another tab is still sending it.
+    holdBook(OWNER).put({ ...fromTheNewFront('gone'), since: Date.now() - 60_000, lost: false });
+    world.orders.set(venueClientOrderId(VENUE, order('gone').clientOrderKey), { status: 'filled', filled: '1' });
+    expect(await sendNext(world)).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
+    expect(world.sign).not.toHaveBeenCalled();
+    expect(world.orders.size).toBe(1);
+    // It never left our service, and nothing but this press asks about it.
+    holdBook(OWNER).put(fromTheNewFront('lost'));
+    world.at.settles = 'lapsed';
+    expect(await sendNext(world)).toMatchObject({ kind: 'outcome' });
+    expect(holdBook(OWNER).list()).toEqual([]);
   });
 
   // Catches: a lost order that may still arrive no longer stands in the way, or one that never can blocks the market for good.

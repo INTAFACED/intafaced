@@ -4,7 +4,7 @@ import { clockTime } from '../../../shared/time';
 import type { VenueApi, VenueIntent, VenueOrder } from '../venue-api';
 import { findOutAll, type Found } from './find-out';
 import type { ActionResult } from './send-action';
-import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type HoldBook, type Proof } from './unanswered';
+import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type HoldBook, type Proof, type SentOrder } from './unanswered';
 
 type Refusal = Extract<ActionResult, { kind: 'refused' }>;
 export type MemoryWords = 'Order unanswered' | 'Order arrived' | 'Order sent elsewhere' | 'Orders unreadable';
@@ -17,19 +17,31 @@ export const ORDER_NOT_SENT: ReadonlySet<string> = new Set([
 ]);
 
 export interface Leaving {
-  readonly intent: VenueIntent;
+  /** Null: it is no order at all. It sets, moves or takes back a stop, which can never open anything twice. */
+  readonly intent: VenueIntent | SentOrder | null;
   readonly key: string;
-  readonly proof: Proof;
   /** It closes the whole position: it can never do more than that, so nothing unanswered stands in its way. */
-  readonly whole: boolean;
+  readonly whole?: boolean | undefined;
+  readonly venueId?: string | undefined;
 }
 
-/** What today's desk asks the shared memory before it sends an order, and tells it while the order is on its way. */
+/**
+ * Leave to sign and send one action: the memory was asked, and nothing sent before stands in its way. Signing and sending
+ * take nothing else, and only a memory gives it, so no way of sending an order can forget to ask.
+ */
+class LeaveToSend {
+  protected readonly given = true;
+  constructor(readonly action: Leaving) {}
+}
+export type { LeaveToSend };
+export const isLeave = (answer: LeaveToSend | Refusal): answer is LeaveToSend => answer instanceof LeaveToSend;
+
+/** What a front asks the shared memory before it signs an order, and tells it while the order is on its way. */
 export interface SendMemory {
-  /** Asked before anything is prepared. A refusal says why this order may not go out now. */
-  readonly before: (intent: VenueIntent, key: string) => Promise<Refusal | null>;
+  /** Asked before anything is signed. A refusal says why this order may not go out now. */
+  readonly before: (action: Leaving) => Promise<LeaveToSend | Refusal>;
   /** Writes the order down, sends it, and forgets it when the answer is definite. */
-  readonly leaving: (order: Leaving, send: () => Promise<ActionResult>) => Promise<ActionResult>;
+  readonly leaving: (leave: LeaveToSend, proof: Proof, send: () => Promise<ActionResult>) => Promise<ActionResult>;
   /** The answer to this one is known after all. */
   readonly answered: (key: string) => void;
 }
@@ -43,6 +55,10 @@ export interface Remembering {
 }
 
 const ASK_MS = 8_000;
+/** Longer than our service is ever given to answer: what was sent before that belongs to a page that is gone. */
+const ON_ITS_WAY_MS = 20_000;
+/** It has no answer and isn't simply on its way. Asking about one that is would take it back from its own page. */
+const unansweredNow = ({ lost, since }: Held): boolean => lost || Date.now() - since > ON_ITS_WAY_MS;
 const WAITING: Found = { is: 'waiting' };
 /** Somebody has just pressed: an exchange that says nothing for this long hasn't answered. */
 const inTime = (asked: Promise<Found>): Promise<Found> =>
@@ -89,12 +105,14 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
   };
 
   return {
-    async before(intent, key) {
+    async before(action) {
+      const { intent, key, whole } = action;
+      const leave = new LeaveToSend(action);
       const asking = now();
       const owner = asking?.owner;
       const book = bookOf(owner);
       const about = natureOf(intent);
-      if (!asking || !owner || !book || !about) return null;
+      if (!asking || !owner || !book || !about || whole) return leave;
       const { api, venue } = asking;
       const { market, does } = about;
       const others = () => book.list().filter((one) => one.market === market && one.does === does && one.review !== key);
@@ -102,7 +120,7 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
         if (others().length > 0) {
           const refused = await inTurn(owner, market, true, async (free) => {
             for (const held of others()) {
-              if (!free && !held.lost) continue;
+              if (!free && !unansweredNow(held)) continue;
               const found = await inTime(findOutAll({ venue, api, owner }, held));
               if (found.is === 'waiting') return unanswered(held);
               const reached = found.is === 'reached' && !didNothing(found.order);
@@ -114,13 +132,13 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
           if (refused) return refused;
         }
         const late = book.unsaid('desk', { market, does, review: key });
-        return late && arrived(late);
+        return late ? arrived(late) : leave;
       } catch (error) {
-        return error instanceof HoldsUnread ? unreadable(market) : null;
+        return error instanceof HoldsUnread ? unreadable(market) : leave;
       }
     },
 
-    async leaving({ intent, key, proof, whole }, send) {
+    async leaving({ action: { intent, key, whole } }, proof, send) {
       const owner = now()?.owner;
       const book = bookOf(owner);
       const about = natureOf(intent);
@@ -133,7 +151,7 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
         try {
           for (const one of book.list()) {
             if (one.review === key) before = one;
-            else if (!whole && one.market === market && one.does === does && one.lost) return unanswered(one);
+            else if (!whole && one.market === market && one.does === does && unansweredNow(one)) return unanswered(one);
           }
           book.next(market);
           if (!before) book.put(held);
