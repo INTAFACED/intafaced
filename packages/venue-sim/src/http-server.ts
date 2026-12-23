@@ -16,6 +16,7 @@ import {
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueDepositRoute,
+  type UserVenueFastWithdrawal,
   type UserVenueMarketStatus,
   type UserVenueNotOffered,
   type VenueIntent,
@@ -774,7 +775,7 @@ async function route(
     case '/withdrawal':
       return sim.withdrawal(account(body), str(body, 'nonce'));
     case '/withdrawal-terms':
-      return sim.withdrawalTerms(str(body, 'asset'));
+      return sim.withdrawalTerms(str(body, 'asset'), body.account == null ? undefined : account(body));
     case '/deposit-routes': {
       const routes = await sim.depositRoutes();
       if (!deposit) return routes;
@@ -938,6 +939,10 @@ async function route(
           throw new VenueWireError('withdrawalArrivalSeconds must be a whole number of seconds, or null');
         sim.switches.withdrawalArrivalSeconds = n;
       }
+      if (body.fastWithdrawals !== undefined) {
+        if (!Array.isArray(body.fastWithdrawals)) throw new VenueWireError('fastWithdrawals must be a list');
+        sim.switches.fastWithdrawals = body.fastWithdrawals as UserVenueFastWithdrawal[];
+      }
       if (body.withdrawalsHeld !== undefined) {
         if (typeof body.withdrawalsHeld !== 'boolean') throw new VenueWireError('withdrawalsHeld must be true or false');
         sim.switches.withdrawalsHeld = body.withdrawalsHeld;
@@ -990,6 +995,7 @@ async function route(
         withdrawalFee: sim.switches.withdrawalFee,
         networkFee: sim.switches.networkFee,
         withdrawalArrivalSeconds: sim.switches.withdrawalArrivalSeconds,
+        fastWithdrawals: encodeVenueWire(sim.switches.fastWithdrawals),
         withdrawalsHeld: sim.switches.withdrawalsHeld,
         depositExplorerTxUrl: sim.switches.depositExplorerTxUrl,
         otherFeesUnpublished: sim.switches.otherFeesUnpublished,

@@ -55,6 +55,7 @@ import {
   isReversal,
   cancelsTakenTogether,
   tradesSignedByOf,
+  fastWithdrawalRefusal,
   withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
@@ -63,6 +64,7 @@ import {
   type UserVenueOrder,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
+  type WithdrawalRouteChosen,
   type UserVenueMarket,
   type VenueBestPrices,
   type VenuePerpetualPrice,
@@ -183,6 +185,19 @@ function assertOwnWalletWithdrawal(principal: Principal, owner: string, intent: 
       403,
     );
   }
+}
+
+function withdrawalRouteOf(sent: unknown): WithdrawalRouteChosen {
+  const { chainId, networkFee, openingFee } = (typeof sent === 'object' ? sent : {}) as Partial<WithdrawalRouteChosen>;
+  if (
+    !Number.isSafeInteger(chainId) ||
+    typeof networkFee !== 'bigint' ||
+    typeof openingFee !== 'bigint' ||
+    networkFee < 0n ||
+    openingFee < 0n
+  )
+    invalid('route must be { chainId, networkFee, openingFee }, the fees as decimal strings');
+  return { chainId: chainId as number, networkFee: networkFee as Amount, openingFee: openingFee as Amount };
 }
 
 const WITHDRAWAL_ASSET = 'USDC';
@@ -342,6 +357,9 @@ export type UserVenueDoorCode =
   | 'trade.cancel_all_after_rejected'
   | 'trade.cancel_all_after_unset'
   | 'trade.venue.withdraw_own_wallet_only'
+  | 'trade.venue_withdrawal_route_closed'
+  | 'trade.venue_withdrawal_route_dearer'
+  | 'trade.venue_withdrawal_below_fee'
   | 'trade.venue_request_invalid'
   | 'trade.venue_together_owner_only'
   | 'trade.venue_exit_price_changed'
@@ -556,6 +574,14 @@ export function orderKeyOfIdempotencyKey(header: string | null | undefined): str
     );
   }
   return `order:api:${createHash('sha256').update(k).digest('hex')}`;
+}
+
+/** A withdrawal the person signed. `lapsed`: the venue never answered, and the signature is too old for it to take now. */
+export interface SignedWithdrawal {
+  readonly nonce: string;
+  readonly askedAt: Date;
+  readonly asked: { readonly asset: string; readonly amount: Amount; readonly destination: string; readonly route?: WithdrawalRouteChosen };
+  readonly venueSaid: 'accepted' | 'refused' | 'nothing' | 'lapsed';
 }
 
 export interface VenueOrderByKey {
@@ -1196,12 +1222,10 @@ export class UserVenueDoor {
     return (await this.signedWithdrawals(principal, account)).map((w) => w.nonce);
   }
 
-  async signedWithdrawals(
-    principal: Principal,
-    account: UserVenueAccount,
-  ): Promise<{ nonce: string; askedAt: Date; taken: { asset: string; amount: Amount; destination: string } | null }[]> {
+  async signedWithdrawals(principal: Principal, account: UserVenueAccount): Promise<SignedWithdrawal[]> {
     const rows = await this.deps.store.listByPrefix(principal.userId, '');
-    return rows.flatMap((r) => {
+    const now = this.deps.now();
+    return rows.flatMap((r): SignedWithdrawal[] => {
       const intent = r.prepared.intent;
       if (
         r.signature === null ||
@@ -1211,12 +1235,26 @@ export class UserVenueDoor {
         (r.prepared.account.subAccount ?? null) !== (account.subAccount ?? null)
       )
         return [];
-      const taken = r.lastOutcome?.definite === true && r.lastOutcome.accepted;
+      const said = r.lastOutcome;
+      const lapses = lapsesAt(r.prepared);
       return [
         {
           nonce: r.prepared.nonce,
           askedAt: r.createdAt,
-          taken: taken ? { asset: intent.asset, amount: intent.amount, destination: intent.destination } : null,
+          asked: {
+            asset: intent.asset,
+            amount: intent.amount,
+            destination: intent.destination,
+            ...(intent.route ? { route: intent.route } : {}),
+          },
+          venueSaid:
+            said?.definite === true
+              ? said.accepted
+                ? 'accepted'
+                : 'refused'
+              : lapses !== undefined && now.getTime() >= lapses
+                ? 'lapsed'
+                : 'nothing',
         },
       ];
     });
@@ -2466,6 +2504,36 @@ export class UserVenueDoor {
     }
   }
 
+  private async withdrawalRouteRefusal(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent) {
+    if (intent.kind !== 'withdraw' || intent.route === undefined) return null;
+    return fastWithdrawalRefusal(venue.withdrawalTerms ? (await venue.withdrawalTerms(intent.asset, account)).value : {}, intent);
+  }
+
+  /**
+   * A fast route is open now and costs no more than the person confirmed. Asked again right before the first send: the venue takes the
+   * money out of the account first, and a route that closed or grew dearer than the amount would hold it on the way.
+   */
+  private async assertWithdrawalRouteStands(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+    switch (await this.withdrawalRouteRefusal(venue, account, intent)) {
+      case 'closed':
+        throw new UserVenueDoorError(
+          'the fast way out is closed now, so nothing was sent; the slower one is open',
+          'trade.venue_withdrawal_route_closed',
+          409,
+        );
+      case 'dearer':
+        throw new UserVenueDoorError(
+          'the fee went up since you confirmed it, so nothing was sent; look at the new fee first',
+          'trade.venue_withdrawal_route_dearer',
+          409,
+        );
+      case 'below_fee':
+        throw new UserVenueDoorError('the network fee would take all of it, so nothing was sent', 'trade.venue_withdrawal_below_fee', 400);
+      case null:
+        return;
+    }
+  }
+
   private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
@@ -2644,7 +2712,8 @@ export class UserVenueDoor {
     if (intent.kind === 'withdraw') {
       const destination = (intent.destination ?? '').trim().toLowerCase();
       if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
-      intent = { ...intent, destination };
+      const { route: chosen, ...standing } = intent;
+      intent = { ...standing, destination, ...(chosen == null ? {} : { route: withdrawalRouteOf(chosen) }) };
     }
     await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
     if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
@@ -2768,6 +2837,7 @@ export class UserVenueDoor {
         const sent = await this.deps.store.signedSince(principal.userId, reviewedAt);
         assertNotSentAlready({ businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } }, sent);
       }
+      await this.assertWithdrawalRouteStands(venue, account, finalIntent);
       const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
@@ -3424,6 +3494,7 @@ export class UserVenueDoor {
         assertSignatureMatches(row.prepared, signature);
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
+        await this.assertWithdrawalRouteStands(venue, row.prepared.account, row.prepared.intent);
         await caller?.beforeFirstSend?.(row.prepared);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
@@ -3471,6 +3542,11 @@ export class UserVenueDoor {
     let answered: VenueSubmitOutcome;
     try {
       const venue = await this.venue();
+      // Bytes sent before are not sent again into a route that closed since. No refusal: the first send may have gone through.
+      if (row.signature && (await this.withdrawalRouteRefusal(venue, p.account, p.intent)) !== null) {
+        const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+        return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+      }
       const sent = signed.signature as VenueSignature;
       answered = await venue.submit(signed.prepared, sent);
       answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent }, answered);

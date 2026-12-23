@@ -12,6 +12,7 @@ import {
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+import { FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -20,6 +21,13 @@ export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
 export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
+/** What Hyperliquid's own test network bridge takes in and pays out. */
+export const HL_TESTNET_BRIDGE_PAYS = {
+  chainId: HL_TESTNET_BRIDGE_CHAIN_ID,
+  network: 'Arbitrum Sepolia',
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  tokenDecimals: 6,
+} as const;
 export const HL_CANCELS_PER_ACTION = 20;
 /** External: Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
 export const HL_SCHEDULED_CANCEL = {
@@ -61,6 +69,7 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   sendAsset: [],
   spotSend: [],
   withdraw3: [],
+  sendToEvmWithData: [],
 };
 export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
 const MODE_READS = new Set(['userAbstraction']);
@@ -181,6 +190,8 @@ export interface HyperliquidTestnetOptions {
   readonly perpDexs?: readonly string[];
   readonly warn?: (message: string) => void;
   readonly readBackGapMs?: number;
+  /** Reaches the other networks a fast withdrawal arrives on. Left out: only the bridge's own withdrawal is offered. */
+  readonly fastWithdrawals?: FetchLike;
 }
 
 const WALLET_CHAIN_ID = 84532;
@@ -270,6 +281,9 @@ export abstract class HyperliquidCore {
     streamed: Map<string, number>;
   } | null = null;
   protected readonly withdrawalDestinations = new Map<string, string>();
+  protected readonly fastWithdrawals: FastWithdrawals | null;
+  /** The network each fast withdrawal sent from here goes to, by its nonce. */
+  protected readonly fastWithdrawalChains = new Map<string, number>();
   protected readonly subAccountMoves = new Map<
     string,
     {
@@ -359,6 +373,14 @@ export abstract class HyperliquidCore {
     this.onStreamed = options.onStreamed ?? null;
     this.perpDexs = [...new Set(options.perpDexs ?? [])];
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
+    this.fastWithdrawals = options.fastWithdrawals
+      ? new FastWithdrawals({
+          fetch: options.fastWithdrawals,
+          clock: this.clock,
+          timeoutMs: this.timeoutMs,
+          warn: (message) => this.warn(message),
+        })
+      : null;
     for (const dex of this.perpDexs) {
       if (!/^[a-z0-9]{1,15}$/.test(dex)) throw new Error(`a perp DEX is named by its lower-case name, as xyz, not ${JSON.stringify(dex)}`);
     }

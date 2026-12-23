@@ -10,7 +10,7 @@ import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
  *    EIP-712 `Agent { source, connectionId }` in the `Exchange` domain
  *    (chain id 1337). `source` is "b" on testnet ("a" is mainnet and is refused
  *    here).
- * 2. User-signed actions (withdraw3, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee,
+ * 2. User-signed actions (withdraw3, sendToEvmWithData, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee,
  *    userSetAbstraction): EIP-712
  *    `HyperliquidTransaction:<Name>` in the `HyperliquidSignTransaction`
  *    domain, whose chain id is `signatureChainId`; the message carries
@@ -91,6 +91,18 @@ export const USER_SIGNED_TYPES = {
     { name: 'destination', type: 'string' },
     { name: 'amount', type: 'string' },
     { name: 'time', type: 'uint64' },
+  ],
+  'HyperliquidTransaction:SendToEvmWithData': [
+    { name: 'hyperliquidChain', type: 'string' },
+    { name: 'token', type: 'string' },
+    { name: 'amount', type: 'string' },
+    { name: 'sourceDex', type: 'string' },
+    { name: 'destinationRecipient', type: 'string' },
+    { name: 'addressEncoding', type: 'string' },
+    { name: 'destinationChainId', type: 'uint32' },
+    { name: 'gasLimit', type: 'uint64' },
+    { name: 'data', type: 'bytes' },
+    { name: 'nonce', type: 'uint64' },
   ],
   'HyperliquidTransaction:UsdSend': [
     { name: 'hyperliquidChain', type: 'string' },
@@ -366,6 +378,9 @@ function encodeField(type: string, value: string | bigint | number | boolean): {
       return { type: 'bool', value };
     case 'string':
       return { type: 'bytes32', value: keccak256(toHex(String(value))) };
+    case 'bytes':
+      return { type: 'bytes32', value: keccak256(String(value) as Hex) };
+    case 'uint32':
     case 'uint64':
     case 'uint256':
       return { type: 'uint256', value: BigInt(value) };

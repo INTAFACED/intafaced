@@ -245,6 +245,50 @@ describe('/api/v1/venue/*', () => {
     expect(paid.json().value[0]).toMatchObject({ nonce: prepared.nonce, status: 'done' });
   });
 
+  // Catches: a withdrawal whose answer was lost was left out of the list, so the person saw neither money nor a withdrawal.
+  it('a withdrawal the venue never answered stays listed and says so, and has failed once the venue can no longer take it', async () => {
+    let now = Date.now();
+    const deps = doorDeps();
+    await mount(
+      new UserVenueDoor({
+        ...deps,
+        now: () => new Date(now),
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          return new Proxy(venue, {
+            get: (target, prop) => {
+              if (prop === 'submit') return async () => ({ definite: false, reason: 'timeout' });
+              const value: unknown = Reflect.get(target, prop);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        },
+      }),
+    );
+    const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawal unanswered')));
+    const mine = me.address.toLowerCase();
+    const intent = { kind: 'withdraw', asset: 'USDC', amount: '3', destination: mine, withdrawalKey: `withdraw:${USER.userId}:lost:1` };
+    const { actionKey, prepared } = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: { owner: mine, signer: { role: 'owner', address: mine }, intent },
+      })
+    ).json();
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await me.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/submit',
+      payload: { actionKey, signature: { digest: prepared.digest, signature, signedBy: mine } },
+    });
+
+    const listed = async () => (await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` })).json().value;
+    expect(await listed()).toMatchObject([{ nonce: prepared.nonce, amount: '3', status: 'pending', unanswered: true, arrivalSeconds: 60 }]);
+    now += 4 * 24 * 60 * 60 * 1000;
+    expect(await listed()).toMatchObject([{ nonce: prepared.nonce, amount: '3', status: 'failed' }]);
+  });
+
   it("J-agents-08 #2: sub-accounts lists the owner's own sub-accounts as the venue records them, read on the main account only", async () => {
     await mount(door());
     const post = async <T>(path: string, body: unknown): Promise<T> => {
@@ -415,6 +459,7 @@ describe('/api/v1/venue/*', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().value).toEqual({
       asset: 'USDC',
+      fast: [],
       fee: { known: true, value: '1' },
       networkFee: { known: true, value: '0.25' },
       arrivalSeconds: 60,
