@@ -1415,7 +1415,8 @@
         ["id", 322],
         ["perCall", 400],
         ["perSession", 402],
-        ["perPeriod", 404]
+        ["perPeriod", 404],
+        ["stepUpApprovalId", 933]
       ]
     },
     { "t": "nullable", "in": 401 },
@@ -1704,7 +1705,8 @@
         ["name", 464],
         ["instructions", 465],
         ["tools", 466],
-        ["perSessionCap", 468]
+        ["perSessionCap", 468],
+        ["stepUpApprovalId", 933]
       ]
     },
     {
@@ -2031,7 +2033,8 @@
         ["id", 532],
         ["alertAt", 533],
         ["hardLimit", 535],
-        ["email", 537]
+        ["email", 537],
+        ["stepUpApprovalId", 933]
       ]
     },
     {
@@ -3425,6 +3428,14 @@
       "shape": [
         ["id", 322],
         ["paused", 436]
+      ]
+    },
+    { "t": "optional", "in": 934 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     }
   ],

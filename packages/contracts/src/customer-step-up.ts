@@ -8,7 +8,7 @@ import {
 } from './identity.js';
 import { RECOVERY_KEY_STEP_UP_PURPOSE, RECOVERY_KEY_STEP_UP_SCOPE } from './identity-recovery.js';
 import { DEVICE_KEY_STEP_UP_PURPOSE, DEVICE_KEY_STEP_UP_SCOPE } from './device-signature.js';
-import { AGENT_LIMIT_FIELDS } from './agent-limits-step-up.js';
+import { AGENT_LIMIT_FIELDS, NO_LIMIT, OWN_AGENT_LIMIT_FIELDS } from './agent-limits-step-up.js';
 
 export const CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS = 120;
 
@@ -211,6 +211,20 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     decimalFields: AGENT_LIMIT_FIELDS,
     fixed: {},
     shapes: { accountId: (value) => UUID_RE.test(value) },
+  },
+  {
+    scope: 'agents.step_up.own.limits',
+    purpose: 'own.limits',
+    clientFields: ['agentId', ...OWN_AGENT_LIMIT_FIELDS],
+    targetField: 'agentId',
+    targetRequired: true,
+    emptyOk: OWN_AGENT_LIMIT_FIELDS,
+    decimalFields: OWN_AGENT_LIMIT_FIELDS.filter((field) => field !== 'hardLimitTo'),
+    fixed: {},
+    shapes: {
+      agentId: (value) => UUID_RE.test(value),
+      hardLimitTo: (value) => value === NO_LIMIT || AMOUNT_RE.test(value),
+    },
   },
   {
     scope: 'token.step_up.governance.setRole',
