@@ -6,6 +6,12 @@ import { askable, lockedInTrades, payRefusal, sourceFigure, spendableFrom, spend
 const asOf = '2026-12-06T03:15:00.000Z';
 
 describe('Spendable now (J-bank-31)', () => {
+  it('J-bank-31 #1: a coin that is not a dollar is not spendable, and no total while a source is still reading', () => {
+    const partner = sourceFigure('partner', { state: 'read', asOf, rows: [{ asset: 'BTC', amount: '1' }] });
+    expect(parseAmount(partner.amount!)).toBe(0n);
+    expect(spendableNow([partner, sourceFigure('wallet', { state: 'reading' })]).total).toBeNull();
+  });
+
   // Catches: Home leaving out the USDC a venue keeps in its perp account (Hyperliquid's USDC-PERP), so Locked in trades
   // reads 0 while Money and the desk show the margin, and Spendable now leaves out what the venue says can be withdrawn.
   it('J-bank-31 #1: the perp account’s USDC counts in Spendable now and Locked in trades, as Money counts it', () => {
