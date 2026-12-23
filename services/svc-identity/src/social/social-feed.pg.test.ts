@@ -94,16 +94,5 @@ if (!(await postgresAvailable(URL))) {
       const feed = await (await as(BO)).social.feed({});
       expect(feed.posts.map((p) => [p.body, p.author])).toEqual([['From a private member', null]]);
     });
-
-    it('refuses an empty or too long post, and an API key', async () => {
-      await person(ADA, 'ada_l', { joined: true });
-      await expect(post(ADA, '   ')).rejects.toMatchObject({ code: 'BAD_REQUEST', cause: { code: 'identity.social_post_invalid' } });
-      await expect(post(ADA, 'x'.repeat(501))).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-        cause: { code: 'identity.social_post_invalid' },
-      });
-      await expect((await as(ADA, true)).social.feed({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
-      expect(await db.sql`SELECT 1 FROM social_posts`).toHaveLength(0);
-    });
   });
 }

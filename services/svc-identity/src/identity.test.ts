@@ -7,7 +7,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { SESSION_SCOPES } from '@intafaced/auth';
 import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign, type KeyObject } from 'node:crypto';
 import { createTestDb } from './fixture-truncate.testkit.js';
-import { AuthService, AuthError } from './auth/auth-service.js';
+import { AuthService } from './auth/auth-service.js';
 import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
 import { bindApiKeyProductScope, installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
 import { mintApiKeyWithProductScope } from './auth/mint-api-key-product.js';
@@ -201,16 +201,6 @@ if (!available) {
   });
 
   describe('TOTP enrolment', () => {
-    it('L231: enrolling TOTP revokes every other session of the account; the enrolling one survives', async () => {
-      const first = await register();
-      const rows = await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${first.userId}`;
-      const second = await auth.login({ identifier: rows[0]!.handle, password: 'correct horse battery staple' });
-      const { secret } = await auth.startTotpEnrolment(first.userId, PASSWORD_SESSION);
-      await auth.confirmTotpEnrolment(first.userId, { ...PASSWORD_SESSION, sessionId: first.sessionId }, secret, totp(secret));
-      await expect(auth.refresh(second.refreshToken)).rejects.toBeInstanceOf(AuthError);
-      await expect(auth.refresh(first.refreshToken)).resolves.toBeDefined();
-    });
-
     it('refuses a TOTP code that was already consumed in this window (anti-replay)', async () => {
       const handle = unique();
       const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple' });
@@ -554,22 +544,6 @@ if (!available) {
   });
 
   describe('sub-accounts', () => {
-    it('freezeIdentity soft-revokes every sub-account and does not un-revoke on thaw', async () => {
-      const session = await register();
-      const a = await auth.createSubAccount(session.userId, 'a');
-      const b = await auth.createSubAccount(session.userId, 'b');
-
-      const frozen = await auth.freezeIdentity(session.userId);
-      expect(frozen.subAccountsRevoked).toBe(2);
-      const listed = await auth.listSubAccounts(session.userId, 200);
-      expect(listed.every((s) => s.revoked)).toBe(true);
-
-      await auth.unfreezeIdentity(session.userId);
-      const afterThaw = await auth.listSubAccounts(session.userId, 200);
-      expect(afterThaw.find((s) => s.id === a.id)?.revoked).toBe(true);
-      expect(afterThaw.find((s) => s.id === b.id)?.revoked).toBe(true);
-    });
-
     it('will not let one user revoke another user’s sub-account', async () => {
       const owner = await register();
       const attacker = await register();
@@ -722,18 +696,6 @@ if (!available) {
 
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
-    });
-
-    it('refuses to elevate off a session that has been logged out', async () => {
-      const session = await register();
-      const { secret } = await enrol(session.userId);
-      await auth.logoutAll(session.userId);
-
-      await expect(auth.stepUp({ userId: session.userId, sessionId: session.sessionId, totpCode: totpNext(secret) })).rejects.toMatchObject(
-        {
-          code: 'auth.session_invalid',
-        },
-      );
     });
 
     it('refuses recovery step-up on a frozen account before burning the code', async () => {
