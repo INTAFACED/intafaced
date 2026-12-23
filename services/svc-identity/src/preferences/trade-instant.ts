@@ -1,15 +1,20 @@
-import { TRADE_INSTANT_NAMESPACE, tradeInstantValueSchema, type TradeInstantValue } from '@intafaced/contracts/trade-instant-preferences';
+import {
+  PERP_ONE_CLICK_NAMESPACE,
+  TRADE_INSTANT_NAMESPACE,
+  perpOneClickValueSchema,
+  tradeInstantValueSchema,
+  type PerpOneClickValue,
+  type TradeInstantValue,
+} from '@intafaced/contracts/trade-instant-preferences';
 import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
 
-export { TRADE_INSTANT_NAMESPACE };
-export type { TradeInstantValue };
+export { PERP_ONE_CLICK_NAMESPACE, TRADE_INSTANT_NAMESPACE };
+export type { PerpOneClickValue, TradeInstantValue };
 
-export function parseTradeInstant(value: unknown): TradeInstantValue {
-  const parsed = tradeInstantValueSchema.safeParse(value);
-  if (!parsed.success) {
-    const error = new Error(PREFERENCES_VALUE_INVALID);
-    (error as Error & { code: string }).code = PREFERENCES_VALUE_INVALID;
-    throw error;
-  }
+function agreed<T>(parsed: { success: true; data: T } | { success: false }): T {
+  if (!parsed.success) throw Object.assign(new Error(PREFERENCES_VALUE_INVALID), { code: PREFERENCES_VALUE_INVALID });
   return parsed.data;
 }
+
+export const parseTradeInstant = (value: unknown): TradeInstantValue => agreed(tradeInstantValueSchema.safeParse(value));
+export const parsePerpOneClick = (value: unknown): PerpOneClickValue => agreed(perpOneClickValueSchema.safeParse(value));

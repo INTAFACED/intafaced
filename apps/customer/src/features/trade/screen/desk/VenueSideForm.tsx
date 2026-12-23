@@ -37,6 +37,7 @@ import { ticketEntryCopy } from '../futures/ticket-entry-copy';
 import type { ExitBasis, ExitKind } from '../futures/ticket-exits';
 import { shareOfSize, sizeOfShare, toCents } from '../futures/ticket-size';
 import { SpotExitsReview, SpotTicketExits, SpotTicketFields, SpotTicketTotals } from './SpotTicketParts';
+import { REVIEWED_INSTEAD } from './at-once';
 import { engineOrder, exitsTerm, spotExits, type SpotExits } from './spot-exits';
 import { spotTicketCopy } from './spot-ticket-copy';
 import { AgentPermission, LegFees, sameLegs } from './VenueConditionalOrders';
@@ -131,8 +132,6 @@ const NO_EXITS: Readonly<Record<ExitKind, ExitEntry>> = { take_profit: NO_EXIT, 
 const NOTHING_TYPED: Readonly<Record<ExitKind, string>> = { take_profit: '', stop_loss: '' };
 
 const BUILDER_FEE_BLANK = 'trade.venue.builder_fee_not_published';
-
-const REVIEWED_INSTEAD: ReadonlySet<string> = new Set(['trade.instant_over_cap', 'trade.instant_cap_unset', 'trade.instant_cap_invalid']);
 
 const PREVIEW_DEBOUNCE_MS = 250;
 
