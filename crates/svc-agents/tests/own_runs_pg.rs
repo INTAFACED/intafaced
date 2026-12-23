@@ -969,3 +969,26 @@ fn a_ledger_fault_other_than_funds_on_the_retry_counts_the_window_as_owed() {
     assert_eq!(old.state, "unpaid");
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
+
+#[test]
+fn a_run_in_a_session_whose_current_window_is_sealed_refuses_window_sealed() {
+    let w = world_or_skip!();
+    let p = w.people();
+    let (id, session, cost) = ran_once(&w, &p, "1");
+    let _held = close_unpaid(&w, &p, &id, &session, cost);
+    let graced = w.build(TABLE, Some(cost), 0);
+    assert_eq!(
+        graced.run(&id, &session, "unpaid-run-2").refused(),
+        ("FORBIDDEN".to_owned(), "agents.window_sealed".to_owned())
+    );
+    assert_eq!(w.calls(), 1);
+    assert_eq!(
+        w.count(
+            "SELECT count(*)::bigint FROM agents.think_claims
+              WHERE session_id = $1::text::uuid AND request_id = 'unpaid-run-2'",
+            &[&session]
+        ),
+        0
+    );
+}
+

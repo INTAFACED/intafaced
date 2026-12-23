@@ -30,8 +30,8 @@ use svc_agents::own::approvals;
 use svc_agents::own::desk::{CommentInput, DeskAccount, DeskComment, DeskSearch, SupportDesk};
 use svc_agents::own::gates::parse_policy_baseline;
 use svc_agents::own::notices::APPROVAL_REQUESTED;
-use svc_agents::runtime::Runtime;
 use svc_agents::runtime::eligibility::parse_tier_laws;
+use svc_agents::runtime::Runtime;
 use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
@@ -71,6 +71,9 @@ struct FakeDesk(Arc<Mutex<DeskState>>);
 impl FakeDesk {
     fn set_account(&self, a: Account) {
         self.0.lock().unwrap().account = Some(a);
+    }
+    fn searches(&self) -> Vec<String> {
+        self.0.lock().unwrap().searches.clone()
     }
     fn comments(&self) -> Vec<CommentInput> {
         self.0.lock().unwrap().comments.clone()
@@ -134,7 +137,8 @@ struct FakeBus {
     down: Arc<AtomicBool>,
 }
 
-impl FakeBus {}
+impl FakeBus {
+}
 
 impl Bus for FakeBus {
     fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String> {
@@ -306,6 +310,7 @@ impl World {
             )
             .unwrap();
     }
+
 }
 
 macro_rules! world_or_skip {
@@ -689,6 +694,10 @@ impl Req {
     }
 }
 
+fn kb_args() -> Json {
+    args(&[("kbQuery", "access"), ("limit", "5")])
+}
+
 fn get<'a>(v: &'a Json, path: &[&str]) -> &'a Json {
     path.iter()
         .fold(v, |at, k| at.get(k).unwrap_or(&Json::Null))
@@ -696,6 +705,38 @@ fn get<'a>(v: &'a Json, path: &[&str]) -> &'a Json {
 
 fn s(v: &str) -> Json {
     Json::str(v)
+}
+
+#[test]
+fn a_baseline_that_asks_asks_without_a_rule_hand_off_refuses_and_blank_refuses() {
+    let w = world_or_skip!();
+    let strict = w.people(
+        r#"{"own_data":"ask_before","market_data":"act_on_request","draft_write":"ask_before","live_write":"act_on_request"}"#,
+        Some(3600),
+        None,
+    );
+    let (id, session) = strict.agent_with_session();
+    w.grant(&id, "own_data");
+    let asked = strict
+        .tool_try(&id, &session, "try:kb:1", SEARCH, &kb_args())
+        .data();
+    assert_eq!(get(&asked, &["outcome"]), &s("waiting"));
+    assert_eq!(get(&asked, &["request", "ruleId"]), &Json::Null);
+    strict.rule(&id, SEARCH, "hand_off");
+    assert_eq!(
+        strict
+            .tool_try(&id, &session, "try:kb:2", SEARCH, &kb_args())
+            .message(),
+        "agents.rule_hand_off"
+    );
+    let blank = w.people("{}", Some(3600), None);
+    assert_eq!(
+        blank
+            .tool_try(&id, &session, "try:kb:3", SEARCH, &kb_args())
+            .message(),
+        "agents.baseline_value_unset"
+    );
+    assert!(w.desk.searches().is_empty());
 }
 
 fn ruled(p: &People<'_>) -> (String, String) {
@@ -1107,6 +1148,70 @@ fn reviewed(p: &People<'_>, on: bool) -> (String, String) {
 }
 
 #[test]
+fn with_the_model_unset_every_call_goes_to_the_person_and_off_asks_no_reviewer() {
+    let w = world_or_skip!();
+    let blank = w.people(TEST_BASELINE, Some(3600), None);
+    let (id, session) = reviewed(&blank, true);
+    let got = blank
+        .query(
+            Who::Person,
+            "own.reviewer.get",
+            &Json::obj([("id", s(&id))]),
+        )
+        .data();
+    assert_eq!(get(&got, &["on"]), &Json::Bool(true));
+    assert_eq!(get(&got, &["engine"]), &Json::Null);
+    let held = blank
+        .tool_try(&id, &session, "review:unset", COMMENT, &reviewed_args())
+        .data();
+    assert_eq!(get(&held, &["outcome"]), &s("waiting"));
+    assert_eq!(get(&held, &["request", "status"]), &s("waiting"));
+    assert_eq!(get(&held, &["request", "decidedBy"]), &Json::Null);
+    let rows = blank.review_list(&id);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(get(&rows[0], &["decision"]), &s("needs_person"));
+    assert_eq!(get(&rows[0], &["reasonCode"]), &s("owner.decision"));
+    assert_eq!(get(&rows[0], &["engine"]), &Json::Null);
+
+    let live = w.people(TEST_BASELINE, Some(3600), Some("a-live-model"));
+    let (other, other_session) = reviewed(&live, true);
+    assert_eq!(
+        get(
+            &live
+                .tool_try(
+                    &other,
+                    &other_session,
+                    "review:live",
+                    COMMENT,
+                    &reviewed_args()
+                )
+                .data(),
+            &["outcome"]
+        ),
+        &s("waiting")
+    );
+    let rows = live.review_list(&other);
+    assert_eq!(get(&rows[0], &["decision"]), &s("needs_person"));
+    assert_eq!(
+        get(&rows[0], &["reasonCode"]),
+        &s("agents.review.engine_unavailable")
+    );
+
+    let off = w.people(TEST_BASELINE, Some(3600), Some("test-engine"));
+    let (third, third_session) = reviewed(&off, false);
+    assert_eq!(
+        get(
+            &off.tool_try(&third, &third_session, "review:off", COMMENT, &steering())
+                .data(),
+            &["outcome"]
+        ),
+        &s("waiting")
+    );
+    assert!(off.review_list(&third).is_empty());
+    assert!(w.desk.comments().is_empty());
+}
+
+#[test]
 fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to_the_person() {
     let w = world_or_skip!();
     let p = w.people(TEST_BASELINE, Some(3600), Some("test-engine"));
@@ -1221,3 +1326,4 @@ fn only_the_persons_own_session_reads_or_sets_the_switch_for_their_own_agent() {
         &Json::Bool(false)
     );
 }
+

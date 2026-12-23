@@ -620,6 +620,77 @@ fn a_cancelled_schedule_has_no_next_occurrence_and_none_runs_when_it_would_have_
     assert_eq!(w.completions(), 1);
 }
 
+#[test]
+fn the_same_event_id_twice_is_one_run_and_a_restart_does_not_repeat_it() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
+    let deps = auto_runs(&w, &rt, CADENCE, None);
+    let id = p.agent(&w, true);
+    let trigger = p.trigger(&id, "trigger:1", "trade.fill.settled").data();
+    let now = w.pg_time("now()");
+    let before = w.pg_time(&format!(
+        "'{}'::timestamptz - interval '60 seconds'",
+        text(&trigger, "createdAt")
+    ));
+    assert_eq!(
+        deliver_trigger_event(&deps, &fill("fill-0", "env-0", USER, &before)).unwrap(),
+        0
+    );
+    assert_eq!(
+        deliver_trigger_event(&deps, &fill("fill-1", "env-1", USER, &now)).unwrap(),
+        1
+    );
+    assert_eq!(
+        deliver_trigger_event(&deps, &fill("fill-1", "env-2", USER, &now)).unwrap(),
+        0
+    );
+    let rt2 = World::runtime(Some(&Freeze::new(FreezeState::Open)));
+    let restarted = auto_runs(&w, &rt2, CADENCE, None);
+    assert_eq!(
+        deliver_trigger_event(&restarted, &fill("fill-1", "env-3", USER, &now)).unwrap(),
+        0
+    );
+    assert_eq!(
+        deliver_trigger_event(&deps, &fill("fill-1", "env-4", OTHER, &now)).unwrap(),
+        0
+    );
+    let listed = p.triggers(&id);
+    assert_eq!(text(&listed[0], "id"), text(&trigger, "id"));
+    let runs = list(get(&listed[0], "runs"));
+    assert_eq!(runs.len(), 1);
+    assert_eq!(text(&runs[0], "eventId"), "fill-1");
+    assert_eq!(text(&runs[0], "state"), "ran");
+    assert_eq!(num(&runs[0], "runs"), 1);
+    let mut deliveries: Vec<(String, bool)> = list(get(&listed[0], "deliveries"))
+        .iter()
+        .map(|d| {
+            (
+                text(d, "envelopeId"),
+                get(d, "redelivered") == &Json::Bool(true),
+            )
+        })
+        .collect();
+    deliveries.sort();
+    assert_eq!(
+        deliveries,
+        vec![
+            ("env-1".to_owned(), false),
+            ("env-2".to_owned(), true),
+            ("env-3".to_owned(), true),
+        ]
+    );
+    assert_eq!(w.completions(), 1);
+    assert_eq!(
+        p.trigger(&id, "trigger:2", "identity.kyc.approved")
+            .refused(),
+        (
+            "BAD_REQUEST".to_owned(),
+            "agents.trigger_subject_invalid".to_owned()
+        )
+    );
+}
+
 fn states(runs: &[Json]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = runs
         .iter()

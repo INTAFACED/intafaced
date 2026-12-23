@@ -594,6 +594,35 @@ fn the_configured_signer_is_bound_never_a_key_from_the_body_keyed_by_chain_accou
 }
 
 #[test]
+fn a_new_scope_for_the_same_key_replaces_what_was_prepared_and_clears_a_revoke_request_in_one_row()
+{
+    let w = world_or_skip!();
+    let door = w.door(Over::default());
+    let me = as_(&door, USER);
+    let first = me.bind(&grant()).unwrap();
+    me.revoke().unwrap();
+    assert_ne!(
+        me.bind(&grant()).unwrap().get("revokeRequestedAt"),
+        Some(&Json::Null)
+    );
+    let next = me
+        .bind(&grant_with(
+            &hash_b(),
+            Json::str("5"),
+            Json::int(2_000_000_100),
+            &[ROUTER],
+            &[SWAP],
+        ))
+        .unwrap();
+    assert_eq!(s(&next, "id"), s(&first, "id"));
+    assert_eq!(s(&next, "specHash"), hash_b());
+    assert_eq!(s(&next, "spendLimitWei"), "5");
+    assert_eq!(next.get("validUntil"), Some(&Json::int(2_000_000_100)));
+    assert_eq!(next.get("revokeRequestedAt"), Some(&Json::Null));
+    assert_eq!(w.count("navigator_onchain_bindings", USER), 1);
+}
+
+#[test]
 fn only_the_person_binds_a_delegated_key_may_not() {
     let w = world_or_skip!();
     let door = w.door(Over::default());
@@ -1060,3 +1089,4 @@ fn another_persons_session_another_agents_and_a_closed_one_are_refused() {
     assert_eq!(me.orders(OTHER_SESSION).unwrap_err().0, "NOT_FOUND");
     assert_eq!(w.sent(), 0);
 }
+
