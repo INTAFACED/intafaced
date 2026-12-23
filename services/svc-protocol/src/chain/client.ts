@@ -1,9 +1,9 @@
-import { createPublicClient, decodeFunctionResult, defineChain, encodeFunctionData, getAddress, getContractError, http } from 'viem';
+import { createPublicClient, decodeFunctionResult, defineChain, encodeFunctionData, getContractError, http } from 'viem';
 import type { Abi, BaseError } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import { accountFactoryAbi, smartAccountAbi } from './abi.js';
 import { factoryAbi, poolAbi } from '../amm/abi.js';
-import { erc20ApprovalAbi, erc20ApprovalEvent, erc20ReadAbi, tokenFactoryAbi } from './abi.js';
+import { erc20ReadAbi, tokenFactoryAbi } from './abi.js';
 import {
   ChainUnavailableError,
   chainIdMismatchRefusal,
@@ -14,8 +14,6 @@ import {
 } from './availability.js';
 import type { TokenParams } from '../launch/params.js';
 import { withSpan } from '../tracing.js';
-import { isExecutionRevert } from './revert.js';
-import { readGasPrice, type GasPercentileSetting, type GasPriceQuote } from './gas-price.js';
 
 export interface ChainConfig {
   readonly chainId: number;
@@ -24,13 +22,6 @@ export interface ChainConfig {
   readonly factory: Address;
   readonly implementation: Address;
   readonly tokenFactory?: Address;
-  readonly bundlerUrl?: string;
-}
-
-export interface PoolReserves {
-  readonly reserve0: bigint;
-  readonly reserve1: bigint;
-  readonly blockTimestampLast: number;
 }
 
 export interface ChainStatus {
@@ -77,14 +68,13 @@ export class ProtocolChain {
     }
   }
 
-  async #tokenView<T>(token: Address, abi: Abi, functionName: string, args: readonly unknown[] = [], blockNumber?: bigint): Promise<T> {
+  async #tokenView<T>(token: Address, abi: Abi, functionName: string, args: readonly unknown[] = []): Promise<T> {
     const request = { abi, functionName, args } as Parameters<typeof encodeFunctionData>[0];
     try {
       const { data } = await this.client.call({
         to: token,
         data: encodeFunctionData(request),
         gas: TOKEN_READ_GAS,
-        ...(blockNumber === undefined ? {} : { blockNumber }),
       });
       return decodeFunctionResult({ abi, functionName, args, data: data ?? '0x' } as Parameters<typeof decodeFunctionResult>[0]) as T;
     } catch (err) {
@@ -114,42 +104,6 @@ export class ProtocolChain {
     return this.#read('sessionEpoch', 'chain.sessionEpoch', async () =>
       this.client.readContract({ address: account, abi: smartAccountAbi, functionName: 'sessionEpoch' }),
     );
-  }
-
-  async poolReserves(pool: Address): Promise<PoolReserves> {
-    return this.#read('poolReserves', 'chain.getReserves', async () => {
-      const [reserve0, reserve1, blockTimestampLast] = await this.client.readContract({
-        address: pool,
-        abi: poolAbi,
-        functionName: 'getReserves',
-      });
-      return { reserve0, reserve1, blockTimestampLast: Number(blockTimestampLast) };
-    });
-  }
-
-  async poolToken0(pool: Address): Promise<Address> {
-    return this.#read('poolToken0', 'chain.token0', async () =>
-      this.client.readContract({ address: pool, abi: poolAbi, functionName: 'token0' }),
-    );
-  }
-
-  async poolToken1(pool: Address): Promise<Address> {
-    return this.#read('poolToken1', 'chain.token1', async () =>
-      this.client.readContract({ address: pool, abi: poolAbi, functionName: 'token1' }),
-    );
-  }
-
-  async poolFeeBps(pool: Address): Promise<number> {
-    return this.#read('poolFeeBps', 'chain.feeBps', async () =>
-      this.client.readContract({ address: pool, abi: poolAbi, functionName: 'feeBps' }).then(Number),
-    );
-  }
-
-  async blockTimestamp(blockNumber: bigint): Promise<Date> {
-    return this.#read('blockTimestamp', 'chain.getBlock', async () => {
-      const block = await this.client.getBlock({ blockNumber });
-      return new Date(Number(block.timestamp) * 1000);
-    });
   }
 
   async genesisHash(): Promise<Hex> {
@@ -219,130 +173,12 @@ export class ProtocolChain {
     );
   }
 
-  async tokenAllowance(token: Address, owner: Address, spender: Address): Promise<{ value: bigint; blockNumber: bigint }> {
-    return this.#read('tokenAllowance', 'chain.tokenAllowance', async () => {
-      const blockNumber = await this.client.getBlockNumber();
-      const value = await this.#tokenView<bigint>(token, erc20ApprovalAbi, 'allowance', [owner, spender], blockNumber);
-      return { value, blockNumber };
-    });
-  }
-
-  async approvalSpenders(
-    tokens: readonly Address[],
-    owner: Address,
-    fromBlock: bigint,
-    toBlock: bigint,
-  ): Promise<Array<{ token: Address; spender: Address }>> {
-    return this.#read('approvalSpenders', 'chain.approvalLogs', async () => {
-      const logs = await this.client.getLogs({
-        address: [...tokens],
-        event: erc20ApprovalEvent,
-        args: { owner },
-        fromBlock,
-        toBlock,
-      });
-      const found = new Map<string, { token: Address; spender: Address }>();
-      for (const log of logs) {
-        const spender = log.args.spender;
-        if (!spender) continue;
-        found.set(`${log.address.toLowerCase()}:${spender.toLowerCase()}`, {
-          token: getAddress(log.address),
-          spender: getAddress(spender),
-        });
-      }
-      return [...found.values()];
-    });
-  }
-
-  async tokenBalanceAt(token: Address, holder: Address, blockNumber: bigint): Promise<bigint> {
-    return this.#read('tokenBalanceAt', 'chain.tokenBalanceAt', async () =>
-      this.#tokenView<bigint>(token, erc20ReadAbi, 'balanceOf', [holder], blockNumber),
-    );
-  }
-
-  async allowanceAt(token: Address, owner: Address, spender: Address, blockNumber: bigint): Promise<bigint | null> {
-    return this.#read('allowanceAt', 'chain.allowanceAt', async () => {
-      try {
-        return await this.#tokenView<bigint>(token, erc20ApprovalAbi, 'allowance', [owner, spender], blockNumber);
-      } catch (err) {
-        if (isExecutionRevert(err)) return null;
-        throw err;
-      }
-    });
-  }
-
-  async directApproveReverts(token: Address, owner: Address, spender: Address, amount: bigint): Promise<boolean> {
-    return this.#read('directApproveReverts', 'chain.directApproveReverts', async () => {
-      try {
-        const { result } = await this.client.simulateContract({
-          address: token,
-          abi: erc20ApprovalAbi,
-          functionName: 'approve',
-          args: [spender, amount],
-          account: owner,
-        });
-        return result === false;
-      } catch (err) {
-        if (isExecutionRevert(err)) return true;
-        throw err;
-      }
-    });
-  }
-
-  async paymasterFunded(address: Address): Promise<boolean> {
-    return this.#read('paymasterFunded', 'chain.paymasterFunded', async () => {
-      const [code, balance] = await Promise.all([this.client.getCode({ address }), this.client.getBalance({ address })]);
-      return Boolean(code && code !== '0x' && balance > 0n);
-    });
-  }
-
-  async probeCapabilities(timeoutMs: number | undefined): Promise<{
-    pendingTag: boolean | null;
-    bundlerReachable: boolean | null;
-    paymasterFunded: null;
-  }> {
-    let pendingTag: boolean | null = null;
-    try {
-      const pending: unknown = await this.client.getBlock({ blockTag: 'pending' });
-      const shaped = !!pending && typeof pending === 'object' && typeof (pending as { timestamp?: unknown }).timestamp === 'bigint';
-      pendingTag = shaped ? true : null;
-    } catch (err) {
-      for (let link: unknown = err, depth = 0; link && typeof link === 'object' && depth < 8; depth += 1) {
-        const code = (link as { code?: unknown }).code;
-        if (code === -32601 || code === -32602) pendingTag = false;
-        link = (link as { cause?: unknown }).cause;
-      }
-    }
-    let bundlerReachable: boolean | null = null;
-    const bundlerUrl = this.config.bundlerUrl;
-    if (bundlerUrl && timeoutMs !== undefined) {
-      try {
-        const response = await fetch(bundlerUrl, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_supportedEntryPoints', params: [] }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        const body: unknown = response.ok ? await response.json().catch(() => null) : null;
-        const result = body && typeof body === 'object' ? (body as { result?: unknown; error?: unknown }) : null;
-        bundlerReachable = !!result && result.error === undefined && Array.isArray(result.result);
-      } catch {
-        bundlerReachable = false;
-      }
-    }
-    return { pendingTag, bundlerReachable, paymasterFunded: null };
-  }
-
   async assertChainId(): Promise<number> {
     const observed = await this.#read('assertChainId', 'chain.chainId', async () => this.client.getChainId());
     if (observed !== this.config.chainId) {
       throw chainIdMismatchRefusal(this.config.rpcUrl, this.config.chainId, observed);
     }
     return observed;
-  }
-
-  async gasPrice(setting: GasPercentileSetting, asOf: Date = new Date()): Promise<GasPriceQuote> {
-    return readGasPrice(this.client, setting, asOf, this.config.chainId, this.config.rpcUrl);
   }
 
   async status(): Promise<ChainStatus> {
