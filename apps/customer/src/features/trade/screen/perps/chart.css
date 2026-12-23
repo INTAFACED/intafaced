@@ -349,6 +349,15 @@
 }
 
 /* Keep the eight shortcuts when they fit. Use the Range picker earlier for extra controls such as pinned intervals or Options. */
+/* "Practice" beside the chart's order keys. On a desktop the panels around a chart this narrow say it, and its bar keeps
+ * its own figures whole. */
+@container room (min-width: 1024px) {
+  @container pdc (max-width: 52rem) {
+    .order-bar .practice-mark {
+      display: none;
+    }
+  }
+}
 @container room (min-width: 1024px) {
   @container pdc (max-width: 29rem) {
     .chart-footer > .chart-timeframes {
