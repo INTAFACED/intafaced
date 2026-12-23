@@ -9,8 +9,9 @@ import { useWhenSet } from '../../../../shared/outside';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
-import { answerWait, listAlerts, type PriceAlert, waitReviewOpens } from '../../../notifications';
+import { listAlerts, type PriceAlert, waitReviewOpens } from '../../../notifications';
 import { useVenueRead } from '../../venue/shared-read';
+import { waitedOrder, type WaitInReview } from '../../venue/waited-order';
 import { useDeskAlertsOf } from './desk-alerts-read';
 import { isWait } from './wait-rows';
 import { waitsCopy } from './waits-copy';
@@ -31,16 +32,20 @@ export function useWaits() {
   return useDeskAlertsOf(api, userId).data?.items ?? [];
 }
 
-/** Opens the one review for an order whose moment came. It never sends anything: the person confirms there, or not. */
-export function useOpenWait(owner: string | null): (row: PriceAlert | undefined) => void {
+/** Opens the one review for an order whose moment came, as our service has it now. It never sends anything: the person confirms there, or not. */
+function useOpenRead(owner: string | null): (row: PriceAlert | undefined) => void {
   const { t } = waitsCopy.useCopy();
   const { timeZone } = usePreferences();
   const toast = useToastIfAny();
   const say = (title: string) => void toast?.add({ title });
   return (row) => {
     if (!row || !isWait(row)) return say(t('Not found'));
-    const { fired, plan, owner: writtenFor } = row.wait;
+    const { fired, answer, plan, owner: writtenFor } = row.wait;
     if (!fired) return say(t(row.status === 'active' ? 'Still waiting' : 'Not found'));
+    if (answer) {
+      waitReviewOpens(row.id);
+      return say(t('Answered before'));
+    }
     if (writtenFor && owner?.toLowerCase() !== writtenFor)
       return say(t('Other account', { address: `${writtenFor.slice(0, 6)}…${writtenFor.slice(-4)}` }));
     const ask = askOf(plan);
@@ -52,11 +57,35 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
   };
 }
 
-/** Says that the person answered the review of a waiting order, so it stops asking. Any sooner, a failed read or a reload loses the order. */
-export function useWaitAnswered(): (wait: string | undefined) => void {
+/** The list on the screen can be half a minute old, and another tab or device may have sent this order since. So it is read again first. */
+export function useOpenWait(owner: string | null): (id: string) => Promise<void> {
   const { api } = useSession();
-  return (wait) => {
-    if (wait) void answerWait(api, wait, 'opened');
+  const { t } = waitsCopy.useCopy();
+  const toast = useToastIfAny();
+  const open = useOpenRead(owner);
+  return async (id) => {
+    const wanted = askedNow();
+    const read = await listAlerts(api);
+    if (!wanted()) return;
+    if (read.ok) open(read.data.items.find((row) => row.id === id));
+    else toast?.add({ title: t('Not read now') });
+  };
+}
+
+/** What the one review needs for an order that waited. Undefined for any other. */
+export function useWaitInReview(): (id: string | undefined) => WaitInReview | undefined {
+  const { api } = useSession();
+  const { t } = waitsCopy.useCopy();
+  const toast = useToastIfAny();
+  return (id) => {
+    if (id === undefined) return undefined;
+    const waited = waitedOrder(api, id, t);
+    return {
+      ...waited,
+      left: () => {
+        if (waited.asks()) toast?.add({ title: t('Still asks') });
+      },
+    };
   };
 }
 
@@ -67,7 +96,7 @@ export function useWaitInAddress(owner: string | null): void {
   const { api, userId, restoring, restoreFailed } = useSession();
   const { t } = waitsCopy.useCopy();
   const toast = useToastIfAny();
-  const open = useOpenWait(owner);
+  const open = useOpenRead(owner);
   const here = useLocation();
   const asked = new URLSearchParams(here.split('?')[1] ?? '').get('wait');
   const key = owner && userId && asked ? `wait-asked:${userId}:${asked}` : null;

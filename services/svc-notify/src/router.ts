@@ -1445,7 +1445,11 @@ export function createNotifyRouter(
         NOTIFY_ANSWER_WAIT,
         async ({ ctx, input }) => {
           try {
-            const row = await alerts?.answerWait(ctx.principal.userId, input.id, input.answer);
+            const { id, answer, by } = input;
+            const { userId } = ctx.principal;
+            const row = await (answer === 'not_sent'
+              ? alerts?.giveBackWait(userId, id, by ?? '')
+              : alerts?.answerWait(userId, id, { answer, by: by ?? null }));
             if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
             return { alert: priceAlertToWire(row) };
           } catch (err) {

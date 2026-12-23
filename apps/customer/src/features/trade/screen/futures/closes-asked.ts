@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { heldReadSeconds, type OrderIntent, type VenueApi, type VenueOrder, type VenuePosition } from '../../venue-api';
-import type { ActionResult, RunAction } from '../../venue/VenueKit';
+import { surelyNotSent, type ActionResult, type RunAction } from '../../venue/send-action';
+import type { WaitedOrder } from '../../venue/waited-order';
 import { shownOnDesk } from '../../venue/send-memory';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
@@ -147,7 +148,13 @@ const NO_ANSWER: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: n
 export async function sendClose(
   run: RunAction,
   owner: string,
-  { position, intent, part, sentBefore }: { position: Row; intent: OrderIntent; part: number; sentBefore: boolean },
+  {
+    position,
+    intent,
+    part,
+    sentBefore,
+    waited,
+  }: { position: Row; intent: OrderIntent; part: number; sentBefore: boolean; waited?: WaitedOrder | undefined },
   leaves?: () => boolean,
 ): Promise<ActionResult> {
   const key = intent.clientOrderKey;
@@ -164,9 +171,10 @@ export async function sendClose(
     putLost(owner, position, [...lostClosesOf(owner, position), { intent, part, clientOrderId: null, state: 'sending' }]);
   };
   if (!leaves) note();
-  const opts = {
+  const opts: Parameters<RunAction>[1] = {
     ...(part === 100 && { whole: true }),
     ...(sentBefore && { resendLostWithSameSignature: true }),
+    ...(waited && { around: (send) => waited.send(key, send, surelyNotSent) }),
     ...(leaves && {
       leaves: () => {
         const goes = leaves();

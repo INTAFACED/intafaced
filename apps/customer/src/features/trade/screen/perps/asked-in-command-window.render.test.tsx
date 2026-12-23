@@ -8,10 +8,11 @@ import { forgetDeviceSessionKeys } from '../../../../shared/device-session-key';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
+import { NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedures';
 import type { DeskKeys as DeskKeyBindings } from '@intafaced/contracts/desk-settings-preferences';
 import type { BreakevenAnswer, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { SharedRead } from '../../venue/shared-read';
-import type { RunAction } from '../../venue/VenueKit';
+import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { ticketField } from '../futures/ticket.test-util';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
@@ -1038,11 +1039,10 @@ describe('a review opens once, for what the person did last', () => {
   });
 });
 
-describe('an order that waited is answered only by the person, on a review they could read', () => {
-  const answers = () => answered.mock.calls.map((call) => call[1]).filter((input) => JSON.stringify(input)?.includes('opened'));
-  const ONCE = [{ id: 'w1', answer: 'opened' }];
+describe('an order that waited is sent once, and closing its review is no answer', () => {
   const BUY: DeskAsk = { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', wait: 'w1' };
   const WAITED: DeskAsk = { ...HALF, wait: 'w1' };
+  const WAITED_STOP: DeskAsk = { ...STOP, wait: 'w1' };
   const BUSY_VENUE = { ok: false, reason: 'error', status: 503, message: 'the venue gave no answer', code: 'trade.venue.venue_down' };
   const FILLED = {
     kind: 'outcome',
@@ -1050,30 +1050,53 @@ describe('an order that waited is answered only by the person, on a review they 
     reused: false,
     clientOrderId: null,
     nonce: '1',
-  };
+  } as ActionResult;
+  const REFUSED: ActionResult = { kind: 'refused', code: 'trade.venue.venue_down', message: 'TEST', beforeWallet: true };
   const leave = async (testId: string) => {
     await act(async () => open(testId)!.closest('dialog')!.querySelector<HTMLElement>('button[aria-label="Close dialog"]')!.click());
     await pass(10);
   };
+  /** Our service's own rule: one try takes an order, and only that try can give it back. */
+  const service = { answer: null as string | null, by: null as string | null };
+  /** What reaches the exchange. */
+  const goes = vi.fn<() => Promise<ActionResult>>();
+  beforeEach(() => {
+    Object.assign(service, { answer: null, by: null });
+    goes.mockReset().mockResolvedValue(FILLED);
+    run.mockImplementation((_intent, opts) => (opts?.around ? opts.around(goes) : goes()));
+    answered.mockImplementation((async (record: unknown, { answer, by }: { answer: string; by: string }) => {
+      if (record !== NOTIFY_ANSWER_WAIT) return { ok: false, message: 'TEST' };
+      if (answer === 'not_sent' && service.by === by) Object.assign(service, { answer: null, by: null });
+      else if (answer !== 'not_sent' && service.answer === null) Object.assign(service, { answer, by });
+      else if (answer === 'opened' && service.by !== by) return { ok: false, reason: 'error', status: 409, code: 'alert.wait_answered' };
+      return { ok: true, data: { alert: { wait: { ...service } } } };
+    }) as never);
+  });
+  afterEach(() => void answered.mockImplementation(async () => ({ ok: false, message: 'TEST' })));
 
-  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read, or because the page was
-  // loaded again before the person had said yes or no.
+  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read, or because the person looked
+  // at it and went back.
   it.each<[string, DeskAsk, string, string]>([
     ['a close', WAITED, 'venue-close-review', 'Cancel'],
-    ['a stop', { ...STOP, wait: 'w1' }, 'protect-arm-review', 'Cancel'],
-  ])('%s keeps asking while the position cannot be read, and until its review is closed', async (_name, asked, review, no) => {
-    venue.busy = true;
-    desk();
-    await ask(asked);
-    expect(open(review)).toBeNull();
-    expect(open('venue-position-asked')!.closest('dialog')!.textContent).toContain('Reading the venue again in a moment');
-    venue.busy = false;
-    desk();
-    await pass(10);
+    ['a stop', WAITED_STOP, 'protect-arm-review', 'Cancel'],
+    ['an order', BUY, 'venue-review', 'Back'],
+  ])('%s keeps asking while the position cannot be read, and after its review was closed', async (_name, asked, review, no) => {
+    if (asked.kind !== 'order') {
+      venue.busy = true;
+      desk();
+      await ask(asked);
+      expect(open(review)).toBeNull();
+      expect(open('venue-position-asked')!.closest('dialog')!.textContent).toContain('Reading the venue again in a moment');
+      venue.busy = false;
+      desk();
+      await pass(10);
+    } else await ask(asked);
     expect(open(review)).not.toBeNull();
-    expect(answers()).toEqual([]);
     await press(review, no);
-    expect(answers()).toEqual(ONCE);
+    expect(open(review)).toBeNull();
+    expect(service.answer).toBeNull();
+    expect(answered.mock.calls.filter(([record]) => record === NOTIFY_ANSWER_WAIT)).toEqual([]);
+    expect(goes).not.toHaveBeenCalled();
     expect(sent()).toEqual(NOTHING);
   });
 
@@ -1082,42 +1105,73 @@ describe('an order that waited is answered only by the person, on a review they 
     preview.mockReturnValue(new Promise(() => {}));
     await ask(WAITED);
     expect(open('venue-close-reading')).not.toBeNull();
-    expect(answers()).toEqual([]);
     await leave('venue-close-reading');
     expect(open('venue-close-reading')).toBeNull();
-    expect(answers()).toEqual([]);
+    expect(service.answer).toBeNull();
   });
 
-  // Catches: one refusal of the exchange that costs the person the order, with no way to ask again.
-  it('a close whose review failed can be tried again, and is answered once it went out', async () => {
+  // Catches: one refusal of the exchange that costs the person the order, with no way to ask again; and an order that went out and keeps
+  // asking, because it was only marked afterwards and that message was lost.
+  it('a close whose review failed can be tried again, and is used up in the step in which it goes out', async () => {
     preview.mockResolvedValueOnce(BUSY_VENUE);
     await ask(WAITED);
     expect(open('venue-close-refused')?.textContent).toContain('the venue gave no answer');
-    expect(answers()).toEqual([]);
     await press('venue-close-refused', 'Try again');
     expect(line('venue-close-review', 'close-size')).toBe('0.125');
-    expect(answers()).toEqual([]);
-    run.mockResolvedValue(FILLED as never);
+    expect(service.answer).toBeNull();
+    let asItLeft: string | null = null;
+    goes.mockImplementation(async () => {
+      asItLeft = service.answer;
+      return FILLED;
+    });
     await press('venue-close-review', 'Confirm close');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(answers()).toEqual(ONCE);
+    expect(goes).toHaveBeenCalledTimes(1);
+    expect(asItLeft).toBe('opened');
+    expect(service.answer).toBe('opened');
   });
 
-  it('a close that was refused after the yes stays', async () => {
-    run.mockResolvedValue({ kind: 'refused', code: 'trade.venue.venue_down', message: 'TEST', beforeWallet: true });
-    await ask(WAITED);
-    await press('venue-close-review', 'Confirm close');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(answers()).toEqual([]);
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', WAITED, 'venue-close-review', 'Confirm close'],
+    ['an order', BUY, 'venue-review', 'Add to long'],
+  ])('%s that was refused after the yes asks again', async (_name, asked, review, yes) => {
+    goes.mockResolvedValue(REFUSED);
+    await ask(asked);
+    await press(review, yes);
+    expect(goes).toHaveBeenCalledTimes(1);
+    expect(service.answer).toBeNull();
   });
 
-  it('a close with nothing left to close is answered when the person has read that', async () => {
+  // Catches: the same waiting order going out from a second tab, or another device, that still shows its review.
+  it.each<[string, DeskAsk, string, string, ('mark' | 'last')[]?]>([
+    ['a close', WAITED, 'venue-close-review', 'Confirm close'],
+    ['a stop the venue keeps', WAITED_STOP, 'protect-arm-review', 'Confirm exit order'],
+    ['a stop our engine keeps', WAITED_STOP, 'protect-arm-review', 'Confirm exit order', []],
+    ['an order', BUY, 'venue-review', 'Add to long'],
+  ])('%s that another tab sent sends nothing here, and says so', async (_name, asked, review, yes, triggerSources = ['mark']) => {
+    venue.market = { ...BTC, triggerSources };
+    desk();
+    const typedData = { domain: {}, types: {}, primaryType: 'Agent', message: {} };
+    const prepared = { venueId: 'hl', signer: { role: 'owner', address: OWNER }, nonce: '7', venueClientOrderId: '0x9', typedData };
+    const step = { restsOn: 'venue', actionKey: 'stop', prepared, signed: false, lastOutcome: null };
+    createProtection.mockResolvedValue({ ok: true, data: triggerSources.length > 0 ? step : { restsOn: 'engine' } });
+    sign.mockResolvedValue({ status: 'signed', signature: '0xsig' });
+    await ask(asked);
+    Object.assign(service, { answer: 'opened', by: 'another tab' });
+    await press(review, yes);
+    await pass(100);
+    expect(document.body.textContent).toContain('This order was answered before');
+    expect(goes).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    if (triggerSources.length === 0) expect(createProtection).not.toHaveBeenCalled();
+    expect(service).toEqual({ answer: 'opened', by: 'another tab' });
+  });
+
+  it('a close with nothing left to close keeps asking until the person says no', async () => {
     venue.positions = [];
     desk();
     await ask(WAITED);
-    expect(answers()).toEqual([]);
     await leave('venue-position-asked');
-    expect(answers()).toEqual(ONCE);
+    expect(service.answer).toBeNull();
   });
 
   it('an order stays while its review reads or fails, and when its market is not listed', async () => {
@@ -1125,25 +1179,25 @@ describe('an order that waited is answered only by the person, on a review they 
     preview.mockResolvedValueOnce(BUSY_VENUE);
     await ask(BUY);
     expect(open('venue-review')).toBeNull();
-    expect(answers()).toEqual([]);
-    await ask(BUY);
-    expect(open('venue-review')).not.toBeNull();
-    expect(answers()).toEqual([]);
-    await press('venue-review', 'Back');
-    expect(answers()).toEqual(ONCE);
+    expect(service.answer).toBeNull();
   });
 
-  it('an order is answered once by the yes, and not by a yes to another order', async () => {
-    run.mockResolvedValue(FILLED as never);
-    preview.mockResolvedValueOnce(BUSY_VENUE);
+  // Catches: an order that was closed, stands in the ticket still, and goes out from there while it keeps asking; or one used up by another.
+  it('an order is used up by the yes from its ticket, and not by a yes to another order', async () => {
     await ask(BUY);
     await ask({ ...BUY, wait: undefined });
     await press('venue-review', 'Add to long');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(answers()).toEqual([]);
+    expect(goes).toHaveBeenCalledTimes(1);
+    expect(service.answer).toBeNull();
     await ask(BUY);
+    await press('venue-review', 'Back');
+    await act(
+      async () => void ticketField('Stop loss (optional)').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    );
+    await pass(10);
     await press('venue-review', 'Add to long');
-    expect(answers()).toEqual(ONCE);
+    expect(goes).toHaveBeenCalledTimes(2);
+    expect(service.answer).toBe('opened');
   });
 });
 

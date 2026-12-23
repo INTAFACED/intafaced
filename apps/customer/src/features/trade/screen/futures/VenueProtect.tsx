@@ -45,10 +45,11 @@ import {
 } from '../../venue/VenueKit';
 import { surelyNotSent, type SendPreparedOptions } from '../../venue/send-action';
 import type { SessionSigning } from '../../venue/session-signer';
+import type { WaitedOrder } from '../../venue/waited-order';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
-import { couldBeRead, useSendReview } from '../../venue/use-send-review';
+import { useSendReview } from '../../venue/use-send-review';
 import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
@@ -95,9 +96,9 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   return useCallback(
     async (
       prepared: Parameters<typeof sendPrepared>[0],
-      { intent, signatures = new Map() }: Pick<SendPreparedOptions, 'intent' | 'signatures'>,
+      { intent, signatures = new Map(), around }: Pick<SendPreparedOptions, 'intent' | 'signatures' | 'around'>,
     ) => {
-      const answer = await sendPrepared(prepared, { intent, signatures });
+      const answer = await sendPrepared(prepared, { intent, signatures, around });
       if (prepared.prepared.venueClientOrderId !== null) events?.answered(answer);
       return answer;
     },
@@ -149,7 +150,7 @@ export function ProtectDialog({
   owner,
   venueName,
   run,
-  onAnswered,
+  waited,
   onClose,
   fills = null,
   resting = null,
@@ -162,8 +163,8 @@ export function ProtectDialog({
   owner: string;
   venueName: string;
   run: RunAction;
-  /** The person confirmed or closed a review of a new exit that they could read. */
-  onAnswered?: () => void;
+  /** The waiting order this comes from. */
+  waited?: WaitedOrder | undefined;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
   resting?: readonly VenueOrder[] | null;
@@ -249,28 +250,27 @@ export function ProtectDialog({
     owner,
     symbol: market.symbol,
     mark: market.mark,
-    send: async ({ request, where: rests }) => {
-      if (await sendArm(request, rests)) onAnswered?.();
-    },
+    send: ({ request, where: rests }) => sendArm(request, rests),
   });
-  const leaveArm = () => {
-    if (couldBeRead(armReview)) onAnswered?.();
-    armReview.close();
-  };
 
-  /** False: nothing stands for certain, so it can be asked again. */
-  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']): Promise<boolean> {
+  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']): Promise<void> {
     const chosen = rests === 'venue' ? exitSigner() : null;
     if (chosen && 'refusal' in chosen) {
-      setRefusal(chosen.refusal);
-      return false;
+      return setRefusal(chosen.refusal);
     }
     const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
     busy.current = true;
     setSending(true);
     try {
-      const created = await connected(() => createThroughHolds(request));
-      if (left()) return false;
+      const create = () => connected(() => createThroughHolds(request));
+      /** Until this one went out, whatever goes from here is the order that waited. After it, the person asks for something of their own. */
+      const once = waited?.asks() ? waited : null;
+      const name = request.clientOrderId;
+      const created = await (once && rests !== 'venue'
+        ? once.send(name, create, (answer) => !answer.ok && answer.reason !== 'uncertain')
+        : create());
+      if (left()) return;
+      if ('kind' in created) return setRefusal(refusalOf(created, (r) => outcomeText(v, r)));
       if (!created.ok) {
         const held = heldReadSeconds(created) !== null;
         const unknown = !held && created.reason === 'uncertain' && rests === 'engine';
@@ -283,22 +283,19 @@ export function ProtectDialog({
               : created.message,
           code: created.code ?? null,
         });
-        return unknown;
+        return;
       }
       if (created.data.restsOn !== 'venue') {
         exitAnswered(request);
-        setOutcome(t('Armed on engine'));
-        return true;
+        return setOutcome(t('Armed on engine'));
       }
-      const answer = await signExitOnce(sign, created.data, request);
+      const answer = await signExitOnce(sign, created.data, request, once && ((send) => once.send(name, send, surelyNotSent)));
       if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       if (refused) setRefusal(refused);
       else setOutcome(t('Armed on venue'));
-      return !surelyNotSent(answer);
     } catch {
       setRefusal({ message: t('Arm unknown', { kind: kindWords(t, request.kind).toLowerCase() }), code: null });
-      return true;
     } finally {
       busy.current = false;
       setSending(false);
@@ -476,7 +473,7 @@ export function ProtectDialog({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
     <>
-      {armReview.shown ? <ArmReview review={{ ...armReview, close: leaveArm }} shown={armReview.shown} market={market} /> : null}
+      {armReview.shown ? <ArmReview review={armReview} shown={armReview.shown} market={market} /> : null}
       {moveReview.shown ? <MoveReview review={moveReview} shown={moveReview.shown} market={market} /> : null}
       {dropReview.shown ? <DropReview review={dropReview} shown={dropReview.shown} market={market} /> : null}
       <Sheet
