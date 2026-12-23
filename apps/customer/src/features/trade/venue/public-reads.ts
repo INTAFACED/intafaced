@@ -15,7 +15,6 @@ export function publicVenueApi(api: ApiClient): VenueApi {
   return {
     ...venueApi(api),
     book,
-    wideBook: async () => authoredRefusal('forbidden', { key: 'verifyFirst' }),
     candles: (symbol, interval, limit, signal, before) =>
       api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, interval, limit: String(limit), before }, signal }),
     bestPrices: async (symbol, signal) => {

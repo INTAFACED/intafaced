@@ -526,8 +526,6 @@ export function venueApi(api: ApiClient) {
     bestPrices: (symbol: string, signal?: AbortSignal) => read('/best-prices', venueBestPricesReadSchema, { symbol }, signal),
     book: (symbol: string, depth: number, signal?: AbortSignal) =>
       read('/book', venueBookReadSchema, { symbol, depth: String(depth) }, signal),
-    /** What rests far from the price, joined by the venue at so many leading figures of it. To look at, never to judge an order by. */
-    wideBook: (symbol: string, figures: string, signal?: AbortSignal) => read('/book', venueBookReadSchema, { symbol, figures }, signal),
     trades: (symbol: string, limit: number, signal?: AbortSignal) =>
       read('/trades', venueTradesReadSchema, { symbol, limit: String(limit) }, signal),
     candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal, before?: string) =>
