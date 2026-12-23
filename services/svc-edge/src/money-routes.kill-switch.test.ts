@@ -72,7 +72,7 @@ describe('D26-P2-10 money routes — kill-switch completeness', () => {
     const state = new KillSwitchState();
     state.set('trade', true, OPERATOR, WHY);
     expect(state.decide('/api/trade/trpc/orders.create', 'POST').refused).toBe(true);
-    expect(state.decide('/api/trade/trpc/convert.execute', 'POST').refused).toBe(true);
+    expect(state.decide('/api/trade/trpc/convert.accept', 'POST').refused).toBe(true);
     expect(state.decide('/api/trade/trpc/orders.cancel', 'POST').refused).toBe(false);
     expect(state.decide('/api/trade/trpc/algo.cancel', 'POST').refused).toBe(false);
     expect(state.decide('/api/trade/trpc/orders.cancelAll', 'POST').refused).toBe(false);

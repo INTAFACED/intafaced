@@ -6,8 +6,6 @@ export const AUTH_ATTRIBUTION_MISSING = 'trade.auth_attribution_missing' as cons
 
 const AUTH_ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; trade does not invent a session';
 
-const HOUSE_MM_API_KEY_ID = 'house-mm' as const;
-
 export type AuthAttribution = {
   readonly sessionId: string | null;
   readonly apiKeyId: string | null;
@@ -53,10 +51,6 @@ export function attributionFromOrder(order: { readonly sessionId?: string | null
       apiKeyId: order.apiKeyId,
     }),
   );
-}
-
-export function houseMmAttribution(): AuthAttribution {
-  return requireAuthAttribution(stampAuthAttribution({ sessionId: null, apiKeyId: HOUSE_MM_API_KEY_ID }));
 }
 
 export function withCallAttribution<C extends PostRecipeCall>(call: C, stamp: AuthAttribution): C & { attribution: PostRecipeAttribution } {

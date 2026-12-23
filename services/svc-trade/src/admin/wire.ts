@@ -1,9 +1,7 @@
 import type { Sql } from 'postgres';
-import type { AccountRef } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { TradeService } from '../spot/trade-service.js';
 import type { OwnerFeeSchedule } from '../spot/fee-schedule.js';
-import type { OtcDeskLaw } from '../otc/desk-law.js';
 import type { ApprovalBook } from './common.js';
 import type { ConvertOwnerValues } from './fees-convert-desk.js';
 import { TradeOpsAdmin, type TradeOpsDeps, type VenueMarketsRead } from './service.js';
@@ -22,13 +20,10 @@ function reader(): Principal {
 
 export function wireTradeOpsAdmin(deps: {
   sql: Sql;
-  trade: Pick<TradeService, 'cancelOrder' | 'reconcileOrder' | 'listMarket' | 'engineLiveOrderIds' | 'convertPairs'>;
-  ledger: { balance(ref: AccountRef): Promise<{ accountId: string; amount: bigint }> } | null;
+  trade: Pick<TradeService, 'cancelOrder' | 'reconcileOrder' | 'engineLiveOrderIds' | 'convertPairs'>;
   approvals: ApprovalBook;
   feeSchedule?: OwnerFeeSchedule;
   vipProofKey?: Buffer | null;
-  otcLaw?: OtcDeskLaw;
-  metricsWindowSeconds?: number | null;
   sweepLimit?: number | null;
   sweepMinAgeSeconds?: number | null;
   sweepEnabled?: boolean;
@@ -41,8 +36,6 @@ export function wireTradeOpsAdmin(deps: {
 }): TradeOpsAdmin {
   return new TradeOpsAdmin({
     sql: deps.sql,
-    ...(deps.otcLaw ? { otcLaw: deps.otcLaw } : {}),
-    metricsWindowSeconds: deps.metricsWindowSeconds ?? null,
     sweepLimit: deps.sweepLimit ?? null,
     sweepMinAgeSeconds: deps.sweepMinAgeSeconds ?? null,
     sweepEnabled: deps.sweepEnabled ?? false,
@@ -55,10 +48,8 @@ export function wireTradeOpsAdmin(deps: {
     ...(deps.venueOrders ? { venueOrders: deps.venueOrders } : {}),
     ...(deps.chartFeed ? { chartFeed: deps.chartFeed } : {}),
     vipProofKey: deps.vipProofKey ?? null,
-    ledger: deps.ledger,
     approvals: deps.approvals,
     reconcileOrder: (orderId, opts) => deps.trade.reconcileOrder(orderId, opts),
-    listMarket: (input) => deps.trade.listMarket(input),
     cancelOrder: async (orderId, userId) => {
       const owner: Principal = {
         sub: userId,

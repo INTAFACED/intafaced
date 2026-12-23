@@ -23,14 +23,8 @@ import {
   type PaperOptionPosition,
   type PaperOptionsAccount,
 } from './paper-options.js';
-import {
-  optionsExercises as optionsExercisesDoor,
-  optionsMarginPreview as optionsMarginPreviewDoor,
-  optionsPositions as optionsPositionsDoor,
-} from './options-doors.js';
 import { exportRfqHistory, listRfqHistory, type RfqListQuery } from '../otc/rfq-history.js';
 import { listRfqBoard } from '../otc/rfq-board.js';
-import { cancelScaleGroup, createScaleGroup, getScaleGroup, type ScaleCreateInput } from './scale-group.js';
 import { appendOrderEvent, listAlgoReports, parentIdFromClientOrder, type OrderEventKind } from '../orders/order-events.js';
 import { UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
 import { feeScheduleAt as feeScheduleAtStore } from './fee-schedule-store.js';
@@ -66,7 +60,7 @@ import {
   type WithinLimits,
 } from '../futures/pretrade-limits.js';
 import { SqlConvertQuoteStore, type ConvertQuoteStore } from '../convert/quote-store.js';
-import { exportConvertHistory, listConvertHistory, readConvertStatus, type ConvertListQuery } from '../convert/convert-history.js';
+import { exportConvertHistory, listConvertHistory, type ConvertListQuery } from '../convert/convert-history.js';
 import { type AuthAttribution } from './auth-attribution.js';
 import {
   SqlTwapParentStore,
@@ -122,7 +116,6 @@ import * as reads from './trade-service/reads.js';
 import * as reconcile from './trade-service/reconcile.js';
 import { settlementOrderId } from './oco-legs.js';
 import * as twap from './trade-service/algo.js';
-import * as buyback from './trade-service/buyback.js';
 import { orderIdFor } from './ids.js';
 
 export {
@@ -150,7 +143,6 @@ export interface TradeServiceOptions {
   optionsSettlementFixing?: string;
   futuresSettlementFixing?: string;
   futuresSettleAssets?: readonly string[];
-  seedPlaceEnabled?: boolean;
   marketSlippageCapBps?: number | null;
   algoMarkPolicy?: AlgoMarkPolicy;
   botVerification?: BotVerificationPolicy;
@@ -211,7 +203,6 @@ export interface PlaceOrderInput {
   tag?: string;
   maxProtectionPrice?: Amount | null;
   minProtectionPrice?: Amount | null;
-  seeded?: boolean;
   feeCurrency?: string;
   positionClose?: boolean;
   reduceOnly?: boolean;
@@ -288,7 +279,6 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   optionsSettlementFixing: TradeService['optionsSettlementFixing'];
   futuresSettlementFixing: TradeService['futuresSettlementFixing'];
   futuresSettleAssets: TradeService['futuresSettleAssets'];
-  seedPlaceEnabled: TradeService['seedPlaceEnabled'];
   slippageCapBps: TradeService['slippageCapBps'];
   botVerification: TradeService['botVerification'];
   algoMarkPolicy: TradeService['algoMarkPolicy'];
@@ -394,10 +384,9 @@ export class TradeService {
   private readonly optionsTestQuotes: OptionTestQuotes | undefined;
   private readonly optionsQuoteSource: OptionQuoteSource | null;
   private readonly paperOptions: PaperOptionsBook;
-  private readonly optionsSettlementFixing: string;
+  protected readonly optionsSettlementFixing: string;
   private readonly futuresSettlementFixing: string;
   private readonly futuresSettleAssets: readonly string[];
-  private readonly seedPlaceEnabled: boolean;
   private readonly slippageCapBps: number | null;
   private readonly botVerification: BotVerificationPolicy;
   private readonly algoMarkPolicy: AlgoMarkPolicy;
@@ -456,7 +445,6 @@ export class TradeService {
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';
     this.futuresSettlementFixing = options.futuresSettlementFixing ?? '';
     this.futuresSettleAssets = options.futuresSettleAssets ?? [];
-    this.seedPlaceEnabled = options.seedPlaceEnabled ?? false;
     this.slippageCapBps = options.marketSlippageCapBps ?? null;
     this.algoMarkPolicy = options.algoMarkPolicy ?? DEFAULT_ALGO_MARK_POLICY;
     this.botVerification = options.botVerification ?? { mode: 'required', level: null };
@@ -764,10 +752,6 @@ export class TradeService {
     return listConvertHistory(this.sql, principal, input, this.now());
   }
 
-  convertStatus(principal: Principal, clientConvertId: string) {
-    return readConvertStatus(this.sql, this.ledger, principal, clientConvertId, this.now());
-  }
-
   convertExport(principal: Principal, query: { from?: string; to?: string }) {
     return exportConvertHistory(this.sql, principal, query, this.now());
   }
@@ -791,14 +775,6 @@ export class TradeService {
     );
   }
 
-  optionsPositions(principal: Principal) {
-    return optionsPositionsDoor(principal, this.optionsDoorConfig());
-  }
-
-  optionsExercises(principal: Principal, jobsEnabled: boolean) {
-    return optionsExercisesDoor(principal, { ...this.optionsDoorConfig(), jobsEnabled });
-  }
-
   async paperOptionsAccount(principal: Principal): Promise<PaperOptionsAccount> {
     requireScope(principal, 'trade:read');
     return this.paperOptions.account(principal.userId);
@@ -813,10 +789,6 @@ export class TradeService {
     return this.paperOptions.settleExpired(now);
   }
 
-  optionsMarginPreview(principal: Principal) {
-    return optionsMarginPreviewDoor(principal, this.optionsDoorConfig());
-  }
-
   rfqList(principal: Principal, query: RfqListQuery) {
     return listRfqHistory(this.sql, principal, query);
   }
@@ -829,36 +801,12 @@ export class TradeService {
     return exportRfqHistory(this.sql, principal, query);
   }
 
-  scaleCreate(principal: Principal, input: ScaleCreateInput) {
-    return createScaleGroup(this.scalePorts(), principal, input);
-  }
-
-  scaleGet(principal: Principal, groupId: string) {
-    return getScaleGroup(this.scalePorts(), principal, groupId);
-  }
-
-  scaleCancel(principal: Principal, groupId: string) {
-    return cancelScaleGroup(this.scalePorts(), principal, groupId);
-  }
-
-  private optionsDoorConfig() {
-    return { settlementAssetLaw: this.optionsSettlementAssetLaw, settlementFixing: this.optionsSettlementFixing };
-  }
-
-  private scalePorts() {
-    return convert.scalePorts(this.internal);
-  }
-
   private async buildConvertQuote(userId: string, input: ConvertQuoteRequest) {
     return convert.buildConvertQuote(this.internal, userId, input);
   }
 
   async placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
     return orderPlace.placeOrder(this.internal, principal, input);
-  }
-
-  async placeBuybackIocBuy(input: buyback.BuybackIocBuyInput): Promise<buyback.BuybackIocBuyResult> {
-    return buyback.placeBuybackIocBuy(this.internal, input);
   }
 
   private async placeOrderInner(
@@ -1185,10 +1133,6 @@ export class TradeService {
     takerAccountId?: string;
   }): Promise<void> {
     return events.settleFillEvent(this.internal, input);
-  }
-
-  async refuseSeedOrder(orderId: string, reason: string): Promise<void> {
-    await this.finalize(orderId, 'rejected', reason);
   }
 
   async releaseOnCancelEvent(orderId: string, remainingQty: string, reason?: string): Promise<void> {

@@ -151,12 +151,6 @@ impl Books {
         }
     }
 
-    fn keys(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self.0.keys().cloned().collect();
-        ids.sort_by(|x, y| js_sort_cmp(x, y));
-        ids
-    }
-
     fn get(&self, market_id: &str) -> Option<&OrderBook> {
         self.0.get(market_id)
     }
@@ -222,18 +216,6 @@ impl ReplayBooks for Books {
         let id = text(&record.0, "orderId");
         if let Some(book) = self.0.get_mut(market_id) {
             book.cancel(&id, reason);
-        }
-    }
-
-    fn session_dead(&mut self, session_id: &Json) {
-        let Json::String(id) = session_id else {
-            return;
-        };
-        for market in self.keys() {
-            if let Some(book) = self.0.get_mut(&market) {
-                book.cancel_session(id);
-            }
-            self.drop_if_never_traded(&market);
         }
     }
 }
@@ -1040,7 +1022,6 @@ fn engine_with(journal: MemoryJournal, clock: fn() -> i64) -> (MatchingEngine, B
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::<Json>::default()),
         enabled: true,
-        spread_fills: true,
     });
     (engine, bus)
 }
@@ -1498,20 +1479,6 @@ mod slice_s20 {
     }
 
     #[test]
-    fn trd_0333_rejects_stop_market_on_an_option_and_does_not_change_a_position() {
-        let mut book = OrderBook::new(MARKET);
-        let mut o = stop(SL, "desk", Side::Sell, Some("90"));
-        o.instrument = Some(svc_matching::book::types::Instrument::Option);
-        let result = book.submit(&o, None);
-        assert!(!result.accepted);
-        assert_eq!(code(&result), Some("option_trigger_unsupported"));
-        assert!(result.fills.is_empty());
-        assert_eq!(book.current_sequence(), 0);
-        assert_eq!(book.to_state().get("positions"), None);
-        assert!(stops(&book).is_empty());
-    }
-
-    #[test]
     fn trd_0333_rejects_a_stop_that_does_not_name_a_trigger_price() {
         let mut book = OrderBook::new(MARKET);
         let result = book.submit(&stop(SL, "desk", Side::Sell, None), None);
@@ -1598,7 +1565,6 @@ mod slice_s20 {
             snapshot_every: 0,
             sink: Box::new(MemorySnapshotSink::<Json>::default()),
             enabled: true,
-            spread_fills: true,
         })
     }
 
@@ -1894,7 +1860,6 @@ fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
             snapshot_every: 0,
             sink: Box::new(MemorySnapshotSink::default()),
             enabled: true,
-            spread_fills: true,
         })
     };
 
@@ -2133,7 +2098,6 @@ fn gtd_expiry_not_dropped_on_fok_refusal() {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
 
     let gtd_id = "11111111-1111-4111-8111-111111111111";

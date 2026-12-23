@@ -569,36 +569,6 @@ export const orderTriggered = defineEvent(
   'A stop order fired. svc-trade records when and at what price, so the order says why it went to the book.',
 );
 
-export const spreadFilled = defineEvent(
-  'matching',
-  'spread',
-  'filled',
-  1,
-  z.object({
-    spreadId: z.string().min(1),
-    makerOrderId: engineOrderIdSchema,
-    takerOrderId: engineOrderIdSchema,
-    makerAccountId: z.string().min(1),
-    takerAccountId: z.string().min(1),
-    takerSide: z.enum(['buy', 'sell']),
-    price: signedAmountSchema,
-    qty: amountSchema,
-    sequence: z.number().int(),
-    ts: z.string().datetime({ offset: true }),
-    legs: z
-      .array(
-        z.object({
-          symbol: z.string().min(1),
-          takerSide: z.enum(['buy', 'sell']),
-          qty: amountSchema,
-          price: amountSchema,
-        }),
-      )
-      .min(2),
-  }),
-  'A spread order matched with every leg filled at its ratio. svc-trade turns it into one hold release and one fill per side.',
-);
-
 export const orderUpdated = defineEvent(
   'trade',
   'order',
@@ -1984,7 +1954,6 @@ export const EVENT_CATALOG = {
   orderFilled,
   orderCancelled,
   orderTriggered,
-  spreadFilled,
   orderUpdated,
   fillSettled,
   positionUpdated,
@@ -2132,13 +2101,6 @@ export const WIRING_SOCKETS = [
     class: 'A',
     reason:
       'No subscriber yet: svc-notify writes the information-request notice in its own PR. No publisher exists yet either, so no customer is promised a notice.',
-  },
-  {
-    event: 'spreadFilled',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-trade subscribes when it gains the spread place door and spread holds; svc-matching only admits spread orders from svc-trade, so a fill cannot occur before its money consumer exists.',
   },
   {
     event: 'projectionUpdated',

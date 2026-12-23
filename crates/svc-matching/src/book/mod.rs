@@ -4,7 +4,6 @@
 pub(crate) mod durable;
 pub mod order_book;
 pub mod rules;
-pub mod spread;
 pub mod triggers;
 pub mod types;
 pub mod wire;

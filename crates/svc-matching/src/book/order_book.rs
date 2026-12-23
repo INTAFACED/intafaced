@@ -15,28 +15,20 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::v8_date_parse;
 
 use super::rules::{
-    LiveOwned, LiveSession, aon_iceberg_refuse, auction_intent_refuse, bind_peg_relative,
+    LiveOwned, aon_iceberg_refuse, auction_intent_refuse, bind_peg_relative,
     both_sides_meet_min_qty, can_fill_aon, clip_meets_aon, collar_intent_refuse,
     iceberg_display_refuse, is_self_trade, min_notional_intent_refuse, min_qty_refuse,
-    owned_order_ids, peg_intent_refuse, read_aon, read_min_qty, read_session_id, refill_display,
-    self_trade_case, session_order_ids, stp_identity_present, stp_identity_refuse,
-    visible_remaining, wants_iceberg,
+    owned_order_ids, peg_intent_refuse, read_aon, read_min_qty, refill_display, self_trade_case,
+    stp_identity_present, stp_identity_refuse, visible_remaining, wants_iceberg,
 };
 use super::types::{
-    AmendResult, CancelReason, CancelResult, CancelledRef, EngineAmend, EngineOrder, Fill, Opt,
+    AmendResult, CancelReason, CancelResult, CancelledRef, EngineAmend, EngineOrder, Fill,
     OrderType, Priority, Reject, RestKind, RestingRef, Side, SubmitResult, SurveillanceCase, Tif,
     TriggerBy, TriggerFact, TriggerOutcome, TriggerRole, seq_json,
 };
 use crate::journal::replay::js_sort_cmp;
 
-mod combo;
 mod durable;
-mod option;
-mod spread_book;
-
-pub use combo::{combo_identity, combo_intent_refuse, wants_combo};
-pub use option::wants_option;
-pub use spread_book::{outright_on_spread_refuse, spread_amend_refuse, spread_order_refuse};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RestingOrder {
@@ -50,7 +42,6 @@ struct RestingOrder {
     version: u64,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
-    session_id: Option<String>,
     reduce_only: bool,
     post_only: bool,
     display_peak: Option<Amount>,
@@ -79,7 +70,6 @@ struct StopOrder {
     version: u64,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
-    session_id: Option<String>,
     reduce_only: bool,
     trigger_by: TriggerBy,
     trigger_role: TriggerRole,
@@ -99,7 +89,6 @@ struct Effective {
     tif: Tif,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
-    session_id: Option<String>,
     reduce_only: bool,
     display_qty: Option<Amount>,
     min_qty: Option<Amount>,
@@ -409,7 +398,6 @@ fn to_effective(order: &EngineOrder) -> Effective {
         tif: order.tif,
         oco_sibling_id: order.oco_sibling_id.clone(),
         expire_at: order.expire_at.clone(),
-        session_id: read_session_id(order.session_id.as_deref()),
         reduce_only: order.reduce_only,
         display_qty: order.display_qty.get(),
         min_qty: read_min_qty(&order.min_qty),
@@ -440,28 +428,6 @@ fn would_increase() -> Reject {
     )
 }
 
-fn activation_order(stop: &StopOrder) -> EngineOrder {
-    let limit = stop.order_type == OrderType::StopLimit;
-    let mut o = EngineOrder::new(
-        stop.order_id.clone(),
-        stop.account_id.clone(),
-        if limit {
-            OrderType::Limit
-        } else {
-            OrderType::Market
-        },
-        stop.side,
-        stop.qty,
-        if limit { stop.price } else { None },
-        stop.tif,
-    );
-    o.oco_sibling_id = stop.oco_sibling_id.clone();
-    o.reduce_only = stop.reduce_only;
-    o.min_qty = stop.min_qty.map_or(Opt::Absent, Opt::Some);
-    o.aon = Opt::Some(stop.aon);
-    o
-}
-
 fn due(expire_at: Option<&String>, now: i64) -> bool {
     expire_at
         .filter(|s| !s.is_empty())
@@ -489,9 +455,6 @@ pub struct OrderBook {
     futures_positions: HashMap<String, Amount>,
     positions: HashMap<String, Amount>,
     surveillance_cases: Vec<SurveillanceCase>,
-    option: option::OptionState,
-    combo: combo::ComboState,
-    spread_mark: Option<String>,
     pub(super) triggers: super::triggers::TriggerState,
 }
 
@@ -516,9 +479,6 @@ impl OrderBook {
             futures_positions: HashMap::new(),
             positions: HashMap::new(),
             surveillance_cases: Vec::new(),
-            option: option::OptionState::default(),
-            combo: combo::ComboState::default(),
-            spread_mark: None,
             triggers: super::triggers::TriggerState::default(),
         }
     }
@@ -693,7 +653,6 @@ impl OrderBook {
                 version: 1,
                 oco_sibling_id: order.oco_sibling_id.clone(),
                 expire_at: order.expire_at.clone(),
-                session_id: read_session_id(order.session_id.as_deref()),
                 reduce_only: order.reduce_only,
                 trigger_by: view.trigger_by,
                 trigger_role: view.trigger_role,
@@ -782,10 +741,6 @@ impl OrderBook {
     }
 
     pub fn cancel(&mut self, order_id: &str, reason: CancelReason) -> CancelResult {
-        self.combo_cancel(order_id, reason)
-    }
-
-    fn cancel_core(&mut self, order_id: &str, reason: CancelReason) -> CancelResult {
         if let Some((account, remaining)) = self
             .resting(order_id)
             .map(|r| (r.account_id.clone(), r.remaining))
@@ -857,29 +812,6 @@ impl OrderBook {
             .iter()
             .find(|s| s.order_id == order_id)
             .map(|s| (s.account_id.clone(), s.side, s.qty))
-    }
-
-    pub fn cancel_session(&mut self, session_id: &str) -> Vec<CancelledRef> {
-        let ids = {
-            let resting = self.resting_in_put_order();
-            let mut live: Vec<LiveSession<'_>> = resting
-                .iter()
-                .map(|o| LiveSession {
-                    order_id: &o.order_id,
-                    session_id: o.session_id.as_deref(),
-                    sequence: o.sequence,
-                })
-                .collect();
-            live.extend(self.stops.iter().map(|s| LiveSession {
-                order_id: &s.order_id,
-                session_id: s.session_id.as_deref(),
-                sequence: s.sequence,
-            }));
-            session_order_ids(session_id, &live)
-        };
-        ids.iter()
-            .filter_map(|id| self.cancel(id, CancelReason::SessionDead).cancellation)
-            .collect()
     }
 
     /// The core book's amend, under the bracket wrapper ([`OrderBook::amend`]).
@@ -1021,7 +953,6 @@ impl OrderBook {
             tif,
             oco_sibling_id: resting.oco_sibling_id.clone(),
             expire_at: cmd.expire_at.clone().or_else(|| resting.expire_at.clone()),
-            session_id: resting.session_id.clone(),
             reduce_only: resting.reduce_only,
             display_qty: resting.display_peak,
             min_qty: resting.min_qty,
@@ -1205,7 +1136,6 @@ impl OrderBook {
             tif: updated.tif,
             oco_sibling_id: updated.oco_sibling_id.clone(),
             expire_at: cmd.expire_at.clone().or_else(|| updated.expire_at.clone()),
-            session_id: updated.session_id.clone(),
             reduce_only: updated.reduce_only,
             display_qty: None,
             min_qty: updated.min_qty,
@@ -1278,12 +1208,6 @@ impl OrderBook {
     }
 
     fn validate(&self, order: &EngineOrder, now: Option<i64>) -> Option<Reject> {
-        if order.instrument.is_some() && order.order_type.is_stop() {
-            return Some(Reject::new(
-                "option_trigger_unsupported",
-                "stop_limit, stop_market, take_limit, take_market, and trailing_stop are not supported on option or option_combo",
-            ));
-        }
         if let Some(r) = stp_identity_refuse(&order.account_id) {
             return Some(r);
         }
@@ -1326,7 +1250,7 @@ impl OrderBook {
                         format!("a {kind} order requires a price"),
                     ));
                 }
-                Some(p) if p <= Amount::ZERO && order.spread.is_none() => {
+                Some(p) if p <= Amount::ZERO => {
                     return Some(Reject::new(
                         "invalid_price",
                         "price must be strictly positive",
@@ -1597,7 +1521,6 @@ impl OrderBook {
                     taker_side: order.side,
                     price: maker.price,
                     qty: clip,
-                    legs: None,
                 });
                 if let Some(s) = self.sibling_of(&maker.order_id, Some(incoming)) {
                     removed.insert(s);
@@ -1792,7 +1715,6 @@ impl OrderBook {
                     taker_side: order.side,
                     price: maker.price,
                     qty,
-                    legs: None,
                 });
                 if let Some(m) = self.resting_mut(&maker.order_id) {
                     m.remaining = sub(m.remaining, qty);
@@ -1908,7 +1830,6 @@ impl OrderBook {
             version,
             oco_sibling_id: order.oco_sibling_id.clone(),
             expire_at: order.expire_at.clone(),
-            session_id: order.session_id.clone(),
             reduce_only: order.reduce_only,
             post_only: order.tif == Tif::Po,
             display_peak: order.display_qty,
@@ -2091,9 +2012,6 @@ impl OrderBook {
     }
 
     fn activate(&mut self, stop: &StopOrder) -> TriggerOutcome {
-        if let Some(refused) = self.combo_activation_refuse(stop) {
-            return refused;
-        }
         let effective = Effective {
             order_id: stop.order_id.clone(),
             account_id: stop.account_id.clone(),
@@ -2107,7 +2025,6 @@ impl OrderBook {
             tif: stop.tif,
             oco_sibling_id: stop.oco_sibling_id.clone(),
             expire_at: stop.expire_at.clone(),
-            session_id: stop.session_id.clone(),
             reduce_only: stop.reduce_only,
             display_qty: None,
             min_qty: stop.min_qty,
@@ -2129,25 +2046,6 @@ impl OrderBook {
                     CancelReason::TriggerRejected,
                 )],
                 rejected: Some(v),
-                surveillance_cases: Vec::new(),
-            };
-        }
-        if let Some(taken) = self.option_activation_refuse(&activation_order(stop)) {
-            let sequence = self.next_sequence();
-            return TriggerOutcome {
-                order_id: stop.order_id.clone(),
-                trigger: None,
-                sequence,
-                fills: Vec::new(),
-                resting: None,
-                cancellations: vec![cancelled(
-                    &stop.order_id,
-                    &stop.account_id,
-                    stop.qty,
-                    sequence,
-                    CancelReason::TriggerRejected,
-                )],
-                rejected: Some(taken),
                 surveillance_cases: Vec::new(),
             };
         }
@@ -2832,9 +2730,6 @@ impl OrderBook {
                                 if let Some(s) = link(o.expire_at.as_ref()) {
                                     f.push(("expireAt".into(), Json::str(s)));
                                 }
-                                if let Some(s) = link(o.session_id.as_ref()) {
-                                    f.push(("sessionId".into(), Json::str(s)));
-                                }
                                 if o.reduce_only {
                                     f.push(("reduceOnly".into(), Json::Bool(true)));
                                 }
@@ -2891,9 +2786,6 @@ impl OrderBook {
                 }
                 if let Some(v) = link(s.expire_at.as_ref()) {
                     f.push(("expireAt".into(), Json::str(v)));
-                }
-                if let Some(v) = link(s.session_id.as_ref()) {
-                    f.push(("sessionId".into(), Json::str(v)));
                 }
                 if s.reduce_only {
                     f.push(("reduceOnly".into(), Json::Bool(true)));
@@ -2995,7 +2887,6 @@ impl OrderBook {
                         version: or.version(),
                         oco_sibling_id: or.opt_text("ocoSiblingId"),
                         expire_at: or.opt_text("expireAt"),
-                        session_id: or.opt_text("sessionId"),
                         reduce_only: or.flag("reduceOnly"),
                         post_only: or.flag("postOnly"),
                         display_peak: or.opt_amount("displayQty")?,
@@ -3037,7 +2928,6 @@ impl OrderBook {
                 version: sr.version(),
                 oco_sibling_id: sr.opt_text("ocoSiblingId"),
                 expire_at: sr.opt_text("expireAt"),
-                session_id: sr.opt_text("sessionId"),
                 reduce_only: sr.flag("reduceOnly"),
                 trigger_by: match sr.opt_text("triggerBy").as_deref() {
                     Some("mark") => TriggerBy::Mark,

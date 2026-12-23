@@ -38,7 +38,6 @@ fn mount() -> MatchingDoor {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     MatchingDoor::new(
         DoorConfig {
