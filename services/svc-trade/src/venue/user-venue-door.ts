@@ -19,6 +19,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
+import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
 import {
@@ -697,6 +698,8 @@ export interface UserVenueDoorDeps {
   readonly recoverSigner?: RecoverSigner;
   readonly wait?: (ms: number) => Promise<void>;
   readonly listings: VenueRoutingGate;
+  /** What a market's change since its home exchange's last close counts from. */
+  readonly sinceClose?: DayLinesReader['sinceClose'];
   readonly ordersPageMax?: number | null;
   readonly feeDiscounts?: BuilderFeeDiscounts;
   readonly scheduledCancelTimeouts?: readonly number[] | null;
@@ -2012,7 +2015,18 @@ export class UserVenueDoor {
     if (perps.size > 0 && venue.perpetualPrices) {
       const read = await venue.perpetualPrices().catch(() => null);
       if (read && read.asOf.getTime() > asOf.getTime()) asOf = read.asOf;
-      for (const p of read?.value ?? []) if (perps.has(p.symbol)) rows[p.symbol] = perpetualTicker(p);
+      const closed = new Map(
+        listed.value.flatMap((m): [string, Date][] => {
+          const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
+          return at ? [[m.symbol, at]] : [];
+        }),
+      );
+      for (const p of read?.value ?? []) {
+        if (!perps.has(p.symbol)) continue;
+        const closedAt = closed.get(p.symbol);
+        const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
+        rows[p.symbol] = { ...perpetualTicker(p), ...(sinceClose ? { sinceClose } : {}) };
+      }
     }
     return { venueId: listed.venueId, value: rows, asOf, test: isTestVenue(venue.venue) };
   }

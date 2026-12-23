@@ -1,6 +1,7 @@
 import { dec } from '../data/decimal';
 import { marketCoin, marketName, marketVenue, onCoinPage } from '../data/market-name';
 import type { Decimal, MarketRow, TickerRow } from '../data/types';
+import { onDesk } from '../data/venue-market-states';
 import type { AnswerMarket } from './search-answers';
 import type { CoinWords } from './search-ask';
 
@@ -15,6 +16,8 @@ export interface MarketView {
   mark: Decimal | null;
   off?: Decimal | null | undefined;
   change: Decimal | null;
+  /** The close a US stock's change counts from. Null where it is over 24 hours. */
+  close: NonNullable<TickerRow['sinceClose']> | null;
   volume: Decimal | null;
   funding: Decimal | null;
   interest: Decimal | null;
@@ -55,7 +58,8 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
     if (!market.orderable || (perp && from.futuresHidden)) return [];
     const coin = marketCoin(market.base);
     const title = nameOf(coin);
-    const ticker = tickers?.[market.symbol];
+    const read = tickers?.[market.symbol];
+    const ticker = read && onDesk(read);
     const desk = from.deskOf(market.symbol, perp);
     return [
       {
@@ -74,6 +78,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
           mark: ticker?.mark ?? null,
           off: ticker?.offReference,
           change: ticker?.changePct24h ?? null,
+          close: ticker?.sinceClose ?? null,
           volume: ticker?.quoteVolume24h ?? null,
           funding: facts[market.symbol]?.funding ?? null,
           interest: facts[market.symbol]?.interest ?? null,
