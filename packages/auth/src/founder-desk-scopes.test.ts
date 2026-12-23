@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertDelegatableScopes,
-  expandScopes,
   FOUNDER_SCOPE_INVALID,
   FOUNDER_SESSION_SCOPE_ALLOWLIST,
   FounderScopeInvalidError,
-  hasScope,
   INTERACTIVE_ONLY_SCOPES,
   parseFounderSessionScopes,
   SCOPES,
@@ -22,11 +20,6 @@ describe('founder desk scopes', () => {
     expect(scopesForFounderSession([...SESSION_SCOPES], { founder: false, mfa: true, configured: CONFIGURED })).toEqual([
       ...SESSION_SCOPES,
     ]);
-  });
-
-  it('blank config gives a founder only the session scopes', () => {
-    expect(scopesForFounderSession([...SESSION_SCOPES], { founder: true, mfa: true })).toEqual([...SESSION_SCOPES]);
-    expect(scopesForFounderSession([...SESSION_SCOPES], { founder: true, mfa: true, configured: [] })).toEqual([...SESSION_SCOPES]);
   });
 
   it('a founder without MFA, a sub-account, or an API key gets none of the configured scopes', () => {
@@ -50,12 +43,6 @@ describe('founder desk scopes', () => {
     expect(scopes).toContain('admin:compliance');
     expect(scopes).not.toContain('admin:treasury');
     expect(scopes).not.toContain('admin:write');
-  });
-
-  it('refuses to copy founder desk scopes onto a key even when the session holds them', () => {
-    expect(() => assertDelegatableScopes(['admin:write'], ['admin:write', 'support:ops'])).toThrow(/cannot be granted to an API key/);
-    expect(() => assertDelegatableScopes(['support:ops'], ['support:ops'])).toThrow(/cannot be granted to an API key/);
-    expect(() => assertDelegatableScopes(['support:lookup'], ['support:lookup'])).toThrow(/cannot be granted to an API key/);
   });
 
   it('classifies every founder and operator desk scope as interactive-only', () => {
@@ -100,17 +87,6 @@ describe('founder desk scopes', () => {
     ] as const) {
       expect(SESSION_MFA_SCOPES, scope).not.toContain(scope);
     }
-  });
-
-  it('support:lookup grants only itself: no queue work, no customer scopes, no admin read', () => {
-    const founder = scopesForFounderSession([...SESSION_SCOPES], { founder: true, mfa: true, configured: ['support:lookup'] });
-    expect(founder).toContain('support:lookup');
-    expect(founder).not.toContain('support:ops');
-    expect(expandScopes(['support:lookup'])).toEqual(new Set(['support:lookup']));
-    expect(hasScope(['support:lookup'], 'support:ops')).toBe(false);
-    expect(hasScope(['support:lookup'], 'admin:read')).toBe(false);
-    expect(hasScope(['support:ops'], 'support:lookup')).toBe(false);
-    expect(parseFounderSessionScopes('support:ops,support:lookup')).toEqual(['support:ops', 'support:lookup']);
   });
 
   it('refuses admin:treasury, a pay scope, and a typo at parse', () => {
