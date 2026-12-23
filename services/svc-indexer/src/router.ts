@@ -285,6 +285,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
                 ...(input.cursor ? { cursor: { ...input.cursor, hash: input.cursor.hash.toLowerCase() } } : {}),
               })
             : { rows: [], nextCursor: null };
+          const traced = ours && (await deps.address.traced());
           return {
             rows: page.rows.map((row) => ({
               chainId: deps.chainId,
@@ -304,8 +305,15 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
                 amount: transfer.amount.toString(),
                 direction: directionOf(transfer, address),
               })),
+              native: row.native.map((move) => ({
+                from: move.from,
+                to: move.to,
+                amount: move.amount.toString(),
+                direction: directionOf(move, address),
+              })),
             })),
             nextCursor: page.nextCursor,
+            traced,
             asOf: new Date().toISOString(),
             asOfHeight: head?.height ?? null,
           };

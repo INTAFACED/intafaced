@@ -1,4 +1,4 @@
-import type { WaitDraft } from '@intafaced/contracts/alert-wait';
+import { waitDraftSchema, type WaitDraft } from '@intafaced/contracts/alert-wait';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderInboxCopy } from '../channels/render.js';
 import { NotifyService } from '../notify-service.js';
@@ -216,5 +216,38 @@ describe('the position when it happens', () => {
     expect((await alerts.answerWait(USER, id, 'opened'))?.wait?.answer).toBe('opened');
     expect((await alerts.answerWait(USER, id, 'passed'))?.wait?.answer).toBe('opened');
     expect(await alerts.answerWait('someone-else', id, 'opened')).toBeNull();
+  });
+});
+
+describe('a new trade that waits', () => {
+  const BUY = { do: 'order', symbol: 'BTC-PERP', side: 'buy' } as const;
+  const trade = (plan: object) => ({
+    sentence: 'if btc hits 44k, long btc risk 200 stop 43120',
+    frame: null,
+    plan,
+    owner: OWNER,
+    held: null,
+  });
+
+  // Catches: a trade that comes back without the stop or the risk the person agreed to.
+  it.each([
+    { ...BUY, value: '500', stop: '43120', target: '46000' },
+    { ...BUY, risk: '200', stop: '43120' },
+  ])('still has its stop when it asks: %j', async (plan) => {
+    const { alerts, world, make, look } = rig();
+    const { id } = await make(waitDraftSchema.parse(trade(plan)));
+    world.price = '43999';
+    expect(await look(30)).toBe(1);
+    expect((await alerts.get(USER, id))?.wait?.plan).toEqual(plan);
+  });
+
+  // Catches: a size that follows from a stop nobody named, or two sizes of which one is dropped.
+  it.each([
+    { ...BUY, risk: '200' },
+    { ...BUY, risk: '200', stop: '0' },
+    { ...BUY, value: '500', risk: '200', stop: '43120' },
+    { ...BUY, stop: '43120' },
+  ])('is refused when its size is not told one way: %j', (plan) => {
+    expect(waitDraftSchema.safeParse(trade(plan)).success).toBe(false);
   });
 });

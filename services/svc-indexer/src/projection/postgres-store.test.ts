@@ -10,6 +10,10 @@ import { CHAIN_ID, runProjectionConformance } from '../testing/conformance.js';
 import type { ChainBlock, ChainTx } from '../chain/source.js';
 import { listPage, parseExplorerListLimit } from '../explorer/blocks.js';
 import { listTxPage } from '../explorer/tx.js';
+import { createEdgeContext } from '@intafaced/contracts';
+import { NullChainSource } from '../chain/memory-source.js';
+import { Indexer } from '../indexer.js';
+import { createIndexerRouter } from '../router.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -810,6 +814,119 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       await store.applyBlock(block(6, h(8), h(7), { transactions: [chainTx(t5, 0)], internal: { read: true, calls: many } }));
       const [written] = await db.sql<Array<{ n: number }>>`SELECT COUNT(*)::int AS n FROM explorer_internal_txs WHERE tx_hash = ${t5}`;
       expect(written?.n).toBe(9_500);
+    });
+
+    // Catches: ETH that arrived or left with no line in Activity (#16783), and one that a failed transaction gave back shown as
+    // sent. The rows are valid either way.
+    it('an address lists the coin a transaction carried and what a contract moved, never what a failed one gave back', async () => {
+      await db.sql`TRUNCATE positions, fills, book_levels, blocks, explorer_tx_seen, explorer_tokens RESTART IDENTITY CASCADE`;
+      const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
+      const h = (n: number) => `0x${n.toString(16).padStart(2, '0').repeat(32)}`;
+      const [me, other, fwd, made] = ['ab', 'cd', 'fe', 'ad'].map((b) => `0x${b.repeat(20)}`) as [string, string, string, string];
+      const [arrived, sent, failed, forwarded, created, empty, toSelf] = [1, 2, 3, 4, 5, 6, 7].map((n) => h(0xa0 + n)) as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      const carry = (
+        index: number,
+        hash: string,
+        from: string,
+        to: string | null,
+        valueWei: bigint,
+        extra: Partial<ChainTx> = {},
+      ): ChainTx => ({
+        hash,
+        index,
+        from,
+        to,
+        valueWei,
+        nonce: index,
+        gasLimit: 21_000n,
+        gasPriceWei: null,
+        gasConsumed: 21_000n,
+        status: 'success',
+        revertReason: null,
+        input: '0x',
+        createdContract: null,
+        logs: [],
+        ...extra,
+      });
+      const block = (height: number, hash: string, parentHash: string, extra: Partial<ChainBlock> = {}): ChainBlock => ({
+        chainId: CHAIN_ID,
+        height,
+        hash,
+        parentHash,
+        timestamp: 1_700_000_000 + height,
+        events: [],
+        ...extra,
+      });
+      const HUGE = 2n ** 90n + 1n;
+      await store.applyBlock(block(0, h(1), h(0)));
+      await store.applyBlock(
+        block(1, h(2), h(1), {
+          transactions: [
+            carry(0, arrived, other, me, HUGE),
+            carry(1, sent, me, other, 5n),
+            carry(2, failed, me, other, 7n, { status: 'failed' }),
+            carry(3, forwarded, other, fwd, 9n),
+            carry(4, created, me, null, 11n, { createdContract: made }),
+            carry(5, empty, me, other, 0n),
+            carry(6, toSelf, me, me, 13n),
+          ],
+          internal: {
+            read: true,
+            calls: [
+              { txHash: forwarded, path: '0', kind: 'call', from: fwd, to: me, valueWei: 6n },
+              { txHash: forwarded, path: '1', kind: 'call', from: fwd, to: other, valueWei: 3n },
+            ],
+          },
+        }),
+      );
+
+      const indexer = new Indexer({ source: new NullChainSource(CHAIN_ID), store, finalityDepth: 64, ingestEnabled: () => false });
+      const read = createIndexerRouter({
+        store,
+        indexer,
+        chainId: CHAIN_ID,
+        finalityDepth: 64,
+        ingestEnabled: () => false,
+        chainSource: 'evm',
+        explorer: { listLimit: { ok: true, limit: 50 }, blocks: async () => [], atHeight: async () => [], block: async () => null },
+        address: {
+          txs: (q) => store.explorerAddressTxs(q),
+          traced: () => store.explorerTraced(),
+          tokensBySymbol: async () => [],
+        },
+      }).createCaller(
+        createEdgeContext({ secret: 'an-indexer-store-test-edge-secret-len', serviceName: 'svc-indexer' })({
+          headers: { 'x-intafaced-region': 'DE' },
+          id: 'req-native',
+        }),
+      );
+      const page = await read.explorer.address.txs({ chainId: CHAIN_ID, address: me });
+      expect(page.rows.map((row) => [row.hash, row.native])).toEqual([
+        [toSelf, [{ from: me, to: me, amount: '13', direction: 'self' }]],
+        [empty, []],
+        [created, [{ from: me, to: made, amount: '11', direction: 'out' }]],
+        [forwarded, [{ from: fwd, to: me, amount: '6', direction: 'in' }]],
+        [failed, []],
+        [sent, [{ from: me, to: other, amount: '5', direction: 'out' }]],
+        [arrived, [{ from: other, to: me, amount: HUGE.toString(), direction: 'in' }]],
+      ]);
+      expect(page.traced).toBe(true);
+
+      await store.applyBlock(
+        block(2, h(3), h(2), {
+          transactions: [carry(0, h(0xb1), other, fwd, 1n)],
+          internal: { read: false, reason: 'indexer.trace_unavailable' },
+        }),
+      );
+      expect((await read.explorer.address.txs({ chainId: CHAIN_ID, address: me })).traced).toBe(false);
     });
 
     it('refuses parent mismatch and height gaps without moving head', async () => {
