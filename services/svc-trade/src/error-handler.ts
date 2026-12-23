@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-import { MatchingUnavailableError } from './spot/matching-client.js';
 import { safeErrorFields } from './trpc-error-log.js';
 
 const INTERNAL_ERROR_BODY = {
@@ -38,14 +37,7 @@ export function installTradeErrorHandler(app: FastifyInstance): void {
       return reply.code(statusCode).send(CLIENT_ERROR_BODIES[statusCode] ?? DEFAULT_CLIENT_ERROR_BODY);
     }
 
-    const upstreamDetail = err instanceof MatchingUnavailableError && err.upstreamDetail ? err.upstreamDetail : undefined;
-    request.log.error(
-      {
-        err: safeErrorFields(err),
-        ...(upstreamDetail ? { upstreamDetail } : {}),
-      },
-      'unhandled request error',
-    );
+    request.log.error({ err: safeErrorFields(err) }, 'unhandled request error');
     if (reply.sent) return;
     return reply.code(500).send(INTERNAL_ERROR_BODY);
   });

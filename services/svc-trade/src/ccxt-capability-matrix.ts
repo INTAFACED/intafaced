@@ -541,7 +541,3 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
     notes: 'Matching mass-cancel for the authenticated account on one market. Unauth and foreign account refuse. Never invents a session.',
   },
 ] as const;
-
-export function refuseArmById(id: string): CcxtRefuseArm | undefined {
-  return CCXT_REFUSE_ARMS.find((a) => a.id === id);
-}

@@ -21,7 +21,6 @@ import {
 import { authorityEvidenceSchema } from '@intafaced/exchange-contract';
 import { isScheduleKey, isScheduleOpen, TRADING_SCHEDULES } from '@intafaced/contracts/instruments';
 import type { Market } from './spot/types.js';
-import type { MatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
 
 const MARKET_LIFECYCLE_CLOCK_SKEW_MS = 5 * 60_000;
 
@@ -489,10 +488,19 @@ export function isPaperOption(market: Pick<Market, 'kind' | 'paper'>): boolean {
   return market.kind === 'options' && market.paper;
 }
 
+// We run no order book: a market that isn't on a venue has nowhere to trade.
+function noBookOfOurOwn(market: Market): AdmissionReadiness {
+  return {
+    status: 'SOCKET',
+    socketId: evidenceId(market, 'matching-unreachable'),
+    reasonCode: 'trade.matching_unavailable',
+    evidenceRefs: [],
+  };
+}
+
 export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   constructor(
     private readonly sql: Sql,
-    private readonly matching: MatchingClient,
     private readonly options: { readonly spotEnabled: boolean; readonly futuresEnabled: boolean; readonly env?: LifecycleEnv },
   ) {}
 
@@ -531,9 +539,7 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
     } else {
       readiness.risk = { status: 'READY', evidenceRefs: [evidenceId(market, 'status-risk')] };
     }
-    readiness.matching = paperOption
-      ? { status: 'READY', evidenceRefs: [evidenceId(market, 'paper-no-book')] }
-      : await this.matchingReadiness(market);
+    readiness.matching = paperOption ? { status: 'READY', evidenceRefs: [evidenceId(market, 'paper-no-book')] } : noBookOfOurOwn(market);
 
     const authority = publication.authority;
     const publicationRef = lifecyclePublicationId(publication.marketId, publication.idempotencyKey);
@@ -579,27 +585,6 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       effectiveAt: options.effectiveAt ?? publication.effectiveAt,
       evidence: { authority, dossier, readiness, transition: (storedTransition ?? null) as MarketTransitionRecord | null },
     });
-  }
-
-  private async matchingReadiness(market: Market): Promise<AdmissionReadiness> {
-    try {
-      const memberships = await this.matching.listMarkets();
-      return memberships.markets.includes(market.id)
-        ? { status: 'READY', evidenceRefs: [evidenceId(market, 'matching-membership')] }
-        : {
-            status: 'SOCKET',
-            socketId: evidenceId(market, 'matching-missing'),
-            reasonCode: 'trade.matching_market_missing',
-            evidenceRefs: [evidenceId(market, 'matching-membership')],
-          };
-    } catch (error) {
-      return {
-        status: 'SOCKET',
-        socketId: evidenceId(market, 'matching-unreachable'),
-        reasonCode: (error as MatchingUnavailableError).code ?? 'trade.matching_unavailable',
-        evidenceRefs: [],
-      };
-    }
   }
 
   private async readLatestTransition(marketId: string): Promise<unknown | null> {

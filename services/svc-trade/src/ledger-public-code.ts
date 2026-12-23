@@ -19,11 +19,6 @@ export class FrozenBeforeEngineError extends LedgerError {
   }
 }
 
-export function refusedBeforeEngine(err: unknown): unknown {
-  if (!(err instanceof LedgerError) || err instanceof FrozenBeforeEngineError) return err;
-  return OWN_WORDS[err.code] ? new FrozenBeforeEngineError(err) : err;
-}
-
 export function publicLedgerMessage(err: LedgerError): string {
   return OWN_WORDS[err.code]?.message ?? err.message;
 }

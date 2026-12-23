@@ -525,7 +525,7 @@ export const ownGridAnswer = z.object({
   createdAt: z.string(),
 });
 
-export const gridAnswer = z.union([venueGridSchema, ownGridAnswer]);
+export const gridAnswer = venueGridSchema;
 
 export const gridTopUpFreeAnswer = z.object({ asset: z.string(), free: z.string() });
 

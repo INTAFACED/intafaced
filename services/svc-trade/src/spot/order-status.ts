@@ -29,12 +29,6 @@ export function isOrderStatus(status: string): status is OrderStatus {
 const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
 export type SpotOrderStart = (typeof SPOT_ORDER_STARTS)[number];
 
-const START = {
-  live: 'pending',
-  paper: 'open',
-  house_maker: 'open',
-} as const satisfies Record<SpotOrderStart, OrderStatus>;
-
 const SPOT_ORDER_EVENTS = [
   'hold_reply_lost',
   'hold_booked',
@@ -114,8 +108,4 @@ export function spotOrderMove(event: SpotOrderEvent, from: readonly [OrderStatus
     throw new Error(`spot order: ${event} does not move every one of ${from.join(', ')} to one status`);
   }
   return to;
-}
-
-export function startSpotOrder(start: SpotOrderStart): OrderStatus {
-  return START[start];
 }

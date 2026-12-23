@@ -6,17 +6,10 @@ import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance'
 import { TIMEFRAMES, timeframeSchema, RATE_LIMITS, type Timeframe } from '@intafaced/exchange-contract';
 import type { MarketStateSnapshot } from '@intafaced/exchange-contract';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
-import { presentAlgoCapabilityNote } from './algo/algo-capability.js';
-import { presentFuturesJobsCapabilityNote } from './futures/futures-jobs-capability.js';
-import { readTradePlanes } from './futures/plane-capabilities.js';
-import { checkMarginModeForFuturesOpen, NAMED_MARGIN_MODES } from './futures/margin-mode.js';
 import { isPremarket } from './futures/premarket.js';
-import { visibleOnPublicBoard } from './futures/futures-reads.js';
-import { badRequest, badSymbol, logMappedUpstreamError, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
-import type { EngineDepth } from './spot/matching-client.js';
-import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
+import { visibleOnPublicBoard } from './spot/market-reads.js';
+import { badRequest, badSymbol, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
 import { fxNamedDegrade, isFxProduct } from './spot/fx-product.js';
-import { percentageOf, type TickerStats24h } from './spot/ticker-stats.js';
 import type { Candle, Market, PublicTapePrint } from './spot/types.js';
 import { publicMarketLifecycle } from './public-market-lifecycle.js';
 import type { MarketMaintenanceBoard } from './market-maintenance-read.js';
@@ -46,61 +39,18 @@ export interface PublicRestDeps {
   publishedFeeRates?(markets: readonly Market[]): Promise<ReadonlyMap<string, { makerBps: number; takerBps: number }> | null>;
   chartOwnerValues?: ChartOwnerValuesPublicReader;
   chartFeedGate?: (symbol: string) => Promise<CandleGate>;
-  rulebook?(which: 'current' | 'versions'): Promise<unknown>;
   lifecycleForMarket?(market: Market): MarketStateSnapshot | null | Promise<MarketStateSnapshot | null>;
   maintenanceBoard?: MarketMaintenanceBoard;
-  bookHalt?(
-    market: Market,
-  ): Promise<{ halted: boolean; venueHalted: boolean; haltedSince?: string | null; venueHaltedSince?: string | null }>;
   pairRulesForMarket?(market: Market): Promise<PairRules>;
   pairRulesForMarkets?(markets: readonly Market[]): Promise<ReadonlyMap<string, PairRules>>;
   pairRiskForMarkets?(markets: readonly Market[]): Promise<ReadonlyMap<string, PairRisk>>;
   onPairRulesReadError?(err: unknown): void;
   venueSpotMarkets?: () => Promise<readonly VenueSpotMarketOrderCapabilities[]>;
-  depth(marketId: string, limit: number): Promise<EngineDepth>;
   publicTape(marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]>;
   candles(marketId: string, timeframe: Timeframe, limit: number, sinceMs?: number): Promise<Candle[]>;
-  tickerStats?(
-    marketIds: readonly string[],
-    nowMs: number,
-    newestPrintMs?: ReadonlyMap<string, number>,
-  ): Promise<Map<string, TickerStats24h>>;
   now?: () => number;
   history?: HistoryDatasetsPort;
-  fundingRateForMarket?: (
-    marketId: string,
-    symbol: string,
-  ) =>
-    | Promise<{
-        fundingRate: string;
-        fundingTimestamp: number;
-        fundingDatetime: string;
-        nextFundingTimestamp: number | null;
-        markPrice: string | null;
-        indexPrice: string | null;
-      } | null>
-    | {
-        fundingRate: string;
-        fundingTimestamp: number;
-        fundingDatetime: string;
-        nextFundingTimestamp: number | null;
-        markPrice: string | null;
-        indexPrice: string | null;
-      }
-    | null;
-  algo?: { readonly createEnabled: boolean; readonly jobsEnabled: boolean };
-  futures?: {
-    readonly jobsEnabled: boolean;
-    readonly orderableEnabled?: boolean;
-    readonly profitSourceConfigured?: boolean;
-    readonly fundingMaxAbsRateConfigured?: boolean;
-    readonly fundingMarketCount?: number;
-    readonly venueMarkConfigured?: boolean;
-    readonly fundingIntervalConfigured?: boolean;
-    readonly maxLeverage?: string | null;
-  };
   futuresTestSeed?: boolean;
-  futuresMatchingEnabled?: boolean;
 }
 
 function sendCcxt(reply: FastifyReply, res: CcxtErrorResponse): FastifyReply {
@@ -110,8 +60,19 @@ function sendCcxt(reply: FastifyReply, res: CcxtErrorResponse): FastifyReply {
 function sendMapped(reply: FastifyReply, err: unknown): FastifyReply {
   const mapped = toCcxtError(err);
   if (!mapped) throw err;
-  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
+}
+
+// We run no order book, so a market of ours has no bid, ask or ticker to show. A venue's book is read at /api/v1/venue.
+function refuseOwnBook(reply: FastifyReply): FastifyReply {
+  return sendCcxt(reply, {
+    status: 503,
+    body: {
+      code: 'ExchangeNotAvailable',
+      message: 'This market has no order book. Prices and books come from the venue routes under /api/v1/venue.',
+      intafacedCode: 'trade.matching_unavailable',
+    },
+  });
 }
 
 export function bpsToRate(bps: number): string {
@@ -206,9 +167,6 @@ function sessionStateForMarket(
   };
 }
 
-export const OPEN_POSITION_GATES_NOTE =
-  'caller price 400 · cross margin 400 · leverage required 400 (no silent 1x) · unnamed profit pot 403 NotSupported';
-
 export type ListingStatus = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';
 
 function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): ListingStatus {
@@ -229,27 +187,10 @@ function openingWindowEndsAtOf(market: Pick<Market, 'openingWindowEndsAt'>, nowM
   return ends instanceof Date && !Number.isNaN(ends.getTime()) && ends.getTime() > nowMs ? ends.toISOString() : null;
 }
 
-export function orderableForListedMarket(market: Market, futuresOrderable: boolean, nowMs: number = Date.now()): boolean {
-  if (market.status !== 'active') return false;
-  if (market.kind === 'options') return market.paper === true;
-  if (market.kind === 'futures') {
-    if (market.futuresContractStyle === 'dated') {
-      const expiry = market.futuresExpiryAt;
-      if (!(expiry instanceof Date) || Number.isNaN(expiry.getTime())) return false;
-      if (nowMs >= expiry.getTime()) return false;
-    }
-    return futuresOrderable === true;
-  }
-  if (isFxProduct(market)) return false;
-  return true;
-}
-
 export function presentCcxtMarket(
   market: Market,
   nowMs: number = Date.now(),
   flags: {
-    readonly futuresOrderable?: boolean;
-    readonly futuresMaxLeverage?: string | null;
     readonly lifecycle?: MarketStateSnapshot | null;
     readonly pairRules?: PairRules | null;
     readonly pairHalt?: PairHalt | null;
@@ -301,11 +242,7 @@ export function presentCcxtMarket(
     zone: market.zone === 'higher_risk' ? ('higher_risk' as const) : null,
     zoneOrderCap:
       market.zone === 'higher_risk' && market.zoneOrderCap != null ? formatAmount(market.zoneOrderCap) : (null as string | null),
-    orderable: orderableForListedMarket(
-      market,
-      flags.futuresOrderable === true && flags.futuresMaxLeverage != null && flags.futuresMaxLeverage.trim() !== '',
-      nowMs,
-    ),
+    orderable: false,
     paper: market.paper === true,
     test: market.test === true,
     displayName: market.displayName ?? market.symbol,
@@ -346,72 +283,9 @@ export function presentCcxtMarket(
       },
       leverage: {
         min: null as string | null,
-        max:
-          market.kind !== 'futures'
-            ? null
-            : market.test === true && market.testFixture?.leverageCap
-              ? market.testFixture.leverageCap
-              : (flags.futuresMaxLeverage ?? null),
+        max: market.kind === 'futures' && market.test === true ? (market.testFixture?.leverageCap ?? null) : null,
       },
     },
-  };
-}
-
-export function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
-  return {
-    symbol,
-    bids: depth.bids.map(([p, q]) => [p, q] as [string, string]),
-    asks: depth.asks.map(([p, q]) => [p, q] as [string, string]),
-    timestamp: nowMs,
-    datetime: new Date(nowMs).toISOString(),
-    nonce: depth.sequence,
-  };
-}
-
-function spreadOf(bid: readonly [string, string] | null, ask: readonly [string, string] | null): string | null {
-  if (!bid || !ask) return null;
-  return formatAmount(parseAmount(ask[0]) - parseAmount(bid[0]));
-}
-
-export function presentTicker(
-  symbol: string,
-  depth: EngineDepth,
-  last: PublicTapePrint | null,
-  nowMs: number,
-  stats?: TickerStats24h | null,
-  opts: { sparkline?: boolean } = {},
-) {
-  const bestBid = depth.bids[0] ?? null;
-  const bestAsk = depth.asks[0] ?? null;
-  const lastPrice = last ? formatAmount(last.price) : null;
-  const open = stats?.open ?? null;
-  const change = last && open !== null ? last.price - open : null;
-  const percentage = change !== null && open !== null ? percentageOf(change, open) : null;
-  const dec = (v: Amount | null | undefined) => (v === null || v === undefined ? null : formatAmount(v));
-
-  return {
-    symbol,
-    timestamp: nowMs,
-    datetime: new Date(nowMs).toISOString(),
-    high: dec(stats?.high),
-    low: dec(stats?.low),
-    bid: bestBid ? bestBid[0] : null,
-    bidVolume: bestBid ? bestBid[1] : null,
-    ask: bestAsk ? bestAsk[0] : null,
-    askVolume: bestAsk ? bestAsk[1] : null,
-    vwap: dec(stats?.vwap),
-    open: dec(open),
-    close: lastPrice,
-    last: lastPrice,
-    previousClose: null as string | null,
-    change: dec(change),
-    percentage: dec(percentage),
-    average: null as string | null,
-    baseVolume: dec(stats?.baseVolume),
-    quoteVolume: dec(stats?.quoteVolume),
-    spread: spreadOf(bestBid, bestAsk),
-    windowStart: stats?.windowStart ?? (null as number | null),
-    ...(opts.sparkline ? { sparkline: (stats?.sparkline ?? []).map((v) => formatAmount(v)) } : {}),
   };
 }
 
@@ -473,13 +347,11 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
 
   app.get('/api/v1/capabilities', publicRead, async (_req, reply) => {
     logRefusalSpec('paperListPolicy');
-    logRefusalSpec('trade.leverage_too_high');
     const { CCXT_CAPABILITY_MATRIX, CCXT_REFUSE_ARMS } = await import('./ccxt-capability-matrix.js');
-    const planes = readTradePlanes(process.env);
     return reply.code(200).send({
       asOfMs: now(),
-      spot: planes.spot,
-      futures: planes.futures,
+      spot: { enabled: false, reason: 'trade.spot_disabled' },
+      futures: { enabled: false, reason: 'trade.futures_disabled' },
       routes: CCXT_CAPABILITY_MATRIX,
       refuseArms: CCXT_REFUSE_ARMS,
       notes: {
@@ -490,10 +362,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
           privatePerMinute: RATE_LIMITS.privatePerMinute,
           windowMs: 60_000,
         },
-        neverInvent: 'mids, funding rates, candles, leverage live re-set',
-        openPositionGates: OPEN_POSITION_GATES_NOTE,
-        algo: presentAlgoCapabilityNote(deps.algo ?? {}),
-        futures: presentFuturesJobsCapabilityNote(deps.futures ?? {}),
+        neverInvent: 'mids, funding rates, candles',
       },
     });
   });
@@ -534,34 +403,6 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     return reply.code(200).send(venueSpotOrderTypes(market));
   });
 
-  app.get('/api/v1/futures/margin-modes', publicRead, async (_req, reply) =>
-    reply.code(200).send({
-      modes: NAMED_MARGIN_MODES.map((mode) => {
-        const check = checkMarginModeForFuturesOpen(mode);
-        return check.ok
-          ? { mode, offered: true, code: null, reason: null }
-          : { mode, offered: false, code: check.code, reason: check.reason };
-      }),
-    }),
-  );
-
-  app.get<{ Querystring: { limit?: string } }>('/api/v1/futures/order-types', publicRead, async (req, reply) => {
-    const limit = parsePublicRestLimit(req.query.limit, MAX_MARKETS);
-    if (limit === undefined) {
-      return sendCcxt(reply, badRequest('order-types limit is unset — refuse to invent a market window', TRADE_MARKETS_LIMIT_UNSET));
-    }
-    const { buildFuturesOrderTypeCatalogue } = await import('./futures/order-type-catalogue.js');
-    const markets = (await deps.markets(limit)).filter(
-      (m) => m.kind === 'futures' && visibleOnPublicBoard(m, deps.futuresTestSeed === true),
-    );
-    return reply.code(200).send({
-      asOfMs: now(),
-      markets: markets.map((m) =>
-        buildFuturesOrderTypeCatalogue(m.symbol, undefined, { throughBook: deps.futuresMatchingEnabled === true }),
-      ),
-    });
-  });
-
   app.get<{ Querystring: { symbol?: string } }>('/api/v1/charts/owner-values', publicRead, async (req, reply) => {
     const reader = deps.chartOwnerValues;
     if (!reader) {
@@ -597,7 +438,6 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     }
     const markets = (await deps.markets(limit)).filter((m) => visibleOnPublicBoard(m, deps.futuresTestSeed === true));
     const ts = now();
-    const futuresOrderable = deps.futures?.orderableEnabled === true;
     let rulesFailed = false;
     const failRules = (err: unknown) => {
       rulesFailed = true;
@@ -636,8 +476,6 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
       markets.map(async (m) =>
         presentCcxtMarket(m, ts, {
           maintenance: upcomingMaintenanceFor(m.symbol, board, new Date(ts)),
-          futuresOrderable,
-          futuresMaxLeverage: deps.futures?.maxLeverage ?? null,
           lifecycle: deps.lifecycleForMarket ? await deps.lifecycleForMarket(m) : null,
           pairRules: await rulesFor(m),
           pairHalt: !rulesFailed && batchedRisk ? (batchedRisk.get(m.id)?.halt ?? null) : null,
@@ -648,36 +486,16 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     return reply.code(200).send(presented);
   });
 
-  const rulebookRead = (which: 'current' | 'versions') => async (_req: unknown, reply: FastifyReply) => {
-    const unavailable = { error: 'the published rulebook is not readable', code: 'trade.rulebook_unavailable' };
-    if (!deps.rulebook) return reply.code(503).send(unavailable);
-    try {
-      const body = await deps.rulebook(which);
-      if (!body || typeof body !== 'object') return reply.code(503).send(unavailable);
-      return reply.code(200).send(body);
-    } catch {
-      return reply.code(503).send(unavailable);
-    }
-  };
-  app.get('/api/v1/rulebook', publicRead, rulebookRead('current'));
-  app.get('/api/v1/rulebook/versions', publicRead, rulebookRead('versions'));
+  const noRulebook = async (_req: unknown, reply: FastifyReply) =>
+    reply.code(503).send({ error: 'the published rulebook is not readable', code: 'trade.rulebook_unavailable' });
+  app.get('/api/v1/rulebook', publicRead, noRulebook);
+  app.get('/api/v1/rulebook/versions', publicRead, noRulebook);
 
   app.get<{ Params: { symbol: string } }>('/api/v1/market-halt/:symbol', publicRead, async (req, reply) => {
     const symbol = decodeURIComponent(req.params.symbol);
     const market = await deps.marketBySymbol(symbol);
     if (!market) return sendCcxt(reply, badSymbol(symbol));
-    const unavailable = { error: 'matching halt state is not readable', code: 'trade.book_halt_unavailable' };
-    if (!deps.bookHalt) return reply.code(503).send(unavailable);
-    try {
-      const halt = await deps.bookHalt(market);
-      const haltedSince = halt.halted ? isoOrNull(halt.haltedSince) : null;
-      const venueHaltedSince = halt.venueHalted ? isoOrNull(halt.venueHaltedSince) : null;
-      return reply
-        .code(200)
-        .send({ symbol, halted: halt.halted, venueHalted: halt.venueHalted, haltedSince, venueHaltedSince, serverTime: now() });
-    } catch {
-      return reply.code(503).send(unavailable);
-    }
+    return reply.code(503).send({ error: 'matching halt state is not readable', code: 'trade.book_halt_unavailable' });
   });
 
   app.get<{ Params: { symbol: string } }>('/api/v1/market-lifecycle/:symbol', publicRead, async (req, reply) => {
@@ -714,12 +532,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     if (limit === undefined) {
       return sendCcxt(reply, badRequest('orderbook limit is unset — refuse to invent 50', TRADE_ORDERBOOK_LIMIT_UNSET));
     }
-    try {
-      const depth = await deps.depth(market.id, limit);
-      return reply.code(200).send(presentOrderBook(market.symbol, depth, now()));
-    } catch (err) {
-      return sendMapped(reply, err);
-    }
+    return refuseOwnBook(reply);
   });
 
   app.get<{ Params: { symbol: string } }>('/api/v1/ticker/:symbol', publicRead, async (req, reply) => {
@@ -727,15 +540,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     const market = await deps.marketBySymbol(symbol);
     if (!market) return sendCcxt(reply, badSymbol(symbol));
 
-    try {
-      const ts = now();
-      const [depth, tape] = await Promise.all([deps.depth(market.id, 1), deps.publicTape(market.id, 1)]);
-      const printed = tape[0] ? new Map([[market.id, tape[0].ts.getTime()]]) : undefined;
-      const stats = deps.tickerStats ? await deps.tickerStats([market.id], ts, printed).catch(() => undefined) : undefined;
-      return reply.code(200).send(presentTicker(market.symbol, depth, tape[0] ?? null, ts, stats?.get(market.id) ?? null));
-    } catch (err) {
-      return sendMapped(reply, err);
-    }
+    return refuseOwnBook(reply);
   });
 
   app.get<{ Querystring: { limit?: string } }>('/api/v1/tickers', publicRead, async (req, reply) => {
@@ -743,68 +548,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     if (limit === undefined) {
       return sendCcxt(reply, badRequest('tickers limit is unset — refuse to invent 500', TRADE_TICKERS_LIMIT_UNSET));
     }
-    const markets = await deps.markets(limit);
-    const ts = now();
-    const books: Array<{ market: Market; depth: EngineDepth; last: PublicTapePrint | null }> = [];
-    await Promise.all(
-      markets.map(async (market) => {
-        let depth: EngineDepth;
-        try {
-          depth = await deps.depth(market.id, 1);
-        } catch (err) {
-          if (err instanceof MatchingUnavailableError || err instanceof MatchingNoBookError) return;
-          throw err;
-        }
-        const tape = await deps.publicTape(market.id, 1);
-        books.push({ market, depth, last: tape[0] ?? null });
-      }),
-    );
-    const printed = new Map(books.flatMap((b) => (b.last ? [[b.market.id, b.last.ts.getTime()] as const] : [])));
-    const stats = deps.tickerStats
-      ? await deps
-          .tickerStats(
-            markets.map((m) => m.id),
-            ts,
-            printed,
-          )
-          .catch(() => undefined)
-      : undefined;
-
-    const out: Record<string, ReturnType<typeof presentTicker>> = {};
-    const byId = new Map(books.map((b) => [b.market.id, b]));
-    for (const market of markets) {
-      const book = byId.get(market.id);
-      if (book)
-        out[market.symbol] = presentTicker(market.symbol, book.depth, book.last, ts, stats?.get(market.id) ?? null, { sparkline: true });
-    }
-
-    return reply.code(200).send(out);
-  });
-
-  app.get<{ Querystring: { limit?: string } }>('/api/v1/spreads', publicRead, async (req, reply) => {
-    const limit = parsePublicRestLimit(req.query.limit, MAX_MARKETS);
-    if (limit === undefined) {
-      return sendCcxt(reply, badRequest('spreads limit is unset — refuse to invent one', 'trade.spreads_limit_unset'));
-    }
-    const markets = await deps.markets(limit);
-    const ts = now();
-    const out: Array<{ symbol: string; bid: string | null; ask: string | null; spread: string | null; timestamp: number }> = [];
-    await Promise.all(
-      markets.map(async (market) => {
-        let depth: EngineDepth;
-        try {
-          depth = await deps.depth(market.id, 1);
-        } catch (err) {
-          if (err instanceof MatchingUnavailableError || err instanceof MatchingNoBookError) return;
-          throw err;
-        }
-        const bid = depth.bids[0] ?? null;
-        const ask = depth.asks[0] ?? null;
-        out.push({ symbol: market.symbol, bid: bid ? bid[0] : null, ask: ask ? ask[0] : null, spread: spreadOf(bid, ask), timestamp: ts });
-      }),
-    );
-    out.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    return reply.code(200).send(out);
+    return reply.code(200).send({});
   });
 
   app.get<{ Params: { symbol: string }; Querystring: { limit?: string; since?: string } }>(
@@ -873,22 +617,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
       return sendCcxt(reply, notSupported(`${market.symbol} is a spot market and has no funding rate`, 'trade.funding_rate_spot_market'));
     }
 
-    if (!deps.fundingRateForMarket) {
-      return sendCcxt(reply, notSupported(`funding rates are not served yet for ${market.symbol}`, 'trade.funding_rate_unavailable'));
-    }
-    const quote = await deps.fundingRateForMarket(market.id, market.symbol);
-    if (!quote) {
-      return sendCcxt(reply, notSupported(`no published funding rate for ${market.symbol}`, 'trade.funding_rate_unavailable'));
-    }
-    return reply.code(200).send({
-      symbol: market.symbol,
-      markPrice: quote.markPrice,
-      indexPrice: quote.indexPrice,
-      fundingRate: quote.fundingRate,
-      fundingTimestamp: quote.fundingTimestamp,
-      fundingDatetime: quote.fundingDatetime,
-      nextFundingTimestamp: quote.nextFundingTimestamp,
-    });
+    return sendCcxt(reply, notSupported(`funding rates are not served yet for ${market.symbol}`, 'trade.funding_rate_unavailable'));
   });
 
   registerMarketAnalyticsRoute(app, {
@@ -965,9 +694,4 @@ export function fakePrint(partial: {
     sequence: partial.sequence ?? 1,
     ts: partial.ts ?? new Date('2023-11-14T22:13:20.000Z'),
   };
-}
-
-function isoOrNull(value: unknown): string | null {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value)) return null;
-  return Number.isFinite(Date.parse(value)) ? value : null;
 }
