@@ -312,9 +312,7 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await context.close();
 });
 
-test(`${J} #8 with the margin warning level blank, as launch runs it, the bank lends nothing and Needs you lists no margin item`, async ({
-  browser,
-}) => {
+test(`${J} #8 with the margin warning level blank and no loans, as launch runs it, Needs you lists no margin item`, async ({ browser }) => {
   test.setTimeout(300_000);
   const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
   const { work, settled } = needsYou(page);

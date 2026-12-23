@@ -637,7 +637,7 @@ describe('founder-level kill, freeze and unfreeze', () => {
     ).resolves.toMatchObject({ status: 'APPROVED', approverId: F2 });
   });
 
-  it('a market halt still accepts its operator audience', async () => {
+  it('registering a P2P method still accepts its operator audience', async () => {
     const { r } = build();
     const pending = await r.createCaller(await admin(ADMIN)).actionApproval.propose(methodRegister);
     await expect(
