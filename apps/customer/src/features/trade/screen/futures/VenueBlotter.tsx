@@ -701,7 +701,6 @@ function PositionsTable({
         rowStop.table.onKeyDownCapture(event);
         if (!rowStop.picked) keeps.onKeyDownCapture(event);
       }}
-      onClickCapture={keeps.onClickCapture}
     >
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button } from '@intafaced/ui/lit';
@@ -188,14 +188,6 @@ export function useKeepSizes({
     if (!event.repeat) act();
   }
 
-  function onClickCapture(event: MouseEvent<HTMLElement>) {
-    if (!onDesk || !(event.target instanceof Element) || event.target.closest('input, label')) return;
-    const symbol = event.target.closest('td[data-cell="size"]')?.closest<HTMLElement>(ROW)?.dataset.symbol;
-    if (!symbol || busy) return;
-    event.stopPropagation();
-    edit(symbol, null);
-  }
-
   function cell({ symbol, size }: VenuePosition): ReactNode {
     if (!onDesk) return shown(size);
     const change = changeOf(symbol);
@@ -347,7 +339,6 @@ export function useKeepSizes({
     keysCell,
     head: head && headAt ? createPortal(head, headAt) : null,
     onKeyDownCapture,
-    onClickCapture,
     sheet: review.shown ? <KeepSizesReview review={review} shown={review.shown} leverage={leverageWords} resultOf={resultOf} /> : null,
   };
 }
