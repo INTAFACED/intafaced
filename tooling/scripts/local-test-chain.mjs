@@ -11,7 +11,6 @@ const HOST = CHAIN_HOST;
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROTOCOL_DIR = path.join(REPO, 'services', 'svc-protocol');
 export { CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath };
-export const RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/relay`;
 export const NAVIGATOR_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/navigator`;
 export const ACADEMY_TEST_RECEIVER = '0x7e57ac4d00000000000000000000000000000007';
 export const ACADEMY_REFUND_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/academy-refund`;
@@ -23,28 +22,9 @@ const PQ_TURN_ON_SELECTOR = '0x12dec501';
 const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775', '0xed99f5dc', '0xbe0638c3', '0x88501301', '0xf885b381']);
 const PQ_MADE_SELECTOR = '0x64909623';
 const PQ_RELAY_MAX_CHARS = 24_000;
-const RELAY_SWAP_SELECTOR = '0xff292559';
 export const SECOND_CHAIN_ID = 31337;
 const SECOND_CHAIN_PORTS = { gate: CHAIN_PORTS.secondGate, anvil: CHAIN_PORTS.secondAnvil };
 export const SECOND_GATE_URL = `http://${HOST}:${SECOND_CHAIN_PORTS.gate}`;
-
-export const BRIDGE_TOKEN = '0x000000000000000000000000000000000000b41d';
-const BRIDGE_ATTESTER = '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266';
-const BRIDGE_CONFIRMATIONS = 3;
-export const BRIDGE_ATTESTER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/bridge-attestation`;
-const BURNED_TOPIC = '0x4607200a6ff772a0fc9e5a46711cabae1f14a9b73205ac2fd9dba0e37a51d7e9';
-const ANVIL_PORT = { [TEST_CHAIN_ID]: CHAIN_PORTS.anvil, [SECOND_CHAIN_ID]: SECOND_CHAIN_PORTS.anvil };
-
-export async function installTestBridge({ ports = Object.values(ANVIL_PORT), waitMs = 30_000 } = {}) {
-  const { deployedBytecode } = JSON.parse(fs.readFileSync(path.join(PROTOCOL_DIR, 'contracts', 'out', 'TestBridgeToken.json'), 'utf8'));
-  if (!/^0x[0-9a-f]+$/i.test(deployedBytecode)) throw new Error('TestBridgeToken.json holds no runtime code');
-  for (const port of ports) {
-    await anvilAnswers(port, waitMs);
-    const code = await anvilRpc('eth_getCode', [BRIDGE_TOKEN, 'latest'], port);
-    if (code === deployedBytecode) continue;
-    await anvilRpc('anvil_setCode', [BRIDGE_TOKEN, deployedBytecode], port);
-  }
-}
 
 export function anvilBin(env = process.env) {
   if (env.LOCAL_STACK_ANVIL_BIN) return fs.existsSync(env.LOCAL_STACK_ANVIL_BIN) ? env.LOCAL_STACK_ANVIL_BIN : null;
@@ -162,11 +142,9 @@ function serve() {
           ? payinDeliver(req, res)
           : at === '/academy-refund'
             ? academyRefund(req, res)
-            : at === '/bridge-attestation'
-              ? bridgeAttestation(req, res)
-              : at === '/pq-relay'
-                ? pqRelay(req, res)
-                : relay(req, res));
+            : at === '/pq-relay'
+              ? pqRelay(req, res)
+              : notFound(res));
     })
     .listen(CHAIN_PORTS.relay, HOST);
   Promise.all([gate.open(), second.open()]).catch((err) => {
@@ -210,67 +188,12 @@ async function anvilRpc(method, params, port = CHAIN_PORTS.anvil) {
   return answer.result;
 }
 
-async function anvilAnswers(port, waitMs) {
-  const deadline = Date.now() + waitMs;
-  for (;;) {
-    try {
-      await anvilRpc('eth_chainId', [], port);
-      return;
-    } catch (err) {
-      if (!(err instanceof TypeError)) throw err;
-      if (Date.now() >= deadline)
-        throw new Error(
-          `the TEST chain's anvil on port ${port} never answered within ${waitMs / 1000} s (${err.cause?.code ?? err.message})`,
-        );
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-}
-
 const HEX = /^0x[0-9a-fA-F]*$/;
 
-async function relay(req, res) {
-  const answer = (status, body) => {
-    res.statusCode = status;
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify(body));
-  };
-  if (req.method !== 'POST' || new URL(req.url, `http://${HOST}`).pathname !== '/relay')
-    return answer(404, { error: 'relay.not_found: POST /relay only' });
-  let raw = '';
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 64_000) return answer(413, { error: 'relay.too_large' });
-  }
-  let call;
-  try {
-    call = JSON.parse(raw);
-  } catch {
-    return answer(400, { error: 'relay.bad_json' });
-  }
-  const record = fs.existsSync(chainRecordPath()) ? JSON.parse(fs.readFileSync(chainRecordPath(), 'utf8')) : null;
-  if (!record?.feeRelay || !record?.feeRelayer) return answer(503, { error: 'relay.unseeded: the TEST chain has no fee relay yet' });
-  if (typeof call?.to !== 'string' || call.to.toLowerCase() !== record.feeRelay.toLowerCase())
-    return answer(400, { error: 'relay.wrong_target: only the seeded fee relay is called' });
-  if (typeof call.data !== 'string' || !HEX.test(call.data) || !call.data.toLowerCase().startsWith(RELAY_SWAP_SELECTOR))
-    return answer(400, { error: 'relay.wrong_call: only the fee relay swap() is sent' });
-  for (const field of ['gas', 'maxFeePerGas', 'maxPriorityFeePerGas'])
-    if (typeof call[field] !== 'string' || !HEX.test(call[field])) return answer(400, { error: `relay.bad_${field}` });
-  try {
-    const hash = await anvilRpc('eth_sendTransaction', [
-      {
-        from: record.feeRelayer,
-        to: record.feeRelay,
-        data: call.data,
-        gas: call.gas,
-        maxFeePerGas: call.maxFeePerGas,
-        maxPriorityFeePerGas: call.maxPriorityFeePerGas,
-      },
-    ]);
-    return answer(200, { hash, relayer: record.feeRelayer });
-  } catch (err) {
-    return answer(502, { error: `relay.send_failed: ${err.message}` });
-  }
+function notFound(res) {
+  res.statusCode = 404;
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify({ error: 'relay.not_found' }));
 }
 
 async function pqRelay(req, res) {
@@ -492,73 +415,6 @@ async function send(token, to, units) {
   });
 }
 
-async function bridgeAttestation(req, res) {
-  const answer = (status, body) => {
-    res.statusCode = status;
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify(body));
-  };
-  const params = new URL(req.url, `http://${HOST}`).searchParams;
-  const sourceChainId = Number(params.get('chainId'));
-  const tx = params.get('tx') ?? '';
-  const sourcePort = ANVIL_PORT[sourceChainId];
-  if (req.method !== 'GET' || !sourcePort) return answer(404, { error: 'attestation.not_found: GET with a TEST chain id' });
-  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) return answer(400, { error: 'attestation.bad_tx' });
-  try {
-    const receipt = await anvilRpc('eth_getTransactionReceipt', [tx], sourcePort);
-    if (!receipt) return answer(200, { status: 'pending' });
-    if (receipt.status !== '0x1') return answer(422, { error: 'attestation.reverted: the burn reverted' });
-    const log = receipt.logs.find((l) => l.address.toLowerCase() === BRIDGE_TOKEN && l.topics[0] === BURNED_TOPIC);
-    if (!log) return answer(422, { error: 'attestation.not_a_burn: the transaction burned no TEST bridge token' });
-    const head = BigInt(await anvilRpc('eth_blockNumber', [], sourcePort));
-    if (head - BigInt(receipt.blockNumber) < BigInt(BRIDGE_CONFIRMATIONS)) return answer(200, { status: 'pending' });
-    const data = log.data.slice(2);
-    const destinationChainId = Number(BigInt(`0x${data.slice(0, 64)}`));
-    const recipient = `0x${data.slice(64 + 24, 128)}`;
-    const amount = BigInt(`0x${data.slice(128, 192)}`);
-    const destPort = ANVIL_PORT[destinationChainId];
-    if (!destPort) return answer(422, { error: 'attestation.unknown_destination: the burn names no TEST chain' });
-    const intentId = log.topics[1];
-    const digest = await anvilRpc(
-      'eth_call',
-      [
-        {
-          to: BRIDGE_TOKEN,
-          data: `0x1438de04${word(intentId)}${word(sourceChainId.toString(16))}${word(recipient)}${word(amount.toString(16))}`,
-        },
-        'latest',
-      ],
-      destPort,
-    );
-    const attestation = await anvilRpc('personal_sign', [digest, BRIDGE_ATTESTER], destPort);
-    return answer(200, {
-      status: 'ready',
-      intentId,
-      sourceChainId,
-      destinationChainId,
-      recipient,
-      amount: amount.toString(),
-      attestation,
-    });
-  } catch (err) {
-    return answer(502, { error: `attestation.failed: ${err.message}` });
-  }
-}
-
-async function fundBridge(address) {
-  await installTestBridge();
-  for (const port of Object.values(ANVIL_PORT)) await anvilRpc('anvil_setBalance', [address, '0x56bc75e2d63100000'], port);
-  await sendMined({
-    from: BRIDGE_ATTESTER,
-    to: BRIDGE_TOKEN,
-    data: `0x867904b4${word(address)}${word((100_000_000).toString(16))}`,
-    value: '0x0',
-  });
-  console.log(
-    `bridge funding for ${address}: TEST ETH on chains ${Object.keys(ANVIL_PORT).join(' and ')}, 100 TEST USDC on ${TEST_CHAIN_ID}`,
-  );
-}
-
 async function cmdGate(state, network) {
   if (!['open', 'closed'].includes(state) || ![undefined, 'second'].includes(network)) throw new Error('usage: gate open|closed [second]');
   const answer = await control(`?gate=${state}${network ? `&network=${network}` : ''}`);
@@ -568,9 +424,9 @@ async function cmdGate(state, network) {
 async function cmdFund(address, kind) {
   if (
     !/^0x[0-9a-fA-F]{40}$/.test(address ?? '') ||
-    ![undefined, 'stable', 'spam', 'venue', 'plain', 'reset', 'usdc', 'positions', 'bridge'].includes(kind)
+    ![undefined, 'stable', 'spam', 'venue', 'plain', 'reset', 'usdc', 'positions'].includes(kind)
   )
-    throw new Error('usage: fund <0x address> [stable|spam|venue|plain|reset|usdc|positions|bridge]');
+    throw new Error('usage: fund <0x address> [stable|spam|venue|plain|reset|usdc|positions]');
   const status = await chainStatus();
   if (status.chain !== 'running') {
     console.error('local-test-chain.no_chain: this stack runs no TEST chain (no anvil binary), so nothing can be funded');
@@ -580,7 +436,6 @@ async function cmdFund(address, kind) {
     console.error('local-test-chain.gate_closed: the TEST chain gate is closed; open it before funding');
     process.exit(1);
   }
-  if (kind === 'bridge') return fundBridge(address);
   const r = runSeedScript(['fund', address, ...(kind ? [kind] : []), ...(kind === 'positions' ? [chainRecordPath()] : [])]);
   console.log(r.output);
   if (r.status !== 0) process.exit(1);
@@ -595,7 +450,7 @@ if (runningAsCli) {
   else if (command === 'fund') await cmdFund(arg, extra);
   else {
     console.error(
-      'usage: local-test-chain.mjs serve | status | gate open|closed [second] | fund <address> [stable|spam|venue|plain|usdc|positions|bridge]',
+      'usage: local-test-chain.mjs serve | status | gate open|closed [second] | fund <address> [stable|spam|venue|plain|usdc|positions]',
     );
     process.exit(2);
   }
