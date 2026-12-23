@@ -31,6 +31,12 @@ function dropStoredKeys(): void {
 }
 
 let box: KeyStore | null = null;
+const onForget = new Set<() => void>();
+
+export function onForgetDeviceSessionKeys(listener: () => void): () => void {
+  onForget.add(listener);
+  return () => onForget.delete(listener);
+}
 
 export function tabKeyStore(): KeyStore {
   dropStoredKeys();
@@ -40,4 +46,5 @@ export function tabKeyStore(): KeyStore {
 
 export function forgetDeviceSessionKeys(store: KeyStore | null = tabKeyStore()): void {
   if (store) dropPrefixed(store);
+  for (const listener of onForget) listener();
 }
