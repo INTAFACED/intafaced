@@ -158,7 +158,7 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   // The TEST adapters behind a service's outside door have rows of their own; the stack starts the venues only with the
   // user-venue switch on, so one it left off reads "off". The wallet provider starts with every full stack.
   const ADAPTERS = ['test-venue', 'test-venue-b', 'test-wallet-provider'];
-  const PLAIN = ['postgres', 'nats', 'video-store', 'rail-statements', 'customer', 'invitation', 'apex', 'admin', 'team-tls', ...ADAPTERS];
+  const PLAIN = ['postgres', 'nats', 'rail-statements', 'customer', 'invitation', 'apex', 'admin', 'team-tls', ...ADAPTERS];
   const started = Object.keys(marker.ports)
     .filter((name) => name !== 'natsMonitor')
     .map((name) => (PLAIN.includes(name) ? name : `svc-${name}`));
