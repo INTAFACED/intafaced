@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 import {
   MemoryLedger,
   formatAmount,
@@ -217,6 +217,37 @@ describe('svc-token money PG-hard', () => {
       } finally {
         await restoreFeeSchedule(original);
       }
+    });
+
+    it('refuses to serve a discount at all when the row is unreadable', async () => {
+      const original = await readSchedule();
+      try {
+        await sql`UPDATE token.token_params SET fee_discount_schedule = '{"basis":"balance","tiers":[]}'::jsonb WHERE id = true`;
+        const fresh = new TokenService(sql, ledger, options);
+        await expect(fresh.accessOf(USER_A)).rejects.toMatchObject({ code: 'token.params_invalid' });
+      } finally {
+        await restoreFeeSchedule(original);
+      }
+    });
+  });
+
+  describe('a deployment whose token_params row is missing', () => {
+    let saved: Array<Record<string, unknown>>;
+
+    beforeEach(async () => {
+      saved = await sql<Array<Record<string, unknown>>>`SELECT * FROM token.token_params WHERE id = true`;
+      await sql`DELETE FROM token.token_params WHERE id = true`;
+    });
+
+    afterEach(async () => {
+      await sql`DELETE FROM token.token_params WHERE id = true`;
+      if (saved[0]) await sql`INSERT INTO token.token_params ${sql(saved[0] as never)}`;
+    });
+
+    const dbToken = () => new TokenService(sql, ledger, options);
+
+    it('refuses to price a fee discount rather than falling back to the compiled schedule', async () => {
+      await expect(dbToken().feeDiscountSchedule()).rejects.toMatchObject({ code: 'token.params_missing' });
     });
   });
 

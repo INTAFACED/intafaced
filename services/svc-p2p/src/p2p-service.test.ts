@@ -233,6 +233,32 @@ describe('svc-p2p escrow', () => {
   });
 
   describe('an order that goes well', () => {
+    describe('seller reminders', () => {
+      const WAIT = 60;
+      const reminders = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_reminder.sent');
+      const remindingService = (policy = { waitSeconds: WAIT, max: 2 }) => {
+        p2p = new P2pService(sql, bus, { ...options, reminders: policy });
+        return p2p;
+      };
+      const later = async (tradeId: string, seconds: number) => {
+        await sql`UPDATE p2p.p2p_trades SET fiat_sent_at = fiat_sent_at - make_interval(secs => ${seconds}) WHERE id = ${tradeId}`;
+        await sql`UPDATE p2p.trade_reminders SET reminded_at = reminded_at - make_interval(secs => ${seconds}) WHERE trade_id = ${tradeId}`;
+      };
+      const paid = async () => {
+        const trade = await escrowedTrade('100');
+        return deals.paid(trade.id);
+      };
+
+      it('only the buyer reminds; a stranger is told the order does not exist', async () => {
+        remindingService();
+        const trade = await paid();
+        await later(trade.id, WAIT);
+        await expect(p2p.remindSeller(trade.id, MAKER)).rejects.toMatchObject({ code: 'p2p.not_the_buyer' });
+        await expect(p2p.remindSeller(trade.id, crypto.randomUUID())).rejects.toMatchObject({ code: 'p2p.trade_not_found' });
+        expect(reminders()).toHaveLength(0);
+      });
+    });
+
     describe('amount mismatch reports', () => {
       const reporting = (toleranceBps: number | null = 50) => {
         p2p = new P2pService(sql, bus, { ...options, mismatchToleranceBps: toleranceBps });

@@ -143,6 +143,11 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(trade).toMatchObject({ status: 'created', escrowKind: 'contract' });
   });
 
+  it('the contract escrow is the buyer’s choice on a sell ad; a seller taking a buy ad is refused', async () => {
+    const { id } = await offer('buy', BUYER);
+    expect(await refusal(takeContract(id, SELLER))).toBe('p2p.contract_escrow_unavailable');
+  });
+
   // Catches: a buyer told to pay against a deal whose window has mostly or wholly run out.
   it('attaches only a locked deal carrying exactly the order’s terms, once', async () => {
     const { id } = await offer();
@@ -172,6 +177,29 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(escrowed.deadlines.paymentBy).toBe(new Date(paymentDeadline * 1000).toISOString());
     expect((await attach(deal())).status).toBe('escrowed');
     expect(await refusal(attach(deal({ dealId: '8' })))).toBe('p2p.escrow_deal_mismatch');
+  });
+
+  // Catches: a deal that moved on before the order recorded it refused for good, its coins held with no control in the app.
+  it('attaches a deal in the state the contract is in, and tells the seller when it is already paid', async () => {
+    const { id } = await offer();
+    for (const [index, [state, status]] of (
+      [
+        ['paid', 'fiat_sent'],
+        ['disputed', 'disputed'],
+        ['released', 'released'],
+        ['refunded', 'cancelled'],
+      ] as const
+    ).entries()) {
+      const trade = await takeContract(id);
+      const attached = await p2p.attachContractDeal({
+        tradeId: trade.id,
+        actorId: SELLER,
+        deal: deal({ dealId: String(100 + index), state, paymentDeadline: nowSeconds() - 60 }),
+      });
+      expect(attached).toMatchObject({ status, contract: { dealId: String(100 + index) } });
+      const notices = await sql`SELECT 1 FROM p2p.fiat_sent_notices WHERE trade_id = ${trade.id} AND handed_at IS NOT NULL`;
+      expect(notices).toHaveLength(state === 'paid' ? 1 : 0);
+    }
   });
 
   it('one deal backs one order, per contract, and only the order it names', async () => {
