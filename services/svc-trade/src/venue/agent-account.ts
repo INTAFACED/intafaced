@@ -12,6 +12,7 @@ import {
   assertAgentFundingWithinCap,
   hasSubAccountReads,
   isTestVenue,
+  VenueRefusalError,
   type AgentCap,
   type AgentDrainBounds,
   type AsOf,
@@ -28,12 +29,13 @@ import {
 import { agentAddressFor } from './agent-key.js';
 import { agentValidUntil } from './server-agent-keys.js';
 import { netFunding, NO_LIMITS, type AgentAccountRecord, type AgentAccountStore, type AgentMoveRecord } from './agent-account-store.js';
-import type { UserVenueDoor } from './user-venue-door.js';
+import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen } from './self-freeze.js';
 
-/** External: Hyperliquid takes an agent name of at most 16 characters. */
+/** External: Hyperliquid takes an agent name of at most 16 characters, and a sub-account name of at most 16. */
 const ASSISTANT_AGENT_NAME = 'assistant';
+const subAccountNameFor = (accountId: string) => `${ASSISTANT_AGENT_NAME}-${accountId.replace(/-/g, '').slice(-6)}`;
 
 export type AgentAccountCode =
   | 'agents.account_ceiling_unset'
@@ -55,6 +57,8 @@ export type AgentAccountCode =
   | 'agents.account_close_move_pending'
   | 'agents.account_request_invalid'
   | 'agents.account_venue_no_sub_accounts'
+  | 'agents.account_venue_volume'
+  | 'agents.account_name_taken'
   | 'agents.limit_ceiling_unset'
   | 'agents.limit_above_ceiling'
   | 'agents.order_size_cap_exceeded'
@@ -150,8 +154,12 @@ export interface AgentAccountView {
   readonly room: Amount;
   readonly moves: readonly AgentMoveView[];
   readonly balances: AsOf<readonly UserVenueBalance[]> | null;
+  /** The venue's own name for what was moved in: Hyperliquid lists a perpetual account's USDC as USDC-PERP. */
+  readonly balanceAsset: string;
   readonly next: NextSignature | null;
   readonly refusal: VenueRefusal | null;
+  /** Why the signature it waits for can't be prepared now. Nothing was signed or sent for it. */
+  readonly held: { readonly code: string; readonly message: string } | null;
   readonly test: boolean;
   readonly agentPermission: AgentPermissionView;
 }
@@ -251,6 +259,14 @@ function assertOpen(a: AgentAccountRecord): void {
   if (a.status !== 'open') throw new AgentAccountError('agents.account_not_open', `agent account ${a.accountId} is ${a.status}`, 409);
 }
 
+type Stopped = VenueRefusalError | UserVenueDoorError;
+
+function heldBy(stopped: Stopped): { code: string; message: string } {
+  return stopped instanceof VenueRefusalError
+    ? { code: `trade.venue.${stopped.refusal.code}`, message: stopped.refusal.detail }
+    : { code: stopped.code, message: stopped.message };
+}
+
 export class AgentAccounts {
   constructor(private readonly deps: AgentAccountsDeps) {}
 
@@ -347,7 +363,7 @@ export class AgentAccounts {
       venueId: venue.venue.id,
       owner,
       subAccount: null,
-      name: `assistant-${accountId.replace(/-/g, '').slice(-12)}`,
+      name: subAccountNameFor(accountId),
       asset: v.asset,
       cap,
       limits: NO_LIMITS,
@@ -382,6 +398,8 @@ export class AgentAccounts {
         409,
       );
     }
+    const leftover = await this.emptyLeftover(principal.userId, venue, owner);
+    await this.assertOpens(principal, record, { venue, opensSubAccount: leftover === null });
     await this.deps.stepUp.require({
       scope: AGENT_ACCOUNT_STEP_UP_SCOPE,
       userId: principal.userId,
@@ -401,9 +419,42 @@ export class AgentAccounts {
         state: 'pending',
         createdAt: record.createdAt,
       },
-      await this.emptyLeftover(principal.userId, venue, owner),
+      leftover,
     );
     return this.advance(principal, accountId);
+  }
+
+  /** What would stop the opening after the person confirmed it is asked before they confirm. */
+  private async assertOpens(
+    principal: Principal,
+    a: AgentAccountRecord,
+    { venue, opensSubAccount }: { venue: UserVenue & UserVenueSubAccountReads; opensSubAccount: boolean },
+  ): Promise<void> {
+    await this.deps.door.assertOwnerConnected(principal, a.owner, this.opening(a));
+    if (!opensSubAccount) return;
+    const main = this.main(a);
+    const [listed, stored, { value }] = await Promise.all([
+      venue.subAccounts(main),
+      this.deps.store.list(principal.userId),
+      venue.subAccountOpening(main),
+    ]);
+    if ([...listed.value, ...stored].some((s) => s.name === a.name)) {
+      throw new AgentAccountError(
+        'agents.account_name_taken',
+        `you already have a sub-account named ${a.name}; a new account needs a new id`,
+        409,
+      );
+    }
+    const rule = value.volumeRule;
+    if (rule && compare(rule.tradedVolume, rule.neededVolume) < 0) {
+      const [needed, traded] = [formatAmount(rule.neededVolume), formatAmount(rule.tradedVolume)];
+      throw new AgentAccountError(
+        'agents.account_venue_volume',
+        `${venue.venue.displayName} opens a sub-account only for a wallet that has traded at least ${needed} USD there, and it counts ${traded} USD for this one. Nothing was made`,
+        409,
+        { needed, traded },
+      );
+    }
   }
 
   /** External: a venue sub-account can't be deleted, and the venue opens it on the first signature. */
@@ -434,6 +485,10 @@ export class AgentAccounts {
     const rows = await this.deps.store.list(principal.userId);
     const views = await Promise.all(rows.map((a) => this.advance(principal, a.accountId)));
     return views.filter((v) => !(v.status === 'abandoned' && v.subAccount === null));
+  }
+
+  private opening(a: AgentAccountRecord): VenueIntent {
+    return { kind: 'create_sub_account', name: a.name, subAccountKey: createKey(a.accountId) };
   }
 
   private async prepare(principal: Principal, a: AgentAccountRecord, account: UserVenueAccount, intent: VenueIntent, actionKey: string) {
@@ -477,10 +532,25 @@ export class AgentAccounts {
   }
 
   async advance(principal: Principal, accountId: string): Promise<AgentAccountView> {
+    return (await this.read(principal, accountId)).view;
+  }
+
+  /** `stopped` is why the next signature can't be prepared: it belongs to this account, so it never hides the person's other ones. */
+  private async read(principal: Principal, accountId: string): Promise<{ view: AgentAccountView; stopped: Stopped | null }> {
     assertPerson(principal);
     let a = await this.account(principal, accountId);
     let next: NextSignature | null = null;
     let refusal: VenueRefusal | null = null;
+    let stopped: Stopped | null = null;
+    const ask = async (...step: Parameters<typeof this.nextFor> extends [unknown, unknown, ...infer Rest] ? Rest : never) => {
+      try {
+        return await this.nextFor(principal, a, ...step);
+      } catch (error) {
+        if (!(error instanceof VenueRefusalError || error instanceof UserVenueDoorError)) throw error;
+        stopped = error;
+        return null;
+      }
+    };
     const venue = await this.venue();
     const main = this.main(a);
 
@@ -498,14 +568,7 @@ export class AgentAccounts {
           }
         }
         if (a.status === 'opening' && a.subAccount === null) {
-          next = await this.nextFor(
-            principal,
-            a,
-            'open_sub_account',
-            main,
-            { kind: 'create_sub_account', name: a.name, subAccountKey: createKey(a.accountId) },
-            createKey(a.accountId),
-          );
+          next = await ask('open_sub_account', main, this.opening(a), createKey(a.accountId));
         }
       }
       if (a.status === 'opening' && a.subAccount !== null && next === null) {
@@ -521,9 +584,7 @@ export class AgentAccounts {
               stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
                 ? stored.prepared.intent.validUntil
                 : agentValidUntil(a.createdAt, venue.venue.agentValidityMaxMs);
-            next = await this.nextFor(
-              principal,
-              a,
+            next = await ask(
               'approve_agent',
               this.subOf(a),
               { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: ASSISTANT_AGENT_NAME, validUntil },
@@ -532,7 +593,7 @@ export class AgentAccounts {
           }
         }
       }
-      if (a.status === 'opening' && a.subAccount !== null && next === null) {
+      if (a.status === 'opening' && a.subAccount !== null && next === null && stopped === null) {
         const first = (await this.deps.store.moves(a.userId, a.accountId)).find((m) => m.moveId === a.accountId);
         if (!first) throw new Error(`agent account ${a.accountId} has no first move`);
         const settled = await this.settleMove(principal, a, first);
@@ -542,7 +603,7 @@ export class AgentAccounts {
           refusal = (await this.refusalOf(principal, moveKey(first.moveId))) ?? null;
           a = await this.abandoned(a);
         } else {
-          next = await this.nextFor(principal, a, 'move_in', main, this.transfer(venue, a, first), moveKey(first.moveId));
+          next = await ask('move_in', main, this.transfer(venue, a, first), moveKey(first.moveId));
         }
       }
     }
@@ -552,14 +613,16 @@ export class AgentAccounts {
       moves = await Promise.all(moves.map((m) => this.settleMove(principal, a, m)));
       const pending = moves.find((m) => m.state === 'pending');
       if (pending && next === null && a.status === 'open') {
-        next = await this.nextFor(
-          principal,
-          a,
+        next = await ask(
           pending.direction === 'into_sub_account' ? 'move_in' : 'move_out',
           main,
           this.transfer(venue, a, pending),
           moveKey(pending.moveId),
         );
+        if (await this.neverSignable(principal, pending, stopped)) {
+          await this.deps.store.settleMove(a.userId, pending.moveId, 'refused');
+          moves = moves.map((m) => (m === pending ? { ...m, state: 'refused' } : m));
+        }
       }
     }
     if (a.status === 'abandoned' && refusal === null) {
@@ -568,7 +631,17 @@ export class AgentAccounts {
         (await this.refusalOf(principal, approveKey(a.accountId))) ??
         (await this.refusalOf(principal, moveKey(a.accountId)));
     }
-    return this.view(a, moves, next, refusal, venue, a.subAccount ? await venue.balances(this.subOf(a)) : null);
+    const view = this.view(a, moves, next, refusal, venue, a.subAccount ? await venue.balances(this.subOf(a)) : null);
+    return { view: { ...view, held: stopped && heldBy(stopped) }, stopped };
+  }
+
+  /** The venue won't take this move and nothing was prepared to sign, so it would only stand in the way of the next one and of closing. */
+  private async neverSignable(principal: Principal, m: AgentMoveRecord, stopped: Stopped | null): Promise<boolean> {
+    return (
+      stopped instanceof VenueRefusalError &&
+      stopped.refusal.code !== 'venue_down' &&
+      (await this.deps.door.stored(principal, moveKey(m.moveId))) === null
+    );
   }
 
   private async refusalOf(principal: Principal, key: string): Promise<VenueRefusal | null> {
@@ -628,8 +701,10 @@ export class AgentAccounts {
         state: m.state,
       })),
       balances,
+      balanceAsset: subAccountTransferAssetOf(venue.venue, a.asset),
       next,
       refusal,
+      held: null,
       test: isTestVenue(venue.venue),
       agentPermission: permissionOf(venue),
     };
@@ -733,7 +808,9 @@ export class AgentAccounts {
     if (move.accountId !== a.accountId || move.direction !== direction || move.amount !== amount) {
       throw new AgentAccountError('agents.account_key_reused', `move ${moveId} was asked with other terms; a new move needs a new id`, 409);
     }
-    return this.advance(principal, accountId);
+    const { view, stopped } = await this.read(principal, accountId);
+    if (stopped) throw stopped;
+    return view;
   }
 
   /**
