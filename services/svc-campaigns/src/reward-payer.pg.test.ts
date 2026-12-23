@@ -24,7 +24,7 @@ import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
-import { FROZEN, RewardPayer, WALLET_SHORT, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
+import { FROZEN, NO_WALLET, RewardPayer, WALLET_SHORT, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
 import { TaskService } from './tasks.js';
 import type { VenueDeposit, VenueDepositRead, VenueDepositSource } from './venue-deposits.js';
 
@@ -545,6 +545,23 @@ if (!db) {
       await payer.pass();
       expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid' });
       await reconciles('10');
+    });
+
+    it('waits for a connected wallet: none at the claim and nothing is sent; one connected later is recorded on the next read and paid', async () => {
+      await seed('50', '20');
+      connected = [];
+      const reward = await claimed();
+      await payer.pass();
+      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed', reason: NO_WALLET });
+      expect(world.transfers).toEqual([]);
+      connected = [MY_WALLET];
+      await tasks.myRewards({ accountId: ME, forwarded: FORWARDED });
+      await payer.pass();
+      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid', payout: { toWallet: MY_WALLET } });
+      connected = ['0x2222222222222222222222222222222222222222'];
+      await tasks.myRewards({ accountId: ME, forwarded: FORWARDED });
+      expect((await recordOf(reward.rewardKey)).payout?.toWallet).toBe(MY_WALLET);
+      await reconciles('20');
     });
 
     it('never books one reward on another’s transfer: a second send of the same amount to the same wallet waits while the first is unknown (#9994)', async () => {

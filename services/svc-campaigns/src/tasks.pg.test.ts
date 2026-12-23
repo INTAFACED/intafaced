@@ -351,6 +351,18 @@ if (!db) {
       expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(parseAmount('10'));
     });
 
+    it('a sweep the fee account cannot cover is refused once and final', async () => {
+      await tasks.requestFunding({ reference: 'TEST-pot-5', sourceModule: 'trade', asset: 'USDC', amount: '5', actor: A });
+      const out = await tasks.approveFunding({ reference: 'TEST-pot-5', actor: B });
+      expect(out).toMatchObject({ state: 'refused', reason: 'ledger.insufficient_funds', ledgerTxId: null });
+      expect(
+        await code(tasks.requestFunding({ reference: 'TEST-pot-5', sourceModule: 'trade', asset: 'USDC', amount: '6', actor: A })),
+      ).toBe('campaigns.funding_reference_taken');
+      expect(await code(tasks.requestFunding({ reference: 'TEST-pot-6', sourceModule: 'trade', asset: 'USDC', amount: 5, actor: A }))).toBe(
+        'campaigns.number_on_wire',
+      );
+    });
+
     it('refuses a claim the budget has no room for', async () => {
       const c = await joined({ budget: { asset: 'USDC', limit: '10' } });
       await campaigns().join({ campaignId: c.id, accountId: YOU });
@@ -391,6 +403,43 @@ if (!db) {
     };
     const LOCKED: CampaignTasks = { ...STEPS, lock: { kind: 'locked', seconds: 600, step: UNLOCK } };
     const BONUS: CampaignTasks = { ...STEPS, lock: { kind: 'bonus', expirySeconds: 600, appliesTo: ['derivatives'] } };
+
+    it('My Rewards lists only my own rewards in plain status, with totals summed from the rows', async () => {
+      expect(await tasks.myRewards({ accountId: ME })).toEqual({ rewards: [], totals: [], more: false });
+      const paid = await joined();
+      const held = await joined({ tasks: { ...BONUS, holdSeconds: 3600 } });
+      const open = await joined({ reward: { asset: 'USDC', amount: '2.5' } });
+      const theirs = await joined({}, YOU);
+      await earnFees('20');
+      await fundPot('TEST-pot-hub', '20');
+      await tasks.onFill(fill(ME, { side: 'buy' }));
+      await tasks.onFill(fill(ME, { side: 'sell' }));
+      await tasks.onFill(fill(YOU, { side: 'buy' }));
+      await tasks.onFill(fill(YOU, { side: 'sell' }));
+      await tasks.claim({ campaignId: paid.id, accountId: ME });
+      await tasks.claim({ campaignId: held.id, accountId: ME });
+      wire.mode.frozen = true;
+      await tasks.claim({ campaignId: open.id, accountId: ME });
+      wire.mode.frozen = false;
+      await tasks.claim({ campaignId: theirs.id, accountId: YOU });
+      const mine = await tasks.myRewards({ accountId: ME });
+      expect(mine.rewards.map((r) => [r.campaignId, r.state, r.status]).sort()).toEqual(
+        [
+          [paid.id, 'owed', 'owed'],
+          [held.id, 'held', 'on_hold'],
+          [open.id, 'pending_retry', 'still_open'],
+        ].sort(),
+      );
+      expect(mine.rewards.every((r) => r.campaignName.startsWith('TEST task campaign'))).toBe(true);
+      expect(mine.rewards.find((r) => r.status === 'owed')!.owed?.txId).toBeTruthy();
+      expect(mine.rewards.find((r) => r.status === 'on_hold')!.holdUntil).toBeTruthy();
+      expect(mine.totals.sort((a, b) => a.status.localeCompare(b.status))).toEqual([
+        { status: 'on_hold', asset: 'USDC', amount: '10', count: 1 },
+        { status: 'owed', asset: 'USDC', amount: '10', count: 1 },
+        { status: 'still_open', asset: 'USDC', amount: '2.5', count: 1 },
+      ]);
+      expect(mine.more).toBe(false);
+    });
     const pot = (key: string) => book.balance(campaignLockAccount(key, 'USDC')).then((b) => b.amount);
     const syncLock = async (rewardKey: string, seconds = 600) => {
       await db!.sql`UPDATE campaigns.reward_intents

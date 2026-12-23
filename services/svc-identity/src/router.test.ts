@@ -949,6 +949,49 @@ describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', ()
   });
 });
 
+describe('affiliates.myAccruals (self-only durable accruals)', () => {
+  const OTHER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  it('returns only durable rows for the principal — never foreign beneficiary rows', async () => {
+    const store = new MemoryAccrualStore();
+    const r = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, accruals: store });
+    const at = new Date('2026-08-08T12:00:00.000Z');
+    await store.saveRows([
+      {
+        feeEventId: 'fee-mine',
+        beneficiaryId: USER,
+        payerId: PAYER,
+        hop: 0,
+        rate: '0.130',
+        feeAmount: '100',
+        commissionAmount: '13',
+        asset: 'USDT',
+        accruedAt: at,
+        sourceModule: 'trade',
+      },
+      {
+        feeEventId: 'fee-theirs',
+        beneficiaryId: OTHER,
+        payerId: PAYER,
+        hop: 0,
+        rate: '0.130',
+        feeAmount: '50',
+        commissionAmount: '6.5',
+        asset: 'USDT',
+        accruedAt: at,
+        sourceModule: 'pay',
+      },
+    ]);
+
+    const api = r.createCaller(await ctx(['identity:read'], { userId: USER }));
+    const out = await api.affiliates.myAccruals({ limit: 100 });
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0]!.beneficiaryId).toBe(USER);
+    expect(out.rows[0]!.commissionAmount).toBe('13');
+  });
+});
+
 describe('kyc document procedures — meta only, no free cross-user bytes', () => {
   const DOC_USER = USER;
 
