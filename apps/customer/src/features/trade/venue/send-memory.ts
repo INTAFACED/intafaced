@@ -1,8 +1,7 @@
 import type { ApiClient } from '../../../shared/api';
-import { parseAmount } from '../../../shared/money';
 import { clockTime } from '../../../shared/time';
-import type { VenueApi, VenueIntent, VenueOrder } from '../venue-api';
-import { findOutAll, type Found } from './find-out';
+import type { VenueApi, VenueIntent } from '../venue-api';
+import { didNothing, findOutAll, type Found } from './find-out';
 import type { ActionResult } from './send-action';
 import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type HoldBook, type Proof, type SentOrder } from './unanswered';
 
@@ -63,10 +62,6 @@ const WAITING: Found = { is: 'waiting' };
 /** Somebody has just pressed: an exchange that says nothing for this long hasn't answered. */
 const inTime = (asked: Promise<Found>): Promise<Found> =>
   Promise.race([asked.catch(() => WAITING), new Promise<Found>((resolve) => setTimeout(() => resolve(WAITING), ASK_MS))]);
-
-/** An order that rested nowhere and filled nothing changed nothing. */
-const didNothing = (order: VenueOrder | null): boolean =>
-  order !== null && order.status !== 'open' && !order.trigger && parseAmount(order.filled) === 0n;
 
 /**
  * The memory both fronts share, as today's desk uses it. An order of the same kind in the same market waits until the lost
@@ -178,6 +173,33 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
     },
   };
 }
+
+/** For what is no order, such as allowing a fee: an order gets no leave here. */
+export const noOrders = (words: string): SendMemory => ({
+  before: (action) => Promise.resolve(natureOf(action.intent) ? notAsked(words) : new LeaveToSend(action)),
+  leaving: (_leave, _proof, send) => send(),
+  answered: () => undefined,
+});
+const notAsked = (message: string): Refusal => ({ kind: 'refused', code: 'trade.venue_order_not_asked', message, beforeWallet: true });
+
+/**
+ * A plan of several steps asks the shared memory once. It holds its market in every tab from that answer until the last
+ * step is answered, and writes each step down itself, because it knows best what the exchange shows of it. So an order gets
+ * leave only while the plan that asked holds its market, and what isn't written down never leaves.
+ */
+export interface PlanInTurn {
+  readonly holds: (market: string) => boolean;
+  readonly wroteDown: (key: string) => boolean;
+  readonly words: string;
+}
+export const planMemory = ({ holds, wroteDown, words }: PlanInTurn): SendMemory => ({
+  before(action) {
+    const about = natureOf(action.intent);
+    return Promise.resolve(about && !holds(about.market) ? notAsked(words) : new LeaveToSend(action));
+  },
+  leaving: ({ action }, { key }, send) => (wroteDown(key) || wroteDown(action.key) ? send() : Promise.resolve(notAsked(words))),
+  answered: () => undefined,
+});
 
 /** The desk itself has shown this order: the other front still says it once. */
 export function shownOnDesk(owner: string, clientOrderId: string): void {

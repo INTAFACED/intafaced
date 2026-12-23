@@ -1,13 +1,19 @@
 import { createRoot } from 'react-dom/client';
+import { openPlug } from './live';
+import { Bare } from './testing/Bare';
 
-/** Draws the new front in the page. What it returns takes it away again. */
+/** Draws the new front in the page and starts its reads. What it returns takes both away again. */
 export function open(): () => void {
   // The head script does this before the first paint; a dev server has no head script.
   document.documentElement.removeAttribute('data-look');
   document.getElementById('boot-frame')?.remove();
   const element = document.getElementById('root');
   if (!element) throw new Error('Customer root element is missing');
+  const { plug, stop } = openPlug();
   const root = createRoot(element);
-  root.render(<main>INTAFACED</main>);
-  return () => root.unmount();
+  root.render(<Bare plug={plug} />);
+  return () => {
+    root.unmount();
+    stop();
+  };
 }

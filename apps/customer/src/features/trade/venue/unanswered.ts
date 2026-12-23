@@ -94,9 +94,12 @@ export function holdBook(owner: string, box: Box = localStorage) {
     put: (held: Held) => box.setItem(`${heldKey}${held.review}`, JSON.stringify(held)),
     drop,
     told,
-    /** What became of it is kept before the hold goes, so that a reload in between can't lose the answer. */
-    settle: ({ review, market, does, since }: Held, by: Front, { reached, words }: Pick<Told, 'reached' | 'words'>) => {
-      tell([{ review, market, does, since, at: Date.now(), words, reached, said: [by] }, ...told()]);
+    /**
+     * What became of it is kept before the hold goes, so that a reload in between can't lose the answer. `by`: the front that
+     * says it at this moment; null when nobody asked, and then every front still says it once.
+     */
+    settle: ({ review, market, does, since }: Held, by: Front | null, { reached, words }: Pick<Told, 'reached' | 'words'>) => {
+      tell([{ review, market, does, since, at: Date.now(), words, reached, said: by ? [by] : [] }, ...told()]);
       drop(review);
     },
     /** A lost order that did arrive, and that this front hasn't said yet. Asking for it is saying it. */
