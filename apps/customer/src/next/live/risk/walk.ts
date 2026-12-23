@@ -63,6 +63,25 @@ export interface Own {
   /** Why it takes no orders now. Null: it does. */
   readonly closed: (market: MarketId) => string | null;
 }
+/**
+ * What our own reading doesn't hold yet. The practice exchange lends nothing and works no order off piece by piece, and a market there
+ * says itself how much of its cap is taken; one without a cap says nothing. On any other exchange all three stay unknown, so with an
+ * account that is safe in every other way the answer stays a doubt.
+ */
+export function untold(
+  practice: boolean,
+  markets: readonly Pick<VenueMarket, 'symbol' | 'openInterest'>[] | null,
+): Pick<Own, 'loans' | 'full' | 'sliced'> {
+  if (!practice) return { loans: null, full: null, sliced: null };
+  const full = markets?.filter(({ openInterest: open }) => {
+    if (!open?.known) return false;
+    const cap = dec(open.value.capSize);
+    return cap !== null && of(open.value.size) >= cap;
+  });
+  // an answer that leaves the field out altogether says nothing about caps
+  const told = markets?.every(({ openInterest }) => openInterest !== undefined);
+  return { loans: '0', full: (told && full?.map(({ symbol }) => symbol)) || null, sliced: [] };
+}
 type Levels = readonly { readonly price: string; readonly size: string }[];
 
 const DAY_MS = 86_400_000;
