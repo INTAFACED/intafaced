@@ -1335,7 +1335,7 @@ export function Ticket({
     stated.sends();
     setRing(review.intent.side);
     const { together } = review;
-    const whole = await run(together?.intent ?? review.intent);
+    const whole = await run(together?.intent ?? review.intent, { reviewedAt: review.preview.asOf });
     const sentAt = Date.now();
     const answer = together ? entryAnswer(whole) : whole;
     sending.current = false;

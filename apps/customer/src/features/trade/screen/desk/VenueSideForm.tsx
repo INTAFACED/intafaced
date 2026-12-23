@@ -622,11 +622,11 @@ export function VenueSideForm({
     setReview({ intent: order, preview, heldBack: true });
   }
 
-  async function send(order: OrderIntent, atOnce?: AsOf<VenuePreview>) {
+  async function send(order: OrderIntent, atOnce?: AsOf<VenuePreview>, reviewedAt?: string) {
     setReview(null);
     setBusy(true);
     setSent(order);
-    const answer = await (atOnce ? run(order, { instant: true }) : run(order));
+    const answer = await (atOnce ? run(order, { instant: true }) : reviewedAt ? run(order, { reviewedAt }) : run(order));
     sending.current = false;
     setBusy(false);
     if (atOnce && answer.kind === 'refused' && REVIEWED_INSTEAD.has(answer.code ?? '')) return reviewInstead(order, atOnce);
@@ -660,7 +660,7 @@ export function VenueSideForm({
     }
     if (reviewedExits) return placeOnEngine(sent, turn, { exits: reviewedExits.exits });
     if (gtd) return placeOnEngine(sent, turn, expireAt ? { expireAt } : null);
-    await send(sent);
+    await send(sent, undefined, review.preview.asOf);
   }
 
   async function placeOnEngine(order: OrderIntent, turn: number, terms: { exits: SpotExits } | { expireAt: string } | null) {

@@ -8,6 +8,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { MarketHeld, type MarketClaim } from './market-claim.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
+import { SameOrderSent } from './same-order.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -146,6 +147,25 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await store.claimMarkets(loser, later(18_000), later(33_000));
     await store.abandonMarkets(loser);
     await store.claimMarkets(claimOf(10), later(18_000), later(33_000));
+  });
+
+  // Catches: the same reviewed order signed from several tabs in the same moment, on a market no claim holds (spot), and each of them sent.
+  it('signs one of the same order when its reviews are confirmed together, and another once that one was refused', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const start = new Date('2026-06-03T00:00:00.000Z');
+    const keys = [1, 2, 3, 4, 5, 6].map((n) => `order:${USER}:once:${n}`);
+    for (const [i, key] of keys.entries())
+      await store.insertOnce(USER, key, prepared(String(9500 + i), '60000'), start, { reviewedAt: start });
+    const at = new Date(start.getTime() + 1000);
+    const sign = (key: string) => store.signOnce(USER, key, { digest: '0xd', signature: '0xsig', signedBy: OWNER }, at);
+
+    const signed = await Promise.allSettled(keys.map(sign));
+    expect(signed.filter((s) => s.status === 'fulfilled')).toHaveLength(1);
+    for (const s of signed) if (s.status === 'rejected') expect(s.reason).toBeInstanceOf(SameOrderSent);
+    const winner = keys[signed.findIndex((s) => s.status === 'fulfilled')]!;
+    const refusal = { venueId: 'v', code: 'order_final', detail: 'x' } as const;
+    await store.recordOutcome(USER, winner, { definite: true, accepted: false, refusal, asOf: at }, at);
+    expect((await sign(keys.find((key) => key !== winner)!)).signature).not.toBeNull();
   });
 
   // Catches: a plain order and a close of another size that reach an empty market in the same moment and both get it, because no row is there yet to lock.

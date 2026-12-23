@@ -148,6 +148,7 @@ import {
   type MarketClaim,
   type MarketHolder,
 } from './market-claim.js';
+import { assertNotSentAlready, SameOrderSent } from './same-order.js';
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
@@ -351,6 +352,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_is_trigger'
   | 'trade.venue_whole_close_taken'
   | 'trade.venue_market_busy'
+  | 'trade.venue_same_order_sent'
   | ReviewCode
   | 'trade.venue_stop_left_open'
   | 'trade.equity_licence_unset'
@@ -731,6 +733,8 @@ export interface PrepareRequest {
   readonly instantMaxQuote?: string | null;
   readonly slippageBps?: number | null;
   readonly guard?: unknown;
+  /** The time of the preview the person confirmed (its `asOf`). The same order sent since then is not sent again. */
+  readonly reviewedAt?: string | null;
   readonly acceptedRiskTier?: number | null;
 }
 
@@ -792,6 +796,22 @@ function parseRequestDeadline(requestDeadline: string | null | undefined): numbe
   if (Number.isNaN(at)) invalid('requestDeadline must be an ISO-8601 timestamp');
   return at;
 }
+
+function reviewTime(at: string | null | undefined): Date | null {
+  if (at === undefined || at === null) return null;
+  if (typeof at !== 'string' || !ISO_TIMESTAMP_RE.test(at) || Number.isNaN(Date.parse(at)))
+    invalid('reviewedAt must be an ISO-8601 timestamp');
+  return new Date(at);
+}
+
+const saidOnce = (error: unknown) =>
+  error instanceof SameOrderSent
+    ? new UserVenueDoorError(
+        'this same order was already sent after you opened this review, so it is not sent twice. To place it once more, review it again. Nothing was sent',
+        'trade.venue_same_order_sent',
+        409,
+      )
+    : error;
 
 function assertRequestDeadline(requestDeadline: string | null | undefined, now: Date): void {
   const at = parseRequestDeadline(requestDeadline);
@@ -2552,6 +2572,7 @@ export class UserVenueDoor {
             : intent.kind === 'move_trigger' && personPresses(caller)
               ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
               : this.businessKey(intent, req.actionKey);
+    const reviewedAt = reviewTime(req.reviewedAt ?? guard?.quotedAt);
     const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
       const existing = await this.deps.store.find(principal.userId, key);
@@ -2730,14 +2751,22 @@ export class UserVenueDoor {
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
       );
       await this.assertConfirmed(confirmed(finalIntent), key);
+      if (reviewedAt) {
+        const sent = await this.deps.store.signedSince(principal.userId, reviewedAt);
+        assertNotSentAlready({ businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } }, sent);
+      }
       const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
     } catch (error) {
       await this.abandon(principal, key);
-      throw error;
+      throw saidOnce(error);
     }
-    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), { builderFeeBases: feeBases, guard });
+    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
+      builderFeeBases: feeBases,
+      guard,
+      reviewedAt,
+    });
     if (stored.prepared.digest !== prepared.digest) return this.reuse(stored, account, signer, finalIntent);
     return {
       actionKey: key,
@@ -3337,7 +3366,7 @@ export class UserVenueDoor {
           this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
         signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
-        throw markedBeforeSending(error);
+        throw markedBeforeSending(saidOnce(error));
       }
       await this.assertStandsBeforeSending(signed);
     }
