@@ -209,7 +209,9 @@
     font-size: 0;
   }
   /* The first six columns fill the panel between them, so the next starts past its edge and no figure is cut there. */
-  .pdm-table {
+  /* The container is the table's own box, not the scrolling list around it: the list is measured before it is given its
+     height, and as a container it restyled every row twice at each price (issue 16866). Both are equally wide. */
+  .pdm-table > .lt-market-table {
     container: markets / inline-size;
   }
   /* S01 at 1710: the ranks 16 in, the market's words 49.5 in from the panel's edge. */

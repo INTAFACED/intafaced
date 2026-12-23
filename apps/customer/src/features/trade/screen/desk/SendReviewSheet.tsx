@@ -20,6 +20,7 @@ export function SendReviewSheet<A, T>({
   asOf,
   note,
   signedBy = 'trading session',
+  startsOnConfirm = false,
   children,
 }: {
   review: SendReview<A, T>;
@@ -30,11 +31,14 @@ export function SendReviewSheet<A, T>({
   asOf: string | null;
   note?: string;
   signedBy?: 'trading session' | 'wallet or engine';
+  /** Opened from the keyboard to make a position safer, so the next fresh Enter confirms. It waits as long as a click does. */
+  startsOnConfirm?: boolean;
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
   const checking = review.stage === 'checking';
   const sessionFirst = useSessionFirst() && signedBy === 'trading session';
+  const onConfirm = startsOnConfirm && !sessionFirst;
   return (
     <Sheet
       open
@@ -45,14 +49,16 @@ export function SendReviewSheet<A, T>({
       testId={testId}
       footer={
         <>
-          <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
+          <Button tone="secondary" data-autofocus={onConfirm ? undefined : ''} onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
             {backLabel ?? t('Cancel')}
           </Button>
           {sessionFirst ? null : (
             <Button
               tone="primary"
               busy={checking}
-              disabled={!review.armed}
+              disabled={!review.armed && !onConfirm}
+              aria-disabled={!review.armed || undefined}
+              data-autofocus={onConfirm ? '' : undefined}
               onKeyDown={aHeldKeyPressesNothing}
               onClick={() => void review.confirm()}
             >

@@ -110,6 +110,7 @@ import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
 import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
+import { useRowStop } from './use-row-stop';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
@@ -301,7 +302,7 @@ export function Blotter({
           perps={perps}
           owner={owner}
           run={run}
-          venueName={status.venue.displayName}
+          status={status}
           reversesTogether={status.reversesTogether ?? (status.ordersPerAction ?? 1) >= 2}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
@@ -422,7 +423,7 @@ function PositionsTable({
   perps,
   owner,
   run,
-  venueName,
+  status,
   reversesTogether,
   closeSlippageBps,
   onDone,
@@ -440,7 +441,7 @@ function PositionsTable({
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
-  venueName: string;
+  status: VenueUp;
   reversesTogether: boolean;
   closeSlippageBps: number | null;
   onDone: () => void;
@@ -460,6 +461,7 @@ function PositionsTable({
   const pos = positionCopy.useCopy().t;
   const summit = useSummit();
   const docked = useAppProduct() === 'desktop';
+  const venueName = status.venue.displayName;
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -482,8 +484,9 @@ function PositionsTable({
     true,
     summit ? URGENT_FIRST : OPENING_SORT,
   );
-  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts);
-  const pick = useRowPick(rows, symbolOf, symbolOf);
+  const rowStop = useRowStop({ owner, reads: { ...reads, positions: said.data?.value ?? null }, perps, status, onDone, headAt: totalsAt });
+  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, rowStop.picked !== null);
+  const pick = useRowPick(rowStop.picked ? [] : rows, symbolOf, symbolOf);
   const inView = useRowInView();
   const closeOf = (row: VenuePosition) => (
     <CloseControl
@@ -498,6 +501,12 @@ function PositionsTable({
     />
   );
   const keysOf = (row: VenuePosition) => (
+    <>
+      {rowStop.isPicked(row.symbol) ? rowStop.keysCell() : ownKeysOf(row)}
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
+    </>
+  );
+  const ownKeysOf = (row: VenuePosition) => (
     <>
       <Button
         tone="secondary"
@@ -535,7 +544,6 @@ function PositionsTable({
           </Button>
         </>
       )}
-      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
@@ -654,7 +662,14 @@ function PositionsTable({
             key: 'stop',
             label: pos('Stop'),
             align: 'end' as const,
-            cell: (row: VenuePosition) => <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />,
+            cell: (row: VenuePosition) =>
+              rowStop.isPicked(row.symbol) ? (
+                rowStop.stopCell()
+              ) : (
+                <span {...(stopFor.get(row.symbol)?.kind === 'set' ? rowStop.tipOf(row.symbol) : {})}>
+                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />
+                </span>
+              ),
             cellMarks: () => ({ 'data-cell': 'stop' }),
           },
         ]
@@ -663,7 +678,13 @@ function PositionsTable({
     { key: 'actions', label: '', cell: closeOf, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
-    <div data-testid="venue-positions" data-lit-keys="row" data-last-known={said.quiet || undefined} {...(summit ? still.holds : {})}>
+    <div
+      data-testid="venue-positions"
+      data-lit-keys="row"
+      data-last-known={said.quiet || undefined}
+      {...(summit ? still.holds : {})}
+      {...rowStop.table}
+    >
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
@@ -685,8 +706,11 @@ function PositionsTable({
           empty={desk.empty}
         />
       )}
-      <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
+      {rowStop.head ?? (
+        <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
+      )}
       {said.quiet ? <LastSaidLine of={said.data} /> : <AsOfLine of={positions} />}
+      {rowStop.sheet}
       {open && dialogMarket && (open.kind === 'protect' || open.kind === 'stop') ? (
         <ProtectDialog
           market={dialogMarket}
@@ -779,6 +803,16 @@ function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
   const part = Number(percent);
   return part >= 1 && part <= 100 ? part : null;
+}
+
+/** What became of a close. It stands under its row, where it can end below the edge of the panel, so each new one brings itself into view. */
+function CloseSays({ children, ...line }: { children: string; role: string; className?: string; 'data-testid': string }) {
+  const reveal = useReveal<HTMLParagraphElement>(children, { onMount: true });
+  return (
+    <p {...line} ref={reveal}>
+      {children}
+    </p>
+  );
 }
 
 export function CloseControl({
@@ -970,7 +1004,6 @@ export function CloseControl({
     return order.status === 'filled' ? v('Outcome filled') : v('Read back', { status: word(v, 'status', order.status) });
   }
   const sentEnd = result && settled.find(({ close }) => close.intent.clientOrderKey === result.key);
-  const revealEnd = useReveal<HTMLParagraphElement>(sentEnd?.order.status ?? '');
 
   const notes = (
     <>
@@ -985,9 +1018,9 @@ export function CloseControl({
         </p>
       ) : null}
       {refused ? (
-        <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
+        <CloseSays className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
           {refused}
-        </p>
+        </CloseSays>
       ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
@@ -995,29 +1028,29 @@ export function CloseControl({
         </p>
       ) : null}
       {result ? (
-        <p role="status" data-testid="venue-close-outcome" ref={revealEnd}>
+        <CloseSays role="status" data-testid="venue-close-outcome">
           {t('Close sent', {
             amount: shown(displayAmount(result.amount)),
             asset: result.asset,
             outcome: sentEnd ? endSaid(sentEnd.order) : outcomeText(v, result.result),
           })}
-        </p>
+        </CloseSays>
       ) : null}
       {settled
         .filter(({ close }) => close.intent.clientOrderKey !== saidNow)
         .map(({ close, order }) => (
-          <p key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
+          <CloseSays key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
             {closeSaid(close, endSaid(order))}
-          </p>
+          </CloseSays>
         ))}
       {lost
         .filter((one) => one.state !== 'sending')
         .map((one) => (
           <Fragment key={one.intent.clientOrderKey}>
             {one.intent.clientOrderKey === saidNow ? null : (
-              <p role="status" data-testid="venue-close-unanswered">
+              <CloseSays role="status" data-testid="venue-close-unanswered">
                 {closeSaid(one, outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }))}
-              </p>
+              </CloseSays>
             )}
             {one.clientOrderId ? (
               <ReadBack

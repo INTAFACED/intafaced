@@ -28,6 +28,10 @@ import { stamp } from '../../../shared/time';
 
 const READ_EVERY_MS = 3_000;
 
+/** A list of routes that failed is asked for again after 5, 10 and 20 seconds, then every 30, and never before the venue said it may. */
+const routesAgainMs = (failure: { retryAfterSeconds?: number }, attempt: number) =>
+  Math.max(Math.min(5_000 * 2 ** attempt, 30_000), (failure.retryAfterSeconds ?? 0) * 1_000);
+
 const time = (iso: string) => stamp(iso);
 
 export function VenueDeposit(props: {
@@ -43,7 +47,7 @@ export function VenueDeposit(props: {
   const owner = wallet.address.toLowerCase();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const status = useResource((signal) => account.status(signal), `venue-deposit-status:${owner}`);
-  const routes = useResource((signal) => account.depositRoutes(owner, signal), `venue-deposit-routes:${owner}`);
+  const routes = useResource((signal) => account.depositRoutes(owner, signal), `venue-deposit-routes:${owner}`, routesAgainMs);
   const door = status.resource.status === 'ready' ? status.resource.data : null;
   const open = door && door.enabled && door.available ? door : null;
   const route: VenueDepositRoute | null = open?.deposit ?? null;
@@ -103,7 +107,7 @@ export function VenueDeposit(props: {
   const asset = another ? another.asked && namedAsset(another.asked, route, listed) : (picked ?? coin);
   const found = asset === null ? null : assetWay(asset, route, listed);
   // An unread list never says that the venue publishes no route.
-  const way = found?.kind === 'not_offered' && routes.resource.status !== 'ready' ? null : found;
+  const way = found?.kind === 'not_offered' && routes.resource.status !== 'ready' ? { kind: 'unread' as const } : found;
   const wallets = funds.data;
 
   async function deposit() {
@@ -239,7 +243,7 @@ export function VenueDeposit(props: {
             ) : null}
           </dl>
           {!paid ? <p role="status">{t('sentWaiting', { network })}</p> : null}
-          {credit.failure ? <p role="alert">{t('creditUnread', { message: credit.failure.message })}</p> : null}
+          {credit.failure ? <p role="alert">{t('creditUnread')}</p> : null}
           {paid?.status === 'reverted' ? <p role="alert">{t('reverted', { asset: coin })}</p> : null}
           {venueRead?.deposit?.status === 'confirming' ? (
             <p role="status" data-deposit-status="confirming">
@@ -314,8 +318,11 @@ export function VenueDeposit(props: {
             </form>
           ) : null}
           {routes.resource.status === 'loading' ? <p role="status">{t('routesLoading')}</p> : null}
-          {routes.resource.status === 'failed' ? (
-            <p role="alert">{t('routesUnread', { message: routes.resource.failure.message })}</p>
+          {routes.resource.status === 'failed' ? <p role="alert">{t('routesUnread')}</p> : null}
+          {asset !== null && way?.kind === 'unread' ? (
+            <p role="status" data-asset-way="unread">
+              {t('wayUnread', { asset })}
+            </p>
           ) : null}
           {asset !== null && way?.kind === 'other_route' ? (
             <div role="status" data-asset-way="other_route">

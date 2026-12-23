@@ -11,7 +11,7 @@ import { sessionLine } from './session-signer';
 import { sessionTabs } from './session-tabs';
 import { venueCopy } from './venue-copy';
 import { useVenueAccount } from './VenueKit';
-import { notRunningText, useDeskSessionHere, useSessionStart, type DeskSession } from './VenueSession';
+import { approvalWords, notRunningText, useDeskSessionHere, useSessionStart, type DeskSession } from './VenueSession';
 
 const LAST_STRETCH_MS = 15 * 60_000;
 const LOOK_AGAIN_MS = 15_000;
@@ -28,6 +28,7 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
   const { start, busy, said, unconnected } = useSessionStart(session, owner);
   const [, setNotNow] = useState<string | null>(null);
   const line = sessionLine(session.current, session.held);
+  const sent = approvalWords(session, t);
   const endsAt = line.line === 'live' ? line.validUntil : null;
   const now = useNow(endsAt ? LOOK_AGAIN_MS : null);
   const answer = said ? (
@@ -36,7 +37,7 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
     </p>
   ) : null;
   const connect = unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null;
-  if (line.line === 'live') {
+  if (line.line === 'live' && !sent) {
     const id = session.current?.sessionId ?? '';
     const left = endsAt ? Date.parse(endsAt) - now : Number.POSITIVE_INFINITY;
     if (!endsAt || left <= 0 || left > LAST_STRETCH_MS || putOff.has(id)) return null;
@@ -65,17 +66,24 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
       </section>
     );
   }
-  const { replaces } = session;
+  const replaces = sent ? null : session.replaces;
   return (
     <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session-offer">
-      <p role="status" className="lt-note" data-session={line.line}>
-        {line.line === 'none'
-          ? null
-          : `${line.line === 'elsewhere' ? t('Session left this tab') : notRunningText(line.line, session.current, t)} `}
+      <p role="status" className="lt-note" data-session={sent ? 'sent' : line.line}>
+        {sent
+          ? `${sent} `
+          : line.line === 'none' || line.line === 'live'
+            ? null
+            : `${line.line === 'elsewhere' ? t('Session left this tab') : notRunningText(line.line, session.current, t)} `}
         {t('Session lasts', { count: TRADING_SESSION_HOURS })}
       </p>
-      <Button size="sm" disabled={busy !== null} title={t('Session offer', { count: TRADING_SESSION_HOURS })} onClick={() => void start()}>
-        {busy === 'start' ? t('Session starting') : t('Session start')}
+      <Button
+        size="sm"
+        disabled={busy !== null || sent !== null}
+        title={t('Session offer', { count: TRADING_SESSION_HOURS })}
+        onClick={() => void start()}
+      >
+        {busy === 'start' && !sent ? t('Session starting') : t('Session start')}
       </Button>
       {replaces ? (
         <p role="status" className="lt-note">
