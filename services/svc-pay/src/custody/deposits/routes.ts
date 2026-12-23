@@ -1,18 +1,8 @@
 import type { FastifyInstance } from 'fastify';
-import type {
-  PayCustodyDepositAddressInput,
-  PayCustodyDepositAddressReply,
-  PayCustodyDepositCatalogue,
-  PayCustodyDepositRecordsReply,
-  ServiceAuthMode,
-  ServiceVerifier,
-} from '@intafaced/contracts';
+import type { PayCustodyDepositRecordsReply, ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import {
-  PAY_CUSTODY_DEPOSIT_ADDRESS_PATH,
   PAY_CUSTODY_DEPOSIT_CALLERS,
-  PAY_CUSTODY_DEPOSIT_CATALOGUE_PATH,
   PAY_CUSTODY_DEPOSIT_RECORDS_PATH,
-  payCustodyDepositAddressInputSchema,
   payCustodyDepositRecordsInputSchema,
 } from '@intafaced/contracts/pay-custody-deposit';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -22,8 +12,6 @@ export interface CustodyDepositRouteDeps {
   readonly internalSecret: string;
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly installRawBody?: boolean;
-  readonly catalogue: () => Promise<PayCustodyDepositCatalogue>;
-  readonly address: (input: PayCustodyDepositAddressInput) => Promise<PayCustodyDepositAddressReply>;
   readonly records: (input: ReturnType<typeof payCustodyDepositRecordsInputSchema.parse>) => Promise<PayCustodyDepositRecordsReply>;
 }
 
@@ -40,34 +28,6 @@ export function registerCustodyDepositRoutes(app: FastifyInstance, deps: Custody
     if (verified.service === null) return 'unauthenticated';
     return (PAY_CUSTODY_DEPOSIT_CALLERS as readonly string[]).includes(verified.service) ? 'ok' : 'forbidden';
   };
-
-  app.post(PAY_CUSTODY_DEPOSIT_CATALOGUE_PATH, async (req, reply) => {
-    const who = caller(req);
-    if (who === 'unauthenticated') return reply.code(401).send({ code: 'pay.unauthenticated' });
-    if (who === 'forbidden') return reply.code(403).send({ code: 'pay.custody_deposit_forbidden' });
-    const body = req.body;
-    if (body === null || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length > 0) {
-      return reply.code(400).send({ code: 'pay.custody_deposit_input' });
-    }
-    try {
-      return await deps.catalogue();
-    } catch {
-      return reply.code(503).send({ code: 'pay.custody_deposit_unavailable' });
-    }
-  });
-
-  app.post(PAY_CUSTODY_DEPOSIT_ADDRESS_PATH, async (req, reply) => {
-    const who = caller(req);
-    if (who === 'unauthenticated') return reply.code(401).send({ code: 'pay.unauthenticated' });
-    if (who === 'forbidden') return reply.code(403).send({ code: 'pay.custody_deposit_forbidden' });
-    const input = payCustodyDepositAddressInputSchema.safeParse(req.body);
-    if (!input.success) return reply.code(400).send({ code: 'pay.custody_deposit_input' });
-    try {
-      return await deps.address(input.data);
-    } catch {
-      return reply.code(503).send({ code: 'pay.custody_deposit_unavailable' });
-    }
-  });
 
   app.post(PAY_CUSTODY_DEPOSIT_RECORDS_PATH, async (req, reply) => {
     const who = caller(req);

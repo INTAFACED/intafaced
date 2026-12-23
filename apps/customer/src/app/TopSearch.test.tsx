@@ -11,6 +11,22 @@ import { setDefaultPoller } from '../data/poll';
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 let helpCap: number | null = null;
+let published: unknown[] | null = null;
+const PUBLISHED = [
+  ['kb-beta-guide', 'What you can do on the beta', 'Prices, balances and orders there are for trying things out.'],
+  ['kb-withdraw', 'Withdraw to your wallet', 'A withdrawal moves money from your trading account back to your own wallet.'],
+  ['kb-liquidation-price', 'How your liquidation price is set', 'It is where your margin runs too low to keep the position open.'],
+  ['kb-funding', 'When funding is paid', 'Longs and shorts pay each other a small amount.'],
+  ['kb-order-fees', 'What you pay on each order', 'Each order pays the fee of the venue, and fees differ by side.'],
+].map(([id, title, body]) => ({
+  id,
+  titleKey: 'support.kb.stored.title',
+  bodyKey: 'support.kb.stored.body',
+  title,
+  body,
+  language: 'en',
+  version: 2,
+}));
 
 const dialogRoot = () => document.body.querySelector<HTMLElement>('.finder-portal') ?? host;
 const input = () => document.body.querySelector<HTMLInputElement>('input[name="global-search"]')!;
@@ -63,6 +79,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   helpCap = null;
+  published = null;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
@@ -74,13 +91,8 @@ beforeEach(() => {
             status: 200,
           },
         )
-      : String(url).includes('searchKb')
-        ? new Response(
-            JSON.stringify({
-              result: { data: [{ id: 'kb-account-access', titleKey: 'support.kb.account_access.title', bodyKey: 'b', version: 1 }] },
-            }),
-            { status: 200 },
-          )
+      : String(url).includes('kbPopular') && published
+        ? new Response(JSON.stringify({ result: { data: published } }), { status: 200 })
         : new Response('{}', { status: 503 }),
   );
   host = document.createElement('div');
@@ -104,58 +116,64 @@ describe('header search: where a page lives and the Help group', () => {
     expect(rowTexts().find((text) => text?.includes('More > '))).toContain('Opens to its blockers');
   });
 
-  it('J-home-ia-02 #5: a search only a Help article matches lists the article and never says it found nothing', async () => {
-    vi.useFakeTimers();
-    await mount(3);
-    await type('zzqx nothing here');
-    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    expect(rowNames()).toEqual(['Sign-in and account access', 'Open Help']);
-    expect(dialogRoot().textContent).not.toContain('No results for');
-  });
-
-  // Catches: an address, a key or a recovery phrase pasted into the command window leaving the browser, or staying in its recent searches.
+  // Catches: “No results” for a question our published help answers, because its article is stored on the server or doesn't hold the whole sentence.
   it.each([
-    `0x${'1a'.repeat(20)}`,
-    'ab'.repeat(32),
-    'abandon ability able about above absent absorb abstract absurd abuse access accident',
-  ])('sends nothing pasted that names or opens an account: %s', async (pasted) => {
-    vi.useFakeTimers();
+    [
+      'the published list',
+      PUBLISHED,
+      [
+        ['liquidation', 'How your liquidation price is set'],
+        ['how do I withdraw money', 'Withdraw to your wallet'],
+        ['fees', 'What you pay on each order'],
+        ['what is funding', 'When funding is paid'],
+      ],
+    ],
+    [
+      'the articles in the app when the list can’t be read',
+      null,
+      [
+        ['how do I withdraw money', 'Deposits and withdrawals'],
+        ['i cannot sign in', 'Sign-in and account access'],
+      ],
+    ],
+  ] as const)('J-home-ia-02 #5: answers a question from %s, and never says it found nothing', async (_, list, questions) => {
+    published = list && [...list];
     await mount(3);
-    await type(pasted);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
-    await press('Enter', input());
-    const sent = fetcher.mock.calls.map(([url, init]) => `${decodeURIComponent(String(url))} ${String(init?.body ?? '')}`).join('\n');
-    expect(sent).not.toContain(pasted.slice(0, 20));
-    expect(JSON.stringify({ ...localStorage })).not.toContain(pasted.slice(0, 20));
-    await type('account access');
-    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
-    expect(fetcher.mock.calls.some(([url]) => String(url).includes('searchKb'))).toBe(true);
+    for (const [question, title] of questions) {
+      await type(question);
+      await vi.waitFor(async () => {
+        await act(async () => undefined);
+        expect(rowNames()).toEqual(expect.arrayContaining([title, 'Open Help']));
+      });
+      expect(dialogRoot().textContent).not.toContain('No results for');
+    }
   });
 
-  // Catches: the box asking help between two letters of a line it should still wait with, or claiming it found nothing meanwhile.
-  it('asks help nothing while three or more words are all on the BIP-39 list, and asks again from the first word that isn’t', async () => {
+  // Catches: an address, a key or a recovery phrase leaving the browser, or staying in its recent searches, whether it is pasted or typed by hand with a pause after every letter.
+  it.each([
+    ['an address', `0x${'1a2b3c4d5e'.repeat(4)}`],
+    ['a key', '9f3c7a51d2e84b06'.repeat(4)],
+    ['a phrase', 'abandon ability able about above absent absorb abstract absurd abuse access accident'],
+  ])('sends no part of %s, pasted or typed by hand', async (_, secret) => {
+    published = PUBLISHED;
     vi.useFakeTimers();
     await mount(3);
-    const typed = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
-    const asked = () => fetcher.mock.calls.map(([url]) => decodeURIComponent(String(url))).filter((url) => url.includes('searchKb'));
-    for (let end = 1; end <= typed.length; end += 1) {
-      await type(typed.slice(0, end));
-      await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    const settle = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await type(secret);
+    await settle(2_000);
+    await press('Enter', input());
+    if (!input()) await openBox();
+    for (let end = 1; end <= secret.length; end += 1) {
+      await type(secret.slice(0, end));
+      await settle(700);
     }
-    expect(asked().some((url) => url.includes('abandon ability'))).toBe(true);
-    expect(asked().filter((url) => /abandon ability a/.test(url))).toEqual([]);
-
-    await type('cancel limit order');
-    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    expect(asked().some((url) => url.includes('cancel limit order'))).toBe(false);
-    expect(rowNames()).toContain('Open Help');
-    expect(dialogRoot().textContent).toContain('Help isn’t searched for these words alone.');
-    expect(dialogRoot().textContent).not.toContain('No results for');
-
-    await type('cancel my limit order');
-    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    expect(asked().some((url) => url.includes('cancel my limit order'))).toBe(true);
-    expect(rowNames()).toContain('Sign-in and account access');
+    await press('Enter', input());
+    await settle(2_000);
+    const sent = fetcher.mock.calls.map(([url, init]) => `${decodeURIComponent(String(url))} ${String(init?.body ?? '')}`);
+    const parts = secret.includes(' ') ? secret.split(' ') : [secret.slice(0, 4)];
+    expect(sent.filter((request) => parts.some((part) => request.includes(part)))).toEqual([]);
+    expect(sent.filter((request) => request.includes('searchKb'))).toEqual([]);
+    expect(JSON.stringify({ ...localStorage })).not.toContain(secret.slice(0, 20));
   });
 
   // Catches: a shortcut opening an unreachable Finder behind the native Buy or Convert dialog.
