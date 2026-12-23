@@ -15,7 +15,7 @@ export interface WaitAsk {
   market: MarketId;
   when: When;
   /** What to do then, already fixed: a stop "2 %" away is a price here. Null: only tell me. */
-  then: Draft | null;
+  draft: Draft | null;
 }
 export interface Wait extends WaitAsk {
   id: string;
@@ -27,14 +27,14 @@ export interface Wait extends WaitAsk {
   at: Time;
   /** It ends then, whatever happened. */
   until: Time;
-  /** `ready`: it happened, and `then` lies there to be reviewed. `over`: `why` says how it ended. */
+  /** `ready`: it happened, and `draft` lies there to be reviewed. `over`: `why` says how it ended. */
   state: 'waiting' | 'ready' | 'over';
   /** The price that did it and when, as the market's candles say. `late`: nobody was looking then. */
   happened: { at: Time; price: Dec; words: string; late: boolean } | null;
   why: string | null;
   /** When the candle it waits for ends next. */
   closes: Time | null;
-  /** What `then` would do at that price, as the account stands now. */
+  /** What `draft` would do at that price, as the account stands now. */
   does: Preview | null;
 }
 /** A line while it is typed. */
@@ -45,7 +45,7 @@ export interface WaitLook {
   act: string;
   market: MarketId | null;
   when: When | null;
-  /** `then` at the price it waits for. */
+  /** `draft` at the price it waits for. */
   does: Preview | null;
   /** One sentence with the dollars: "Closes 0.125 BTC at 44,000 and brings −34.20 USDC." */
   effect: string;

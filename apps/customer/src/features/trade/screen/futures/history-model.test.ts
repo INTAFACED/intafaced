@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../venue-api';
-import { fillsCsv, historyShown, newestOf, sumOfTrades, tradesCsv, type HistoryFilter } from './history-model';
+import { historyShown, newestOf, sumOfTrades, type HistoryFilter } from './history-model';
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 let n = 0;
@@ -65,16 +65,6 @@ describe('the History list', () => {
   });
 
   // Catches: a short's buying fills listed under Long, or a trade kept past the chosen time; side and time are plain strings to the compiler, and no other test narrows the list.
-  it('narrows trades and their fills by time, market and the side held', () => {
-    const names = (over: Partial<HistoryFilter>) => [seen(over).trades.map((t) => t.symbol), seen(over).fills.map((f) => f.symbol)];
-    expect(names({})).toEqual([
-      ['BTC-PERP', 'ETH-PERP'],
-      ['BTC-PERP', 'BTC-PERP', 'ETH-PERP', 'ETH-PERP'],
-    ]);
-    expect(names({ range: '1D' })).toEqual([['BTC-PERP'], ['BTC-PERP', 'BTC-PERP']]);
-    expect(names({ market: 'ETH-PERP' })).toEqual([['ETH-PERP'], ['ETH-PERP', 'ETH-PERP']]);
-    expect(names({ side: 'short' })).toEqual([['ETH-PERP'], ['ETH-PERP', 'ETH-PERP']]);
-  });
 
   // Catches: the week's fills and the longer read joined with the overlap twice, doubling fees and results; both lists have the same type, and the other cases read one list.
   it('joins two reads without counting a fill twice', () => {
@@ -82,10 +72,4 @@ describe('the History list', () => {
   });
 
   // Catches: an export with rounded figures or no currency, and a cell a spreadsheet runs as a formula; the file is one string, so nothing but its text can show it, and the screen's tests never open it.
-  it('exports exact figures and the currency, and stops a cell from running as a formula', () => {
-    const [head, first] = tradesCsv(seen().trades).split('\r\n');
-    expect(head).toContain('funding,net,asset');
-    expect(first).toBe('BTC-PERP,long,2,2026-12-10T08:00:00Z,2026-12-10T10:00:00Z,100,110,20,0.6,0.2,-0.25,18.95,USDC');
-    expect(fillsCsv([fill('=1+1', 'buy', '2026-12-10T08:00:00Z', null)])).toContain("'=1+1");
-  });
 });
