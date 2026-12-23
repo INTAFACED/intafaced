@@ -579,7 +579,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   ] as const) {
     if (wanted === undefined || whole) continue;
     const placed = wanted === 'entry' ? evenOf(position, f, first) : { ok: true as const, at: wanted };
-    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    const change = placed.ok ? exitFor(position, f, role, placed.at, true) : placed;
     if (!change.ok) stops(field, change.code, change.words);
     else {
       to[role] = canonical((placed as { at: string }).at);
@@ -735,7 +735,14 @@ export function evenOf(position: VenuePosition, f: Facts, first?: First): Placed
 }
 
 /** One stop or target for the whole position at this price: what has to change for it, or why it can't stand there. */
-function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Placed<{ readonly changes: ExitChange[] }> {
+function exitFor(
+  position: VenuePosition,
+  f: Facts,
+  role: ExitLeg[0],
+  wanted: string,
+  /** A part of it closes first, so what stands now is for more than will be open. */
+  partGoes = false,
+): Placed<{ readonly changes: ExitChange[] }> {
   const { market } = f;
   const coin = coinOf(market.symbol);
   const name = role === 'stop_loss' ? 'stop' : 'target';
@@ -756,8 +763,11 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: st
     );
   const at = canonical(wanted);
   const now = exitsOn(position, f.orders, role);
-  const whole = now.length === 1 && compare(dec(now[0]!.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0 ? now[0]! : null;
-  if (whole) return { ok: true, changes: canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at }] };
+  const one = now.length === 1 ? now[0]! : null;
+  const covers = one ? compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) : -1;
+  if (one && covers >= 0 && canonical(one.trigger!.price) === at) return { ok: true, changes: [] };
+  // Moving keeps its size, and an exchange refuses a stop for more than is open.
+  if (one && covers === 0 && !partGoes) return { ok: true, changes: [{ kind: 'move', order: one, role, at }] };
   // The new one stands before an old one goes, so the position is never without.
   return { ok: true, changes: [{ kind: 'place', role, at }, ...now.map((order) => ({ kind: 'drop', order, role }) as const)] };
 }

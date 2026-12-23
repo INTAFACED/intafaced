@@ -333,7 +333,25 @@ describe('closing a part', () => {
     const answer = await running(tab.send(made));
     expect(answer).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
     expect(x.held(BTC)).toBe('0.2');
-    expect(x.resting(BTC)).toMatchObject([{ trigger: { price: '50001' } }]);
+    expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
+  });
+
+  // Catches: a stop moved with its old size after half has closed, which an exchange refuses as more than is open.
+  it('replaces a stop that is for more than is open, and keeps the old one when the new one is refused', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market' });
+    expect(x.resting(BTC)).toMatchObject([{ remaining: '0.4', trigger: { price: '48000' } }]);
+    const higher: Draft = { do: 'protect', market: BTC, stop: '49000', target: 'keep' };
+    x.faults.set(BTC, 'stops');
+    expect(await press(tab, higher)).toMatchObject({ result: 'refused' });
+    expect(x.resting(BTC)).toMatchObject([{ remaining: '0.4', trigger: { price: '48000' } }]);
+    x.faults.delete(BTC);
+    const made = await reviewed(tab, higher);
+    expect(made.words).toBe('Set the stop of your BTC long at 49,000, for all of it.');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
+    expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '49000' } }]);
   });
 
   it('puts the stop past the entry when the fees ask for it, and refuses while the price is not there yet', async () => {

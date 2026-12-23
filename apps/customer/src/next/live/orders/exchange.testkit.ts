@@ -161,6 +161,8 @@ export function exchange() {
     };
     const held = size.get(symbol) ?? ZERO;
     if (intent.trigger) {
+      // As the real one does: a stop that isn't part of an opening order may not be for more than is open.
+      if (!intent.parentClientOrderKey && amount > abs(held)) return refusal('reduce_only', 'larger than the position');
       orders.set(id, o);
       return accepted(o);
     }
