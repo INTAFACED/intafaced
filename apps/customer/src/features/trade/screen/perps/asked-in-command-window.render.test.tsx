@@ -914,6 +914,22 @@ describe('a review opens once, for what the person did last', () => {
     expect(windows()).toBe(0);
   });
 
+  // Catches: a cancel that is being signed taken off the page by a key meant for something else, so that nobody reads it was refused.
+  it('a cancel that was confirmed stays until its answer is read, whatever is typed or pressed meanwhile', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    run.mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+    await show({ orders: ORDERS });
+    await ask(CANCEL);
+    await press('venue-cancel-ask', 'Cancel 2 orders');
+    expect(run).toHaveBeenCalledTimes(1);
+    await typeElsewhere();
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await act(async () => movedOn());
+    await act(async () => answer({ kind: 'refused', code: 'venue.refused', message: 'TEST the exchange said no' }));
+    await pass(300);
+    expect(document.querySelector('.pd-asked')?.textContent).toContain('TEST the exchange said no');
+  });
+
   // Catches: the space bar of a sentence that was meant for another window pressing the button that sends.
   it('keys typed while the review comes up never reach its send button; the keyboard goes there once they stop', async () => {
     await ask(TYPED);

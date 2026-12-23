@@ -30,12 +30,14 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   const { owner } = parts;
   if (asked && asked.owner !== owner) setAsked(null);
   const box = useRef<HTMLDivElement>(null);
+  /** The review somebody pressed something in. It may be sending, without a window of its own while the wallet has one, so it stays. */
+  const pressed = useRef<typeof asked>(null);
   const openReview = (review: CancelAsk | PositionAsk | CloseManyAsk) => {
     if (!owner) return;
     const mine = { review, owner };
     setAsked(mine);
     askedNow(() => {
-      if (!box.current?.querySelector('dialog[open]')) setAsked((now) => (now === mine ? null : now));
+      if (pressed.current !== mine && !box.current?.querySelector('dialog[open]')) setAsked((now) => (now === mine ? null : now));
     });
   };
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
@@ -84,7 +86,12 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   const enterSends = review.byKey === true && review.kind !== 'flip' && !(review.kind === 'stop' && !review.price);
   return (
     <TypedLine.Provider value={enterSends}>
-      <div className="pd-asked" ref={box} data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
+      <div
+        className="pd-asked"
+        ref={box}
+        data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}
+        onClickCapture={() => (pressed.current = asked)}
+      >
         {review.kind === 'cancel' ? (
           <CancelHere parts={parts} owner={owner} asked={review} onClose={onClose} />
         ) : (
