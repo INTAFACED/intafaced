@@ -320,6 +320,75 @@ if (!db) {
       });
     });
 
+    it('a deposit step ticks once from the venue’s record of a deposit after the join; read again, or reported again, nothing changes (J-campaigns-02 #1)', async () => {
+      const DEPOSIT_STEPS: CampaignTasks = {
+        ...STEPS,
+        steps: [
+          { title: 'TEST deposit USDC', event: 'pay.deposit', market: null, side: null, count: 1, streakDays: null },
+          { title: 'TEST buy BTC', event: 'trade.fill', market: null, side: 'buy', count: 1, streakDays: null },
+        ],
+      };
+      const c = await joined({ tasks: DEPOSIT_STEPS });
+      const read = () => tasks.progress({ campaignId: c.id, accountId: ME, forwarded: FORWARDED });
+      expect(await read()).toMatchObject({ completed: 0, deposit: { source: 'unread', asOf: null } });
+      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).deposit).toEqual({ source: 'unread', asOf: null });
+      connected = [];
+      expect((await read()).deposit).toEqual({ source: 'no_wallet', asOf: null });
+      connected = [MY_WALLET];
+      const [member] = await db.sql<{ created_at: Date }[]>`SELECT created_at FROM campaigns.participations WHERE campaign_id = ${c.id}`;
+      const before = new Date(member!.created_at.getTime() - 60_000).toISOString();
+      const after = new Date(member!.created_at.getTime() + 1_000).toISOString();
+      venue.set(MY_WALLET, [
+        { depositRef: '0xold:0', asset: 'USDC', amount: '25', status: 'credited', seenAt: before },
+        { depositRef: '0xwait:0', asset: 'USDC', amount: '25', status: 'confirming', seenAt: after },
+        { depositRef: '0xeth:0', asset: 'ETH', amount: '1', status: 'credited', seenAt: after },
+      ]);
+      const none = await read();
+      expect(none.deposit?.source).toBe('read');
+      expect(none.steps.map((st) => st.done)).toEqual([0, 0]);
+      venue.get(MY_WALLET)!.push({ depositRef: '0xnew:0', asset: 'USDC', amount: '25', status: 'credited', seenAt: after });
+      const done = await read();
+      expect(done.steps.map((st) => st.done)).toEqual([1, 0]);
+      const events = () => db.sql<{ event_id: string; occurred_at: Date }[]>`
+        SELECT event_id, occurred_at FROM campaigns.task_progress WHERE campaign_id = ${c.id} ORDER BY event_id`;
+      expect(await events()).toEqual([{ event_id: `venue-deposit:${VENUE}:0xnew:0`, occurred_at: new Date(after) }]);
+      venue.get(MY_WALLET)!.push({ depositRef: '0xlater:0', asset: 'USDC', amount: '5', status: 'credited', seenAt: after });
+      for (let i = 0; i < 3; i += 1) expect((await read()).steps.map((st) => st.done)).toEqual([1, 0]);
+      expect(await events()).toHaveLength(1);
+      await tasks.onFill({ fillId: 'fill-deposit-1', userId: ME, marketId: 'm', side: 'buy', ts: after });
+      expect((await read()).completed).toBe(2);
+      expect(await events()).toHaveLength(2);
+      const s = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
+      const bad = (step: Partial<CampaignTasks['steps'][number]>) =>
+        s.create({ definition: definition({ tasks: { ...STEPS, steps: [{ ...DEPOSIT_STEPS.steps[0]!, ...step }] } }), actor: A }).then(
+          () => 'made',
+          (e: { code?: string }) => e.code,
+        );
+      expect(await bad({ count: 2 })).toBe('campaigns.tasks_invalid');
+      expect(await bad({ side: 'buy' })).toBe('campaigns.tasks_invalid');
+      expect(await bad({ market: 'BTC/USDT' })).toBe('campaigns.tasks_invalid');
+    });
+
+    it('reward money we paid a wallet, deposited back, does not tick a deposit step', async () => {
+      await seed('50', '20');
+      const reward = await claimed();
+      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
+      expect((await recordOf(reward.rewardKey)).state).toBe('paid');
+      const c = await joined({
+        tasks: {
+          ...STEPS,
+          steps: [{ title: 'TEST deposit USDC', event: 'pay.deposit', market: null, side: null, count: 1, streakDays: null }],
+        },
+      });
+      const read = () => tasks.progress({ campaignId: c.id, accountId: ME, forwarded: FORWARDED });
+      const after = '2040-01-01T00:00:01.000Z';
+      venue.set(MY_WALLET, [{ depositRef: '0xback:0', asset: 'USDC', amount: '10', status: 'credited', seenAt: after }]);
+      expect((await read()).completed).toBe(0);
+      venue.get(MY_WALLET)!.push({ depositRef: '0xmine:0', asset: 'USDC', amount: '1', status: 'credited', seenAt: after });
+      expect((await read()).completed).toBe(1);
+      await reconciles('20');
+    });
+
     it('the budget reservation moves to spent once; reserved, spent and left add up to the limit exactly; the rollback window closes at the payment; the network fee is ours', async () => {
       await seed('50', '20');
       const c = await joined({ budget: { asset: 'USDC', limit: '100.000000000000000001' } });

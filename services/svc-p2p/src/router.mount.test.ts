@@ -439,6 +439,40 @@ describe('svc-p2p mount — instruments.methods schema dual-control', () => {
     });
     expect(calls).toEqual([]);
   });
+
+  it('binds the cash and payment-note rules to the approval: the approved rules register, other rules refuse', async () => {
+    const fields = [{ key: 'iban', label: 'IBAN' }];
+    const noteRules = { guidance: 'Write only the order number.', forbidden: ['USDT'] };
+    const cashRules = { meetingGuidance: 'Meet in public.', proof: 'Count together.', releaseWindowSeconds: 600 };
+    const hash = p2pActionPayloadHash('p2p.method_register', {
+      methodId: registerInput.methodId,
+      country: registerInput.country,
+      label: registerInput.label,
+      fields: JSON.stringify(parseFieldSpecs(fields)),
+      enabled: 'preserve-or-default',
+      noteRules: JSON.stringify(noteRules),
+      cashRules: JSON.stringify(cashRules),
+    });
+    const approved = compliance(hashBoundApproval(hash));
+    await expect(
+      approved.caller.instruments.methods.register({ ...registerInput, fields, noteRules, cashRules, ...APPROVED }),
+    ).resolves.toMatchObject({ methodId: 'bank_transfer', confirmOperatorId: CONFIRM });
+    expect(approved.calls).toEqual([['register', expect.objectContaining({ noteRules, cashRules })]]);
+
+    const swapped = compliance(hashBoundApproval(hash));
+    await expect(
+      swapped.caller.instruments.methods.register({
+        ...registerInput,
+        fields,
+        noteRules,
+        cashRules: { ...cashRules, releaseWindowSeconds: 86_400 },
+        ...APPROVED,
+      }),
+    ).rejects.toThrow();
+    const dropped = compliance(hashBoundApproval(hash));
+    await expect(dropped.caller.instruments.methods.register({ ...registerInput, fields, noteRules, ...APPROVED })).rejects.toThrow();
+    expect([...swapped.calls, ...dropped.calls]).toEqual([]);
+  });
 });
 
 describe('svc-p2p mount — merchant API access', () => {
