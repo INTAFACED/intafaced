@@ -560,10 +560,11 @@ const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
 /**
  * External: An agent approval sent while the venue still removes an agent ended moments before is refused `agent_removal_pending`
  * (Hyperliquid holds the removal a few seconds). The same signed approval is sent again after each pause, at most this
- * many times: 4 pauses of 2 s, well inside the app's 15-second request timeout and this door's send claim.
+ * many times, and only while the pause and a send as slow as the last one still end before the app's 15-second request timeout.
  */
 const REMOVAL_PENDING_RESENDS = 4;
 const REMOVAL_PENDING_PAUSE_MS = 2_000;
+const REMOVAL_PENDING_WITHIN_MS = 12_000;
 const REMOVAL_PENDING_WORDS = 'the venue is still ending your last trading session; nothing was approved: try again in a few seconds';
 
 export function orderKeyOfIdempotencyKey(header: string | null | undefined): string {
@@ -3464,7 +3465,7 @@ export class UserVenueDoor {
         const outcome = await this.refuseUnsent(current, 'it expired before it was signed and sent: nothing reached the venue');
         return { actionKey: key, outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: current, signature, caller })), replayed: false };
+      return { ...(await this.send(principal, { key, row: current, signature, caller, at })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
@@ -3472,9 +3473,9 @@ export class UserVenueDoor {
 
   private async send(
     principal: Principal,
-    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
+    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller; at: Date },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
-    const { key, row, signature, caller } = req;
+    const { key, row, signature, caller, at } = req;
     let signed = row;
     if (!row.signature) {
       try {
@@ -3551,8 +3552,11 @@ export class UserVenueDoor {
         return { actionKey: key, outcome, readBack: readBackOf(outcome) };
       }
       const sent = signed.signature as VenueSignature;
+      const sentAt = this.deps.now().getTime();
       answered = await venue.submit(signed.prepared, sent);
-      answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent }, answered);
+      const tookMs = this.deps.now().getTime() - sentAt;
+      const until = at.getTime() + REMOVAL_PENDING_WITHIN_MS;
+      answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent, tookMs, until }, answered);
     } catch (error) {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';
       if (down && row.signature) {
@@ -3618,15 +3622,18 @@ export class UserVenueDoor {
 
   private async waitOutRemoval(
     venue: ConnectedUserVenue,
-    { prepared, signature }: { prepared: PreparedVenueAction; signature: VenueSignature },
+    { prepared, signature, tookMs, until }: { prepared: PreparedVenueAction; signature: VenueSignature; tookMs: number; until: number },
     first: VenueSubmitOutcome,
   ): Promise<VenueSubmitOutcome> {
     const pending = (o: VenueSubmitOutcome) => o.definite && !o.accepted && o.refusal.code === 'agent_removal_pending';
     if (prepared.intent.kind !== 'approve_agent' || !pending(first)) return first;
     const wait = this.deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     let answered = first;
+    let lastMs = tookMs;
     for (let i = 0; i < REMOVAL_PENDING_RESENDS && pending(answered); i++) {
+      if (this.deps.now().getTime() + REMOVAL_PENDING_PAUSE_MS + lastMs > until) break;
       await wait(REMOVAL_PENDING_PAUSE_MS);
+      const sentAt = this.deps.now().getTime();
       let again: VenueSubmitOutcome;
       try {
         again = await venue.submit(prepared, signature);
@@ -3634,6 +3641,7 @@ export class UserVenueDoor {
         if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') break;
         throw error;
       }
+      lastMs = this.deps.now().getTime() - sentAt;
       if (!again.definite && again.reason === 'already_submitted') break;
       answered = again;
     }

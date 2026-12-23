@@ -83,7 +83,9 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           path: .base
-          sparse-checkout: tooling
+          sparse-checkout: |
+            tooling
+            docs/roadmap
           persist-credentials: false
       - name: Main's Node version
         run: '[ -f .base/.node-version ] || { mkdir -p .base && cp .node-version .base/.node-version; }'

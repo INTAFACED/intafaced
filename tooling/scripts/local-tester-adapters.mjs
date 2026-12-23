@@ -34,7 +34,7 @@ function recordedUsdToken(stateDir, read = (file) => fs.readFileSync(file, 'utf8
 
 async function chain(stateDir) {
   const chainModule = await import('./local-test-chain.mjs');
-  const { TEST_CHAIN_ID, installTestBridge, runSeedScript } = chainModule;
+  const { TEST_CHAIN_ID, runSeedScript } = chainModule;
   fs.rmSync(chainRecordPath(stateDir), { force: true });
   const child = spawn(process.execPath, [path.join(SCRIPTS, 'local-test-chain.mjs'), 'serve'], { stdio: 'inherit', env: process.env });
   const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code ?? 1)));
@@ -48,7 +48,6 @@ async function chain(stateDir) {
     }
     await sleep(500);
   }
-  await installTestBridge();
   const seeded = runSeedScript(['seed', chainRecordPath(stateDir)]);
   console.log(`chain: ${seeded.output.split('\n').pop()}`);
   if (seeded.status !== 0) {
