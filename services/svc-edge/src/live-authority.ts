@@ -43,7 +43,11 @@ type Shared =
   | { status: 'refused'; code?: AuthorityRefusalCode }
   | { status: 'unavailable' };
 
-const inFlight = new Map<string, Promise<Shared>>();
+const POSITIVE_CACHE_PRUNE_THRESHOLD = 1024;
+
+type InFlight = { readonly promise: Promise<Shared>; readonly timeoutMs: number };
+
+const inFlight = new Map<string, InFlight>();
 const positive = new Map<string, { until: number; value: Extract<Shared, { status: 'eligible' }> }>();
 
 export function resetEdgeAuthorityState(): void {
@@ -51,9 +55,26 @@ export function resetEdgeAuthorityState(): void {
   positive.clear();
 }
 
-function cacheKey(principal: Principal, base: string, timeoutMs: number): string {
+function cacheKey(principal: Principal, base: string): string {
   const credential = principal.kid ? `api_key:${principal.kid.toLowerCase()}` : `session:${principal.sid.toLowerCase()}`;
-  return `${base}|${principal.userId.toLowerCase()}|${credential}|${principal.sub_account?.toLowerCase() ?? ''}|${timeoutMs}`;
+  return `${base}|${principal.userId.toLowerCase()}|${credential}|${principal.sub_account?.toLowerCase() ?? ''}`;
+}
+
+function pruneExpiredPositive(nowMs: number): void {
+  if (positive.size <= POSITIVE_CACHE_PRUNE_THRESHOLD) return;
+  for (const [k, entry] of positive) {
+    if (entry.until <= nowMs) positive.delete(k);
+  }
+}
+
+function awaitWithTimeout(promise: Promise<Shared>, timeoutMs: number): Promise<Shared> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<Shared>((resolve) => {
+    timer = setTimeout(() => resolve(UNAVAILABLE), timeoutMs);
+  });
+  return Promise.race([promise, limit]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
 }
 
 export async function readEdgeAuthority(principal: Principal, options: EdgeAuthorityOptions): Promise<AuthorityRead> {
@@ -86,24 +107,30 @@ export async function readEdgeAuthority(principal: Principal, options: EdgeAutho
 
   const timeoutMs = options.timeoutMs ?? STRICT_TIMEOUT_MS;
   const cacheMs = Math.max(0, Math.min(options.positiveCacheMs ?? 0, AUTHORITY_POSITIVE_CACHE_MAX_MS));
-  const key = cacheKey(principal, base, timeoutMs);
+  const key = cacheKey(principal, base);
 
   let shared: Shared | undefined;
+  const nowMs = Date.now();
   const hit = cacheMs > 0 ? positive.get(key) : undefined;
   if (hit) {
-    if (hit.until > Date.now() && Date.parse(hit.value.proof.leaseExpiresAt) > Date.now()) shared = hit.value;
+    if (hit.until > nowMs && Date.parse(hit.value.proof.leaseExpiresAt) > nowMs) shared = hit.value;
     else positive.delete(key);
   }
   if (!shared) {
-    let flight = inFlight.get(key);
-    if (!flight) {
-      flight = fetchShared(principal, base, secret, subject.data, timeoutMs, options.fetch, options.s2s).finally(() => {
-        inFlight.delete(key);
+    const existing = inFlight.get(key);
+    if (existing && existing.timeoutMs >= timeoutMs) {
+      shared = existing.timeoutMs === timeoutMs ? await existing.promise : await awaitWithTimeout(existing.promise, timeoutMs);
+    } else {
+      const promise = fetchShared(principal, base, secret, subject.data, timeoutMs, options.fetch, options.s2s).finally(() => {
+        if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
       });
-      inFlight.set(key, flight);
+      if (!existing || timeoutMs > existing.timeoutMs) {
+        inFlight.set(key, { promise, timeoutMs });
+      }
+      shared = await promise;
     }
-    shared = await flight;
     if (shared.status === 'eligible' && cacheMs > 0) {
+      pruneExpiredPositive(Date.now());
       positive.set(key, { until: Date.now() + cacheMs, value: shared });
     } else if (shared.status !== 'eligible') {
       positive.delete(key);
