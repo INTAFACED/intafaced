@@ -140,6 +140,58 @@ fn declines_above_the_per_authorisation_ceiling() {
 }
 
 #[test]
+fn re_drives_an_approved_pending_hold_at_the_stored_amount_and_a_second_post_does_not_move_it_again()
+ {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    k.ledger.fail_on("withdraw.hold:", Fail::LoseReplyOnce);
+    assert_eq!(authorize(&k, &c, "auth-1", "10").0, 500);
+    let r = auth_row(&k, &c, "auth-1");
+    let auth = r[4].clone().unwrap();
+    assert_eq!(amount_text(r[3].clone()), "10");
+    assert_eq!(r[1].as_deref(), Some("pending"));
+    let posted = k.ledger.tx_id(&format!("withdraw.hold:{auth}")).unwrap();
+    let journal = k.ledger.journal_len();
+    let redriven = authorize(&k, &c, "auth-1", "80").ok();
+    assert_eq!(id(&redriven), auth);
+    assert_eq!(text(&redriven, "amount"), "10");
+    let r = auth_row(&k, &c, "auth-1");
+    assert_eq!(r[1].as_deref(), Some("settled"));
+    assert_eq!(r[2].as_deref(), Some(posted.as_str()));
+    assert_eq!(k.ledger.journal_len(), journal);
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "10");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "490");
+    let hold = k.ledger.input_of(&format!("withdraw.hold:{auth}")).unwrap();
+    assert_eq!(text(&hold, "withdrawalId"), auth);
+    assert_eq!(text(&hold, "amount"), "10");
+    authorize(&k, &c, "auth-1", "80").ok();
+    assert_eq!(
+        auth_row(&k, &c, "auth-1")[2].as_deref(),
+        Some(posted.as_str())
+    );
+    assert_eq!(k.ledger.journal_len(), journal);
+}
+
+#[test]
+fn leaves_the_pending_hold_and_throws_when_a_re_drive_cannot_reach_the_ledger() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    k.ledger.fail_on("withdraw.hold:", Fail::Unknown);
+    assert_eq!(authorize(&k, &c, "auth-1", "10").0, 500);
+    assert_eq!(authorize(&k, &c, "auth-1", "80").0, 500);
+    let r = auth_row(&k, &c, "auth-1");
+    assert_eq!(
+        (r[0].as_deref(), r[1].as_deref(), r[2].as_deref()),
+        (Some("approved"), Some("pending"), None)
+    );
+    assert_eq!(amount_text(r[3].clone()), "10");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
+    assert_eq!(k.ledger.booked("withdraw.hold:"), 0);
+}
+
+#[test]
 fn captures_part_of_an_authorisation_and_returns_the_remainder_in_the_same_pass() {
     let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
@@ -238,276 +290,6 @@ fn an_unknown_capture_outcome_stays_pending_refuses_a_reversal_and_a_retry_re_dr
 }
 
 #[test]
-fn refuses_a_settlement_that_disagrees_with_the_amount_its_row_was_claimed_for() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
-    k.ledger.fail_on("withdraw.settle", Fail::Unknown);
-    assert_eq!(capture(&k, &c, "auth-1", "40").0, 500);
-    k.ledger.heal();
-    assert_eq!(
-        capture(&k, &c, "auth-1", "100").code(),
-        "bank.card_settlement_amount_conflict"
-    );
-    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "100");
-    let r = capture(&k, &c, "auth-1", "40").ok();
-    assert_eq!(text(&r, "captured"), "40");
-    assert_eq!(text(&r, "returned"), "60");
-    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
-}
-
-#[test]
-fn refuses_a_capture_larger_than_what_was_authorised_and_held() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    authorize(&k, &c, "auth-1", "120").ok();
-    assert_eq!(
-        capture(&k, &c, "auth-1", "120.000000000000000001").code(),
-        "bank.card_capture_exceeds_authorization"
-    );
-}
-
-#[test]
-fn refuses_to_capture_against_a_declined_authorisation_which_holds_nothing() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "10");
-    let c = card(&k);
-    assert_eq!(
-        text(&authorize(&k, &c, "auth-1", "120").ok(), "decision"),
-        "declined"
-    );
-    assert_eq!(
-        capture(&k, &c, "auth-1", "120").code(),
-        "bank.card_authorization_declined"
-    );
-}
-
-#[test]
-fn conserves_value_across_issue_authorise_decline_partial_capture_and_reversal() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "1000");
-    let c = card(&k);
-    authorize(&k, &c, "auth-1", "300").ok();
-    capture(&k, &c, "auth-1", "180").ok();
-    authorize(&k, &c, "auth-2", "90").ok();
-    reverse(&k, &c, "auth-2").ok();
-    let declined = authorize(&k, &c, "auth-3", "5000").ok();
-    assert_eq!(text(&declined, "decision"), "declined");
-    assert_eq!(k.ledger.total("USDT"), "1000");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "820");
-    assert_eq!(k.ledger.rail("card-sim", "USDT"), "180");
-    assert_eq!(k.ledger.all_holds("USDT"), "0");
-}
-
-#[test]
-fn leaves_no_value_in_any_hold_account_once_every_authorisation_is_settled() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "1000");
-    let c = card(&k);
-    let a = id(&authorize(&k, &c, "auth-1", "100").ok());
-    let b = id(&authorize(&k, &c, "auth-2", "200").ok());
-    let d = id(&authorize(&k, &c, "auth-3", "300").ok());
-    capture(&k, &c, "auth-1", "100").ok();
-    capture(&k, &c, "auth-2", "50").ok();
-    reverse(&k, &c, "auth-3").ok();
-    for auth in [a, b, d] {
-        assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
-    }
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "850");
-    assert_eq!(k.ledger.total("USDT"), "1000");
-}
-
-#[test]
-fn a_card_move_without_its_founders_approval_moves_nothing() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    let bare = crate::card_ops_kit::call(
-        &k,
-        crate::card_ops_kit::OPERATOR,
-        crate::card_ops_kit::DESK,
-        "ops.cardAuthorize",
-        &Json::obj([
-            ("cardId", Json::str(c.clone())),
-            ("authorizationRef", Json::str("auth-1")),
-            ("amount", Json::str("10")),
-        ]),
-    );
-    assert_eq!(bare.code(), "action_approval.missing");
-    let wrong = k.desk.issue(
-        "bank.card_authorize",
-        &[
-            ("cardId".to_owned(), c.clone()),
-            ("authorizationRef".to_owned(), "auth-1".to_owned()),
-            ("amount".to_owned(), "10".to_owned()),
-        ],
-    );
-    let mut fields = vec![
-        ("cardId".to_owned(), Json::str(c.clone())),
-        ("authorizationRef".to_owned(), Json::str("auth-1")),
-        ("amount".to_owned(), Json::str("11")),
-    ];
-    fields.extend(wrong.into_iter().map(|(k2, v)| (k2.to_owned(), v)));
-    let refused = crate::card_ops_kit::call(
-        &k,
-        crate::card_ops_kit::OPERATOR,
-        crate::card_ops_kit::DESK,
-        "ops.cardAuthorize",
-        &Json::Object(fields),
-    );
-    assert_eq!(refused.code(), "action_approval.consume_failed");
-    assert_eq!(
-        count(&k, "SELECT count(*) FROM bank.card_authorizations"),
-        0
-    );
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
-}
-
-#[test]
-fn refuses_a_reverse_while_a_full_capture_claim_is_still_pending_and_does_not_report_the_capture_transaction_as_the_reversal()
- {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    let auth = id(&authorize(&k, &c, "auth-1", "120").ok());
-    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
-    assert_eq!(capture(&k, &c, "auth-1", "120").0, 500);
-    let capture_tx = k.ledger.tx_id(&format!("withdraw.settle:{auth}")).unwrap();
-    k.db.client()
-        .execute(
-            "UPDATE bank.card_settlements SET ledger_tx_id = $2 \
-              WHERE authorization_id = $1::text::uuid AND sequence = 0 AND status = 'pending'",
-            &[&auth, &capture_tx],
-        )
-        .unwrap();
-    assert_eq!(
-        settlements(&k, &auth),
-        vec![(
-            "capture".to_owned(),
-            "pending".to_owned(),
-            Some(capture_tx.clone())
-        )]
-    );
-    assert_eq!(
-        reverse(&k, &c, "auth-1").code(),
-        "bank.card_settlement_kind_conflict"
-    );
-    assert_eq!(
-        settlements(&k, &auth),
-        vec![(
-            "capture".to_owned(),
-            "pending".to_owned(),
-            Some(capture_tx.clone())
-        )]
-    );
-    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 0);
-    let redriven = capture(&k, &c, "auth-1", "120").ok();
-    assert_eq!(text(&redriven, "captureLedgerTxId"), capture_tx);
-    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
-    assert_eq!(
-        settlements(&k, &auth),
-        vec![(
-            "capture".to_owned(),
-            "pending".to_owned(),
-            Some(capture_tx.clone())
-        )]
-    );
-    assert_eq!(
-        reverse(&k, &c, "auth-1").code(),
-        "bank.card_settlement_kind_conflict"
-    );
-    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 0);
-    resume(&k, &c, "auth-1").ok();
-    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
-    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
-
-    let voided = id(&authorize(&k, &c, "auth-2", "80").ok());
-    k.ledger.fail_on("withdraw.reverse", Fail::LoseReplyOnce);
-    assert_eq!(reverse(&k, &c, "auth-2").0, 500);
-    assert_eq!(
-        capture(&k, &c, "auth-2", "80").code(),
-        "bank.card_settlement_kind_conflict"
-    );
-    assert_eq!(
-        kinds(&settlements(&k, &voided)),
-        vec![pair("reversal", "pending")]
-    );
-    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{voided}")), 0);
-    let reversed = reverse(&k, &c, "auth-2").ok();
-    assert_eq!(
-        Some(text(&reversed, "ledgerTxId")),
-        k.ledger.tx_id(&format!("withdraw.reverse:{voided}"))
-    );
-    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{voided}")), 1);
-    assert_eq!(k.ledger.held(&voided, HOLDER, "USDT"), "0");
-    assert_eq!(k.ledger.total("USDT"), "500");
-}
-
-#[test]
-fn refuses_an_authorisation_reference_this_card_has_never_seen() {
-    let Some(k) = plain() else { return };
-    let c = card(&k);
-    assert_eq!(
-        capture(&k, &c, "never", "1").code(),
-        "bank.card_authorization_not_found"
-    );
-}
-
-#[test]
-fn re_drives_an_approved_pending_hold_at_the_stored_amount_and_a_second_post_does_not_move_it_again()
- {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    k.ledger.fail_on("withdraw.hold:", Fail::LoseReplyOnce);
-    assert_eq!(authorize(&k, &c, "auth-1", "10").0, 500);
-    let r = auth_row(&k, &c, "auth-1");
-    let auth = r[4].clone().unwrap();
-    assert_eq!(amount_text(r[3].clone()), "10");
-    assert_eq!(r[1].as_deref(), Some("pending"));
-    let posted = k.ledger.tx_id(&format!("withdraw.hold:{auth}")).unwrap();
-    let journal = k.ledger.journal_len();
-    let redriven = authorize(&k, &c, "auth-1", "80").ok();
-    assert_eq!(id(&redriven), auth);
-    assert_eq!(text(&redriven, "amount"), "10");
-    let r = auth_row(&k, &c, "auth-1");
-    assert_eq!(r[1].as_deref(), Some("settled"));
-    assert_eq!(r[2].as_deref(), Some(posted.as_str()));
-    assert_eq!(k.ledger.journal_len(), journal);
-    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "10");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "490");
-    let hold = k.ledger.input_of(&format!("withdraw.hold:{auth}")).unwrap();
-    assert_eq!(text(&hold, "withdrawalId"), auth);
-    assert_eq!(text(&hold, "amount"), "10");
-    authorize(&k, &c, "auth-1", "80").ok();
-    assert_eq!(
-        auth_row(&k, &c, "auth-1")[2].as_deref(),
-        Some(posted.as_str())
-    );
-    assert_eq!(k.ledger.journal_len(), journal);
-}
-
-#[test]
-fn leaves_the_pending_hold_and_throws_when_a_re_drive_cannot_reach_the_ledger() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    k.ledger.fail_on("withdraw.hold:", Fail::Unknown);
-    assert_eq!(authorize(&k, &c, "auth-1", "10").0, 500);
-    assert_eq!(authorize(&k, &c, "auth-1", "80").0, 500);
-    let r = auth_row(&k, &c, "auth-1");
-    assert_eq!(
-        (r[0].as_deref(), r[1].as_deref(), r[2].as_deref()),
-        (Some("approved"), Some("pending"), None)
-    );
-    assert_eq!(amount_text(r[3].clone()), "10");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
-    assert_eq!(k.ledger.booked("withdraw.hold:"), 0);
-}
-
-#[test]
 fn lets_reverse_release_a_hold_after_a_definitely_refused_capture_rather_than_refusing_it_as_closed()
  {
     let Some(k) = plain() else { return };
@@ -603,6 +385,224 @@ fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once() {
     assert_eq!(k.ledger.booked("bank.transfer."), 1);
     assert_eq!(in_space(&k, &space), "0.7");
     assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+#[test]
+fn refuses_a_settlement_that_disagrees_with_the_amount_its_row_was_claimed_for() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
+    k.ledger.fail_on("withdraw.settle", Fail::Unknown);
+    assert_eq!(capture(&k, &c, "auth-1", "40").0, 500);
+    k.ledger.heal();
+    assert_eq!(
+        capture(&k, &c, "auth-1", "100").code(),
+        "bank.card_settlement_amount_conflict"
+    );
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "100");
+    let r = capture(&k, &c, "auth-1", "40").ok();
+    assert_eq!(text(&r, "captured"), "40");
+    assert_eq!(text(&r, "returned"), "60");
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
+}
+
+#[test]
+fn refuses_a_reverse_while_a_full_capture_claim_is_still_pending_and_does_not_report_the_capture_transaction_as_the_reversal()
+ {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    let auth = id(&authorize(&k, &c, "auth-1", "120").ok());
+    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
+    assert_eq!(capture(&k, &c, "auth-1", "120").0, 500);
+    let capture_tx = k.ledger.tx_id(&format!("withdraw.settle:{auth}")).unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.card_settlements SET ledger_tx_id = $2 \
+              WHERE authorization_id = $1::text::uuid AND sequence = 0 AND status = 'pending'",
+            &[&auth, &capture_tx],
+        )
+        .unwrap();
+    assert_eq!(
+        settlements(&k, &auth),
+        vec![(
+            "capture".to_owned(),
+            "pending".to_owned(),
+            Some(capture_tx.clone())
+        )]
+    );
+    assert_eq!(
+        reverse(&k, &c, "auth-1").code(),
+        "bank.card_settlement_kind_conflict"
+    );
+    assert_eq!(
+        settlements(&k, &auth),
+        vec![(
+            "capture".to_owned(),
+            "pending".to_owned(),
+            Some(capture_tx.clone())
+        )]
+    );
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 0);
+    let redriven = capture(&k, &c, "auth-1", "120").ok();
+    assert_eq!(text(&redriven, "captureLedgerTxId"), capture_tx);
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(
+        settlements(&k, &auth),
+        vec![(
+            "capture".to_owned(),
+            "pending".to_owned(),
+            Some(capture_tx.clone())
+        )]
+    );
+    assert_eq!(
+        reverse(&k, &c, "auth-1").code(),
+        "bank.card_settlement_kind_conflict"
+    );
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 0);
+    resume(&k, &c, "auth-1").ok();
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
+
+    let voided = id(&authorize(&k, &c, "auth-2", "80").ok());
+    k.ledger.fail_on("withdraw.reverse", Fail::LoseReplyOnce);
+    assert_eq!(reverse(&k, &c, "auth-2").0, 500);
+    assert_eq!(
+        capture(&k, &c, "auth-2", "80").code(),
+        "bank.card_settlement_kind_conflict"
+    );
+    assert_eq!(
+        kinds(&settlements(&k, &voided)),
+        vec![pair("reversal", "pending")]
+    );
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{voided}")), 0);
+    let reversed = reverse(&k, &c, "auth-2").ok();
+    assert_eq!(
+        Some(text(&reversed, "ledgerTxId")),
+        k.ledger.tx_id(&format!("withdraw.reverse:{voided}"))
+    );
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{voided}")), 1);
+    assert_eq!(k.ledger.held(&voided, HOLDER, "USDT"), "0");
+    assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+#[test]
+fn refuses_a_capture_larger_than_what_was_authorised_and_held() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    authorize(&k, &c, "auth-1", "120").ok();
+    assert_eq!(
+        capture(&k, &c, "auth-1", "120.000000000000000001").code(),
+        "bank.card_capture_exceeds_authorization"
+    );
+}
+
+#[test]
+fn refuses_to_capture_against_a_declined_authorisation_which_holds_nothing() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "10");
+    let c = card(&k);
+    assert_eq!(
+        text(&authorize(&k, &c, "auth-1", "120").ok(), "decision"),
+        "declined"
+    );
+    assert_eq!(
+        capture(&k, &c, "auth-1", "120").code(),
+        "bank.card_authorization_declined"
+    );
+}
+
+#[test]
+fn conserves_value_across_issue_authorise_decline_partial_capture_and_reversal() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "1000");
+    let c = card(&k);
+    authorize(&k, &c, "auth-1", "300").ok();
+    capture(&k, &c, "auth-1", "180").ok();
+    authorize(&k, &c, "auth-2", "90").ok();
+    reverse(&k, &c, "auth-2").ok();
+    let declined = authorize(&k, &c, "auth-3", "5000").ok();
+    assert_eq!(text(&declined, "decision"), "declined");
+    assert_eq!(k.ledger.total("USDT"), "1000");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "820");
+    assert_eq!(k.ledger.rail("card-sim", "USDT"), "180");
+    assert_eq!(k.ledger.all_holds("USDT"), "0");
+}
+
+#[test]
+fn refuses_an_authorisation_reference_this_card_has_never_seen() {
+    let Some(k) = plain() else { return };
+    let c = card(&k);
+    assert_eq!(
+        capture(&k, &c, "never", "1").code(),
+        "bank.card_authorization_not_found"
+    );
+}
+
+#[test]
+fn leaves_no_value_in_any_hold_account_once_every_authorisation_is_settled() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "1000");
+    let c = card(&k);
+    let a = id(&authorize(&k, &c, "auth-1", "100").ok());
+    let b = id(&authorize(&k, &c, "auth-2", "200").ok());
+    let d = id(&authorize(&k, &c, "auth-3", "300").ok());
+    capture(&k, &c, "auth-1", "100").ok();
+    capture(&k, &c, "auth-2", "50").ok();
+    reverse(&k, &c, "auth-3").ok();
+    for auth in [a, b, d] {
+        assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "0");
+    }
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "850");
+    assert_eq!(k.ledger.total("USDT"), "1000");
+}
+
+#[test]
+fn a_card_move_without_its_founders_approval_moves_nothing() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    let bare = crate::card_ops_kit::call(
+        &k,
+        crate::card_ops_kit::OPERATOR,
+        crate::card_ops_kit::DESK,
+        "ops.cardAuthorize",
+        &Json::obj([
+            ("cardId", Json::str(c.clone())),
+            ("authorizationRef", Json::str("auth-1")),
+            ("amount", Json::str("10")),
+        ]),
+    );
+    assert_eq!(bare.code(), "action_approval.missing");
+    let wrong = k.desk.issue(
+        "bank.card_authorize",
+        &[
+            ("cardId".to_owned(), c.clone()),
+            ("authorizationRef".to_owned(), "auth-1".to_owned()),
+            ("amount".to_owned(), "10".to_owned()),
+        ],
+    );
+    let mut fields = vec![
+        ("cardId".to_owned(), Json::str(c.clone())),
+        ("authorizationRef".to_owned(), Json::str("auth-1")),
+        ("amount".to_owned(), Json::str("11")),
+    ];
+    fields.extend(wrong.into_iter().map(|(k2, v)| (k2.to_owned(), v)));
+    let refused = crate::card_ops_kit::call(
+        &k,
+        crate::card_ops_kit::OPERATOR,
+        crate::card_ops_kit::DESK,
+        "ops.cardAuthorize",
+        &Json::Object(fields),
+    );
+    assert_eq!(refused.code(), "action_approval.consume_failed");
+    assert_eq!(
+        count(&k, "SELECT count(*) FROM bank.card_authorizations"),
+        0
+    );
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
 }
 
 #[test]

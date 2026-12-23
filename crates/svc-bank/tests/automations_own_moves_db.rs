@@ -84,6 +84,16 @@ fn ask_with(amount: &str, move_id: &str, key: &str) -> Ask {
     ask_to(Direction::In, amount, move_id, key)
 }
 
+fn ask_to(direction: Direction, amount: &str, move_id: &str, key: &str) -> Ask {
+    let message = own_move_message(direction, move_id, WALLET, "USDC", amount);
+    Ask {
+        direction,
+        move_id: move_id.to_owned(),
+        amount: amount.to_owned(),
+        signature: personal_sign(&message, key),
+    }
+}
+
 fn ask(amount: &str) -> Ask {
     ask_with(amount, &uuid(), KEY)
 }
@@ -466,6 +476,15 @@ fn to_wallet(b: &Bank, user: &str, a: &Ask) -> Answer {
     )
 }
 
+fn record_deposit(b: &Bank, user: &str, move_id: &str, deposit: &str) -> Answer {
+    call(
+        b,
+        user,
+        "ownMoves.recordDeposit",
+        &format!(r#"{{"moveId":"{move_id}","depositTx":"{deposit}"}}"#),
+    )
+}
+
 fn get(b: &Bank, user: &str, move_id: &str) -> Json {
     let listed = call(b, user, "ownMoves.list", r#"{"limit":50}"#).ok();
     let Json::Array(moves) = &listed else {
@@ -473,9 +492,13 @@ fn get(b: &Bank, user: &str, move_id: &str) -> Json {
     };
     moves
         .iter()
-        .find(|m| field(m, "moveId") == Json::str(move_id))
+        .find(|m| field(m, "id") == Json::str(move_id))
         .cloned()
         .unwrap()
+}
+
+fn list(b: &Bank, user: &str) -> Json {
+    call(b, user, "ownMoves.list", r#"{"limit":10}"#).ok()
 }
 
 fn balance_of(b: &Bank, account: &AccountRef) -> Option<Amount> {
@@ -533,6 +556,43 @@ fn sends_the_amount_from_the_main_balance_to_the_wallet_once_and_the_ledger_post
 }
 
 #[test]
+fn above_what_the_partner_reports_free_refuses_naming_its_figure_nothing_kept_nothing_moved_nothing_sent()
+ {
+    let Some(db) = db() else { return };
+    let b = wired(&db, Options::default());
+    assert_eq!(
+        to_wallet(&b, ADA, &ask("1000.01")).code(),
+        "bank.own_move_above_free"
+    );
+    let a = ask("1000.01");
+    let refused = b.door.automations_deps(b.door.now(), |d| {
+        own_moves::to_wallet(
+            d,
+            ADA,
+            &ToWallet {
+                direction: Direction::In,
+                move_id: &a.move_id,
+                asset_id: "USDC",
+                amount: &a.amount,
+                wallet: WALLET,
+                wallet_signature: &a.signature,
+            },
+        )
+    });
+    let Err(Refusal::Bank(e)) = refused else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(e.row.code, "bank.own_move_above_free");
+    assert_eq!(
+        e.message,
+        "TEST partner bank reports 1000 USDC free in your account, so 1000.01 USDC cannot move. Nothing was sent."
+    );
+    assert_eq!(b.sends.count(), 0);
+    assert_eq!(balance(&b), Some(amt("1000")));
+    assert_eq!(rows(&db), 0);
+}
+
+#[test]
 fn a_wallet_that_did_not_sign_this_move_or_signed_another_amount_is_refused_before_anything_is_kept()
  {
     let Some(db) = db() else { return };
@@ -553,6 +613,26 @@ fn a_wallet_that_did_not_sign_this_move_or_signed_another_amount_is_refused_befo
     assert_eq!(b.sends.count(), 0);
     assert_eq!(balance(&b), Some(amt("1000")));
     assert_eq!(rows(&db), 0);
+}
+
+#[test]
+fn a_listed_wallet_is_refused_with_the_lists_code_and_nothing_moves() {
+    let Some(db) = db() else { return };
+    let listed = wired(
+        &db,
+        Options {
+            sanctions: "*:0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            ..Options::default()
+        },
+    );
+    let code = to_wallet(&listed, ADA, &ask("10")).code();
+    assert!(
+        code.starts_with("bank.sanction") || code.starts_with("bank.destination"),
+        "{code}"
+    );
+    assert_eq!(code, "bank.destination_sanctions_listed");
+    assert_eq!(listed.sends.count(), 0);
+    assert_eq!(balance(&listed), Some(amt("1000")));
 }
 
 #[test]
@@ -591,48 +671,23 @@ fn a_send_cut_off_after_the_partner_moved_is_finished_by_asking_again_moved_once
 }
 
 #[test]
-fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_is_sent() {
+fn a_move_kept_before_a_crash_the_partner_never_asked_is_sent_once_when_asked_again() {
     let Some(db) = db() else { return };
-    let b = wired(
-        &db,
-        Options {
-            refuse_step_up: true,
-            ..Options::default()
-        },
-    );
-    let input = ask("600");
-    let none = call(&b, ADA, "ownMoves.toWallet", &to_wallet_input(&input, None));
-    assert_eq!(none.code(), "bank.step_up_required");
-    assert!(b.identity.asked.lock().unwrap().is_empty());
-    let refused = call(
-        &b,
-        ADA,
-        "ownMoves.toWallet",
-        &to_wallet_input(&input, Some("approval-1")),
-    );
-    assert_eq!(refused.code(), "bank.step_up_required");
-    let fields: Vec<(String, String)> = [
-        ("actor", ADA),
-        ("moveId", input.move_id.as_str()),
-        ("assetId", "USDC"),
-        ("amount", "600"),
-        ("wallet", WALLET),
-    ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
+    let b = wired(&db, Options::default());
+    let input = ask("250");
+    db.client()
+        .execute(
+            "INSERT INTO bank.own_moves (id, user_id, direction, asset_id, amount, wallet, status) \
+             VALUES ($1::text::uuid, $2, 'in', 'USDC', '250', $3, 'opening')",
+            &[&input.move_id, &ADA, &WALLET],
+        )
+        .unwrap();
     assert_eq!(
-        b.identity.asked.lock().unwrap().clone(),
-        vec![(
-            "approval-1".to_owned(),
-            STEP_UP_ACTION.to_owned(),
-            payload_hash(STEP_UP_ACTION, &fields),
-            SID.to_owned()
-        )]
+        field(&to_wallet(&b, ADA, &input).ok(), "status"),
+        Json::str("sent")
     );
-    assert_eq!(b.sends.count(), 0);
-    assert_eq!(balance(&b), Some(amt("1000")));
-    assert_eq!(rows(&db), 0);
+    assert_eq!(b.sends.count(), 1);
+    assert_eq!(balance(&b), Some(amt("750")));
 }
 
 #[test]
@@ -686,80 +741,48 @@ fn records_the_wallets_own_deposit_once_the_same_again_is_the_same_another_is_a_
 }
 
 #[test]
-fn above_what_the_partner_reports_free_refuses_naming_its_figure_nothing_kept_nothing_moved_nothing_sent()
- {
+fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_is_sent() {
     let Some(db) = db() else { return };
-    let b = wired(&db, Options::default());
-    assert_eq!(
-        to_wallet(&b, ADA, &ask("1000.01")).code(),
-        "bank.own_move_above_free"
+    let b = wired(
+        &db,
+        Options {
+            refuse_step_up: true,
+            ..Options::default()
+        },
     );
-    let a = ask("1000.01");
-    let refused = b.door.automations_deps(b.door.now(), |d| {
-        own_moves::to_wallet(
-            d,
-            ADA,
-            &ToWallet {
-                direction: Direction::In,
-                move_id: &a.move_id,
-                asset_id: "USDC",
-                amount: &a.amount,
-                wallet: WALLET,
-                wallet_signature: &a.signature,
-            },
-        )
-    });
-    let Err(Refusal::Bank(e)) = refused else {
-        panic!("{refused:?}")
-    };
-    assert_eq!(e.row.code, "bank.own_move_above_free");
+    let input = ask("600");
+    let none = call(&b, ADA, "ownMoves.toWallet", &to_wallet_input(&input, None));
+    assert_eq!(none.code(), "bank.step_up_required");
+    assert!(b.identity.asked.lock().unwrap().is_empty());
+    let refused = call(
+        &b,
+        ADA,
+        "ownMoves.toWallet",
+        &to_wallet_input(&input, Some("approval-1")),
+    );
+    assert_eq!(refused.code(), "bank.step_up_required");
+    let fields: Vec<(String, String)> = [
+        ("actor", ADA),
+        ("moveId", input.move_id.as_str()),
+        ("assetId", "USDC"),
+        ("amount", "600"),
+        ("wallet", WALLET),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
     assert_eq!(
-        e.message,
-        "TEST partner bank reports 1000 USDC free in your account, so 1000.01 USDC cannot move. Nothing was sent."
+        b.identity.asked.lock().unwrap().clone(),
+        vec![(
+            "approval-1".to_owned(),
+            STEP_UP_ACTION.to_owned(),
+            payload_hash(STEP_UP_ACTION, &fields),
+            SID.to_owned()
+        )]
     );
     assert_eq!(b.sends.count(), 0);
     assert_eq!(balance(&b), Some(amt("1000")));
     assert_eq!(rows(&db), 0);
-}
-
-#[test]
-fn a_listed_wallet_is_refused_with_the_lists_code_and_nothing_moves() {
-    let Some(db) = db() else { return };
-    let listed = wired(
-        &db,
-        Options {
-            sanctions: "*:0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-            ..Options::default()
-        },
-    );
-    let code = to_wallet(&listed, ADA, &ask("10")).code();
-    assert!(
-        code.starts_with("bank.sanction") || code.starts_with("bank.destination"),
-        "{code}"
-    );
-    assert_eq!(code, "bank.destination_sanctions_listed");
-    assert_eq!(listed.sends.count(), 0);
-    assert_eq!(balance(&listed), Some(amt("1000")));
-}
-
-#[test]
-fn a_move_kept_before_a_crash_the_partner_never_asked_is_sent_once_when_asked_again() {
-    let Some(db) = db() else { return };
-    let b = wired(&db, Options::default());
-    let input = ask("250");
-    db.client()
-        .execute(
-            "INSERT INTO bank.own_moves (id, user_id, direction, asset_id, amount, wallet, status) \
-             VALUES ($1::text::uuid, $2, 'in', 'USDC', '250', $3, 'opening')",
-            &[&input.move_id, &ADA, &WALLET],
-        )
-        .unwrap();
-    assert_eq!(
-        field(&to_wallet(&b, ADA, &input).ok(), "status"),
-        Json::str("sent")
-    );
-    assert_eq!(b.sends.count(), 1);
-    assert_eq!(balance(&b), Some(amt("750")));
 }
 
 #[test]
@@ -796,29 +819,6 @@ fn with_the_approval_sends_once_and_answers_the_move() {
             "600"
         ))
     );
-}
-
-fn record_deposit(b: &Bank, user: &str, move_id: &str, deposit: &str) -> Answer {
-    call(
-        b,
-        user,
-        "ownMoves.recordDeposit",
-        &format!(r#"{{"moveId":"{move_id}","depositTx":"{deposit}"}}"#),
-    )
-}
-
-fn list(b: &Bank, user: &str) -> Json {
-    call(b, user, "ownMoves.list", r#"{"limit":10}"#).ok()
-}
-
-fn ask_to(direction: Direction, amount: &str, move_id: &str, key: &str) -> Ask {
-    let message = own_move_message(direction, move_id, WALLET, "USDC", amount);
-    Ask {
-        direction,
-        move_id: move_id.to_owned(),
-        amount: amount.to_owned(),
-        signature: personal_sign(&message, key),
-    }
 }
 
 #[test]

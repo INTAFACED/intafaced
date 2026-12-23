@@ -114,7 +114,6 @@ it('every link svc-notify writes opens a page the app has', () => {
     }
   }
   expect([...asking].sort()).toEqual([
-    '/bank/loans/detail?loan=x1',
     '/money/activity?tab=transfers',
     '/p2p?makerId=x1',
     '/trade/futures?symbol=x1&wait=x1',

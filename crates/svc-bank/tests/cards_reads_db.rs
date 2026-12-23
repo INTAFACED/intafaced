@@ -20,7 +20,7 @@ fn strings(l: &[&str]) -> Vec<String> {
 
 fn partner(balances: &str) -> PartnerTerms {
     let json = format!(
-        r#"{{"custodyMode":"partner_holds","spendFrom":["USDC","BTC","USD"],"lossLiability":null,"reserve":null,"funder":null,"balances":{balances},"programmeFigures":null,"figuresAsOf":null,"fundingAssetId":null,"fundingOffers":null}}"#
+        r#"{{"custodyMode":"partner_holds","spendFrom":["USDC","BTC","USD"],"reserve":null,"balances":{balances},"figuresAsOf":null}}"#
     );
     sim_partner_for(Some(&json), Some("test"), None).unwrap()
 }

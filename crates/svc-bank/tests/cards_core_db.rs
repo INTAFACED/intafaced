@@ -276,6 +276,15 @@ fn call(b: &BankDoor, user: &str, path: &str, input: &str) -> Answer {
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
+fn refused(a: &Answer, code: &str, trpc: &str) {
+    assert_eq!(
+        (a.code(), a.trpc()),
+        (code.to_owned(), trpc.to_owned()),
+        "{}",
+        a.1.compact()
+    );
+}
+
 fn text(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(s)) => s.clone(),
@@ -320,6 +329,129 @@ fn set_status(b: &BankDoor, card_id: &str, status: &str, extra: &str) -> Answer 
 
 fn list(b: &BankDoor, user: &str) -> Vec<Json> {
     arr(&call(b, user, "cards.list", r#"{"limit":10}"#).ok())
+}
+
+#[test]
+fn is_idempotent_on_the_card_id_a_retried_issue_is_one_card_not_two_on_one_balance() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, sim());
+    let card_id = uuid();
+    let first = issue(&b, HOLDER, &card_id, "500").ok();
+    let second = issue(&b, HOLDER, &card_id, "500").ok();
+    assert_eq!(text(&second, "id"), text(&first, "id"));
+    assert_eq!(
+        db.count(&format!(
+            "SELECT count(*) FROM bank.cards WHERE user_id = '{HOLDER}'"
+        )),
+        1
+    );
+}
+
+#[test]
+fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue_zero_card_rows() {
+    let Some(db) = db() else { return };
+    let b = bank(
+        &db,
+        Setup {
+            issuer: Issuer::for_setting("card-sim", true, PartnerTerms::nothing_reported()),
+            ..sim()
+        },
+    );
+    let issued = issue(&b, HOLDER, &uuid(), "100");
+    assert_eq!(issued.0, 412);
+    refused(&issued, "bank.card_sim_not_live", "PRECONDITION_FAILED");
+    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
+
+    let none = bank(
+        &db,
+        Setup {
+            issuer: Issuer::for_setting("none", true, PartnerTerms::nothing_reported()),
+            ..sim()
+        },
+    );
+    refused(
+        &issue(&none, HOLDER, &uuid(), "100"),
+        "bank.no_card_issuer",
+        "PRECONDITION_FAILED",
+    );
+    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
+}
+
+#[test]
+fn module_kill_refuses_issue_through_the_router() {
+    let Some(db) = db() else { return };
+    let b = bank(
+        &db,
+        Setup {
+            enabled: false,
+            ..sim()
+        },
+    );
+    refused(
+        &issue(&b, HOLDER, &uuid(), "100"),
+        "bank.cards_disabled",
+        "SERVICE_UNAVAILABLE",
+    );
+    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
+}
+
+#[test]
+fn a_card_row_stays_simulated_simulated_false_is_refused_on_insert_and_update() {
+    let Some(db) = db() else { return };
+    let mut c = db.client();
+    let insert = |c: &mut postgres::Client, simulated: Option<bool>| {
+        let id = uuid();
+        let sql = match simulated {
+            Some(_) => {
+                "INSERT INTO bank.cards (id, user_id, asset_id, issuer, simulated, issuer_ref, pan_tail, per_authorization_limit, settlement_asset_id) \
+                        VALUES ($1::text::uuid, $2, 'USDT', 'card-sim', $3, $1, '4242', 10, 'USDT') RETURNING simulated"
+            }
+            None => {
+                "INSERT INTO bank.cards (id, user_id, asset_id, issuer, issuer_ref, pan_tail, per_authorization_limit, settlement_asset_id) \
+                     VALUES ($1::text::uuid, $2, 'USDT', 'card-sim', $1, '4242', 10, 'USDT') RETURNING simulated"
+            }
+        };
+        let r = match simulated {
+            Some(s) => c.query(sql, &[&id, &HOLDER, &s]),
+            None => c.query(sql, &[&id, &HOLDER]),
+        };
+        (id, r.map(|rows| rows[0].get::<_, bool>(0)))
+    };
+    let (omitted, stored) = insert(&mut c, None);
+    assert!(stored.unwrap());
+    assert!(insert(&mut c, Some(true)).1.unwrap());
+    let err = insert(&mut c, Some(false)).1.unwrap_err();
+    assert_eq!(
+        err.as_db_error().map(|e| (
+            e.code().code().to_owned(),
+            e.constraint().map(str::to_owned)
+        )),
+        Some(("23514".to_owned(), Some("cards_simulated_true".to_owned())))
+    );
+    let err = c
+        .execute(
+            "UPDATE bank.cards SET simulated = false WHERE id = $1::text::uuid",
+            &[&omitted],
+        )
+        .unwrap_err();
+    assert_eq!(
+        err.as_db_error().map(|e| e.constraint().map(str::to_owned)),
+        Some(Some("cards_simulated_true".to_owned()))
+    );
+}
+
+#[test]
+fn refuses_to_reopen_a_closed_card() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, sim());
+    let card_id = uuid();
+    issue(&b, HOLDER, &card_id, "100").ok();
+    set_status(&b, &card_id, "closed", "").ok();
+    refused(
+        &set_status(&b, &card_id, "active", ""),
+        "bank.card_not_active",
+        "BAD_REQUEST",
+    );
 }
 
 #[test]
@@ -434,136 +566,4 @@ fn never_shows_or_changes_another_persons_card() {
         "FORBIDDEN"
     );
     assert!(list(&b, OTHER).is_empty());
-}
-
-#[test]
-fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue_zero_card_rows() {
-    let Some(db) = db() else { return };
-    let b = bank(
-        &db,
-        Setup {
-            issuer: Issuer::for_setting("card-sim", true, PartnerTerms::nothing_reported()),
-            ..sim()
-        },
-    );
-    let issued = issue(&b, HOLDER, &uuid(), "100");
-    assert_eq!(issued.0, 412);
-    refused(&issued, "bank.card_sim_not_live", "PRECONDITION_FAILED");
-    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-
-    let none = bank(
-        &db,
-        Setup {
-            issuer: Issuer::for_setting("none", true, PartnerTerms::nothing_reported()),
-            ..sim()
-        },
-    );
-    refused(
-        &issue(&none, HOLDER, &uuid(), "100"),
-        "bank.no_card_issuer",
-        "PRECONDITION_FAILED",
-    );
-    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-}
-
-#[test]
-fn refuses_to_reopen_a_closed_card() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    issue(&b, HOLDER, &card_id, "100").ok();
-    set_status(&b, &card_id, "closed", "").ok();
-    refused(
-        &set_status(&b, &card_id, "active", ""),
-        "bank.card_not_active",
-        "BAD_REQUEST",
-    );
-}
-
-#[test]
-fn module_kill_refuses_issue_through_the_router() {
-    let Some(db) = db() else { return };
-    let b = bank(
-        &db,
-        Setup {
-            enabled: false,
-            ..sim()
-        },
-    );
-    refused(
-        &issue(&b, HOLDER, &uuid(), "100"),
-        "bank.cards_disabled",
-        "SERVICE_UNAVAILABLE",
-    );
-    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-}
-
-#[test]
-fn a_card_row_stays_simulated_simulated_false_is_refused_on_insert_and_update() {
-    let Some(db) = db() else { return };
-    let mut c = db.client();
-    let insert = |c: &mut postgres::Client, simulated: Option<bool>| {
-        let id = uuid();
-        let sql = match simulated {
-            Some(_) => {
-                "INSERT INTO bank.cards (id, user_id, asset_id, issuer, simulated, issuer_ref, pan_tail, per_authorization_limit, settlement_asset_id) \
-                        VALUES ($1::text::uuid, $2, 'USDT', 'card-sim', $3, $1, '4242', 10, 'USDT') RETURNING simulated"
-            }
-            None => {
-                "INSERT INTO bank.cards (id, user_id, asset_id, issuer, issuer_ref, pan_tail, per_authorization_limit, settlement_asset_id) \
-                     VALUES ($1::text::uuid, $2, 'USDT', 'card-sim', $1, '4242', 10, 'USDT') RETURNING simulated"
-            }
-        };
-        let r = match simulated {
-            Some(s) => c.query(sql, &[&id, &HOLDER, &s]),
-            None => c.query(sql, &[&id, &HOLDER]),
-        };
-        (id, r.map(|rows| rows[0].get::<_, bool>(0)))
-    };
-    let (omitted, stored) = insert(&mut c, None);
-    assert!(stored.unwrap());
-    assert!(insert(&mut c, Some(true)).1.unwrap());
-    let err = insert(&mut c, Some(false)).1.unwrap_err();
-    assert_eq!(
-        err.as_db_error().map(|e| (
-            e.code().code().to_owned(),
-            e.constraint().map(str::to_owned)
-        )),
-        Some(("23514".to_owned(), Some("cards_simulated_true".to_owned())))
-    );
-    let err = c
-        .execute(
-            "UPDATE bank.cards SET simulated = false WHERE id = $1::text::uuid",
-            &[&omitted],
-        )
-        .unwrap_err();
-    assert_eq!(
-        err.as_db_error().map(|e| e.constraint().map(str::to_owned)),
-        Some(Some("cards_simulated_true".to_owned()))
-    );
-}
-
-#[test]
-fn is_idempotent_on_the_card_id_a_retried_issue_is_one_card_not_two_on_one_balance() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    let first = issue(&b, HOLDER, &card_id, "500").ok();
-    let second = issue(&b, HOLDER, &card_id, "500").ok();
-    assert_eq!(text(&second, "id"), text(&first, "id"));
-    assert_eq!(
-        db.count(&format!(
-            "SELECT count(*) FROM bank.cards WHERE user_id = '{HOLDER}'"
-        )),
-        1
-    );
-}
-
-fn refused(a: &Answer, code: &str, trpc: &str) {
-    assert_eq!(
-        (a.code(), a.trpc()),
-        (code.to_owned(), trpc.to_owned()),
-        "{}",
-        a.1.compact()
-    );
 }

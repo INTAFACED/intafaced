@@ -41,6 +41,7 @@ const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const CY: &str = "33333333-3333-4333-8333-333333333333";
 const SID: &str = "44444444-4444-4444-8444-444444444444";
 const DAY: i64 = 86_400_000;
+const MINUTE: i64 = 60_000;
 
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
@@ -541,6 +542,14 @@ fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     )
 }
 
+fn as_service(b: &Bank, service: Option<&str>, path: &str, input: &str) -> Answer {
+    let headers = match service {
+        Some(s) => s2s::legacy_headers(s, INTERNAL, input, system_seconds()).unwrap(),
+        None => Vec::new(),
+    };
+    send(b, path, Some(input), headers)
+}
+
 fn text(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(s)) => s.clone(),
@@ -699,6 +708,27 @@ fn only_the_recipient_sees_and_answers_a_hold_anyone_else_reads_the_same_not_fou
 }
 
 #[test]
+fn a_hold_nobody_answers_goes_back_to_the_sender_at_its_release_date_once_by_the_recovery_timer() {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    set_hold(&b, BOB);
+    b.pay(CY, BOB, "recv-expire-1", "6", None);
+    assert!(b.sweep(now() + 29 * DAY).is_empty());
+    assert_eq!(b.book.held(BOB, "recv-expire-1"), "6");
+    let later = now() + 31 * DAY;
+    assert_eq!(b.sweep(later), completed(1));
+    assert!(b.sweep(later).is_empty());
+    assert_eq!(b.book.available(CY), "100");
+    assert_eq!(b.book.held(BOB, "recv-expire-1"), "0");
+    let rows = b.sql(
+        "SELECT state, decided_by FROM bank.received_holds WHERE transfer_id = 'recv-expire-1'",
+    );
+    assert_eq!(rows[0].get::<_, String>(0), "returned");
+    assert_eq!(rows[0].get::<_, String>(1), RELEASE_DATE_ACTOR);
+    assert_eq!(b.book.posts("pay.recv.return:"), 1);
+}
+
+#[test]
 fn a_hold_post_lost_after_the_send_posted_is_finished_by_the_recovery_timer_the_sends_answer_stands_and_nothing_is_lost()
  {
     let Some(db) = db() else { return };
@@ -719,6 +749,91 @@ fn a_hold_post_lost_after_the_send_posted_is_finished_by_the_recovery_timer_the_
         .collect();
     assert_eq!(states, ["held"]);
     assert_eq!(b.book.posts("pay.recv.hold:"), 1);
+}
+
+fn strand_setup(b: &Bank, ids: &[&str]) {
+    set_hold(b, BOB);
+    for id in ids {
+        b.book.fail_next("pay.recv.hold:");
+        b.pay(CY, BOB, id, "5", None);
+    }
+    let total = format_amount(amt("5") * i128::try_from(ids.len()).unwrap());
+    b.pay(BOB, ADA, "strand-spent", &total, None);
+    assert_eq!(b.book.available(BOB), "0");
+    b.sweep(now());
+    let rows = b.sql("SELECT refused_at IS NOT NULL FROM bank.received_holds ORDER BY created_at");
+    assert!(rows.iter().all(|r| r.get::<_, bool>(0)));
+}
+
+fn reachable(b: &Bank, id: &str) {
+    let pair = (state_of(b, id), b.book.held(BOB, id));
+    assert!(
+        pair == ("held".to_owned(), "5".to_owned())
+            || pair == ("lapsed".to_owned(), "0".to_owned()),
+        "{pair:?}"
+    );
+}
+
+#[test]
+fn a_hold_request_still_on_its_way_from_a_later_attempt_never_lands_in_a_hold_the_timer_has_lapsed()
+{
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    strand_setup(&b, &["strand-a"]);
+    let later = now() + 8 * MINUTE;
+    b.book.slow("pay.recv.hold:strand-a");
+    std::thread::scope(|s| {
+        let first = s.spawn(|| b.place_for("strand-a", later));
+        b.book.wait_reached();
+        b.sweep(later);
+        b.pay(ADA, BOB, "strand-a-in", "5", None);
+        b.book.open();
+        first.join().unwrap();
+    });
+    b.sweep(now() + 9 * MINUTE);
+    reachable(&b, "strand-a");
+}
+
+#[test]
+fn a_placer_that_read_the_row_before_the_timer_lapsed_it_never_posts_the_hold_after() {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    strand_setup(&b, &["strand-b0", "strand-b"]);
+    let later = now() + 8 * MINUTE;
+    b.book.slow("pay.recv.hold:strand-b0");
+    std::thread::scope(|s| {
+        let pass = s.spawn(|| b.sweep(later));
+        b.book.wait_reached();
+        b.place_for("strand-b", later);
+        assert_eq!(state_of(&b, "strand-b"), "lapsed");
+        b.pay(ADA, BOB, "strand-b-in", "10", None);
+        b.book.open();
+        pass.join().unwrap();
+    });
+    reachable(&b, "strand-b");
+}
+
+#[test]
+fn an_accept_whose_ledger_post_fails_is_still_recorded_answers_as_accepted_and_the_recovery_timer_finishes_it_once()
+ {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    set_hold(&b, BOB);
+    b.pay(CY, BOB, "recv-slow-1", "3", None);
+    b.book.fail_next("pay.recv.release:");
+    let a = call(&b, BOB, "holds.accept", r#"{"transferId":"recv-slow-1"}"#).ok();
+    assert_eq!(text(&a, "state"), "releasing");
+    let deny = call(&b, BOB, "holds.deny", r#"{"transferId":"recv-slow-1"}"#);
+    assert_eq!(deny.trpc(), "CONFLICT");
+    let states: Vec<String> = arr(&call(&b, BOB, "holds.waiting", "").ok())
+        .iter()
+        .map(|h| text(h, "state"))
+        .collect();
+    assert_eq!(states, ["releasing"]);
+    assert_eq!(b.sweep(now()), completed(1));
+    assert_eq!(b.book.available(BOB), "3");
+    assert_eq!(call(&b, BOB, "holds.waiting", "").ok().compact(), "[]");
+    assert_eq!(b.book.posts("pay.recv.release:"), 1);
 }
 
 #[test]
@@ -742,6 +857,48 @@ fn invariant_across_every_outcome_the_recipients_available_plus_held_equals_what
 }
 
 const EXPIRES: &str = "2026-10-14T12:05:00.000Z";
+
+fn use_(approval: &str, session: &str, hash: &str, op: &str) -> StepUpUse {
+    StepUpUse {
+        approval_id: approval.to_owned(),
+        user_id: "u1".to_owned(),
+        session_id: session.to_owned(),
+        action_type: "bank.step_up.transfers.toUser".to_owned(),
+        payload_hash: hash.to_owned(),
+        operation_key: op.to_owned(),
+        expires_at: service_kit::time::js_date(EXPIRES).unwrap(),
+    }
+}
+
+#[test]
+fn stores_once_and_hands_a_racing_writer_the_first_row() {
+    let Some(db) = db() else { return };
+    let store = db.store();
+    let uses = SqlUses(&store);
+    let first = uses
+        .record(&use_("ap-1", "s1", "sha256:aaa", "transfer-0001"))
+        .unwrap();
+    assert_eq!(first.operation_key, "transfer-0001");
+    let second = uses
+        .record(&use_("ap-1", "s1", "sha256:bbb", "transfer-0002"))
+        .unwrap();
+    assert_eq!(second.operation_key, "transfer-0001");
+    let got = uses.get("ap-1").unwrap().unwrap();
+    assert_eq!(got.user_id, "u1");
+    assert_eq!(got.session_id, "s1");
+    assert_eq!(got.expires_at.iso(), EXPIRES);
+    assert!(uses.get("missing").unwrap().is_none());
+}
+
+#[test]
+fn rejects_blank_ids_at_the_database() {
+    let Some(db) = db() else { return };
+    let store = db.store();
+    let uses = SqlUses(&store);
+    assert!(uses.record(&use_(" ", "s1", "sha256:aaa", "t-1")).is_err());
+    assert!(uses.record(&use_("ap-x", "s1", "sha256:aaa", "")).is_err());
+    assert!(uses.record(&use_("ap-y", "", "sha256:aaa", "t-1")).is_err());
+}
 
 struct Consumes(Mutex<usize>);
 
@@ -827,117 +984,26 @@ fn the_gate_replays_the_same_operation_from_postgres_and_refuses_another() {
     );
 }
 
-#[test]
-fn rejects_blank_ids_at_the_database() {
-    let Some(db) = db() else { return };
-    let store = db.store();
-    let uses = SqlUses(&store);
-    assert!(uses.record(&use_(" ", "s1", "sha256:aaa", "t-1")).is_err());
-    assert!(uses.record(&use_("ap-x", "s1", "sha256:aaa", "")).is_err());
-    assert!(uses.record(&use_("ap-y", "", "sha256:aaa", "t-1")).is_err());
-}
+const SENT: &str = "tr-ann-00000001";
 
 #[test]
-fn a_hold_nobody_answers_goes_back_to_the_sender_at_its_release_date_once_by_the_recovery_timer() {
+fn answers_svc_support_with_one_boolean_sent_for_the_sender_not_sent_for_anyone_or_anything_else() {
     let Some(db) = db() else { return };
-    let b = setup(&db, Some(30));
-    set_hold(&b, BOB);
-    b.pay(CY, BOB, "recv-expire-1", "6", None);
-    assert!(b.sweep(now() + 29 * DAY).is_empty());
-    assert_eq!(b.book.held(BOB, "recv-expire-1"), "6");
-    let later = now() + 31 * DAY;
-    assert_eq!(b.sweep(later), completed(1));
-    assert!(b.sweep(later).is_empty());
-    assert_eq!(b.book.available(CY), "100");
-    assert_eq!(b.book.held(BOB, "recv-expire-1"), "0");
-    let rows = b.sql(
-        "SELECT state, decided_by FROM bank.received_holds WHERE transfer_id = 'recv-expire-1'",
-    );
-    assert_eq!(rows[0].get::<_, String>(0), "returned");
-    assert_eq!(rows[0].get::<_, String>(1), RELEASE_DATE_ACTOR);
-    assert_eq!(b.book.posts("pay.recv.return:"), 1);
-}
-
-#[test]
-fn a_hold_request_still_on_its_way_from_a_later_attempt_never_lands_in_a_hold_the_timer_has_lapsed()
-{
-    let Some(db) = db() else { return };
-    let b = setup(&db, Some(30));
-    strand_setup(&b, &["strand-a"]);
-    let later = now() + 8 * MINUTE;
-    b.book.slow("pay.recv.hold:strand-a");
-    std::thread::scope(|s| {
-        let first = s.spawn(|| b.place_for("strand-a", later));
-        b.book.wait_reached();
-        b.sweep(later);
-        b.pay(ADA, BOB, "strand-a-in", "5", None);
-        b.book.open();
-        first.join().unwrap();
-    });
-    b.sweep(now() + 9 * MINUTE);
-    reachable(&b, "strand-a");
-}
-
-#[test]
-fn a_placer_that_read_the_row_before_the_timer_lapsed_it_never_posts_the_hold_after() {
-    let Some(db) = db() else { return };
-    let b = setup(&db, Some(30));
-    strand_setup(&b, &["strand-b0", "strand-b"]);
-    let later = now() + 8 * MINUTE;
-    b.book.slow("pay.recv.hold:strand-b0");
-    std::thread::scope(|s| {
-        let pass = s.spawn(|| b.sweep(later));
-        b.book.wait_reached();
-        b.place_for("strand-b", later);
-        assert_eq!(state_of(&b, "strand-b"), "lapsed");
-        b.pay(ADA, BOB, "strand-b-in", "10", None);
-        b.book.open();
-        pass.join().unwrap();
-    });
-    reachable(&b, "strand-b");
-}
-
-#[test]
-fn an_accept_whose_ledger_post_fails_is_still_recorded_answers_as_accepted_and_the_recovery_timer_finishes_it_once()
- {
-    let Some(db) = db() else { return };
-    let b = setup(&db, Some(30));
-    set_hold(&b, BOB);
-    b.pay(CY, BOB, "recv-slow-1", "3", None);
-    b.book.fail_next("pay.recv.release:");
-    let a = call(&b, BOB, "holds.accept", r#"{"transferId":"recv-slow-1"}"#).ok();
-    assert_eq!(text(&a, "state"), "releasing");
-    let deny = call(&b, BOB, "holds.deny", r#"{"transferId":"recv-slow-1"}"#);
-    assert_eq!(deny.trpc(), "CONFLICT");
-    let states: Vec<String> = arr(&call(&b, BOB, "holds.waiting", "").ok())
-        .iter()
-        .map(|h| text(h, "state"))
-        .collect();
-    assert_eq!(states, ["releasing"]);
-    assert_eq!(b.sweep(now()), completed(1));
-    assert_eq!(b.book.available(BOB), "3");
-    assert_eq!(call(&b, BOB, "holds.waiting", "").ok().compact(), "[]");
-    assert_eq!(b.book.posts("pay.recv.release:"), 1);
-}
-
-#[test]
-fn stores_once_and_hands_a_racing_writer_the_first_row() {
-    let Some(db) = db() else { return };
-    let store = db.store();
-    let uses = SqlUses(&store);
-    let first = uses
-        .record(&use_("ap-1", "s1", "sha256:aaa", "transfer-0001"))
-        .unwrap();
-    assert_eq!(first.operation_key, "transfer-0001");
-    let second = uses
-        .record(&use_("ap-1", "s1", "sha256:bbb", "transfer-0002"))
-        .unwrap();
-    assert_eq!(second.operation_key, "transfer-0001");
-    let got = uses.get("ap-1").unwrap().unwrap();
-    assert_eq!(got.user_id, "u1");
-    assert_eq!(got.session_id, "s1");
-    assert_eq!(got.expires_at.iso(), EXPIRES);
-    assert!(uses.get("missing").unwrap().is_none());
+    let b = setup(&db, None);
+    b.pay(ADA, BOB, SENT, "1", None);
+    let ask = |user: &str, transfer: &str| {
+        as_service(
+            &b,
+            Some("svc-support"),
+            "safety.transferSent",
+            &format!(r#"{{"userId":"{user}","transferId":"{transfer}"}}"#),
+        )
+        .ok()
+        .compact()
+    };
+    assert_eq!(ask(ADA, SENT), r#"{"sent":true}"#);
+    assert_eq!(ask(BOB, SENT), r#"{"sent":false}"#);
+    assert_eq!(ask(ADA, "tr-nobody-0001"), r#"{"sent":false}"#);
 }
 
 #[test]
@@ -970,69 +1036,3 @@ fn with_the_custody_layer_off_a_hold_is_never_set_aside_on_svc_ledger_it_refuses
     assert_eq!(b.book.held(BOB, "recv-off-1"), "0");
     assert_eq!(state_of(&b, "recv-off-1"), "placing");
 }
-const MINUTE: i64 = 60_000;
-
-fn strand_setup(b: &Bank, ids: &[&str]) {
-    set_hold(b, BOB);
-    for id in ids {
-        b.book.fail_next("pay.recv.hold:");
-        b.pay(CY, BOB, id, "5", None);
-    }
-    let total = format_amount(amt("5") * i128::try_from(ids.len()).unwrap());
-    b.pay(BOB, ADA, "strand-spent", &total, None);
-    assert_eq!(b.book.available(BOB), "0");
-    b.sweep(now());
-    let rows = b.sql("SELECT refused_at IS NOT NULL FROM bank.received_holds ORDER BY created_at");
-    assert!(rows.iter().all(|r| r.get::<_, bool>(0)));
-}
-
-fn reachable(b: &Bank, id: &str) {
-    let pair = (state_of(b, id), b.book.held(BOB, id));
-    assert!(
-        pair == ("held".to_owned(), "5".to_owned())
-            || pair == ("lapsed".to_owned(), "0".to_owned()),
-        "{pair:?}"
-    );
-}
-
-fn use_(approval: &str, session: &str, hash: &str, op: &str) -> StepUpUse {
-    StepUpUse {
-        approval_id: approval.to_owned(),
-        user_id: "u1".to_owned(),
-        session_id: session.to_owned(),
-        action_type: "bank.step_up.transfers.toUser".to_owned(),
-        payload_hash: hash.to_owned(),
-        operation_key: op.to_owned(),
-        expires_at: service_kit::time::js_date(EXPIRES).unwrap(),
-    }
-}
-
-#[test]
-fn answers_svc_support_with_one_boolean_sent_for_the_sender_not_sent_for_anyone_or_anything_else() {
-    let Some(db) = db() else { return };
-    let b = setup(&db, None);
-    b.pay(ADA, BOB, SENT, "1", None);
-    let ask = |user: &str, transfer: &str| {
-        as_service(
-            &b,
-            Some("svc-support"),
-            "safety.transferSent",
-            &format!(r#"{{"userId":"{user}","transferId":"{transfer}"}}"#),
-        )
-        .ok()
-        .compact()
-    };
-    assert_eq!(ask(ADA, SENT), r#"{"sent":true}"#);
-    assert_eq!(ask(BOB, SENT), r#"{"sent":false}"#);
-    assert_eq!(ask(ADA, "tr-nobody-0001"), r#"{"sent":false}"#);
-}
-
-fn as_service(b: &Bank, service: Option<&str>, path: &str, input: &str) -> Answer {
-    let headers = match service {
-        Some(s) => s2s::legacy_headers(s, INTERNAL, input, system_seconds()).unwrap(),
-        None => Vec::new(),
-    };
-    send(b, path, Some(input), headers)
-}
-
-const SENT: &str = "tr-ann-00000001";

@@ -43,10 +43,12 @@ const SECRET: &str = "a-bank-ops-desk-db-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-ops-desk-db-internal-secret-long-ok";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const BOB: &str = "22222222-2222-4222-8222-222222222222";
+const CARA: &str = "33333333-3333-4333-8333-333333333333";
 const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
 const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const REASON: &str = "TEST: oracle incident on this asset";
 const PARTNER: &str = "test-partner";
+const HOUR: i64 = 60 * 60 * 1000;
 
 fn uuid() -> String {
     random_uuid().unwrap()
@@ -54,6 +56,10 @@ fn uuid() -> String {
 
 fn now_ms() -> i64 {
     door::system_now().0
+}
+
+fn amt(s: &str) -> Amount {
+    parse_amount(s).unwrap()
 }
 
 #[derive(Default)]
@@ -533,6 +539,13 @@ fn s(j: &Json, key: &str) -> String {
     }
 }
 
+fn arr(j: &Json) -> Vec<Json> {
+    match j {
+        Json::Array(a) => a.clone(),
+        other => panic!("not a list: {}", other.compact()),
+    }
+}
+
 fn code_of(r: Result<(), Refusal>) -> String {
     match r {
         Ok(()) => "open".to_owned(),
@@ -581,6 +594,120 @@ fn pause_with(
             ids,
         ),
     )
+}
+
+#[test]
+fn a_change_with_no_second_person_is_refused_and_writes_nothing() {
+    let Some(b) = bank() else { return };
+    let none = pause_with(&b, "BTC", true, false, 0, REASON, Vec::new());
+    assert_eq!(
+        (none.trpc(), none.cause()),
+        (
+            "PRECONDITION_FAILED".to_owned(),
+            "action_approval.missing".to_owned()
+        )
+    );
+    let other = b.desk.issue(
+        PAUSE,
+        &[
+            ("assetId", "BTC"),
+            ("borrowPaused", "true"),
+            ("supplyPaused", "false"),
+            ("revision", "1"),
+        ],
+    );
+    let wrong = pause_with(&b, "BTC", true, true, 0, REASON, other);
+    assert_eq!(wrong.cause(), "action_approval.consume_failed");
+    assert_eq!(b.count("SELECT count(*) FROM bank.asset_pauses"), 0);
+    assert_eq!(b.count("SELECT count(*) FROM bank.asset_pause_history"), 0);
+}
+
+#[test]
+fn records_the_change_with_its_approver_and_business_key_a_retry_replays_a_different_change_on_the_same_revision_conflicts()
+ {
+    let Some(b) = bank() else { return };
+    let first = pause(&b, "BTC", true, false, 0, REASON).ok();
+    assert_eq!(
+        [
+            s(&first, "assetId"),
+            s(&first, "borrowPaused"),
+            s(&first, "supplyPaused"),
+            s(&first, "revision"),
+            s(&first, "approvedBy"),
+            s(&first, "replayed")
+        ],
+        ["BTC", "true", "false", "1", APPROVER, "false"]
+    );
+    assert_ne!(s(&first, "updatedAt"), "null");
+
+    let again = pause(&b, "BTC", true, false, 0, REASON).ok();
+    assert_eq!(
+        (
+            s(&again, "revision"),
+            s(&again, "replayed"),
+            s(&again, "updatedAt")
+        ),
+        ("1".to_owned(), "true".to_owned(), "null".to_owned())
+    );
+    assert_eq!(b.desk.consumed(), 1);
+
+    assert_eq!(pause(&b, "BTC", true, true, 0, REASON).trpc(), "CONFLICT");
+    let stale = pause(&b, "BTC", false, false, 5, REASON);
+    assert_eq!(
+        (stale.trpc(), stale.cause()),
+        (
+            "CONFLICT".to_owned(),
+            "bank.ops_revision_conflict".to_owned()
+        )
+    );
+
+    let desk = call(
+        &b,
+        OPERATOR,
+        &["admin:read"],
+        "ops.assetPauses",
+        &obj(&[
+            ("historyFor", Json::str("BTC")),
+            ("historyLimit", Json::int(10)),
+        ]),
+    )
+    .ok();
+    let assets = arr(desk.get("assets").unwrap());
+    assert_eq!(assets.len(), 1);
+    assert_eq!(
+        (
+            s(&assets[0], "assetId"),
+            s(&assets[0], "borrowPaused"),
+            s(&assets[0], "revision")
+        ),
+        ("BTC".to_owned(), "true".to_owned(), "1".to_owned())
+    );
+    let history = arr(desk.get("history").unwrap());
+    assert_eq!(history.len(), 1);
+    assert_eq!(
+        (
+            s(&history[0], "revision"),
+            s(&history[0], "changeKey"),
+            s(&history[0], "approvedBy")
+        ),
+        (
+            "1".to_owned(),
+            "ops-pause:BTC:1".to_owned(),
+            APPROVER.to_owned()
+        )
+    );
+
+    let second = pause(&b, "BTC", false, false, 1, REASON).ok();
+    assert_eq!(
+        (s(&second, "revision"), s(&second, "borrowPaused")),
+        ("2".to_owned(), "false".to_owned())
+    );
+    assert_eq!(
+        b.count(
+            "SELECT count(*) FROM bank.asset_pauses WHERE asset_id = 'BTC' AND NOT borrow_paused"
+        ),
+        1
+    );
 }
 
 #[test]
@@ -733,200 +860,6 @@ fn a_change_needs_the_second_person_a_failed_approval_writes_nothing() {
 }
 
 #[test]
-fn two_operators_on_the_same_revision_make_one_change_and_one_conflict() {
-    let Some(b) = bank() else { return };
-    let answers: Vec<Answer> = std::thread::scope(|sc| {
-        let one = sc.spawn(|| stop(&b, &["bank_move"], 0, STOP_REASON));
-        let two = sc.spawn(|| stop(&b, &["card_hold"], 0, STOP_REASON));
-        vec![one.join().unwrap(), two.join().unwrap()]
-    });
-    assert_eq!(
-        answers.iter().filter(|a| a.0 == 200).count(),
-        1,
-        "{answers:?}"
-    );
-    assert_eq!(
-        answers.iter().find(|a| a.0 != 200).unwrap().cause(),
-        "bank.ops_revision_conflict"
-    );
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.partner_stops WHERE revision = 1"),
-        1
-    );
-}
-
-const PUBLISH: &str = "bank.ops.publishTransferTerms";
-
-fn terms(asset: &str, per: &str, daily: &str, fee: &str) -> Vec<(&'static str, Json)> {
-    vec![
-        ("assetId", Json::str(asset)),
-        ("perTransferLimit", Json::str(per)),
-        ("dailyLimit", Json::str(daily)),
-        ("fee", Json::str(fee)),
-    ]
-}
-
-fn stored(b: &Bank) -> Vec<String> {
-    b.db
-        .client()
-        .query(
-            "SELECT asset_id || ' ' || per_transfer_limit::text || ' ' || daily_limit::text || ' ' || fee::text \
-               FROM bank.personal_transfer_terms ORDER BY asset_id",
-            &[],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect()
-}
-
-#[test]
-fn refuses_with_no_approval_or_an_approval_bound_to_other_figures_and_writes_nothing() {
-    let Some(b) = bank() else { return };
-    let none = call(
-        &b,
-        OPERATOR,
-        &["admin:compliance"],
-        "ops.publishTransferTerms",
-        &obj(&terms("USDT", "250", "1000", "0")),
-    );
-    assert_eq!(none.cause(), "action_approval.missing");
-    let other = b.desk.issue(
-        PUBLISH,
-        &[
-            ("assetId", "USDT"),
-            ("perTransferLimit", "250"),
-            ("dailyLimit", "1000000"),
-            ("fee", "0"),
-        ],
-    );
-    let wrong = call(
-        &b,
-        OPERATOR,
-        &["admin:compliance"],
-        "ops.publishTransferTerms",
-        &with_ids(terms("USDT", "250", "1000", "0"), other),
-    );
-    assert_eq!(wrong.cause(), "action_approval.consume_failed");
-    assert!(stored(&b).is_empty());
-}
-
-fn held(b: &Bank, transfer_id: &str, from_space: &str, minutes_ago: i64) {
-    b.sql(&format!(
-        "INSERT INTO bank.personal_send_reviews (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, \
-           to_handle, reason_class, created_at) \
-         VALUES ('{transfer_id}', '{ADA}', '{from_space}', '{BOB}', 'USDT', '75.5', 'bob', 'amount_over_review_line', \
-           now() - interval '{minutes_ago} minutes')"
-    ));
-}
-
-#[test]
-fn a_release_needs_the_second_persons_approval_for_that_send_and_without_it_nothing_changes() {
-    let Some(b) = bank() else { return };
-    let from = b.space(ADA, "Ada main");
-    held(&b, "held-send-rel", &from, 5);
-    let release = |ids: Vec<(&'static str, Json)>| {
-        call(
-            &b,
-            OPERATOR,
-            &["admin:treasury"],
-            "ops.releaseHeldSend",
-            &with_ids(vec![("transferId", Json::str("held-send-rel"))], ids),
-        )
-    };
-    assert_eq!(release(Vec::new()).cause(), "action_approval.missing");
-    let other = b.desk.issue(
-        "bank.release_held_send",
-        &[("transferId", "held-send-other")],
-    );
-    assert_eq!(release(other).cause(), "action_approval.consume_failed");
-    let typed = release(vec![("confirmOperatorId", Json::str(APPROVER))]);
-    assert_eq!(typed.cause(), "action_approval.missing");
-    assert_eq!(b.count("SELECT count(*) FROM bank.personal_send_reviews WHERE status = 'in_review' AND decided_by IS NULL"), 1);
-    let ghost = b.desk.issue(
-        "bank.release_held_send",
-        &[("transferId", "held-send-ghost")],
-    );
-    let a = call(
-        &b,
-        OPERATOR,
-        &["admin:treasury"],
-        "ops.releaseHeldSend",
-        &with_ids(vec![("transferId", Json::str("held-send-ghost"))], ghost),
-    );
-    assert_eq!(a.cause(), "bank.held_send_not_found");
-    assert_eq!(b.desk.consumed(), 1);
-}
-
-#[test]
-fn the_desk_lists_held_sends_oldest_first_and_a_reject_names_the_operator_and_moves_nothing() {
-    let Some(b) = bank() else { return };
-    let from = b.space(ADA, "Ada main");
-    held(&b, "held-send-new", &from, 1);
-    held(&b, "held-send-old", &from, 10);
-    let list = call(
-        &b,
-        OPERATOR,
-        &["admin:treasury"],
-        "ops.heldSends",
-        &obj(&[]),
-    )
-    .ok();
-    let rows = arr(&list);
-    assert_eq!(
-        rows.iter().map(|r| s(r, "transferId")).collect::<Vec<_>>(),
-        vec!["held-send-old", "held-send-new"]
-    );
-    assert_eq!(
-        [
-            s(&rows[0], "status"),
-            s(&rows[0], "amount"),
-            s(&rows[0], "toHandle"),
-            s(&rows[0], "fromUserId"),
-            s(&rows[0], "toUserId")
-        ],
-        ["in_review", "75.5", "bob", ADA, BOB]
-    );
-    let page = call(
-        &b,
-        OPERATOR,
-        &["admin:treasury"],
-        "ops.heldSends",
-        &obj(&[("limit", Json::int(1))]),
-    )
-    .ok();
-    assert_eq!(arr(&page).len(), 1);
-    let rejected = call(
-        &b,
-        OPERATOR,
-        &["admin:treasury"],
-        "ops.rejectHeldSend",
-        &obj(&[("transferId", Json::str("held-send-old"))]),
-    )
-    .ok();
-    assert_eq!(s(&rejected, "status"), "rejected");
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.personal_send_reviews WHERE decided_by = '{OPERATOR}'"
-        )),
-        1
-    );
-    let again = call(
-        &b,
-        OPERATOR,
-        &["admin:treasury"],
-        "ops.rejectHeldSend",
-        &obj(&[("transferId", Json::str("held-send-old"))]),
-    )
-    .ok();
-    assert_eq!(s(&again, "status"), "rejected");
-    assert_eq!(
-        call(&b, ADA, &["bank:read"], "ops.heldSends", &obj(&[])).trpc(),
-        "FORBIDDEN"
-    );
-}
-
-#[test]
 fn the_same_change_replays_without_a_second_approval_a_different_change_on_the_same_revision_conflicts()
  {
     let Some(b) = bank() else { return };
@@ -955,171 +888,87 @@ fn the_same_change_replays_without_a_second_approval_a_different_change_on_the_s
 }
 
 #[test]
-fn a_change_with_no_second_person_is_refused_and_writes_nothing() {
+fn two_operators_on_the_same_revision_make_one_change_and_one_conflict() {
     let Some(b) = bank() else { return };
-    let none = pause_with(&b, "BTC", true, false, 0, REASON, Vec::new());
+    let answers: Vec<Answer> = std::thread::scope(|sc| {
+        let one = sc.spawn(|| stop(&b, &["bank_move"], 0, STOP_REASON));
+        let two = sc.spawn(|| stop(&b, &["card_hold"], 0, STOP_REASON));
+        vec![one.join().unwrap(), two.join().unwrap()]
+    });
     assert_eq!(
-        (none.trpc(), none.cause()),
-        (
-            "PRECONDITION_FAILED".to_owned(),
-            "action_approval.missing".to_owned()
-        )
-    );
-    let other = b.desk.issue(
-        PAUSE,
-        &[
-            ("assetId", "BTC"),
-            ("borrowPaused", "true"),
-            ("supplyPaused", "false"),
-            ("revision", "1"),
-        ],
-    );
-    let wrong = pause_with(&b, "BTC", true, true, 0, REASON, other);
-    assert_eq!(wrong.cause(), "action_approval.consume_failed");
-    assert_eq!(b.count("SELECT count(*) FROM bank.asset_pauses"), 0);
-    assert_eq!(b.count("SELECT count(*) FROM bank.asset_pause_history"), 0);
-}
-
-#[test]
-fn refuses_zero_negative_or_inverted_limits_or_an_asset_code_sends_would_never_match_before_spending_the_approval()
- {
-    let Some(b) = bank() else { return };
-    let c = &["admin:compliance"];
-    for (per, daily) in [("0", "1000"), ("250", "0"), ("1001", "1000")] {
-        let a = publish(&b, c, "USDT", per, daily, "0");
-        assert_eq!(a.trpc(), "BAD_REQUEST");
-        assert!(
-            a.message().contains("bank.personal_transfer_terms_invalid"),
-            "{}",
-            a.message()
-        );
-    }
-    assert_eq!(
-        publish(&b, c, "USDT", "250", "1000", "-1").trpc(),
-        "BAD_REQUEST"
+        answers.iter().filter(|a| a.0 == 200).count(),
+        1,
+        "{answers:?}"
     );
     assert_eq!(
-        publish(&b, c, "usdt", "250", "1000", "0").trpc(),
-        "BAD_REQUEST"
-    );
-    assert_eq!(b.desk.consumed(), 0);
-    assert!(stored(&b).is_empty());
-}
-
-#[test]
-fn records_the_change_with_its_approver_and_business_key_a_retry_replays_a_different_change_on_the_same_revision_conflicts()
- {
-    let Some(b) = bank() else { return };
-    let first = pause(&b, "BTC", true, false, 0, REASON).ok();
-    assert_eq!(
-        [
-            s(&first, "assetId"),
-            s(&first, "borrowPaused"),
-            s(&first, "supplyPaused"),
-            s(&first, "revision"),
-            s(&first, "approvedBy"),
-            s(&first, "replayed")
-        ],
-        ["BTC", "true", "false", "1", APPROVER, "false"]
-    );
-    assert_ne!(s(&first, "updatedAt"), "null");
-
-    let again = pause(&b, "BTC", true, false, 0, REASON).ok();
-    assert_eq!(
-        (
-            s(&again, "revision"),
-            s(&again, "replayed"),
-            s(&again, "updatedAt")
-        ),
-        ("1".to_owned(), "true".to_owned(), "null".to_owned())
-    );
-    assert_eq!(b.desk.consumed(), 1);
-
-    assert_eq!(pause(&b, "BTC", true, true, 0, REASON).trpc(), "CONFLICT");
-    let stale = pause(&b, "BTC", false, false, 5, REASON);
-    assert_eq!(
-        (stale.trpc(), stale.cause()),
-        (
-            "CONFLICT".to_owned(),
-            "bank.ops_revision_conflict".to_owned()
-        )
-    );
-
-    let desk = call(
-        &b,
-        OPERATOR,
-        &["admin:read"],
-        "ops.assetPauses",
-        &obj(&[
-            ("historyFor", Json::str("BTC")),
-            ("historyLimit", Json::int(10)),
-        ]),
-    )
-    .ok();
-    let assets = arr(desk.get("assets").unwrap());
-    assert_eq!(assets.len(), 1);
-    assert_eq!(
-        (
-            s(&assets[0], "assetId"),
-            s(&assets[0], "borrowPaused"),
-            s(&assets[0], "revision")
-        ),
-        ("BTC".to_owned(), "true".to_owned(), "1".to_owned())
-    );
-    let history = arr(desk.get("history").unwrap());
-    assert_eq!(history.len(), 1);
-    assert_eq!(
-        (
-            s(&history[0], "revision"),
-            s(&history[0], "changeKey"),
-            s(&history[0], "approvedBy")
-        ),
-        (
-            "1".to_owned(),
-            "ops-pause:BTC:1".to_owned(),
-            APPROVER.to_owned()
-        )
-    );
-
-    let second = pause(&b, "BTC", false, false, 1, REASON).ok();
-    assert_eq!(
-        (s(&second, "revision"), s(&second, "borrowPaused")),
-        ("2".to_owned(), "false".to_owned())
+        answers.iter().find(|a| a.0 != 200).unwrap().cause(),
+        "bank.ops_revision_conflict"
     );
     assert_eq!(
-        b.count(
-            "SELECT count(*) FROM bank.asset_pauses WHERE asset_id = 'BTC' AND NOT borrow_paused"
-        ),
+        b.count("SELECT count(*) FROM bank.partner_stops WHERE revision = 1"),
         1
     );
 }
 
-const CARA: &str = "33333333-3333-4333-8333-333333333333";
-
-fn arr(j: &Json) -> Vec<Json> {
-    match j {
-        Json::Array(a) => a.clone(),
-        other => panic!("not a list: {}", other.compact()),
-    }
-}
-
-fn publish(b: &Bank, scopes: &[&str], asset: &str, per: &str, daily: &str, fee: &str) -> Answer {
-    let ids = b.desk.issue(
-        PUBLISH,
-        &[
-            ("assetId", asset),
-            ("perTransferLimit", per),
-            ("dailyLimit", daily),
-            ("fee", fee),
-        ],
+#[test]
+fn lifting_is_a_change_too_and_the_history_keeps_each_one_under_its_business_key_newest_first() {
+    let Some(b) = bank() else { return };
+    stop(&b, &["card_capture", "bank_move"], 0, STOP_REASON).ok();
+    stop(&b, &[], 1, "TEST partner confirmed the fix").ok();
+    assert_eq!(
+        code_of(custody::assert_stop_open(
+            &b.db.store(),
+            PARTNER,
+            "bank_move"
+        )),
+        "open"
     );
-    call(
-        b,
+    let desk = call(
+        &b,
         OPERATOR,
-        scopes,
-        "ops.publishTransferTerms",
-        &with_ids(terms(asset, per, daily, fee), ids),
+        &["admin:read"],
+        "ops.partnerStops",
+        &obj(&[
+            ("historyFor", Json::str(PARTNER)),
+            ("historyLimit", Json::int(10)),
+        ]),
     )
+    .ok();
+    let history: Vec<[String; 3]> = arr(desk.get("history").unwrap())
+        .iter()
+        .map(|h| [s(h, "revision"), s(h, "changeKey"), s(h, "stoppedKinds")])
+        .collect();
+    assert_eq!(
+        history,
+        vec![
+            [
+                "2".to_owned(),
+                "ops-partner-stop:test-partner:2".to_owned(),
+                "[]".to_owned()
+            ],
+            [
+                "1".to_owned(),
+                "ops-partner-stop:test-partner:1".to_owned(),
+                r#"["bank_move","card_capture"]"#.to_owned()
+            ],
+        ]
+    );
+    let partners = arr(desk.get("partners").unwrap());
+    assert_eq!(
+        (s(&partners[0], "stoppedKinds"), s(&partners[0], "revision")),
+        ("[]".to_owned(), "2".to_owned())
+    );
+    assert_eq!(
+        call(
+            &b,
+            OPERATOR,
+            &["admin:read"],
+            "ops.partnerStops",
+            &obj(&[("historyFor", Json::str(PARTNER))])
+        )
+        .cause(),
+        "bank.validation_failed"
+    );
 }
 
 #[test]
@@ -1240,6 +1089,8 @@ fn shows_the_same_split_as_the_customer_one_column_per_lock_kind() {
     );
 }
 
+const NO_READ: [&str; 3] = ["support:ops", "support:lookup", "market:ops"];
+
 #[test]
 fn lists_one_customers_sends_to_and_from_other_people_newest_first_with_the_page_cut_and_refuses_without_the_read_scope()
  {
@@ -1334,67 +1185,6 @@ fn lists_one_customers_sends_to_and_from_other_people_newest_first_with_the_page
 }
 
 #[test]
-fn lifting_is_a_change_too_and_the_history_keeps_each_one_under_its_business_key_newest_first() {
-    let Some(b) = bank() else { return };
-    stop(&b, &["card_capture", "bank_move"], 0, STOP_REASON).ok();
-    stop(&b, &[], 1, "TEST partner confirmed the fix").ok();
-    assert_eq!(
-        code_of(custody::assert_stop_open(
-            &b.db.store(),
-            PARTNER,
-            "bank_move"
-        )),
-        "open"
-    );
-    let desk = call(
-        &b,
-        OPERATOR,
-        &["admin:read"],
-        "ops.partnerStops",
-        &obj(&[
-            ("historyFor", Json::str(PARTNER)),
-            ("historyLimit", Json::int(10)),
-        ]),
-    )
-    .ok();
-    let history: Vec<[String; 3]> = arr(desk.get("history").unwrap())
-        .iter()
-        .map(|h| [s(h, "revision"), s(h, "changeKey"), s(h, "stoppedKinds")])
-        .collect();
-    assert_eq!(
-        history,
-        vec![
-            [
-                "2".to_owned(),
-                "ops-partner-stop:test-partner:2".to_owned(),
-                "[]".to_owned()
-            ],
-            [
-                "1".to_owned(),
-                "ops-partner-stop:test-partner:1".to_owned(),
-                r#"["bank_move","card_capture"]"#.to_owned()
-            ],
-        ]
-    );
-    let partners = arr(desk.get("partners").unwrap());
-    assert_eq!(
-        (s(&partners[0], "stoppedKinds"), s(&partners[0], "revision")),
-        ("[]".to_owned(), "2".to_owned())
-    );
-    assert_eq!(
-        call(
-            &b,
-            OPERATOR,
-            &["admin:read"],
-            "ops.partnerStops",
-            &obj(&[("historyFor", Json::str(PARTNER))])
-        )
-        .cause(),
-        "bank.validation_failed"
-    );
-}
-
-#[test]
 fn lists_the_entries_behind_the_balance_with_the_sum_check_and_names_a_mismatch() {
     let Some(b) = bank() else { return };
     b.ledger.balance("user", BOB, "USDT", "available", "", "70");
@@ -1454,10 +1244,219 @@ fn lists_the_entries_behind_the_balance_with_the_sum_check_and_names_a_mismatch(
     );
     assert!(bad.message().contains("a gap of 1"), "{}", bad.message());
 }
-const HOUR: i64 = 60 * 60 * 1000;
 
-const NO_READ: [&str; 3] = ["support:ops", "support:lookup", "market:ops"];
+const PUBLISH: &str = "bank.ops.publishTransferTerms";
 
-fn amt(s: &str) -> Amount {
-    parse_amount(s).unwrap()
+fn terms(asset: &str, per: &str, daily: &str, fee: &str) -> Vec<(&'static str, Json)> {
+    vec![
+        ("assetId", Json::str(asset)),
+        ("perTransferLimit", Json::str(per)),
+        ("dailyLimit", Json::str(daily)),
+        ("fee", Json::str(fee)),
+    ]
+}
+
+fn publish(b: &Bank, scopes: &[&str], asset: &str, per: &str, daily: &str, fee: &str) -> Answer {
+    let ids = b.desk.issue(
+        PUBLISH,
+        &[
+            ("assetId", asset),
+            ("perTransferLimit", per),
+            ("dailyLimit", daily),
+            ("fee", fee),
+        ],
+    );
+    call(
+        b,
+        OPERATOR,
+        scopes,
+        "ops.publishTransferTerms",
+        &with_ids(terms(asset, per, daily, fee), ids),
+    )
+}
+
+fn stored(b: &Bank) -> Vec<String> {
+    b.db
+        .client()
+        .query(
+            "SELECT asset_id || ' ' || per_transfer_limit::text || ' ' || daily_limit::text || ' ' || fee::text \
+               FROM bank.personal_transfer_terms ORDER BY asset_id",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+#[test]
+fn refuses_with_no_approval_or_an_approval_bound_to_other_figures_and_writes_nothing() {
+    let Some(b) = bank() else { return };
+    let none = call(
+        &b,
+        OPERATOR,
+        &["admin:compliance"],
+        "ops.publishTransferTerms",
+        &obj(&terms("USDT", "250", "1000", "0")),
+    );
+    assert_eq!(none.cause(), "action_approval.missing");
+    let other = b.desk.issue(
+        PUBLISH,
+        &[
+            ("assetId", "USDT"),
+            ("perTransferLimit", "250"),
+            ("dailyLimit", "1000000"),
+            ("fee", "0"),
+        ],
+    );
+    let wrong = call(
+        &b,
+        OPERATOR,
+        &["admin:compliance"],
+        "ops.publishTransferTerms",
+        &with_ids(terms("USDT", "250", "1000", "0"), other),
+    );
+    assert_eq!(wrong.cause(), "action_approval.consume_failed");
+    assert!(stored(&b).is_empty());
+}
+
+#[test]
+fn refuses_zero_negative_or_inverted_limits_or_an_asset_code_sends_would_never_match_before_spending_the_approval()
+ {
+    let Some(b) = bank() else { return };
+    let c = &["admin:compliance"];
+    for (per, daily) in [("0", "1000"), ("250", "0"), ("1001", "1000")] {
+        let a = publish(&b, c, "USDT", per, daily, "0");
+        assert_eq!(a.trpc(), "BAD_REQUEST");
+        assert!(
+            a.message().contains("bank.personal_transfer_terms_invalid"),
+            "{}",
+            a.message()
+        );
+    }
+    assert_eq!(
+        publish(&b, c, "USDT", "250", "1000", "-1").trpc(),
+        "BAD_REQUEST"
+    );
+    assert_eq!(
+        publish(&b, c, "usdt", "250", "1000", "0").trpc(),
+        "BAD_REQUEST"
+    );
+    assert_eq!(b.desk.consumed(), 0);
+    assert!(stored(&b).is_empty());
+}
+
+fn held(b: &Bank, transfer_id: &str, from_space: &str, minutes_ago: i64) {
+    b.sql(&format!(
+        "INSERT INTO bank.personal_send_reviews (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, \
+           to_handle, reason_class, created_at) \
+         VALUES ('{transfer_id}', '{ADA}', '{from_space}', '{BOB}', 'USDT', '75.5', 'bob', 'amount_over_review_line', \
+           now() - interval '{minutes_ago} minutes')"
+    ));
+}
+
+#[test]
+fn the_desk_lists_held_sends_oldest_first_and_a_reject_names_the_operator_and_moves_nothing() {
+    let Some(b) = bank() else { return };
+    let from = b.space(ADA, "Ada main");
+    held(&b, "held-send-new", &from, 1);
+    held(&b, "held-send-old", &from, 10);
+    let list = call(
+        &b,
+        OPERATOR,
+        &["admin:treasury"],
+        "ops.heldSends",
+        &obj(&[]),
+    )
+    .ok();
+    let rows = arr(&list);
+    assert_eq!(
+        rows.iter().map(|r| s(r, "transferId")).collect::<Vec<_>>(),
+        vec!["held-send-old", "held-send-new"]
+    );
+    assert_eq!(
+        [
+            s(&rows[0], "status"),
+            s(&rows[0], "amount"),
+            s(&rows[0], "toHandle"),
+            s(&rows[0], "fromUserId"),
+            s(&rows[0], "toUserId")
+        ],
+        ["in_review", "75.5", "bob", ADA, BOB]
+    );
+    let page = call(
+        &b,
+        OPERATOR,
+        &["admin:treasury"],
+        "ops.heldSends",
+        &obj(&[("limit", Json::int(1))]),
+    )
+    .ok();
+    assert_eq!(arr(&page).len(), 1);
+    let rejected = call(
+        &b,
+        OPERATOR,
+        &["admin:treasury"],
+        "ops.rejectHeldSend",
+        &obj(&[("transferId", Json::str("held-send-old"))]),
+    )
+    .ok();
+    assert_eq!(s(&rejected, "status"), "rejected");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.personal_send_reviews WHERE decided_by = '{OPERATOR}'"
+        )),
+        1
+    );
+    let again = call(
+        &b,
+        OPERATOR,
+        &["admin:treasury"],
+        "ops.rejectHeldSend",
+        &obj(&[("transferId", Json::str("held-send-old"))]),
+    )
+    .ok();
+    assert_eq!(s(&again, "status"), "rejected");
+    assert_eq!(
+        call(&b, ADA, &["bank:read"], "ops.heldSends", &obj(&[])).trpc(),
+        "FORBIDDEN"
+    );
+}
+
+#[test]
+fn a_release_needs_the_second_persons_approval_for_that_send_and_without_it_nothing_changes() {
+    let Some(b) = bank() else { return };
+    let from = b.space(ADA, "Ada main");
+    held(&b, "held-send-rel", &from, 5);
+    let release = |ids: Vec<(&'static str, Json)>| {
+        call(
+            &b,
+            OPERATOR,
+            &["admin:treasury"],
+            "ops.releaseHeldSend",
+            &with_ids(vec![("transferId", Json::str("held-send-rel"))], ids),
+        )
+    };
+    assert_eq!(release(Vec::new()).cause(), "action_approval.missing");
+    let other = b.desk.issue(
+        "bank.release_held_send",
+        &[("transferId", "held-send-other")],
+    );
+    assert_eq!(release(other).cause(), "action_approval.consume_failed");
+    let typed = release(vec![("confirmOperatorId", Json::str(APPROVER))]);
+    assert_eq!(typed.cause(), "action_approval.missing");
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_send_reviews WHERE status = 'in_review' AND decided_by IS NULL"), 1);
+    let ghost = b.desk.issue(
+        "bank.release_held_send",
+        &[("transferId", "held-send-ghost")],
+    );
+    let a = call(
+        &b,
+        OPERATOR,
+        &["admin:treasury"],
+        "ops.releaseHeldSend",
+        &with_ids(vec![("transferId", Json::str("held-send-ghost"))], ghost),
+    );
+    assert_eq!(a.cause(), "bank.held_send_not_found");
+    assert_eq!(b.desk.consumed(), 1);
 }

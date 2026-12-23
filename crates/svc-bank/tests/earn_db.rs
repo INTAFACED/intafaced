@@ -820,8 +820,32 @@ fn positions(b: &Bank, user: &str, pool: Option<&str>) -> Vec<Json> {
 }
 
 const LEDGER_POSITION: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-
 const NOW: &str = "2026-06-01T12:00:00.000Z";
+
+#[test]
+fn a_lost_acknowledgement_keeps_the_claim_and_never_lets_a_changed_amount_become_the_record() {
+    let Some(b) = bank() else { return };
+    b.ledger.fund(CUSTOMER, "1000");
+    let pool = b.create("flexible", "TEST", 100, None, "0");
+    let id = uuid();
+    b.ledger.lose_reply("bank.earn.deposit:", Loss::Unknown);
+    assert!(
+        b.deposit(&pool, CUSTOMER, "1000", &id, Some(at(NOW)))
+            .is_err()
+    );
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
+        )),
+        1
+    );
+
+    b.resume();
+    let _ = b.deposit(&pool, CUSTOMER, "500", &id, Some(at(NOW)));
+
+    assert_eq!(b.ledger.posts("earnDeposit"), 1);
+    assert_eq!(format_amount(b.position(&id).principal), "1000");
+}
 
 #[test]
 fn a_typed_transport_error_after_the_deposit_committed_keeps_the_claim_recovery_activates_it_once()
@@ -875,6 +899,112 @@ fn a_lost_reply_on_withdraw_leaves_the_position_open_the_retry_closes_it_with_on
     assert_eq!(b.ledger.main(CUSTOMER), "1000");
 }
 
+fn pending_claim(b: &Bank, funded: &str, claimed: &str) -> String {
+    b.ledger.fund(CUSTOMER, funded);
+    let pool = b.create("flexible", &format!("TEST-{}", uuid()), 100, None, "0");
+    let id = uuid();
+    b.sql(&format!(
+        "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, matures_at, status) \
+         VALUES ('{id}', '{pool}', '{CUSTOMER}', 'USDT', {claimed}::numeric, '{NOW}', NULL, 'pending')"
+    ));
+    id
+}
+
+#[test]
+fn resume_pending_closes_the_claim_when_the_ledger_definitely_refuses_and_never_books_it_later() {
+    let Some(b) = bank() else { return };
+    let id = pending_claim(&b, "100", "1000");
+    let first = b.resume();
+    assert_eq!(first.len(), 1);
+    assert_eq!(
+        (first[0].position_id.as_str(), first[0].outcome),
+        (id.as_str(), "failed")
+    );
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
+        )),
+        0
+    );
+
+    b.ledger.fund(CUSTOMER, "5000");
+    assert!(b.resume().is_empty());
+    assert_eq!(b.ledger.posts("earnDeposit"), 0);
+}
+
+#[test]
+fn resume_pending_keeps_the_claim_pending_on_an_unknown_failure_which_may_have_committed() {
+    let Some(b) = bank() else { return };
+    let id = pending_claim(&b, "1000", "1000");
+    b.ledger.down(true);
+    let out = b.resume();
+    assert_eq!(out.len(), 1);
+    assert_eq!(
+        (out[0].position_id.as_str(), out[0].outcome),
+        (id.as_str(), "failed")
+    );
+    assert_eq!(
+        b.rows(&format!(
+            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
+        )),
+        vec![vec![Some("pending".to_owned())]]
+    );
+
+    b.ledger.down(false);
+    let again = b.resume();
+    assert_eq!(
+        (again[0].position_id.as_str(), again[0].outcome),
+        (id.as_str(), "completed")
+    );
+}
+
+#[test]
+fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_the_ledger_is_asked()
+{
+    let Some(b) = bank_with(&Owner {
+        custody: "off",
+        ..owner()
+    }) else {
+        return;
+    };
+    let pool = b.create("flexible", "TEST", 3650, None, "0");
+    b.fund_reserve(&pool, "seed-1", "10");
+    b.ledger.fund(CUSTOMER, "1000");
+    let id = uuid();
+    let refused = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap_err();
+    assert_eq!(code(&refused), "bank.no_partner_bank");
+    assert_eq!(b.ledger.posts("earnDeposit"), 0);
+    assert_eq!(
+        b.rows(&format!(
+            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
+        )),
+        vec![vec![Some("pending".to_owned())]]
+    );
+    let answer = door_deposit(&b, CUSTOMER, &pool, &uuid(), "10");
+    assert_eq!(answer.cause(), "bank.no_partner_bank");
+
+    b.sql(&format!(
+        "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, status) \
+         VALUES ('{LEDGER_POSITION}', '{pool}', '{CUSTOMER}', 'USDT', 1000, now() - interval '2 days', 'active')"
+    ));
+    b.ledger
+        .earn_deposit(LEDGER_POSITION, &pool, CUSTOMER, "1000");
+    assert_eq!(
+        code(&b.withdraw(LEDGER_POSITION, now()).unwrap_err()),
+        "bank.no_partner_bank"
+    );
+    let accrued = b.svc(None, |d| service::accrue(d, &pool, now(), DAYS_PER_YEAR));
+    assert_eq!(code(&accrued.unwrap_err()), "bank.no_partner_bank");
+    assert_eq!(
+        (
+            b.ledger.posts("earnWithdraw"),
+            b.ledger.posts("earnInterest")
+        ),
+        (0, 0)
+    );
+    assert_eq!(b.ledger.main(CUSTOMER), "0");
+}
+
 fn retry_pool(b: &Bank) -> String {
     let pool = b.create("flexible", "USDT flex", 3650, None, "0");
     b.ledger.fund(CUSTOMER, "5000");
@@ -898,6 +1028,49 @@ fn two_deposits_with_the_same_position_id_one_row_one_ledger_post() {
             "SELECT id::text FROM bank.earn_positions WHERE pool_id = '{pool}' AND user_id = '{CUSTOMER}'"
         )),
         vec![vec![Some(id)]]
+    );
+}
+
+#[test]
+fn timeout_after_stake_posts_retry_same_position_id_still_one_deposit() {
+    let Some(b) = bank() else { return };
+    let pool = retry_pool(&b);
+    let id = uuid();
+    b.ledger.lose_reply("bank.earn.deposit:", Loss::Unknown);
+    assert!(b.deposit(&pool, CUSTOMER, "1000", &id, None).is_err());
+    assert_eq!(b.ledger.posts("earnDeposit"), 1);
+    let retry = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap();
+    assert_eq!(
+        (retry.status.as_str(), retry.id.as_str()),
+        ("active", id.as_str())
+    );
+    assert_eq!(b.ledger.posts("earnDeposit"), 1);
+}
+
+#[test]
+fn earn_pools_refuses_by_name_when_no_yield_rate_is_configured() {
+    let Some(b) = bank() else { return };
+    let a = call(
+        &b,
+        CUSTOMER,
+        RW,
+        "earn.pools",
+        &obj(&[("limit", Json::int(50))]),
+    );
+    assert_eq!(
+        (a.trpc().as_str(), a.cause().as_str()),
+        ("PRECONDITION_FAILED", "bank.earn_rate_unset")
+    );
+    let a = call(
+        &b,
+        CUSTOMER,
+        RW,
+        "earn.pools",
+        &obj(&[("assetId", Json::str("USDT")), ("limit", Json::int(50))]),
+    );
+    assert_eq!(
+        (a.trpc().as_str(), a.cause().as_str()),
+        ("PRECONDITION_FAILED", "bank.earn_rate_unset")
     );
 }
 
@@ -969,196 +1142,6 @@ fn accrues_once_its_first_day_is_paid_and_that_day_pays_exactly_the_calculators_
 }
 
 #[test]
-fn a_supply_pause_refuses_earn_deposit_a_borrow_only_pause_does_not() {
-    let Some(b) = bank() else { return };
-    let pool = b.create("flexible", "TEST cash", 100, None, "0");
-    b.ledger.fund(CUSTOMER, "10");
-    b.sql(
-        "INSERT INTO bank.asset_pauses (asset_id, borrow_paused, supply_paused, revision, reason, approved_by) \
-         VALUES ('USDT', false, true, 1, 'TEST supply pause', 'TEST')",
-    );
-    assert_eq!(
-        door_deposit(&b, CUSTOMER, &pool, &uuid(), "1").trpc(),
-        "CONFLICT"
-    );
-    assert_eq!(b.count("SELECT count(*) FROM bank.earn_positions"), 0);
-
-    b.sql(
-        "UPDATE bank.asset_pauses SET borrow_paused = true, supply_paused = false, revision = 2 WHERE asset_id = 'USDT'",
-    );
-    let opened = door_deposit(&b, CUSTOMER, &pool, &uuid(), "1").ok();
-    assert_ne!(s(&opened, "positionId"), "null");
-}
-
-#[test]
-fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_the_ledger_is_asked()
-{
-    let Some(b) = bank_with(&Owner {
-        custody: "off",
-        ..owner()
-    }) else {
-        return;
-    };
-    let pool = b.create("flexible", "TEST", 3650, None, "0");
-    b.fund_reserve(&pool, "seed-1", "10");
-    b.ledger.fund(CUSTOMER, "1000");
-    let id = uuid();
-    let refused = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap_err();
-    assert_eq!(code(&refused), "bank.no_partner_bank");
-    assert_eq!(b.ledger.posts("earnDeposit"), 0);
-    assert_eq!(
-        b.rows(&format!(
-            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        vec![vec![Some("pending".to_owned())]]
-    );
-    let answer = door_deposit(&b, CUSTOMER, &pool, &uuid(), "10");
-    assert_eq!(answer.cause(), "bank.no_partner_bank");
-
-    b.sql(&format!(
-        "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, status) \
-         VALUES ('{LEDGER_POSITION}', '{pool}', '{CUSTOMER}', 'USDT', 1000, now() - interval '2 days', 'active')"
-    ));
-    b.ledger
-        .earn_deposit(LEDGER_POSITION, &pool, CUSTOMER, "1000");
-    assert_eq!(
-        code(&b.withdraw(LEDGER_POSITION, now()).unwrap_err()),
-        "bank.no_partner_bank"
-    );
-    let accrued = b.svc(None, |d| service::accrue(d, &pool, now(), DAYS_PER_YEAR));
-    assert_eq!(code(&accrued.unwrap_err()), "bank.no_partner_bank");
-    assert_eq!(
-        (
-            b.ledger.posts("earnWithdraw"),
-            b.ledger.posts("earnInterest")
-        ),
-        (0, 0)
-    );
-    assert_eq!(b.ledger.main(CUSTOMER), "0");
-}
-
-#[test]
-fn the_rate_table_is_append_only_an_edit_or_a_delete_raises() {
-    let Some(b) = bank() else { return };
-    let pool = b.create("flexible", "TEST frozen", 100, None, "0");
-    let mut c = b.db.client();
-    let edit = c
-        .execute(
-            &format!("UPDATE bank.earn_rate_changes SET rate_bps = 999 WHERE pool_id = '{pool}'"),
-            &[],
-        )
-        .unwrap_err();
-    assert!(format!("{edit:?}").contains("append-only"), "{edit:?}");
-    let delete = c
-        .execute(
-            &format!("DELETE FROM bank.earn_rate_changes WHERE pool_id = '{pool}'"),
-            &[],
-        )
-        .unwrap_err();
-    assert!(format!("{delete:?}").contains("append-only"), "{delete:?}");
-}
-
-#[test]
-fn a_lost_acknowledgement_keeps_the_claim_and_never_lets_a_changed_amount_become_the_record() {
-    let Some(b) = bank() else { return };
-    b.ledger.fund(CUSTOMER, "1000");
-    let pool = b.create("flexible", "TEST", 100, None, "0");
-    let id = uuid();
-    b.ledger.lose_reply("bank.earn.deposit:", Loss::Unknown);
-    assert!(
-        b.deposit(&pool, CUSTOMER, "1000", &id, Some(at(NOW)))
-            .is_err()
-    );
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        1
-    );
-
-    b.resume();
-    let _ = b.deposit(&pool, CUSTOMER, "500", &id, Some(at(NOW)));
-
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-    assert_eq!(format_amount(b.position(&id).principal), "1000");
-}
-
-fn pending_claim(b: &Bank, funded: &str, claimed: &str) -> String {
-    b.ledger.fund(CUSTOMER, funded);
-    let pool = b.create("flexible", &format!("TEST-{}", uuid()), 100, None, "0");
-    let id = uuid();
-    b.sql(&format!(
-        "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, matures_at, status) \
-         VALUES ('{id}', '{pool}', '{CUSTOMER}', 'USDT', {claimed}::numeric, '{NOW}', NULL, 'pending')"
-    ));
-    id
-}
-
-#[test]
-fn resume_pending_closes_the_claim_when_the_ledger_definitely_refuses_and_never_books_it_later() {
-    let Some(b) = bank() else { return };
-    let id = pending_claim(&b, "100", "1000");
-    let first = b.resume();
-    assert_eq!(first.len(), 1);
-    assert_eq!(
-        (first[0].position_id.as_str(), first[0].outcome),
-        (id.as_str(), "failed")
-    );
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        0
-    );
-
-    b.ledger.fund(CUSTOMER, "5000");
-    assert!(b.resume().is_empty());
-    assert_eq!(b.ledger.posts("earnDeposit"), 0);
-}
-
-#[test]
-fn resume_pending_keeps_the_claim_pending_on_an_unknown_failure_which_may_have_committed() {
-    let Some(b) = bank() else { return };
-    let id = pending_claim(&b, "1000", "1000");
-    b.ledger.down(true);
-    let out = b.resume();
-    assert_eq!(out.len(), 1);
-    assert_eq!(
-        (out[0].position_id.as_str(), out[0].outcome),
-        (id.as_str(), "failed")
-    );
-    assert_eq!(
-        b.rows(&format!(
-            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        vec![vec![Some("pending".to_owned())]]
-    );
-
-    b.ledger.down(false);
-    let again = b.resume();
-    assert_eq!(
-        (again[0].position_id.as_str(), again[0].outcome),
-        (id.as_str(), "completed")
-    );
-}
-
-#[test]
-fn timeout_after_stake_posts_retry_same_position_id_still_one_deposit() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let id = uuid();
-    b.ledger.lose_reply("bank.earn.deposit:", Loss::Unknown);
-    assert!(b.deposit(&pool, CUSTOMER, "1000", &id, None).is_err());
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-    let retry = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap();
-    assert_eq!(
-        (retry.status.as_str(), retry.id.as_str()),
-        ("active", id.as_str())
-    );
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-}
-
-#[test]
 fn a_day_paid_to_someone_else_or_to_the_same_person_before_this_saving_opened_does_not_start_it() {
     let Some(b) = bank() else { return };
     let pool = accrual_pool(&b);
@@ -1185,31 +1168,24 @@ fn a_day_paid_to_someone_else_or_to_the_same_person_before_this_saving_opened_do
     );
 }
 
-#[test]
-fn earn_pools_refuses_by_name_when_no_yield_rate_is_configured() {
-    let Some(b) = bank() else { return };
-    let a = call(
-        &b,
-        CUSTOMER,
-        RW,
-        "earn.pools",
-        &obj(&[("limit", Json::int(50))]),
-    );
-    assert_eq!(
-        (a.trpc().as_str(), a.cause().as_str()),
-        ("PRECONDITION_FAILED", "bank.earn_rate_unset")
-    );
-    let a = call(
-        &b,
-        CUSTOMER,
-        RW,
-        "earn.pools",
-        &obj(&[("assetId", Json::str("USDT")), ("limit", Json::int(50))]),
-    );
-    assert_eq!(
-        (a.trpc().as_str(), a.cause().as_str()),
-        ("PRECONDITION_FAILED", "bank.earn_rate_unset")
-    );
+const OTHER: &str = "52222222-2222-4222-8222-222222222222";
+const OPENED: &str = "2026-03-01T09:00:00.000Z";
+
+fn march(n: i64) -> Instant {
+    plus(at("2026-03-01T12:00:00.000Z"), n * DAY)
+}
+
+fn instant_access(b: &Bank) -> String {
+    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
+    b.fund_reserve(&pool, "seed-1", "10000");
+    pool
+}
+
+fn dates(h: &Json) -> Vec<String> {
+    arr(h.get("days").unwrap())
+        .iter()
+        .map(|d| s(d, "date"))
+        .collect()
 }
 
 #[test]
@@ -1269,22 +1245,45 @@ fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_su
     assert_eq!(s(&h, "unitemisedDays"), "0");
 }
 
-const OTHER: &str = "52222222-2222-4222-8222-222222222222";
-const OPENED: &str = "2026-03-01T09:00:00.000Z";
-
-fn march(n: i64) -> Instant {
-    plus(at("2026-03-01T12:00:00.000Z"), n * DAY)
+#[test]
+fn the_rate_table_is_append_only_an_edit_or_a_delete_raises() {
+    let Some(b) = bank() else { return };
+    let pool = b.create("flexible", "TEST frozen", 100, None, "0");
+    let mut c = b.db.client();
+    let edit = c
+        .execute(
+            &format!("UPDATE bank.earn_rate_changes SET rate_bps = 999 WHERE pool_id = '{pool}'"),
+            &[],
+        )
+        .unwrap_err();
+    assert!(format!("{edit:?}").contains("append-only"), "{edit:?}");
+    let delete = c
+        .execute(
+            &format!("DELETE FROM bank.earn_rate_changes WHERE pool_id = '{pool}'"),
+            &[],
+        )
+        .unwrap_err();
+    assert!(format!("{delete:?}").contains("append-only"), "{delete:?}");
 }
 
-fn instant_access(b: &Bank) -> String {
-    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
-    b.fund_reserve(&pool, "seed-1", "10000");
-    pool
-}
+#[test]
+fn a_supply_pause_refuses_earn_deposit_a_borrow_only_pause_does_not() {
+    let Some(b) = bank() else { return };
+    let pool = b.create("flexible", "TEST cash", 100, None, "0");
+    b.ledger.fund(CUSTOMER, "10");
+    b.sql(
+        "INSERT INTO bank.asset_pauses (asset_id, borrow_paused, supply_paused, revision, reason, approved_by) \
+         VALUES ('USDT', false, true, 1, 'TEST supply pause', 'TEST')",
+    );
+    assert_eq!(
+        door_deposit(&b, CUSTOMER, &pool, &uuid(), "1").trpc(),
+        "CONFLICT"
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.earn_positions"), 0);
 
-fn dates(h: &Json) -> Vec<String> {
-    arr(h.get("days").unwrap())
-        .iter()
-        .map(|d| s(d, "date"))
-        .collect()
+    b.sql(
+        "UPDATE bank.asset_pauses SET borrow_paused = true, supply_paused = false, revision = 2 WHERE asset_id = 'USDT'",
+    );
+    let opened = door_deposit(&b, CUSTOMER, &pool, &uuid(), "1").ok();
+    assert_ne!(s(&opened, "positionId"), "null");
 }

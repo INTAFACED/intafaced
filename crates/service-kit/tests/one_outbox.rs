@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: [(&str, &str); 11] = [
+const ALLOWED: [(&str, &str); 10] = [
     (
         "svc-matching/src/engine/mod.rs",
         "the matching engine keeps no database: each event follows its command's append to the engine's journal, and a \
@@ -31,10 +31,6 @@ const ALLOWED: [(&str, &str); 11] = [
     (
         "svc-bank/src/transfers/notices.rs",
         "svc-bank's transfer notices, until svc-bank moves onto service-kit's outbox",
-    ),
-    (
-        "svc-bank/src/loans/ports.rs",
-        "svc-bank's loan events, until svc-bank moves onto service-kit's outbox",
     ),
     (
         "svc-academy/src/ports.rs",

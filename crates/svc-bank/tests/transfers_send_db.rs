@@ -301,16 +301,19 @@ impl RecipientState for Identity {
         self.0.account_of(user_id)
     }
 }
+
 impl SecurityLock for Identity {
     fn read(&self, user_id: &str) -> Result<LockState, Refusal> {
         SecurityLock::read(&*self.0, user_id)
     }
 }
+
 impl PartyHandles for Identity {
     fn handle_of(&self, user_id: &str) -> Result<Option<String>, HandleUnavailable> {
         self.0.handle_of(user_id)
     }
 }
+
 impl ExtraControls for Identity {
     fn read(&self, user_id: &str) -> Result<Extras, Refusal> {
         ExtraControls::read(&*self.0, user_id)
@@ -808,6 +811,141 @@ fn req_id(j: &Json) -> String {
 }
 
 #[test]
+fn records_a_note_both_handles_and_one_ledger_posting() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    let send = with_field(
+        &send_of("send-note-1", &from, BOB, "20"),
+        "note",
+        Json::str("  rent share  "),
+    );
+    let sent = to_user(&b, ADA, &send).ok();
+    assert_eq!(s(&sent, "note"), "rent share");
+    assert_eq!(s(&sent, "amount"), "20");
+    assert_eq!(s(&sent, "requestId"), "null");
+
+    let again = to_user(&b, ADA, &with_field(&send, "note", Json::str("rent share"))).ok();
+    assert_eq!(s(&again, "ledgerTxId"), s(&sent, "ledgerTxId"));
+    assert_eq!(b.ledger.p2p().len(), 1);
+    assert_eq!(b.ledger.available(ADA), "80");
+    assert_eq!(b.ledger.available(BOB), "20");
+
+    let tx_id = s(&sent, "ledgerTxId");
+    assert_ne!(
+        tx_id, "null",
+        "a send on the custodial layer names its ledger transaction"
+    );
+    assert_eq!(s(&sent, "partnerMove"), "null");
+    assert!(b.ledger.tx_by_id(&tx_id).unwrap().is_some());
+
+    to_user(&b, ADA, &with_field(&send, "note", Json::str("different")))
+        .refused("CONFLICT", "bank.personal_transfer_conflict");
+    assert_eq!(b.ledger.p2p().len(), 1);
+}
+
+#[test]
+fn a_shared_pots_viewer_moves_no_money_in_or_out_a_contributor_adds_and_only_the_owner_takes_out() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let main = b.ready(true);
+    let shared = pot(&b, ADA, "Shared TEST");
+    own_move(&b, ADA, "shared-fill", &main, &shared, "40");
+    for (user, role) in [(BOB, "contributor"), (CY, "viewer")] {
+        b.ledger.fund(user, "20");
+        b.sql(&format!(
+            "WITH invite AS (INSERT INTO bank.shared_pot_invites \
+             (id, space_id, inviter_user_id, invitee_user_id, role, expires_at, accepted_at) \
+             VALUES (gen_random_uuid(), '{shared}', '{ADA}', '{user}', '{role}', now() + interval '1 hour', now()) RETURNING id) \
+             INSERT INTO bank.shared_pot_members (space_id, user_id, role, invite_id) \
+             SELECT '{shared}'::uuid, '{user}'::text, '{role}'::text, id FROM invite"
+        ));
+    }
+    let bobs = primary(&b, BOB);
+    let cys = primary(&b, CY);
+    let before = b.ledger.keys();
+    let refused = |user: &str, id: &str, from: &str, to: &str, words: &str| {
+        call(
+            &b,
+            user,
+            RW,
+            "transfers.create",
+            &format!(
+                r#"{{"transferId":"{id}","fromSpaceId":"{from}","toSpaceId":"{to}","amount":"5"}}"#
+            ),
+        )
+        .refused("FORBIDDEN", words);
+    };
+    let only_owner = "Only the owner of a shared pot can take money out of it";
+    refused(
+        CY,
+        "viewer-in",
+        &cys,
+        &shared,
+        "A viewer of a shared pot can see it but cannot move money into it",
+    );
+    refused(CY, "viewer-out", &shared, &cys, only_owner);
+    refused(BOB, "contributor-out", &shared, &bobs, only_owner);
+    to_user(&b, BOB, &send_of("contributor-send", &shared, CY, "5"))
+        .refused("FORBIDDEN", only_owner);
+    assert_eq!(b.ledger.keys(), before);
+
+    own_move(&b, BOB, "contributor-in", &bobs, &shared, "5");
+    assert_eq!(b.ledger.pot(&shared), "45");
+    assert_eq!(b.ledger.available(BOB), "15");
+    assert_eq!(b.ledger.available(CY), "20");
+}
+
+#[test]
+fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_owed_and_leaves_young_ones_alone()
+ {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    b.bus.fail(true);
+    for id in ["send-owed-old", "send-owed-young"] {
+        to_user(&b, ADA, &send_of(id, &from, BOB, "2")).ok();
+    }
+    b.sql(
+        "UPDATE bank.personal_transfers SET posted_at = now() - interval '5 minutes' \
+         WHERE transfer_id = 'send-owed-old'",
+    );
+    let posted_at = b.rows(
+        "SELECT to_char(posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') \
+         FROM bank.personal_transfers WHERE transfer_id = 'send-owed-old'",
+    )[0][0]
+        .clone()
+        .unwrap();
+    let pass = |b: &Bank| {
+        b.svc(|d| personal::announce_unannounced(d, 50))
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(pass(&b), [Err("bank.transfer_notice_failed".to_owned())]);
+    assert_eq!(b.owed(), ["send-owed-old", "send-owed-young"]);
+
+    b.bus.fail(false);
+    assert_eq!(pass(&b), [Ok(())]);
+    let notices = b.bus.posted();
+    assert_eq!(
+        notices
+            .iter()
+            .map(|n| s(n, "transferId"))
+            .collect::<Vec<_>>(),
+        ["send-owed-old"]
+    );
+    assert_eq!(s(&notices[0], "postedAt"), posted_at);
+    assert_eq!(b.owed(), ["send-owed-young"]);
+    assert!(pass(&b).is_empty());
+    assert_eq!(b.bus.posted().len(), 1);
+}
+
+#[test]
 fn refuses_a_send_when_no_limits_are_published_nothing_reserved_nothing_posted() {
     let Some(b) = bank_with(pay_owner()) else {
         return;
@@ -825,6 +963,210 @@ fn refuses_a_send_when_no_limits_are_published_nothing_reserved_nothing_posted()
     assert!(b.ledger.p2p().is_empty());
     assert_eq!(b.ledger.available(ADA), "100");
     assert_eq!(b.ledger.available(BOB), "0");
+}
+
+#[test]
+fn quotes_only_a_published_zero_fee_and_refuses_an_unpublished_or_unwired_fee() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(false);
+    let quote = |b: &Bank, amount: &str| {
+        call(
+            b,
+            ADA,
+            RW,
+            "transfers.quote",
+            &format!(r#"{{"assetId":"USDT","amount":"{amount}"}}"#),
+        )
+    };
+    quote(&b, "10").refused("PRECONDITION_FAILED", "bank.personal_transfer_terms_unset");
+
+    b.sql(
+        "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
+         VALUES ('USDT', 25.5, 100, 0)",
+    );
+    assert_eq!(
+        quote(&b, "10").ok().compact(),
+        Json::obj([
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str("10")),
+            ("perTransferLimit", Json::str("25.5")),
+            ("dailyLimit", Json::str("100")),
+            ("spentToday", Json::str("0")),
+            ("remainingToday", Json::str("100")),
+            ("fee", Json::str("0")),
+            ("feeBlocker", Json::Null),
+            ("networkFee", Json::str("0")),
+            ("withinPerTransfer", Json::Bool(true)),
+            ("withinDaily", Json::Bool(true)),
+        ])
+        .compact()
+    );
+
+    to_user(&b, ADA, &send_of("send-over-cap", &from, BOB, "26"))
+        .refused("BAD_REQUEST", "bank.personal_transfer_limit_exceeded");
+    assert!(b.ledger.p2p().is_empty());
+
+    to_user(&b, ADA, &send_of("send-under-cap", &from, BOB, "20")).ok();
+    let q = quote(&b, "10").ok();
+    assert_eq!(
+        (
+            s(&q, "spentToday"),
+            s(&q, "remainingToday"),
+            s(&q, "withinDaily")
+        ),
+        ("20".to_owned(), "80".to_owned(), "true".to_owned())
+    );
+
+    b.sql(&format!(
+        "INSERT INTO bank.personal_transfers (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status, created_at) \
+         VALUES ('send-in-flight', '{ADA}', '{from}', '{BOB}', 'USDT', 5, 'reserved', now()), \
+                ('send-stale', '{ADA}', '{from}', '{BOB}', 'USDT', 70, 'reserved', now() - interval '16 minutes')"
+    ));
+    let q = quote(&b, "10").ok();
+    assert_eq!(
+        (
+            s(&q, "spentToday"),
+            s(&q, "remainingToday"),
+            s(&q, "withinDaily")
+        ),
+        ("25".to_owned(), "75".to_owned(), "true".to_owned())
+    );
+    b.sql(
+        "DELETE FROM bank.personal_transfers WHERE transfer_id IN ('send-in-flight', 'send-stale')",
+    );
+
+    b.sql("UPDATE bank.personal_transfer_terms SET fee = 1.5 WHERE asset_id = 'USDT'");
+    let q = quote(&b, "1").ok();
+    assert_eq!(
+        (s(&q, "fee"), s(&q, "feeBlocker")),
+        (
+            "1.5".to_owned(),
+            "bank.personal_transfer_fee_unwired".to_owned()
+        )
+    );
+    let before = b.ledger.keys().len();
+    to_user(&b, ADA, &send_of("send-fee-blocked", &from, BOB, "1"))
+        .refused("PRECONDITION_FAILED", "bank.personal_transfer_fee_unwired");
+    assert_eq!(b.ledger.keys().len(), before);
+}
+
+#[test]
+fn opens_lists_cancels_declines_reminds_and_settles_one_request_exactly_once() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let opened = ask(&b, ADA, BOB, "12.5", Some("lunch"), "request-key-1").ok();
+    for (k, v) in [
+        ("payeeUserId", ADA),
+        ("payerUserId", BOB),
+        ("payeeHandle", "ada"),
+        ("payerHandle", "bob"),
+        ("amount", "12.5"),
+        ("note", "lunch"),
+        ("status", "open"),
+        ("ledgerTxId", "null"),
+    ] {
+        assert_eq!(s(&opened, k), v, "{k}");
+    }
+    assert_eq!(
+        opened.get("notice").unwrap().compact(),
+        r#"{"delivered":true,"blocker":null}"#
+    );
+    let seqs = |b: &Bank| {
+        b.bus
+            .created()
+            .iter()
+            .map(|n| s(n, "sequence"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(seqs(&b), ["1"]);
+
+    let replay = ask(&b, ADA, BOB, "12.5", Some("lunch"), "request-key-1").ok();
+    assert_eq!(req_id(&replay), req_id(&opened));
+
+    let list =
+        |user: &str, input: &str| match call(&b, user, RW, "personalRequest.list", input).ok() {
+            Json::Array(a) => a.len(),
+            other => panic!("{}", other.compact()),
+        };
+    assert_eq!(
+        list(
+            BOB,
+            r#"{"direction":"incoming","status":"open","limit":20}"#
+        ),
+        1
+    );
+    assert_eq!(list(ADA, r#"{"direction":"outgoing","limit":20}"#), 1);
+    assert_eq!(s(&request_get(&b, BOB, &req_id(&opened)), "status"), "open");
+
+    let to_cancel = ask(&b, ADA, BOB, "1", None, "request-key-cancel").ok();
+    let cancel = |user: &str| {
+        call(
+            &b,
+            user,
+            RW,
+            "personalRequest.cancel",
+            &format!(r#"{{"requestId":"{}"}}"#, req_id(&to_cancel)),
+        )
+    };
+    cancel(BOB).refused("FORBIDDEN", "bank.personal_request_not_payee");
+    assert_eq!(s(&cancel(ADA).ok(), "status"), "cancelled");
+
+    let to_decline = ask(&b, ADA, BOB, "1", None, "request-key-decline").ok();
+    let declined = call(
+        &b,
+        BOB,
+        RW,
+        "personalRequest.decline",
+        &format!(r#"{{"requestId":"{}"}}"#, req_id(&to_decline)),
+    )
+    .ok();
+    assert_eq!(s(&declined, "status"), "declined");
+
+    let reminded = call(
+        &b,
+        ADA,
+        RW,
+        "personalRequest.remind",
+        &format!(
+            r#"{{"requestId":"{}","idempotencyKey":"remind-key-1"}}"#,
+            req_id(&opened)
+        ),
+    )
+    .ok();
+    assert_eq!(s(&reminded, "status"), "open");
+    assert_eq!(seqs(&b), ["1", "1", "1", "2"]);
+
+    let from = primary(&b, BOB);
+    b.ledger.fund(BOB, "30");
+    let pay = |id: &str| {
+        to_user(
+            &b,
+            BOB,
+            &with_field(
+                &send_of(id, &from, ADA, "12.5"),
+                "requestId",
+                Json::str(req_id(&opened)),
+            ),
+        )
+    };
+    let paid = pay("pay-request-1").ok();
+    let got = request_get(&b, ADA, &req_id(&opened));
+    assert_eq!(s(&got, "status"), "paid");
+    assert_eq!(s(&got, "ledgerTxId"), s(&paid, "ledgerTxId"));
+
+    assert_eq!(pay("pay-request-2").trpc(), "CONFLICT");
+    assert_eq!(
+        b.ledger
+            .keys()
+            .iter()
+            .filter(|k| k.starts_with("bank.transfer.p2p:pay-request-"))
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -866,6 +1208,40 @@ fn refuses_to_mark_a_request_paid_when_the_transfer_pays_the_payer_or_a_third_us
         assert_eq!(pots(&b), before);
     }
     assert_eq!(b.ledger.available(CY), "0");
+}
+
+#[test]
+fn an_own_space_transfer_that_reuses_the_id_of_a_request_payment_books_separately_and_pays_the_request_itself()
+ {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let opened = ask(&b, ADA, BOB, "12.5", None, "request-key-reuse").ok();
+    b.ledger.fund(BOB, "40");
+    let main = primary(&b, BOB);
+    let named = pot(&b, BOB, "Spending");
+    let own = own_move(&b, BOB, "own-space-key", &main, &named, "12.5");
+
+    let paid = to_user(
+        &b,
+        BOB,
+        &with_field(
+            &send_of("own-space-key", &main, ADA, "12.5"),
+            "requestId",
+            Json::str(req_id(&opened)),
+        ),
+    )
+    .ok();
+    assert_ne!(s(&paid, "ledgerTxId"), s(&own, "ledgerTxId"));
+
+    let request = request_get(&b, ADA, &req_id(&opened));
+    assert_eq!(s(&request, "status"), "paid");
+    assert_eq!(s(&request, "ledgerTxId"), s(&paid, "ledgerTxId"));
+    let keys = b.ledger.keys();
+    assert!(keys.contains(&"bank.transfer.own:own-space-key:0".to_owned()));
+    assert!(keys.contains(&"bank.transfer.p2p:own-space-key:0".to_owned()));
+    assert_eq!(b.ledger.total(), "140");
 }
 
 #[test]
@@ -1134,6 +1510,45 @@ fn report_and_block_declined_one_case_the_block_active_the_asker_sees_only_decli
 }
 
 #[test]
+fn a_report_without_a_block_declines_and_files_the_case_the_asker_may_still_ask() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    b.ready(true);
+    let opened = ask(&b, ADA, BOB, "9", None, "request-report-noblock").ok();
+    let reported = call(
+        &b,
+        BOB,
+        RW,
+        "personalRequest.report",
+        &format!(
+            r#"{{"requestId":"{}","reason":"spam","block":false}}"#,
+            req_id(&opened)
+        ),
+    )
+    .ok();
+    assert_eq!(s(reported.get("request").unwrap(), "status"), "declined");
+    assert_eq!(s(reported.get("safety").unwrap(), "blocked"), "false");
+    let next = ask(&b, ADA, BOB, "1", None, "request-report-noblock-2").ok();
+    assert_eq!(s(&next, "status"), "open");
+    let a = call(
+        &b,
+        ADA,
+        RW,
+        "personalRequest.report",
+        &format!(
+            r#"{{"requestId":"{}","reason":"spam","block":false}}"#,
+            req_id(&next)
+        ),
+    );
+    assert!(
+        a.message().contains("bank.personal_request_not_payer"),
+        "{}",
+        a.1.compact()
+    );
+}
+
+#[test]
 fn a_request_paid_under_its_own_key_twice_posts_once_and_answers_the_first_receipt() {
     let Some(b) = bank_with(pay_owner()) else {
         return;
@@ -1349,6 +1764,28 @@ fn only_the_sender_reads_a_held_send_anyone_else_gets_the_same_not_found_as_a_mi
 }
 
 #[test]
+fn over_the_limits_is_refused_at_once_never_held() {
+    let Some(b) = bank_with(review_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    b.sql(
+        "UPDATE bank.personal_transfer_terms SET per_transfer_limit = 55 WHERE asset_id = 'USDT'",
+    );
+    let a = to_user(&b, ADA, &send_of("held-send-3", &from, BOB, "60"));
+    assert_ne!(a.0, 200);
+    assert!(
+        !a.message().contains("Payment held-send-3 is in review"),
+        "{}",
+        a.1.compact()
+    );
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.personal_send_reviews"),
+        0
+    );
+}
+
+#[test]
 fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_the_sender_then_reads_it_posted()
  {
     let Some(b) = bank_with(review_owner()) else {
@@ -1374,312 +1811,6 @@ fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_t
         .svc(|d| personal::reject_held(d, "held-send-4", "operator-1"))
         .unwrap_err();
     assert_eq!(code_of(&refused), "bank.held_send_decided");
-}
-
-#[test]
-fn no_other_door_pays_another_person_above_the_line_a_transfer_to_their_space_and_a_scheduled_send_refuse_nothing_moves()
- {
-    let Some(b) = bank_with(review_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    let bobs = primary(&b, BOB);
-    let starts = service_kit::time::Instant(door::system_now().0 + 60_000).iso();
-    let create = |id: &str, to: &str| {
-        call(
-            &b,
-            ADA,
-            RW,
-            "transfers.create",
-            &format!(
-                r#"{{"transferId":"{id}","fromSpaceId":"{from}","toSpaceId":"{to}","amount":"60"}}"#
-            ),
-        )
-    };
-    let schedule = |id: &str, amount: &str| {
-        call(
-            &b,
-            ADA,
-            RW,
-            "transfers.schedule",
-            &format!(
-                r#"{{"scheduleId":"{id}","fromSpaceId":"{from}","toSpaceId":"{bobs}","amount":"{amount}","cadence":"once","startsAt":"{starts}"}}"#
-            ),
-        )
-    };
-    let door_refusal = "bank.personal_send_review_door";
-    create("door-create-1", &bobs).refused("PRECONDITION_FAILED", door_refusal);
-    schedule("55555555-5555-4555-8555-555555555555", "60")
-        .refused("PRECONDITION_FAILED", door_refusal);
-    create("door-create-2", "66666666-6666-4666-8666-666666666666")
-        .refused("PRECONDITION_FAILED", door_refusal);
-    assert_eq!(b.ledger.available(ADA), "100");
-    assert_eq!(b.ledger.available(BOB), "0");
-    schedule("77777777-7777-4777-8777-777777777777", "50").ok();
-}
-
-#[test]
-fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_off() {
-    let Some(b) = bank_with(Owner {
-        custody_layer: "off",
-        ..pay_owner()
-    }) else {
-        return;
-    };
-    let a = primary(&b, ADA);
-    primary(&b, BOB);
-    b.ledger.fund(ADA, "25");
-    let before = b.ledger.keys();
-    let refused = to_user(&b, ADA, &send_of("hunt-custody-off", &a, BOB, "10"));
-    assert!(
-        refused.message().contains("bank.no_partner_bank"),
-        "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger: {}",
-        refused.1.compact()
-    );
-    assert_eq!(b.ledger.keys(), before, "nothing may reach svc-ledger");
-}
-
-#[test]
-fn quotes_only_a_published_zero_fee_and_refuses_an_unpublished_or_unwired_fee() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let from = b.ready(false);
-    let quote = |b: &Bank, amount: &str| {
-        call(
-            b,
-            ADA,
-            RW,
-            "transfers.quote",
-            &format!(r#"{{"assetId":"USDT","amount":"{amount}"}}"#),
-        )
-    };
-    quote(&b, "10").refused("PRECONDITION_FAILED", "bank.personal_transfer_terms_unset");
-
-    b.sql(
-        "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
-         VALUES ('USDT', 25.5, 100, 0)",
-    );
-    assert_eq!(
-        quote(&b, "10").ok().compact(),
-        Json::obj([
-            ("assetId", Json::str("USDT")),
-            ("amount", Json::str("10")),
-            ("perTransferLimit", Json::str("25.5")),
-            ("dailyLimit", Json::str("100")),
-            ("spentToday", Json::str("0")),
-            ("remainingToday", Json::str("100")),
-            ("fee", Json::str("0")),
-            ("feeBlocker", Json::Null),
-            ("networkFee", Json::str("0")),
-            ("withinPerTransfer", Json::Bool(true)),
-            ("withinDaily", Json::Bool(true)),
-        ])
-        .compact()
-    );
-
-    to_user(&b, ADA, &send_of("send-over-cap", &from, BOB, "26"))
-        .refused("BAD_REQUEST", "bank.personal_transfer_limit_exceeded");
-    assert!(b.ledger.p2p().is_empty());
-
-    to_user(&b, ADA, &send_of("send-under-cap", &from, BOB, "20")).ok();
-    let q = quote(&b, "10").ok();
-    assert_eq!(
-        (
-            s(&q, "spentToday"),
-            s(&q, "remainingToday"),
-            s(&q, "withinDaily")
-        ),
-        ("20".to_owned(), "80".to_owned(), "true".to_owned())
-    );
-
-    b.sql(&format!(
-        "INSERT INTO bank.personal_transfers (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status, created_at) \
-         VALUES ('send-in-flight', '{ADA}', '{from}', '{BOB}', 'USDT', 5, 'reserved', now()), \
-                ('send-stale', '{ADA}', '{from}', '{BOB}', 'USDT', 70, 'reserved', now() - interval '16 minutes')"
-    ));
-    let q = quote(&b, "10").ok();
-    assert_eq!(
-        (
-            s(&q, "spentToday"),
-            s(&q, "remainingToday"),
-            s(&q, "withinDaily")
-        ),
-        ("25".to_owned(), "75".to_owned(), "true".to_owned())
-    );
-    b.sql(
-        "DELETE FROM bank.personal_transfers WHERE transfer_id IN ('send-in-flight', 'send-stale')",
-    );
-
-    b.sql("UPDATE bank.personal_transfer_terms SET fee = 1.5 WHERE asset_id = 'USDT'");
-    let q = quote(&b, "1").ok();
-    assert_eq!(
-        (s(&q, "fee"), s(&q, "feeBlocker")),
-        (
-            "1.5".to_owned(),
-            "bank.personal_transfer_fee_unwired".to_owned()
-        )
-    );
-    let before = b.ledger.keys().len();
-    to_user(&b, ADA, &send_of("send-fee-blocked", &from, BOB, "1"))
-        .refused("PRECONDITION_FAILED", "bank.personal_transfer_fee_unwired");
-    assert_eq!(b.ledger.keys().len(), before);
-}
-
-#[test]
-fn opens_lists_cancels_declines_reminds_and_settles_one_request_exactly_once() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    b.ready(true);
-    let opened = ask(&b, ADA, BOB, "12.5", Some("lunch"), "request-key-1").ok();
-    for (k, v) in [
-        ("payeeUserId", ADA),
-        ("payerUserId", BOB),
-        ("payeeHandle", "ada"),
-        ("payerHandle", "bob"),
-        ("amount", "12.5"),
-        ("note", "lunch"),
-        ("status", "open"),
-        ("ledgerTxId", "null"),
-    ] {
-        assert_eq!(s(&opened, k), v, "{k}");
-    }
-    assert_eq!(
-        opened.get("notice").unwrap().compact(),
-        r#"{"delivered":true,"blocker":null}"#
-    );
-    let seqs = |b: &Bank| {
-        b.bus
-            .created()
-            .iter()
-            .map(|n| s(n, "sequence"))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(seqs(&b), ["1"]);
-
-    let replay = ask(&b, ADA, BOB, "12.5", Some("lunch"), "request-key-1").ok();
-    assert_eq!(req_id(&replay), req_id(&opened));
-
-    let list =
-        |user: &str, input: &str| match call(&b, user, RW, "personalRequest.list", input).ok() {
-            Json::Array(a) => a.len(),
-            other => panic!("{}", other.compact()),
-        };
-    assert_eq!(
-        list(
-            BOB,
-            r#"{"direction":"incoming","status":"open","limit":20}"#
-        ),
-        1
-    );
-    assert_eq!(list(ADA, r#"{"direction":"outgoing","limit":20}"#), 1);
-    assert_eq!(s(&request_get(&b, BOB, &req_id(&opened)), "status"), "open");
-
-    let to_cancel = ask(&b, ADA, BOB, "1", None, "request-key-cancel").ok();
-    let cancel = |user: &str| {
-        call(
-            &b,
-            user,
-            RW,
-            "personalRequest.cancel",
-            &format!(r#"{{"requestId":"{}"}}"#, req_id(&to_cancel)),
-        )
-    };
-    cancel(BOB).refused("FORBIDDEN", "bank.personal_request_not_payee");
-    assert_eq!(s(&cancel(ADA).ok(), "status"), "cancelled");
-
-    let to_decline = ask(&b, ADA, BOB, "1", None, "request-key-decline").ok();
-    let declined = call(
-        &b,
-        BOB,
-        RW,
-        "personalRequest.decline",
-        &format!(r#"{{"requestId":"{}"}}"#, req_id(&to_decline)),
-    )
-    .ok();
-    assert_eq!(s(&declined, "status"), "declined");
-
-    let reminded = call(
-        &b,
-        ADA,
-        RW,
-        "personalRequest.remind",
-        &format!(
-            r#"{{"requestId":"{}","idempotencyKey":"remind-key-1"}}"#,
-            req_id(&opened)
-        ),
-    )
-    .ok();
-    assert_eq!(s(&reminded, "status"), "open");
-    assert_eq!(seqs(&b), ["1", "1", "1", "2"]);
-
-    let from = primary(&b, BOB);
-    b.ledger.fund(BOB, "30");
-    let pay = |id: &str| {
-        to_user(
-            &b,
-            BOB,
-            &with_field(
-                &send_of(id, &from, ADA, "12.5"),
-                "requestId",
-                Json::str(req_id(&opened)),
-            ),
-        )
-    };
-    let paid = pay("pay-request-1").ok();
-    let got = request_get(&b, ADA, &req_id(&opened));
-    assert_eq!(s(&got, "status"), "paid");
-    assert_eq!(s(&got, "ledgerTxId"), s(&paid, "ledgerTxId"));
-
-    assert_eq!(pay("pay-request-2").trpc(), "CONFLICT");
-    assert_eq!(
-        b.ledger
-            .keys()
-            .iter()
-            .filter(|k| k.starts_with("bank.transfer.p2p:pay-request-"))
-            .count(),
-        1
-    );
-}
-
-#[test]
-fn a_report_without_a_block_declines_and_files_the_case_the_asker_may_still_ask() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    b.ready(true);
-    let opened = ask(&b, ADA, BOB, "9", None, "request-report-noblock").ok();
-    let reported = call(
-        &b,
-        BOB,
-        RW,
-        "personalRequest.report",
-        &format!(
-            r#"{{"requestId":"{}","reason":"spam","block":false}}"#,
-            req_id(&opened)
-        ),
-    )
-    .ok();
-    assert_eq!(s(reported.get("request").unwrap(), "status"), "declined");
-    assert_eq!(s(reported.get("safety").unwrap(), "blocked"), "false");
-    let next = ask(&b, ADA, BOB, "1", None, "request-report-noblock-2").ok();
-    assert_eq!(s(&next, "status"), "open");
-    let a = call(
-        &b,
-        ADA,
-        RW,
-        "personalRequest.report",
-        &format!(
-            r#"{{"requestId":"{}","reason":"spam","block":false}}"#,
-            req_id(&next)
-        ),
-    );
-    assert!(
-        a.message().contains("bank.personal_request_not_payer"),
-        "{}",
-        a.1.compact()
-    );
 }
 
 #[test]
@@ -1740,62 +1871,6 @@ fn a_release_the_bank_refuses_goes_back_to_review_and_a_rejection_then_moves_not
 }
 
 #[test]
-fn an_own_space_transfer_that_reuses_the_id_of_a_request_payment_books_separately_and_pays_the_request_itself()
- {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    b.ready(true);
-    let opened = ask(&b, ADA, BOB, "12.5", None, "request-key-reuse").ok();
-    b.ledger.fund(BOB, "40");
-    let main = primary(&b, BOB);
-    let named = pot(&b, BOB, "Spending");
-    let own = own_move(&b, BOB, "own-space-key", &main, &named, "12.5");
-
-    let paid = to_user(
-        &b,
-        BOB,
-        &with_field(
-            &send_of("own-space-key", &main, ADA, "12.5"),
-            "requestId",
-            Json::str(req_id(&opened)),
-        ),
-    )
-    .ok();
-    assert_ne!(s(&paid, "ledgerTxId"), s(&own, "ledgerTxId"));
-
-    let request = request_get(&b, ADA, &req_id(&opened));
-    assert_eq!(s(&request, "status"), "paid");
-    assert_eq!(s(&request, "ledgerTxId"), s(&paid, "ledgerTxId"));
-    let keys = b.ledger.keys();
-    assert!(keys.contains(&"bank.transfer.own:own-space-key:0".to_owned()));
-    assert!(keys.contains(&"bank.transfer.p2p:own-space-key:0".to_owned()));
-    assert_eq!(b.ledger.total(), "140");
-}
-
-#[test]
-fn over_the_limits_is_refused_at_once_never_held() {
-    let Some(b) = bank_with(review_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    b.sql(
-        "UPDATE bank.personal_transfer_terms SET per_transfer_limit = 55 WHERE asset_id = 'USDT'",
-    );
-    let a = to_user(&b, ADA, &send_of("held-send-3", &from, BOB, "60"));
-    assert_ne!(a.0, 200);
-    assert!(
-        !a.message().contains("Payment held-send-3 is in review"),
-        "{}",
-        a.1.compact()
-    );
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.personal_send_reviews"),
-        0
-    );
-}
-
-#[test]
 fn a_release_whose_outcome_is_not_proven_stays_releasing_and_a_reject_never_lands_on_it() {
     let Some(b) = bank_with(review_owner()) else {
         return;
@@ -1838,138 +1913,64 @@ fn a_release_whose_outcome_is_not_proven_stays_releasing_and_a_reject_never_land
 }
 
 #[test]
-fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_owed_and_leaves_young_ones_alone()
+fn no_other_door_pays_another_person_above_the_line_a_transfer_to_their_space_and_a_scheduled_send_refuse_nothing_moves()
  {
-    let Some(b) = bank_with(pay_owner()) else {
+    let Some(b) = bank_with(review_owner()) else {
         return;
     };
     let from = b.ready(true);
-    b.bus.fail(true);
-    for id in ["send-owed-old", "send-owed-young"] {
-        to_user(&b, ADA, &send_of(id, &from, BOB, "2")).ok();
-    }
-    b.sql(
-        "UPDATE bank.personal_transfers SET posted_at = now() - interval '5 minutes' \
-         WHERE transfer_id = 'send-owed-old'",
-    );
-    let posted_at = b.rows(
-        "SELECT to_char(posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') \
-         FROM bank.personal_transfers WHERE transfer_id = 'send-owed-old'",
-    )[0][0]
-        .clone()
-        .unwrap();
-    let pass = |b: &Bank| {
-        b.svc(|d| personal::announce_unannounced(d, 50))
-            .unwrap()
-            .into_iter()
-            .collect::<Vec<_>>()
-    };
-
-    assert_eq!(pass(&b), [Err("bank.transfer_notice_failed".to_owned())]);
-    assert_eq!(b.owed(), ["send-owed-old", "send-owed-young"]);
-
-    b.bus.fail(false);
-    assert_eq!(pass(&b), [Ok(())]);
-    let notices = b.bus.posted();
-    assert_eq!(
-        notices
-            .iter()
-            .map(|n| s(n, "transferId"))
-            .collect::<Vec<_>>(),
-        ["send-owed-old"]
-    );
-    assert_eq!(s(&notices[0], "postedAt"), posted_at);
-    assert_eq!(b.owed(), ["send-owed-young"]);
-    assert!(pass(&b).is_empty());
-    assert_eq!(b.bus.posted().len(), 1);
-}
-
-#[test]
-fn records_a_note_both_handles_and_one_ledger_posting() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    let send = with_field(
-        &send_of("send-note-1", &from, BOB, "20"),
-        "note",
-        Json::str("  rent share  "),
-    );
-    let sent = to_user(&b, ADA, &send).ok();
-    assert_eq!(s(&sent, "note"), "rent share");
-    assert_eq!(s(&sent, "amount"), "20");
-    assert_eq!(s(&sent, "requestId"), "null");
-
-    let again = to_user(&b, ADA, &with_field(&send, "note", Json::str("rent share"))).ok();
-    assert_eq!(s(&again, "ledgerTxId"), s(&sent, "ledgerTxId"));
-    assert_eq!(b.ledger.p2p().len(), 1);
-    assert_eq!(b.ledger.available(ADA), "80");
-    assert_eq!(b.ledger.available(BOB), "20");
-
-    let tx_id = s(&sent, "ledgerTxId");
-    assert_ne!(
-        tx_id, "null",
-        "a send on the custodial layer names its ledger transaction"
-    );
-    assert_eq!(s(&sent, "partnerMove"), "null");
-    assert!(b.ledger.tx_by_id(&tx_id).unwrap().is_some());
-
-    to_user(&b, ADA, &with_field(&send, "note", Json::str("different")))
-        .refused("CONFLICT", "bank.personal_transfer_conflict");
-    assert_eq!(b.ledger.p2p().len(), 1);
-}
-
-#[test]
-fn a_shared_pots_viewer_moves_no_money_in_or_out_a_contributor_adds_and_only_the_owner_takes_out() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let main = b.ready(true);
-    let shared = pot(&b, ADA, "Shared TEST");
-    own_move(&b, ADA, "shared-fill", &main, &shared, "40");
-    for (user, role) in [(BOB, "contributor"), (CY, "viewer")] {
-        b.ledger.fund(user, "20");
-        b.sql(&format!(
-            "WITH invite AS (INSERT INTO bank.shared_pot_invites \
-             (id, space_id, inviter_user_id, invitee_user_id, role, expires_at, accepted_at) \
-             VALUES (gen_random_uuid(), '{shared}', '{ADA}', '{user}', '{role}', now() + interval '1 hour', now()) RETURNING id) \
-             INSERT INTO bank.shared_pot_members (space_id, user_id, role, invite_id) \
-             SELECT '{shared}'::uuid, '{user}'::text, '{role}'::text, id FROM invite"
-        ));
-    }
     let bobs = primary(&b, BOB);
-    let cys = primary(&b, CY);
-    let before = b.ledger.keys();
-    let refused = |user: &str, id: &str, from: &str, to: &str, words: &str| {
+    let starts = service_kit::time::Instant(door::system_now().0 + 60_000).iso();
+    let create = |id: &str, to: &str| {
         call(
             &b,
-            user,
+            ADA,
             RW,
             "transfers.create",
             &format!(
-                r#"{{"transferId":"{id}","fromSpaceId":"{from}","toSpaceId":"{to}","amount":"5"}}"#
+                r#"{{"transferId":"{id}","fromSpaceId":"{from}","toSpaceId":"{to}","amount":"60"}}"#
             ),
         )
-        .refused("FORBIDDEN", words);
     };
-    let only_owner = "Only the owner of a shared pot can take money out of it";
-    refused(
-        CY,
-        "viewer-in",
-        &cys,
-        &shared,
-        "A viewer of a shared pot can see it but cannot move money into it",
-    );
-    refused(CY, "viewer-out", &shared, &cys, only_owner);
-    refused(BOB, "contributor-out", &shared, &bobs, only_owner);
-    to_user(&b, BOB, &send_of("contributor-send", &shared, CY, "5"))
-        .refused("FORBIDDEN", only_owner);
-    assert_eq!(b.ledger.keys(), before);
+    let schedule = |id: &str, amount: &str| {
+        call(
+            &b,
+            ADA,
+            RW,
+            "transfers.schedule",
+            &format!(
+                r#"{{"scheduleId":"{id}","fromSpaceId":"{from}","toSpaceId":"{bobs}","amount":"{amount}","cadence":"once","startsAt":"{starts}"}}"#
+            ),
+        )
+    };
+    let door_refusal = "bank.personal_send_review_door";
+    create("door-create-1", &bobs).refused("PRECONDITION_FAILED", door_refusal);
+    schedule("55555555-5555-4555-8555-555555555555", "60")
+        .refused("PRECONDITION_FAILED", door_refusal);
+    create("door-create-2", "66666666-6666-4666-8666-666666666666")
+        .refused("PRECONDITION_FAILED", door_refusal);
+    assert_eq!(b.ledger.available(ADA), "100");
+    assert_eq!(b.ledger.available(BOB), "0");
+    schedule("77777777-7777-4777-8777-777777777777", "50").ok();
+}
 
-    own_move(&b, BOB, "contributor-in", &bobs, &shared, "5");
-    assert_eq!(b.ledger.pot(&shared), "45");
-    assert_eq!(b.ledger.available(BOB), "15");
-    assert_eq!(b.ledger.available(CY), "20");
+#[test]
+fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_off() {
+    let Some(b) = bank_with(Owner {
+        custody_layer: "off",
+        ..pay_owner()
+    }) else {
+        return;
+    };
+    let a = b.ready(true);
+    let before = b.ledger.keys();
+    let refused = to_user(&b, ADA, &send_of("hunt-custody-off", &a, BOB, "10"));
+    assert!(
+        refused.message().contains("bank.no_partner_bank"),
+        "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger: {}",
+        refused.1.compact()
+    );
+    assert_eq!(b.ledger.keys(), before, "nothing may reach svc-ledger");
 }
 
 #[test]

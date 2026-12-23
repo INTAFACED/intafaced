@@ -200,17 +200,8 @@ mod tests {
         p.lock().fund(owner, &f, NOW).unwrap();
     }
 
-    fn set(p: &TestPartner, owner: &str, change: &str) {
-        let mut state = p.lock();
-        let next = state
-            .board
-            .get(owner)
-            .with(&Value::from_json(&json::parse(change).unwrap()));
-        state.board.set(owner, next);
-    }
-
     #[test]
-    fn answers_every_account_it_holds_for_one_person_main_balances_and_spaces_a_currency_it_opened_once_and_its_open_orders()
+    fn answers_every_account_it_holds_for_one_person_main_balances_and_spaces_and_a_currency_it_opened_once()
      {
         let p = TestPartner::new().unwrap();
         fund(&p, ADA, "USDT", "50");
@@ -240,24 +231,6 @@ mod tests {
                 200,
                 r#"{"label":"TEST","value":[{"asset":"USDT","spaceId":null,"amount":"30"},{"asset":"USDC","spaceId":null,"amount":"0"},{"asset":"USDT","spaceId":"space-1","amount":"20"}]}"#.to_owned()
             )
-        );
-        assert_eq!(
-            ask(&p, "POST", "/open-orders", &account(ADA)),
-            (200, r#"{"label":"TEST","value":[]}"#.to_owned())
-        );
-        set(&p, ADA, r#"{"openOrder":"USDC"}"#);
-        assert_eq!(
-            ask(&p, "POST", "/open-orders", &account(ADA)),
-            (
-                200,
-                format!(
-                    r#"{{"label":"TEST","value":[{{"id":"TEST-order:{ADA}:USDC","asset":"USDC"}}]}}"#
-                )
-            )
-        );
-        assert_eq!(
-            ask(&p, "POST", "/open-orders", &account(BOB)).1,
-            r#"{"label":"TEST","value":[]}"#
         );
     }
 }

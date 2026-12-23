@@ -64,8 +64,6 @@ mod partner_db;
 mod partner_probe;
 #[path = "partner_public_stack.rs"]
 mod partner_public_stack;
-#[path = "pay_links_db.rs"]
-mod pay_links_db;
 #[path = "pay_withdrawal_addresses_keys.rs"]
 mod pay_withdrawal_addresses_keys;
 #[path = "ramps_book_db.rs"]
@@ -74,14 +72,10 @@ mod ramps_book_db;
 mod ramps_onramp_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
-#[path = "split_pay_db.rs"]
-mod split_pay_db;
 #[path = "store_pg.rs"]
 mod store_pg;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
-#[path = "transfers_refunds_db.rs"]
-mod transfers_refunds_db;
 #[path = "transfers_schedules_db.rs"]
 mod transfers_schedules_db;
 #[path = "transfers_send_db.rs"]

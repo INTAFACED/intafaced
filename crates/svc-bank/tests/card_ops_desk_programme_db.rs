@@ -16,6 +16,77 @@ use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::terms::{PartnerTerms, Reserve};
 use svc_bank::partner::TestPartner;
 
+const RESERVES_AT: &str = "2026-11-09T02:00:00.000Z";
+
+fn reserves(partner: Option<&TestPartner>, card: Option<&PartnerTerms>) -> Json {
+    reserves_read(partner, card, kit::at(RESERVES_AT))
+}
+
+fn row(partner: &str, label: &str, reserve: &Json) -> Json {
+    obj(&[
+        ("partner", Json::str(partner)),
+        ("label", Json::str(label)),
+        ("test", Json::Bool(true)),
+        ("reserve", reserve.clone()),
+    ])
+}
+
+fn status(s: &str) -> Json {
+    obj(&[("status", Json::str(s))])
+}
+
+fn partners(j: &Json) -> String {
+    Json::Array(arr(j, "partners")).compact()
+}
+
+fn reported_terms(as_of: Option<&str>, reserve: Reserve) -> PartnerTerms {
+    PartnerTerms {
+        figures_as_of: as_of.map(|a| {
+            if a == "now" {
+                svc_bank::cards::terms::FiguresAsOf::Now
+            } else {
+                svc_bank::cards::terms::FiguresAsOf::At(a.to_owned())
+            }
+        }),
+        reserve: Some(reserve),
+        ..PartnerTerms::nothing_reported()
+    }
+}
+
+fn usdc(amount: &str) -> Reserve {
+    Reserve::Required {
+        amount: amount.to_owned(),
+        asset_id: "USDC".to_owned(),
+    }
+}
+
+#[test]
+fn carries_a_card_partner_reserve_it_reports_and_one_it_says_is_not_required() {
+    let t = reported_terms(Some("2026-11-10T08:00:00.000Z"), usdc("25000.00"));
+    assert_eq!(
+        partners(&reserves(None, Some(&t))),
+        Json::Array(vec![row(
+            "card",
+            "TEST partner card",
+            &obj(&[
+                ("status", Json::str("reported")),
+                ("assetId", Json::str("USDC")),
+                ("amount", Json::str("25000.00")),
+                ("asOf", Json::str("2026-11-10T08:00:00.000Z")),
+            ])
+        )])
+        .compact()
+    );
+    let none = reported_terms(Some("now"), Reserve::NotRequired);
+    assert_eq!(
+        arr(&reserves(None, Some(&none)), "partners")[0]
+            .get("reserve")
+            .unwrap()
+            .compact(),
+        status("none").compact()
+    );
+}
+
 #[test]
 fn the_partner_reserves_door_answers_svc_ops_alone() {
     let Some(b) = kit::bank_with(Setup {
@@ -87,74 +158,3 @@ fn the_partner_reserves_door_answers_svc_ops_alone() {
     );
     assert_eq!((st, partners(&out)), (200, "[]".to_owned()));
 }
-
-#[test]
-fn carries_a_card_partner_reserve_it_reports_and_one_it_says_is_not_required() {
-    let t = reported_terms(Some("2026-11-10T08:00:00.000Z"), usdc("25000.00"));
-    assert_eq!(
-        partners(&reserves(None, Some(&t))),
-        Json::Array(vec![row(
-            "card",
-            "TEST partner card",
-            &obj(&[
-                ("status", Json::str("reported")),
-                ("assetId", Json::str("USDC")),
-                ("amount", Json::str("25000.00")),
-                ("asOf", Json::str("2026-11-10T08:00:00.000Z")),
-            ])
-        )])
-        .compact()
-    );
-    let none = reported_terms(Some("now"), Reserve::NotRequired);
-    assert_eq!(
-        arr(&reserves(None, Some(&none)), "partners")[0]
-            .get("reserve")
-            .unwrap()
-            .compact(),
-        status("none").compact()
-    );
-}
-
-fn reserves(partner: Option<&TestPartner>, card: Option<&PartnerTerms>) -> Json {
-    reserves_read(partner, card, kit::at(RESERVES_AT))
-}
-
-fn row(partner: &str, label: &str, reserve: &Json) -> Json {
-    obj(&[
-        ("partner", Json::str(partner)),
-        ("label", Json::str(label)),
-        ("test", Json::Bool(true)),
-        ("reserve", reserve.clone()),
-    ])
-}
-
-fn status(s: &str) -> Json {
-    obj(&[("status", Json::str(s))])
-}
-
-fn partners(j: &Json) -> String {
-    Json::Array(arr(j, "partners")).compact()
-}
-
-fn reported_terms(as_of: Option<&str>, reserve: Reserve) -> PartnerTerms {
-    PartnerTerms {
-        figures_as_of: as_of.map(|a| {
-            if a == "now" {
-                svc_bank::cards::terms::FiguresAsOf::Now
-            } else {
-                svc_bank::cards::terms::FiguresAsOf::At(a.to_owned())
-            }
-        }),
-        reserve: Some(reserve),
-        ..PartnerTerms::nothing_reported()
-    }
-}
-
-fn usdc(amount: &str) -> Reserve {
-    Reserve::Required {
-        amount: amount.to_owned(),
-        asset_id: "USDC".to_owned(),
-    }
-}
-
-const RESERVES_AT: &str = "2026-11-09T02:00:00.000Z";

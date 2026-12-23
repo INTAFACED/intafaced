@@ -293,16 +293,19 @@ impl RecipientState for Identity {
         self.0.account_of(user_id)
     }
 }
+
 impl SecurityLock for Identity {
     fn read(&self, user_id: &str) -> Result<LockState, Refusal> {
         SecurityLock::read(&*self.0, user_id)
     }
 }
+
 impl PartyHandles for Identity {
     fn handle_of(&self, user_id: &str) -> Result<Option<String>, HandleUnavailable> {
         self.0.handle_of(user_id)
     }
 }
+
 impl ExtraControls for Identity {
     fn read(&self, user_id: &str) -> Result<Extras, Refusal> {
         ExtraControls::read(&*self.0, user_id)
@@ -705,11 +708,29 @@ impl Bank {
 fn settled() -> (String, String) {
     ("settled".to_owned(), "null".to_owned())
 }
+
 fn pending() -> (String, String) {
     ("pending".to_owned(), "null".to_owned())
 }
+
 fn rejected(code: &str) -> (String, String) {
     ("rejected".to_owned(), code.to_owned())
+}
+
+#[test]
+fn says_when_the_owner_has_published_no_terms_and_then_makes_no_sorter_and_sorts_nothing() {
+    let Some(mut b) = bank() else { return };
+    b.set_min(None);
+    let bills = b.pot("TEST bills", ADA, "USDT");
+    assert_eq!(
+        b.list(ADA).compact(),
+        r#"{"terms":{"state":"not_set","code":"bank.sorter_terms_unset"},"sorters":[]}"#
+    );
+    b.make(&uuid(), &[(&bills.id, 5000)])
+        .refused("bank.sorter_terms_unset");
+    b.bob_pays("100");
+    assert_eq!(b.ledger.sorter_moves(), 0);
+    assert_eq!(b.ledger.main(ADA), "100");
 }
 
 #[test]
@@ -814,6 +835,19 @@ fn splits_a_test_100_payment_60_and_40_once_however_often_the_send_or_the_sweep_
 }
 
 #[test]
+fn a_payment_whose_send_never_sorted_it_a_crash_after_the_post_is_sorted_by_the_sweep_once() {
+    let Some(b) = bank() else { return };
+    b.bob_pays("100");
+    let (bills, savings, sorter_id) = b.sixty_forty();
+    b.backdate(&sorter_id);
+    assert_eq!(b.sweep(later()), (1, 0, 0));
+    assert_eq!(b.sweep(later()), (0, 0, 0));
+    assert_eq!(b.ledger.pot(&bills.id), "60");
+    assert_eq!(b.ledger.pot(&savings.id), "40");
+    assert_eq!(b.ledger.sorter_moves(), 2);
+}
+
+#[test]
 fn a_split_whose_reply_was_lost_stays_pending_and_the_sweep_settles_it_under_the_same_key_without_moving_twice()
  {
     let Some(b) = bank() else { return };
@@ -857,40 +891,6 @@ fn a_refused_split_moves_nothing_and_is_recorded_with_its_code_the_other_split_s
     );
     assert_eq!(b.sweep(later()), (0, 0, 0));
     assert_eq!(b.ledger.main(ADA), "40");
-}
-
-#[test]
-fn with_the_custody_layer_off_each_split_is_refused_no_partner_bank_before_svc_ledger_and_moves_nothing()
- {
-    let Some(b) = bank() else { return };
-    b.bob_pays("100");
-    let (bills, savings, sorter_id) = b.sixty_forty();
-    b.backdate(&sorter_id);
-    assert_eq!(b.sweep_at(later(), "off").0, 1);
-    assert_eq!(
-        b.legs(&sorter_id),
-        vec![
-            rejected("bank.no_partner_bank"),
-            rejected("bank.no_partner_bank")
-        ]
-    );
-    assert_eq!(b.ledger.pot(&bills.id), "0");
-    assert_eq!(b.ledger.pot(&savings.id), "0");
-    assert_eq!(b.ledger.main(ADA), "100");
-    assert_eq!(b.ledger.sorter_moves(), 0);
-}
-
-#[test]
-fn a_payment_whose_send_never_sorted_it_a_crash_after_the_post_is_sorted_by_the_sweep_once() {
-    let Some(b) = bank() else { return };
-    b.bob_pays("100");
-    let (bills, savings, sorter_id) = b.sixty_forty();
-    b.backdate(&sorter_id);
-    assert_eq!(b.sweep(later()), (1, 0, 0));
-    assert_eq!(b.sweep(later()), (0, 0, 0));
-    assert_eq!(b.ledger.pot(&bills.id), "60");
-    assert_eq!(b.ledger.pot(&savings.id), "40");
-    assert_eq!(b.ledger.sorter_moves(), 2);
 }
 
 #[test]
@@ -984,6 +984,15 @@ fn a_cancelled_sorter_sorts_nothing_new_what_it_sorted_stays() {
     assert_eq!(b.ledger.main(ADA), "100");
 }
 
+fn job(b: &Bank, body: &str, signed: bool) -> Answer {
+    let headers = if signed {
+        s2s::legacy_headers("svc-bank", INTERNAL, body, system_seconds()).unwrap()
+    } else {
+        Vec::new()
+    };
+    send(&b.door, sorter::RUN_INCOME_SORTER, "POST", body, headers)
+}
+
 #[test]
 fn the_sweep_job_door_sorts_a_payment_its_send_never_sorted_and_answers_the_report() {
     let Some(b) = bank() else { return };
@@ -1001,26 +1010,22 @@ fn the_sweep_job_door_sorts_a_payment_its_send_never_sorted_and_answers_the_repo
 }
 
 #[test]
-fn says_when_the_owner_has_published_no_terms_and_then_makes_no_sorter_and_sorts_nothing() {
-    let Some(mut b) = bank() else { return };
-    b.set_min(None);
-    let bills = b.pot("TEST bills", ADA, "USDT");
-    assert_eq!(
-        b.list(ADA).compact(),
-        r#"{"terms":{"state":"not_set","code":"bank.sorter_terms_unset"},"sorters":[]}"#
-    );
-    b.make(&uuid(), &[(&bills.id, 5000)])
-        .refused("bank.sorter_terms_unset");
+fn with_the_custody_layer_off_each_split_is_refused_no_partner_bank_before_svc_ledger_and_moves_nothing()
+ {
+    let Some(b) = bank() else { return };
     b.bob_pays("100");
-    assert_eq!(b.ledger.sorter_moves(), 0);
+    let (bills, savings, sorter_id) = b.sixty_forty();
+    b.backdate(&sorter_id);
+    assert_eq!(b.sweep_at(later(), "off").0, 1);
+    assert_eq!(
+        b.legs(&sorter_id),
+        vec![
+            rejected("bank.no_partner_bank"),
+            rejected("bank.no_partner_bank")
+        ]
+    );
+    assert_eq!(b.ledger.pot(&bills.id), "0");
+    assert_eq!(b.ledger.pot(&savings.id), "0");
     assert_eq!(b.ledger.main(ADA), "100");
-}
-
-fn job(b: &Bank, body: &str, signed: bool) -> Answer {
-    let headers = if signed {
-        s2s::legacy_headers("svc-bank", INTERNAL, body, system_seconds()).unwrap()
-    } else {
-        Vec::new()
-    };
-    send(&b.door, sorter::RUN_INCOME_SORTER, "POST", body, headers)
+    assert_eq!(b.ledger.sorter_moves(), 0);
 }

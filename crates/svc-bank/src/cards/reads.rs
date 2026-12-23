@@ -429,63 +429,6 @@ fn authorizations_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-fn amount_text(s: &str) -> Result<String, Refusal> {
-    parse_amount(s).map(format_amount).map_err(Refusal::Other)
-}
-
-pub fn partner_held(
-    d: &Deps<'_>,
-    holds: Option<&dyn HoldReads>,
-    card_id: &str,
-    limit: Option<f64>,
-) -> Result<Json, Refusal> {
-    let card = super::read_card(d, card_id)?;
-    let page = authorizations_list_limit(limit)?;
-    let held_by = money_held_by(
-        d.t.partner.partner.as_ref(),
-        &card.user_id,
-        &d.t.partner.custody_layer,
-    );
-    let rows: Vec<(String, String, String)> = with(d.store(), |c| {
-        Ok(c.query(
-            "SELECT id::text, authorization_ref, amount::text FROM bank.card_authorizations \
-              WHERE card_id = $1::text::uuid AND money_book = 'partner' AND decision = 'approved' \
-                AND partner_hold_ref IS NOT NULL \
-              ORDER BY decided_at DESC \
-              LIMIT $2",
-            &[&card.id, &page],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2)))
-        .collect())
-    })?;
-    let mut authorizations = Vec::with_capacity(rows.len());
-    for (id, reference, amount) in rows {
-        let report = match holds {
-            Some(h) => h
-                .hold_state(&hold_key(&id))?
-                .map_or(Json::Null, |r| r.json()),
-            None => Json::Null,
-        };
-        authorizations.push(Json::obj([
-            ("authorizationId", Json::str(id)),
-            ("authorizationRef", Json::str(reference)),
-            ("amount", Json::str(amount_text(&amount)?)),
-            ("report", report),
-        ]));
-    }
-    let figures = match holds {
-        Some(h) => h.figures(&card.user_id, &card.asset_id)?.json(),
-        None => Json::Null,
-    };
-    Ok(Json::obj([
-        ("heldBy", Json::str(held_by)),
-        ("figures", figures),
-        ("authorizations", Json::Array(authorizations)),
-    ]))
-}
-
 pub const NOT_USED_FOR_CARDS: [&str; 2] = ["trading", "agent"];
 
 pub fn require_spend_assets(list: Option<&Vec<String>>) -> Result<&Vec<String>, Refusal> {
@@ -675,6 +618,63 @@ pub fn set_pay_from_order(
         Ok(())
     })?;
     pay_from(d, holds, user_id)
+}
+
+fn amount_text(s: &str) -> Result<String, Refusal> {
+    parse_amount(s).map(format_amount).map_err(Refusal::Other)
+}
+
+pub fn partner_held(
+    d: &Deps<'_>,
+    holds: Option<&dyn HoldReads>,
+    card_id: &str,
+    limit: Option<f64>,
+) -> Result<Json, Refusal> {
+    let card = super::read_card(d, card_id)?;
+    let page = authorizations_list_limit(limit)?;
+    let held_by = money_held_by(
+        d.t.partner.partner.as_ref(),
+        &card.user_id,
+        &d.t.partner.custody_layer,
+    );
+    let rows: Vec<(String, String, String)> = with(d.store(), |c| {
+        Ok(c.query(
+            "SELECT id::text, authorization_ref, amount::text FROM bank.card_authorizations \
+              WHERE card_id = $1::text::uuid AND money_book = 'partner' AND decision = 'approved' \
+                AND partner_hold_ref IS NOT NULL \
+              ORDER BY decided_at DESC \
+              LIMIT $2",
+            &[&card.id, &page],
+        )
+        .map_err(|e| pg(&e))?
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect())
+    })?;
+    let mut authorizations = Vec::with_capacity(rows.len());
+    for (id, reference, amount) in rows {
+        let report = match holds {
+            Some(h) => h
+                .hold_state(&hold_key(&id))?
+                .map_or(Json::Null, |r| r.json()),
+            None => Json::Null,
+        };
+        authorizations.push(Json::obj([
+            ("authorizationId", Json::str(id)),
+            ("authorizationRef", Json::str(reference)),
+            ("amount", Json::str(amount_text(&amount)?)),
+            ("report", report),
+        ]));
+    }
+    let figures = match holds {
+        Some(h) => h.figures(&card.user_id, &card.asset_id)?.json(),
+        None => Json::Null,
+    };
+    Ok(Json::obj([
+        ("heldBy", Json::str(held_by)),
+        ("figures", figures),
+        ("authorizations", Json::Array(authorizations)),
+    ]))
 }
 
 pub fn cashback(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
@@ -1001,7 +1001,7 @@ mod tests {
     #[test]
     fn the_test_partner_card_book_runs_an_uncaptured_hold_out_at_its_time_and_reads_figures() {
         let terms = sim_partner_for(
-            Some(r#"{"custodyMode":"partner_holds","spendFrom":["USDC"],"lossLiability":null,"reserve":null,"funder":null,"balances":{"USDC":"100"},"programmeFigures":null,"figuresAsOf":null,"fundingAssetId":null,"fundingOffers":null}"#),
+            Some(r#"{"custodyMode":"partner_holds","spendFrom":["USDC"],"reserve":null,"balances":{"USDC":"100"},"figuresAsOf":null}"#),
             Some("test"),
             None,
         )

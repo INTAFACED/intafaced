@@ -21,10 +21,10 @@ use svc_bank::partner_account::deposits::{self, pay};
 
 use support::TestDb;
 
-const PAIR: &str = r#""assetId":"USDT","networkId":"testnet""#;
-
 const SECRET: &str = "a-bank-deposit-addresses-edge-secret-long-0";
 const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
+const OTHER: &str = "22222222-2222-4222-8222-222222222222";
+const PAIR: &str = r#""assetId":"USDT","networkId":"testnet""#;
 
 fn now() -> Instant {
     Instant(4064990400000)
@@ -219,6 +219,27 @@ fn mutate(b: &BankDoor, user: &str, path: &str, input: &str) -> (u16, Json) {
     send(b, "POST", &format!("/trpc/{path}"), input, user)
 }
 
+fn query(b: &BankDoor, user: &str, path: &str, input: Option<&str>) -> (u16, Json) {
+    let url = match input {
+        Some(i) => format!(
+            "/trpc/{path}?input={}",
+            url::form_urlencoded::byte_serialize(i.as_bytes()).collect::<String>()
+        ),
+        None => format!("/trpc/{path}"),
+    };
+    send(b, "GET", &url, "", user)
+}
+
+fn data(answer: (u16, Json)) -> Json {
+    assert_eq!(answer.0, 200, "{}", answer.1.compact());
+    answer
+        .1
+        .get("result")
+        .and_then(|r| r.get("data"))
+        .cloned()
+        .unwrap()
+}
+
 fn code(answer: &(u16, Json)) -> String {
     let cause = answer
         .1
@@ -233,12 +254,36 @@ fn code(answer: &(u16, Json)) -> String {
     }
 }
 
+fn field(v: &Json, key: &str) -> Json {
+    v.get(key).cloned().unwrap_or(Json::Null)
+}
+
+fn items(list: &Json) -> Vec<Json> {
+    match list.get("items") {
+        Some(Json::Array(a)) => a.clone(),
+        _ => panic!("no items: {}", list.compact()),
+    }
+}
+
+fn first(b: &BankDoor, user: &str) -> Json {
+    data(mutate(b, user, "deposits.address", &format!("{{{PAIR}}}")))
+}
+
 fn create(b: &BankDoor, user: &str, extra: &str) -> (u16, Json) {
     mutate(
         b,
         user,
         "deposits.addresses.create",
         &format!("{{{PAIR}{extra}}}"),
+    )
+}
+
+fn label(b: &BankDoor, user: &str, index: i64, label: &str) -> (u16, Json) {
+    mutate(
+        b,
+        user,
+        "deposits.addresses.label",
+        &format!(r#"{{{PAIR},"addressIndex":{index},"label":{label}}}"#),
     )
 }
 
@@ -249,6 +294,39 @@ fn count(db: &TestDb) -> i64 {
 fn db() -> Option<TestDb> {
     let db = TestDb::new_migrated()?;
     Some(db)
+}
+
+#[test]
+fn counts_the_first_address_in_the_cap_even_before_it_is_asked_for_and_refuses_once_every_number_is_used()
+ {
+    let Some(db) = db() else { return };
+    let custody = Memory::default();
+    let b = owned(&db, &custody);
+    data(create(&b, HOLDER, ""));
+    data(create(&b, HOLDER, ""));
+    assert_eq!(
+        code(&create(&b, HOLDER, "")),
+        "bank.deposit_address_cap_reached"
+    );
+    first(&b, HOLDER);
+    let active = items(&data(query(&b, HOLDER, "deposits.addresses.list", None)))
+        .iter()
+        .filter(|r| field(r, "state") == Json::str("active"))
+        .count();
+    assert_eq!(active, 3);
+
+    let mut c = db.client();
+    c.batch_execute("TRUNCATE bank.deposit_addresses").unwrap();
+    c.execute(
+        "INSERT INTO bank.deposit_addresses (user_id, asset_id, network_id, address_index, address, expires_at) \
+         VALUES ($1, 'USDT', 'testnet', 0, 'first', NULL), ($1, 'USDT', 'testnet', 9999, 'last', now() - interval '1 day')",
+        &[&HOLDER],
+    )
+    .unwrap();
+    assert_eq!(
+        code(&create(&b, HOLDER, "")),
+        "bank.deposit_address_numbers_used"
+    );
 }
 
 #[test]
@@ -329,83 +407,4 @@ fn sets_keeps_and_clears_a_label_refuses_a_bad_one_and_anyone_elses_address() {
         .map(|r| (r.get(0), r.get(1)))
         .collect();
     assert_eq!(rows, [(0, Some("Main".to_owned())), (1, None)]);
-}
-const OTHER: &str = "22222222-2222-4222-8222-222222222222";
-
-fn data(answer: (u16, Json)) -> Json {
-    assert_eq!(answer.0, 200, "{}", answer.1.compact());
-    answer
-        .1
-        .get("result")
-        .and_then(|r| r.get("data"))
-        .cloned()
-        .unwrap()
-}
-
-fn field(v: &Json, key: &str) -> Json {
-    v.get(key).cloned().unwrap_or(Json::Null)
-}
-
-fn first(b: &BankDoor, user: &str) -> Json {
-    data(mutate(b, user, "deposits.address", &format!("{{{PAIR}}}")))
-}
-
-fn label(b: &BankDoor, user: &str, index: i64, label: &str) -> (u16, Json) {
-    mutate(
-        b,
-        user,
-        "deposits.addresses.label",
-        &format!(r#"{{{PAIR},"addressIndex":{index},"label":{label}}}"#),
-    )
-}
-
-#[test]
-fn counts_the_first_address_in_the_cap_even_before_it_is_asked_for_and_refuses_once_every_number_is_used()
- {
-    let Some(db) = db() else { return };
-    let custody = Memory::default();
-    let b = owned(&db, &custody);
-    data(create(&b, HOLDER, ""));
-    data(create(&b, HOLDER, ""));
-    assert_eq!(
-        code(&create(&b, HOLDER, "")),
-        "bank.deposit_address_cap_reached"
-    );
-    first(&b, HOLDER);
-    let active = items(&data(query(&b, HOLDER, "deposits.addresses.list", None)))
-        .iter()
-        .filter(|r| field(r, "state") == Json::str("active"))
-        .count();
-    assert_eq!(active, 3);
-
-    let mut c = db.client();
-    c.batch_execute("TRUNCATE bank.deposit_addresses").unwrap();
-    c.execute(
-        "INSERT INTO bank.deposit_addresses (user_id, asset_id, network_id, address_index, address, expires_at) \
-         VALUES ($1, 'USDT', 'testnet', 0, 'first', NULL), ($1, 'USDT', 'testnet', 9999, 'last', now() - interval '1 day')",
-        &[&HOLDER],
-    )
-    .unwrap();
-    assert_eq!(
-        code(&create(&b, HOLDER, "")),
-        "bank.deposit_address_numbers_used"
-    );
-}
-
-fn query(b: &BankDoor, user: &str, path: &str, input: Option<&str>) -> (u16, Json) {
-    let url = match input {
-        Some(i) => format!(
-            "/trpc/{path}?input={}",
-            url::form_urlencoded::byte_serialize(i.as_bytes()).collect::<String>()
-        ),
-        None => format!("/trpc/{path}"),
-    };
-    send(b, "GET", &url, "", user)
-}
-
-fn items(list: &Json) -> Vec<Json> {
-    match list.get("items") {
-        Some(Json::Array(a)) => a.clone(),
-        _ => panic!("no items: {}", list.compact()),
-    }
 }

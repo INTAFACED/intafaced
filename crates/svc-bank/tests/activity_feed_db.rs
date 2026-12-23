@@ -352,36 +352,6 @@ fn a_forged_cursor_is_bad_request_another_users_real_cursor_is_too() {
     assert_eq!(theirs.trpc(), "BAD_REQUEST");
 }
 
-#[test]
-fn a_statement_totals_the_persons_own_feed_lines_and_refuses_when_the_ledger_is_down() {
-    let Some(db) = db() else { return };
-    named_space(&db, ALICE_SPACE, ALICE, "Holiday");
-    let b = bank(&db, feed_rows());
-    let input =
-        r#"{"from":"2026-10-12T00:00:00.000Z","to":"2026-10-14T00:00:00.000Z","assetId":"USDT"}"#;
-    let got = call(&b, ALICE, "statements.totals", input);
-    assert_eq!(got.0, 200, "{}", got.1.compact());
-    let data = got.1.get("result").and_then(|r| r.get("data")).unwrap();
-    assert_eq!(data.get("lines"), Some(&Json::int(2)), "{}", data.compact());
-    assert!(data.compact().contains("\"107\""), "{}", data.compact());
-
-    let down = bank_with(
-        &db,
-        Ledger {
-            down: true,
-            ..Ledger::default()
-        },
-        None,
-    );
-    let refused = call(&down, ALICE, "statements.totals", input);
-    assert_ne!(refused.0, 200, "{}", refused.1.compact());
-    assert!(
-        refused.1.compact().contains("Activity is not available"),
-        "{}",
-        refused.1.compact()
-    );
-}
-
 // Catches: a note on a wallet or venue line (ids outside the bank's own feed) stored or read under another person's
 // user_id, or activity.notes answering someone else's notes; the ids are free text the feed never checks, and no other
 // case sets a note on a line the bank did not post.
@@ -451,5 +421,35 @@ fn names_the_crypto_address_of_a_withdrawal_by_each_of_its_ledger_transactions_f
             .addresses_for(ALICE, &[])
             .unwrap()
             .is_empty()
+    );
+}
+
+#[test]
+fn a_statement_totals_the_persons_own_feed_lines_and_refuses_when_the_ledger_is_down() {
+    let Some(db) = db() else { return };
+    named_space(&db, ALICE_SPACE, ALICE, "Holiday");
+    let b = bank(&db, feed_rows());
+    let input =
+        r#"{"from":"2026-10-12T00:00:00.000Z","to":"2026-10-14T00:00:00.000Z","assetId":"USDT"}"#;
+    let got = call(&b, ALICE, "statements.totals", input);
+    assert_eq!(got.0, 200, "{}", got.1.compact());
+    let data = got.1.get("result").and_then(|r| r.get("data")).unwrap();
+    assert_eq!(data.get("lines"), Some(&Json::int(2)), "{}", data.compact());
+    assert!(data.compact().contains("\"107\""), "{}", data.compact());
+
+    let down = bank_with(
+        &db,
+        Ledger {
+            down: true,
+            ..Ledger::default()
+        },
+        None,
+    );
+    let refused = call(&down, ALICE, "statements.totals", input);
+    assert_ne!(refused.0, 200, "{}", refused.1.compact());
+    assert!(
+        refused.1.compact().contains("Activity is not available"),
+        "{}",
+        refused.1.compact()
     );
 }

@@ -34,10 +34,6 @@ use service_kit::s2s;
 use support::TestDb;
 use svc_bank::automations::pay_yourself::RUN_DUE;
 
-thread_local! {
-    static CLOCK: Cell<i64> = const { Cell::new(0) };
-}
-
 const SECRET: &str = "bank-pay-yourself-edge-secret-long-enough";
 const INTERNAL: &str = "bank-pay-yourself-internal-secret-long-enough";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
@@ -46,6 +42,10 @@ const TOKEN: &str = "0x000000000000000000000000000000000000d011";
 const TOPIC: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const OWNER: &str = "0x52908400098527886e0f7030069857d2e4169ee7";
 const OTHER_OWNER: &str = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+thread_local! {
+    static CLOCK: Cell<i64> = const { Cell::new(0) };
+}
 
 fn clock() -> Instant {
     let at = CLOCK.with(Cell::get);
@@ -395,6 +395,33 @@ fn record(b: &Bank, user: &str, key: &str, owner: &str, nonce: &str, amount: &st
     )
 }
 
+fn set_rule(b: &Bank, user: &str, weekday: &str, cap: &str) -> Answer {
+    call(
+        b,
+        user,
+        "payYourself.setRule",
+        &format!(r#"{{"weekday":"{weekday}","cap":"{cap}"}}"#),
+    )
+}
+
+fn run_due(b: &Bank, signed_as: Option<&str>, body: &str) -> (u16, Json) {
+    let mut headers = signed_as.map_or_else(Vec::new, |s| {
+        s2s::legacy_headers(s, INTERNAL, body, clock().0.div_euclid(1000)).unwrap()
+    });
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = b.door.handle_from(
+        &Request {
+            method: "POST",
+            url: RUN_DUE,
+            headers: &headers,
+            body,
+        },
+        "req-pay-yourself-job",
+        "127.0.0.1",
+    );
+    (res.status, json::parse(&res.body).unwrap())
+}
+
 fn poll(b: &Bank) {
     let w = b.door.partner();
     w.pay_in
@@ -513,6 +540,44 @@ fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirm
     assert_eq!(partner_usdc(&b, ADA), Some(amt("298.75")));
     assert_eq!(credits(&b, BOB), Vec::new());
     assert_eq!(b.ledger.asked(), 0);
+}
+
+#[test]
+fn with_no_pay_in_every_write_refuses_pay_in_unset_and_the_summary_says_so_and_never_reads_a_failed_read_as_zero()
+ {
+    let Some(db) = db() else { return };
+    let b = bank(&db, false);
+    assert_eq!(
+        record(&b, ADA, "pay-yourself:manual:m1", OWNER, "1", "10").code(),
+        "bank.pay_in_unset"
+    );
+    assert_eq!(
+        set_rule(&b, ADA, "friday", "100").code(),
+        "bank.pay_in_unset"
+    );
+    let s = summary(&b, ADA);
+    assert_eq!(
+        field(&s, "payIn"),
+        Json::obj([("unset", Json::str("bank.pay_in_unset"))])
+    );
+    assert_eq!(
+        field(&s, "realised"),
+        Json::obj([("unread", Json::str("bank.realised_unread"))])
+    );
+    assert_eq!(field(&s, "partnerFee"), Json::str("0"));
+    assert_eq!(field(&s, "moves"), Json::Array(Vec::new()));
+    assert_eq!(field(&s, "credits"), Json::Array(Vec::new()));
+    assert_eq!(field(&s, "rule"), Json::Null);
+    assert_eq!(
+        call(&b, ADA, "testPartner.set", r#"{"fee":"unknown"}"#).0,
+        200
+    );
+    assert_eq!(field(&summary(&b, ADA), "partnerFee"), Json::Null);
+    assert_eq!(
+        db.count("SELECT count(*) FROM bank.pay_yourself_moves")
+            + db.count("SELECT count(*) FROM bank.pay_yourself_rules"),
+        0
+    );
 }
 
 #[test]
@@ -709,69 +774,4 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         1
     );
     assert_eq!(b.ledger.asked(), 0);
-}
-
-fn set_rule(b: &Bank, user: &str, weekday: &str, cap: &str) -> Answer {
-    call(
-        b,
-        user,
-        "payYourself.setRule",
-        &format!(r#"{{"weekday":"{weekday}","cap":"{cap}"}}"#),
-    )
-}
-
-fn run_due(b: &Bank, signed_as: Option<&str>, body: &str) -> (u16, Json) {
-    let mut headers = signed_as.map_or_else(Vec::new, |s| {
-        s2s::legacy_headers(s, INTERNAL, body, clock().0.div_euclid(1000)).unwrap()
-    });
-    headers.push(("content-type".to_owned(), "application/json".to_owned()));
-    let res = b.door.handle_from(
-        &Request {
-            method: "POST",
-            url: RUN_DUE,
-            headers: &headers,
-            body,
-        },
-        "req-pay-yourself-job",
-        "127.0.0.1",
-    );
-    (res.status, json::parse(&res.body).unwrap())
-}
-
-#[test]
-fn with_no_pay_in_every_write_refuses_pay_in_unset_and_the_summary_says_so_and_never_reads_a_failed_read_as_zero()
- {
-    let Some(db) = db() else { return };
-    let b = bank(&db, false);
-    assert_eq!(
-        record(&b, ADA, "pay-yourself:manual:m1", OWNER, "1", "10").code(),
-        "bank.pay_in_unset"
-    );
-    assert_eq!(
-        set_rule(&b, ADA, "friday", "100").code(),
-        "bank.pay_in_unset"
-    );
-    let s = summary(&b, ADA);
-    assert_eq!(
-        field(&s, "payIn"),
-        Json::obj([("unset", Json::str("bank.pay_in_unset"))])
-    );
-    assert_eq!(
-        field(&s, "realised"),
-        Json::obj([("unread", Json::str("bank.realised_unread"))])
-    );
-    assert_eq!(field(&s, "partnerFee"), Json::str("0"));
-    assert_eq!(field(&s, "moves"), Json::Array(Vec::new()));
-    assert_eq!(field(&s, "credits"), Json::Array(Vec::new()));
-    assert_eq!(field(&s, "rule"), Json::Null);
-    assert_eq!(
-        call(&b, ADA, "testPartner.set", r#"{"fee":"unknown"}"#).0,
-        200
-    );
-    assert_eq!(field(&summary(&b, ADA), "partnerFee"), Json::Null);
-    assert_eq!(
-        db.count("SELECT count(*) FROM bank.pay_yourself_moves")
-            + db.count("SELECT count(*) FROM bank.pay_yourself_rules"),
-        0
-    );
 }

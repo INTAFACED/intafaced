@@ -143,9 +143,60 @@ fn blockers(answer: &Json) -> String {
     answer.get("blockers").unwrap().compact()
 }
 
+fn blocker_codes(answer: &Json) -> Vec<String> {
+    let Some(Json::Array(rows)) = answer.get("blockers") else {
+        panic!("no blockers: {}", answer.compact())
+    };
+    rows.iter()
+        .map(|r| match r.get("code") {
+            Some(Json::String(c)) => c.clone(),
+            _ => panic!(),
+        })
+        .collect()
+}
+
 fn db() -> Option<TestDb> {
     let db = TestDb::new_migrated()?;
     Some(db)
+}
+
+fn loan_product(db: &TestDb, name: &str) -> String {
+    db.client()
+        .query_one(
+            "INSERT INTO bank.loan_products (name, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, \
+               max_ltv_bps, margin_call_ltv_bps, liquidation_ltv_bps, insolvency_ltv_bps, target_ltv_bps, \
+               penalty_bps, max_tranche_bps, grace_seconds) \
+             VALUES ($1, 'USDT', 'BTC', 'USDT', 100, 5000, 6000, 7000, 8000, 4000, 100, 1000, 60) RETURNING id::text",
+            &[&name],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn loan(db: &TestDb, product: &str, user: &str) -> String {
+    db.client()
+        .query_one(
+            "INSERT INTO bank.loans (product_id, user_id, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, principal) \
+             VALUES ($1::text::uuid, $2, 'USDT', 'BTC', 'USDT', 100, '1') RETURNING id::text",
+            &[&product, &user],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn card(db: &TestDb, owner: &str, reference: &str) -> String {
+    db.client()
+        .query_one(
+            "INSERT INTO bank.cards (user_id, asset_id, settlement_asset_id, issuer, issuer_ref, pan_tail, per_authorization_limit) \
+             VALUES ($1, 'USDT', 'USDT', 'card-sim', $2, '4242', '10') RETURNING id::text",
+            &[&owner, &reference],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn exec(db: &TestDb, sql: &str, id: &str) {
+    db.client().execute(sql, &[&id]).unwrap();
 }
 
 #[test]
@@ -195,26 +246,6 @@ fn blocks_on_a_dust_balance_and_on_a_sub_account_hold_and_ignores_another_user()
         answer.get("balances").unwrap().compact(),
         r#"[{"assetId":"ETH","amount":"0.000000000000000001"}]"#
     );
-}
-
-#[test]
-fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
-    let Some(db) = db() else { return };
-    let raw = body(USER, &[], None);
-    let ledger_down = post(&door_with(&db, Balances(None)), &raw);
-    assert_eq!(ledger_down.0, 503);
-    assert!(ledger_down.1.get("blockers").is_none());
-    assert_eq!(
-        ledger_down.1.compact(),
-        r#"{"error":"closure check unavailable","code":"bank.closure_check_unavailable"}"#
-    );
-
-    let db_down = post(
-        &door_on(Store::Down("TEST the database is down".to_owned()), empty()),
-        &raw,
-    );
-    assert_eq!(db_down.0, 503);
-    assert!(db_down.1.get("blockers").is_none());
 }
 
 #[test]
@@ -310,6 +341,26 @@ fn detects_each_bank_blocker_and_clears_it_when_the_row_closes() {
 }
 
 #[test]
+fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
+    let Some(db) = db() else { return };
+    let raw = body(USER, &[], None);
+    let ledger_down = post(&door_with(&db, Balances(None)), &raw);
+    assert_eq!(ledger_down.0, 503);
+    assert!(ledger_down.1.get("blockers").is_none());
+    assert_eq!(
+        ledger_down.1.compact(),
+        r#"{"error":"closure check unavailable","code":"bank.closure_check_unavailable"}"#
+    );
+
+    let db_down = post(
+        &door_on(Store::Down("TEST the database is down".to_owned()), empty()),
+        &raw,
+    );
+    assert_eq!(db_down.0, 503);
+    assert!(db_down.1.get("blockers").is_none());
+}
+
+#[test]
 fn refuses_a_malformed_body_with_400_and_never_an_empty_blocker_list() {
     let Some(db) = db() else { return };
     let b = door_with(&db, empty());
@@ -335,55 +386,4 @@ fn refuses_a_malformed_body_with_400_and_never_an_empty_blocker_list() {
         );
         assert!(answer.1.get("blockers").is_none(), "{raw}");
     }
-}
-
-fn blocker_codes(answer: &Json) -> Vec<String> {
-    let Some(Json::Array(rows)) = answer.get("blockers") else {
-        panic!("no blockers: {}", answer.compact())
-    };
-    rows.iter()
-        .map(|r| match r.get("code") {
-            Some(Json::String(c)) => c.clone(),
-            _ => panic!(),
-        })
-        .collect()
-}
-
-fn loan_product(db: &TestDb, name: &str) -> String {
-    db.client()
-        .query_one(
-            "INSERT INTO bank.loan_products (name, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, \
-               max_ltv_bps, margin_call_ltv_bps, liquidation_ltv_bps, insolvency_ltv_bps, target_ltv_bps, \
-               penalty_bps, max_tranche_bps, grace_seconds) \
-             VALUES ($1, 'USDT', 'BTC', 'USDT', 100, 5000, 6000, 7000, 8000, 4000, 100, 1000, 60) RETURNING id::text",
-            &[&name],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn loan(db: &TestDb, product: &str, user: &str) -> String {
-    db.client()
-        .query_one(
-            "INSERT INTO bank.loans (product_id, user_id, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, principal) \
-             VALUES ($1::text::uuid, $2, 'USDT', 'BTC', 'USDT', 100, '1') RETURNING id::text",
-            &[&product, &user],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn card(db: &TestDb, owner: &str, reference: &str) -> String {
-    db.client()
-        .query_one(
-            "INSERT INTO bank.cards (user_id, asset_id, settlement_asset_id, issuer, issuer_ref, pan_tail, per_authorization_limit) \
-             VALUES ($1, 'USDT', 'USDT', 'card-sim', $2, '4242', '10') RETURNING id::text",
-            &[&owner, &reference],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn exec(db: &TestDb, sql: &str, id: &str) {
-    db.client().execute(sql, &[&id]).unwrap();
 }

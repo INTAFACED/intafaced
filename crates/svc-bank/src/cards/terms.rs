@@ -2,6 +2,7 @@ use service_kit::json::{self, Json};
 use service_kit::time::{Instant, js_date};
 
 pub const CUSTODY_MODES: [&str; 2] = ["partner_holds", "wallet_pull"];
+pub const CARD_TIERS: [&str; 4] = ["none", "standard", "metal", "obsidian"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reserve {
@@ -113,6 +114,15 @@ fn asset(v: &Json, key: &str) -> Result<String, String> {
     }
 }
 
+fn int_in(v: &Json, key: &str, lo: i64, hi: i64) -> Result<i64, String> {
+    match v {
+        Json::Number(n) => service_kit::json::whole(*n)
+            .filter(|w| (lo..=hi).contains(w))
+            .ok_or_else(|| format!("{key}: Invalid")),
+        _ => Err(format!("{key}: Invalid")),
+    }
+}
+
 fn decimal_record(v: &Json, key: &str, positive: bool) -> Result<Vec<(String, String)>, String> {
     let fields = obj(v).ok_or_else(|| format!("{key}: Expected object"))?;
     if fields.len() > 50 {
@@ -131,66 +141,6 @@ fn decimal_record(v: &Json, key: &str, positive: bool) -> Result<Vec<(String, St
             Ok((k.clone(), s.to_owned()))
         })
         .collect()
-}
-
-pub const CARD_TIERS: [&str; 4] = ["none", "standard", "metal", "obsidian"];
-
-fn int_in(v: &Json, key: &str, lo: i64, hi: i64) -> Result<i64, String> {
-    match v {
-        Json::Number(n) => service_kit::json::whole(*n)
-            .filter(|w| (lo..=hi).contains(w))
-            .ok_or_else(|| format!("{key}: Invalid")),
-        _ => Err(format!("{key}: Invalid")),
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CashbackRates {
-    pub asset_id: String,
-    pub rates: Vec<(String, i64)>,
-}
-
-impl CashbackRates {
-    pub fn rate(&self, tier: &str) -> Option<i64> {
-        self.rates.iter().find(|(t, _)| t == tier).map(|(_, b)| *b)
-    }
-}
-
-pub fn parse_cashback_rates(raw: Option<&str>) -> Option<CashbackRates> {
-    let raw = raw.filter(|r| !service_kit::money::js_trim(r).is_empty())?;
-    let v = json::parse(raw).ok()?;
-    strict(obj(&v)?, &["assetId", "rates"]).ok()?;
-    let asset_id = asset(v.get("assetId")?, "assetId").ok()?;
-    let rf = obj(v.get("rates")?)?;
-    let rates = rf
-        .iter()
-        .map(|(k, x)| {
-            CARD_TIERS.contains(&k.as_str()).then_some(())?;
-            Some((k.clone(), int_in(x, k, 0, 10_000).ok()?))
-        })
-        .collect::<Option<Vec<_>>>()?;
-    if rates.is_empty() {
-        return None;
-    }
-    Some(CashbackRates { asset_id, rates })
-}
-
-pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
-    let raw = raw?;
-    if service_kit::money::js_trim(raw).is_empty() {
-        return None;
-    }
-    let ids: Vec<String> = raw
-        .split(',')
-        .map(|s| service_kit::money::js_trim(s).to_owned())
-        .collect();
-    let mut seen = ids.clone();
-    seen.sort();
-    seen.dedup();
-    if ids.iter().any(|i| !is_asset_id(i)) || seen.len() != ids.len() {
-        return None;
-    }
-    Some(ids)
 }
 
 const SIM_PARTNER_ENV: &str = "BANK_CARD_SIM_PARTNER_JSON";
@@ -301,6 +251,55 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
         balances,
         figures_as_of,
     })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CashbackRates {
+    pub asset_id: String,
+    pub rates: Vec<(String, i64)>,
+}
+
+impl CashbackRates {
+    pub fn rate(&self, tier: &str) -> Option<i64> {
+        self.rates.iter().find(|(t, _)| t == tier).map(|(_, b)| *b)
+    }
+}
+
+pub fn parse_cashback_rates(raw: Option<&str>) -> Option<CashbackRates> {
+    let raw = raw.filter(|r| !service_kit::money::js_trim(r).is_empty())?;
+    let v = json::parse(raw).ok()?;
+    strict(obj(&v)?, &["assetId", "rates"]).ok()?;
+    let asset_id = asset(v.get("assetId")?, "assetId").ok()?;
+    let rf = obj(v.get("rates")?)?;
+    let rates = rf
+        .iter()
+        .map(|(k, x)| {
+            CARD_TIERS.contains(&k.as_str()).then_some(())?;
+            Some((k.clone(), int_in(x, k, 0, 10_000).ok()?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if rates.is_empty() {
+        return None;
+    }
+    Some(CashbackRates { asset_id, rates })
+}
+
+pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
+    let raw = raw?;
+    if service_kit::money::js_trim(raw).is_empty() {
+        return None;
+    }
+    let ids: Vec<String> = raw
+        .split(',')
+        .map(|s| service_kit::money::js_trim(s).to_owned())
+        .collect();
+    let mut seen = ids.clone();
+    seen.sort();
+    seen.dedup();
+    if ids.iter().any(|i| !is_asset_id(i)) || seen.len() != ids.len() {
+        return None;
+    }
+    Some(ids)
 }
 
 #[cfg(test)]

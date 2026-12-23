@@ -1,1953 +1,265 @@
 {
   "scopes": "identity:read identity:write ledger:read trade:read trade:write trade:withdraw copy:lead copy:follow pay:read pay:write pay:refund pay:payout pay:onboard p2p:read p2p:write token:read token:stake blueprint:read blueprint:write bank:read bank:write bank:card launch:read launch:write market:read market:write market:ops academy:read academy:write agents:read agents:execute notify:read notify:write support:read support:write support:ops support:lookup tax:read tax:write campaigns:read campaigns:write campaigns:ops ops:read ops:write protocol:read quant:read quant:run admin:read admin:write admin:treasury admin:compliance",
   "grid": [
-    {
-      "principal": null,
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": null,
-      "region": "DE",
-      "service": "svc-bank"
-    },
-    {
-      "principal": null,
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": null,
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": null,
-      "region": "US",
-      "service": "svc-bank"
-    },
-    {
-      "principal": null,
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "none",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "none",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "basic",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "full",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "session"
-      },
-      "region": "US",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
-      "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "key"
-      },
+    { "principal": null, "region": "DE", "service": null },
+    { "principal": null, "region": "DE", "service": "svc-bank" },
+    { "principal": null, "region": "DE", "service": "svc-trade" },
+    { "principal": null, "region": "US", "service": null },
+    { "principal": null, "region": "US", "service": "svc-bank" },
+    { "principal": null, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "session" },
+      "region": "DE",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "session" },
+      "region": "US",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "sub-account" },
+      "region": "DE",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": false, "session": "sub-account" },
+      "region": "US",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "session" },
+      "region": "DE",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "session" },
+      "region": "US",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "sub-account" },
+      "region": "DE",
+      "service": "svc-trade"
+    },
+    { "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    {
+      "principal": { "scopes": "none", "tier": "institutional", "mfa": true, "session": "sub-account" },
       "region": "US",
       "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
     },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": false, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "none", "mfa": true, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": false, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "basic", "mfa": true, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": false, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "session" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "session" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "session" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "session" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "full", "mfa": true, "session": "sub-account" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "session" }, "region": "DE", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "session" },
       "region": "DE",
       "service": "svc-trade"
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "session" }, "region": "US", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "session" },
       "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": false,
-        "session": "sub-account"
-      },
-      "region": "US",
       "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "DE",
-      "service": null
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "sub-account" }, "region": "DE", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "sub-account" },
       "region": "DE",
       "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
-      "region": "US",
-      "service": null
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "sub-account" }, "region": "US", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "session"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": false, "session": "sub-account" },
       "region": "US",
       "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "DE",
-      "service": null
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "session" }, "region": "DE", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "session" },
       "region": "DE",
       "service": "svc-trade"
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "session" }, "region": "US", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "session" },
       "region": "US",
-      "service": null
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "key"
-      },
-      "region": "US",
       "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "DE",
-      "service": null
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "key" }, "region": "DE", "service": null },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "key" }, "region": "DE", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "key" }, "region": "US", "service": null },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "key" }, "region": "US", "service": "svc-trade" },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "sub-account" }, "region": "DE", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "sub-account" },
       "region": "DE",
       "service": "svc-trade"
-    },
-    {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
-      "region": "US",
-      "service": null
     },
+    { "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "sub-account" }, "region": "US", "service": null },
     {
-      "principal": {
-        "scopes": "all",
-        "tier": "institutional",
-        "mfa": true,
-        "session": "sub-account"
-      },
+      "principal": { "scopes": "all", "tier": "institutional", "mfa": true, "session": "sub-account" },
       "region": "US",
       "service": "svc-trade"
     }
@@ -1977,8 +289,6 @@
         "bills.list",
         "bills.lookup",
         "bills.recurring.list",
-        "billSplit.get",
-        "billSplit.list",
         "business.list",
         "cards.cashback",
         "cards.list",
@@ -2009,15 +319,7 @@
         "ownMoves.list",
         "ownMoves.message",
         "partnerHolds",
-        "payLinks.list",
-        "payLinks.resolve",
-        "paymentGroup.balances",
-        "paymentGroup.expense.list",
-        "paymentGroup.get",
-        "paymentGroup.list",
         "payYourself.summary",
-        "personalRefund.forTransfer",
-        "personalRefund.list",
         "personalRequest.get",
         "personalRequest.list",
         "personalRequest.reminders",
@@ -2068,7 +370,6 @@
         "bills.recurring.cancel",
         "bills.recurring.create",
         "bills.recurring.pause",
-        "billSplit.create",
         "business.create",
         "cards.issue",
         "cards.setPayFromOrder",
@@ -2091,19 +392,8 @@
         "holds.setRule",
         "ownMoves.recordDeposit",
         "ownMoves.toWallet",
-        "payLinks.create",
-        "payLinks.pay",
-        "payLinks.revoke",
-        "paymentGroup.addMembers",
-        "paymentGroup.create",
-        "paymentGroup.expense.add",
-        "paymentGroup.leave",
         "payYourself.record",
         "payYourself.setRule",
-        "personalRefund.ask",
-        "personalRefund.cancel",
-        "personalRefund.decline",
-        "personalRefund.issue",
         "personalRequest.cancel",
         "personalRequest.create",
         "personalRequest.decline",

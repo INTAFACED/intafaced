@@ -1378,7 +1378,7 @@ mod tests {
         let record = s.record("ada");
         assert_eq!(
             record.accounts,
-            vec![(AccountRef::main("ada", "USDC"), amt("385"))]
+            vec![(AccountRef::main("ada", "USDC"), amt("380"))]
         );
         assert_eq!(
             record

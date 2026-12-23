@@ -113,8 +113,6 @@ const BANK_RECIPES_2 = [
   'withdrawHold',
   'withdrawSettle',
   'withdrawReverse',
-  'rewardPay',
-  'sweepFeesToRewards',
 ];
 const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
 const TOKEN_RECIPES = ['stake', 'unstake', 'burn', 'mintEmission'];
@@ -126,6 +124,8 @@ const CAMPAIGNS_RECIPES = [
   'rewardOwe',
   'rewardPayOut',
   'rewardReclaim',
+  'rewardPay',
+  'sweepFeesToRewards',
 ];
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
@@ -2107,6 +2107,18 @@ const NO_SERVICE_POSTS = new Set([
   'marketPurchaseHold',
   'marketPurchaseRefund',
   'marketPurchaseRelease',
+  'earnPoolFund',
+  'loanCollateralLock',
+  'loanCollateralRelease',
+  'loanDraw',
+  'loanRepay',
+  'loanReserveFund',
+  'loanLiquidate',
+  'loanBadDebt',
+  'businessApprovalHold',
+  'businessApprovalRelease',
+  'businessApprovalSettle',
+  'businessPayroll',
 ]);
 
 function recording(recipes, bodies, callers = CALLERS) {
