@@ -30,9 +30,8 @@ use svc_bank::partner::pay_in::{self, CONFIRMATIONS};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, TestPartner};
 use svc_bank::spaces::Wiring as SpacesWiring;
-use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, LedgerTx, PostFailure};
 
-use support::TestDb;
+use support::{EmptyLedger, TestDb};
 
 const SECRET: &str = "bank-pay-yourself-edge-secret-long-enough";
 const INTERNAL: &str = "bank-pay-yourself-internal-secret-long-enough";
@@ -187,37 +186,6 @@ impl RealisedSource for Trade {
     }
 }
 
-#[derive(Clone, Default)]
-struct Journal(Arc<Mutex<usize>>);
-
-impl Journal {
-    fn asked(&self) -> usize {
-        *self.0.lock().unwrap()
-    }
-    fn bump(&self) {
-        *self.0.lock().unwrap() += 1;
-    }
-}
-
-impl Ledger for Journal {
-    fn balance(&self, _: &LedgerAccount) -> Result<Amount, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn balances(&self, _: &str, _: &str) -> Result<Vec<LedgerBalance>, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn post_recipe(&self, _: &str, _: &Json, _: &str) -> Result<LedgerTx, PostFailure> {
-        self.bump();
-        Err(PostFailure::Unknown("no ledger".to_owned()))
-    }
-}
-
 struct Open;
 
 impl Freeze for Open {
@@ -233,7 +201,6 @@ struct Bank {
     door: BankDoor,
     chain: Chain,
     trade: Trade,
-    ledger: Journal,
 }
 
 fn bank(db: &TestDb, rail: bool) -> Bank {
@@ -246,7 +213,6 @@ fn bank(db: &TestDb, rail: bool) -> Bank {
         Read::Unread("bank.realised_unread".to_owned()),
         Vec::new(),
     ))));
-    let ledger = Journal::default();
     let pay_in = pay_in::for_stack(
         rail,
         Some("http://127.0.0.1:8545"),
@@ -274,21 +240,15 @@ fn bank(db: &TestDb, rail: bool) -> Bank {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(EmptyLedger),
         ..SpacesWiring::none()
     })
     .with_automations(automations);
-    Bank {
-        door,
-        chain,
-        trade,
-        ledger,
-    }
+    Bank { door, chain, trade }
 }
 
 fn person(user: &str) -> Vec<(String, String)> {
@@ -539,7 +499,6 @@ fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirm
     poll(&b);
     assert_eq!(partner_usdc(&b, ADA), Some(amt("298.75")));
     assert_eq!(credits(&b, BOB), Vec::new());
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -716,7 +675,6 @@ fn a_signed_move_is_recorded_once_by_its_key_and_other_facts_under_the_key_are_a
         b.trade.asked().last().cloned(),
         Some((ADA.to_owned(), at("2026-11-18T09:00:00Z"), None))
     );
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -831,7 +789,6 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         ),
         1
     );
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]

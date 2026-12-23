@@ -1,7 +1,7 @@
 use service_kit::json::Json;
 use service_kit::trpc::TrpcError;
 
-use super::{Deps, Wiring, holds, personal, requests, safety, schedules};
+use super::{Deps, Wiring, personal, safety, schedules};
 use crate::db::Store;
 use crate::door::Ctx;
 use crate::errors::to_trpc;
@@ -23,11 +23,9 @@ pub fn answer(
         w,
         now: ctx.now,
     };
-    let out = holds::answer(&d, ctx)
-        .or_else(|| safety::answer(&d, ctx))
+    let out = safety::answer(&d, ctx)
         .or_else(|| schedules::answer(&d, ctx))
-        .or_else(|| personal::answer(&d, ctx))
-        .or_else(|| requests::answer(&d, ctx))?;
+        .or_else(|| personal::answer(&d, ctx))?;
     Some(out.map(Some).map_err(|r| {
         to_trpc(r, || {
             service_kit::approvals::random_uuid().unwrap_or_default()

@@ -3,9 +3,8 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim};
 use service_kit::time::Instant;
 
-use super::policy::{self, Capability};
+use super::sql::{Sql, amount, get_s, get_t, ms};
 use crate::errors::Refusal;
-use crate::global::{Sql, amount, get_s, get_t, ms};
 use crate::partner::refuse;
 use crate::spaces::space::{self, in_tx, owner_list_limit, with};
 use crate::transfers::Deps;
@@ -163,45 +162,5 @@ pub fn accounts_of(
                 &[&user_id, &page],
             )?;
         rows.iter().map(Account::from_row).collect()
-    })
-}
-
-pub fn approver_eligibility(
-    d: &Deps<'_>,
-    account_id: &str,
-    user_id: &str,
-) -> Result<Json, Refusal> {
-    with(d.store, |c| {
-        let state = |s: &str| Json::obj([("state", Json::str(s))]);
-        let rows = c.rows(
-            "SELECT status FROM bank.business_accounts WHERE id = $1::text::uuid",
-            &[&account_id],
-        )?;
-        let Some(a) = rows.first() else {
-            return Ok(state("no_such_account"));
-        };
-        if get_s(a, 0)? != "active" {
-            return Ok(state("account_closed"));
-        }
-        let rows = c
-            .rows(
-                "SELECT role::text FROM bank.business_members WHERE account_id = $1::text::uuid AND user_id = $2",
-                &[&account_id, &user_id],
-            )?;
-        let Some(m) = rows.first() else {
-            return Ok(state("not_a_member"));
-        };
-        let role = get_s(m, 0)?;
-        let st = if policy::ROLES.contains(&role.as_str())
-            && policy::role_can(&role, Capability::Approve)
-        {
-            "eligible"
-        } else {
-            "role_cannot_approve"
-        };
-        Ok(Json::obj([
-            ("state", Json::str(st)),
-            ("role", Json::str(role)),
-        ]))
     })
 }

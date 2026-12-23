@@ -130,7 +130,6 @@ impl RankTier for RankDown {
 struct Setup {
     issuer: Issuer,
     test_partner: bool,
-    custody_layer: &'static str,
     posting: bool,
     spend_assets: Option<Vec<String>>,
     cashback_rates: Option<CashbackRates>,
@@ -143,7 +142,6 @@ impl Default for Setup {
         Setup {
             issuer: Issuer::sim(partner()),
             test_partner: true,
-            custody_layer: "on",
             posting: true,
             spend_assets: Some(strings(&["USDC", "BTC", "USD"])),
             cashback_rates: None,
@@ -182,7 +180,6 @@ fn bank_with(s: Setup) -> Option<Bank> {
     .with_partner(PartnerWiring {
         partner: s.test_partner.then(|| TestPartner::new().unwrap()),
         freeze: Box::new(Posting(Mutex::new(s.posting))),
-        custody_layer: s.custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     })

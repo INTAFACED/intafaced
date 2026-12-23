@@ -184,7 +184,6 @@ fn door_on(db: &TestDb, s: Setup) -> BankDoor {
     .with_partner(PartnerWiring {
         partner: s.test_partner.then(|| TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

@@ -12,7 +12,7 @@ import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
-import { sendStop, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
+import { sendStop, tellApart, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
 import { exactUnits, isContractCode, lastFour, readDestination, sameAddress, toBaseUnits, toHexValue, transferCalldata } from './transfer';
 import { useWallet, waitMined } from './WalletProvider';
 import { recordSent } from './sent-store';
@@ -37,7 +37,7 @@ export function SendPanel({
   amount: startAmount = '',
   asked: askedFor,
   list,
-  chosen,
+  chosen: picked,
   onPick,
 }: {
   to?: string;
@@ -53,13 +53,17 @@ export function SendPanel({
   const regionBlocked = useRegionBlocked();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
-  const chainId = chosen?.chainId ?? APP_CHAIN_ID;
+  const chainId = picked?.chainId ?? APP_CHAIN_ID;
   const network = networkLabel(chainId).name;
   const gas = gasToken(chainId);
   const connected = wallet.status === 'connected' && wallet.address !== null;
   const holdings = useHoldings(connected ? wallet.address! : '', list.tokens);
-  const offered = list.tokens.filter((token) => holdings.offers(token, chosen));
-  const leftOut = connected ? holdings.leftOut(chosen) : null;
+  const offered = tellApart(
+    list.tokens.filter((token) => holdings.offers(token, picked)),
+    t,
+  );
+  const chosen = offered.find((token) => token.id === picked?.id) ?? null;
+  const leftOut = connected ? holdings.leftOut(picked) : null;
   const networks = [...new Set(offered.map((token) => token.chainId))];
   const [amount, setAmount] = useState(startAmount);
   const [to, setTo] = useState(prefilledTo);

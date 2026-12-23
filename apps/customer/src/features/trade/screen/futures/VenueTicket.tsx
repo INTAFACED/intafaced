@@ -4,7 +4,9 @@ import { leverageFieldId } from './leverage-field';
 import { marketMarginId } from './MarketMarginStep';
 import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { lateStop } from './exit-figures';
+import { ExitResultRows, exitResultsOf, type ExitResults } from './exit-results';
 import { LateStop } from './late-stop';
+import { StopsCover, useStopsCoverAfter } from './stops-cover-after';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -100,7 +102,7 @@ import {
 } from './exits-with-entry';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
-import { openingFeeBps, ticketSummary } from './ticket-summary';
+import { liquidationEstimateOf, openingFeeBps, ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
 import { AccountLastsRow, HomeShutRow } from './HonestLines';
 import { WaitingOrdersRow } from './WaitingOrdersRow';
@@ -316,6 +318,7 @@ export function Ticket({
     expiresAt: number | null;
     worth: string | null;
     exits: ExitLeg[];
+    results: ExitResults | null;
     together: SentTogether | null;
     renewed: Renewed | null;
     byKey: boolean;
@@ -421,6 +424,7 @@ export function Ticket({
     plan: { risk: string; stop: string; loss: string; now: string | null } | null;
     worth: string | null;
     exits: ExitLeg[];
+    results: ExitResults | null;
     together: SentTogether | null;
     meets: string | null;
     renewed: Renewed | null;
@@ -613,7 +617,7 @@ export function Ticket({
   const stopNow = exitNow('stop_loss');
   const stopLoss = stopNow.ok ? stopNow.price : '';
   const fundingRow = useTicketFundingRow(market, side);
-  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
+  const liquidationEstimate = liquidationEstimateOf(summary);
   const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
@@ -741,13 +745,14 @@ export function Ticket({
   const intentReviewed = review?.intent ?? routed?.intent ?? splitReview?.orders[0] ?? null;
   const reviewShown = review ?? routed ?? splitReview;
   const priceShown = splitReview ? splitShown(splitReview.orders) : intentReviewed && orderShown(intentReviewed, routed?.route);
+  const orderReviewed = intentReviewed && {
+    side: intentReviewed.side,
+    size: splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : intentReviewed.amount,
+    reduceOnly: intentReviewed.reduceOnly,
+  };
   const stated = useStatedEffect(
     reviewShown,
-    intentReviewed && {
-      side: intentReviewed.side,
-      size: splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : intentReviewed.amount,
-      reduceOnly: intentReviewed.reduceOnly,
-    },
+    orderReviewed,
     elsewhere !== null || account.positions.data === null ? 'unread' : (heldPosition ?? 'none'),
   );
   function exitThatWouldFireNow(): string | null {
@@ -1030,10 +1035,23 @@ export function Ticket({
   }
   const expiryNotice = stated.sent ? null : stated.changed ? t('Position changed') : expired ? expiredText() : exitPassed;
   const unsettled = expired || renewal.reading || !renewal.settled;
-  const priceNotice =
-    reviewShown?.renewed && priceShown && !expired && !stated.sent ? (
-      <RenewedNotice was={reviewShown.renewed.was} now={priceShown} market={market} />
-    ) : null;
+  const bringsStop = !ladder && !waiting && draft.stopLoss.text.trim() !== '';
+  const coverAfter = useStopsCoverAfter(owner, heldPosition, { side, size: ladder ? typedSize : size, reduceOnly, bringsStop }, account);
+  const stopReviewed = (review?.exits ?? routed?.exits ?? []).some(([kind]) => kind === 'stop_loss');
+  const coverReviewed = useStopsCoverAfter(
+    owner,
+    heldPosition,
+    orderReviewed && elsewhere === null && !stated.sent ? { ...orderReviewed, bringsStop: stopReviewed } : null,
+    account,
+  );
+  const priceNotice = (
+    <>
+      {reviewShown?.renewed && priceShown && !expired && !stated.sent ? (
+        <RenewedNotice was={reviewShown.renewed.was} now={priceShown} market={market} />
+      ) : null}
+      <StopsCover part={coverReviewed} className="lt-callout lt-callout-warn" />
+    </>
+  );
   function leaveRenewal() {
     if (renewal.reading) request.current++;
   }
@@ -1347,6 +1365,10 @@ export function Ticket({
       }
     }
 
+    // Without a builder there is no fee of ours to pay, as the exits' own lines in the ticket count it.
+    const paid = { ...feesAtRisk, builderBps: feesAtRisk.builderBps ?? '0' };
+    const results = exitResultsOf({ exits: exitLegs, basis: exitBasisNow, worst: effectivePrice, fees: paid, reduceOnly });
+
     if (waits) {
       const mark = await markNow();
       if (ticketChangedSincePress()) return;
@@ -1434,6 +1456,7 @@ export function Ticket({
         expiresAt: deadline,
         worth,
         exits: exitLegs,
+        results,
         together: here ? sentTogether(intent, exitLegs, offer) : null,
         renewed: renewed(orderShown(intent, route.data)),
         byKey,
@@ -1488,6 +1511,7 @@ export function Ticket({
           : null,
       worth,
       exits: exitLegs,
+      results,
       together: sentTogether(intent, exitLegs, offer),
       meets,
       renewed: renewed(orderShown(intent)),
@@ -2815,6 +2839,7 @@ export function Ticket({
           </p>
         </div>
         {marginShort(shortId)}
+        <StopsCover part={coverAfter} className="lt-note lt-note-warn" />
         {stoppedText !== null ? (
           <p
             className={orderStopped ? 'lt-note lt-note-bad' : 'lt-note'}
@@ -2961,6 +2986,7 @@ export function Ticket({
           byKey={routed.byKey}
           warned={
             cantPay ||
+            coverReviewed !== null ||
             stillRead ||
             (elsewhere === null && isLate(routed.intent, routed.exits, routed.route.chosen?.preview.value.perpetual))
           }
@@ -2982,7 +3008,17 @@ export function Ticket({
               )}
             </>
           }
-          rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
+          rows={
+            <>
+              <OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />
+              <ExitResultRows
+                results={elsewhere === null ? routed.results : null}
+                loss={!isLate(routed.intent, routed.exits, routed.route.chosen?.preview.value.perpetual)}
+                market={market}
+                venue={status.venue.displayName}
+              />
+            </>
+          }
           figures={
             routed.route.chosen ? (
               <PerpCommitRows
@@ -3062,6 +3098,7 @@ export function Ticket({
           byKey={review.byKey}
           warned={
             cantPay ||
+            coverReviewed !== null ||
             stopComesLate ||
             stillRead ||
             needsTierConfirm ||
@@ -3230,6 +3267,12 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
+                  <ExitResultRows
+                    results={review.results}
+                    loss={review.plan === null && !stopComesLate}
+                    market={market}
+                    venue={status.venue.displayName}
+                  />
                   {review.priceCorrected ? (
                     <div>
                       <dt>{r('Price moved')}</dt>

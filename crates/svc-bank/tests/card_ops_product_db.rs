@@ -18,7 +18,7 @@ fn carries_a_named_insufficient_funds_decline_through_the_public_door_and_moves_
     let Some(k) = kit(Opts::default()) else {
         return;
     };
-    k.ledger.fund(HOLDER, "USDT", "10");
+    k.money().fund(HOLDER, None, "USDT", "10");
     let c = issue(
         &k,
         CardAsk {
@@ -28,9 +28,12 @@ fn carries_a_named_insufficient_funds_decline_through_the_public_door_and_moves_
     );
     let declined = authorize(&k, &c, &format!("auth-{}", uuid()), "80").ok();
     assert_eq!(text(&declined, "decision"), "declined");
-    assert_eq!(text(&declined, "declineCode"), "ledger.insufficient_funds");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "10");
-    assert_eq!(k.ledger.total("USDT"), "10");
+    assert_eq!(
+        text(&declined, "declineCode"),
+        "bank.card_partner_insufficient_funds"
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDT"), "10");
+    assert_eq!(k.money().total("USDT"), "10");
 }
 
 #[test]
@@ -38,7 +41,7 @@ fn refuses_user_sessions_on_the_authorisation_ops_door() {
     let Some(k) = kit(Opts::default()) else {
         return;
     };
-    k.ledger.fund(HOLDER, "USDT", "500");
+    k.money().fund(HOLDER, None, "USDT", "500");
     let c = issue(&k, CardAsk::default());
     let a = call(
         &k,
@@ -62,5 +65,5 @@ fn refuses_user_sessions_on_the_authorisation_ops_door() {
         count(&k, "SELECT count(*) FROM bank.card_authorizations"),
         0
     );
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
+    assert_eq!(k.money().holds(HOLDER, None, "USDT"), "500");
 }

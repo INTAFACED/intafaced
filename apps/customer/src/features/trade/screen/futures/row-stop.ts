@@ -70,20 +70,25 @@ export const canLoseMore = (position: Held, from: string | null, to: string): bo
 
 export type At = { readonly ok: true; readonly price: string } | { readonly ok: false; readonly why: 'unread' | 'beyond' };
 
-/** The entry with the fees both ways: a stop that fills there gives back what the trade cost. */
-export function entryStop(position: VenuePosition, basis: FeeBasis | null, tick: string): At {
+/** The entry with the fees both ways, wherever the price is now. Null while the fees or the fills aren't read. */
+export function evenPrice(position: VenuePosition, basis: FeeBasis | null, tick: string): string | null {
   const [size, entryPrice] = [dec(position.size), dec(position.entryPrice)];
-  if (!basis?.ok || size === null || entryPrice === null) return { ok: false, why: 'unread' };
+  if (!basis?.ok || size === null || entryPrice === null) return null;
   const { openingFees, closeFeeBps } = basis;
   let exact: Scaled;
   try {
     exact = breakevenAt({ side: position.side, size, entryPrice, openingFees, closeFeeBps });
   } catch {
-    return { ok: false, why: 'unread' };
+    return null;
   }
-  const price = onRule(exact, tick, toward(position));
-  const beyond = beyondPrice(position, price);
-  if (beyond === null) return { ok: false, why: 'unread' };
+  return onRule(exact, tick, toward(position));
+}
+
+/** A stop that fills at that price gives back what the trade cost. */
+export function entryStop(position: VenuePosition, basis: FeeBasis | null, tick: string): At {
+  const price = evenPrice(position, basis, tick);
+  const beyond = price === null ? null : beyondPrice(position, price);
+  if (price === null || beyond === null) return { ok: false, why: 'unread' };
   return beyond ? { ok: false, why: 'beyond' } : { ok: true, price };
 }
 

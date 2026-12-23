@@ -17,7 +17,6 @@ use crate::errors::{Refusal, to_trpc};
 pub struct Wiring {
     pub partner: Option<TestPartner>,
     pub freeze: Box<dyn Freeze>,
-    pub custody_layer: String,
     pub cash_legs: Option<CashLegs>,
     pub pay_in: Option<PayInRail>,
 }
@@ -27,7 +26,6 @@ impl Wiring {
         Wiring {
             partner: None,
             freeze: Box::new(NotWired),
-            custody_layer: "off".to_owned(),
             cash_legs: None,
             pay_in: None,
         }
@@ -160,7 +158,6 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
         "convertCash.offers" => Ok(cash_leg::offers(
             w.cash_legs.as_ref().filter(|_| w.partner.is_some()),
             &custody,
-            &w.custody_layer,
             user,
             now,
         )),
@@ -186,13 +183,7 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
                     owner: text(venue, "owner").to_lowercase(),
                 },
             };
-            Ok(cash_leg::present(&legs.carry(
-                &custody,
-                &w.custody_layer,
-                user,
-                &ask,
-                now,
-            )?))
+            Ok(cash_leg::present(&legs.carry(&custody, user, &ask, now)?))
         }
         "convertCash.leg" => {
             let leg = w

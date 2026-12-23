@@ -117,7 +117,7 @@ pub struct HttpLedger {
     pub base: String,
     pub signer: CallSigner,
     pub fetch: Box<dyn Fetch>,
-    pub post: Option<Box<dyn crate::spaces::ports::Ledger>>,
+    pub post: Option<Box<dyn crate::spaces::ports::RecipeDoor>>,
 }
 
 pub fn bank_transfer_input(t: &BankTransfer) -> (Json, String) {
@@ -351,20 +351,7 @@ mod tests {
         Mutex<Vec<Result<&'static str, crate::spaces::ports::PostFailure>>>,
     );
 
-    impl crate::spaces::ports::Ledger for Recipes {
-        fn balance(&self, _: &crate::spaces::ports::LedgerAccount) -> Result<Amount, String> {
-            Err("not read here".to_owned())
-        }
-        fn balances(
-            &self,
-            _: &str,
-            _: &str,
-        ) -> Result<Vec<crate::spaces::ports::LedgerBalance>, String> {
-            Err("not read here".to_owned())
-        }
-        fn assets(&self) -> Result<Vec<Json>, String> {
-            Err("not read here".to_owned())
-        }
+    impl crate::spaces::ports::RecipeDoor for Recipes {
         fn post_recipe(
             &self,
             recipe: &str,

@@ -87,6 +87,10 @@ export function openingFeeBps(
   return rate.known ? formatAmount(parseAmount(rate.value) + parseAmount(builderFeeBps ?? '0')) : null;
 }
 
+/** Where the ticket thinks the exchange closes this trade by force. Null while a part of that isn't known. */
+export const liquidationEstimateOf = (summary: TicketSummary | null): string | null =>
+  summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
+
 export function ticketSummary(input: {
   crossAvailable?: string | null;
   market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'>;
