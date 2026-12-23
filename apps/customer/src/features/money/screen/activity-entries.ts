@@ -424,7 +424,7 @@ function noteOf(line: SourceLine, notes: ReadonlyMap<string, string>): string | 
   return null;
 }
 
-const PLACE: Readonly<Record<SourceLine['source'], Place>> = { wallet: 'wallet', venue: 'trading', partner: 'spending' };
+export const PLACE: Readonly<Record<SourceLine['source'], Place>> = { wallet: 'wallet', venue: 'trading', partner: 'spending' };
 
 export function sourceEntries(
   lines: readonly SourceLine[],
