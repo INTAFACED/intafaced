@@ -609,6 +609,34 @@ fn refuses_a_session_while_no_cap_is_stored_and_no_session_or_run_exists() {
 }
 
 #[test]
+fn refuses_a_run_whose_worst_case_passes_the_per_call_cap_before_the_engine() {
+    let w = world_or_skip!();
+    let p = w.people();
+    let id = p.agent_with(Some("1"));
+    w.limits_set(
+        &id,
+        &format_amount(worst_of(TABLE) - Amount::from_scaled(1)),
+        "0.02",
+        "5",
+    );
+    let session = p.session(&id);
+    assert_eq!(
+        p.run(&id, &session, "own-call").refused(),
+        (
+            "FORBIDDEN".to_owned(),
+            "agents.spend.cap_exceeded".to_owned()
+        )
+    );
+    assert_eq!(w.calls(), 0);
+    assert!(w.holds().is_empty());
+    let runs = p.runs(&id, 10);
+    assert_eq!(runs.len(), 1);
+    assert_eq!(text(&runs[0], "status"), "refused");
+    assert_eq!(text(&runs[0], "refusalCode"), "agents.spend.cap_exceeded");
+    assert_eq!(text(&runs[0], "cost"), "0");
+}
+
+#[test]
 fn two_runs_at_once_whose_worst_cases_together_pass_the_per_session_cap_admit_exactly_one() {
     let w = world_or_skip!();
     let p = w.build(TABLE, None, 300);

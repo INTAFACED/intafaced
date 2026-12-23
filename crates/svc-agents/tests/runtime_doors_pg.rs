@@ -571,6 +571,14 @@ fn open_input() -> Json {
     Json::obj([("agentId", Json::str("probe"))])
 }
 
+fn selected(session: &str, agent: &str) -> String {
+    Json::obj([
+        ("sessionId", Json::str(session)),
+        ("agentId", Json::str(agent)),
+    ])
+    .compact()
+}
+
 #[test]
 fn owner107_a_task_with_no_published_rate_is_refused_before_the_engine_and_logged() {
     let w = world_or_skip!();
@@ -828,6 +836,71 @@ fn owner107_session_detail_shows_each_window_open_then_settled_and_never_another
             &as_(USER_B)
         )),
         "NOT_FOUND"
+    );
+}
+
+#[test]
+fn owner107_session_select_keeps_the_selection_on_any_device_and_another_persons_is_not_found() {
+    let w = world_or_skip!();
+    const SECRET: &str = "an-agents-selected-session-secret";
+    let as_ = |user: &str, sid: &str| {
+        principal(
+            SECRET,
+            user,
+            sid,
+            &["agents:read", "agents:execute"],
+            None,
+            None,
+        )
+    };
+    let door = w.door(plain(), true, w.gateway.clone(), SECRET);
+    let phone = as_(USER_A, "55555555-5555-4555-8555-555555555555");
+    let laptop = as_(USER_A, "66666666-6666-4666-8666-666666666666");
+    assert_eq!(
+        data(&query(&door, "session.selected", &Json::Null, &laptop)),
+        Json::Null
+    );
+    let older = text_of(
+        &data(&mutate(&door, "session.open", &open_input(), &phone)),
+        "id",
+    );
+    data(&mutate(&door, "session.open", &open_input(), &phone));
+    assert_eq!(
+        data(&mutate(
+            &door,
+            "session.select",
+            &session_input(&older),
+            &phone
+        ))
+        .compact(),
+        selected(&older, "probe")
+    );
+    assert_eq!(
+        data(&query(&door, "session.selected", &Json::Null, &laptop)).compact(),
+        selected(&older, "probe")
+    );
+
+    let other = as_(USER_B, "77777777-7777-4777-8777-777777777777");
+    let theirs = text_of(
+        &data(&mutate(&door, "session.open", &open_input(), &other)),
+        "id",
+    );
+    assert_eq!(
+        trpc_code(&mutate(
+            &door,
+            "session.select",
+            &session_input(&theirs),
+            &phone
+        )),
+        "NOT_FOUND"
+    );
+    assert_eq!(
+        data(&query(&door, "session.selected", &Json::Null, &laptop)).compact(),
+        selected(&older, "probe")
+    );
+    assert_eq!(
+        data(&query(&door, "session.selected", &Json::Null, &other)),
+        Json::Null
     );
 }
 

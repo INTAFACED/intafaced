@@ -843,6 +843,71 @@ fn with_no_live_key_it_refuses_none_bound_revoke_asked_or_the_chain_says_otherwi
 }
 
 #[test]
+fn what_it_cannot_place_is_refused_by_name() {
+    let w = world_or_skip!();
+    let door = w.door(Over::default());
+    as_(&door, USER).bind(&bound()).unwrap();
+    let ask = |text: &str, over: Over, id: &str| {
+        let d = w.door(over);
+        as_(&d, USER).ask(SESSION, &format!("{text}{id}"), text)
+    };
+    let none = Over::default();
+    assert_eq!(
+        message(&ask("TEST: buy something nice", none, "")),
+        "agents.navigator_trade_unparsed"
+    );
+    assert_eq!(
+        message(&ask("TEST: swap 1 TEST Gold for TEST Token B", none, "")),
+        "agents.navigator_trade_unparsed"
+    );
+    assert_eq!(
+        message(&ask(
+            "TEST: swap 0.1 TEST Token A for TEST Token B",
+            none,
+            ""
+        )),
+        "agents.navigator_trade_cap_unit"
+    );
+    w.set(|st| st.grant.as_mut().unwrap().targets = vec![ROUTER.to_lowercase()]);
+    assert_eq!(
+        message(&ask(TRADE, none, "")),
+        "agents.navigator_trade_out_of_scope"
+    );
+    w.set(|st| st.grant = Some(live_grant()));
+    let market = Over {
+        no_market: true,
+        ..none
+    };
+    assert_eq!(
+        message(&ask(TRADE, market, "market")),
+        "agents.navigator_market_unset"
+    );
+    let chain = Over {
+        no_chain: true,
+        ..none
+    };
+    assert_eq!(
+        message(&ask(TRADE, chain, "chain")),
+        "agents.navigator_market_unset"
+    );
+    let signer = Over {
+        no_signer: true,
+        ..none
+    };
+    assert_eq!(message(&ask(TRADE, signer, "signer")), "rail.crypto");
+    let zero = Over {
+        quote_zero: true,
+        ..none
+    };
+    assert_eq!(
+        message(&ask(TRADE, zero, "quote")),
+        "agents.navigator_trade_unquoted"
+    );
+    assert_eq!(w.sent(), 0);
+    assert_eq!(w.count("navigator_orders", USER), 0);
+}
+
+#[test]
 fn another_persons_account_is_never_traded() {
     let w = world_or_skip!();
     let door = w.door(Over::default());

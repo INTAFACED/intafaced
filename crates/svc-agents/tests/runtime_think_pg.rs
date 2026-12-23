@@ -136,6 +136,9 @@ impl FakeLedger {
         *b.accounts.entry(available_account(user)).or_default() += amount;
         *b.accounts.entry(format!("rail:test:{FEE}")).or_default() -= amount;
     }
+    fn totals(&self) -> String {
+        format_amount(self.0.lock().unwrap().accounts.values().sum())
+    }
 }
 
 impl Ledger for FakeLedger {
@@ -640,6 +643,23 @@ fn overlapping_thinks_that_each_fit_alone_do_not_both_commit_past_the_ceiling() 
         stored.guardrail.limits.max_spend_per_session,
         Some(expected)
     );
+}
+
+#[test]
+fn refuses_a_run_when_the_user_has_set_no_spend_limit_before_the_provider_is_called() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let before = w.provider.call_count();
+    let r = refusal(think(
+        &w.rt(&w.gated, &w.gateway, &w.m),
+        &session.id,
+        "no-user-cap",
+        "plan",
+    ));
+    assert_eq!(r.code, "agents.spend_limit");
+    assert_eq!(r.user_message_key, "agents.refused.spend_limit_unset");
+    assert_eq!(w.provider.call_count(), before);
+    assert_eq!(w.ledger.totals(), "0");
 }
 
 fn over_cap(w: &World) -> (Gateway, Amount, String) {

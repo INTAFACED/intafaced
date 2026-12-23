@@ -134,6 +134,8 @@ const KEY_ID: &str = "33333333-3333-4333-8333-333333333333";
 const PROMPT: &str = "TEST: summarise my plan";
 
 const RUNS_TABLE: &str = r#"{"routes":[{"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}}]}"#;
+const REVIEW_TABLE: &str = r#"{"routes":[{"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}},{"task":"other","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}}]}"#;
+
 fn probe(max_actions: i64) -> Json {
     json::parse(&format!(
         r#"{{"agentId":"probe","version":1,"capacityMode":"confirm_each","tools":[{{"name":"trade.quote","module":"trade","mode":"read"}}],
@@ -485,6 +487,22 @@ fn key(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     principal(user, scopes, Some(KEY_ID))
 }
 
+fn items(v: &Json) -> Vec<Json> {
+    match v {
+        Json::Array(a) => a.clone(),
+        other => panic!("not a list: {}", other.compact()),
+    }
+}
+
+fn num(v: &Json, k: &str) -> i64 {
+    match v.get(k) {
+        Some(Json::Number(n)) => {
+            service_kit::json::whole(*n).unwrap_or_else(|| panic!("{k} is not whole"))
+        }
+        other => panic!("{k} is not a number: {other:?}"),
+    }
+}
+
 fn messages() -> Vec<ChatMessage> {
     vec![ChatMessage {
         role: Role::User,
@@ -513,6 +531,134 @@ const OTHER: &str = "32323232-3232-4232-8232-323232323232";
 
 fn runs_world(db: TestDb) -> World {
     World::new(db, parse_routing_table(RUNS_TABLE).unwrap(), 20, &[USER])
+}
+
+#[test]
+fn session_events_from_a_cursor_are_only_the_sessions_later_actions_only_for_the_caller() {
+    let db = db_or_skip!();
+    let w = runs_world(db);
+    let me = person(USER);
+    let session = w.open(&me);
+    let elsewhere = w.open(&me);
+    let first = w.complete(&me, &session, "runs:db:events:1").data();
+    w.complete(&me, &elsewhere, "runs:db:events:elsewhere")
+        .data();
+    let next = w.complete(&me, &session, "runs:db:events:2").data();
+    let reader = key(USER, &["agents:read"]);
+    let ask = |who: &[(String, String)], cursor: Option<&str>, limit: i64| {
+        let mut input = vec![
+            ("sessionId".to_owned(), Json::str(session.clone())),
+            ("limit".to_owned(), Json::int(limit)),
+        ];
+        if let Some(c) = cursor {
+            input.push(("cursor".to_owned(), Json::str(c)));
+        }
+        w.query("session.events", &Json::Object(input), who)
+    };
+    let rows = |page: &Json| -> Vec<(i64, String, String, String)> {
+        items(page.get("events").unwrap())
+            .iter()
+            .map(|e| {
+                (
+                    num(e, "sequence"),
+                    text(e, "kind"),
+                    text(e, "status"),
+                    text(e, "sessionId"),
+                )
+            })
+            .collect()
+    };
+    let costs = |page: &Json| -> Vec<String> {
+        items(page.get("events").unwrap())
+            .iter()
+            .map(|e| text(e, "cost"))
+            .collect()
+    };
+    let ids = |page: &Json| -> Vec<String> {
+        items(page.get("events").unwrap())
+            .iter()
+            .map(|e| text(e, "id"))
+            .collect()
+    };
+
+    let page1 = ask(&reader, None, 1).data();
+    assert_eq!(
+        rows(&page1),
+        [(
+            0,
+            "session_open".to_owned(),
+            "executed".to_owned(),
+            session.clone()
+        )]
+    );
+    assert_eq!(text(&page1, "cursor"), "0");
+    let page2 = ask(&reader, Some("0"), 10).data();
+    assert_eq!(
+        rows(&page2),
+        [
+            (
+                1,
+                "completion".to_owned(),
+                "executed".to_owned(),
+                session.clone()
+            ),
+            (
+                2,
+                "completion".to_owned(),
+                "executed".to_owned(),
+                session.clone()
+            ),
+        ]
+    );
+    assert_eq!(costs(&page2), [text(&first, "cost"), text(&next, "cost")]);
+    assert_eq!(text(&page2, "cursor"), "2");
+    assert_eq!(
+        ask(&reader, Some("2"), 10).data().compact(),
+        r#"{"events":[],"cursor":"2"}"#
+    );
+
+    let later_run = w.complete(&me, &session, "runs:db:events:3").data();
+    let page3 = ask(&reader, Some("2"), 10).data();
+    let three: Vec<(i64, String, String)> = rows(&page3)
+        .into_iter()
+        .map(|(s, k, _, id)| (s, k, id))
+        .collect();
+    assert_eq!(three, [(3, "completion".to_owned(), session.clone())]);
+    assert_eq!(costs(&page3), [text(&later_run, "cost")]);
+    assert_eq!(text(&page3, "cursor"), "3");
+    let log = w
+        .query(
+            "session.log",
+            &obj([
+                ("sessionId", Json::str(session.clone())),
+                ("limit", Json::int(50)),
+            ]),
+            &me,
+        )
+        .data();
+    let log_ids: Vec<String> = items(&log).iter().map(|e| text(e, "id")).collect();
+    let all: Vec<String> = [ids(&page1), ids(&page2), ids(&page3)].concat();
+    assert_eq!(all, log_ids);
+    assert!(!page3.compact().contains(PROMPT));
+
+    assert_eq!(
+        ask(&key(OTHER, &["agents:read"]), None, 10).refused(),
+        (
+            "NOT_FOUND".to_owned(),
+            "agents.refused.session_closed".to_owned()
+        )
+    );
+    assert_eq!(
+        ask(&key(USER, &["trade:read"]), None, 10).refused().0,
+        "FORBIDDEN"
+    );
+    assert_eq!(
+        ask(&reader, Some("x"), 10).refused(),
+        (
+            "BAD_REQUEST".to_owned(),
+            "agents.refused.cursor_invalid".to_owned()
+        )
+    );
 }
 
 #[test]
@@ -837,6 +983,84 @@ fn two_retries_racing_for_a_running_run_past_its_lease_the_loser_is_refused_befo
     assert_eq!((state.as_str(), reply), ("running", None));
     assert_eq!(w.trail(&run_id).len(), 2);
     assert_eq!(w.usage_count(), 0);
+}
+
+const R_USER: &str = "41414141-4141-4141-8141-414141414141";
+const R_OTHER: &str = "42424242-4242-4242-8242-424242424242";
+
+fn review_world(db: TestDb) -> World {
+    World::new(
+        db,
+        parse_routing_table(REVIEW_TABLE).unwrap(),
+        1000,
+        &[R_USER, R_OTHER],
+    )
+}
+
+fn ran_session(w: &World, user: &str, refusals: usize) -> (String, Json) {
+    let me = person(user);
+    let session = w.open(&me);
+    let ran = w
+        .complete(&me, &session, &format!("review:{session}:ok"))
+        .data();
+    for n in 0..refusals {
+        let refused = w.complete_task(&me, &session, &format!("review:{session}:no:{n}"), "other");
+        assert!(
+            refused
+                .refused()
+                .1
+                .contains("agents.refused.task_not_allowed"),
+            "{}",
+            refused.1.compact()
+        );
+    }
+    w.mutate(
+        "session.close",
+        &obj([("sessionId", Json::str(session.clone()))]),
+        &me,
+    )
+    .data();
+    (session, ran)
+}
+
+#[test]
+fn a_run_trace_is_the_runs_timed_events_and_its_engine_call_and_another_persons_session_is_not_found()
+ {
+    let db = db_or_skip!();
+    let w = review_world(db);
+    let (session, ran) = ran_session(&w, R_USER, 2);
+    let input = obj([
+        ("sessionId", Json::str(session.clone())),
+        ("requestId", Json::str(format!("review:{session}:ok"))),
+    ]);
+    let trace = w.query("run.trace", &input, &person(R_USER)).data();
+    let plan = items(trace.get("plan").unwrap());
+    let states: Vec<String> = plan.iter().map(|s| text(s, "state")).collect();
+    assert_eq!(states, ["admitted", "running", "completed"]);
+    assert_eq!(plan.last().unwrap().get("tookMs"), Some(&Json::Null));
+    let at = |s: &Json| service_kit::time::js_date(&text(s, "startedAt")).unwrap().0;
+    for (i, step) in plan[..plan.len() - 1].iter().enumerate() {
+        assert_eq!(num(step, "tookMs"), at(&plan[i + 1]) - at(step));
+    }
+    let calls = items(trace.get("calls").unwrap());
+    assert_eq!(calls.len(), 1);
+    assert_eq!(text(&calls[0], "kind"), "completion");
+    assert_eq!(text(&calls[0], "status"), "executed");
+    assert_eq!(text(&calls[0], "task"), "plan");
+    assert_eq!(text(&calls[0], "cost"), text(&ran, "cost"));
+    assert!(num(&calls[0], "tookMs") >= 0);
+    assert_eq!(text(&trace, "cost"), text(&ran, "cost"));
+    assert_ne!(w.query("run.trace", &input, &person(R_OTHER)).0, 200);
+    let none = obj([
+        ("sessionId", Json::str(session)),
+        ("requestId", Json::str("review:none")),
+    ]);
+    assert!(
+        w.query("run.trace", &none, &person(R_USER))
+            .refused()
+            .1
+            .contains("agents.run_not_found")
+    );
 }
 
 const S_USER: &str = "11111111-1111-4111-8111-111111111111";

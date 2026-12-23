@@ -847,6 +847,59 @@ fn capped(w: &World, agent: &str) {
 }
 
 #[test]
+fn team_runs_open_refuses_a_quarantined_or_kind_killed_own_agent() {
+    let w = world_or_skip!();
+    let agent = w.ana_agent();
+    role(&w, ANA, "runner");
+    capped(&w, &agent);
+    w.exec(&format!(
+        "INSERT INTO agents.agent_switches (agent_ref, reason, set_by)
+         VALUES ('own:{agent}', 'TEST quarantine', '{OWNER}');"
+    ));
+    let before = w.rows("SELECT 1 FROM agents.agent_sessions").len();
+    assert_eq!(
+        code(w.runs().open(ANA, BUSINESS, &agent)),
+        "agents.agent.disabled"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+
+    w.exec(&format!(
+        "DELETE FROM agents.agent_switches WHERE agent_ref = 'own:{agent}';
+         INSERT INTO agents.agent_kind_switches (kind, reason, set_by)
+         VALUES ('customer_built', 'TEST kind kill', '{OWNER}');"
+    ));
+    assert_eq!(
+        code(w.runs().open(ANA, BUSINESS, &agent)),
+        "agents.agent.disabled"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+}
+
+#[test]
+fn team_runs_open_refuses_while_the_owner_has_frozen_themself_or_the_freeze_is_unread() {
+    let w = world_or_skip!();
+    let agent = w.ana_agent();
+    role(&w, ANA, "runner");
+    capped(&w, &agent);
+    let before = w.rows("SELECT 1 FROM agents.agent_sessions").len();
+    *w.freeze.0.lock().unwrap() = true;
+    assert_eq!(
+        code(w.runs().open(ANA, BUSINESS, &agent)),
+        "agents.identity.owner_frozen_self"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+
+    let mut x = w.runs();
+    let unwired = Runtime::unwired();
+    x.x.rt = &unwired;
+    assert_eq!(
+        code(x.open(ANA, BUSINESS, &agent)),
+        "agents.identity.owner_freeze_unread"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+}
+
+#[test]
 fn a_team_run_on_an_open_session_refuses_once_the_agent_is_switched_off_or_its_owner_frozen() {
     let w = world_or_skip!();
     let agent = w.ana_agent();

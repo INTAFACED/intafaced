@@ -857,6 +857,14 @@ struct Caller<'a> {
     kid: Option<&'a str>,
 }
 
+fn person(user: &str) -> Caller<'_> {
+    Caller {
+        user,
+        scopes: &["agents:read", "agents:execute", "identity:write"],
+        kid: None,
+    }
+}
+
 fn principal(c: &Caller<'_>) -> Vec<(String, String)> {
     let mut fields = vec![
         ("sub", Json::str(c.user)),
@@ -920,6 +928,28 @@ fn door_of(w: World) -> (AgentsDoor, FakeLedger, TestDb) {
     })
     .unwrap();
     (door, ledger, db)
+}
+
+fn query(door: &AgentsDoor, path: &str, input: &Json, headers: &[(String, String)]) -> (u16, Json) {
+    let enc: String = input
+        .compact()
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    let url = format!("/trpc/{path}?input={enc}");
+    let res = door.handle(&Request {
+        method: "GET",
+        url: &url,
+        headers,
+        body: "",
+    });
+    (res.status, json::parse(&res.body).unwrap())
 }
 
 fn mutate(
@@ -1019,6 +1049,55 @@ fn only_the_person_sets_a_cap_and_no_hold_is_a_public_call() {
             "{hold} is not a call"
         );
     }
+}
+
+#[test]
+fn usage_current_reads_the_callers_own_session_and_nobody_elses() {
+    let w = world_or_skip!(custodial_world());
+    let session = w.open(USER);
+    let window = w.record(&session, "r-1", 1200, 300, now()).unwrap();
+    let pending = w.pending(&session, &window);
+    let (door, _, _db) = door_of(w);
+    let input = Json::obj([("sessionId", Json::str(session.clone()))]);
+    let answer = data(&query(
+        &door,
+        "usage.current",
+        &input,
+        &principal(&person(USER)),
+    ));
+    assert_eq!(answer.get("windowId"), Some(&Json::str(window)));
+    assert_eq!(
+        answer.get("pending"),
+        Some(&Json::str(format_amount(pending)))
+    );
+    assert_eq!(
+        answer.get("sessionTotal"),
+        Some(&Json::str(format_amount(pending)))
+    );
+    assert_eq!(answer.get("assetId"), Some(&Json::str(ASSET)));
+    assert_eq!(
+        error_of(&query(
+            &door,
+            "usage.current",
+            &input,
+            &principal(&person(OTHER))
+        )),
+        (404, "agents.refused.session_closed".to_owned(), None)
+    );
+    let unknown = Json::obj([(
+        "sessionId",
+        Json::str("99999999-9999-4999-8999-999999999999"),
+    )]);
+    assert_eq!(
+        error_of(&query(
+            &door,
+            "usage.current",
+            &unknown,
+            &principal(&person(USER))
+        ))
+        .0,
+        404
+    );
 }
 
 fn signed_as(service: &str, path: &str, body: &str) -> Vec<(String, String)> {
