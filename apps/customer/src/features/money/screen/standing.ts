@@ -1,3 +1,4 @@
+import { coinName, isFuturesBalance } from '@intafaced/contracts/coin-name';
 import { SCALE, add, div, formatAmount, mul, parseAmount, sub, sum, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VerificationGap } from '../../../shared/verification-gap';
@@ -7,12 +8,7 @@ export const STANDING_STALE_AFTER_MS = 30_000;
 
 export const PAR_ASSETS: ReadonlySet<string> = new Set(['USDT', 'USDC', 'USD']);
 
-export function collateralPar(asset: string): string | null {
-  const code = asset.toUpperCase();
-  if (!code.endsWith('-PERP')) return null;
-  const base = code.slice(0, -'-PERP'.length);
-  return PAR_ASSETS.has(base) ? base : null;
-}
+export const collateralPar = (asset: string): string | null => (isFuturesBalance(asset) ? coinName(asset) : null);
 
 const DAY_MS = 86_400_000;
 const ONE: Amount = SCALE;
@@ -247,12 +243,12 @@ export function standing(
         const prev = heldByAsset.get(code);
         heldByAsset.set(code, { asset: prev?.asset ?? par ?? row.asset, amount: prev ? add(prev.amount, amount) : amount });
         if (!published && !parOnly) {
-          if (!unpriced.includes(row.asset)) unpriced.push(row.asset);
+          if (!unpriced.includes(coinName(row.asset))) unpriced.push(coinName(row.asset));
           return { ...row, priceUsd: null, valueUsd: null, share: null };
         }
         const resolved = resolvePrice(row.asset, priceOf, activeQuotes);
         if ('unpriced' in resolved) {
-          if (!unpriced.includes(row.asset)) unpriced.push(row.asset);
+          if (!unpriced.includes(coinName(row.asset))) unpriced.push(coinName(row.asset));
           return { ...row, priceUsd: null, valueUsd: null, share: null };
         }
         const value = mul(amount, resolved.priced.price);
