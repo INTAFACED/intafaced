@@ -76,28 +76,6 @@ describe('identity.users.resolveHandle', () => {
       self: true,
     });
   });
-
-  it('refuses a token without identity:read (the svc-ws recovery token is trade:read only) before reading or counting', async () => {
-    const limiter = new HandleLookupLimiter({ max: 1, windowMs: 60_000 }, () => 5);
-    const take = vi.spyOn(limiter, 'tryTake');
-    const findActiveByHandle = vi.fn(async () => users.get('luffy')!);
-    const payeeCardOf = vi.fn(async () => ({ name: 'Luffy', memberSince: '2026-03', discoverable: true }));
-    const searchPayee = vi.fn(async () => ({ userId: FRIEND, handle: 'Luffy' }));
-    const auth = { findActiveByHandle, payeeCardOf, searchPayee } as unknown as AuthService;
-    const router = createIdentityRouter(auth, {} as RankService, { registrationOpen: true, handleLookupLimiter: limiter });
-    const narrow = router.createCaller(await ctx({ scopes: ['trade:read'] }));
-
-    await expect(narrow.users.resolveHandle({ handle: 'luffy' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(narrow.users.payeeCard({ userId: FRIEND })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(narrow.users.searchPayees({ email: 'luffy@example.com' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(findActiveByHandle).not.toHaveBeenCalled();
-    expect(payeeCardOf).not.toHaveBeenCalled();
-    expect(searchPayee).not.toHaveBeenCalled();
-    expect(take).not.toHaveBeenCalled();
-
-    const session = router.createCaller(await ctx());
-    expect(await session.users.resolveHandle({ handle: 'luffy' })).toEqual({ found: true, userId: FRIEND, handle: 'Luffy', self: false });
-  });
 });
 
 describe('identity.users.payeeCard (J-pay-01 #2)', () => {

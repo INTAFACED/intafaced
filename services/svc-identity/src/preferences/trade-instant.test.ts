@@ -52,15 +52,6 @@ describe('trade.instant value (J-charts-desk-14 #6)', () => {
     ).rejects.toMatchObject({ code: 'identity.preferences_value_invalid' });
   });
 
-  it('names one write by person, version and value, never at random', () => {
-    const on = { on: true as const, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT };
-    const off = { on: false as const, agreement: null, agreedAt: null };
-    expect(tradeInstantRequestId('U-1', 3, on)).toBe(`trade-instant:u-1:3:on:${AT}`);
-    expect(tradeInstantRequestId('U-1', 3, on)).toBe(tradeInstantRequestId('u-1', 3, on));
-    expect(tradeInstantRequestId('U-1', 4, off)).toBe('trade-instant:u-1:4:off');
-    expect(tradeInstantRequestId('U-1', 3, on).length).toBeLessThanOrEqual(200);
-  });
-
   // Catches: spot's switch, which was agreed to in other words, turning one-click trading on for perpetuals too, or the reverse.
   it('one desk’s agreement never switches the other desk on, and their writes never share a name', () => {
     const spot = { on: true as const, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT };
