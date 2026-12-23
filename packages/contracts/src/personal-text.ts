@@ -3,9 +3,9 @@ const UNBROKEN = /[!-~]{20,}/;
 const ONLY_WORDS = /^[a-z]{1,19}(?:[-/'.,?!][a-z]{0,19})*$/i;
 /** Fewer words than this can't be told from a question. A recovery phrase is 12 or more, but it can be typed word by word. */
 const PHRASE_FROM = 6;
-/** Words nearly every question holds and no recovery phrase can: none of them is in the BIP-39 list. */
-const QUESTION_WORDS = new Set(
-  'the and for how why does did not from with without your are was has have get been into this which cannot need'.split(' '),
+/** Words nearly every question holds and no recovery phrase can: none of them is in the BIP-39 list, which svc-support's tests check. */
+export const QUESTION_WORDS: ReadonlySet<string> = new Set(
+  'the and for how why does did not from with without your are was has get been which cannot'.split(' '),
 );
 
 /**
