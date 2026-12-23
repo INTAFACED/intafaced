@@ -292,12 +292,14 @@ function Allocation({
   sources,
   wallet,
   unread,
+  reading,
 }: {
   shares: ReturnType<typeof allocation>;
   hidden: boolean;
   sources: ReactNode;
   wallet: boolean;
   unread: boolean;
+  reading: boolean;
 }) {
   const { t } = commandCopy.useCopy();
   const label = { cash: t('Cash after margin'), spot: t('Spot holdings'), margin: t('Position margin') } as const;
@@ -330,7 +332,7 @@ function Allocation({
         </div>
       ) : (
         <p className="hd-alloc-parts hd-quiet">
-          {t(!wallet ? 'Holdings need wallet' : unread ? 'Allocation unread' : 'Allocation unknown')}
+          {t(!wallet ? 'Holdings need wallet' : unread ? 'Allocation unread' : reading ? 'Reading' : 'Allocation unknown')}
         </p>
       )}
       {sources}
@@ -462,6 +464,7 @@ function DeskContents({
   );
   const positions = countedPositions(open.status === 'ready' ? open.data : null, { owner: Boolean(owner), launch: Boolean(launch) });
   const partial = !!valued?.partial;
+  const unread = !!valued?.unread;
   const complete = launch ? !!valuation && !partial && !!valued?.wallet : !!bank || portfolio.status === 'empty';
   const rows = useMemo(() => deskRows(holdings, positions, complete), [holdings, positions, complete]);
   const exposure = view !== 'holdings';
@@ -605,6 +608,7 @@ function DeskContents({
   );
 
   const unknownRows = !reading && !rows.length;
+  const rowsNote = launch && !valued?.wallet ? 'Rows without wallet' : reading && !unread ? null : 'Rows partial';
   const table = (
     <section className="hd-assets" aria-label={t('Holdings by value')} hidden={view !== 'holdings' && view !== 'exposure'}>
       {reading && !rows.length ? (
@@ -615,7 +619,7 @@ function DeskContents({
             ? t('Holdings need wallet')
             : (launch ? standing?.prices === null : false)
               ? t('Holdings need prices')
-              : partial || standing?.parts.some((x) => x.elsewhere.length > 0)
+              : unread || standing?.parts.some((x) => x.elsewhere.length > 0)
                 ? t('Some balances are unavailable and excluded.')
                 : t('No priced holdings')}
         </p>
@@ -635,9 +639,7 @@ function DeskContents({
           total={total}
         />
       )}
-      {!hidden && !complete && rows.length > 0 && (
-        <p className="hd-note">{t(launch && !valued?.wallet ? 'Rows without wallet' : 'Rows partial')}</p>
-      )}
+      {!hidden && !complete && rows.length > 0 && rowsNote && <p className="hd-note">{t(rowsNote)}</p>}
     </section>
   );
 
@@ -710,8 +712,8 @@ function DeskContents({
               {!hidden && exclusions.length > 0 && (
                 <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
-              {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
-              {!hidden && !partial && valued?.verify && (
+              {!hidden && unread && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
+              {!hidden && !unread && valued?.verify && (
                 <p className="hd-note">
                   {valued.needs ? t('Spending needs level', { level: levelName(ui, valued.needs) }) : t('Spending needs verification')}
                 </p>
@@ -745,7 +747,14 @@ function DeskContents({
         </section>
         <Movers rows={rows} hidden={hidden} onChoose={choose} chosen={pick ?? undefined} />
       </div>
-      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={partial} />
+      <Allocation
+        shares={shares}
+        hidden={hidden}
+        sources={balances}
+        wallet={!launch || !!valued?.wallet}
+        unread={unread}
+        reading={reading}
+      />
       {tabs}
       {region}
     </Workspace>
