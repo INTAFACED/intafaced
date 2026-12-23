@@ -91,6 +91,7 @@ const PREVIEW = {
     },
   },
 };
+const ROUTE = { symbol: 'BTC-PERP', side: 'buy', amount: '0.01', chosen: null };
 
 function heldBack() {
   let answer!: (value: unknown) => void;
@@ -439,6 +440,47 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
       expect(shown('Review: open')).toBe(false);
     });
   }
+
+  it('the routed review: a late route for a ticket since changed opens nothing; an unchanged one says the side it sends', async () => {
+    render({ ...STATUS, routes: true });
+    await limitLong();
+    const late = heldBack();
+    routePreview.mockReturnValueOnce(late.promise);
+    await press(button(ticket(), 'Review long'));
+    await press(button(ticket(), 'Short'));
+    await answer(late, { ok: true, data: ROUTE });
+    expect(host.querySelector('[data-testid="routed-review"]')).toBeNull();
+
+    const held = heldBack();
+    routePreview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review short'));
+    await answer(held, { ok: true, data: { ...ROUTE, side: 'sell' } });
+    const routed = host.querySelector<HTMLElement>('[data-testid="routed-review"]')!;
+    expect(routed.dataset.side).toBe('sell');
+    expect(routed.textContent).toBe('Review: open shortOpen short');
+  });
+
+  it('the split review: a late answer for a ticket since changed opens nothing, and a stale offer is withdrawn', async () => {
+    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
+    render({ ...STATUS, ordersPerAction: 2 });
+    await limitLong();
+    preview.mockResolvedValue({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review long'));
+    const offer = () => host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]');
+    expect(offer()).not.toBeNull();
+
+    const held = heldBack();
+    preview.mockReset();
+    preview.mockReturnValueOnce(held.promise).mockResolvedValue({ ok: true, data: PREVIEW });
+    await press(button(offer()!, 'Place as 2 orders'));
+    await press(button(offer()!, 'Place as 2 orders'));
+    expect(preview).toHaveBeenCalledTimes(1);
+    await press(button(ticket(), 'Short'));
+    await answer(held, { ok: true, data: PREVIEW });
+    expect(preview).toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-split-review"]')).toBeNull();
+    expect(offer()).toBeNull();
+  });
 
   // Catches: one mismatched leg passing because the first part matched. The single-order case cannot exercise a mixed set of replies.
   it('rejects a mismatched second split leg and keeps the original size editable', async () => {

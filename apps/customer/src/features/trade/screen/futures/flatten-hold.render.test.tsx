@@ -54,6 +54,7 @@ const order = (symbol: string, id: string) =>
 let turn = 0;
 let owner = '';
 const symbolOf = (intent: VenueIntent) => ('symbol' in intent ? intent.symbol : null);
+const keyOf = (intent: VenueIntent) => (intent.kind === 'place_order' ? intent.clientOrderKey : null);
 const filled: ActionResult = {
   kind: 'outcome',
   reused: false,
@@ -217,10 +218,6 @@ describe('the F key over one market’s panel flattens that market alone', () =>
 });
 
 describe('Flatten everything (J-derivatives-33)', () => {
-  // Catches: a held press dropped in silence because the desk moved the key from under it (#16908); no type or lint sees a layout move.
-
-  // Catches: a press made before the positions are read being dropped in silence while it is still held (#16908); the other holds all start read.
-
   it('#3 every leg answered but the venue still lists a position: not all clear, never all clear', async () => {
     const run = vi.fn<RunAction>().mockResolvedValue(filled);
     render(run, [position('BTC-PERP', 'long', '0.5')]);
@@ -331,10 +328,6 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
   const line = (symbol: string, name: string) =>
     review()?.querySelector(`[data-review-close="${symbol}"] [data-line="${name}"]`)?.getAttribute('data-value');
 
-  // Catches: a hold, a held key or Escape that sends with no confirmation; types can't see that a send happens before a press.
-
-  // Catches: two cancels that read the same, so the person can't tell which takes their stop away; a missing word fails no type.
-
   // Catches: a confirm that closes a size the person never saw, because the position changed while the review was open.
   it('a position or order that changed since the review refuses: nothing is sent until the new figures are confirmed', async () => {
     const run = vi.fn<RunAction>(async () => ((venueReads.positions = []), (venueReads.orders = []), filled));
@@ -353,8 +346,6 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
     expect(closes(run)).toEqual([expect.objectContaining({ symbol: 'BTC-PERP', amount: '0.8' })]);
   });
 
-  // Catches: a worst price worked out from an old mark being sent minutes later, or a review that calls its own age a change.
-
   // Catches: the only way out of a position locked behind a venue that has stopped answering reads.
   it('a venue that goes silent while the review is open never takes Confirm away', async () => {
     const run = vi.fn<RunAction>().mockResolvedValue(filled);
@@ -367,10 +358,6 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
     await confirm();
     expect(closes(run)).toEqual([expect.objectContaining({ symbol: 'BTC-PERP', amount: '0.5', reduceOnly: true })]);
   });
-
-  // Catches: a second close signed by a double press, or by the press that opened the review still being down.
-
-  // Catches: Cancel pressed while the confirm still reads the account, and the close sent all the same.
 
   // Catches: an unanswered close asked again at a new price: the server refuses that as another action, the leg reads failed, and Retry signs a second close.
   it('a close with no answer is held as unknown: after the mark moves, the next flatten only checks that same close', async () => {
@@ -390,6 +377,18 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
   });
 
   // Catches: an order the venue is still working on being read as "not filled", with a Retry that signs a second close.
+  it('an unanswered close the venue still lists as open stays unknown, and once it reads as done the next flatten is a new close', async () => {
+    const run = vi.fn<RunAction>().mockResolvedValue({ kind: 'unknown', clientOrderId: '0xc', nonce: null });
+    venueReads.byClientId = { status: 'open' };
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await flatten();
+    expect(lines()[0]?.getAttribute('data-state')).toBe('unknown');
+    venueReads.byClientId = { status: 'canceled' };
+    await hold();
+    expect(review()?.querySelector('[data-review-close="BTC-PERP"]')?.getAttribute('data-checking')).toBeNull();
+    await confirm();
+    expect(keyOf(run.mock.calls[1]![0])).not.toBe(keyOf(run.mock.calls[0]![0]));
+  });
 
   // Catches: a review made for one wallet confirmed under the next one, with the first wallet's sizes.
   it('a review closes when another wallet takes over the desk, and nothing of it can be sent', async () => {
