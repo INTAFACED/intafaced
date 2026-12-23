@@ -146,6 +146,7 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
   const change = useAtVenueMark(tickers.status === 'ready' ? tickers.data[market.symbol] : undefined)?.changePct24h ?? null;
   const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
   const funding = market.funding.known ? market.funding.value : null;
+  const told = usePublicState(market.symbol);
   const now = useNow(1_000);
   const left = funding ? countdown(funding.nextFundingAt, now) : null;
   return (
@@ -176,7 +177,7 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
       </span>
       <span className="lt-row">
         <span className="lt-label">{t('Funding')}</span>
-        <span className="lt-num" data-testid="perps-strip-funding" data-rate={funding?.rate}>
+        <span className="lt-num" data-testid="perps-strip-funding" data-rate={funding?.rate ?? told?.funding1h ?? undefined}>
           {funding ? (
             <>
               {t('Rate', { percent: percentOf(funding.rate), every: intervalText(funding.intervalSeconds) })}{' '}
@@ -184,8 +185,10 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
                 {left === null ? clockTime(funding.nextFundingAt, timeZone) : t('Next in', { time: left })}
               </time>
             </>
+          ) : told?.funding1h ? (
+            t('Rate', { percent: percentOf(told.funding1h), every: '1h' })
           ) : (
-            t('Not published')
+            t(!market.funding.known && market.funding.unread ? 'Funding unread' : 'Not published')
           )}
         </span>
       </span>

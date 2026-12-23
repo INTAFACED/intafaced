@@ -149,6 +149,27 @@ export type VenuePriceBand = z.infer<typeof venuePriceBandSchema>;
 
 const feeTermsSchema = maybeKnown(z.object({ feeTimes: decimalSchema, rebateTimes: decimalSchema }));
 
+const fundingSchema = z.object({
+  rate: signedDecimalSchema,
+  intervalSeconds: z.number().int().positive(),
+  nextFundingAt: isoTime,
+  inputs: maybeKnown(
+    z.object({
+      premium: signedDecimalSchema,
+      interestRate: signedDecimalSchema,
+      rateCap: decimalSchema,
+      markPrice: decimalSchema,
+      indexPrice: decimalSchema,
+      rule: maybeKnown(z.string()),
+    }),
+  ).optional(),
+});
+/** `unread`: nobody could read the rate, which is not the venue answering without one. */
+const fundingReadSchema = z.union([
+  z.object({ known: z.literal(true), value: fundingSchema }),
+  z.object({ known: z.literal(false), unread: z.literal(true).optional() }),
+]);
+
 export const venueMarketSchema = z.object({
   symbol: z.string(),
   kind: z.enum(['spot', 'perpetual']),
@@ -203,23 +224,7 @@ export const venueMarketSchema = z.object({
   ).optional(),
   contractSize: maybeKnown(decimalSchema),
   mark: maybeKnown(decimalSchema),
-  funding: maybeKnown(
-    z.object({
-      rate: signedDecimalSchema,
-      intervalSeconds: z.number().int().positive(),
-      nextFundingAt: isoTime,
-      inputs: maybeKnown(
-        z.object({
-          premium: signedDecimalSchema,
-          interestRate: signedDecimalSchema,
-          rateCap: decimalSchema,
-          markPrice: decimalSchema,
-          indexPrice: decimalSchema,
-          rule: maybeKnown(z.string()),
-        }),
-      ).optional(),
-    }),
-  ),
+  funding: fundingReadSchema,
   triggerSources: z.array(z.enum(['mark', 'last'])).optional(),
   index: maybeKnown(decimalSchema).optional(),
   selfTrade: maybeKnown(z.enum(['cancel_resting', 'cancel_new', 'cancel_both'])).optional(),

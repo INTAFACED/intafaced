@@ -1,4 +1,4 @@
-import { liquidationPriceOf, maintenanceMarginOf } from '@intafaced/venue-contracts';
+import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../venue-api';
 
@@ -57,6 +57,23 @@ export function countsWholeAccount({
   return tiers.length === 1 || tiers.some((tier) => tier.maintenanceDeduction !== undefined);
 }
 
+const publishedTiers = ({ marginTiers }: Pick<VenueMarket, 'marginTiers'>): DeductedMarginTier[] =>
+  (marginTiers?.known ? marginTiers.value : []).flatMap((x) =>
+    x.maintenanceDeduction === undefined
+      ? []
+      : [{ maintenanceRate: parseAmount(x.maintenanceRate), maintenanceDeduction: parseAmount(x.maintenanceDeduction) }],
+  );
+
+/** The margin tiers a whole position is measured by, or null when the venue publishes too little to know them. */
+export function wholeTiersOf(market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate'>): readonly DeductedMarginTier[] | null {
+  if (!countsWholeAccount(market)) return null;
+  const published = publishedTiers(market);
+  if (published.length > 0) return published;
+  const [only] = market.marginTiers?.known ? market.marginTiers.value : [];
+  const rate = only?.maintenanceRate ?? (market.maintenanceMarginRate?.known ? market.maintenanceMarginRate.value : null);
+  return rate === null ? null : [{ maintenanceRate: parseAmount(rate), maintenanceDeduction: 0n }];
+}
+
 export function calculateVenueMargin(
   market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'takerFeeBps'> &
     Partial<Pick<VenueMarket, 'tickSize'>>,
@@ -96,11 +113,7 @@ export function calculateVenueMargin(
 
   let maintenanceMargin: bigint | null = null;
   let liquidationPrice: bigint | null = null;
-  const published = (tiers ?? []).flatMap((x) =>
-    x.maintenanceDeduction === undefined
-      ? []
-      : [{ maintenanceRate: parseAmount(x.maintenanceRate), maintenanceDeduction: parseAmount(x.maintenanceDeduction) }],
-  );
+  const published = publishedTiers(market);
   const oneRate = input.crossAvailable !== undefined && maintenanceRate !== null && (tiers?.length ?? 1) === 1;
   const deducted = published.length === 0 && oneRate ? [{ maintenanceRate: maintenanceRate!, maintenanceDeduction: 0n }] : published;
   const feeBps = market.takerFeeBps.known
