@@ -21,7 +21,7 @@ import { pricePane } from '../../../charts';
 import { AtMark } from './at-mark';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
-import { closableSize, exitOf, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
+import { closableSize, exitOf, lateStop, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
 import { countedWords, resultWords, rWords } from './exit-line-words';
 import { onTheWay } from './pointed-path';
 import { exitLinesCopy } from './exit-lines-copy';
@@ -251,9 +251,11 @@ export function ExitLines({
     const at = pull?.price ?? held;
     if (y === null) return null;
     const f = figures(at, order);
+    const late = kind === 'stop' && lateStop(position, at);
     const said = { price: displayAmount(at), result: saidAt(f) };
-    const words =
-      brief && !pull
+    const words = late
+      ? t('Stop line late', said)
+      : brief && !pull
         ? t(kind === 'stop' ? 'Stop line brief' : 'Target line brief', said)
         : summit && f.r === null
           ? t(kind === 'stop' ? 'Stop line no r' : 'Target line no r', said)
@@ -435,7 +437,7 @@ export function ExitLines({
                 {...(stop ? {} : handlers('entry'))}
               >
                 {entryPull?.price ? (
-                  `${t('New stop line', { price: displayAmount(entryPull.price), result: saidAt(entryFigures ?? NOTHING_KNOWN) })} · ${draftWords}`
+                  `${t(lateStop(position, entryPull.price) ? 'New stop line late' : 'New stop line', { price: displayAmount(entryPull.price), result: saidAt(entryFigures ?? NOTHING_KNOWN) })} · ${draftWords}`
                 ) : tag ? (
                   <span className="sm-position-tag">
                     <span>

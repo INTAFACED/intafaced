@@ -51,11 +51,22 @@ describe('what a position still needs', () => {
       price: '95',
       others: 1,
       part: { covers: '1.5', of: '2' },
+      late: null,
     });
-    expect(read([stopOrder('80', '2')])).toEqual({ kind: 'set', price: '80', others: 0, part: null });
-    expect(read([], [protection({})])).toEqual({ kind: 'set', price: '90', others: 0, part: null });
+    expect(read([stopOrder('80', '2')])).toEqual({ kind: 'set', price: '80', others: 0, part: null, late: null });
+    expect(read([], [protection({})])).toEqual({ kind: 'set', price: '90', others: 0, part: null, late: null });
     expect(read([])).toEqual({ kind: 'none' });
     expect(read([], [protection({ status: 'cancelled', cancelReason: 'venue_cancelled' })])).toMatchObject({ kind: 'lost' });
+  });
+
+  // Catches: a row that shows a stop the liquidation comes before as a stop like any other, or counts it into what is covered.
+  it('marks a stop the liquidation comes before, and never counts it as cover', () => {
+    const read = (...resting: VenueOrder[]) => stopOf(long(), { resting, protections: [], fills: opened });
+    expect(read(stopOrder('50', '2'))).toMatchObject({ kind: 'set', price: '50', part: null, late: '50' });
+    expect(read(stopOrder('49', '1'), stopOrder('95', '1'))).toMatchObject({ price: '95', part: { covers: '1', of: '2' }, late: null });
+    expect(urgencyOf(read(stopOrder('49', '2')), false)).toBe(urgencyOf({ kind: 'none' }, false));
+    const unread = long({ liquidationPrice: { known: false } });
+    expect(stopOf(unread, { resting: [stopOrder('49', '2')], protections: [], fills: opened })).toMatchObject({ late: null, part: null });
   });
 
   // Catches: "No stop" shown while the venue's orders are still being read; an unread list and an empty one differ only in null, which every type here allows.
@@ -79,7 +90,7 @@ describe('what a position still needs', () => {
   // Catches: two needs swapped or given the same place, so a lost stop sits under a part stop; the places are sort strings no type orders, and the table's test holds no lost stop.
   it('puts a near liquidation before a lost stop, no stop, a part stop and the rest', () => {
     const none = { kind: 'none' } as const;
-    const set = { kind: 'set', price: '90', others: 0, part: null } as const;
+    const set = { kind: 'set', price: '90', others: 0, part: null, late: null } as const;
     const ranks = [
       urgencyOf(set, true),
       urgencyOf({ kind: 'lost', stop: protection({}) }, false),

@@ -5,10 +5,10 @@ import { useSendReview, type SendReview } from '../../venue/use-send-review';
 import { useVenueApi, type ActionResult } from '../../venue/VenueKit';
 import { samePrice } from './exit-figures';
 import type { ArmFacts, DropFacts } from './ProtectReview';
-import { samePosition, stopsLost } from './stop-cover';
+import { sameJudgement, samePosition, stopsLost } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered, sameExitTerms } from './unanswered-exits';
 import { venueProtectCopy } from './venue-protect-copy';
-import { firesAtOnce } from './venue-protect-logic';
+import { firesAtOnce, stopStandsAt } from './venue-protect-logic';
 import type { useSignPrepared } from './VenueProtect';
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
@@ -103,6 +103,7 @@ export function useArmReview({
       const now = await positionNow(venue, { owner, symbol });
       if (!now) return { why: t('Review unread') };
       if (!samePosition(was.position, now.position)) return 'changed';
+      if (!sameJudgement(was.position, now.position, stopStandsAt(was.request, was.position))) return 'changed';
       const passed = wouldFireNow(was.request, now.position);
       return passed ? { why: passed } : 'same';
     },
