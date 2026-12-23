@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep } from '../../venue/own-step';
@@ -15,6 +15,7 @@ import {
 } from '../../venue-api';
 import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { SessionFirst, SessionStartHere, useSessionFirst, useSessionWanted } from '../../venue/VenueSession';
+import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { entryKindOf } from '../../venue/waiting-entry';
@@ -574,6 +575,10 @@ export function VenueCancelMany({
   const here = market ? live.filter((o) => o.symbol === market.symbol).length : 0;
   const facts = review.shown ?? review.leaving ?? answered?.facts ?? null;
   const count = facts?.orders.length ?? 0;
+  const start = useKeyboardStart(
+    useContext(TypedLine),
+    review.armed && !review.changed && review.problem === null && review.shown?.lost.length === 0 && count > 0 && most > 0,
+  );
   const shows = scope !== null && !signing && (facts !== null || review.stage !== 'idle' || review.problem !== null);
   const wanted = label.trim();
   return (
@@ -657,6 +662,7 @@ export function VenueCancelMany({
                   tone="primary"
                   busy={busy || review.stage === 'checking'}
                   disabled={busy || count === 0 || most < 1 || (review.shown !== null && !review.armed)}
+                  {...start.send}
                   onClick={() => void (review.shown === null && answered ? again(answered) : review.confirm())}
                 >
                   {t('Confirm cancel', { count })}
@@ -689,18 +695,20 @@ export function VenueCancelMany({
             </p>
           ) : null}
           {asked && !finished ? (
-            <ul data-testid="venue-cancel-asked">
-              {facts?.orders.map((o) => (
-                <li key={o.venueClientOrderId}>
-                  {t('Cancel asked one', {
-                    side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-                    amount: num.exact(o.remaining),
-                    symbol: deskName(o.symbol),
-                    price: num.exact(o.trigger?.price ?? o.price),
-                  })}
-                </li>
-              ))}
-            </ul>
+            <section {...start.review}>
+              <ul data-testid="venue-cancel-asked">
+                {facts?.orders.map((o) => (
+                  <li key={o.venueClientOrderId}>
+                    {t('Cancel asked one', {
+                      side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
+                      amount: num.exact(o.remaining),
+                      symbol: deskName(o.symbol),
+                      price: num.exact(o.trigger?.price ?? o.price),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
           {finished && lines.every((l) => l.ok) ? <p role="status">{t('Cancel many done', { count: lines.length })}</p> : null}
           {lines.length > 0 ? (

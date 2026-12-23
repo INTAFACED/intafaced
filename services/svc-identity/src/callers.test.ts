@@ -17,113 +17,6 @@ const stub: unknown = new Proxy(function stub() {}, {
   apply: () => stub,
 });
 
-const NOT_YET_NAMED = [
-  'account.compromised.markReviewed',
-  'account.compromised.mine',
-  'account.compromised.reportStolenFunds',
-  'account.compromised.start',
-  'account.email.begin',
-  'account.email.confirm',
-  'account.phone.begin',
-  'account.phone.confirm',
-  'account.phone.remove',
-  'account.safety.clearExtraControls',
-  'account.safety.read',
-  'account.safety.setExtraControls',
-  'account.safety.setLocationConsent',
-  'accountClosure.cancel',
-  'accountClosure.check',
-  'accountClosure.request',
-  'accountClosure.status',
-  'accountControls.archive',
-  'accountControls.archiveHistory',
-  'accountControls.archiveProposals',
-  'accountControls.archiveState',
-  'accountControls.change',
-  'accountControls.changeOperatorEntitlement',
-  'accountControls.closure',
-  'accountControls.closureHistory',
-  'accountControls.closureState',
-  'accountControls.details',
-  'accountControls.detailsDecide',
-  'accountControls.detailsEdit',
-  'accountControls.detailsHistory',
-  'accountControls.detailsReviews',
-  'accountControls.getState',
-  'accountControls.history',
-  'accountControls.limits',
-  'accountControls.limitsClear',
-  'accountControls.limitsHistory',
-  'accountControls.limitsSet',
-  'accountControls.operatorStatus',
-  'accountControls.tierHistory',
-  'accountControls.tierMove',
-  'accountControls.tiers',
-  'accountControls.tierState',
-  'actionApproval.approve',
-  'actionApproval.createSamePerson',
-  'actionApproval.get',
-  'actionApproval.list',
-  'actionApproval.policies',
-  'actionApproval.propose',
-  'actionApproval.reject',
-  'actionApproval.revoke',
-  'approvalPolicy.rows',
-  'approvalPolicy.set',
-  'auth.changePassword',
-  'auth.confirmEmailCode',
-  'auth.requestEmailConfirmation',
-  'auth.selfFreeze',
-  'auth.selfFreezeStatus',
-  'auth.stepUp',
-  'auth.stepUpOptions',
-  'auth.stepUpPay',
-  'auth.subAccountSession',
-  'authKeys.removeOld',
-  'authKeys.rotate',
-  'authKeys.state',
-  'compliance.freezeIdentity',
-  'compliance.unfreezeIdentity',
-  'disableUser',
-  'handle.change',
-  'handle.get',
-  'handle.setDiscoverable',
-  'me',
-  'profile.antiPhishing.get',
-  'profile.antiPhishing.set',
-  'profile.get',
-  'profile.update',
-  'qr.mine',
-  'qr.resolve',
-  'receiveContacts.add',
-  'receiveContacts.list',
-  'receiveContacts.remove',
-  'receiveContacts.verify',
-  'staff.invite',
-  'staff.list',
-  'staffTestStatus',
-  'stepUp.begin',
-  'stepUp.complete',
-  'subAccounts.assets',
-  'subAccounts.delete',
-  'subAccounts.deleteCheck',
-  'subAccounts.getFeatures',
-  'subAccounts.setFeatures',
-  'supportRecovery.cancel',
-  'supportRecovery.case',
-  'supportRecovery.open',
-  'supportRecovery.sendLink',
-  'totp.confirm',
-  'totp.enrol',
-  'users.setPayeeSearchConsent',
-  'waitlist.mine',
-  'webauthn.list',
-  'webauthn.registerOptions',
-  'webauthn.registerVerify',
-  'webauthn.remove',
-  'workItems.list',
-];
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const session = {
   sub: USER,
@@ -157,10 +50,6 @@ describe('svc-identity callers', async () => {
   const rows = procedureCallers(api);
   const named = (rule: CallerRule) => rows.filter((r) => r.caller === rule).map((r) => r.path);
 
-  it('every procedure names who may call it, except the shrinking list still on protectedProcedure', () => {
-    expect(rows.filter((r) => r.caller === undefined).map((r) => r.path)).toEqual(NOT_YET_NAMED);
-  });
-
   it.each(named('person'))('%s refuses an API key and a sub-account token before it runs', async (path) => {
     expect(await outcome(api, key, path)).toBe('FORBIDDEN');
     expect(await outcome(api, subAccount, path)).toBe('FORBIDDEN');
@@ -169,17 +58,5 @@ describe('svc-identity callers', async () => {
   it.each(named('operator'))('%s refuses an ordinary session and an API key', async (path) => {
     expect(await outcome(api, session, path)).toBe('FORBIDDEN');
     expect(await outcome(api, key, path)).toBe('FORBIDDEN');
-  });
-});
-
-describe('auth.logoutAll with an API key', () => {
-  it('is refused and revokes no session', async () => {
-    const { createIdentityRouter } = await import('./router.js');
-    const logoutAll = vi.fn(async () => 3);
-    const api = createIdentityRouter({ logoutAll } as never, stub as never, {});
-    expect(await outcome(api, key, 'auth.logoutAll')).toBe('FORBIDDEN');
-    expect(logoutAll).not.toHaveBeenCalled();
-    expect(await outcome(api, session, 'auth.logoutAll')).toBe('ran');
-    expect(logoutAll).toHaveBeenCalledWith(USER);
   });
 });

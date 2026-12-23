@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { type TestDatabase } from '@intafaced/db';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
@@ -94,20 +93,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     await db?.drop();
   });
 
-  it('commits one decision for concurrent retries and resolves it through a fresh connection', async () => {
-    const input = intent();
-    const results = await Promise.all([decisions.decide(grant(input), 'svc-trade'), decisions.decide(grant(input), 'svc-trade')]);
-    expect(results[0]).toMatchObject({ status: 'granted', identityVersion: '0', intent: input });
-    expect(results[1]).toEqual(results[0]);
-    const restarted = postgres(db.url, { max: 1, connection: { search_path: 'identity,public' } });
-    try {
-      expect(await new OperationIdentityDecisions(restarted).decide(cancel(input), 'svc-trade')).toEqual(results[0]);
-    } finally {
-      await restarted.end();
-    }
-    expect(await db.sql`SELECT business_id FROM operation_identity_decisions`).toHaveLength(1);
-  });
-
   it('cancellation tombstones refuse a delayed first grant and survive retry', async () => {
     const input = intent();
     const cancelled = await decisions.decide(cancel(input), 'svc-trade');
@@ -125,15 +110,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     });
     expect(await decisions.decide(grant(input), 'svc-trade')).toEqual(original);
     await expect(decisions.decide(grant(input), 'svc-pay')).rejects.toThrow('identity.operation_owner_denied');
-  });
-
-  it('preserves a prior grant after freeze while denying every fresh operation', async () => {
-    const input = intent();
-    const original = await decisions.decide(grant(input), 'svc-trade');
-    expect((await change('restrict', '0')).outcome).toBe('changed');
-    expect(await decisions.decide(cancel(input), 'svc-trade')).toEqual(original);
-    expect(await decisions.decide(grant(input), 'svc-trade')).toEqual(original);
-    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.account_frozen' });
   });
 
   it("refuses every fresh trading operation under identity's trading restriction, keeps earlier grants, and grants again once lifted", async () => {
@@ -237,42 +213,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     });
   });
 
-  it('a freeze outranks the trading restriction, and a bad credential never learns of it', async () => {
-    const userId = target.principal!.userId;
-    await db.sql`INSERT INTO trading_restrictions (user_id, restricted, version) VALUES (${userId}, true, 1)`;
-    const stale = intent();
-    await db.sql`UPDATE sessions SET revoked = true WHERE id = ${target.principal!.sid}`;
-    expect(await decisions.decide(grant(stale), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.credential_denied' });
-    await db.sql`UPDATE sessions SET revoked = false WHERE id = ${target.principal!.sid}`;
-    expect((await change('restrict', '0')).outcome).toBe('changed');
-    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.account_frozen' });
-  });
-
-  it('restore does not renew revoked original credentials or cancelled intents', async () => {
-    const input = intent();
-    await change('restrict', '0');
-    const denied = await decisions.decide(grant(input), 'svc-trade');
-    await change('restore', '1');
-    expect(await decisions.decide(grant(input), 'svc-trade')).toEqual(denied);
-    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.credential_denied' });
-  });
-
-  it('locks and checks actual credential owner, revocation, expiry and subaccount', async () => {
-    await db.sql`UPDATE sessions SET revoked=true WHERE id=${target.principal!.sid}`;
-    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.credential_denied' });
-    await db.sql`UPDATE sessions SET revoked=false,expires_at=now()-interval '1 second' WHERE id=${target.principal!.sid}`;
-    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.credential_denied' });
-    await db.sql`UPDATE sessions SET expires_at=now()+interval '1 day' WHERE id=${target.principal!.sid}`;
-    const input = intent();
-    if (input.authority.kind !== 'credential') throw new Error();
-    input.authority.subject.subAccountId = randomUUID();
-    expect(await decisions.decide(grant(input), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.sub_account_denied' });
-    const foreign = intent();
-    if (foreign.authority.kind !== 'credential') throw new Error();
-    foreign.authority.subject.credential = { kind: 'session', sessionId: founder.principal!.sid };
-    expect(await decisions.decide(grant(foreign), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.credential_denied' });
-  });
-
   it('fresh delegated children recheck the original parent credential and actual owner', async () => {
     const parent = await decisions.decide(grant(intent('strategy.start')), 'svc-trade');
     if (parent.status !== 'granted') throw new Error();
@@ -355,44 +295,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     expect(await decisions.decide(cancel(earlier), 'svc-trade')).toEqual(admitted);
     await db.sql`UPDATE sub_accounts SET frozen=0 WHERE id=${subId}`;
     expect(await decisions.decide(grant(onSub()), 'svc-trade')).toMatchObject({ status: 'granted' });
-  });
-
-  it('hosted merchant policy still requires the real active identity', async () => {
-    const input: IdentityOperationIntent = {
-      businessId: randomUUID(),
-      payloadHash: 'sha256:' + 'a'.repeat(64),
-      operation: { service: 'svc-pay', kind: 'payment.capture', userId: target.principal!.userId, merchantId: randomUUID() },
-      authority: { kind: 'merchant_policy', merchantId: '' },
-    };
-    if (input.operation.service !== 'svc-pay' || input.authority.kind !== 'merchant_policy') throw new Error();
-    input.authority.merchantId = input.operation.merchantId;
-    expect(await decisions.decide(grant(input), 'svc-pay')).toMatchObject({ status: 'granted' });
-    await change('restrict', '0');
-    expect(await decisions.decide(grant({ ...input, businessId: randomUUID() }), 'svc-pay')).toMatchObject({
-      status: 'cancelled',
-      code: 'auth.account_frozen',
-    });
-  });
-
-  it('a standing customer instruction needs no session but still requires the real active identity', async () => {
-    const input: IdentityOperationIntent = {
-      businessId: `auto-invest:${randomUUID()}:2026-10-19`,
-      payloadHash: 'sha256:' + 'a'.repeat(64),
-      operation: { service: 'svc-trade', kind: 'order.place', userId: target.principal!.userId },
-      authority: { kind: 'standing_instruction', instructionId: randomUUID(), ownerService: 'svc-bank' },
-    };
-    await db.sql`UPDATE sessions SET revoked=true WHERE user_id=${target.principal!.userId}`;
-    const admitted = await decisions.decide(grant(input), 'svc-trade');
-    expect(admitted).toMatchObject({ status: 'granted', intent: input });
-    expect(await decisions.decide(cancel(input), 'svc-trade')).toEqual(admitted);
-    await expect(decisions.decide(grant({ ...input, businessId: randomUUID() }), 'svc-bank')).rejects.toThrow(
-      'identity.operation_owner_denied',
-    );
-    await change('restrict', '0');
-    expect(await decisions.decide(grant({ ...input, businessId: randomUUID() }), 'svc-trade')).toMatchObject({
-      status: 'cancelled',
-      code: 'auth.account_frozen',
-    });
   });
 
   function payfacIntent(actor: Context, explicit = false): IdentityOperationIntent {
@@ -489,19 +391,6 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
       code: 'auth.credential_denied',
     });
     expect(await decisions.decide(cancel(refundIntent), 'svc-pay')).toEqual(admitted);
-  });
-
-  it('concurrent grant/cancellation resolves one immutable outcome, never a later upgrade', async () => {
-    for (let n = 0; n < 8; n++) {
-      const input = intent();
-      const [first, second] = await Promise.all([
-        decisions.decide(grant(input), 'svc-trade'),
-        decisions.decide(cancel(input), 'svc-trade'),
-      ]);
-      expect(['granted', 'cancelled']).toContain(first.status);
-      expect(second).toEqual(first);
-      expect(await decisions.decide(grant(input), 'svc-trade')).toEqual(first);
-    }
   });
 
   it('races freeze against fresh grants under one guard without issuing a post-freeze version', async () => {

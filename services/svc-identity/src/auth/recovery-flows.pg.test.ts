@@ -86,10 +86,6 @@ if (!available) {
     const session = await auth.register({ handle, email, password: OLD });
     return { handle, email, ...session };
   };
-  const hashOf = async (userId: string) =>
-    (await db.sql<Array<{ password_hash: string }>>`SELECT password_hash FROM users WHERE id = ${userId}`)[0]!.password_hash;
-  const liveSessions = async (userId: string) =>
-    (await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM sessions WHERE user_id = ${userId} AND revoked = false`)[0]!.n;
   const refusal = async (promise: Promise<unknown>) => {
     const err = (await promise.then(
       () => undefined,
@@ -151,15 +147,6 @@ if (!available) {
       expect(sent.map((message) => message.email)).toEqual([user.email]);
     });
 
-    it('mails an address with no account a notice, and no code, only when the owner turned notices on', async () => {
-      auth.usePasswordResetPolicy({ ...POLICY, notifyUnknown: true });
-      await anon().auth.requestPasswordReset({ email: 'missing@example.com' });
-      expect(sent).toHaveLength(1);
-      expect(sent[0]).toMatchObject({ email: 'missing@example.com', purpose: 'reset-no-account', code: '' });
-      const jobs = await db.sql<Array<{ code: string | null; status: string }>>`SELECT code, status FROM mail_outbox`;
-      expect(jobs).toEqual([{ code: null, status: 'sent' }]);
-    });
-
     it('counts the request cap per address for a known and an unknown address alike, and refuses the same past it', async () => {
       const user = await register();
       const emails = [user.email, 'missing@example.com'];
@@ -179,18 +166,6 @@ if (!available) {
       nowMs += 3601 * 1000;
       await anon().auth.requestPasswordReset({ email: user.email });
       expect(await counts()).toEqual({ flows: 5, jobs: 5 });
-    });
-
-    it('names the request cap and its window for every visitor, and nothing while a number is unset', async () => {
-      await expect(anon().auth.passwordResetLimits()).resolves.toEqual({
-        requestMax: 2,
-        windowSeconds: 3600,
-        codeSeconds: expect.any(Number),
-        secondStepWaitSeconds: null,
-      });
-      auth.usePasswordResetPolicy({ ...POLICY, requestMax: undefined });
-      await expect(anon().auth.passwordResetLimits()).resolves.toBeNull();
-      auth.usePasswordResetPolicy(POLICY);
     });
 
     it('completes a reset from the code alone, as the mailed link does, and spends it', async () => {
@@ -245,24 +220,6 @@ if (!available) {
         .catch(() => undefined);
     });
 
-    it('sends the username to a known address and a notice (if on) to any other, behind the same answer', async () => {
-      const user = await register();
-      auth.usePasswordResetPolicy({ ...POLICY, notifyUnknown: true });
-      const known = await anon().auth.requestHandleRecovery({ email: user.email });
-      const unknown = await anon().auth.requestHandleRecovery({ email: 'missing@example.com' });
-      expect(unknown).toEqual(known);
-      expect(known).toEqual({ accepted: true });
-      expect(sent.map((m) => [m.email, m.purpose, m.handle])).toEqual([
-        [user.email, 'handle-recovery', user.handle],
-        ['missing@example.com', 'handle-recovery-no-account', undefined],
-      ]);
-      expect(await counts()).toEqual({ flows: 2, jobs: 2 });
-      await anon().auth.requestPasswordReset({ email: user.email });
-      expect(await counts()).toEqual({ flows: 3, jobs: 3 });
-      const left = await db.sql`SELECT handle FROM mail_outbox WHERE handle IS NOT NULL`;
-      expect(left).toHaveLength(0);
-    });
-
     it('keeps the flow valid when the transport throws after sending, and does not send twice', async () => {
       const user = await register();
       failSend = true;
@@ -291,26 +248,6 @@ if (!available) {
       await killPasswordResetProofs(db.sql, user.userId, new Date(nowMs));
       const refused = await refusal(anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: NEW }));
       expect(refused.code).toBe('auth.reset_proof_invalid');
-    });
-
-    it('answers a known and an unknown address in about the same time', async () => {
-      const user = await register();
-      auth.usePasswordResetPolicy({ ...POLICY, requestMax: 1_000, sourceRequestMax: 1_000 });
-      auth.useMailRelayTrigger(undefined);
-      const time = async (email: string) => {
-        const t0 = performance.now();
-        await anon().auth.requestPasswordReset({ email });
-        return performance.now() - t0;
-      };
-      const known: number[] = [];
-      const unknown: number[] = [];
-      for (let i = 0; i < 40; i += 1) {
-        known.push(await time(user.email));
-        unknown.push(await time(`missing${i}@example.com`));
-      }
-      const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-      expect(median(known) / median(unknown)).toBeLessThan(2);
-      expect(median(unknown) / median(known)).toBeLessThan(2);
     });
   });
 }

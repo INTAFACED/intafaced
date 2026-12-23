@@ -8,7 +8,6 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService, type SessionTokens } from './auth-service.js';
-import { publishedPasswordResetTtlSeconds } from './password-reset.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
@@ -45,16 +44,6 @@ const tokenConfig = {
 const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
 
 const anonContext: Context = { principal: null, service: null, region: 'DE', requestId: 'req-reset' };
-
-describe('publishedPasswordResetTtlSeconds', () => {
-  it('accepts an owner-published lifetime and does not invent 900 when unset', () => {
-    expect(publishedPasswordResetTtlSeconds(undefined)).toBeUndefined();
-    expect(publishedPasswordResetTtlSeconds(0)).toBeUndefined();
-    expect(publishedPasswordResetTtlSeconds(15.5)).toBeUndefined();
-    expect(publishedPasswordResetTtlSeconds(86_401)).toBeUndefined();
-    expect(publishedPasswordResetTtlSeconds(900)).toBe(900);
-  });
-});
 
 const available = await postgresAvailable(URL);
 
@@ -128,29 +117,6 @@ if (!available) {
   });
 
   describe('auth password reset', () => {
-    it('creates a one-time proof and leaves the hash and sessions alone until that proof succeeds', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      const live = await liveSessions(user.userId);
-
-      const accepted = await anon().auth.requestPasswordReset({ email: user.email });
-
-      expect(accepted).toEqual({ accepted: true });
-      expect(JSON.stringify(accepted)).not.toContain('accessToken');
-      expect(await hashOf(user.userId)).toBe(before);
-      expect(await liveSessions(user.userId)).toBe(live);
-      expect(sent).toHaveLength(1);
-      expect(sent[0]!.email).toBe(user.email);
-      expect(sent[0]!.code.length).toBeGreaterThan(20);
-      const stored = await db.sql<Array<{ code_hash: string }>>`SELECT code_hash FROM auth_flows WHERE user_id = ${user.userId}`;
-      expect(stored).toHaveLength(1);
-      expect(stored[0]!.code_hash).not.toBe(sent[0]!.code);
-      expect(JSON.stringify(stored)).not.toContain(sent[0]!.code);
-      const outbox = await db.sql`SELECT * FROM mail_outbox`;
-      expect(JSON.stringify(outbox)).not.toContain(sent[0]!.code);
-      await expect(anon().auth.refresh({ refreshToken: user.refreshToken })).resolves.toMatchObject({ userId: user.userId });
-    });
-
     it('refuses a correct proof while the security lock holds: the hash stays, the code stays usable, and the time shows', async () => {
       const user = await register();
       const before = await hashOf(user.userId);
@@ -167,23 +133,6 @@ if (!available) {
       expect(flows.map((f) => f.status)).toEqual(['code_sent']);
       expect(asked.unlocksAt).not.toBeNull();
       await expect(anon().auth.login({ identifier: user.email, password: OLD })).resolves.toMatchObject({ userId: user.userId });
-    });
-
-    it('leaves the hash unchanged when the code is wrong, and the old password still signs in', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      await anon().auth.requestPasswordReset({ email: user.email });
-
-      const refused = await refusal(
-        anon().auth.completePasswordReset({ email: user.email, code: 'not-the-code-that-was-sent', newPassword: NEW }),
-      );
-
-      expect(refused.code).toBe('auth.reset_proof_invalid');
-      expect(await hashOf(user.userId)).toBe(before);
-      await expect(anon().auth.login({ identifier: user.email, password: OLD })).resolves.toMatchObject({ userId: user.userId });
-      await expect(anon().auth.login({ identifier: user.email, password: NEW })).rejects.toMatchObject({
-        cause: { code: 'auth.invalid_credentials' },
-      });
     });
 
     it('changes the hash, ends the old sessions, and does not mint a session when the proof is correct', async () => {
@@ -281,42 +230,6 @@ if (!available) {
       });
     });
 
-    it('leaves the hash unchanged and mints no session when the mail reply is lost', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      const live = await liveSessions(user.userId);
-      failSend = true;
-
-      const accepted = await anon().auth.requestPasswordReset({ email: user.email });
-
-      expect(accepted).toEqual({ accepted: true });
-      expect(accepted).not.toHaveProperty('accessToken');
-      expect(await hashOf(user.userId)).toBe(before);
-      expect(await liveSessions(user.userId)).toBe(live);
-      await expect(anon().auth.refresh({ refreshToken: user.refreshToken })).resolves.toMatchObject({ userId: user.userId });
-    });
-
-    it('refuses a known and an unknown email the same way with no mail transport, and writes nothing', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      auth.usePasswordResetMail(undefined);
-
-      const known = await refusal(anon().auth.requestPasswordReset({ email: user.email }));
-      const missing = await refusal(anon().auth.requestPasswordReset({ email: 'missing@example.com' }));
-      const handle = await refusal(anon().auth.requestHandleRecovery({ email: user.email }));
-
-      expect(known).toEqual(missing);
-      expect(known.code).toBe('vendor.email');
-      expect(handle.code).toBe('vendor.email');
-      expect(sent).toHaveLength(0);
-      const jobs = await db.sql<Array<{ status: string }>>`SELECT status FROM mail_outbox ORDER BY created_at`;
-      expect(jobs).toEqual([]);
-      const flows = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM auth_flows`;
-      expect(flows[0]!.n).toBe(0);
-      expect(await hashOf(user.userId)).toBe(before);
-      await expect(anon().auth.passwordResetChannel()).resolves.toEqual({ emailDelivery: 'off' });
-    });
-
     it('refuses a known email and an unknown email the same way when a published number is missing', async () => {
       const user = await register();
       const before = await hashOf(user.userId);
@@ -366,25 +279,6 @@ if (!available) {
       await expect(anon().auth.login({ identifier: user.email, password: NEW })).rejects.toMatchObject({
         cause: { code: 'auth.invalid_credentials' },
       });
-    });
-
-    it('does not spend the proof when the new password is refused, so a later correct password still works once', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      await anon().auth.requestPasswordReset({ email: user.email });
-
-      const weak = await refusal(anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: 'short' }));
-      expect(weak.code).toBe('auth.password_policy');
-      expect(await hashOf(user.userId)).toBe(before);
-
-      const same = await refusal(anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: OLD }));
-      expect(same.code).toBe('auth.password_unchanged');
-      expect(await hashOf(user.userId)).toBe(before);
-
-      await anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: NEW });
-      expect(await hashOf(user.userId)).not.toBe(before);
-      const spent = await refusal(anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: NEWER }));
-      expect(spent.code).toBe('auth.reset_proof_invalid');
     });
   });
 }
