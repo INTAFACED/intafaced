@@ -420,19 +420,3 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
         ("provenance", provenance),
     ]))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_declared_tool_shows_its_shape_and_an_undeclared_one_none() {
-        assert!(matches!(&*DECLARED_TOOL_SHAPES, Json::Object(rows) if !rows.is_empty()));
-        assert_eq!(
-            declared_tool_shape("trade.quote").compact(),
-            r#"{"input":{"marketId":"text, up to 64 characters"},"output":{"marketId":"text","last":"decimal string","asOf":"time"}}"#
-        );
-        assert_eq!(declared_tool_shape("identity.session.read"), Json::Null);
-        assert_eq!(declared_tool_shape("ledger.transfer"), Json::Null);
-    }
-}

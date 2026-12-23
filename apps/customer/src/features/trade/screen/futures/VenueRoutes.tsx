@@ -29,6 +29,7 @@ import {
   useVenueApi,
   type ActionResult,
   type RunAction,
+  UnsentNote,
 } from '../../venue/VenueKit';
 import { futuresRoutesCopy } from './routes-copy';
 import { BuilderFeeAmount, carriesBuilderFee } from '../../venue/VenueReview';
@@ -49,6 +50,7 @@ import {
 } from '../../risk/daily-loss-source';
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { useKeyboardStart, useStood, type Unsent } from '../../venue/keyboard-start';
 import { deskName } from '../../venue/desk-name';
 
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
@@ -333,6 +335,9 @@ export function RoutedReview({
   priceNotice,
   unsettled = false,
   priceExpired,
+  byKey = false,
+  warned = false,
+  unsent = 'read first',
   title,
   route,
   intent,
@@ -361,6 +366,11 @@ export function RoutedReview({
   priceNotice?: ReactNode;
   unsettled?: boolean;
   priceExpired?: () => boolean;
+  /** Enter on a typed line opened it, so the next Enter sends, as soon as nothing in it has to be read or ticked first (`warned`). */
+  byKey?: boolean;
+  warned?: boolean;
+  /** What it says to an Enter that is not on the send button: why nothing was sent, or null once something was. */
+  unsent?: Unsent | null;
   intent: OrderIntent;
   tick: string;
   size?: ReactNode;
@@ -478,6 +488,21 @@ export function RoutedReview({
 
   const filled = result?.kind === 'outcome' && result.outcome.accepted ? result.outcome : null;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  const blocked =
+    busy ||
+    unsettled ||
+    !!expiryNotice ||
+    holds.waits ||
+    step === 'approval' ||
+    approvalNow === 'reading' ||
+    (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed');
+  const stood = useStood(byKey);
+  // Once it was answered, another Enter must neither send again nor close it before the answer is read.
+  const start = useKeyboardStart(
+    byKey,
+    stood && !blocked && !warned && !holds.asks && hold.ticks === null && approved && chosen !== null && result === null,
+    () => (busy || chosen === null || result !== null ? null : stood ? unsent : 'too early'),
+  );
   return (
     <Sheet
       open
@@ -487,7 +512,7 @@ export function RoutedReview({
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
     >
-      <div data-testid="venue-route-review" className="lt-stack">
+      <section data-testid="venue-route-review" className="lt-stack" {...start.review}>
         {!chosen ? (
           <div role="alert" data-testid="venue-route-none">
             <p className="lt-callout lt-callout-bad">{t('Why none')}</p>
@@ -620,18 +645,12 @@ export function RoutedReview({
         {expiryNotice && chosen ? <p role="alert">{expiryNotice}</p> : null}
         {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
+        <UnsentNote why={result === null ? start.unsent : null} confirm={confirmLabel} />
         {chosen ? (
           <Button
             tone={step === 'approval' ? 'secondary' : 'primary'}
-            disabled={
-              busy ||
-              unsettled ||
-              !!expiryNotice ||
-              holds.waits ||
-              step === 'approval' ||
-              approvalNow === 'reading' ||
-              (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-            }
+            disabled={blocked}
+            {...start.send}
             onClick={() => {
               setStep('review');
               void confirm();
@@ -660,7 +679,7 @@ export function RoutedReview({
           <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
         ) : null}
         {after}
-      </div>
+      </section>
     </Sheet>
   );
 }

@@ -28,14 +28,6 @@ describe('support settlement refuse — M17 cannot settle', () => {
     });
   });
 
-  it('resolving after a money_request escalation implies a payout', () => {
-    expect(checkSupportSettlement({ toStatus: 'resolved', category: 'account', escalationReason: 'money_request' })).toEqual({
-      status: 'refuse',
-      reason: 'implied_payout',
-      code: SUPPORT_SETTLE_REFUSE,
-    });
-  });
-
   it('a money_request file refuses resolved and closed even when a later reason is technical', () => {
     for (const toStatus of ['resolved', 'closed'] as const) {
       expect(

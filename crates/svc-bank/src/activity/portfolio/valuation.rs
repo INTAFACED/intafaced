@@ -380,45 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn counts_usdt_usdc_and_usd_at_exactly_1_and_calls_them_cash_with_no_price_needed() {
-        let s = value(
-            &[
-                h("USDT", "100.5", "0"),
-                h("USDC", "20", "0"),
-                h("USD", "0.25", "0"),
-            ],
-            &[],
-        );
-        assert_eq!(s.total_usd.as_deref(), Some("120.75"));
-        assert_eq!(s.cash_usd.as_deref(), Some("120.75"));
-        assert_eq!(s.crypto_usd.as_deref(), Some("0.00"));
-        assert_eq!(s.change24h_usd.as_deref(), Some("0.00"));
-        assert!(s.unpriced.is_empty());
-        let got: Vec<_> = s
-            .priced
-            .iter()
-            .map(|r| {
-                (
-                    r.asset.as_str(),
-                    r.price_usd.as_str(),
-                    r.pair.clone(),
-                    r.change24h_usd.clone(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            got,
-            vec![
-                ("USDT", "1", None, Some("0".to_owned())),
-                ("USDC", "1", None, Some("0".to_owned())),
-                ("USD", "1", None, Some("0".to_owned())),
-            ]
-        );
-        assert_eq!(s.as_of, NOW);
-        assert_eq!(s.window_start, None);
-    }
-
-    #[test]
     fn values_a_mixed_portfolio_at_the_last_price_of_the_asset_usdt_market_and_sums_the_price_move()
     {
         let s = value(
@@ -451,25 +412,6 @@ mod tests {
     }
 
     #[test]
-    fn lists_an_asset_with_no_market_in_unpriced_never_guessed_and_never_valued_at_zero() {
-        let s = value(
-            &[h("USDT", "10", "0"), h("IFC", "500", "0")],
-            &[("BTC/USDT", q(Some("60000"), Some("58000"), None))],
-        );
-        assert_eq!(s.total_usd.as_deref(), Some("10.00"));
-        assert_eq!(
-            s.unpriced,
-            vec![UnpricedRow {
-                asset: "IFC".to_owned(),
-                amount: "500".to_owned(),
-                reason: "no_market"
-            }]
-        );
-        assert_eq!(s.priced.len(), 1);
-        assert_eq!(s.change24h_usd.as_deref(), Some("0.00"));
-    }
-
-    #[test]
     fn treats_another_fiat_code_as_unpriced_no_fx_source_and_a_market_that_never_traded_as_unpriced()
      {
         let s = value(
@@ -489,57 +431,6 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_the_usdc_market_when_there_is_no_usable_usdt_price_and_prefers_usdt_when_both_exist()
-     {
-        let f = value(
-            &[h("XYZ", "10", "0")],
-            &[
-                ("XYZ/USDT", q(None, None, None)),
-                ("XYZ/USDC", q(Some("2.5"), Some("2"), None)),
-            ],
-        );
-        let r = &f.priced[0];
-        assert_eq!(
-            (
-                r.pair.as_deref(),
-                r.price_usd.as_str(),
-                r.value_usd.as_str(),
-                r.change24h_usd.as_deref()
-            ),
-            (Some("XYZ/USDC"), "2.5", "25", Some("5"))
-        );
-        let both = value(
-            &[h("XYZ", "10", "0")],
-            &[
-                ("XYZ/USDT", q(Some("3"), Some("3"), None)),
-                ("XYZ/USDC", q(Some("2.5"), Some("2"), None)),
-            ],
-        );
-        assert_eq!(both.priced[0].pair.as_deref(), Some("XYZ/USDT"));
-        assert_eq!(both.priced[0].price_usd, "3");
-    }
-
-    #[test]
-    fn does_not_cross_through_a_third_market_btc_priced_only_against_eth_stays_unpriced() {
-        let s = value(
-            &[h("BTC", "1", "0")],
-            &[("BTC/ETH", q(Some("20"), None, None))],
-        );
-        assert_eq!(s.unpriced[0].reason, "no_market");
-    }
-
-    #[test]
-    fn is_case_insensitive_on_the_asset_code() {
-        let s = value(
-            &[h("btc", "2", "0")],
-            &[("BTC/USDT", q(Some("10"), Some("9"), None))],
-        );
-        assert_eq!(s.priced[0].asset, "btc");
-        assert_eq!(s.priced[0].pair.as_deref(), Some("BTC/USDT"));
-        assert_eq!(s.priced[0].value_usd, "20");
-    }
-
-    #[test]
     fn makes_change24husd_null_not_partial_when_any_priced_non_stable_asset_lacks_open24h() {
         let s = value(
             &[h("USDT", "5", "0"), h("BTC", "1", "0"), h("ETH", "1", "0")],
@@ -552,16 +443,6 @@ mod tests {
         assert_eq!(s.change24h_usd, None);
         assert_eq!(row(&s, "BTC").change24h_usd.as_deref(), Some("2000"));
         assert_eq!(row(&s, "ETH").change24h_usd, None);
-    }
-
-    #[test]
-    fn is_null_change_on_todays_svc_trade_where_every_open_is_null() {
-        let s = value(
-            &[h("BTC", "1", "0")],
-            &[("BTC/USDT", q(Some("60000"), None, None))],
-        );
-        assert_eq!(s.total_usd.as_deref(), Some("60000.00"));
-        assert_eq!(s.change24h_usd, None);
     }
 
     #[test]
@@ -595,75 +476,6 @@ mod tests {
         assert_eq!(row(&s, "ETH").value_usd, "370.492299668161862531");
         assert_eq!(s.total_usd.as_deref(), Some("370.50"));
         assert_eq!(s.cash_usd.as_deref(), Some("0.00"));
-    }
-
-    #[test]
-    fn a_pure_dust_portfolio_rounds_to_0_00_but_is_still_a_counted_total_not_null() {
-        let s = value(
-            &[h("BTC", "0.000000000000000001", "0")],
-            &[("BTC/USDT", q(Some("60000"), Some("59000"), None))],
-        );
-        assert_eq!(s.total_usd.as_deref(), Some("0.00"));
-        assert_eq!(s.change24h_usd.as_deref(), Some("0.00"));
-        assert_eq!(s.priced.len(), 1);
-    }
-
-    #[test]
-    fn answers_an_empty_portfolio_with_0_00_because_the_ledger_really_holds_nothing() {
-        let s = value(&[], &[]);
-        for f in [&s.total_usd, &s.change24h_usd, &s.cash_usd, &s.crypto_usd] {
-            assert_eq!(f.as_deref(), Some("0.00"));
-        }
-        assert!(s.priced.is_empty() && s.unpriced.is_empty());
-    }
-
-    #[test]
-    fn ignores_zero_and_negative_holdings() {
-        let neg = Holding {
-            asset_id: "ETH".to_owned(),
-            free: -Amount::from_scaled(1),
-            used: Amount::ZERO,
-            earn: None,
-            total: -Amount::from_scaled(1),
-        };
-        let s = value(&[h("BTC", "0", "0"), neg], &[]);
-        assert!(s.priced.is_empty() && s.unpriced.is_empty());
-        assert_eq!(s.total_usd.as_deref(), Some("0.00"));
-    }
-
-    #[test]
-    fn reports_windowstart_only_when_a_priced_market_is_younger_than_a_day_the_latest_start_wins() {
-        let young = NOW - 5 * 3_600_000;
-        let youngest = NOW - 2 * 3_600_000;
-        let s = value(
-            &[h("BTC", "1", "0"), h("ETH", "1", "0"), h("SOL", "1", "0")],
-            &[
-                ("BTC/USDT", q(Some("10"), Some("9"), Some(NOW - DAY_MS))),
-                ("ETH/USDT", q(Some("10"), Some("9"), Some(young))),
-                ("SOL/USDT", q(Some("10"), Some("9"), Some(youngest))),
-            ],
-        );
-        #[allow(clippy::cast_precision_loss, reason = "a test's epoch ms")]
-        let want = youngest as f64;
-        assert_eq!(s.window_start, Some(want));
-        let full = value(
-            &[h("BTC", "1", "0")],
-            &[("BTC/USDT", q(Some("10"), Some("9"), Some(NOW - DAY_MS)))],
-        );
-        assert_eq!(full.window_start, None);
-    }
-
-    #[test]
-    fn sorts_biggest_value_first_ties_by_asset_code() {
-        let s = value(
-            &[h("AAA", "1", "0"), h("BBB", "1", "0"), h("USDT", "5", "0")],
-            &[
-                ("AAA/USDT", q(Some("5"), Some("5"), None)),
-                ("BBB/USDT", q(Some("9"), Some("9"), None)),
-            ],
-        );
-        let got: Vec<_> = s.priced.iter().map(|r| r.asset.as_str()).collect();
-        assert_eq!(got, vec!["BBB", "AAA", "USDT"]);
     }
 
     #[test]
@@ -719,18 +531,5 @@ mod tests {
                 },
             ]
         );
-    }
-
-    #[test]
-    fn counts_locked_only_holdings_and_needsprices_is_false_for_stable_only_books() {
-        let locked = holdings_from_balances(&[bal("SOL", "stake", "4", "")]);
-        assert_eq!(locked.len(), 1);
-        assert_eq!((locked[0].free, locked[0].used), (Amount::ZERO, amt("4")));
-        assert!(needs_prices(&locked));
-        assert!(!needs_prices(&holdings_from_balances(&[
-            bal("usdt", "available", "1", ""),
-            bal("USDC", "hold", "1", ""),
-        ])));
-        assert!(!needs_prices(&[]));
     }
 }

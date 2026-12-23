@@ -252,7 +252,9 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
         const id = `toast-${next.current}`;
         setToasts((now) => {
           const added: Shown = { timeout, ...options, id };
-          const staying = [...now.filter((t) => !t.leaving), added].slice(-limit);
+          // One that asks something waits for its answer: what is only said never pushes it out.
+          const here = [...now.filter((t) => !t.leaving), added];
+          const staying = [here.filter((t) => t.actions), here.filter((t) => !t.actions)].flatMap((some) => some.slice(-limit));
           return [...now, added].filter((t) => t.leaving || staying.includes(t));
         });
         return id;

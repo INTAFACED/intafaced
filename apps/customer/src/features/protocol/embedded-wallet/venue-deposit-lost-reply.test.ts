@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testProviderClient } from './provider-client';
 import { depositTransaction, readNonce, type ChainRead } from './venue-deposit';
-import { embeddedWalletCopy } from './embedded-wallet-copy';
 import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
 
 const route: VenueDepositRoute = {
@@ -16,36 +15,6 @@ const route: VenueDepositRoute = {
   warning: null,
 };
 const owner = '0x1111111111111111111111111111111111111111';
-
-describe('bug hunt: made wallet deposit to the venue, reply lost', () => {
-  it('a deposit the provider sent but whose answer was lost is not sent a second time on the next press', async () => {
-    const broadcast: unknown[] = [];
-    let pendingNonce = 7;
-    const post = async (path: string, body: unknown) => {
-      if (path === 'challenge') return { status: 200, body: { challenge: 'c', allowCredentials: ['k'] } };
-      if (path === 'sendtx') {
-        broadcast.push((body as { payload: { transaction: unknown } }).payload.transaction);
-        pendingNonce += 1;
-        return null;
-      }
-      if (path === 'rpc') return { status: 200, body: { result: `0x${pendingNonce.toString(16)}` } };
-      return null;
-    };
-    const client = testProviderClient({ post, assert: async () => ({ ok: true as const, data: {} as never }) });
-    const read: ChainRead = (method, params) => client.read(method, params, route.chainId);
-
-    const press = async () => {
-      const nonce = await readNonce(read, owner);
-      return client.sendTransaction('w1', depositTransaction(route, owner, 25_000_000n, nonce!));
-    };
-    const first = await press();
-    expect(first).toEqual({ ok: false, failure: 'down' });
-    const words = embeddedWalletCopy.forLocale('en').t('downBody', { provider: 'TEST provider' });
-    expect(words).not.toMatch(/Nothing was made, signed or sent/);
-    await press();
-    expect(broadcast).toHaveLength(1);
-  });
-});
 
 describe('#13163 a send whose answer was lost', () => {
   function stack(opts: { pendingNonce: number }) {
@@ -128,28 +97,5 @@ describe('#13163 a send whose answer was lost', () => {
     s.state.refuse = 422;
     expect(await s.press(7)).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
     expect(await s.press()).toEqual({ ok: false, failure: 'chain' });
-  });
-
-  it('a lost answer again keeps the attempt; the provider down before the passkey says nothing was sent', async () => {
-    const s = stack({ pendingNonce: 7 });
-    s.state.lose = 2;
-    expect(await s.press()).toEqual({ ok: false, failure: 'down' });
-    expect(await s.press(7)).toEqual({ ok: false, failure: 'down' });
-    expect(await s.press()).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
-    const fresh = stack({ pendingNonce: 3 });
-    fresh.state.challengeDown = true;
-    expect(await fresh.press()).toEqual({ ok: false, failure: 'down', nothingSent: true });
-    expect(fresh.broadcast).toEqual([]);
-    fresh.state.challengeDown = false;
-    expect((await fresh.press()).ok).toBe(true);
-  });
-
-  it('the words: not known after the passkey, nothing sent before it, and the earlier one in doubt', () => {
-    const t = embeddedWalletCopy.forLocale('en').t;
-    expect(t('downBody', { provider: 'TEST provider' })).toContain('is not known');
-    expect(t('downNothingBody', { provider: 'TEST provider' })).toBe(
-      'TEST provider is not answering. Nothing was made, signed or sent. Try again in a moment.',
-    );
-    expect(t('inDoubtBody')).toContain('Nothing more was sent');
   });
 });

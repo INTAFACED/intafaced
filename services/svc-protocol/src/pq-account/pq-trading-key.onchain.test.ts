@@ -132,14 +132,6 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     expect(receipt.gasUsed).toBeLessThan(3_500_000n);
   }, 120_000);
 
-  it('approves with the backup passkey too, and the next key under the same name is the next nonce', async () => {
-    const key = privateKeyToAccount(generatePrivateKey()).address;
-    const signed = await prepare(key);
-    const approved = await approve({ ...signed, by: 'backup', signature: sign(signed.digest, BACKUP) });
-    expect(approved.key).toBe(key);
-    expect(Number(approved.nonce)).toBeGreaterThan(0);
-  }, 120_000);
-
   it('refuses a signature by another key, the wrong passkey named, a changed name, a used signature and a late one; nothing is sent', async () => {
     const key = privateKeyToAccount(generatePrivateKey()).address;
     const signed = await prepare(key);

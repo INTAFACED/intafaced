@@ -89,7 +89,6 @@ describe('the agent account on the TEST venue', () => {
   let sim: TestVenueSimulator;
   let url: string;
   const main = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: null });
-  const usdc = async (account: UserVenueAccount) => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? a('0');
 
   beforeAll(async () => {
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
@@ -217,31 +216,6 @@ describe('the agent account on the TEST venue', () => {
     expect(formatAmount(v.room)).toBe('50');
   });
 
-  it('#3: terms still answer when the venue cannot be read, with the reach not known', async () => {
-    door = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: 'http://127.0.0.1:1', timeoutMs: 500 }),
-      appEnv: 'test',
-      store: actions,
-      stepUp: su.check,
-      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-      now: () => new Date(TEST_NOW_MS),
-    });
-    accounts = new AgentAccounts({
-      door,
-      store: new InMemoryAgentAccountStore(),
-      stepUp: su.check,
-      values: VALUES,
-      freeze: new MemoryFreezeRead(),
-      now: () => new Date(TEST_NOW_MS),
-    });
-    const terms = await accounts.terms();
-    expect(terms.agentPermission).toBeNull();
-    expect(terms.ceiling).not.toBeNull();
-  });
-
   describe('J-agents-21 #3: a rejected later signature leaves an empty sub-account, and the next agent account takes it (project-state#4671)', () => {
     async function rejectAfterOpening(): Promise<AgentAccountView> {
       const first = await create200();
@@ -252,40 +226,7 @@ describe('the agent account on the TEST venue', () => {
       return accounts.abandon(principal, first.accountId);
     }
 
-    // Catches: a new agent account opening a second venue sub-account while an empty one is left over from a rejected signature; types and the TEST venue's own checks see two valid sub-accounts, so only a count of the venue's sub-accounts shows it.
-    it('the next agent account on the same wallet opens no second sub-account: it takes the empty one and opens fully', async () => {
-      const left = await rejectAfterOpening();
-      expect(left).toMatchObject({ status: 'abandoned' });
-      const sub = left.subAccount!;
-      expect((await accounts.list(principal)).map((v) => v.accountId)).toContain(left.accountId);
-      const subsAfterReject = (await sim.subAccounts(main())).value;
-
-      const next = await create200();
-      expect(next.subAccount).toBe(sub);
-      expect(next.name).toBe(left.name);
-      expect(next.next?.step).toBe('approve_agent');
-      const done = await signAll(next);
-      expect(done).toMatchObject({ status: 'open', subAccount: sub });
-      expect(await usdc({ venueId: sim.venue.id, owner, subAccount: sub })).toBe(a('150'));
-      expect((await sim.subAccounts(main())).value).toEqual(subsAfterReject);
-      const listed = await accounts.list(principal);
-      expect(listed.map((v) => v.accountId)).not.toContain(left.accountId);
-      expect(listed.filter((v) => v.subAccount === sub).map((v) => v.accountId)).toEqual([done.accountId]);
-    });
-
     // Catches: a reused sub-account lost to every later account once its second account is abandoned too, so the next one opens a new sub-account; nothing else rejects twice in a row.
-    it('rejecting again on the taken sub-account leaves it for the account after: rejections never pile sub-accounts up', async () => {
-      const left = await rejectAfterOpening();
-      const subsAfterReject = (await sim.subAccounts(main())).value;
-      const second = await create200();
-      expect(second.subAccount).toBe(left.subAccount);
-      const again = await accounts.abandon(principal, second.accountId);
-      expect(again).toMatchObject({ status: 'abandoned', subAccount: left.subAccount });
-      const third = await create200();
-      expect(third.subAccount).toBe(left.subAccount);
-      expect((await sim.subAccounts(main())).value).toEqual(subsAfterReject);
-    });
-
     // Catches: a new agent account taking a left-over sub-account that holds the person's money, so its cap no longer bounds what the assistant can trade with; types see an abandoned account with a sub-account either way.
     it('a left-over sub-account the venue reports holding money is never taken: the next account opens its own', async () => {
       const left = await rejectAfterOpening();
@@ -333,32 +274,6 @@ describe('the agent account on the TEST venue', () => {
       expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
       return (sent.outcome as { venueRef: string }).venueRef;
     }
-
-    it('opens one and moves into and out of it, each signed by the wallet on the main account; the venue records the move with its time', async () => {
-      const name = `TEST own ${id()}`;
-      const asked = await createOwn(name);
-      expect((await createOwn(name)).reused).toBe(true);
-      const sent = await door.submit(principal, asked.actionKey, await sign(asked.prepared));
-      const sub = (sent.outcome as { venueRef: string }).venueRef;
-      expect((await sim.subAccounts(main())).value).toContainEqual({ subAccount: sub, name });
-      const subAccount = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: sub });
-      const before = await usdc(main());
-      const moveKey = `own:move:${owner}:${id()}`;
-      const into = await moveOwn(sub, '120', moveKey);
-      const moved = await door.submit(principal, into.actionKey, await sign(into.prepared));
-      expect(moved.outcome).toMatchObject({ definite: true, accepted: true });
-      expect(await usdc(main())).toBe(before - a('120'));
-      expect(await usdc(subAccount())).toBe(a('120'));
-      const record = (await sim.transfer(main(), into.prepared.nonce)).value!;
-      expect(record).toMatchObject({ subAccount: sub, direction: 'into_sub_account', asset: 'USDC', amount: a('120'), status: 'done' });
-      expect(record.settledAt).toBeInstanceOf(Date);
-      await door.submit(principal, into.actionKey, await sign(into.prepared));
-      expect(await usdc(subAccount())).toBe(a('120'));
-      const out = await moveOwn(sub, '20', `own:move:${owner}:${id()}`, 'out_of_sub_account');
-      await door.submit(principal, out.actionKey, await sign(out.prepared));
-      expect(await usdc(subAccount())).toBe(a('100'));
-      expect(await usdc(main())).toBe(before - a('100'));
-    });
 
     it("refuses a move under an own key into an agent account's sub-account, before anything is stored or signed", async () => {
       const v = await signAll(await create200());

@@ -12,7 +12,8 @@ import './summit.css';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
-import { Button, Segmented, ToastProvider } from '@intafaced/ui/lit';
+import { Button, Segmented, ToastProvider, useToastIfAny } from '@intafaced/ui/lit';
+import { useMessagesHere } from '../../../../shared/messages-here';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
 import { useTabMarkets } from './tab-markets';
 import type { DeskLinkColour, DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
@@ -95,6 +96,12 @@ function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   for (const layout of state.layouts)
     for (const panel of layout.desk.panels) if (typeof panel.settings.chartId === 'string') ids.add(panel.settings.chartId);
   return ids;
+}
+
+/** The desk's own pile, for what the rest of the app has to say while the desk is open. */
+function MessagesHere() {
+  useMessagesHere(useToastIfAny());
+  return null;
 }
 
 export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) {
@@ -461,6 +468,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack clearOfKeys={wide} closeLabel={t('Dismiss notice')}>
+        <MessagesHere />
         <div className={summit ? 'pd-room rd summit-room' : 'pd-room rd'} data-desk={parts.kind} ref={fit}>
           <div className="pd-aura" aria-hidden="true">
             <div className="pd-aura-in">

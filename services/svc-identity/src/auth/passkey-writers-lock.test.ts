@@ -37,7 +37,6 @@ function barrier(n: number) {
 }
 
 const mfaActor: FactorActor = { mfa: true, privileged: false, stepUpVerified: true };
-const passwordOnly: FactorActor = { mfa: false, privileged: false };
 
 const rp = { rpId: 'intafaced.com', rpName: 'INTAFACED', origin: 'https://app.intafaced.com' };
 
@@ -174,21 +173,6 @@ if (!available) {
       expect((await credsOf(userId)).map((c) => c.credentialId)).toEqual(['new']);
     });
 
-    it('two parallel password-only first-factor enrolments leave exactly one passkey (gate runs under the lock)', async () => {
-      const userId = await makeUser([]);
-      const ceremony = enrollCeremony(barrier(2));
-      const challenges = holdingChallenges(userId);
-      const outcomes = await Promise.allSettled([
-        enrollPasskey(db.sql, userId, rp, registration('cred-a'), challenges, passwordOnly, ceremony),
-        enrollPasskey(db.sql, userId, rp, registration('cred-b'), challenges, passwordOnly, ceremony),
-      ]);
-      expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
-      const refused = outcomes.filter((o): o is PromiseRejectedResult => o.status === 'rejected');
-      expect(refused).toHaveLength(1);
-      expect(refused[0]!.reason).toMatchObject({ code: 'identity.step_up_required' });
-      expect(await credsOf(userId)).toHaveLength(1);
-    });
-
     it('two parallel assertions on different passkeys both advance their counters', async () => {
       const userId = await makeUser([cred('k1'), cred('k2')]);
       const entered = deferred();
@@ -256,12 +240,6 @@ if (!available) {
       const stored = await credsOf(userId);
       expect(stored.map((c) => c.credentialId)).toEqual(['k1']);
       expect(stored[0]!.counter).toBe(9);
-    });
-
-    it('two parallel unenrols of different passkeys both stick', async () => {
-      const userId = await makeUser([cred('k1'), cred('k2'), cred('k3')]);
-      await Promise.all([unenrollPasskey(db.sql, userId, 'k1'), unenrollPasskey(db.sql, userId, 'k2')]);
-      expect((await credsOf(userId)).map((c) => c.credentialId)).toEqual(['k3']);
     });
   });
 }

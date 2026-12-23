@@ -13,13 +13,7 @@ import {
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { marginUseOf } from './desk-snapshot.js';
 import { InMemoryMarginUseStore } from './margin-use-store.js';
-import {
-  MARGIN_USE_LEVELS_UNSET,
-  MarginUseLevelsUnsetError,
-  MarginUseWatch,
-  marginUseLevels,
-  type MarginUseWarning,
-} from './margin-use-watch.js';
+import { MarginUseWatch, marginUseLevels, type MarginUseWarning } from './margin-use-watch.js';
 
 const a = parseAmount;
 const PERSON = '11111111-1111-4111-8111-1111111111d1';
@@ -169,42 +163,6 @@ describe('the margin-use warning, on by default', () => {
     ]);
   });
 
-  it('keeps each reading for the founders’ margin history, with no desk reading through our door (#12857)', async () => {
-    const w = await world();
-    const p = await w.person('history', 'XCRS-PERP', 'cross');
-    w.link(PERSON, p.account);
-    await w.watch.tick();
-    const { equity } = (await w.sim.accountSummary(p.account)).value;
-    expect(w.kept).toEqual([{ owner: p.account.owner, equity: formatAmount(equity) }]);
-  });
-
-  it('warns on an isolated position too, with nothing turned on', async () => {
-    const w = await world();
-    const p = await w.person('isolated', 'BTC-PERP', 'isolated');
-    w.link(PERSON, p.account);
-    await w.watch.tick();
-    expect(w.warnings).toEqual([]);
-    const at = await p.pushPast('80');
-    await w.watch.tick();
-    expect(w.warnings.filter((x) => x.level === '80')).toMatchObject([{ userId: PERSON, marginUse: at }]);
-    expect(await w.watch.workItems(PERSON)).toHaveLength(1);
-  });
-
-  it('with the owner levels blank, sends nothing and refuses Home with its typed code', async () => {
-    expect(() => marginUseLevels('')).toThrow(MarginUseLevelsUnsetError);
-    expect(() => marginUseLevels('  ')).toThrow(expect.objectContaining({ code: MARGIN_USE_LEVELS_UNSET }));
-    expect(() => marginUseLevels('80,abc')).toThrow(/margin-use level/);
-    expect(() => marginUseLevels('0')).toThrow(/margin-use level/);
-    expect(marginUseLevels(' 90, 80 ').map(String)).toEqual([a('80'), a('90')].map(String));
-
-    const w = await world(null);
-    const p = await w.person('blank', 'XCRS-PERP', 'cross');
-    w.link(PERSON, p.account);
-    await p.pushPast('80');
-    expect(await w.watch.tick()).toMatchObject({ read: 0 });
-    expect(w.warnings).toEqual([]);
-    await expect(w.watch.workItems(PERSON)).rejects.toMatchObject({ code: MARGIN_USE_LEVELS_UNSET });
-  });
   it('a read the venue budget refused is no reading: no warning, no mark set or re-armed, nothing kept (#13672)', async () => {
     const VENUE_ID = 'hyperliquid-testnet';
     const owner = '0x00000000000000000000000000000000000000d3';

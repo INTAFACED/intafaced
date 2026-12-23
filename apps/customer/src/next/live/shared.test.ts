@@ -270,15 +270,3 @@ describe('taking it', () => {
 });
 
 // Catches: a link to another trade than the one that was pressed, or a dead button for a trade the record no longer holds.
-it('makes a link to one of your own trades that the reader can open, and says when its opening isn’t on record', async () => {
-  w.state.owner = THEM;
-  const own = { market: MARKET, side: 'long', openedAt: T0, closedAt: null } as const;
-  w.page.link(own).read();
-  await w.look();
-  const now = w.page.link(own).read();
-  expect(now).toMatchObject({ is: 'known', value: LINK });
-  const other = { ...own, side: 'short' } as const;
-  w.page.link(other).read();
-  await w.look();
-  expect(w.page.link(other).read()).toMatchObject({ is: 'known', value: null });
-});

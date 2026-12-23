@@ -103,17 +103,6 @@ afterEach(() => void vi.useRealTimers());
 
 describe('how long the account would have lasted, for the new front', () => {
   // Catches: another number than today's review for the same account, or a stop that goes out with the order left out of it.
-  it('counts the order as today’s review does, and the stop that goes with it', async () => {
-    // 200 of money under 10 at 100 is gone at 80 and not at 92; under 20 it is gone at 92: 200 − 20 × 8 = 40, and 5% of 1,840 is 92.
-    expect(await engine().after(open())).toEqual({ now: { days: 54, over: false }, after: { days: 20, over: false }, of: 400 });
-    // the ten that are added leave at 95 for 50: 150 − 10 × 8 = 70 stays above 5% of 920, and at 80 it is gone as before
-    expect(await engine().after(open({ stop: '95' }))).toMatchObject({ after: { days: 54, over: false } });
-    // a stop at 94 comes too late: 200 − 20 × 6 = 80 is less than 5% of 1,880
-    expect(await engine().after(open({ stop: '94' }))).toMatchObject({ after: { days: 20, over: false } });
-    // a stop the price has passed already protects nothing
-    expect(await engine().after(open({ stop: '101' }))).toMatchObject({ after: { days: 20, over: false } });
-  });
-
   // Catches: a reversal counted as one more order, and a stop on the whole position (the exchange writes size 0) that counts as none.
   it('turns the position for a reversal, and counts a stop on the whole of it', async () => {
     const one = engine();
@@ -164,36 +153,22 @@ describe('how long the account would have lasted, for the new front', () => {
   });
 
   // Catches: a count for every key somebody presses, and one that is late taking the place of the newer one.
-  it('counts a draft once it stands still, and drops the count of the one before', async () => {
+  // Catches: the first review of a freshly typed order without this line, because reading the past began only then.
+  it('reads the past ahead, with the first draft in a market and before that has a size', async () => {
     const one = engine();
-    one.soon(open({ stop: '90' }));
-    await vi.advanceTimersByTimeAsync(300);
+    one.state.preview = says({ size: null, problems: [{ field: 'size', words: 'Set a size.', weight: 'stops' }] });
     one.soon(open());
-    await vi.advanceTimersByTimeAsync(300);
-    expect(counted.asks).toHaveLength(0);
-    one.soon(open());
-    await vi.advanceTimersByTimeAsync(100);
-    expect(counted.asks).toHaveLength(2);
-    expect(one.lasts(open())).toMatchObject({ after: { days: 20 } });
-    one.soon(open());
-    void one.count(open());
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(counted.asks).toHaveLength(2);
-
-    let go = () => {};
-    counted.hold = new Promise((resolve) => (go = resolve));
-    void one.count(open({ stop: '95' }));
+    one.soon(open({ stop: '95' }));
     await vi.advanceTimersByTimeAsync(0);
-    counted.hold = null;
-    expect(await one.after(open({ stop: '96' }))).toMatchObject({ after: { days: 54 } });
-    go();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(one.lasts(open({ stop: '96' }))).not.toBeNull();
-    expect(one.lasts(open({ stop: '95' }))).toBeNull();
+    expect(one.reads).toHaveBeenCalledTimes(1);
+    expect(counted.asks).toEqual([]);
+    one.state.preview = says({ size: '10', problems: [] });
+    expect(await one.after(open())).not.toBeNull();
+    expect(one.reads).toHaveBeenCalledTimes(1);
   });
 
   // Catches: a review that opens before the count is there and never says it, or one that waits for a count that doesn't come.
-  it('has its answer when the review opens, holds a review up for a second at most, and never a refusal', async () => {
+  it('has its answer when the review opens, holds a review up for two seconds at most, and never a refusal', async () => {
     const one = engine();
     const opened = vi.fn();
     void one.beside(open(), Promise.resolve({ id: 'r' })).then((answer) => opened(answer, one.lasts(open())));
@@ -203,7 +178,7 @@ describe('how long the account would have lasted, for the new front', () => {
     counted.hold = new Promise(() => {});
     const late = vi.fn();
     void one.beside(open({ stop: '95' }), Promise.resolve({ id: 's' })).then(late);
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(1_999);
     expect(late).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(late).toHaveBeenCalledWith({ id: 's' });

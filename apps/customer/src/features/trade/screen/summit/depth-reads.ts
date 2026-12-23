@@ -86,7 +86,7 @@ function useQuietSeconds(data: { asOf: string } | null): number | null {
   return elapsed >= QUIET_MS ? Math.floor(elapsed / 1_000) : quietSeconds;
 }
 
-export function useBookState(read: SharedRead<{ asOf: string }>, market: VenueMarket) {
+export function useBookState(read: SharedRead<{ asOf: string }>, market: Pick<VenueMarket, 'status'>) {
   const { t } = depthCopy.useCopy();
   const seconds = useQuietSeconds(read.data);
   const age =

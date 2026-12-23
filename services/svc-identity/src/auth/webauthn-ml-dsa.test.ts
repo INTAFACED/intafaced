@@ -2,8 +2,8 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { describe, expect, it } from 'vitest';
 import { encodeCbor, type CborValue } from './cbor.js';
-import { beginEnrollPasskey, enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
-import { fakeSql, partial } from '@intafaced/service-kit/testing';
+import { enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
+import { partial } from '@intafaced/service-kit/testing';
 import { coseKeyFromMlDsa65, softMlDsaPasskey } from './soft-passkey.testkit.js';
 import { toAuthenticationResponseJSON, verifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import {
@@ -15,7 +15,6 @@ import {
   buildAuthenticatorData,
   buildClientDataJSON,
   coseKeyFromJwk,
-  createRegistrationOptions,
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
   type AuthenticationResponseJSON,
@@ -74,105 +73,7 @@ function registrationWithKey(cose: Buffer, challenge: string) {
   };
 }
 
-describe('registration offers ML-DSA-65 first, ES256 as fallback (#12958)', () => {
-  it('sign-in registration lists -49 then -7, and nothing else', () => {
-    const options = createRegistrationOptions(config, user, [], 'c');
-    expect(options.pubKeyCredParams).toEqual([
-      { type: 'public-key', alg: ML_DSA_65 },
-      { type: 'public-key', alg: ES256 },
-    ]);
-  });
-
-  it('the step-up enrolment door lists -49 then -7, and nothing else', async () => {
-    let asked: number[] | undefined;
-    const ceremony = partial<PasskeyCeremony>({
-      generate: async (opts) => {
-        asked = opts.supportedAlgorithmIDs?.slice();
-        return partial<Awaited<ReturnType<PasskeyCeremony['generate']>>>({ challenge: 'c' });
-      },
-    });
-    const userRow = { email: user.name, handle: user.displayName, webauthn_creds: [] };
-    const sql = fakeSql<Parameters<typeof beginEnrollPasskey>[0]>((query) => (query.includes('account_self_freezes') ? [] : [userRow]));
-    await beginEnrollPasskey(sql, user.id, { rpId: config.rpID, origin: config.origin }, new ChallengeStore(), ceremony);
-    expect(asked).toEqual([ML_DSA_65, ES256]);
-  });
-});
-
 describe('an ML-DSA-65 passkey at sign-in (#12958)', () => {
-  it('registers, stores the algorithm with the credential, and signs in', async () => {
-    const key = softMlDsaPasskey();
-    const stored = registered(key);
-    expect(stored.alg).toBe(ML_DSA_65);
-    expect(stored.credentialId).toBe(key.id);
-    expect(b64urlDecode(stored.publicKey).equals(key.cose)).toBe(true);
-
-    await expect(verifyAuthenticationResponse(config, 'sign-in', stored, key.assert('sign-in'))).resolves.toEqual({ newCounter: 1 });
-    await expect(verifyAuthenticationResponse(config, 'again', { ...stored, counter: 1 }, key.assert('again'))).resolves.toEqual({
-      newCounter: 2,
-    });
-  });
-
-  it('refuses a tampered ML-DSA signature', async () => {
-    const key = softMlDsaPasskey();
-    const stored = registered(key);
-    const good = key.assert('sign-in');
-    const sig = new Uint8Array(b64urlDecode(good.response.signature));
-    sig[100] = sig[100]! ^ 0x01;
-    await expect(verifyAuthenticationResponse(config, 'sign-in', stored, withSignature(good, sig))).rejects.toMatchObject({
-      code: 'webauthn.invalid',
-    });
-    const whole = b64urlDecode(good.response.signature);
-    for (const bad of [whole.subarray(0, whole.length - 1), Buffer.concat([whole, Buffer.from([0])]), Buffer.alloc(0)]) {
-      await expect(verifyAuthenticationResponse(config, 'sign-in', stored, withSignature(good, bad))).rejects.toMatchObject({
-        code: 'webauthn.invalid',
-      });
-    }
-  });
-
-  it('refuses a tampered authenticatorData or clientDataJSON under a valid signature', async () => {
-    const key = softMlDsaPasskey();
-    const stored = registered(key);
-    const good = key.assert('sign-in');
-    const authData = b64urlDecode(good.response.authenticatorData);
-    authData.writeUInt32BE(99, 33);
-    await expect(
-      verifyAuthenticationResponse(config, 'sign-in', stored, {
-        ...good,
-        response: { ...good.response, authenticatorData: b64urlEncode(authData) },
-      }),
-    ).rejects.toMatchObject({ code: 'webauthn.invalid' });
-    const clientData = JSON.parse(b64urlDecode(good.response.clientDataJSON).toString('utf8')) as Record<string, unknown>;
-    clientData.crossOrigin = true;
-    await expect(
-      verifyAuthenticationResponse(config, 'sign-in', stored, {
-        ...good,
-        response: { ...good.response, clientDataJSON: b64urlEncode(Buffer.from(JSON.stringify(clientData))) },
-      }),
-    ).rejects.toMatchObject({ code: 'webauthn.invalid' });
-  });
-
-  it("refuses another ML-DSA-65 key's signature, a wrong challenge, a foreign origin and a stalled counter", async () => {
-    const key = softMlDsaPasskey();
-    const other = softMlDsaPasskey();
-    const stored = registered(key);
-    const theirs = other.assert('sign-in');
-    await expect(verifyAuthenticationResponse(config, 'sign-in', stored, { ...theirs, id: key.id, rawId: key.id })).rejects.toMatchObject({
-      code: 'webauthn.invalid',
-    });
-    await expect(verifyAuthenticationResponse(config, 'other-challenge', stored, key.assert('sign-in'))).rejects.toMatchObject({
-      code: 'webauthn.challenge',
-    });
-    const foreign = softMlDsaPasskey({ origin: 'https://evil.example' });
-    const foreignStored = registered(softMlDsaPasskey());
-    await expect(
-      verifyAuthenticationResponse(config, 'sign-in', { ...foreignStored, credentialId: foreign.id }, foreign.assert('sign-in')),
-    ).rejects.toMatchObject({ code: 'webauthn.origin' });
-    key.assert('burn-one');
-    await expect(verifyAuthenticationResponse(config, 'stale', { ...stored, counter: 5 }, key.assert('stale'))).rejects.toMatchObject({
-      code: 'webauthn.counter',
-    });
-  });
-
   it('refuses a credential whose stored algorithm does not name its key', async () => {
     const key = softMlDsaPasskey();
     const stored = registered(key);

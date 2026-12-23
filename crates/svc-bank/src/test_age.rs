@@ -245,7 +245,6 @@ fn unauthenticated() -> Response {
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
-    use service_kit::schema::Value;
 
     #[test]
     fn the_door_is_open_only_on_an_explicit_test_stack() {
@@ -264,31 +263,5 @@ mod tests {
                 .contains("(got APP_ENV \"prod\", NODE_ENV null)")
         );
         assert!(open(Some("on"), Some("test"), Some(" Production")).is_err());
-    }
-
-    #[test]
-    fn the_body_is_zods_with_its_words() {
-        let check = |text: &str| {
-            let doc = json::parse(BODY).unwrap();
-            let s = Schema::from_json(&doc).unwrap();
-            match s
-                .parse(
-                    0,
-                    Value::from_json(&json::parse(text).unwrap()),
-                    &BankRefines,
-                )
-                .unwrap()
-            {
-                Outcome::Ok(v) => Ok(v),
-                Outcome::Issues(i) => {
-                    Err(i.iter().map(|i| i.message().to_owned()).collect::<Vec<_>>())
-                }
-            }
-        };
-        let ok = check(r#"{"subject":"business-invite","id":"  x ","ms":1000}"#).unwrap();
-        assert_eq!(ok.get("id").as_str(), Some("x"));
-        assert!(check(r#"{"subject":"x","id":"x","ms":0}"#).is_err());
-        assert!(check(r#"{"subject":"x","id":"x","ms":1.5}"#).is_err());
-        assert!(check(r#"{"subject":"x","id":"x","ms":1,"more":1}"#).is_err());
     }
 }

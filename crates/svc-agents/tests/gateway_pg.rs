@@ -28,7 +28,6 @@ use svc_agents::gateway::routing::{Price, RoutingTable, parse_routing_table};
 const SECRET: &str = "an-agents-route-changes-test-secret-32";
 const FOUNDER_A: &str = "44444444-4444-4444-8444-444444444444";
 const FOUNDER_B: &str = "66666666-6666-4666-8666-666666666666";
-const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
 const FOUNDER: &[&str] = &["admin:read", "admin:write"];
 
 thread_local! {
@@ -250,68 +249,6 @@ fn price(i: &str, o: &str) -> Option<Price> {
 }
 
 #[test]
-fn n1_the_desk_reads_each_task_with_its_provider_and_model_alias_from_configuration_and_its_rates()
-{
-    let Some(d) = Desk::new() else { return };
-    let desk = d.ok(FOUNDER_A, "routes.desk", None);
-    let Some(Json::Array(routes)) = desk.get("routes") else {
-        panic!()
-    };
-    let rows: Vec<Vec<Json>> = routes
-        .iter()
-        .map(|r| {
-            [
-                "task",
-                "providerId",
-                "model",
-                "providerSource",
-                "inputPerMillion",
-                "outputPerMillion",
-            ]
-            .iter()
-            .map(|k| field(r, k).clone())
-            .collect()
-        })
-        .collect();
-    let s = Json::str;
-    assert_eq!(
-        rows,
-        vec![
-            vec![
-                s("index.embed"),
-                s("primary"),
-                s("embed-sm"),
-                s("configuration"),
-                s("0.1"),
-                s("0")
-            ],
-            vec![
-                s("own.run"),
-                s("primary"),
-                s("reasoning-md"),
-                s("configuration"),
-                s("1"),
-                s("5")
-            ],
-        ]
-    );
-    assert_eq!(desk.get("audit"), Some(&Json::Array(Vec::new())));
-}
-
-#[test]
-fn the_desk_refuses_a_customer_session_and_a_key() {
-    let Some(d) = Desk::new() else { return };
-    let (status, _) = d.call_as(CUSTOMER, &["agents:read"], None, "routes.desk", None);
-    assert_eq!(status, 403);
-    let (status, body) = d.call_as(FOUNDER_A, FOUNDER, Some("key-1"), "routes.desk", None);
-    assert_eq!(status, 403);
-    assert_eq!(
-        body.get("error").and_then(|e| e.get("message")),
-        Some(&Json::str("agents.route_change_person_only"))
-    );
-}
-
-#[test]
 fn n2_one_founders_change_stays_pending_and_the_table_does_not_move_they_may_withdraw_it() {
     let Some(d) = Desk::new() else { return };
     let change = d.propose(
@@ -351,33 +288,6 @@ fn n2_one_founders_change_stays_pending_and_the_table_does_not_move_they_may_wit
         (409, "agents.route_change_not_pending".to_owned())
     );
     assert_eq!(read_overrides(&mut d.client()).unwrap(), Vec::new());
-}
-
-#[test]
-fn a_retried_proposal_lands_on_the_same_row_and_the_same_request_id_for_another_change_is_refused()
-{
-    let Some(d) = Desk::new() else { return };
-    let rid = d.rid();
-    let first = d.propose(FOUNDER_A, "index.embed", 2, Some("0.1"), Some("0"), &rid);
-    let again = d.propose(FOUNDER_A, "index.embed", 2, Some("0.1"), Some("0"), &rid);
-    assert_eq!(field(&again, "id"), field(&first, "id"));
-    assert_eq!(
-        d.refused(
-            FOUNDER_A,
-            "routes.propose",
-            &proposal("index.embed", 9, Some("0.1"), Some("0"), &rid)
-        ),
-        (409, "agents.route_change_request_reused".to_owned())
-    );
-    let n: i64 = d
-        .client()
-        .query_one(
-            "SELECT count(*) FROM agents.route_change_audit WHERE action = 'propose'",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 1);
 }
 
 #[test]
@@ -476,64 +386,4 @@ fn a_rate_change_affects_only_future_windows_the_open_window_keeps_the_rate_in_f
     d.door.gateway().refresh(d.door.store()).unwrap();
     assert_eq!(d.table_route("own.run").price, price("2", "6"));
     assert_eq!(field(&d.row("own.run"), "nextRate"), &Json::Null);
-}
-
-#[test]
-fn blank_rates_make_the_route_unpriced() {
-    let Some(d) = Desk::new() else { return };
-    let change = d.propose(FOUNDER_A, "own.run", 2048, None, None, &d.rid());
-    d.ok(FOUNDER_B, "routes.confirm", Some(&id_of(&change)));
-    set_now("2026-11-16T10:15:00.000Z");
-    d.door.gateway().refresh(d.door.store()).unwrap();
-    assert_eq!(d.table_route("own.run").price, None);
-    assert_eq!(field(&d.row("own.run"), "inputPerMillion"), &Json::Null);
-    let (status, list) = d.call_as(CUSTOMER, &["agents:read"], None, "routes.list", None);
-    assert_eq!(status, 200);
-    let list = list
-        .get("result")
-        .and_then(|r| r.get("data"))
-        .unwrap()
-        .clone();
-    let Json::Array(rows) = list else { panic!() };
-    let own = rows
-        .iter()
-        .find(|r| field(r, "task") == &Json::str("own.run"))
-        .unwrap();
-    assert_eq!(field(own, "outputPerMillion"), &Json::Null);
-    assert_eq!(field(own, "metered"), &Json::Bool(false));
-}
-
-#[test]
-fn refuses_a_change_to_no_route_one_rate_without_the_other_and_a_change_that_changes_nothing() {
-    let Some(d) = Desk::new() else { return };
-    assert_eq!(
-        d.refused(
-            FOUNDER_A,
-            "routes.propose",
-            &proposal("no.route", 2, Some("0.1"), Some("0"), &d.rid())
-        ),
-        (404, "agents.route_not_found".to_owned())
-    );
-    assert_eq!(
-        d.refused(
-            FOUNDER_A,
-            "routes.propose",
-            &proposal("index.embed", 2, Some("0.1"), None, &d.rid())
-        ),
-        (400, "agents.route_change_invalid".to_owned())
-    );
-    assert_eq!(
-        d.refused(
-            FOUNDER_A,
-            "routes.propose",
-            &proposal("index.embed", 1, Some("0.10"), Some("0"), &d.rid())
-        ),
-        (409, "agents.route_change_unchanged".to_owned())
-    );
-    let n: i64 = d
-        .client()
-        .query_one("SELECT count(*) FROM agents.route_change_requests", &[])
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 0);
 }

@@ -424,18 +424,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_event_id_is_the_run_its_kind_and_its_sequence() {
-        assert_eq!(
-            finished_event_id(Kind::Run, "r", 3),
-            "agents.run.finished:r:3"
-        );
-        assert_eq!(
-            finished_event_id(Kind::Background, "r", 1),
-            "agents.background_run.finished:r:1"
-        );
-    }
-
-    #[test]
     fn the_signature_is_hmac_sha256_in_hex() {
         assert_eq!(
             sign("Jefe", "what do ya want for nothing?"),

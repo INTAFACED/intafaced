@@ -37,26 +37,6 @@ impl LedgerAccount {
         }
     }
 
-    pub fn earn_stake(user_id: &str, asset_id: &str, position_id: &str) -> LedgerAccount {
-        LedgerAccount {
-            owner_type: "user",
-            owner_id: user_id.to_owned(),
-            asset_id: asset_id.to_owned(),
-            kind: "stake",
-            purpose: Some(format!("bank:earn:{position_id}")),
-        }
-    }
-
-    pub fn earn_pool_reserve(pool_id: &str, asset_id: &str) -> LedgerAccount {
-        LedgerAccount {
-            owner_type: "module",
-            owner_id: format!("bank:earn:{pool_id}"),
-            asset_id: asset_id.to_owned(),
-            kind: "available",
-            purpose: None,
-        }
-    }
-
     pub fn json(&self) -> Json {
         let mut fields = vec![
             ("ownerType".to_owned(), Json::str(self.owner_type)),
@@ -110,9 +90,6 @@ pub trait Ledger: Send + Sync {
     fn balance(&self, account: &LedgerAccount) -> Result<Amount, String>;
     fn balances(&self, owner_type: &str, owner_id: &str) -> Result<Vec<LedgerBalance>, String>;
     fn assets(&self) -> Result<Vec<Json>, String>;
-    fn account_id(&self, _account: &LedgerAccount) -> Result<String, String> {
-        Err(UNWIRED.to_owned())
-    }
     fn tx_by_id(&self, _tx_id: &str) -> Result<Option<LedgerTx>, String> {
         Err(UNWIRED.to_owned())
     }
@@ -122,14 +99,12 @@ pub trait Ledger: Send + Sync {
     fn history_page(&self, _request: &HistoryRequest<'_>) -> Result<HistoryPage, String> {
         Err(UNWIRED.to_owned())
     }
-    fn post_recipe(
-        &self,
-        _recipe: &str,
-        _input: &Json,
-        _key: &str,
-    ) -> Result<LedgerTx, PostFailure> {
-        Err(PostFailure::Unknown(UNWIRED.to_owned()))
-    }
+}
+
+/// The one posting the bank still makes: a recovery claim moves what a person who died held. Apart from [`Ledger`], so
+/// nothing that reads the ledger can post to it.
+pub trait RecipeDoor: Send + Sync {
+    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure>;
 }
 
 pub const UNWIRED: &str = "svc-bank in Rust: no ledger is wired";
@@ -301,29 +276,12 @@ pub enum PostFailure {
     Unknown(String),
 }
 
-pub const DEFINITE_POST_REFUSALS: [&str; 6] = [
-    "bank.no_partner_bank",
-    "ledger.insufficient_funds",
-    "ledger.invalid_entry",
-    "ledger.unbalanced",
-    "ledger.owner_identity_space",
-    "ledger.frozen",
-];
-
 impl PostFailure {
     pub fn code(&self) -> Option<&str> {
         match self {
             PostFailure::Coded { code, .. } => Some(code),
             PostFailure::Unknown(_) => None,
         }
-    }
-
-    pub fn proves_not_committed(&self) -> bool {
-        matches!(self, PostFailure::Coded { code, attempts: 1, .. } if DEFINITE_POST_REFUSALS.contains(&code.as_str()))
-    }
-
-    pub fn insufficient(&self) -> bool {
-        self.code() == Some("ledger.insufficient_funds")
     }
 
     pub fn message(&self) -> &str {
@@ -450,11 +408,6 @@ impl Ledger for LedgerHttp {
         }
     }
 
-    fn account_id(&self, account: &LedgerAccount) -> Result<String, String> {
-        let answer = self.call("/trpc/balance", &account.json())?;
-        text(&answer, "accountId")
-    }
-
     fn tx_by_id(&self, tx_id: &str) -> Result<Option<LedgerTx>, String> {
         let answer = self.call("/trpc/txById", &Json::obj([("txId", Json::str(tx_id))]))?;
         match answer.get("found") {
@@ -556,7 +509,9 @@ impl Ledger for LedgerHttp {
             next_cursor,
         })
     }
+}
 
+impl RecipeDoor for LedgerHttp {
     fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
         let body = Json::obj([("recipe", Json::str(recipe)), ("input", input.clone())]);
         let answer = self
@@ -593,16 +548,6 @@ impl DirError {
     pub fn unset(self) -> bool {
         matches!(self, DirError::Unset | DirError::Missing)
     }
-
-    pub fn sentence(self) -> String {
-        match self {
-            DirError::Unset => "IDENTITY_URL is unset, so svc-bank cannot read public handles from svc-identity. Team list, approval history and recipient lookup stay closed until that directory is connected (bank.business_directory_unset)".to_owned(),
-            DirError::Missing => format!("svc-identity has not published POST {HANDLES_PATH}. Handles, approval history and recipient lookup stay closed until that directory route exists (bank.business_directory_unset)"),
-            DirError::Unavailable => "svc-identity did not answer the business directory. Nothing was listed. Retry shortly (bank.business_directory_unavailable)".to_owned(),
-            DirError::Refused(status) => format!("svc-identity refused the business directory ({status}). Nothing was listed (bank.business_directory_unavailable)"),
-            DirError::Unreadable => "svc-identity returned an unreadable business directory. Nothing was listed (bank.business_directory_unavailable)".to_owned(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -614,9 +559,6 @@ pub enum Lookup {
 pub trait Directory: Send + Sync {
     fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError>;
     fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError>;
-    fn published_names(&self, _ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        Ok(BTreeMap::new())
-    }
 }
 
 pub struct NoDirectory;
@@ -626,9 +568,6 @@ impl Directory for NoDirectory {
         Err(DirError::Unset)
     }
     fn find_active(&self, _: &Lookup) -> Result<Option<(String, String)>, DirError> {
-        Err(DirError::Unset)
-    }
-    fn published_names(&self, _: &[String]) -> Result<BTreeMap<String, String>, DirError> {
         Err(DirError::Unset)
     }
 }

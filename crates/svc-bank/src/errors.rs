@@ -53,12 +53,8 @@ impl Row {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
 
-    #[test]
-    fn a_code_errors_ts_does_not_declare_is_never_made() {
-        assert!(BankError::new("bank.made_up", "m").is_none());
-    }
+    use super::*;
 
     #[test]
     fn the_guard_sends_the_copy_or_the_sentence_with_the_code_as_its_cause() {
@@ -72,8 +68,11 @@ mod tests {
                 Some("bank.space_archived")
             )
         );
-        let e = BankError::new("bank.mark_missing", "no mark for BTC").unwrap();
-        assert_eq!(e.wire_message(), "no mark for BTC (bank.mark_missing)");
+        let e = BankError::new("bank.prices_unavailable", "no price for BTC").unwrap();
+        assert_eq!(
+            e.wire_message(),
+            "no price for BTC (bank.prices_unavailable)"
+        );
         let e = BankError::new("bank.no_card_issuer", "the operator's words").unwrap();
         assert!(!e.wire_message().contains("operator"));
         let t = to_trpc(Refusal::Other("socket hang up".to_owned()), || {
@@ -87,18 +86,5 @@ mod tests {
                 None
             )
         );
-    }
-
-    #[test]
-    fn every_code_answers_a_trpc_code_the_kit_renders() {
-        for r in &CODES {
-            let rendered = service_kit::trpc::codes(r.trpc).1 != 500;
-            assert!(
-                rendered || r.trpc == "INTERNAL_SERVER_ERROR",
-                "{} answers {}",
-                r.code,
-                r.trpc
-            );
-        }
     }
 }

@@ -1,12 +1,8 @@
-use std::collections::BTreeSet;
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
-use super::conversion::funding_for;
 use crate::cards::reads::{
-    CardHoldBook, Figures, Hold, HoldConversion, HoldReads, HoldReport, TEST_CARD_HOLD_DAYS,
-    TestCardHolds, book_id,
+    CardHoldBook, Figures, Hold, HoldReads, HoldReport, TEST_CARD_HOLD_DAYS, TestCardHolds, book_id,
 };
 use crate::errors::Refusal;
 use crate::partner::CardStep;
@@ -186,7 +182,6 @@ impl Book<'_> {
             .is_some_and(|p| p.switches(user_id).card_decline == "unlisted")
     }
 
-    #[allow(clippy::too_many_arguments, reason = "one hold's every field")]
     fn take(
         &self,
         book: &mut CardHoldBook,
@@ -195,7 +190,6 @@ impl Book<'_> {
         asset_id: &str,
         mode: String,
         want: Amount,
-        conversion: Option<HoldConversion>,
     ) -> Result<HoldReport, PartnerErr> {
         let drawn = book.hold_from(&self.holds.funds(), user_id, asset_id, want, key)?;
         let h = Hold {
@@ -207,10 +201,8 @@ impl Book<'_> {
             expires_at: service_kit::time::Instant(
                 self.holds.now.0 + TEST_CARD_HOLD_DAYS * 86_400_000,
             ),
-            conversion,
             captured: Amount::ZERO,
             released: Amount::ZERO,
-            refunded: Amount::ZERO,
             expired: false,
             drawn,
         };
@@ -259,104 +251,9 @@ impl Book<'_> {
                         reason: "bank.card_partner_insufficient_funds".to_owned(),
                     }));
                 }
-                let hold = self.take(book, key, user_id, asset_id, mode, want, None)?;
+                let hold = self.take(book, key, user_id, asset_id, mode, want)?;
                 let figures = self.figures_of(book, user_id, asset_id, credited);
                 Ok(Kept::Hold(HoldAnswer::Approved { hold, figures }))
-            },
-        )?;
-        match kept {
-            Kept::Hold(a) => Ok(a),
-            Kept::Move(_) => Err(key_conflict(key)),
-        }
-    }
-
-    pub fn hold_in_order(
-        &self,
-        key: &str,
-        user_id: &str,
-        order: &[String],
-        settlement: &str,
-        amount: &str,
-    ) -> Result<HoldAnswer, PartnerErr> {
-        self.guard("card_hold")?;
-        let joined = order.join(",");
-        let unlisted = self.unlisted(user_id);
-        let switch_expired = self.holds.switch_expired(user_id);
-        let credited: Vec<Amount> = order
-            .iter()
-            .map(|a| self.holds.credited(user_id, a))
-            .collect();
-        let quotes: Vec<Option<(Amount, String)>> = order
-            .iter()
-            .map(|a| match self.holds.quote(a, settlement) {
-                Some(Ok(Some(q))) => parse_amount(&q.rate).ok().map(|r| (r, q.as_of)),
-                _ => None,
-            })
-            .collect();
-        let kept = self.once(
-            key,
-            body(&[
-                ("op", "holdInOrder"),
-                ("userId", user_id),
-                ("order", &joined),
-                ("settlementAssetId", settlement),
-                ("amount", amount),
-            ]),
-            |book| {
-                let mode = self.mode()?;
-                let spend_from = self.holds.terms.spend_from.clone().unwrap_or_default();
-                let merchant = amount_of(amount)?;
-                if unlisted {
-                    return Ok(Kept::Hold(HoldAnswer::Declined {
-                        reason: UNLISTED_DECLINE.to_owned(),
-                    }));
-                }
-                for ((asset_id, quote), credited) in order.iter().zip(&quotes).zip(&credited) {
-                    let credited = *credited;
-                    if !spend_from.contains(asset_id) {
-                        continue;
-                    }
-                    let funds = self.holds.funds();
-                    if book
-                        .standing(self.holds.terms, &funds, user_id, asset_id)
-                        .is_none()
-                    {
-                        continue;
-                    }
-                    let Some((rate, as_of)) = quote.clone() else {
-                        continue;
-                    };
-                    let open: BTreeSet<String> = book
-                        .books
-                        .get(&book_id(user_id, asset_id))
-                        .map(|b| b.open.clone())
-                        .unwrap_or_default();
-                    for k in open {
-                        book.run_out(&k, self.holds.now, switch_expired, &funds)?;
-                    }
-                    let Ok(want) = funding_for(merchant, rate) else {
-                        continue;
-                    };
-                    let spendable = book
-                        .spendable(self.holds.terms, &funds, user_id, asset_id, credited)
-                        .map_or(Amount::ZERO, |(s, _)| s);
-                    if want <= Amount::ZERO || want > spendable {
-                        continue;
-                    }
-                    let conversion = HoldConversion {
-                        settlement_asset_id: settlement.to_owned(),
-                        settlement_amount: format_amount(merchant),
-                        rate: format_amount(rate),
-                        rate_as_of: as_of,
-                    };
-                    let hold =
-                        self.take(book, key, user_id, asset_id, mode, want, Some(conversion))?;
-                    let figures = self.figures_of(book, user_id, asset_id, credited);
-                    return Ok(Kept::Hold(HoldAnswer::Approved { hold, figures }));
-                }
-                Ok(Kept::Hold(HoldAnswer::Declined {
-                    reason: "bank.card_insufficient_funds".to_owned(),
-                }))
             },
         )?;
         match kept {
@@ -500,50 +397,6 @@ impl Book<'_> {
                 Ok(Kept::Move(MoveAnswer {
                     partner_ref: hold_ref(key),
                     amount: format_amount(back),
-                    by: "instruction",
-                    hold: report,
-                    figures,
-                }))
-            },
-        )?;
-        self.moved(kept, key)
-    }
-
-    pub fn refund(
-        &self,
-        key: &str,
-        hold_key: &str,
-        amount: &str,
-    ) -> Result<MoveAnswer, PartnerErr> {
-        self.guard("card_refund")?;
-        let credited = self.credited_for(hold_key);
-        let kept = self.once(
-            key,
-            body(&[("op", "refund"), ("holdKey", hold_key), ("amount", amount)]),
-            |book| {
-                let h = self.hold_for(book, hold_key)?;
-                let back = amount_of(amount)?;
-                if back <= Amount::ZERO || back > h.captured - h.refunded {
-                    return Err(partner_no(
-                        "bank.card_partner_refund_exceeds_capture",
-                        format!(
-                            "The TEST card partner refused a refund of {amount} against {} captured. Nothing moved.",
-                            format_amount(h.captured - h.refunded)
-                        ),
-                    ));
-                }
-                let (user, asset) = (h.user_id.clone(), h.asset_id.clone());
-                book.give_back(&self.holds.funds(), hold_key, back, key, CardStep::Refund)?;
-                let h = book
-                    .holds
-                    .get_mut(hold_key)
-                    .ok_or_else(|| PartnerErr::Other(Refusal::Other(format!("{hold_key} vanished"))))?;
-                h.refunded += back;
-                let report = h.report();
-                let figures = self.figures_of(book, &user, &asset, credited);
-                Ok(Kept::Move(MoveAnswer {
-                    partner_ref: hold_ref(key),
-                    amount: amount.to_owned(),
                     by: "instruction",
                     hold: report,
                     figures,

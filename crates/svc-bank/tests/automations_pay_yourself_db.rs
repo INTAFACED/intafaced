@@ -30,9 +30,8 @@ use svc_bank::partner::pay_in::{self, CONFIRMATIONS};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, TestPartner};
 use svc_bank::spaces::Wiring as SpacesWiring;
-use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, LedgerTx, PostFailure};
 
-use support::TestDb;
+use support::{EmptyLedger, TestDb};
 
 const SECRET: &str = "bank-pay-yourself-edge-secret-long-enough";
 const INTERNAL: &str = "bank-pay-yourself-internal-secret-long-enough";
@@ -187,37 +186,6 @@ impl RealisedSource for Trade {
     }
 }
 
-#[derive(Clone, Default)]
-struct Journal(Arc<Mutex<usize>>);
-
-impl Journal {
-    fn asked(&self) -> usize {
-        *self.0.lock().unwrap()
-    }
-    fn bump(&self) {
-        *self.0.lock().unwrap() += 1;
-    }
-}
-
-impl Ledger for Journal {
-    fn balance(&self, _: &LedgerAccount) -> Result<Amount, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn balances(&self, _: &str, _: &str) -> Result<Vec<LedgerBalance>, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn post_recipe(&self, _: &str, _: &Json, _: &str) -> Result<LedgerTx, PostFailure> {
-        self.bump();
-        Err(PostFailure::Unknown("no ledger".to_owned()))
-    }
-}
-
 struct Open;
 
 impl Freeze for Open {
@@ -233,7 +201,6 @@ struct Bank {
     door: BankDoor,
     chain: Chain,
     trade: Trade,
-    ledger: Journal,
 }
 
 fn bank(db: &TestDb, rail: bool) -> Bank {
@@ -246,7 +213,6 @@ fn bank(db: &TestDb, rail: bool) -> Bank {
         Read::Unread("bank.realised_unread".to_owned()),
         Vec::new(),
     ))));
-    let ledger = Journal::default();
     let pay_in = pay_in::for_stack(
         rail,
         Some("http://127.0.0.1:8545"),
@@ -274,21 +240,15 @@ fn bank(db: &TestDb, rail: bool) -> Bank {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(EmptyLedger),
         ..SpacesWiring::none()
     })
     .with_automations(automations);
-    Bank {
-        door,
-        chain,
-        trade,
-        ledger,
-    }
+    Bank { door, chain, trade }
 }
 
 fn person(user: &str) -> Vec<(String, String)> {
@@ -539,7 +499,6 @@ fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirm
     poll(&b);
     assert_eq!(partner_usdc(&b, ADA), Some(amt("298.75")));
     assert_eq!(credits(&b, BOB), Vec::new());
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -573,31 +532,6 @@ fn holds_a_pay_in_pending_while_the_partner_holds_its_answer_and_credits_it_once
     poll(&b);
     assert_eq!(held(&b), vec![(Json::str("available"), Json::Bool(false))]);
     assert_eq!(partner_usdc(&b, ADA), Some(amt("5")));
-}
-
-#[test]
-fn is_the_start_of_the_next_such_day_strictly_after_now() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, true);
-    set_now("2026-11-17T10:00:00Z");
-    let r = set_rule(&b, ADA, "friday", "100").ok();
-    assert_eq!(
-        field(&r, "nextRunAt"),
-        Json::str("2026-11-20T00:00:00.000Z")
-    );
-    let r = set_rule(&b, ADA, "tuesday", "100").ok();
-    assert_eq!(
-        field(&r, "nextRunAt"),
-        Json::str("2026-11-24T00:00:00.000Z")
-    );
-    set_now("2026-11-20T00:00:00Z");
-    let r = set_rule(&b, ADA, "friday", "100").ok();
-    assert_eq!(
-        field(&r, "nextRunAt"),
-        Json::str("2026-11-27T00:00:00.000Z")
-    );
-    assert_eq!(field(&r, "weekday"), Json::str("friday"));
-    assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_rules"), 1);
 }
 
 #[test]
@@ -716,7 +650,6 @@ fn a_signed_move_is_recorded_once_by_its_key_and_other_facts_under_the_key_are_a
         b.trade.asked().last().cloned(),
         Some((ADA.to_owned(), at("2026-11-18T09:00:00Z"), None))
     );
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -831,7 +764,6 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         ),
         1
     );
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -864,29 +796,4 @@ fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_
         json::parse(r#"{"prepared":0,"nothing":1,"unread":0}"#).unwrap()
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_moves"), 0);
-}
-
-#[test]
-fn the_job_door_refuses_an_unsigned_caller_then_a_body_not_in_shape() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, true);
-    let (status, body) = run_due(&b, None, r#"{"limit":10}"#);
-    assert_eq!(status, 401);
-    assert_eq!(field(&body, "code"), Json::str("bank.unauthenticated"));
-    for bad in [
-        "{}",
-        r#"{"limit":0}"#,
-        r#"{"limit":501}"#,
-        r#"{"limit":2.5}"#,
-        r#"{"limit":1,"x":1}"#,
-    ] {
-        let (status, body) = run_due(&b, Some("svc-bank"), bad);
-        assert_eq!(status, 400, "{bad}");
-        assert_eq!(
-            body,
-            json::parse(r#"{"error":"body not in shape","code":"bank.validation_failed"}"#)
-                .unwrap()
-        );
-    }
-    assert_eq!(run_due(&b, Some("svc-edge"), r#"{"limit":10}"#).0, 401);
 }

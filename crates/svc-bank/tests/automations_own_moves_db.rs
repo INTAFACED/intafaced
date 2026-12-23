@@ -32,12 +32,11 @@ use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, TestPartner};
 use svc_bank::spaces::Wiring as SpacesWiring;
-use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, LedgerTx, PostFailure};
 use svc_bank::transfers::ports::{LockState, NoIdentity, SecurityLock};
 use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
-use support::TestDb;
+use support::{EmptyLedger, TestDb};
 
 const SECRET: &str = "bank-own-moves-edge-secret-long-enough";
 const INTERNAL: &str = "bank-own-moves-internal-secret-long-enough";
@@ -225,37 +224,6 @@ impl Approvals for Identity {
     }
 }
 
-#[derive(Clone, Default)]
-struct Journal(Arc<Mutex<usize>>);
-
-impl Journal {
-    fn asked(&self) -> usize {
-        *self.0.lock().unwrap()
-    }
-    fn bump(&self) {
-        *self.0.lock().unwrap() += 1;
-    }
-}
-
-impl Ledger for Journal {
-    fn balance(&self, _: &LedgerAccount) -> Result<Amount, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn balances(&self, _: &str, _: &str) -> Result<Vec<LedgerBalance>, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        self.bump();
-        Err("no ledger".to_owned())
-    }
-    fn post_recipe(&self, _: &str, _: &Json, _: &str) -> Result<LedgerTx, PostFailure> {
-        self.bump();
-        Err(PostFailure::Unknown("no ledger".to_owned()))
-    }
-}
-
 struct Open;
 
 impl Freeze for Open {
@@ -271,7 +239,6 @@ struct Bank {
     door: BankDoor,
     sends: Sends,
     identity: Identity,
-    ledger: Journal,
 }
 
 struct Options {
@@ -307,7 +274,6 @@ fn wired(db: &TestDb, o: Options) -> Bank {
         refuse: o.refuse_step_up,
         ..Identity::default()
     };
-    let ledger = Journal::default();
     let mut transfers = TransfersWiring::none();
     transfers.lock = Box::new(o.hold);
     transfers.approvals = Box::new(identity.clone());
@@ -334,12 +300,11 @@ fn wired(db: &TestDb, o: Options) -> Bank {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(EmptyLedger),
         ..SpacesWiring::none()
     })
     .with_transfers(transfers)
@@ -348,7 +313,6 @@ fn wired(db: &TestDb, o: Options) -> Bank {
         door,
         sends,
         identity,
-        ledger,
     };
     for user in [ADA, BOB] {
         assert_eq!(
@@ -487,13 +451,13 @@ fn record_deposit(b: &Bank, user: &str, move_id: &str, deposit: &str) -> Answer 
 }
 
 fn get(b: &Bank, user: &str, move_id: &str) -> Json {
-    call(
-        b,
-        user,
-        "ownMoves.get",
-        &format!(r#"{{"moveId":"{move_id}"}}"#),
-    )
-    .ok()
+    let Json::Array(moves) = list(b, user) else {
+        panic!("list")
+    };
+    moves
+        .into_iter()
+        .find(|m| field(m, "id") == Json::str(move_id))
+        .expect("the move is listed")
 }
 
 fn list(b: &Bank, user: &str) -> Json {
@@ -551,7 +515,6 @@ fn sends_the_amount_from_the_main_balance_to_the_wallet_once_and_the_ledger_post
         balance_of(&b, &partner_chain_out_account("USDC")),
         Some(amt("600"))
     );
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -710,7 +673,6 @@ fn a_move_kept_before_a_crash_the_partner_never_asked_is_sent_once_when_asked_ag
 fn a_frozen_or_locked_account_or_one_whose_lock_cannot_be_read_is_refused_by_name_nothing_kept_moved_or_sent()
  {
     let Some(db) = db() else { return };
-    let mut asked = 0;
     for (hold, code) in [
         (Hold::SelfFrozen, "bank.account_frozen_self"),
         (Hold::Locked, "bank.security_locked"),
@@ -727,9 +689,7 @@ fn a_frozen_or_locked_account_or_one_whose_lock_cannot_be_read_is_refused_by_nam
         assert_eq!(balance(&b), Some(amt("1000")));
         assert_eq!(b.sends.count(), 0);
         assert_eq!(list(&b, ADA), Json::Array(Vec::new()));
-        asked += b.ledger.asked();
     }
-    assert_eq!(asked, 0);
 }
 
 #[test]
@@ -771,7 +731,6 @@ fn records_the_wallets_own_deposit_once_the_same_again_is_the_same_another_is_a_
         record_deposit(&b, BOB, &id, &deposit).code(),
         "bank.own_move_not_found"
     );
-    assert_eq!(b.ledger.asked(), 0);
 }
 
 #[test]
@@ -888,42 +847,6 @@ fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_i
 }
 
 #[test]
-fn with_the_approval_sends_once_and_answers_the_move() {
-    let Some(db) = db() else { return };
-    let b = wired(&db, Options::default());
-    let input = to_wallet_input(&ask("600"), Some("approval-1"));
-    let m = call(&b, ADA, "ownMoves.toWallet", &input).ok();
-    assert_eq!(field(&m, "status"), Json::str("sent"));
-    assert_eq!(field(&m, "amount"), Json::str("600"));
-    assert_eq!(field(&m, "partnerFee"), Json::str("0"));
-    assert_eq!(field(&m, "partner"), Json::str("TEST partner bank"));
-    assert_eq!(b.sends.count(), 1);
-    assert_eq!(list(&b, ADA), Json::Array(vec![m.clone()]));
-    assert_eq!(call(&b, ADA, "ownMoves.toWallet", &input).ok(), m);
-    assert_eq!(b.sends.count(), 1);
-    let words = call(
-        &b,
-        ADA,
-        "ownMoves.message",
-        &format!(
-            r#"{{"moveId":"{}","assetId":"USDC","amount":"600","wallet":"{WALLET}"}}"#,
-            field(&m, "id").compact().trim_matches('"')
-        ),
-    )
-    .ok();
-    assert_eq!(
-        field(&words, "message"),
-        Json::str(own_move_message(
-            Direction::In,
-            field(&m, "id").compact().trim_matches('"'),
-            WALLET,
-            "USDC",
-            "600"
-        ))
-    );
-}
-
-#[test]
 fn a_withdrawal_ends_in_the_wallet_once_and_can_never_take_a_deposit_or_be_sent_as_the_other_direction()
  {
     let Some(db) = db() else { return };
@@ -990,5 +913,4 @@ fn a_withdrawal_ends_in_the_wallet_once_and_can_never_take_a_deposit_or_be_sent_
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
     .collect();
     assert!(approved.contains_key(&payload_hash(STEP_UP_ACTION, &out_fields)));
-    assert_eq!(b.ledger.asked(), 0);
 }

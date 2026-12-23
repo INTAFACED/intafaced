@@ -113,6 +113,21 @@ describe('what a position makes by a price, with the orders that fill on the way
     expect([now.net, now.left && `${now.left.size} ${now.left.side}`]).toEqual([net, left]);
   });
 
+  // Catches: a stop that shows the loss of an order it doesn't close, or leaves out one it does; a stop keeps the size it was placed with.
+  it.each([
+    ['as large as the position leaves the added part open', '1', [], '-10', 0, '1 long'],
+    ['large enough for both closes both', '2', [], '-16', 1, null],
+    ['that reaches into the added part counts only that part of it', '1.5', [], '-13', 1, '0.5 long'],
+    ['on a part of the position shows the loss on that part', '0.5', [], '-5', 0, '1.5 long'],
+    ['doesn’t count an order that brings its own stop', '1', ['93'], '-10', 0, null],
+  ] as const)('a stop %s', (_name, rests, ownStops, net, met, left) => {
+    const own = ownStops.map((price) => exit('stop_loss', 'sell', '1', price, { waitsForEntry: true, parentClientOrderId: 'buy-96' }));
+    const size = rests === '0.5' ? '0.5' : '1';
+    const position = held('long', '1', '100', '100');
+    const now = onTheWay({ position, mark: '100', to: '90', orders: [waits('buy', '1', '96'), ...own], basis: FREE, size, rests });
+    expect([now.net, now.met.length, now.left && `${now.left.size} ${now.left.side}`]).toEqual([net, met, left]);
+  });
+
   // Catches: the stop of an order that waits counted before that order has filled, or never; it reads as open the whole time.
   it('an exit that waits for its entry counts once the entry filled, and is not guessed when its entry is unknown', () => {
     const entry = waits('buy', '1', '98');

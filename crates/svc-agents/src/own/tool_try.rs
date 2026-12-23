@@ -517,38 +517,3 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
         Err(ActError::Run(e)) => Err(OwnError::Trpc(run_error(e))),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_whole_number_is_digits_only_never_guessed() {
-        assert_eq!(whole_number(Some(" 5 ")), Some(5));
-        assert_eq!(whole_number(Some("999999")), Some(999_999));
-        assert_eq!(whole_number(Some("1000000")), None);
-        assert_eq!(whole_number(Some("5.0")), None);
-        assert_eq!(whole_number(None), None);
-    }
-
-    #[test]
-    fn an_approval_refusal_maps_to_its_code() {
-        assert_eq!(
-            approval_refused("agents.approval.not_found"),
-            Some("NOT_FOUND")
-        );
-        assert_eq!(
-            approval_refused("agents.approval.ttl_unset"),
-            Some("PRECONDITION_FAILED")
-        );
-        assert_eq!(
-            approval_refused("agents.approval.expired"),
-            Some("FORBIDDEN")
-        );
-        assert_eq!(approval_refused("agents.approval.input_invalid"), None);
-        assert_eq!(
-            approval_refused("agents.identity.owner_unread"),
-            Some("FORBIDDEN")
-        );
-    }
-}

@@ -24,18 +24,13 @@ use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::cards::core::{self, IssueAsk};
 use svc_bank::cards::issuer::Issuer;
-use svc_bank::cards::terms::{CashbackRates, PartnerTerms};
+use svc_bank::cards::terms::PartnerTerms;
 use svc_bank::cards::{RankTier, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
-use svc_bank::errors::Refusal;
-use svc_bank::loans::prices::{MarkQuality, Marks, PriceSource, QuotedMark};
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::spaces::ports::{
-    DirError, Directory, Ledger, LedgerAccount, LedgerBalance, LedgerTx, Lookup, Lookups,
-    PostFailure,
-};
+use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
@@ -43,7 +38,10 @@ use svc_bank::transfers::ports::Bus;
 use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
+use support::Money;
 pub use support::TestDb;
+use svc_bank::cards::NoRankTier;
+use svc_bank::partner::card_holds_account;
 
 pub const SECRET: &str = "a-bank-card-ops-db-edge-secret-long-enough";
 pub const INTERNAL: &str = "a-bank-card-ops-db-internal-secret-long-ok";
@@ -66,318 +64,11 @@ pub fn now() -> Instant {
     door::system_now()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Fail {
-    Unknown,
-    Coded(String),
-    LoseReplyOnce,
-    LandThenRefuse(String),
-}
-
-type Account = (String, String, String, String, Option<String>);
-
-fn key_of(a: &LedgerAccount) -> Account {
-    (
-        a.owner_type.to_owned(),
-        a.owner_id.clone(),
-        a.asset_id.clone(),
-        a.kind.to_owned(),
-        a.purpose.clone(),
-    )
-}
-
-#[derive(Default)]
-pub struct BookState {
-    pub balances: BTreeMap<Account, Amount>,
-    pub booked: Vec<(String, String, Json, String)>,
-    pub fail: Option<(String, Fail)>,
-    pub asked: Vec<String>,
-    pub reads_down: bool,
-}
-
-#[derive(Clone, Default)]
-pub struct Book(pub Arc<Mutex<BookState>>);
-
-fn user(user: &str, asset: &str, kind: &str, purpose: Option<String>) -> Account {
-    (
-        "user".to_owned(),
-        user.to_owned(),
-        asset.to_owned(),
-        kind.to_owned(),
-        purpose,
-    )
-}
-
-fn house(owner: &str, asset: &str) -> Account {
-    (
-        "house".to_owned(),
-        owner.to_owned(),
-        asset.to_owned(),
-        "available".to_owned(),
-        None,
-    )
-}
-
 fn s(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(v)) => v.clone(),
         Some(Json::Null) | None => "null".to_owned(),
         Some(other) => other.compact(),
-    }
-}
-
-impl Book {
-    pub fn credit(&self, a: Account, amount: &str) {
-        *self.0.lock().unwrap().balances.entry(a).or_default() += amt(amount);
-    }
-    pub fn fund(&self, who: &str, asset: &str, amount: &str) {
-        self.credit(user(who, asset, "available", None), amount);
-    }
-    pub fn fees(&self, asset: &str, amount: &str) {
-        self.credit(house("fees:bank", asset), amount);
-    }
-    fn bal(&self, a: &Account) -> Amount {
-        self.0
-            .lock()
-            .unwrap()
-            .balances
-            .get(a)
-            .copied()
-            .unwrap_or(Amount::ZERO)
-    }
-    pub fn available(&self, who: &str, asset: &str) -> String {
-        format_amount(self.bal(&user(who, asset, "available", None)))
-    }
-    pub fn held(&self, authorization_id: &str, who: &str, asset: &str) -> String {
-        format_amount(self.bal(&user(
-            who,
-            asset,
-            "hold",
-            Some(format!("withdraw:{authorization_id}")),
-        )))
-    }
-    pub fn rail(&self, issuer: &str, asset: &str) -> String {
-        format_amount(self.bal(&(
-            "rail".to_owned(),
-            issuer.to_owned(),
-            asset.to_owned(),
-            "boundary".to_owned(),
-            None,
-        )))
-    }
-    pub fn pot(&self, asset: &str) -> String {
-        format_amount(self.bal(&house("rewards-engine", asset)))
-    }
-    pub fn total(&self, asset: &str) -> String {
-        format_amount(
-            self.0
-                .lock()
-                .unwrap()
-                .balances
-                .iter()
-                .filter(|(k, _)| k.2 == asset)
-                .map(|(_, v)| *v)
-                .sum(),
-        )
-    }
-    pub fn all_holds(&self, asset: &str) -> String {
-        format_amount(
-            self.0
-                .lock()
-                .unwrap()
-                .balances
-                .iter()
-                .filter(|(k, _)| k.2 == asset && k.3 == "hold")
-                .map(|(_, v)| *v)
-                .sum(),
-        )
-    }
-    pub fn booked(&self, prefix: &str) -> usize {
-        self.0
-            .lock()
-            .unwrap()
-            .booked
-            .iter()
-            .filter(|b| b.1.starts_with(prefix))
-            .count()
-    }
-    pub fn asked(&self, prefix: &str) -> Vec<String> {
-        self.0
-            .lock()
-            .unwrap()
-            .asked
-            .iter()
-            .filter(|k| k.starts_with(prefix))
-            .cloned()
-            .collect()
-    }
-    pub fn journal_len(&self) -> usize {
-        self.0.lock().unwrap().booked.len()
-    }
-    pub fn tx_id(&self, key: &str) -> Option<String> {
-        self.0
-            .lock()
-            .unwrap()
-            .booked
-            .iter()
-            .find(|b| b.1 == key)
-            .map(|b| b.3.clone())
-    }
-    pub fn input_of(&self, key: &str) -> Option<Json> {
-        self.0
-            .lock()
-            .unwrap()
-            .booked
-            .iter()
-            .find(|b| b.1 == key)
-            .map(|b| b.2.clone())
-    }
-    pub fn fail_on(&self, prefix: &str, f: Fail) {
-        self.0.lock().unwrap().fail = Some((prefix.to_owned(), f));
-    }
-    pub fn heal(&self) {
-        self.0.lock().unwrap().fail = None;
-    }
-    pub fn reads_down(&self, down: bool) {
-        self.0.lock().unwrap().reads_down = down;
-    }
-
-    fn legs(recipe: &str, input: &Json) -> (Account, Account) {
-        let asset = s(input, "assetId");
-        match recipe {
-            "withdrawHold" | "withdrawSettle" | "withdrawReverse" => {
-                let u = s(input, "userId");
-                let hold = user(
-                    &u,
-                    &asset,
-                    "hold",
-                    Some(format!("withdraw:{}", s(input, "withdrawalId"))),
-                );
-                let available = user(&u, &asset, "available", None);
-                match recipe {
-                    "withdrawHold" => (available, hold),
-                    "withdrawSettle" => (
-                        hold,
-                        (
-                            "rail".to_owned(),
-                            s(input, "rail"),
-                            asset,
-                            "boundary".to_owned(),
-                            None,
-                        ),
-                    ),
-                    _ => (hold, available),
-                }
-            }
-            "rewardPay" => (
-                house("rewards-engine", &asset),
-                user(&s(input, "userId"), &asset, "available", None),
-            ),
-            "sweepFeesToRewards" => (house("fees:bank", &asset), house("rewards-engine", &asset)),
-            "bankTransfer" => {
-                let side = |k: &str| {
-                    let j = input.get(k).unwrap();
-                    let purpose = match j.get("purpose") {
-                        Some(Json::String(p)) => Some(p.clone()),
-                        _ => None,
-                    };
-                    (
-                        s(j, "ownerType"),
-                        s(j, "ownerId"),
-                        s(j, "assetId"),
-                        s(j, "kind"),
-                        purpose,
-                    )
-                };
-                (side("from"), side("to"))
-            }
-            other => panic!("the card moves post no {other}"),
-        }
-    }
-}
-
-fn tx(id: &str, key: &str) -> LedgerTx {
-    LedgerTx {
-        id: id.to_owned(),
-        key: key.to_owned(),
-        posted_at: now(),
-        entries: Vec::new(),
-    }
-}
-
-impl Ledger for Book {
-    fn balance(&self, a: &LedgerAccount) -> Result<Amount, String> {
-        if self.0.lock().unwrap().reads_down {
-            return Err("svc-ledger unreachable".to_owned());
-        }
-        Ok(self.bal(&key_of(a)))
-    }
-    fn balances(&self, _t: &str, _o: &str) -> Result<Vec<LedgerBalance>, String> {
-        Ok(Vec::new())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        Ok(Vec::new())
-    }
-    fn tx_by_key(&self, key: &str) -> Result<Option<LedgerTx>, String> {
-        Ok(self.tx_id(key).map(|id| tx(&id, key)))
-    }
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        let mut st = self.0.lock().unwrap();
-        st.asked.push(key.to_owned());
-        let fail = st
-            .fail
-            .clone()
-            .filter(|(prefix, _)| key.starts_with(prefix.as_str()))
-            .map(|(_, f)| f);
-        match &fail {
-            Some(Fail::Unknown) => {
-                return Err(PostFailure::Unknown("svc-ledger unreachable".to_owned()));
-            }
-            Some(Fail::Coded(code)) => {
-                return Err(PostFailure::Coded {
-                    code: code.clone(),
-                    message: "refused".to_owned(),
-                    attempts: 1,
-                });
-            }
-            _ => {}
-        }
-        if let Some(b) = st.booked.iter().find(|b| b.1 == key) {
-            let id = b.3.clone();
-            drop(st);
-            return Ok(tx(&id, key));
-        }
-        let (from, to) = Book::legs(recipe, input);
-        let amount = amt(&s(input, "amount"));
-        let have = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
-        if have < amount {
-            return Err(PostFailure::Coded {
-                code: "ledger.insufficient_funds".to_owned(),
-                message: format!("Insufficient funds: {} has {}", from.1, format_amount(have)),
-                attempts: 1,
-            });
-        }
-        *st.balances.entry(from).or_default() -= amount;
-        *st.balances.entry(to).or_default() += amount;
-        let id = format!("tx-{}", st.booked.len() + 1);
-        st.booked
-            .push((recipe.to_owned(), key.to_owned(), input.clone(), id.clone()));
-        match fail {
-            Some(Fail::LoseReplyOnce) => {
-                st.fail = None;
-                return Err(PostFailure::Unknown("reply lost after commit".to_owned()));
-            }
-            Some(Fail::LandThenRefuse(code)) => {
-                st.fail = None;
-                return Err(PostFailure::Coded {
-                    code,
-                    message: "reward ack lost".to_owned(),
-                    attempts: 1,
-                });
-            }
-            _ => {}
-        }
-        Ok(tx(&id, key))
     }
 }
 
@@ -484,60 +175,6 @@ impl Freeze for Posting {
     }
 }
 
-#[derive(Default)]
-pub struct RateState {
-    pub mark: Option<(Amount, i64, MarkQuality)>,
-    pub asked: usize,
-}
-
-#[derive(Clone, Default)]
-pub struct Rates(pub Arc<Mutex<RateState>>);
-
-impl Rates {
-    pub fn set(&self, price: &str, age_ms: i64, quality: MarkQuality) {
-        self.0.lock().unwrap().mark = Some((amt(price), age_ms, quality));
-    }
-    pub fn clear(&self) {
-        self.0.lock().unwrap().mark = None;
-    }
-    pub fn asked(&self) -> usize {
-        self.0.lock().unwrap().asked
-    }
-}
-
-impl PriceSource for Rates {
-    fn marks(&self, asset_ids: &[String], _quote: &str) -> Marks {
-        let mut st = self.0.lock().unwrap();
-        st.asked += 1;
-        let mut out = Marks::new();
-        if let (Some((price, age, quality)), Some(asset)) = (st.mark, asset_ids.first()) {
-            out.insert(
-                asset.clone(),
-                QuotedMark::new(asset.clone(), price, Instant(now().0 - age), quality),
-            );
-        }
-        out
-    }
-}
-
-#[derive(Clone, Default)]
-pub struct Rank(pub Arc<Mutex<Option<&'static str>>>);
-
-impl Rank {
-    pub fn set(&self, tier: Option<&'static str>) {
-        *self.0.lock().unwrap() = tier;
-    }
-}
-
-impl RankTier for Rank {
-    fn card_tier_of(&self, _user: &str) -> Result<String, Refusal> {
-        let tier = *self.0.lock().unwrap();
-        tier.map(str::to_owned).ok_or_else(|| {
-            svc_bank::partner::refuse("bank.rank_unavailable", "IDENTITY_URL is unset")
-        })
-    }
-}
-
 struct NoPeople;
 
 impl Directory for NoPeople {
@@ -550,21 +187,19 @@ impl Directory for NoPeople {
 }
 
 pub struct Opts {
-    pub partner: bool,
-    pub custody_on: bool,
+    pub partner: Option<TestPartner>,
     pub issuer: Issuer,
+    pub rank: Box<dyn RankTier>,
     pub settings: Settings,
-    pub rank: Option<&'static str>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
         Opts {
-            partner: false,
-            custody_on: true,
-            issuer: Issuer::sim(PartnerTerms::nothing_reported()),
+            partner: Some(support::partner_of(&[HOLDER, OTHER])),
+            issuer: Issuer::Sim(Box::new(partner_terms())),
+            rank: Box::new(NoRankTier),
             settings: Settings::default(),
-            rank: None,
         }
     }
 }
@@ -582,33 +217,35 @@ pub fn partner_terms() -> PartnerTerms {
     }
 }
 
-pub fn tier_rates(asset: &str) -> CashbackRates {
-    svc_bank::cards::terms::parse_cashback_rates(Some(&format!(
-        r#"{{"assetId":"{asset}","rates":{{"standard":100,"metal":200}}}}"#
-    )))
-    .unwrap()
-}
-
 pub struct Kit {
     pub db: TestDb,
-    pub ledger: Book,
     pub desk: Desk,
     pub bus: Recorder,
     pub posting: Posting,
-    pub rates: Rates,
-    pub rank: Rank,
     pub door: BankDoor,
+}
+
+impl Kit {
+    pub fn money(&self) -> Money<'_> {
+        Money(self.door.partner().partner.as_ref().unwrap())
+    }
+    /// What the partner's open card holds take together.
+    pub fn held(&self, asset: &str) -> String {
+        format_amount(
+            self.money()
+                .0
+                .lock()
+                .book
+                .amount(&card_holds_account(asset)),
+        )
+    }
 }
 
 pub fn kit(o: Opts) -> Option<Kit> {
     let db = TestDb::new_migrated()?;
-    let ledger = Book::default();
     let desk = Desk::default();
     let bus = Recorder::default();
     let posting = Posting::default();
-    let rates = Rates::default();
-    let rank = Rank::default();
-    rank.set(o.rank);
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -616,8 +253,6 @@ pub fn kit(o: Opts) -> Option<Kit> {
     let mut transfers = TransfersWiring::none();
     transfers.approvals = Box::new(desk.clone());
     transfers.bus = Box::new(bus.clone());
-    let mut loans = svc_bank::loans::Wiring::none();
-    loans.prices = Box::new(rates.clone());
     let door = BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
         services: ServiceAuth {
@@ -631,14 +266,13 @@ pub fn kit(o: Opts) -> Option<Kit> {
     })
     .unwrap()
     .with_partner(PartnerWiring {
-        partner: o.partner.then(|| TestPartner::new().unwrap()),
+        partner: o.partner,
         freeze: Box::new(posting.clone()),
-        custody_layer: if o.custody_on { "on" } else { "off" }.to_owned(),
         cash_legs: None,
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(support::EmptyLedger),
         directory: Box::new(NoPeople),
         lookups: Lookups::default(),
         rules: Rules {
@@ -650,30 +284,20 @@ pub fn kit(o: Opts) -> Option<Kit> {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
-    .with_loans(loans)
     .with_cards(CardsWiring {
         issuer: o.issuer,
-        rank: Box::new(rank.clone()),
+        rank: o.rank,
         holds: Default::default(),
         settings: o.settings,
     });
     Some(Kit {
         db,
-        ledger,
         desk,
         bus,
         posting,
-        rates,
-        rank,
         door,
     })
 }
@@ -778,18 +402,6 @@ fn binding(path: &str) -> (&'static str, &'static [&'static str]) {
             "bank.card_authorize",
             &["cardId", "authorizationRef", "amount"],
         ),
-        "ops.cardThreeDSChallenge" => (
-            "bank.card_3ds_challenge",
-            &[
-                "cardId",
-                "challengeId",
-                "challengeRef",
-                "amount",
-                "merchantCategory",
-                "merchant",
-                "merchantCountry",
-            ],
-        ),
         "ops.cardCapture" => (
             "bank.card_capture",
             &["cardId", "authorizationRef", "amount"],
@@ -799,7 +411,6 @@ fn binding(path: &str) -> (&'static str, &'static [&'static str]) {
             "bank.card_resume_settlement",
             &["cardId", "authorizationRef"],
         ),
-        "ops.fundCashbackPot" => ("bank.fund_cashback_pot", &["windowId", "assetId", "amount"]),
         other => panic!("{other} takes no approval"),
     }
 }
@@ -887,19 +498,6 @@ pub fn resume(k: &Kit, card: &str, reference: &str) -> Answer {
     )
 }
 
-pub fn fund_pot(k: &Kit, asset: &str, amount: &str) -> Answer {
-    k.ledger.fees(asset, amount);
-    op(
-        k,
-        "ops.fundCashbackPot",
-        &[
-            ("windowId", Json::str(format!("w-{}", uuid()))),
-            ("assetId", Json::str(asset)),
-            ("amount", Json::str(amount)),
-        ],
-    )
-}
-
 pub fn partner_set(k: &Kit, user: &str, fields: &[(&str, &str)]) {
     let input = Json::Object(
         fields
@@ -915,10 +513,7 @@ pub fn partner_set(k: &Kit, user: &str, fields: &[(&str, &str)]) {
 pub struct CardAsk {
     pub user: Option<&'static str>,
     pub asset: Option<&'static str>,
-    pub settlement: Option<&'static str>,
     pub limit: Option<&'static str>,
-    pub cashback_bps: Option<i64>,
-    pub uses: Option<i64>,
 }
 
 pub fn issue(k: &Kit, ask: CardAsk) -> String {
@@ -931,11 +526,7 @@ pub fn issue(k: &Kit, ask: CardAsk) -> String {
                     card_id: card_id.clone(),
                     user_id: ask.user.unwrap_or(HOLDER).to_owned(),
                     asset_id: ask.asset.unwrap_or("USDT").to_owned(),
-                    settlement_asset_id: ask.settlement.map(str::to_owned),
-                    cashback_bps: ask.cashback_bps,
                     per_authorization_limit: amt(ask.limit.unwrap_or("1000")),
-                    uses_allowed: ask.uses,
-                    ..IssueAsk::default()
                 },
             )
         })
@@ -965,40 +556,4 @@ pub fn row(k: &Kit, sql: &str) -> Vec<Option<String>> {
 
 pub fn count(k: &Kit, sql: &str) -> i64 {
     k.db.count(sql)
-}
-
-pub fn amount_text(v: Option<String>) -> String {
-    v.map_or_else(|| "null".to_owned(), |s| format_amount(amt(&s)))
-}
-
-pub fn round_up_into_space(k: &Kit, user: &str, granularity: &str) -> String {
-    let space = uuid();
-    k.db.client()
-        .execute(
-            "INSERT INTO bank.spaces (id, user_id, asset_id, kind, name) VALUES ($1::text::uuid, $2, 'USDT', 'named', 'TEST round-ups')",
-            &[&space, &user],
-        )
-        .unwrap();
-    k.door
-        .automations_deps(now(), |d| {
-            svc_bank::automations::auto_invest::service::create_round_up(
-                d,
-                &svc_bank::automations::auto_invest::service::RoundUpAsk {
-                    user_id: user,
-                    asset_id: "USDT",
-                    granularity: amt(granularity),
-                    target_pool_id: None,
-                    target_space_id: Some(&space),
-                    buy_asset_id: None,
-                },
-            )
-        })
-        .unwrap();
-    space
-}
-
-pub fn in_space(k: &Kit, space: &str) -> String {
-    format_amount(k.ledger.bal(&key_of(&LedgerAccount::sub_account_available(
-        space, "USDT",
-    ))))
 }

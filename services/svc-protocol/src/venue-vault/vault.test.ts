@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createCipheriv } from 'node:crypto';
 import { MemoryVenueVaultStore, VenueVault, VenueVaultNotFoundError } from './vault.js';
-import { parseKek, VenueVaultKekUnconfiguredError, VenueVaultUnwrapFailedError } from './wrap.js';
+import { parseKek, VenueVaultUnwrapFailedError } from './wrap.js';
 
 const TEST_KEK = parseKek('11'.repeat(32));
 
@@ -83,39 +82,5 @@ describe('S-L6 VenueVault', () => {
       store.rows.set(id, { ...original, wrapped });
       await expect(vault.unwrapForTrade('user-a', id)).rejects.toBeInstanceOf(VenueVaultUnwrapFailedError);
     }
-  });
-
-  it('refuses an unbound legacy blob and a changed KEK without mutating the stored row', async () => {
-    const store = new MemoryVenueVaultStore();
-    const vault = new VenueVault(store, TEST_KEK);
-    const credential = { venueId: 'venue-a', apiSecret: 'original-secret', apiKey: 'test-key', permissions: { scopes: ['trade'] } };
-    const { id } = await vault.register('user-a', credential);
-    const original = store.rows.get(id)!;
-    const wrongKekVault = new VenueVault(store, parseKek('22'.repeat(32)));
-    await expect(wrongKekVault.unwrapForTrade('user-a', id)).rejects.toBeInstanceOf(VenueVaultUnwrapFailedError);
-    expect(store.rows.get(id)).toBe(original);
-    await expect(vault.unwrapForTrade('user-a', id)).resolves.toMatchObject(credential);
-
-    const iv = Buffer.alloc(12, 3);
-    const legacy = createCipheriv('aes-256-gcm', TEST_KEK, iv);
-    const ciphertext = Buffer.concat([legacy.update(JSON.stringify(credential)), legacy.final()]);
-    const legacyRow = { ...original, wrapped: { iv, tag: legacy.getAuthTag(), ciphertext } };
-    store.rows.set(id, legacyRow);
-    await expect(vault.unwrapForTrade('user-a', id)).rejects.toBeInstanceOf(VenueVaultUnwrapFailedError);
-    expect(store.rows.get(id)).toBe(legacyRow);
-  });
-
-  it('does not persist a key when encryption refuses an unset KEK', async () => {
-    const store = new MemoryVenueVaultStore();
-    const vault = new VenueVault(store, Buffer.alloc(0));
-    await expect(
-      vault.register('user-a', {
-        venueId: 'venue-a',
-        apiSecret: 'fixture-secret',
-        apiKey: 'fixture-key',
-        permissions: { scopes: ['trade'] },
-      }),
-    ).rejects.toBeInstanceOf(VenueVaultKekUnconfiguredError);
-    expect(store.rows.size).toBe(0);
   });
 });

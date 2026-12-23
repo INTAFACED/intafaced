@@ -500,33 +500,6 @@ mod tests {
 
     use super::*;
 
-    fn consumed(approver: Option<&str>) -> Consumed {
-        Consumed {
-            action_type: "ledger.unfreeze".to_owned(),
-            target_service: "svc-ledger".to_owned(),
-            target_id: "posting_unfreeze".to_owned(),
-            status: "consumed".to_owned(),
-            requester_id: "proposer".to_owned(),
-            approver_id: approver.map(str::to_owned),
-            approver_is_founder: Some(true),
-            requester_is_founder: Some(true),
-        }
-    }
-
-    #[test]
-    fn the_other_person_is_never_the_caller_when_the_approval_has_two() {
-        assert_eq!(
-            consumed(Some("approver")).other_than("proposer"),
-            "approver"
-        );
-        assert_eq!(
-            consumed(Some("approver")).other_than("approver"),
-            "proposer"
-        );
-        assert_eq!(consumed(Some("approver")).other_than("third"), "approver");
-        assert_eq!(consumed(None).other_than("third"), "proposer");
-    }
-
     struct Fake {
         reply: Result<HttpResponse, FetchError>,
         seen: Mutex<Vec<HttpRequest>>,

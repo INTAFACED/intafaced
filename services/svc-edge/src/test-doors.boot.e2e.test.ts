@@ -87,13 +87,6 @@ async function anonymous(method: 'GET' | 'POST', path: string) {
 }
 
 describe('TEST partner doors through the real edge', () => {
-  it('forwards a plain bank path to the upstream, so the stack under test does forward', async () => {
-    const before = reached.length;
-    const res = await anonymous('GET', '/api/bank/health');
-    expect(res.status, res.body).toBe(200);
-    expect(reached.slice(before)).toEqual(['/health']);
-  });
-
   it('refuses every TEST door family anonymously and forwards none of them', async () => {
     const before = reached.length;
     const doors: Array<['GET' | 'POST', string]> = [

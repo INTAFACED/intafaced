@@ -3,10 +3,9 @@ use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
 
 use super::decide::{Ask, authorize};
-use super::{Auth, Moves, partner, settle};
+use super::{Auth, Moves, settle};
 use crate::cards::core::{bool_of, opt_text, text};
 use crate::cards::reads::Figures;
-use crate::cards::safety::{OpenAsk, open};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::ops_approval;
@@ -41,27 +40,11 @@ fn figures(f: Option<Figures>) -> Json {
 }
 
 fn authorized(a: &Auth, confirm: String) -> Json {
-    let conversion = a.conversion.as_ref().map_or(Json::Null, |c| {
-        Json::obj([
-            (
-                "settlementAssetId",
-                Json::str(c.settlement_asset_id.clone()),
-            ),
-            (
-                "settlementAmount",
-                Json::str(format_amount(c.settlement_amount)),
-            ),
-            ("rate", Json::str(format_amount(c.rate))),
-            ("rateQuality", Json::str(c.quality.clone())),
-            ("rateAsOf", Json::str(c.rate_as_of.iso())),
-        ])
-    });
     Json::obj([
         ("authorizationId", Json::str(a.id.clone())),
         ("decision", Json::str(a.decision.clone())),
         ("declineCode", opt(a.decline_code.clone())),
         ("amount", Json::str(format_amount(a.amount))),
-        ("conversion", conversion),
         ("confirmOperatorId", Json::str(confirm)),
     ])
 }
@@ -75,15 +58,6 @@ fn round_up(r: &crate::automations::auto_invest::service::RoundUpOutcome) -> Jso
     let mut put = |k: &str, v: &str| f.push((k.to_owned(), Json::str(v)));
     match r {
         R::Skipped { reason, .. } | R::Refused { reason, .. } => put("reason", reason),
-        R::SettledPool { position_id, .. } => put("positionId", position_id),
-        R::SettledSpace {
-            space_id,
-            ledger_tx_id,
-            ..
-        } => {
-            put("spaceId", space_id);
-            put("ledgerTxId", ledger_tx_id);
-        }
         R::SettledPartner {
             space_id,
             partner_move_id,
@@ -118,46 +92,10 @@ fn card_authorize(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
             merchant: owned(opt_text(input, "merchant")),
             merchant_country: owned(opt_text(input, "merchantCountry")),
             channel: owned(opt_text(input, "channel")),
-            pin: owned(opt_text(input, "pin")),
             recurring: bool_of(input, "recurring"),
-            three_ds: None,
         },
     )?;
     Ok(authorized(&a, confirm))
-}
-
-fn card_3ds_challenge(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
-    let confirm = approve(
-        m,
-        input,
-        "bank.card_3ds_challenge",
-        &[
-            ("cardId", Some(text(input, "cardId"))),
-            ("challengeId", Some(text(input, "challengeId"))),
-            ("challengeRef", Some(text(input, "challengeRef"))),
-            ("amount", Some(text(input, "amount"))),
-            ("merchantCategory", opt_text(input, "merchantCategory")),
-            ("merchant", opt_text(input, "merchant")),
-            ("merchantCountry", opt_text(input, "merchantCountry")),
-        ],
-    )?;
-    let view = open(
-        m.d,
-        &OpenAsk {
-            challenge_id: text(input, "challengeId").to_owned(),
-            card_id: text(input, "cardId").to_owned(),
-            challenge_ref: text(input, "challengeRef").to_owned(),
-            amount: amount(input, "amount")?,
-            merchant: owned(opt_text(input, "merchant")),
-            merchant_country: owned(opt_text(input, "merchantCountry")),
-            merchant_category: owned(opt_text(input, "merchantCategory")),
-        },
-    )?;
-    Ok(Json::obj([
-        ("challengeId", view.get("id").cloned().unwrap_or(Json::Null)),
-        ("state", view.get("state").cloned().unwrap_or(Json::Null)),
-        ("confirmOperatorId", Json::str(confirm)),
-    ]))
 }
 
 fn card_capture(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
@@ -177,29 +115,18 @@ fn card_capture(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
         text(input, "authorizationRef"),
         amount(input, "amount")?,
     )?;
-    let partner = r.partner.map_or(Json::Null, |p| {
-        Json::obj([
-            ("captureRef", Json::str(p.capture_ref)),
-            ("releaseRef", opt(p.release_ref)),
-            ("figures", figures(p.figures)),
-        ])
-    });
-    let settlement = r.settlement.map_or(Json::Null, |(asset, amount, rate)| {
-        Json::obj([
-            ("assetId", Json::str(asset)),
-            ("amount", Json::str(format_amount(amount))),
-            ("rate", Json::str(format_amount(rate))),
-        ])
-    });
+    let partner = Json::obj([
+        ("captureRef", Json::str(r.capture_ref)),
+        ("releaseRef", opt(r.release_ref)),
+        ("figures", figures(r.figures)),
+    ]);
     Ok(Json::obj([
         ("captured", Json::str(format_amount(r.captured))),
         ("returned", Json::str(format_amount(r.returned))),
-        ("captureLedgerTxId", opt(r.capture_ledger_tx_id)),
-        ("reversalLedgerTxId", opt(r.reversal_ledger_tx_id)),
-        ("heldBy", Json::str(r.held_by)),
+        ("captureLedgerTxId", Json::Null),
+        ("reversalLedgerTxId", Json::Null),
+        ("heldBy", Json::str("partner")),
         ("partner", partner),
-        ("settlement", settlement),
-        ("cashback", r.cashback.json()),
         ("roundUp", round_up(&r.round_up)),
         ("confirmOperatorId", Json::str(confirm)),
     ]))
@@ -216,22 +143,19 @@ fn card_reverse(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
         ],
     )?;
     let r = settle::reverse(m, text(input, "cardId"), text(input, "authorizationRef"))?;
-    let mut f = vec![
-        ("returned".to_owned(), Json::str(format_amount(r.returned))),
-        ("ledgerTxId".to_owned(), opt(r.ledger_tx_id)),
-    ];
-    if let Some((release_ref, by, fig)) = r.partner {
-        f.push((
-            "partner".to_owned(),
+    Ok(Json::obj([
+        ("returned", Json::str(format_amount(r.returned))),
+        ("ledgerTxId", Json::Null),
+        (
+            "partner",
             Json::obj([
-                ("releaseRef", Json::str(release_ref)),
-                ("by", Json::str(by)),
-                ("figures", figures(fig)),
+                ("releaseRef", Json::str(r.release_ref)),
+                ("by", Json::str(r.by)),
+                ("figures", figures(r.figures)),
             ]),
-        ));
-    }
-    f.push(("confirmOperatorId".to_owned(), Json::str(confirm)));
-    Ok(Json::Object(f))
+        ),
+        ("confirmOperatorId", Json::str(confirm)),
+    ]))
 }
 
 fn card_resume(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
@@ -255,11 +179,7 @@ fn card_resume(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
                 ("amount".to_owned(), Json::str(format_amount(row.amount))),
                 ("outcome".to_owned(), Json::str(row.outcome)),
             ];
-            for (k, v) in [
-                ("ledgerTxId", row.ledger_tx_id),
-                ("partnerRef", row.partner_ref),
-                ("reason", row.reason),
-            ] {
+            for (k, v) in [("partnerRef", row.partner_ref), ("reason", row.reason)] {
                 if let Some(v) = v {
                     f.push((k.to_owned(), Json::str(v)));
                 }
@@ -275,56 +195,13 @@ fn card_resume(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
     ]))
 }
 
-fn fund_cashback_pot(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
-    let confirm = approve(
-        m,
-        input,
-        "bank.fund_cashback_pot",
-        &[
-            ("windowId", Some(text(input, "windowId"))),
-            ("assetId", Some(text(input, "assetId"))),
-            ("amount", Some(text(input, "amount"))),
-        ],
-    )?;
-    let asset = text(input, "assetId");
-    let tx =
-        super::cashback::fund_pot(m, text(input, "windowId"), asset, amount(input, "amount")?)?;
-    Ok(Json::obj([
-        ("ledgerTxId", Json::str(tx)),
-        (
-            "capacity",
-            Json::str(format_amount(super::cashback::capacity(m, asset)?)),
-        ),
-        ("confirmOperatorId", Json::str(confirm)),
-    ]))
-}
-
-pub fn card_refund(m: &Moves<'_>, user_id: &str, input: &Value) -> Result<Json, Refusal> {
-    let card = crate::cards::read_card(m.d, text(input, "cardId"))?;
-    crate::transfers::schedules::assert_self(user_id, &card.user_id)?;
-    let done = partner::refund(
-        m,
-        text(input, "cardId"),
-        text(input, "authorizationRef"),
-        amount(input, "amount")?,
-    )?;
-    Ok(Json::obj([
-        ("authorizationId", Json::str(done.authorization_id)),
-        ("refunded", Json::str(format_amount(done.refunded))),
-        ("partnerRef", Json::str(done.partner_ref)),
-        ("figures", figures(done.figures)),
-    ]))
-}
-
 pub fn answer(m: &Moves<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     Some(match ctx.call.path {
         "ops.cardAuthorize" => card_authorize(m, input),
-        "ops.cardThreeDSChallenge" => card_3ds_challenge(m, input),
         "ops.cardCapture" => card_capture(m, input),
         "ops.cardReverse" => card_reverse(m, input),
         "ops.cardResumeSettlement" => card_resume(m, input),
-        "ops.fundCashbackPot" => fund_cashback_pot(m, input),
         _ => return None,
     })
 }

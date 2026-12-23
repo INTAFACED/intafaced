@@ -26,6 +26,10 @@ export const honestLinesCopy = defineCopy('trade.futures.honest-lines', {
   'Already waiting': 'Already waiting',
   'Waiting size': '{waiting} {base}',
   'Waiting size of': '{waiting} {base}, {total} in total',
+  'Waiting stays': {
+    one: '{count} order on {coins} stays, and can open a position again',
+    other: '{count} orders on {coins} stay, and can open a position again',
+  },
   'Open orders unread': 'Your open orders can’t be read now',
   'Cancel those': 'Cancel those',
 });

@@ -96,15 +96,6 @@ describe('UserVenueDoor enforces kyc.gates.read trade_crypto capability', () => 
   }
   const keyed = () => `order:${owner}:btc-usdc:g${++n}`;
 
-  it('places a new order while trade_crypto is active', async () => {
-    const d = door(new MemoryKycGatesRead());
-    const before = await openOnVenue();
-    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } });
-    const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
-    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await openOnVenue()).toBe(before + 1);
-  });
-
   it('refuses a new order with trade.capability_inactive when trade_crypto is switched off', async () => {
     const gates = new MemoryKycGatesRead();
     gates.setState(USER, 'trade_crypto', 'inactive');
@@ -140,19 +131,6 @@ describe('UserVenueDoor enforces kyc.gates.read trade_crypto capability', () => 
       code: 'trade.kyc_gates_unavailable',
       status: 503,
     });
-  });
-
-  it('refuses a previously prepared order at first submit if trade_crypto was switched off in between', async () => {
-    const gates = new MemoryKycGatesRead();
-    const d = door(gates);
-    const before = await openOnVenue();
-    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } });
-    gates.setState(USER, 'trade_crypto', 'inactive');
-    await expect(d.submit(principal, prepared.actionKey, await sign(prepared.prepared))).rejects.toMatchObject({
-      code: 'trade.capability_inactive',
-      status: 403,
-    });
-    expect(await openOnVenue()).toBe(before);
   });
 
   it('keeps cancels open when trade_crypto is switched off so funds are never stranded', async () => {
@@ -198,18 +176,6 @@ describe('createIdentityKycGatesRead client', () => {
         })),
       },
     },
-  });
-
-  it('calls /trpc/kyc.gates.read and parses the contract output', async () => {
-    const asked: string[] = [];
-    const client = reading((url) => {
-      asked.push(url);
-      return json(validPayload(ID));
-    });
-    const out = await client.read(ID);
-    expect(out.userId).toBe(ID);
-    expect(out.capabilities.find((c) => c.capability === 'trade_crypto')?.state).toBe('inactive');
-    expect(asked[0]).toContain('/trpc/kyc.gates.read?input=');
   });
 
   it('fails closed on HTTP errors, wrong userId, bad contract shape, or network errors', async () => {

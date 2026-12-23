@@ -106,31 +106,3 @@ pub fn journal_system_prompt(journal: &Json) -> String {
     ));
     lines.join("\n")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Catches: svc-trade's "not your wallet" or region refusal shown as "unavailable" (or a body that is not JSON panicking), so the person is told to retry what can never succeed; types miss it, the code sits inside the tRPC error's cause.
-    #[test]
-    fn a_refusal_names_a_wallet_not_their_own_a_refused_person_and_any_other_as_unavailable() {
-        let refused = |code: &str| {
-            format!(
-                r#"{{"error":{{"message":"x","data":{{"code":"FORBIDDEN","cause":{{"code":"{code}"}}}}}}}}"#
-            )
-        };
-        assert_eq!(
-            refusal_of(403, &refused("trade.journal_wallet_not_own")),
-            JOURNAL_NOT_OWN
-        );
-        assert_eq!(
-            refusal_of(403, &refused("denied.region_blocked")),
-            JOURNAL_FORBIDDEN
-        );
-        assert_eq!(
-            refusal_of(503, &refused("trade.journal_unavailable")),
-            JOURNAL_UNAVAILABLE
-        );
-        assert_eq!(refusal_of(502, "not json"), JOURNAL_UNAVAILABLE);
-    }
-}

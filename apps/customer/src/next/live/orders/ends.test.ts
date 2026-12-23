@@ -25,6 +25,7 @@ const facts = (price: string, position: VenuePosition | null = null, orders: Ven
       lotSize: '0.1',
       minOrderNotional: '10',
       orderTypes: ['market', 'limit'],
+      triggerSources: ['mark'],
       marginModes: ['isolated'],
       maxLeverageBps: 100_000,
       marginTiers: known([{ fromNotional: '0', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '0' }]),
@@ -116,8 +117,15 @@ describe('a stop behind the liquidation price', () => {
   });
 
   it('counts where the exchange itself would close it, before our own sum', () => {
-    const f = facts('110', held('long'), [stopOf('long', '95')]);
-    const preview = { ...judgeOpen(open('long', '110', '105'), facts('110')).preview, ifStop: '-5', problems: [] };
+    const soFar = { size: '1', entry: '100', parted: false, net: '0', carried: '0' };
+    const f = {
+      ...facts('110', held('long'), [stopOf('long', '95')]),
+      summary: { free: '1000' },
+      feeAllowed: true,
+      soFar,
+    } as never as Facts;
+    const { order, preview } = judgeOpen(open('long', '110', '105'), f);
+    const whole = { preview, words: '', ending: (end: string | null) => ({ preview: order!.ending(end), words: `${end}` }) };
     const step = {
       do: 'order',
       words: '',
@@ -127,26 +135,26 @@ describe('a stop behind the liquidation price', () => {
     const cancels = { do: 'act', words: '', gone: ['0x1'] } as never as Step;
     const leverage = { do: 'act', words: '', gone: [] } as never as Step;
     const its = (liquidationPrice: unknown) => ({ perpetual: { liquidationPrice } }) as never as VenuePreview;
-    const said = (end: unknown, steps: Step[] = [step], at = f) => asExchange({ preview, steps } as never as Plan, step, its(end), at);
+    const said = (end: unknown, steps: Step[] = [step], one = step) => asExchange({ ...whole, steps } as never as Plan, one, its(end));
     expect(said(known('105'))).toEqual({
       refused: 'next.stop_past_liquidation',
       words: 'The exchange would close this trade near 105, before your stop is reached.',
     });
     // before the new stop and behind the old one
     expect(said(known('99'), [cancels, step])).toMatchObject({
-      liquidation: { after: '99' },
-      ifStop: null,
-      problems: [{ weight: 'warns' }],
+      words: '99',
+      preview: { liquidation: { after: '99' }, ifStop: null, problems: [{ weight: 'warns' }] },
     });
-    expect(said(known('94'))).toMatchObject({ liquidation: { after: '94' }, ifStop: '-5', problems: [] });
-    expect(said({ known: false, none: true })).toMatchObject({ liquidation: { after: null }, noLiquidationAfter: true });
+    // 1 from 100 to 95 and 1 from 110 to 105
+    expect(said(known('94'))).toMatchObject({ preview: { liquidation: { after: '94' }, ifStop: '-10', problems: [] } });
+    expect(said({ known: false, none: true })).toMatchObject({ preview: { liquidation: { after: null }, noLiquidationAfter: true } });
     // it says nothing, or it speaks of an account that this order won't meet
     for (const same of [
       said(UNKNOWN),
       said(known('105'), [leverage, step]),
-      asExchange({ preview, steps: [step] } as never as Plan, { ...step, onceFlat: true }, its(known('105')), f),
-      asExchange({ preview, steps: [step] } as never as Plan, step, {} as VenuePreview, f),
+      said(known('105'), [step], { ...step, onceFlat: true }),
+      asExchange({ ...whole, steps: [step] } as never as Plan, step, {} as VenuePreview),
     ])
-      expect(same).toEqual(preview);
+      expect(same).toMatchObject({ preview, words: '' });
   });
 });

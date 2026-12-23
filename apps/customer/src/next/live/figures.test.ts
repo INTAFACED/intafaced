@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../data/decimal';
-import { dayRange, queue, slippageBps, standsAt } from './figures';
+import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
+import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
+import { whatIf } from './act';
+import { exitTold, slippageBps, standsAt } from './figures';
+import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
-
-const HOUR = 3_600_000;
-const NOW = Date.parse('2026-12-23T00:30:00.000Z');
-const candle = (hoursAgo: number, highPrice: string, lowPrice: string) => ({
-  openAt: new Date(Date.parse('2026-12-23T00:00:00.000Z') - hoursAgo * HOUR).toISOString(),
-  openPrice: lowPrice,
-  highPrice,
-  lowPrice,
-  closePrice: highPrice,
-  baseVolume: '1',
-});
 
 describe('what a size costs in the book', () => {
   const book = {
@@ -34,17 +27,6 @@ describe('what a size costs in the book', () => {
     expect(cost['5000']?.sell).toBeNull();
     expect(cost['1000000']?.buy).toBeNull();
     expect(slippageBps({ asks: [], bids: [] })['1000']).toEqual({ buy: null, sell: null });
-  });
-});
-
-describe('the range of the last 24 hours', () => {
-  it('counts the candle the day began in, and nothing before it', () => {
-    const rows = [candle(26, '900', '1'), candle(25, '800', '2'), candle(24, '110', '90'), candle(3, '120', '95'), candle(0, '105', '99')];
-    expect(dayRange(rows, HOUR, NOW)).toEqual({ high: '120', low: '90' });
-  });
-  it('is not known while the candles begin later', () => {
-    expect(dayRange([candle(5, '120', '95'), candle(0, '105', '99')], HOUR, NOW)).toBeNull();
-    expect(dayRange([], HOUR, NOW)).toBeNull();
   });
 });
 
@@ -95,6 +77,49 @@ describe('a position with an exit for a part', () => {
   });
 });
 
+// Catches: what a position makes at a price without the orders that fill on the way there: one that adds past its stop, or one that closes a part.
+describe('a position with orders that fill on the way', () => {
+  const MARKET = 'BTC-PERP';
+  const held = {
+    ...hurtFixture('isolated').positions[0]!,
+    symbol: MARKET,
+    side: 'long',
+    size: '2',
+    entryPrice: '100',
+    markPrice: '100',
+  } as const;
+  const rests = (id: string, side: 'buy' | 'sell', price: string, more: Partial<VenueOrder> = {}) =>
+    waitingOrder({ symbol: MARKET, side, price, venueOrderId: id, venueClientOrderId: id, ...more });
+  const at = (price: string, orders: VenueOrder[], end: string | null = null) => {
+    const position: VenuePosition = { ...held, unrealisedPnl: '0', liquidationPrice: end ? { known: true, value: end } : { known: false } };
+    const then = whatIf({ [MARKET]: price }, { account: { ...hurtFixture('isolated'), positions: [position], orders }, sums: NOW_SUMS });
+    return [then.positions[0], then.equity];
+  };
+  const NOW_SUMS = { equity: '1000', free: '500', marginUsed: '20' };
+  const stop = stopOrder(MARKET, 'sell', '90', '2');
+  it('counts them, each at its own price, and says how many', () => {
+    // the stop closes 2 at 90 for −20, and before it 1 was bought at 95, which stands at 85 for −10
+    expect(at('85', [stop, rests('a', 'buy', '95')])).toEqual([
+      expect.objectContaining({ price: '85', profit: '-30', ends: null, fills: 1 }),
+      '970',
+    ]);
+    // one that closes 1 at 110 for 10; the other 1 stands at 120 for 20
+    expect(at('120', [rests('b', 'sell', '110', { reduceOnly: true })])).toEqual([
+      expect.objectContaining({ price: '120', profit: '30', ends: null, fills: 1 }),
+      '1030',
+    ]);
+    // 3 are liquidated at 80: 2 for −40, and the one that was bought at 95 for −15
+    expect(at('70', [rests('a', 'buy', '95')], '80')[0]).toMatchObject({ price: '80', profit: '-55', ends: 'liquidation' });
+    // both leave at 110, so nothing stands at 120
+    expect(at('120', [rests('c', 'sell', '110', { reduceOnly: true, remaining: '2' })])[0]).toMatchObject({ price: '110', profit: '20' });
+  });
+  it('is the same as before where none fills', () => {
+    const [then] = at('85', [stop, rests('d', 'buy', '80')]);
+    expect(then).toMatchObject({ price: '90', profit: '-20', ends: 'stop' });
+    expect(then).not.toHaveProperty('fills');
+  });
+});
+
 // Catches: a trade that lost told as one that won, because its funding or its minus sign was left out.
 describe('what a finished trade earned', () => {
   const fill = (at: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({
@@ -127,15 +152,46 @@ describe('what a finished trade earned', () => {
   });
 });
 
-it('runs only so many at once, lets the first one through, and goes on after a failure', async () => {
-  const inTurn = queue(1);
-  const order: string[] = [];
-  const run = (name: string, first?: boolean) =>
-    inTurn(async () => {
-      order.push(name);
-      await Promise.resolve();
-      if (name === 'a') throw new Error('refused');
-    }, first).catch(() => undefined);
-  await Promise.all([run('a'), run('b'), run('c'), run('front', true)]);
-  expect(order).toEqual(['a', 'front', 'b', 'c']);
+// Catches: the loss of the stop placed first shown, though the price meets a nearer one before it and that one closes everything.
+describe('the stop that a position shows', () => {
+  const rests = (price: string, remaining: string, role = 'stop_loss') =>
+    ({
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      reduceOnly: true,
+      remaining,
+      venueClientOrderId: `${role}:${price}`,
+      trigger: { price, source: 'mark', role, state: 'waiting', triggeredAt: null, failure: null },
+    }) as Partial<VenueOrder> as VenueOrder;
+  const held = (end: string | null = null) =>
+    ({
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      entryPrice: '100',
+      markPrice: '100',
+      liquidationPrice: end === null ? { known: false } : { known: true, value: end },
+    }) as VenuePosition;
+  const sum = { net: '-0.05', parted: false } as SoFar;
+  // Leaving costs 5 hundredths of a percent, and coming in cost 0.05.
+  const told = (orders: VenueOrder[], end?: string) => exitTold(held(end), orders, 'stop_loss', { sum, bps: dec('5') });
+  it.each([
+    // 5 down to 95, 0.0475 for leaving and 0.05 for coming in
+    ['the nearer of two that each cover it all', [rests('80', '1'), rests('95', '1')], undefined, '95', '-5.0975', '-5', undefined],
+    // 0.6 leaves at 95 and the other 0.4 at 90: 3 + 4, and 0.0285 + 0.018 + 0.05
+    ['two parts, each at its own price', [rests('90', '1'), rests('95', '0.6')], undefined, '95', '-7.0965', '-7', undefined],
+    ['one for the whole position, which the exchange writes with size 0', [rests('95', '0')], undefined, '95', '-5.0975', '-5', undefined],
+    ['a part, and no more than that', [rests('95', '0.25')], undefined, '95', null, '-1.25', '0.25'],
+    ['only what comes before the liquidation', [rests('95', '0.25'), rests('80', '1')], '85', '95', null, '-1.25', '0.25'],
+    ['nothing, when the liquidation comes before all of them', [rests('80', '1')], '85', '80', null, '0', '0'],
+  ] as const)('counts %s', (_name, orders, end, trigger, result, open, covers) => {
+    expect(told([...orders], end)).toEqual({
+      orderId: `stop_loss:${trigger}`,
+      trigger,
+      result,
+      open,
+      ...(covers === undefined ? {} : { covers }),
+    });
+  });
 });

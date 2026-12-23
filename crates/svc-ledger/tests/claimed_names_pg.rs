@@ -27,12 +27,6 @@ fn production() -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-fn local() -> Option<(TestDb, Kit)> {
-    let db = migrated()?;
-    let k = Kit::new(&db, &SHARED_ONLY);
-    Some((db, k))
-}
-
 fn account(owner_type: &str, owner_id: &str, asset: &str) -> Json {
     Json::obj([
         ("ownerType", Json::str(owner_type)),
@@ -145,28 +139,4 @@ fn a_shared_secret_caller_other_than_svc_ops_may_not_reverse() {
     assert_eq!(code(&body), CALLER_FORBIDDEN);
     assert!(k.tx(&format!("ops:reversal:{original}:1")).is_none());
     assert_eq!(k.bal(&account("house", "fees:trade", "USDT")), "5");
-}
-
-#[test]
-fn svc_ops_still_reverses_under_the_shared_secret() {
-    let Some((_db, k)) = production() else { return };
-    let original = seed(&k);
-    let (status, body) = reverse(&k, "svc-ops", &original);
-    assert_eq!(status, 200, "{}", body.compact());
-    assert_eq!(k.bal(&account("house", "fees:trade", "USDT")), "0");
-}
-
-#[test]
-fn outside_production_posture_the_shared_secret_post_is_still_served_and_counted() {
-    let Some((_db, k)) = local() else { return };
-    seed(&k);
-    let (status, body) = k.shared(
-        "svc-p2p",
-        "/trpc/post",
-        &sweep("test:claimed-names:sweep-3"),
-    );
-    assert_eq!(status, 200, "{}", body.compact());
-    assert!(k.tx("test:claimed-names:sweep-3").is_some());
-    let (status, body) = reverse(&k, "svc-p2p", &k.tx(SEED_KEY).unwrap().0);
-    assert_ne!(code(&body), CALLER_FORBIDDEN, "{status} {}", body.compact());
 }

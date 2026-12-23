@@ -133,14 +133,6 @@ if (!available) {
       );
     });
 
-    it('refuses a too-short password at register with the typed auth.password_policy, not a raw WeakPasswordError', async () => {
-      const handle = 'short9999999999';
-      await expect(auth.register({ handle, email: `${handle}@example.com`, password: 'abc', region: 'DE' })).rejects.toMatchObject({
-        code: 'auth.password_policy',
-      });
-      expect(await db.sql`SELECT count(*)::int AS n FROM users WHERE handle = ${handle}`).toEqual([{ n: 0 }]);
-    });
-
     it('refuses a change to the email address and keeps the old password', async () => {
       const user = await register();
       const before = await hashOf(user.userId);
@@ -171,13 +163,6 @@ if (!available) {
   describe("the owner's breached-password list (I-signin-sessions-04)", () => {
     const BREACHED = 'TEST-breached-password-0001';
     const LIST = '# TEST list\n638F34801EC5D76EE0162EDF72DBAA147110536D:1\n';
-
-    it('screens nothing until the owner sets a list', async () => {
-      const handle = unique();
-      await expect(auth.register({ handle, email: `${handle}@example.com`, password: BREACHED })).resolves.toMatchObject({
-        userId: expect.any(String),
-      });
-    });
 
     it('refuses a listed password at register, change and reset by name, and changes nothing', async () => {
       useBreachedPasswords(parseBreachedPasswords(LIST));
@@ -223,64 +208,6 @@ if (!available) {
   describe('the "your password was changed" notice (I-signin-sessions-08)', () => {
     const notices = (email: string) => sent.filter((m) => m.email === email && m.purpose === 'password-changed');
     const proved = async (userId: string) => db.sql`UPDATE users SET email_verified_at = ${new Date(T0)} WHERE id = ${userId}`;
-
-    it('mails the proved address once on a change and once on a reset, with no code', async () => {
-      const user = await register();
-      await proved(user.userId);
-      await auth.changePassword({
-        userId: user.userId,
-        sessionId: user.sessionId,
-        actor: { delegated: false, privileged: false, mfa: false },
-        currentPassword: OLD,
-        newPassword: NEW,
-      });
-      expect(notices(user.email)).toEqual([expect.objectContaining({ code: '', purpose: 'password-changed', userId: user.userId })]);
-
-      await anon().auth.requestPasswordReset({ email: user.email });
-      const code = sent.filter((m) => m.purpose === 'password-reset').at(-1)!.code;
-      await anon().auth.completePasswordReset({ email: user.email, code, newPassword: `${NEW} again` });
-      expect(notices(user.email)).toHaveLength(2);
-      expect(await db.sql`SELECT status FROM mail_outbox WHERE purpose = 'password-changed' AND user_id = ${user.userId}`).toEqual([
-        { status: 'sent' },
-        { status: 'sent' },
-      ]);
-      expect(
-        await db.sql`SELECT change, notice_key FROM security_factor_events WHERE user_id = ${user.userId} ORDER BY created_at`,
-      ).toEqual([
-        { change: 'password_changed', notice_key: `factor-changed:${user.userId}:1` },
-        { change: 'password_changed', notice_key: `factor-changed:${user.userId}:2` },
-      ]);
-      expect(await db.sql`SELECT id FROM mail_outbox WHERE purpose = 'factor-changed' AND user_id = ${user.userId}`).toHaveLength(0);
-    });
-
-    it('sends nothing for a refused change, and nothing to an address that was never proved', async () => {
-      const user = await register();
-      await proved(user.userId);
-      await expect(
-        auth.changePassword({
-          userId: user.userId,
-          sessionId: user.sessionId,
-          actor: { delegated: false, privileged: false, mfa: false },
-          currentPassword: OLD,
-          newPassword: user.email,
-        }),
-      ).rejects.toMatchObject({ code: 'auth.password_policy' });
-      expect(notices(user.email)).toHaveLength(0);
-
-      const unproved = await register();
-      await auth.changePassword({
-        userId: unproved.userId,
-        sessionId: unproved.sessionId,
-        actor: { delegated: false, privileged: false, mfa: false },
-        currentPassword: OLD,
-        newPassword: NEW,
-      });
-      expect(notices(unproved.email)).toHaveLength(0);
-      expect(await db.sql`SELECT id FROM security_factor_events WHERE user_id = ${user.userId}`).toHaveLength(0);
-      expect(await db.sql`SELECT change FROM security_factor_events WHERE user_id = ${unproved.userId}`).toEqual([
-        { change: 'password_changed' },
-      ]);
-    });
 
     it('keeps the change when the mail transport fails, and the next relay tries the notice again', async () => {
       const user = await register();

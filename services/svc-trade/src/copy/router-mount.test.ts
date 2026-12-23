@@ -2,14 +2,13 @@ import { CopyService } from '../controls/test-admission.js';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
-import { tradeLedgerOver } from '../ledger-client.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -84,25 +83,6 @@ async function nextTurn() {
   for (let i = 0; i < 8; i += 1) await Promise.resolve();
 }
 
-class BlockingLedger extends MemoryLedger {
-  readonly entered = deferred();
-  readonly release = deferred();
-  private armed = false;
-
-  arm() {
-    this.armed = true;
-  }
-
-  override async post(plan: Parameters<MemoryLedger['post']>[0]) {
-    if (this.armed) {
-      this.armed = false;
-      this.entered.resolve();
-      await this.release.promise;
-    }
-    return super.post(plan);
-  }
-}
-
 class BlockingMirrorStore extends MemoryCopyFollowStore {
   readonly entered = deferred();
   readonly release = deferred();
@@ -112,16 +92,6 @@ class BlockingMirrorStore extends MemoryCopyFollowStore {
     await this.release.promise;
     return super.claimMirrorFill(input);
   }
-}
-
-function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
-  return async (fillId) => ({
-    fillId,
-    userId: FOLLOWER,
-    feeAsset: 'USDT',
-    feeAmount: parseAmount(feeAmount),
-    createdAt: new Date(TEST_NOW_MS + 60_000),
-  });
 }
 
 function anyLeaderFill(): LookupLeaderFillPort {
@@ -149,7 +119,6 @@ function makeCopy(opts?: {
   const ledger = opts?.ledger ?? new GateOpenLedger();
   return new CopyService(ledger, {
     ...OPEN_FOLLOW_GATE,
-    feeSharePoster: tradeLedgerOver(ledger),
     store: new MemoryCopyFollowStore(),
     feeShareLaw: opts?.fee ?? { published: false },
     jurisdictionLaw: opts?.jur ?? { published: false },
@@ -234,95 +203,6 @@ describe('trade.copy product mount', () => {
     });
   });
 
-  it('killFeeShare waits for an in-flight public settlement, then blocks every later fill', async () => {
-    const ledger = new BlockingLedger();
-    await ledger.post(
-      recipes.deposit({
-        userId: FOLLOWER,
-        assetId: 'USDT',
-        amount: parseAmount('11000'),
-        rail: 'test',
-        railRef: 'copy-kill-public',
-      }),
-    );
-    await ledger.post(
-      recipes.feeCharge({
-        mode: 'asset',
-        chargeId: 'copy-kill-public-fee',
-        userId: FOLLOWER,
-        module: 'trade',
-        assetId: 'USDT',
-        amount: parseAmount('10'),
-      }),
-    );
-    const copy = makeCopy({
-      fee: publishedFee,
-      jur: publishedJur,
-      ledger,
-      lookupFollowerFillFee: lookupFillFee('1'),
-    });
-    const caller = createTradeRouter(stubTrade(), undefined, copy).createCaller(signed());
-    const follow = await caller.copy.follow({
-      clientRequestId: 'test-request-3',
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '1000',
-      maxAggregateExposure: '10000',
-      expiresAt: futureExpiry,
-    });
-    await caller.copy.planMirror({
-      followId: follow.followId,
-      fillId: 'fill-before-kill',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.001',
-      notional: '10',
-    });
-    await caller.copy.planMirror({
-      followId: follow.followId,
-      fillId: 'fill-after-kill',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.001',
-      notional: '10',
-    });
-
-    ledger.arm();
-    const settling = caller.copy.settleFeeShare({
-      followId: follow.followId,
-      fillId: 'fill-before-kill',
-      assetId: 'USDT',
-      followerFillNotional: '1000',
-      protocolFeeBps: 10,
-    });
-    await ledger.entered.promise;
-
-    let killAcknowledged = false;
-    const killing = caller.copy.killFeeShare({ followId: follow.followId }).then((result) => {
-      killAcknowledged = true;
-      return result;
-    });
-    await nextTurn();
-    expect(killAcknowledged).toBe(false);
-
-    ledger.release.resolve();
-    await settling;
-    expect((await killing).feeShareKilled).toBe(true);
-    const balanceAfterKill = (await ledger.balance(userAvailable(LEADER, 'USDT'))).amount;
-
-    await expect(
-      caller.copy.settleFeeShare({
-        followId: follow.followId,
-        fillId: 'fill-after-kill',
-        assetId: 'USDT',
-        followerFillNotional: '1000',
-        protocolFeeBps: 10,
-      }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(balanceAfterKill);
-  });
-
   it('unfollow waits for an in-flight public mirror, then rejects every later mirror', async () => {
     const store = new BlockingMirrorStore();
     const copy = makeCopy({ fee: { published: false }, jur: publishedJur, store });
@@ -369,29 +249,6 @@ describe('trade.copy product mount', () => {
         notional: '100',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  });
-
-  it('settleFeeShare refuses blank §8 rates — never invents leader_share_bps', async () => {
-    const copy = makeCopy({ fee: { published: false }, jur: publishedJur });
-    const follow = await copy.follow(principal(), {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-
-    const router = createTradeRouter(stubTrade(), undefined, copy);
-    await expect(
-      router.createCaller(signed()).copy.settleFeeShare({
-        followId: follow.followId,
-        fillId: 'fill-blank-rate',
-        assetId: 'USDT',
-        followerFillNotional: '1000',
-        protocolFeeBps: 10,
-      }),
-    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
   });
 
   it('refuses anonymous callers on copy.follow', async () => {

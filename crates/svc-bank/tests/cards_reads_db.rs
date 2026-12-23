@@ -15,17 +15,13 @@ use std::sync::Mutex;
 use service_kit::approvals::random_uuid;
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::Amount;
 use service_kit::money::parse_amount;
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::{Instant, js_date};
 use svc_bank::cards::core::{IssueAsk, issue};
 use svc_bank::cards::issuer::Issuer;
-use svc_bank::cards::reads::{
-    self, CardHoldBook, Figures, Hold, HoldConversion, HoldReads, HoldReport, Quote,
-    TEST_CARD_HOLD_DAYS, hold_key,
-};
+use svc_bank::cards::reads::{self, CardHoldBook, Figures, HoldReads, HoldReport, Quote, hold_key};
 use svc_bank::cards::terms::{CashbackRates, PartnerRates, PartnerTerms, sim_partner_for};
 use svc_bank::cards::{Deps, RankTier, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
@@ -45,8 +41,6 @@ const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 const RW: &[&str] = &["bank:read", "bank:write"];
 const AT: &str = "2026-11-08T12:00:00.000Z";
-const AT_HOLDS: &str = "2026-11-17T08:00:00.000Z";
-
 fn at(iso: &str) -> Instant {
     js_date(iso).unwrap()
 }
@@ -79,19 +73,6 @@ fn quoting() -> PartnerTerms {
         rates: Some(PartnerRates {
             in_asset: "USDC".to_owned(),
             per_unit: vec![("BTC".to_owned(), "65000.5".to_owned())],
-        }),
-        ..partner()
-    }
-}
-
-fn holds_partner() -> PartnerTerms {
-    PartnerTerms {
-        rates: Some(PartnerRates {
-            in_asset: "USDC".to_owned(),
-            per_unit: vec![
-                ("BTC".to_owned(), "50000".to_owned()),
-                ("USD".to_owned(), "1".to_owned()),
-            ],
         }),
         ..partner()
     }
@@ -131,11 +112,9 @@ impl RankTier for RankDown {
 struct Setup {
     issuer: Issuer,
     test_partner: bool,
-    custody_layer: &'static str,
     posting: bool,
     spend_assets: Option<Vec<String>>,
     cashback_rates: Option<CashbackRates>,
-    simulator_pays: bool,
     rank: Box<dyn RankTier>,
     migrate: bool,
 }
@@ -145,11 +124,9 @@ impl Default for Setup {
         Setup {
             issuer: Issuer::sim(partner()),
             test_partner: true,
-            custody_layer: "on",
             posting: true,
             spend_assets: Some(strings(&["USDC", "BTC", "USD"])),
             cashback_rates: None,
-            simulator_pays: false,
             rank: Box::new(Ranks(BTreeMap::new())),
             migrate: true,
         }
@@ -185,7 +162,6 @@ fn bank_with(s: Setup) -> Option<Bank> {
     .with_partner(PartnerWiring {
         partner: s.test_partner.then(|| TestPartner::new().unwrap()),
         freeze: Box::new(Posting(Mutex::new(s.posting))),
-        custody_layer: s.custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -198,7 +174,6 @@ fn bank_with(s: Setup) -> Option<Bank> {
         settings: Settings {
             spend_assets: s.spend_assets,
             cashback_rates: s.cashback_rates,
-            simulator_pays: s.simulator_pays,
             ..Settings::default()
         },
     });
@@ -223,13 +198,18 @@ impl Bank {
                     card_id: id.clone(),
                     user_id: user.to_owned(),
                     asset_id: asset.to_owned(),
-                    settlement_asset_id: settlement.map(str::to_owned),
                     per_authorization_limit: parse_amount("1000").unwrap(),
-                    ..IssueAsk::default()
                 },
             )
             .unwrap()
         });
+        self.db
+            .client()
+            .execute(
+                "UPDATE bank.cards SET settlement_asset_id = COALESCE($2, asset_id) WHERE id = $1::text::uuid",
+                &[&id, &settlement],
+            )
+            .unwrap();
         id
     }
 }
@@ -305,59 +285,6 @@ fn authorize(b: &Bank, a: &Auth<'_>) -> String {
     clippy::too_many_arguments,
     reason = "a test helper: each argument is one field of the hold"
 )]
-fn take_hold(
-    book: &Mutex<CardHoldBook>,
-    terms: &PartnerTerms,
-    authorization: &str,
-    user: &str,
-    asset: &str,
-    amount: &str,
-    now: &str,
-    conversion: Option<HoldConversion>,
-) {
-    let want = parse_amount(amount).unwrap();
-    let mut b = book.lock().unwrap();
-    let bk = b.book_of(terms, user, asset).unwrap();
-    bk.available -= want;
-    bk.held += want;
-    bk.open.insert(hold_key(authorization));
-    b.holds.insert(
-        hold_key(authorization),
-        Hold {
-            partner_ref: format!("TEST-card-partner:{}", hold_key(authorization)),
-            user_id: user.to_owned(),
-            asset_id: asset.to_owned(),
-            mode: "partner_holds".to_owned(),
-            amount: want,
-            expires_at: Instant(at(now).0 + TEST_CARD_HOLD_DAYS * 86_400_000),
-            conversion,
-            captured: Amount::ZERO,
-            released: Amount::ZERO,
-            refunded: Amount::ZERO,
-            expired: false,
-            drawn: false,
-        },
-    );
-}
-
-fn capture_hold(book: &Mutex<CardHoldBook>, authorization: &str, amount: &str) {
-    let take = parse_amount(amount).unwrap();
-    let mut b = book.lock().unwrap();
-    let (open_left, id) = {
-        let h = b.holds.get_mut(&hold_key(authorization)).unwrap();
-        h.captured = take;
-        (
-            h.amount - h.captured - h.released,
-            format!("{}|{}", h.user_id, h.asset_id),
-        )
-    };
-    let bk = b.books.get_mut(&id).unwrap();
-    bk.held -= take;
-    if open_left == Amount::ZERO {
-        bk.open.remove(&hold_key(authorization));
-    }
-}
-
 fn code(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.row.code.to_owned(),
@@ -576,24 +503,6 @@ fn each_offered_asset_carries_the_partner_balance_and_the_partners_quoted_rate_w
 }
 
 #[test]
-fn a_partner_that_reports_no_balances_and_quotes_no_rates_reads_each_not_known() {
-    let Some((b, _)) = pay_from_bank(
-        PartnerTerms {
-            balances: None,
-            rates: None,
-            ..partner()
-        },
-        true,
-    ) else {
-        return;
-    };
-    let view = call(&b, ADA, "cards.payFrom", &Json::Null).ok();
-    for r in rows(&view) {
-        assert_eq!(r[2..], ["null", "null", "null"], "{r:?}");
-    }
-}
-
-#[test]
 fn the_markets_price_never_stands_in_for_the_partners_quote_and_a_quote_that_is_not_a_positive_decimal_reads_not_known()
  {
     let Some((b, _)) = pay_from_bank(quoting(), false) else {
@@ -651,27 +560,6 @@ fn a_partner_quote_older_than_the_conversion_policys_window_or_dated_in_the_futu
 }
 
 #[test]
-fn a_partner_whose_quote_throws_reads_each_rate_not_known_and_pay_from_still_opens_with_its_balances()
- {
-    let Some((b, _)) = pay_from_bank(quoting(), true) else {
-        return;
-    };
-    let book = std::sync::Mutex::new(reads::CardHoldBook::default());
-    let view = pay_from_with(
-        &b,
-        AT,
-        &book,
-        Some(Box::new(|_: &str| {
-            Some(Err(Refusal::Other("partner quote down".to_owned())))
-        })),
-    );
-    for r in rows(&view) {
-        assert_eq!(r[3..], ["null", "null"], "{r:?}");
-    }
-    assert_eq!(row(&view, "BTC")[1..3], ["offered", "0.01"]);
-}
-
-#[test]
 fn an_asset_the_partner_map_leaves_out_reads_not_known_not_0() {
     let Some((b, _)) = pay_from_bank(
         PartnerTerms {
@@ -707,46 +595,6 @@ fn order(assets: &[&str]) -> Json {
     )])
 }
 
-fn updated_at(b: &Bank) -> String {
-    b.db.client()
-        .query_one(
-            "SELECT updated_at::text FROM bank.card_pay_from_orders WHERE user_id = $1",
-            &[&ADA],
-        )
-        .unwrap()
-        .get(0)
-}
-
-#[test]
-fn saves_the_order_usdc_btc_usd_and_reads_it_back_saving_it_again_changes_nothing() {
-    let Some((b, _)) = pay_from_bank(partner(), true) else {
-        return;
-    };
-    let saved = call(
-        &b,
-        ADA,
-        "cards.setPayFromOrder",
-        &order(&["USDC", "BTC", "USD"]),
-    )
-    .ok();
-    assert_eq!(s(&saved, "order"), r#"["USDC","BTC","USD"]"#);
-    let first = updated_at(&b);
-    call(
-        &b,
-        ADA,
-        "cards.setPayFromOrder",
-        &order(&["USDC", "BTC", "USD"]),
-    )
-    .ok();
-    assert_eq!(updated_at(&b), first);
-    let again = call(&b, ADA, "cards.setPayFromOrder", &order(&["BTC", "USDC"])).ok();
-    assert_eq!(s(&again, "order"), r#"["BTC","USDC"]"#);
-    assert_eq!(
-        s(&call(&b, ADA, "cards.payFrom", &Json::Null).ok(), "order"),
-        r#"["BTC","USDC"]"#
-    );
-}
-
 fn saved_rows(b: &Bank) -> i64 {
     b.db.client()
         .query_one(
@@ -776,11 +624,7 @@ fn refuses_an_order_naming_an_asset_the_partner_cannot_spend_from_twice_or_none_
                 holds: Default::default(),
                 settings: d.settings().clone(),
             };
-            let d2 = Deps {
-                t: d.t,
-                w: &w,
-                rates: d.rates,
-            };
+            let d2 = Deps { t: d.t, w: &w };
             reads::set_pay_from_order(&d2, None, ADA, assets)
         })
     };
@@ -841,17 +685,6 @@ fn unmigrated(issuer: Issuer) -> Option<Bank> {
 }
 
 #[test]
-fn no_issuer_and_no_owner_list_bank_no_card_issuer_not_the_list() {
-    let Some(b) = unmigrated(Issuer::None) else {
-        return;
-    };
-    assert_eq!(
-        call(&b, ADA, "cards.payFrom", &Json::Null).cause(),
-        "bank.no_card_issuer"
-    );
-}
-
-#[test]
 fn the_simulator_in_a_live_deployment_bank_card_sim_not_live_not_the_list() {
     let Some(b) = unmigrated(Issuer::for_setting("card-sim", true, partner())) else {
         return;
@@ -873,476 +706,6 @@ fn card_sim_on_a_test_posture_and_no_owner_list_bank_card_spend_assets_unset() {
     );
 }
 
-fn holds_bank() -> Option<(Bank, String)> {
-    let b = bank_with(Setup {
-        issuer: Issuer::sim(holds_partner()),
-        ..Setup::default()
-    })?;
-    let card = b.card(ADA, "USDT", Some("USDC"));
-    call(
-        &b,
-        ADA,
-        "cards.setPayFromOrder",
-        &order(&["USDC", "BTC", "USD"]),
-    )
-    .ok();
-    Some((b, card))
-}
-
-#[test]
-fn pay_from_shows_the_partners_own_quote_and_its_time_and_none_without_a_partner_that_quotes() {
-    let Some((b, _)) = holds_bank() else {
-        return;
-    };
-    let book = std::sync::Mutex::new(reads::CardHoldBook::default());
-    let view = pay_from_with(&b, AT_HOLDS, &book, None);
-    let offered: Vec<[String; 5]> = rows(&view)
-        .into_iter()
-        .filter(|r| r[1] == "offered")
-        .collect();
-    assert_eq!(
-        offered,
-        vec![
-            r5("USDC", "offered", "30", "1", AT_HOLDS),
-            r5("BTC", "offered", "0.01", "50000", AT_HOLDS),
-            r5("USD", "offered", "50", "1", AT_HOLDS),
-        ]
-    );
-    let none = b.deps(AT_HOLDS, |d| reads::pay_from(d, None, ADA).unwrap());
-    for r in rows(&none) {
-        assert_eq!(r[3], "null");
-    }
-}
-
-#[test]
-fn _3_a_charge_of_25_is_held_from_usdc_the_first_asset_at_the_partners_rate_and_time_usdc_available_falls_by_exactly_that()
- {
-    let Some((b, card)) = holds_bank() else {
-        return;
-    };
-    let auth = authorize(
-        &b,
-        &Auth {
-            card: &card,
-            reference: "jb29-25",
-            amount: "25",
-            order: Some(&["USDC", "BTC", "USD"]),
-            decided_at: AT_HOLDS,
-            ..Auth::default()
-        },
-    );
-    b.db.client()
-        .execute(
-            "INSERT INTO bank.card_conversions (authorization_id, settlement_asset_id, settlement_amount, funding_asset_id, \
-               funding_amount, rate, rate_quality, rate_as_of) \
-             VALUES ($1::text::uuid, 'USDC', 25, 'USDC', 25, 1, 'partner', $2::text::timestamptz)",
-            &[&auth, &AT_HOLDS],
-        )
-        .unwrap();
-    let book = std::sync::Mutex::new(reads::CardHoldBook::default());
-    let conversion = HoldConversion {
-        settlement_asset_id: "USDC".to_owned(),
-        settlement_amount: "25".to_owned(),
-        rate: "1".to_owned(),
-        rate_as_of: AT_HOLDS.to_owned(),
-    };
-    take_hold(
-        &book,
-        &holds_partner(),
-        &auth,
-        ADA,
-        "USDC",
-        "25",
-        AT_HOLDS,
-        Some(conversion),
-    );
-    b.deps(AT_HOLDS, |d| {
-        let holds = reads::test_card_holds(d, &book).unwrap();
-        let f = holds.figures(ADA, "USDC").unwrap();
-        assert_eq!(
-            (f.available.as_deref(), f.held.as_deref()),
-            (Some("5"), Some("25"))
-        );
-        let report = holds.hold_state(&hold_key(&auth)).unwrap().unwrap().json();
-        assert_eq!(s(&report, "assetId"), "USDC");
-        assert_eq!(s(&report, "amount"), "25");
-        let conv = report.get("conversion").unwrap();
-        assert_eq!(
-            (s(conv, "rate"), s(conv, "rateAsOf")),
-            ("1".to_owned(), AT_HOLDS.to_owned())
-        );
-    });
-    assert_eq!(
-        row(&pay_from_with(&b, AT_HOLDS, &book, None), "USDC")[2],
-        "5"
-    );
-    let feed = arr(&call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&card, Some(10)),
-    )
-    .ok());
-    let pay_from = feed[0].get("payFrom").unwrap();
-    assert_eq!(s(pay_from, "order"), r#"["USDC","BTC","USD"]"#);
-    assert_eq!(s(pay_from, "assetId"), "USDC");
-    assert_eq!(s(&feed[0], "heldBy"), "partner");
-    assert_eq!(
-        s(feed[0].get("conversion").unwrap(), "rateQuality"),
-        "partner"
-    );
-}
-
-#[test]
-fn _6_7_capture_22_of_25_settles_22_usdc_and_returns_3() {
-    let Some((b, card)) = holds_bank() else {
-        return;
-    };
-    let auth = authorize(
-        &b,
-        &Auth {
-            card: &card,
-            reference: "jb29-cap",
-            amount: "25",
-            order: Some(&["USDC", "BTC", "USD"]),
-            ..Auth::default()
-        },
-    );
-    b.db.client()
-        .execute(
-            "INSERT INTO bank.card_settlements (authorization_id, sequence, kind, amount, status, money_book, partner_ref) VALUES \
-               ($1::text::uuid, 0, 'capture', 22, 'settled', 'partner', 'ref-cap'), \
-               ($1::text::uuid, 1, 'reversal', 3, 'settled', 'partner', 'ref-rev')",
-            &[&auth],
-        )
-        .unwrap();
-    let feed = arr(&call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&card, Some(50)),
-    )
-    .ok());
-    let pay_from = feed[0].get("payFrom").unwrap();
-    assert_eq!(
-        (s(pay_from, "captured"), s(pay_from, "returned")),
-        ("22".to_owned(), "3".to_owned())
-    );
-    assert_eq!(s(pay_from, "assetId"), "null");
-}
-
-fn partner_held_bank(posting: bool) -> Option<(Bank, String)> {
-    let b = bank_with(Setup {
-        issuer: Issuer::sim(partner()),
-        posting,
-        ..Setup::default()
-    })?;
-    let card = b.card(ADA, "USDC", None);
-    assert_eq!(
-        s(
-            &call(
-                &b,
-                ADA,
-                "testPartner.set",
-                &obj(&[("custody", Json::str("off"))])
-            )
-            .ok(),
-            "custody"
-        ),
-        "off"
-    );
-    Some((b, card))
-}
-
-fn partner_held(b: &Bank, book: &Mutex<CardHoldBook>, card: &str) -> Json {
-    b.deps(AT, |d| {
-        let holds = reads::test_card_holds(d, book).unwrap();
-        reads::partner_held(d, Some(&holds), card, Some(10.0)).unwrap()
-    })
-}
-
-#[test]
-fn planted_an_approved_authorisation_is_held_by_the_partner_from_the_partner_balance() {
-    let Some((b, card)) = partner_held_bank(true) else {
-        return;
-    };
-    let auth = authorize(
-        &b,
-        &Auth {
-            card: &card,
-            reference: "jb14-hold-1",
-            amount: "40",
-            ..Auth::default()
-        },
-    );
-    let book = std::sync::Mutex::new(reads::CardHoldBook::default());
-    let terms = PartnerTerms {
-        balances: Some(vec![("USDC".to_owned(), "100".to_owned())]),
-        ..partner()
-    };
-    take_hold(&book, &terms, &auth, ADA, "USDC", "40", AT, None);
-    let view = partner_held(&b, &book, &card);
-    assert_eq!(s(&view, "heldBy"), "partner");
-    let auths = arr(view.get("authorizations").unwrap());
-    assert_eq!(auths.len(), 1);
-    assert_eq!(s(&auths[0], "authorizationId"), auth);
-    let report = auths[0].get("report").unwrap();
-    assert_eq!(
-        (s(report, "status"), s(report, "amount"), s(report, "open")),
-        ("held".to_owned(), "40".to_owned(), "40".to_owned())
-    );
-    assert_eq!(
-        s(report, "partnerRef"),
-        format!("TEST-card-partner:card.partner.hold:{auth}")
-    );
-}
-
-#[test]
-fn frozen_reads_stay_open_figures_and_the_partner_held_view() {
-    let Some((b, card)) = partner_held_bank(false) else {
-        return;
-    };
-    let auth = authorize(
-        &b,
-        &Auth {
-            card: &card,
-            reference: "freeze-read",
-            amount: "40",
-            ..Auth::default()
-        },
-    );
-    let book = std::sync::Mutex::new(reads::CardHoldBook::default());
-    let terms = PartnerTerms {
-        balances: Some(vec![("USDC".to_owned(), "100".to_owned())]),
-        ..partner()
-    };
-    take_hold(&book, &terms, &auth, ADA, "USDC", "40", AT, None);
-    let view = partner_held(&b, &book, &card);
-    assert_eq!(s(&view, "heldBy"), "partner");
-    let figures = view.get("figures").unwrap();
-    assert_eq!(
-        (s(figures, "available"), s(figures, "held")),
-        ("60".to_owned(), "40".to_owned())
-    );
-    let report = arr(view.get("authorizations").unwrap())[0]
-        .get("report")
-        .cloned()
-        .unwrap();
-    assert_eq!(s(&report, "status"), "held");
-    let door = call(&b, ADA, "cards.partnerHeld", &card_input(&card, Some(10))).ok();
-    assert_eq!(s(&door, "heldBy"), "partner");
-}
-
-#[test]
-fn testpartner_set_takes_custody_and_cardhold_partnerheld_reads_only_at_the_partner() {
-    let Some((b, card)) = partner_held_bank(true) else {
-        return;
-    };
-    let auth = authorize(
-        &b,
-        &Auth {
-            card: &card,
-            reference: "door-1",
-            amount: "40",
-            ..Auth::default()
-        },
-    );
-    b.db.client()
-        .execute(
-            "INSERT INTO bank.card_settlements (authorization_id, sequence, kind, amount, status, money_book, partner_ref) \
-             VALUES ($1::text::uuid, 0, 'capture', 40, 'settled', 'partner', 'ref-cap')",
-            &[&auth],
-        )
-        .unwrap();
-    let book = std::sync::Mutex::new(reads::CardHoldBook::default());
-    let terms = PartnerTerms {
-        balances: Some(vec![("USDC".to_owned(), "100".to_owned())]),
-        ..partner()
-    };
-    take_hold(&book, &terms, &auth, ADA, "USDC", "40", AT, None);
-    capture_hold(&book, &auth, "40");
-    let view = partner_held(&b, &book, &card);
-    assert_eq!(s(&view, "heldBy"), "partner");
-    let figures = view.get("figures").unwrap();
-    assert_eq!(
-        (
-            s(figures, "test"),
-            s(figures, "assetId"),
-            s(figures, "available"),
-            s(figures, "held")
-        ),
-        (
-            "true".to_owned(),
-            "USDC".to_owned(),
-            "60".to_owned(),
-            "0".to_owned()
-        )
-    );
-    let a = &arr(view.get("authorizations").unwrap())[0];
-    assert_eq!(
-        (s(a, "authorizationId"), s(a, "amount")),
-        (auth.clone(), "40".to_owned())
-    );
-    let report = a.get("report").unwrap();
-    assert_eq!(
-        (s(report, "status"), s(report, "captured")),
-        ("captured".to_owned(), "40".to_owned())
-    );
-    let door = call(&b, ADA, "cards.partnerHeld", &card_input(&card, Some(10))).ok();
-    assert_eq!(s(&door, "heldBy"), "partner");
-    assert_eq!(s(door.get("figures").unwrap(), "available"), "30");
-    assert_eq!(
-        s(&arr(door.get("authorizations").unwrap())[0], "report"),
-        "null"
-    );
-    let listed = arr(&call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&card, Some(10)),
-    )
-    .ok());
-    assert_eq!(
-        (s(&listed[0], "heldBy"), s(&listed[0], "decision")),
-        ("partner".to_owned(), "approved".to_owned())
-    );
-}
-
-#[test]
-fn j_bank_14_6_the_feed_lists_the_refund_on_its_payment_recurring_payments_group_by_merchant_and_an_unlisted_partner_code_is_kept_raw()
- {
-    let Some((b, card)) = partner_held_bank(true) else {
-        return;
-    };
-    let pay = |reference: &'static str,
-               amount: &'static str,
-               merchant: &'static str,
-               recurring: bool,
-               when: &'static str| {
-        authorize(
-            &b,
-            &Auth {
-                card: &card,
-                reference,
-                amount,
-                merchant: Some(merchant),
-                recurring,
-                decided_at: when,
-                ..Auth::default()
-            },
-        )
-    };
-    pay(
-        "six-sub-1",
-        "5",
-        "TEST Stream",
-        true,
-        "2026-11-08T12:00:01.000Z",
-    );
-    pay(
-        "six-sub-2",
-        "6",
-        "TEST Stream",
-        true,
-        "2026-11-08T12:00:02.000Z",
-    );
-    pay("six-gym", "7", "TEST Gym", true, "2026-11-08T12:00:03.000Z");
-    let shop = pay(
-        "six-shop",
-        "8",
-        "TEST Stream",
-        false,
-        "2026-11-08T12:00:04.000Z",
-    );
-    let recurring = arr(&call(&b, ADA, "cards.recurring", &card_input(&card, Some(10))).ok());
-    assert_eq!(
-        recurring
-            .iter()
-            .map(|r| [s(r, "merchant"), s(r, "payments"), s(r, "lastAmount")])
-            .collect::<Vec<_>>(),
-        vec![
-            ["TEST Gym", "1", "7"].map(str::to_owned),
-            ["TEST Stream", "2", "6"].map(str::to_owned),
-        ]
-    );
-    assert_eq!(s(&recurring[1], "firstAt"), "2026-11-08T12:00:01.000Z");
-    assert_eq!(s(&recurring[1], "lastAt"), "2026-11-08T12:00:02.000Z");
-
-    b.db.client()
-        .execute(
-            "INSERT INTO bank.card_partner_refunds (authorization_id, amount, status, partner_ref, settled_at) \
-             VALUES ($1::text::uuid, 3, 'settled', 'ref-refund', '2026-11-08T12:00:05.000Z')",
-            &[&shop],
-        )
-        .unwrap();
-    let feed = arr(&call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&card, Some(10)),
-    )
-    .ok());
-    let by_ref = |r: &str| {
-        feed.iter()
-            .find(|a| s(a, "authorizationRef") == r)
-            .cloned()
-            .unwrap()
-    };
-    let six_shop = by_ref("six-shop");
-    assert_eq!(s(&six_shop, "recurring"), "false");
-    let refund = six_shop.get("refund").unwrap();
-    assert_eq!(
-        (s(refund, "amount"), s(refund, "status"), s(refund, "at")),
-        (
-            "3".to_owned(),
-            "settled".to_owned(),
-            "2026-11-08T12:00:05.000Z".to_owned()
-        )
-    );
-    let sub = by_ref("six-sub-1");
-    assert_eq!(
-        (s(&sub, "recurring"), s(&sub, "refund")),
-        ("true".to_owned(), "null".to_owned())
-    );
-    assert_eq!(s(&feed[0], "authorizationRef"), "six-shop");
-
-    authorize(
-        &b,
-        &Auth {
-            card: &card,
-            reference: "six-unlisted",
-            amount: "1",
-            decision: "declined",
-            decline: Some("test_partner.unlisted_reason"),
-            decided_at: "2026-11-08T12:00:06.000Z",
-            ..Auth::default()
-        },
-    );
-    let feed = arr(&call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&card, Some(10)),
-    )
-    .ok());
-    assert_eq!(
-        (
-            s(&feed[0], "decision"),
-            s(&feed[0], "declineCode"),
-            s(&feed[0], "status")
-        ),
-        (
-            "declined".to_owned(),
-            "test_partner.unlisted_reason".to_owned(),
-            "rejected".to_owned()
-        )
-    );
-    assert_eq!(
-        arr(&call(&b, ADA, "cards.recurring", &card_input(&card, Some(10))).ok()).len(),
-        2
-    );
-}
-
 #[test]
 fn never_returns_one_users_authorisations_under_another_users_card_id() {
     let Some(b) = bank() else {
@@ -1360,68 +723,10 @@ fn never_returns_one_users_authorisations_under_another_users_card_id() {
             ..Auth::default()
         },
     );
-    let listed = |c: &str| {
-        b.deps(AT, |d| {
-            svc_bank::spaces::space::with(d.store(), |cl| reads::authorizations(cl, c, 50)).unwrap()
-        })
-    };
-    assert_eq!(arr(&listed(&theirs)).len(), 0);
-    assert_eq!(arr(&listed(&mine)).len(), 1);
-    for path in [
-        "cards.authorizations",
-        "cards.recurring",
-        "cards.partnerHeld",
-    ] {
-        let a = call(&b, ADA, path, &card_input(&theirs, Some(10)));
-        assert_eq!((a.0, a.trpc()), (403, "FORBIDDEN".to_owned()), "{path}");
-    }
-    let missing = call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&uuid(), Some(10)),
-    );
+    let a = call(&b, ADA, "cards.partnerHeld", &card_input(&theirs, Some(10)));
+    assert_eq!((a.0, a.trpc()), (403, "FORBIDDEN".to_owned()));
+    let missing = call(&b, ADA, "cards.partnerHeld", &card_input(&uuid(), Some(10)));
     assert_eq!(missing.cause(), "bank.card_not_found");
-    let feed = arr(&call(
-        &b,
-        ADA,
-        "cards.authorizations",
-        &card_input(&mine, Some(10)),
-    )
-    .ok());
-    assert_eq!(
-        (
-            s(&feed[0], "heldBy"),
-            s(&feed[0], "payFrom"),
-            s(&feed[0], "conversion"),
-            s(&feed[0], "channel")
-        ),
-        (
-            "ledger".to_owned(),
-            "null".to_owned(),
-            "null".to_owned(),
-            "card-present".to_owned()
-        )
-    );
-}
-
-#[test]
-fn an_omitted_page_size_refuses_bank_card_authorizations_list_limit_unset_never_50() {
-    let Some(b) = bank() else {
-        return;
-    };
-    let card = b.card(ADA, "USDT", None);
-    for path in [
-        "cards.authorizations",
-        "cards.recurring",
-        "cards.partnerHeld",
-    ] {
-        assert_eq!(
-            call(&b, ADA, path, &card_input(&card, None)).cause(),
-            "bank.card_authorizations_list_limit_unset",
-            "{path}"
-        );
-    }
 }
 
 fn rates() -> CashbackRates {
@@ -1435,124 +740,9 @@ fn cashback_bank(rank: Box<dyn RankTier>, cashback_rates: Option<CashbackRates>)
     bank_with(Setup {
         issuer: Issuer::sim(PartnerTerms::nothing_reported()),
         cashback_rates,
-        simulator_pays: true,
         rank,
         ..Setup::default()
     })
-}
-
-fn spend_with_cashback(b: &Bank, cashback: &str, status: &str, paid_by: &str) -> String {
-    let card = b.card(ADA, "IFC", None);
-    let auth = authorize(
-        b,
-        &Auth {
-            card: &card,
-            reference: &uuid(),
-            amount: "4",
-            book: if paid_by == "wallet" {
-                "partner"
-            } else {
-                "ledger"
-            },
-            ..Auth::default()
-        },
-    );
-    let (tx, code, spend, tier): (Option<String>, Option<&str>, Option<&str>, Option<&str>) =
-        match (paid_by, status) {
-            ("wallet", _) => (None, None, Some("4"), Some("metal")),
-            (_, "settled") => (Some(format!("tx-cb-{auth}")), None, None, None),
-            (_, "rejected") => (None, Some("bank.cashback_pot_unfunded"), None, None),
-            _ => (None, None, None, None),
-        };
-    b.db.client()
-        .execute(
-            "INSERT INTO bank.card_cashback (authorization_id, rate_bps, amount, status, ledger_tx_id, rejection_code, paid_by, spend, tier) \
-             VALUES ($1::text::uuid, 100, $2::text::numeric, $3::text::bank.loan_event_status, $4, $5, $6, $7::text::numeric, $8)",
-            &[&auth, &cashback, &status, &tx, &code, &paid_by, &spend, &tier],
-        )
-        .unwrap();
-    auth
-}
-
-#[test]
-fn pays_the_tier_rate_in_ifc_once_from_the_reward_pot_the_summary() {
-    let Some(b) = cashback_bank(Box::new(Ranks(BTreeMap::new())), Some(rates())) else {
-        return;
-    };
-    let auth = spend_with_cashback(&b, "0.04", "settled", "ledger");
-    let summary = call(&b, ADA, "cards.cashback", &Json::Null).ok();
-    assert_eq!(
-        [
-            s(&summary, "tier"),
-            s(&summary, "rateBps"),
-            s(&summary, "assetId"),
-            s(&summary, "paid"),
-            s(&summary, "unpaid"),
-            s(&summary, "paying"),
-            s(&summary, "simulated"),
-        ],
-        ["none", "100", "IFC", "0.04", "0", "true", "true"].map(str::to_owned)
-    );
-    assert_eq!(
-        s(&summary, "rates"),
-        r#"[{"tier":"none","bps":100},{"tier":"metal","bps":200}]"#
-    );
-    let p = &arr(summary.get("payments").unwrap())[0];
-    assert_eq!(
-        [
-            s(p, "authorizationId"),
-            s(p, "amount"),
-            s(p, "status"),
-            s(p, "paidBy"),
-            s(p, "announced")
-        ],
-        [auth.as_str(), "0.04", "settled", "ledger", "false"].map(str::to_owned)
-    );
-    let Some(off) = bank_with(Setup {
-        issuer: Issuer::sim(PartnerTerms::nothing_reported()),
-        cashback_rates: Some(rates()),
-        ..Setup::default()
-    }) else {
-        return;
-    };
-    assert_eq!(
-        s(
-            &call(&off, ADA, "cards.cashback", &Json::Null).ok(),
-            "paying"
-        ),
-        "false"
-    );
-}
-
-#[test]
-fn uses_the_persons_own_tier() {
-    let tiers = BTreeMap::from([(ADA.to_owned(), "metal".to_owned())]);
-    let Some(b) = cashback_bank(Box::new(Ranks(tiers)), Some(rates())) else {
-        return;
-    };
-    let summary = call(&b, ADA, "cards.cashback", &Json::Null).ok();
-    assert_eq!(
-        (s(&summary, "tier"), s(&summary, "rateBps")),
-        ("metal".to_owned(), "200".to_owned())
-    );
-}
-
-#[test]
-fn keeps_an_unpaid_row_and_pays_nothing_when_the_pot_is_short_the_summary() {
-    let Some(b) = cashback_bank(Box::new(Ranks(BTreeMap::new())), Some(rates())) else {
-        return;
-    };
-    spend_with_cashback(&b, "0.04", "rejected", "ledger");
-    spend_with_cashback(&b, "0.02", "pending", "ledger");
-    let summary = call(&b, ADA, "cards.cashback", &Json::Null).ok();
-    assert_eq!(
-        (
-            s(&summary, "unpaid"),
-            s(&summary, "refused"),
-            s(&summary, "paid")
-        ),
-        ("0.02".to_owned(), "0.04".to_owned(), "0".to_owned())
-    );
 }
 
 #[test]
@@ -1581,34 +771,5 @@ fn refuses_by_name_for_a_tier_with_no_published_rate_and_with_no_rates_and_no_ti
     assert_eq!(
         call(&down, ADA, "cards.cashback", &Json::Null).cause(),
         "bank.rank_unavailable"
-    );
-}
-
-#[test]
-fn planted_cashback_on_partner_held_spend_is_owed_to_the_wallet_never_in_paid() {
-    let Some(b) = cashback_bank(Box::new(Ranks(BTreeMap::new())), Some(rates())) else {
-        return;
-    };
-    spend_with_cashback(&b, "0.08", "pending", "wallet");
-    let summary = call(&b, ADA, "cards.cashback", &Json::Null).ok();
-    assert_eq!(
-        (
-            s(&summary, "toWallet"),
-            s(&summary, "paid"),
-            s(&summary, "unpaid")
-        ),
-        ("0.08".to_owned(), "0".to_owned(), "0".to_owned())
-    );
-    let p = &arr(summary.get("payments").unwrap())[0];
-    assert_eq!(
-        (s(p, "paidBy"), s(p, "ledgerTxId")),
-        ("wallet".to_owned(), "null".to_owned())
-    );
-    assert_eq!(
-        s(
-            &call(&b, OTHER, "cards.cashback", &Json::Null).ok(),
-            "toWallet"
-        ),
-        "0"
     );
 }

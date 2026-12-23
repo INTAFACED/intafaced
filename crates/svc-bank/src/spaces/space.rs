@@ -365,39 +365,6 @@ pub fn create_within_limit(
     })
 }
 
-pub fn unarchive_within_limit(pool: &Store, rules: &Rules, space_id: &str) -> Result<(), Refusal> {
-    let space = with(pool, |c| get(c, space_id))?;
-    if !space.primary() && space.archived_at.is_some() {
-        let max = require_space_limit(rules.space_limit.as_deref())?;
-        return under_space_lock(pool, &space.user_id, |tx| {
-            assert_room(tx, &space.user_id, max)?;
-            restore_currency(tx, &space.user_id, &space.asset_id)?;
-            tx.execute(
-                "UPDATE bank.spaces SET archived_at = NULL, updated_at = now() \
-                 WHERE id = $1::text::uuid AND archived_at IS NOT NULL",
-                &[&space_id],
-            )
-            .map_err(|e| pg(&e))?;
-            Ok(())
-        });
-    }
-    let space = with(pool, |c| get(c, space_id))?;
-    if space.primary() {
-        return Err(primary_not_archivable());
-    }
-    if space.archived_at.is_none() {
-        return Ok(());
-    }
-    with(pool, |c| {
-        c.execute(
-            "UPDATE bank.spaces SET archived_at = NULL, updated_at = now() WHERE id = $1::text::uuid AND archived_at IS NOT NULL",
-            &[&space_id],
-        )
-        .map_err(|e| pg(&e))?;
-        Ok(())
-    })
-}
-
 pub fn archive(pool: &Store, space_id: &str) -> Result<(), Refusal> {
     let space = with(pool, |c| get(c, space_id))?;
     if space.primary() {

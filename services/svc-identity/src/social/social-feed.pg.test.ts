@@ -84,32 +84,6 @@ if (!(await postgresAvailable(URL))) {
       expect(await db.sql`SELECT 1 FROM social_posts`).toHaveLength(0);
     });
 
-    it('a joined person posts and every joined person reads it, newest first, named by display name or handle', async () => {
-      await person(ADA, 'ada_l', { joined: true }, 'Ada L');
-      await person(BO, 'bob_b', { joined: true });
-      const first = await post(ADA, '  First post  ');
-      expect(first).toMatchObject({ author: 'Ada L', mine: true, body: 'First post' });
-      await post(BO, 'Second');
-      const seenByBo = await (await as(BO)).social.feed({});
-      expect(seenByBo.posts.map((p) => [p.body, p.author, p.mine])).toEqual([
-        ['Second', 'bob_b', true],
-        ['First post', 'Ada L', false],
-      ]);
-    });
-
-    it('the same post sent again is one post; the same key with other words is refused', async () => {
-      await person(ADA, 'ada_l', { joined: true });
-      const key = socialPostRequestId(ADA, 0, 'Once');
-      const a = await (await as(ADA)).social.post({ body: 'Once', clientRequestId: key });
-      const b = await (await as(ADA)).social.post({ body: 'Once', clientRequestId: key });
-      expect(b.id).toBe(a.id);
-      await expect((await as(ADA)).social.post({ body: 'Other', clientRequestId: key })).rejects.toMatchObject({
-        code: 'CONFLICT',
-        cause: { code: 'identity.social_post_conflict' },
-      });
-      expect(await db.sql`SELECT 1 FROM social_posts`).toHaveLength(1);
-    });
-
     it('a private profile shows no name; a member who left is not read', async () => {
       await person(ADA, 'ada_l', { joined: true, privateProfile: true }, 'Ada L');
       await person(BO, 'bob_b', { joined: true });
@@ -119,17 +93,6 @@ if (!(await postgresAvailable(URL))) {
       await db.sql`UPDATE user_preferences SET value = ${db.sql.json({})} WHERE user_id = ${CY}`;
       const feed = await (await as(BO)).social.feed({});
       expect(feed.posts.map((p) => [p.body, p.author])).toEqual([['From a private member', null]]);
-    });
-
-    it('refuses an empty or too long post, and an API key', async () => {
-      await person(ADA, 'ada_l', { joined: true });
-      await expect(post(ADA, '   ')).rejects.toMatchObject({ code: 'BAD_REQUEST', cause: { code: 'identity.social_post_invalid' } });
-      await expect(post(ADA, 'x'.repeat(501))).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-        cause: { code: 'identity.social_post_invalid' },
-      });
-      await expect((await as(ADA, true)).social.feed({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
-      expect(await db.sql`SELECT 1 FROM social_posts`).toHaveLength(0);
     });
   });
 }

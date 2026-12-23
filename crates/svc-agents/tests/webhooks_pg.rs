@@ -18,7 +18,7 @@ use service_kit::money::{Amount, parse_amount};
 use service_kit::server::Request;
 use service_kit::time::Instant;
 use support::TestDb;
-use svc_agents::background::{self, Settings};
+use svc_agents::background::Settings;
 use svc_agents::db;
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth};
 use svc_agents::gateway::Gateway;
@@ -27,11 +27,9 @@ use svc_agents::gateway::providers::{MockOptions, MockProvider};
 use svc_agents::gateway::readiness::ReadyInput;
 use svc_agents::gateway::routing::{RoutingTable, parse_routing_table, unpriced};
 use svc_agents::metering::Metering;
-use svc_agents::metering::ports::{
-    Bus, Collected, HeldBy, Ledger, LedgerError, PaymentUnavailable, Recipe, UsagePayment,
-};
+use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
+use svc_agents::runtime::Runtime;
 use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
-use svc_agents::runtime::{Rt, Runtime};
 use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 use svc_agents::webhooks::RunWebhooks;
 use svc_agents::webhooks::pinned_post::{PinnedPost, Transport};
@@ -41,25 +39,29 @@ type Book = (BTreeMap<String, String>, BTreeMap<String, Amount>);
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<Book>>);
 
+impl FakeLedger {
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.0.contains_key(&key) {
+            return true;
+        }
+        let have = b.1.get(user).copied().unwrap_or(Amount::ZERO);
+        if have < amount {
+            return false;
+        }
+        *b.1.entry(user.to_owned()).or_default() -= amount;
+        b.0.insert(key, "paid".to_owned());
+        true
+    }
+}
+
 impl Ledger for FakeLedger {
     fn post_recipe(&self, recipe: &Recipe) -> Result<String, LedgerError> {
         let mut b = self.0.lock().unwrap();
         let key = recipe.idempotency_key();
         if let Some(tx) = b.0.get(&key) {
             return Ok(tx.clone());
-        }
-        if let Recipe::FeeCharge {
-            user_id, amount, ..
-        } = recipe
-        {
-            let have = b.1.get(user_id).copied().unwrap_or(Amount::ZERO);
-            if have < *amount {
-                return Err(LedgerError {
-                    code: Some("ledger.insufficient_funds".to_owned()),
-                    message: "Insufficient funds".to_owned(),
-                });
-            }
-            *b.1.entry(user_id.clone()).or_default() -= *amount;
         }
         let tx = format!("tx-{}", b.0.len() + 1);
         b.0.insert(key, tx.clone());
@@ -72,24 +74,6 @@ struct NoBus;
 impl Bus for NoBus {
     fn publish(&self, _: &str, _: &str, _: &Json) -> Result<(), String> {
         Ok(())
-    }
-}
-
-struct LedgerPays;
-
-impl UsagePayment for LedgerPays {
-    fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
-        Ok(HeldBy::Ledger)
-    }
-    fn collect(
-        &self,
-        _: &str,
-        _: &str,
-        _: Amount,
-        _: &str,
-        _: Option<&str>,
-    ) -> Result<Collected, PaymentUnavailable> {
-        Ok(Collected::Refused("not_partner_held".to_owned()))
     }
 }
 
@@ -185,7 +169,10 @@ impl World {
         let mut m = Metering::unwired("IFC", 60);
         m.enabled = true;
         m.ledger = Box::new(ledger.clone());
-        m.payment = Box::new(LedgerPays);
+        m.payment = Box::new(support::TestPartner({
+            let book = ledger.clone();
+            move |key: &str, user: &str, amount| book.take(key, user, amount)
+        }));
         m.bus = Box::new(NoBus);
         let mut rt = Runtime::unwired();
         rt.spend = false;
@@ -262,17 +249,6 @@ impl World {
             .iter()
             .map(|p| json::parse(&p.body).unwrap())
             .collect()
-    }
-
-    fn tick(&self) {
-        let x = Rt {
-            rt: self.door.runtime(),
-            pool: self.door.store().pool().unwrap(),
-            gateway: &self.door.gateway().gateway,
-            m: self.door.metering(),
-            now: now(),
-        };
-        background::advance(&x, 0, 50).unwrap();
     }
 }
 
@@ -546,53 +522,6 @@ fn a_key_with_agents_read_registers_once_and_the_secret_is_shown_on_the_register
 }
 
 #[test]
-fn a_key_cannot_start_a_run_and_nothing_is_stored() {
-    let w = world_or_skip!();
-    let d = &w.door;
-    let session = open_session(d, USER);
-    for scopes in [&["agents:read"][..], &["agents:read", "agents:execute"][..]] {
-        assert_eq!(
-            refused(call(
-                d,
-                &key(USER, scopes),
-                "session.open",
-                &Json::obj([("agentId", Json::str("probe"))]),
-                false
-            )),
-            (
-                "FORBIDDEN".to_owned(),
-                "agents.execute_person_only".to_owned()
-            )
-        );
-        assert_eq!(
-            refused(call(
-                d,
-                &key(USER, scopes),
-                "run.background.start",
-                &Json::obj([
-                    ("sessionId", Json::str(session.clone())),
-                    ("requestId", Json::str("webhooks:db:by-key")),
-                    ("task", Json::str("plan")),
-                    ("ask", Json::str(ASK)),
-                    ("steps", Json::int(1)),
-                    ("notice", Json::str("inapp")),
-                ]),
-                false
-            )),
-            (
-                "FORBIDDEN".to_owned(),
-                "agents.execute_person_only".to_owned()
-            )
-        );
-    }
-    assert_eq!(
-        w.count("SELECT count(*) FROM agents.session_background_runs"),
-        0
-    );
-    assert_eq!(w.count("SELECT count(*) FROM agents.agent_runs"), 0);
-}
-
-#[test]
 fn each_run_the_person_ends_after_registering_is_delivered_once_signed_with_no_prompt() {
     let w = world_or_skip!();
     let d = &w.door;
@@ -716,108 +645,4 @@ fn sorted(v: &Json) -> Json {
         Json::Array(a) => Json::Array(a.iter().map(sorted).collect()),
         other => other.clone(),
     }
-}
-
-#[test]
-fn a_background_run_is_delivered_once_when_it_completes_with_its_last_reply_and_summed_cost() {
-    let w = world_or_skip!();
-    let d = &w.door;
-    let _ = ok(register(d, &reader(USER), ENDPOINT, HOOK));
-    let session = open_session(d, USER);
-    let run = ok(call(
-        d,
-        &person(USER),
-        "run.background.start",
-        &Json::obj([
-            ("sessionId", Json::str(session.clone())),
-            ("requestId", Json::str("webhooks:db:bg")),
-            ("task", Json::str("plan")),
-            ("ask", Json::str(ASK)),
-            ("steps", Json::int(2)),
-            ("notice", Json::str("inapp")),
-        ]),
-        false,
-    ));
-    let run_id = s(&run, "runId");
-    for _ in 0..6 {
-        w.tick();
-    }
-    let done = ok(call(
-        d,
-        &person(USER),
-        "run.background.get",
-        &Json::obj([("runId", Json::str(run_id.clone()))]),
-        true,
-    ));
-    assert_eq!(s(&done, "state"), "completed");
-    assert_eq!(w.drain(), 1);
-    let sum: Amount = arr(done.get("steps").unwrap())
-        .iter()
-        .map(|st| parse_amount(&s(st, "cost")).unwrap())
-        .sum();
-    let posted = w.posted();
-    assert_eq!(posted.len(), 1);
-    let cost = s(&posted[0], "cost");
-    assert_eq!(
-        sorted(&posted[0]),
-        sorted(&Json::obj([
-            (
-                "id",
-                Json::str(format!("agents.background_run.finished:{run_id}:1"))
-            ),
-            ("type", Json::str("agents.run.finished")),
-            ("kind", Json::str("background")),
-            ("runId", Json::str(run_id.clone())),
-            ("sessionId", Json::str(session)),
-            ("agentId", Json::str("probe")),
-            ("state", Json::str("completed")),
-            ("reply", done.get("reply").cloned().unwrap()),
-            ("cost", Json::str(cost.clone())),
-            ("assetId", Json::str("IFC")),
-            ("refusalCodes", Json::Array(Vec::new())),
-        ]))
-    );
-    assert_eq!(parse_amount(&cost).unwrap(), sum);
-    assert!(!w.posts()[0].body.contains(ASK));
-    w.tick();
-    assert_eq!(w.drain(), 0);
-}
-
-#[test]
-fn an_endpoint_that_does_not_take_the_post_is_marked_failed_once_and_the_run_is_unchanged() {
-    let w = world_or_skip!();
-    let d = &w.door;
-    let _ = ok(register(d, &reader(USER), ENDPOINT, HOOK));
-    *w.recorder.answer.lock().unwrap() = 500;
-    let ran = ok(room_run(d, USER, "webhooks:db:fails").1);
-    let run_id = s(&ran, "runId");
-    assert_eq!(w.drain(), 1);
-    assert_eq!(w.drain(), 0);
-    let read = arr(&deliveries(d, &reader(USER), None));
-    assert_eq!(read.len(), 1);
-    assert_eq!(s(&read[0], "runId"), run_id);
-    assert_eq!(s(&read[0], "state"), "failed");
-    assert_eq!(read[0].get("attempts"), Some(&Json::int(1)));
-    assert_eq!(read[0].get("lastStatus"), Some(&Json::int(500)));
-    let got = ok(call(
-        d,
-        &reader(USER),
-        "run.get",
-        &Json::obj([("runId", Json::str(run_id))]),
-        true,
-    ));
-    assert_eq!(s(&got, "state"), "completed");
-}
-
-#[test]
-fn with_no_webhooks_wired_every_webhook_call_refuses_by_name() {
-    let w = world_or_skip!();
-    let bare = World::door_of(&w.db, &w.ledger, table(), None);
-    assert_eq!(
-        refused(list(&bare, &reader(USER))),
-        (
-            "PRECONDITION_FAILED".to_owned(),
-            "agents.webhooks_unwired".to_owned()
-        )
-    );
 }

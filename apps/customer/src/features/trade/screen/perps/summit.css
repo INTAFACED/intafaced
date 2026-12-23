@@ -835,6 +835,9 @@
     & [role='alert'] {
       color: var(--lit-down-text);
     }
+    & .lt-note-warn {
+      color: var(--lit-warn-text);
+    }
     & .sm-leverage {
       border-block-start: 1px solid var(--sm-line);
     }

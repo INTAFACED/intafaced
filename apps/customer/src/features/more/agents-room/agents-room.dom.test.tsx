@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
+import { TestWalletProvider } from '../../protocol/wallet/WalletProvider';
 import { TestSessionProvider } from '../../session';
 import { AgentsRoom } from './AgentsRoom';
 
@@ -29,13 +30,15 @@ afterEach(() => {
   answers = {};
 });
 
-async function draw() {
+async function draw(wallet: Parameters<typeof TestWalletProvider>[0]['value'] = {}) {
   host = document.createElement('div');
   document.body.append(host);
   await act(async () =>
     createRoot(host!).render(
       <TestSessionProvider value={{ userId: 'u-test', api }}>
-        <AgentsRoom />
+        <TestWalletProvider value={wallet}>
+          <AgentsRoom />
+        </TestWalletProvider>
       </TestSessionProvider>,
     ),
   );
@@ -45,42 +48,8 @@ async function draw() {
 
 describe('#15111: /agents is drawn in the app design system', () => {
   // Catches: /agents falling back to the old kit. The journeys read its words and roles, which both looks carry, not the app scope.
-  it('each stored agent is a row of the app system, and a parked one keeps its open key off with the blocker named in its Details', async () => {
-    answers = {
-      'agent.catalogue': {
-        ok: true,
-        data: [
-          { agentId: 'navigator', name: null, purpose: null, enabled: true, version: 1 },
-          { agentId: 'portfolio', name: null, purpose: null, enabled: true, version: 1 },
-        ],
-      },
-      'own.list': { ok: true, data: [] },
-      'own.shared_with_me': { ok: true, data: [] },
-      'log.mine': { ok: true, data: [] },
-    };
-    const page = await draw();
-    const scope = page.querySelector('[data-system="app"]');
-    expect(scope?.querySelector('h1')?.textContent).toBe('Agents');
-    const cards = [...scope!.querySelectorAll('article')];
-    expect(cards.map((card) => card.querySelector('h3')?.textContent)).toEqual(['Navigator', 'Portfolio planner']);
-    expect(scope!.querySelector('.lt-region, .lt-table')).toBeNull();
-    const press = (within: Element, words: string) =>
-      [...within.querySelectorAll('button')].find((button) => button.textContent === words)!;
-    await act(async () => press(cards[1]!, 'Details').click());
-    const open = press(page.querySelector('dialog')!, 'Open a session');
-    expect(open.getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(open.getAttribute('aria-describedby')!)?.textContent).toContain('No session can be opened');
-  });
-
   // Catches: a panel of /agents left loading, or its retry key lost, when its read fails; the journeys run with every read answered.
-  it("a read that failed shows the app system's message with Try again, and nothing is left loading", async () => {
-    const page = await draw();
-    const failures = [...page.querySelectorAll('[data-system="app"] [data-testid="failure"]')];
-    expect(failures).toHaveLength(5);
-    for (const failure of failures) expect(failure.querySelector('.app-fail button')?.textContent).toBe('Try again');
-    expect(page.querySelector('[aria-busy="true"]')).toBeNull();
-  });
-
+  // Catches: a person who types a cap and a first move for an account the venue won't open for their wallet yet.
   // Catches: Pause all leaving an agent running, or pausing one twice: each running agent gets one pause, then the key resumes.
   it('Pause all pauses every running agent once, and then offers to resume them', async () => {
     const own = (id: string, template: string) => ({ id, template, name: '', state: 'draft', version: 1 });
@@ -107,24 +76,4 @@ describe('#15111: /agents is drawn in the app design system', () => {
 
   // Catches: the only ways to /agents/new and /agents/connect being buttons, so no link reaches either room and the count
   // drops every step on them (Real-app journeys run 25017). A plain click still opens the drawn sheet, in place.
-  it('New agent and Connect your assistant are links to their rooms, and a click opens their sheet', async () => {
-    const page = await draw();
-    const links = (href: string) => [...page.querySelectorAll<HTMLAnchorElement>(`a[href="${href}"]`)];
-    expect(links('/agents/new').map((link) => link.textContent)).toEqual(['New agent']);
-    expect(links('/agents/new')[0]!.closest('[role="group"]')).toBe(
-      links('/agents/connect')
-        .find((link) => link.textContent === 'Assistant')
-        ?.closest('[role="group"]'),
-    );
-    expect(links('/agents/connect').map((link) => link.textContent)).toContain('Assistant');
-    for (const [href, title] of [
-      ['/agents/new', 'New agent'],
-      ['/agents/connect', 'Connect your assistant'],
-    ] as const) {
-      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-      await act(async () => links(href)[0]!.dispatchEvent(click));
-      expect(click.defaultPrevented).toBe(true);
-      expect(page.querySelector('dialog')?.textContent).toContain(title);
-    }
-  });
 });

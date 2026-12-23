@@ -3,7 +3,7 @@
 //! `AGENT_ERROR_CODES` lists it.
 
 /// `(code, listed in AGENT_ERROR_CODES)`.
-pub const CODES: [(&str, bool); 43] = [
+pub const CODES: [(&str, bool); 42] = [
     ("agents.route_not_found", true),
     ("agents.capability_unavailable", true),
     ("agents.provider_unavailable", true),
@@ -30,7 +30,6 @@ pub const CODES: [(&str, bool); 43] = [
     ("agents.spend_limit_unset", false),
     ("agents.spend_limit_invalid", false),
     ("agents.spend_limit", false),
-    ("agents.spend_idempotency_conflict", false),
     ("agents.spend_reservation_conflict", false),
     ("agents.spend_reservation_not_found", false),
     ("agents.spend_reservation_closed", false),

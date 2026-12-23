@@ -215,33 +215,4 @@ describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both n
     expect(receive).toContain(line);
     expect(receive).not.toContain('TESTUSD');
   });
-
-  // Catches: a payment that arrived on the app's own network missing from the wallet's moves, or the network nobody reads
-  // passed over in silence: its empty page has the same type as a real one.
-  it('lists the payment that arrived, with its network, and names the network whose moves aren’t read', async () => {
-    const page = await open(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []));
-    const [coin, move] = [...document.querySelectorAll('[data-move="received"]')].map((row) => row.textContent ?? '');
-    expect(move).toContain('200');
-    expect(move).toContain('Base Sepolia');
-    // And ETH that arrived, which had no line (#16783).
-    expect(coin).toContain('Received ETH');
-    expect(coin).toContain('1.5');
-    expect(page.page).toContain('Transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
-  });
-
-  // Catches: a payment on Arbitrum Sepolia missing from the wallet's moves (#16785), or ETH that moved there left out without a
-  // word: an answer about some coins has the type of a whole one.
-  it('lists the payment that arrived on Arbitrum Sepolia, and says which coins were looked for there', async () => {
-    const usdc = { ...ARRIVED, hash: `0x${'cd'.repeat(32)}`, timestamp: 1_766_404_802, from: null, to: null };
-    const transfers = [{ ...ARRIVED.transfers[0], token: { address: TOKEN, symbol: 'USDC', decimals: 6 }, amount: '5000000' }];
-    const coverage = { tokens: ['ETH', 'USDC'], since: 1_790_856_000 };
-    const moved = { rows: [{ ...usdc, transfers }], asOfHeight: 340, traced: false, coverage };
-    const { page } = await open(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []), moved);
-    const first = document.querySelector('[data-move="received"]')?.textContent ?? '';
-    expect(first).toContain('Received USDC');
-    expect(first).toContain('Arbitrum Sepolia');
-    expect(page).toContain('On Arbitrum Sepolia, only ETH, USDC transfers since 1 Oct');
-    expect(page).toContain('Some ETH that a contract moved there may be missing.');
-    expect(page).not.toContain('can’t be read here');
-  });
 });

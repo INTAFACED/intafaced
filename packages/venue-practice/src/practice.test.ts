@@ -179,6 +179,24 @@ describe('an order', () => {
     expect(f((await fillsOf(w, ann)).at(-1)!.price)).toBe('100020');
   });
 
+  // Catches: an order filled from the book in wide steps, where a level is many prices joined at one that nobody may have offered.
+  it('never meets the book in wide steps, which is only there to look at', async () => {
+    const w = btc();
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    w.wide.set('BTC 3', { coin: 'BTC', timeMs: w.now, bids: [{ px: '99000', sz: '400' }], asks: [{ px: '100500', sz: '300' }] });
+    const seen = await w.venue.wideBook(BTC, 3);
+    expect(seen.value).toEqual({
+      symbol: BTC,
+      bids: [{ price: a('99000'), amount: a('400') }],
+      asks: [{ price: a('100500'), amount: a('300') }],
+    });
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['100010']);
+    expect(await codeOf(w.venue.wideBook(BTC, 4))).toBe('venue_down');
+    w.venue.onAway(['BTC'], 'the line dropped');
+    expect(await codeOf(w.venue.wideBook(BTC, 3))).toBe('feed_stale');
+  });
+
   // Catches: a limit that fills because its price was printed, with everybody ahead of it still waiting (the trial's 8 of 8 resting limits).
   it('that rests waits its turn behind the real size at its price, then fills at its own price', async () => {
     const w = btc();
@@ -205,6 +223,30 @@ describe('an order', () => {
     expect((await fillsOf(w, ben)).map((x) => f(x.price))).toEqual(['100000']);
     expect(await fillsOf(w, ann)).toHaveLength(0);
     expect((await openOf(w, ann)).length).toBe(1);
+  });
+
+  // Catches: closing at the market that takes a waiting entry and its stop away far below, only because its worst price lies lower still.
+  it('takes an own waiting order away only where it would really meet it', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    const waits = [order('buy', { amount: '0.01', price: '99995' }), order('buy', { amount: '0.01', price: '99000' })];
+    for (const one of waits) await send(w, ann, one);
+    const left = async () => (await openOf(w, ann)).map((o) => f(o.price)).sort();
+    // all of it fills above both
+    await send(w, ann, market('sell', { amount: '0.02', price: '90000', reduceOnly: true }));
+    expect(await left()).toEqual(['99000', '99995']);
+    w.now += 1;
+    const [near, deep] = [
+      { px: '100000', sz: '0.03' },
+      { px: '99990', sz: '1' },
+    ];
+    w.venue.onBook({ coin: 'BTC', timeMs: w.now, bids: [near, deep], asks: [{ px: '100010', sz: '100' }] });
+    await send(w, ann, market('sell', { amount: '0.05', price: '90000', reduceOnly: true }));
+    expect(await left()).toEqual(['99000']);
+    // it wants more than the whole book has: everything down to its worst price is met
+    w.book('BTC', { bid: '100000', ask: '100010', size: '0.01' });
+    await send(w, ann, market('sell', { amount: '0.03', price: '98000', reduceOnly: true }));
+    expect(await left()).toEqual([]);
   });
 
   // Catches: a buy and a sell limit refused side by side, or both sides' margin forgotten.

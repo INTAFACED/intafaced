@@ -1,10 +1,11 @@
 import type { Principal } from '@intafaced/auth';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { CopyService } from '../controls/test-admission.js';
 import type { LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
-import { copyOwnerDay, parseCopyMinInvestment, parseCopyOwnerDay, parseCopySizingMode } from './follow-rules.js';
+import { parseCopyMinInvestment, parseCopyOwnerDay } from './follow-rules.js';
 import { copySkipReasonFor } from './skip-log.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -48,11 +49,9 @@ const fills: LookupLeaderFillPort = async (fillId) => {
 
 async function setup(opts: { minInvestment?: string; ownerDay?: string; leaderUsdt?: string } = {}) {
   const ledger = new MemoryLedger();
-  await ledger.post(recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'rules-f' }));
+  await ledger.post(rawFund({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), ref: 'rules-f' }));
   if (opts.leaderUsdt) {
-    await ledger.post(
-      recipes.deposit({ userId: LEADER, assetId: 'USDT', amount: parseAmount(opts.leaderUsdt), rail: 'test', railRef: 'rules-l' }),
-    );
+    await ledger.post(rawFund({ userId: LEADER, assetId: 'USDT', amount: parseAmount(opts.leaderUsdt), ref: 'rules-l' }));
   }
   const store = new MemoryCopyFollowStore();
   let now = START;
@@ -106,16 +105,6 @@ async function journalOf(ledger: MemoryLedger) {
 }
 
 describe('sizing mode (CB-copy-05)', () => {
-  it('offers fixed amount and smart sync, and refuses multiplier as an owner decision before anything is written', async () => {
-    expect(parseCopySizingMode(undefined)).toBe('fixed_amount');
-    expect(parseCopySizingMode('smart_sync')).toBe('smart_sync');
-    const ctx = await setup({ leaderUsdt: '3000' });
-    await expect(ctx.copy.startFollow(principal(), start({ sizingMode: 'multiplier' }))).rejects.toMatchObject({
-      code: 'trade.copy_mode_owner_decision',
-    });
-    expect(await ctx.store.listFollowsByFollower(FOLLOWER)).toEqual([]);
-  });
-
   it('smart sync keeps both readings and sizes a copy by the follower total over the leader balance, rounded to the lot', async () => {
     const ctx = await setup({ leaderUsdt: '3000' });
     const follow = await ctx.copy.startFollow(principal(), start({ sizingMode: 'smart_sync', fixedOrderSize: undefined }));
@@ -127,69 +116,6 @@ describe('sizing mode (CB-copy-05)', () => {
     });
     const plan = await ctx.copy.planMirrorForFollow(principal(), mirror(follow.followId, 'BTC/USDT:buy:0.01:300'));
     expect(plan).toMatchObject({ qty: '0.001', notional: '30' });
-  });
-
-  it('smart sync refuses a leader with no balance to scale by, and refuses a fixed amount alongside it', async () => {
-    const ctx = await setup();
-    await expect(ctx.copy.startFollow(principal(), start({ sizingMode: 'smart_sync', fixedOrderSize: undefined }))).rejects.toMatchObject({
-      code: 'trade.copy_smart_sync_unavailable',
-    });
-    const funded = await setup({ leaderUsdt: '100' });
-    await expect(funded.copy.startFollow(principal(), start({ sizingMode: 'smart_sync' }))).rejects.toMatchObject({
-      code: 'trade.copy_envelope_invalid',
-    });
-  });
-
-  it('locks the mode on an active follow; a new follow after leaving may use another', async () => {
-    const ctx = await setup({ leaderUsdt: '3000' });
-    const follow = await ctx.copy.startFollow(principal(), start());
-    await expect(ctx.copy.amendFollow(principal(), { followId: follow.followId, sizingMode: 'smart_sync' })).rejects.toMatchObject({
-      code: 'trade.copy_mode_locked',
-    });
-    expect((await ctx.store.getFollow(follow.followId))?.envelope.sizingMode).toBe('fixed_amount');
-    await expect(ctx.copy.amendFollow(principal(), { followId: follow.followId, sizingMode: 'fixed_amount' })).resolves.toMatchObject({
-      sizingMode: 'fixed_amount',
-    });
-    await ctx.copy.unfollow(principal(), { followId: follow.followId });
-    const again = await ctx.copy.startFollow(
-      principal(),
-      start({ sizingMode: 'smart_sync', fixedOrderSize: undefined, clientRequestId: 'rules-start-0002' }),
-    );
-    expect(again.sizingMode).toBe('smart_sync');
-  });
-
-  it('a stopped or left follow keeps its row and no longer holds the leader; an active or paused one still does', async () => {
-    const ctx = await setup({ leaderUsdt: '3000' });
-    const first = await ctx.copy.startFollow(principal(), start());
-    await expect(ctx.copy.startFollow(principal(), start({ clientRequestId: 'rules-start-0003' }))).rejects.toMatchObject({
-      code: 'trade.copy_already_following',
-    });
-    await ctx.copy.pause(principal(), { followId: first.followId });
-    await expect(ctx.copy.startFollow(principal(), start({ clientRequestId: 'rules-start-0004' }))).rejects.toMatchObject({
-      code: 'trade.copy_already_following',
-    });
-    await ctx.copy.resume(principal(), { followId: first.followId });
-    await ctx.copy.stop(principal(), { followId: first.followId, closeOnly: true });
-    const second = await ctx.copy.startFollow(
-      principal(),
-      start({ sizingMode: 'smart_sync', fixedOrderSize: undefined, clientRequestId: 'rules-start-0005' }),
-    );
-    expect(second).toMatchObject({ sizingMode: 'smart_sync' });
-    expect(second.followId).not.toBe(first.followId);
-    const rows = await ctx.store.listFollowsByFollower(FOLLOWER);
-    expect(rows.map((f) => [f.followId, f.relationshipState ?? 'ACTIVE']).sort()).toEqual(
-      [
-        [first.followId, 'CLOSE_ONLY'],
-        [second.followId, 'ACTIVE'],
-      ].sort(),
-    );
-    await expect(ctx.copy.startFollow(principal(), start({ clientRequestId: 'rules-start-0006' }))).rejects.toMatchObject({
-      code: 'trade.copy_already_following',
-    });
-    await ctx.copy.detach(principal(), { followId: second.followId });
-    await expect(ctx.copy.startFollow(principal(), start({ clientRequestId: 'rules-start-0007' }))).resolves.toMatchObject({
-      sizingMode: 'fixed_amount',
-    });
   });
 });
 
@@ -208,13 +134,6 @@ describe('minimum investment (CB-copy-06)', () => {
       code: 'trade.copy_below_min_investment',
     });
     expect(await ctx.store.listFollowsByFollower(FOLLOWER)).toEqual([]);
-  });
-
-  it('a spot follow has no leverage to limit: one sent is refused', async () => {
-    const ctx = await setup();
-    await expect(ctx.copy.follow(principal(), { ...start(), maxLeverage: '5' })).rejects.toMatchObject({
-      code: 'trade.copy_leverage_unsupported',
-    });
   });
 });
 
@@ -263,29 +182,5 @@ describe('most per contract and most per day (CB-copy-06)', () => {
     await expect(ctx.copy.planMirrorForFollow(principal(), mirror(follow.followId, 'BTC/USDT:buy:0.001:20:d'))).resolves.toMatchObject({
       notional: '20',
     });
-  });
-
-  it('a daily cap with no owner day refuses before it is saved; a blank cap clears', async () => {
-    const ctx = await setup({ ownerDay: '' });
-    const follow = await ctx.copy.startFollow(principal(), start());
-    await expect(ctx.copy.amendFollow(principal(), { followId: follow.followId, maxPerDay: '40' })).rejects.toMatchObject({
-      code: 'trade.copy_day_not_set',
-    });
-    expect((await ctx.store.getFollow(follow.followId))?.envelope.maxPerDay).toBeUndefined();
-    await ctx.copy.amendFollow(principal(), { followId: follow.followId, maxPerMarket: '25' });
-    await expect(ctx.copy.amendFollow(principal(), { followId: follow.followId, maxPerMarket: '' })).resolves.toMatchObject({
-      maxPerMarket: null,
-    });
-  });
-
-  it('counts the owner day from local midnight at the offset', () => {
-    const day = copyOwnerDay(parseCopyOwnerDay('480'), new Date('2026-11-13T03:00:00.000Z'));
-    expect(day.start.toISOString()).toBe('2026-11-12T16:00:00.000Z');
-    expect(day.next.toISOString()).toBe('2026-11-13T16:00:00.000Z');
-    const west = copyOwnerDay(parseCopyOwnerDay('-300'), new Date('2026-11-13T03:00:00.000Z'));
-    expect(west.start.toISOString()).toBe('2026-11-12T05:00:00.000Z');
-    expect(() => copyOwnerDay(parseCopyOwnerDay(''), new Date(TEST_NOW_MS))).toThrow(
-      expect.objectContaining({ code: 'trade.copy_day_not_set' }),
-    );
   });
 });

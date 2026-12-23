@@ -207,6 +207,7 @@ export interface ProtectionsDeps {
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const REPLACES_MOST = 100;
 const KINDS: ReadonlySet<string> = new Set(Object.keys(FIELDS));
 const SOURCES: ReadonlySet<string> = new Set(['mark', 'last', 'index']);
 
@@ -446,10 +447,10 @@ export class VenueProtections {
     const trailingDistance = FIELDS[kind].includes('trailingDistance') ? positive(req.trailingDistance, 'trailingDistance') : null;
     const attachTo = typeof req.attachTo === 'string' && req.attachTo !== '' ? req.attachTo : null;
     if (attachTo && kind !== 'take_profit' && kind !== 'stop_loss') bad('only a take profit or a stop loss is attached to an entry order');
-    const replaces = req.replaces === undefined || req.replaces === null || req.replaces === '' ? null : req.replaces;
-    if (replaces !== null && (typeof replaces !== 'string' || !/^\S{1,128}$/.test(replaces)))
-      bad("replaces must be the venue's client id of the resting stop or take profit this one replaces");
-    if (replaces !== null && attachTo) bad('an exit attached to an entry replaces nothing');
+    const replaces = [req.replaces ?? []].flat().filter((id) => id !== '');
+    if (replaces.length > REPLACES_MOST || !replaces.every((id): id is string => typeof id === 'string' && /^\S{1,128}$/.test(id)))
+      bad("replaces must be the venue's client id of the resting stop or take profit this one replaces, or a list of them");
+    if (replaces.length > 0 && attachTo) bad('an exit attached to an entry replaces nothing');
     const agentSigner = agentSignerOf(req.signer, bad);
 
     const account = await this.deps.door.account(typeof req.owner === 'string' ? req.owner : '');
@@ -552,28 +553,24 @@ export class VenueProtections {
     if (triggerPrice !== null && price !== null && !unfilledEntry)
       requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
-    if (replaces !== null && !venueTakes) bad('only an exit that rests on the venue replaces a resting one');
+    if (replaces.length > 0 && !venueTakes) bad('only an exit that rests on the venue replaces a resting one');
     if (venueTakes) {
       const role = roleOf(kind);
-      const replaced =
-        replaces === null
-          ? null
-          : ((await venue.openOrders(account)).value.find(
-              (o) =>
-                o.symbol === symbol &&
-                o.venueClientOrderId?.toLowerCase() === replaces.toLowerCase() &&
-                o.reduceOnly &&
-                o.side === side &&
-                exitProtectsNow(o) &&
-                o.trigger?.role === role,
-            ) ?? null);
-      if (replaces !== null && !replaced?.venueClientOrderId) {
+      const resting =
+        replaces.length === 0
+          ? []
+          : (await venue.openOrders(account)).value.filter(
+              (o) => o.symbol === symbol && o.reduceOnly && o.side === side && exitProtectsNow(o) && o.trigger?.role === role,
+            );
+      const replacesClose = replaces.map((id) => {
+        const found = resting.find((o) => o.venueClientOrderId?.toLowerCase() === id.toLowerCase())?.venueClientOrderId;
+        if (found) return found;
         throw new ProtectionError(
           'trade.trigger_not_resting',
-          `no ${role.replace('_', ' ')} ${replaces} waits on ${symbol} on ${venue.venue.displayName}: nothing was prepared`,
+          `no ${role.replace('_', ' ')} ${id} waits on ${symbol} on ${venue.venue.displayName}: nothing was prepared`,
           409,
         );
-      }
+      });
       const intent: PlaceUserOrderIntent = {
         kind: 'place_order',
         symbol,
@@ -595,7 +592,7 @@ export class VenueProtections {
       const answer = await this.deps.door.prepare(
         principal,
         { owner: account.owner, signer: orderSigner(agentSigner, account.owner), intent },
-        replaced?.venueClientOrderId ? { replacesClose: replaced.venueClientOrderId } : {},
+        { replacesClose },
       );
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
@@ -864,6 +861,7 @@ export class VenueProtections {
           owner: account.owner,
           signer: orderSigner(signer, account.owner),
           intent: { kind: 'cancel_order', symbol, clientOrderKey: half.key },
+          replacedBy: orderId,
           actionKey: `trigger-move:cancel:${account.owner}:${half.id}:${moved.from}`,
         });
         if (cleared.lastOutcome?.definite === true && cleared.lastOutcome.accepted) continue;
@@ -913,6 +911,7 @@ export class VenueProtections {
         owner: account.owner,
         signer: orderSigner(signer, account.owner),
         intent: { kind: 'cancel_order', symbol, clientOrderKey: oldKey },
+        replacedBy: placed.prepared.venueClientOrderId,
         actionKey: `trigger-move:cancel:${account.owner}:${cloid}:${at}`,
       });
       return { ...moved, actionKey: cancel.actionKey, prepared: cancel.prepared, reused: cancel.reused, does: 'cancel', next: 'done' };

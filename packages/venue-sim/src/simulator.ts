@@ -114,6 +114,7 @@ import {
   type VenueAssetAmount,
   type VenueIntent,
   type VenueBook,
+  type VenueBookFigures,
   type VenueBookLevel,
   type VenueOrderPreview,
   type VenueFeeRates,
@@ -133,6 +134,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
+  VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
 } from '@intafaced/venue-contracts';
 import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenueDomain } from './signing.js';
@@ -527,10 +529,17 @@ interface FillPart {
 export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   venue: UserVenueDescriptor;
   readonly switches: SimSwitches;
+  private subAccountVolumeRule: UserVenueSubAccountOpening['volumeRule'] = null;
   private readonly stakingTest = { rewardRateUnpublished: false, tiersUnpublished: false };
 
   declareAgentPermissionReach(reach: AgentPermissionReach): void {
     this.venue = { ...this.venue, agentPermissionReach: reach };
+  }
+  /** TEST: the volume this venue asks for before it opens a sub-account, and what it counts for every owner. */
+  declareSubAccountVolume(rule: UserVenueSubAccountOpening['volumeRule']): void {
+    const { subAccountVolume: _dropped, ...rest } = this.venue;
+    this.venue = rule ? { ...rest, subAccountVolume: formatAmount(rule.neededVolume) } : rest;
+    this.subAccountVolumeRule = rule;
   }
   declareAmendsInPlace(on: boolean): void {
     const { amendsInPlace: _dropped, ...rest } = this.venue;
@@ -1567,6 +1576,28 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       return out;
     };
     return this.asOf({ symbol, bids: levels('buy'), asks: levels('sell'), sequence: this.bookSequence.get(symbol) ?? 1 });
+  }
+
+  async wideBook(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>> {
+    this.up();
+    this.market(symbol);
+    if (!VENUE_BOOK_FIGURES.includes(figures)) throw new RangeError(`a wide book keeps 2, 3 or 4 figures, not ${figures}`);
+    const levels = (side: 'buy' | 'sell'): VenueBookLevel[] => {
+      const joined = new Map<Amount, Amount>();
+      for (const { order } of this.bookOf(symbol)) {
+        if (order.side !== side || order.remaining <= ZERO) continue;
+        const step = 10n ** BigInt(Math.max(0, String(order.price).length - figures));
+        const down = (order.price / step) * step;
+        // A bid is joined downwards and an ask upwards, so no level looks better than it is.
+        const at = side === 'sell' && down !== order.price ? down + step : down;
+        joined.set(at, add(joined.get(at) ?? ZERO, order.remaining));
+      }
+      return [...joined]
+        .sort(([a], [b]) => (side === 'buy' ? compare(b, a) : compare(a, b)))
+        .slice(0, 20)
+        .map(([price, amount]) => ({ price, amount }));
+    };
+    return this.asOf({ symbol, bids: levels('buy'), asks: levels('sell') });
   }
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
@@ -3347,7 +3378,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
     this.up();
     this.mainOnly(account);
-    return this.asOf({ volumeRule: null });
+    return this.asOf({ volumeRule: this.subAccountVolumeRule });
   }
 
   private isOpen(state: AccountState): boolean {

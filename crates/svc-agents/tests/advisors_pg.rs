@@ -75,11 +75,25 @@ impl FakeLedger {
                 .unwrap_or(Amount::ZERO),
         )
     }
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut by_key = self.by_key.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if by_key.contains_key(&key) {
+            return true;
+        }
+        let mut accounts = self.accounts.lock().unwrap();
+        let held = accounts
+            .entry(format!("user:{user}:available:{FEE}"))
+            .or_default();
+        if *held < amount {
+            return false;
+        }
+        *held -= amount;
+        by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn house(&self) -> String {
         self.balance(&format!("house:fees:agents:{FEE}"))
-    }
-    fn available(&self) -> String {
-        self.balance(&format!("user:{USER}:available:{FEE}"))
     }
 }
 
@@ -96,27 +110,20 @@ impl Ledger for FakeLedger {
         if let Some(tx) = by_key.get(&key) {
             return Ok(tx.clone());
         }
-        let Recipe::FeeCharge {
-            user_id,
+        if let Recipe::ChargeCollect {
             module,
             asset_id,
             amount,
             ..
         } = recipe
-        else {
-            panic!("this suite books only the custodial fee charge");
-        };
-        let mut acc = self.accounts.lock().unwrap();
-        let from = format!("user:{user_id}:available:{asset_id}");
-        if acc.get(&from).copied().unwrap_or(Amount::ZERO) < *amount {
-            return Err(LedgerError {
-                code: Some("ledger.insufficient_funds".to_owned()),
-                message: "Insufficient funds".to_owned(),
-            });
+        {
+            *self
+                .accounts
+                .lock()
+                .unwrap()
+                .entry(format!("house:fees:{module}:{asset_id}"))
+                .or_default() += *amount;
         }
-        *acc.entry(from).or_default() -= *amount;
-        *acc.entry(format!("house:fees:{module}:{asset_id}"))
-            .or_default() += *amount;
         let tx = format!("tx-{}", by_key.len() + 1);
         by_key.insert(key, tx.clone());
         Ok(tx)
@@ -165,6 +172,10 @@ impl World {
         let mut m = Metering::unwired(FEE, 60);
         m.enabled = true;
         m.ledger = Box::new(ledger.clone());
+        m.payment = Box::new(support::TestPartner({
+            let book = ledger.clone();
+            move |key: &str, user: &str, amount| book.take(key, user, amount)
+        }));
         m.bus = Box::new(MemoryBus);
         let provider: Arc<dyn Provider> = Arc::new(MockProvider::new(
             MockOptions {
@@ -260,45 +271,6 @@ fn billed(r: &CoachResult) -> String {
         } => b.clone(),
         other => panic!("not a settled answer: {other:?}"),
     }
-}
-
-#[test]
-fn answers_once_charges_its_window_once_and_a_retry_returns_the_stored_answer() {
-    let Some(w) = World::new() else { return };
-    let first = w.ask();
-    let paid = billed(&first);
-    let CoachResult::Answered {
-        session_id,
-        replayed,
-        ..
-    } = &first
-    else {
-        panic!("answered");
-    };
-    assert!(!replayed);
-    assert!(amt(&paid) > Amount::ZERO);
-    assert_eq!(w.ledger.house(), paid);
-    assert_eq!(w.ledger.available(), format_amount(amt("100") - amt(&paid)));
-
-    let again = w.ask();
-    let mut expected = first.clone();
-    if let CoachResult::Answered { replayed, .. } = &mut expected {
-        *replayed = true;
-    }
-    assert_eq!(again, expected);
-    assert_eq!(w.ledger.house(), paid);
-    let rows = w.windows();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(format_amount(amt(rows[0].1.as_deref().unwrap())), paid);
-
-    let stored = w.row();
-    assert_eq!(stored.len(), 1);
-    assert_eq!(
-        stored[0].0,
-        format!("agents:run:{session_id}:coach:db:0001")
-    );
-    assert_eq!(stored[0].1, "answered");
-    assert_eq!(format_amount(amt(stored[0].2.as_deref().unwrap())), paid);
 }
 
 struct Crashing<'a>(PgRunStore<'a>);

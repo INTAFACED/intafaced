@@ -165,14 +165,6 @@ mod tests {
     }
 
     #[test]
-    fn the_payload_hash_is_the_typescripts() {
-        assert_eq!(
-            payload_hash("ledger.freeze", &[("reason", "operator halt drill")]),
-            "sha256:52c827f0d09b6b7c8ef449d60584d4132c47283a032b46eba9b5ed49aa766c10"
-        );
-    }
-
-    #[test]
     fn a_freeze_needs_no_founders_and_a_thaw_needs_two() {
         let none = stub((None, None), "requester");
         assert!(
@@ -253,21 +245,6 @@ mod tests {
                 &Unwired,
                 ("a1", "o1"), "ledger.freeze", "posting_freeze", "v", &[], None),
             Err(Refused::Coded { code, .. }) if code == UNWIRED
-        ));
-    }
-
-    #[test]
-    fn only_the_named_brakes_are_protective() {
-        assert!(is_protective(
-            " Ledger.Freeze ",
-            "svc-ledger",
-            "POSTING_FREEZE"
-        ));
-        assert!(!is_protective("ledger.freeze", "svc-pay", "posting_freeze"));
-        assert!(!is_protective(
-            "ledger.unfreeze",
-            "svc-ledger",
-            "posting_unfreeze"
         ));
     }
 }

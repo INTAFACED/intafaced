@@ -5,6 +5,7 @@ import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { useProduct } from '../../shared/product';
+import { num } from '../../data/figures';
 import { ConnectDesk } from './agents-room/AgentFlowDesk';
 import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
@@ -35,7 +36,8 @@ import {
   type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
-import { STEP_UP_REQUIRED, refusalText, refusedNote, stepUpWords, type Note } from './agent-connect-shared';
+import { STEP_UP_REQUIRED, isUnlinked, refusedNote, stepUpWords, type Note } from './agent-connect-shared';
+import { useOpeningRule, type OpeningRule } from './agent-opening-rule';
 import { AccountControls, Connections, Said } from './AgentAccountControls';
 import { OpeningAccount, useOpening } from './AgentAccountOpening';
 import { carriedAccount, carryAccount } from './agents-room/carried';
@@ -171,7 +173,7 @@ function CanCannot({ terms }: { terms: AgentTerms | null }) {
       {terms && (
         <p className="lt-muted" data-testid="agent-connect__ceiling">
           {terms.ceiling !== null && terms.asset !== null
-            ? t('ceiling', { ceiling: terms.ceiling, asset: terms.asset })
+            ? t('ceiling', { ceiling: num.asSent(terms.ceiling), asset: terms.asset })
             : t('ceilingUnset')}
         </p>
       )}
@@ -198,8 +200,8 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
                     <bdi lang="und">{a.name}</bdi>
                   </td>
                   <td data-testid="agent-connect__status">{STATUS_KEY[a.status] ? t(STATUS_KEY[a.status]!) : a.status}</td>
-                  <td data-testid="agent-connect__balance">{total === null ? t('notOpened') : `${total} ${a.asset}`}</td>
-                  <td data-testid="agent-connect__cap">{`${a.cap} ${a.asset}`}</td>
+                  <td data-testid="agent-connect__balance">{total === null ? t('notOpened') : `${num.asSent(total)} ${a.asset}`}</td>
+                  <td data-testid="agent-connect__cap">{`${num.asSent(a.cap)} ${a.asset}`}</td>
                   <td data-testid="agent-connect__limits">
                     <AccountLimits account={a} />
                   </td>
@@ -228,7 +230,7 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
 function AccountLimits({ account }: { account: AgentAccount }) {
   const { t } = copy.useCopy();
   const limits = account.limits;
-  const amount = (value: string | null | undefined) => (value ? `${value} ${account.asset}` : t('limitNotSet'));
+  const amount = (value: string | null | undefined) => (value ? `${num.asSent(value)} ${account.asset}` : t('limitNotSet'));
   return (
     <ul>
       <li>{t('limitOrder', { value: amount(limits?.maxOrderNotional) })}</li>
@@ -253,6 +255,8 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const signAll = useOpening(setBusy);
   const asset = terms.asset ?? '';
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
+  const rule = useOpeningRule(terms);
+  const opens = rule.state === 'opens';
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -313,12 +317,13 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     <section className="lt-stack" data-testid="agent-connect__create" aria-labelledby="agent-connect-create">
       <h3 id="agent-connect-create">{t('createTitle')}</h3>
       <WalletBar />
-      {!formOpen && !ask && (
-        <Button tone="primary" onClick={() => setFormOpen(true)} disabled={busy !== null}>
+      {!opens && !ask && <VenueRule rule={rule} />}
+      {!(formOpen && opens) && !ask && (
+        <Button tone="primary" onClick={() => setFormOpen(true)} disabled={busy !== null || !opens}>
           {t('create')}
         </Button>
       )}
-      {formOpen && !ask && (
+      {formOpen && opens && !ask && (
         <form className="lt-stack" noValidate onSubmit={(event) => void start(event)}>
           <p className="lt-muted">{t('createIntro')}</p>
           <PermissionReach permission={terms.agentPermission ?? null} />
@@ -388,6 +393,28 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   );
 }
 
+function VenueRule({ rule }: { rule: Exclude<OpeningRule, { state: 'opens' }> }) {
+  const { t } = copy.useCopy();
+  return (
+    <>
+      <p
+        className={rule.state === 'asking' ? 'lt-muted' : 'lt-refusal'}
+        role="status"
+        data-testid="agent-connect__volume"
+        data-rule={rule.state}
+      >
+        {rule.words}
+      </p>
+      {rule.state === 'unread' &&
+        (isUnlinked(rule.failure.code) ? (
+          <Said note={refusedNote(t, rule.failure)} />
+        ) : (
+          <FailureNote result={rule.failure} retry={rule.retry} />
+        ))}
+    </>
+  );
+}
+
 function PermissionReach({ permission }: { permission: AgentPermission | null }) {
   const { t } = copy.useCopy();
   const reachClass = permission?.reach !== 'own_account_only' ? 'lt-refusal' : 'lt-muted';
@@ -417,7 +444,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
   const { api, userId } = useSession();
   const [scopes, setScopes] = useState<string[]>([...ASSISTANT_SCOPES]);
   const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Pick<Note, 'text' | 'code'> | null>(null);
   const [pending, setPending] = useState<Made | null>(null);
   const [shown, setShown] = useState<Made | null>(null);
   const alive = useMounted(true);
@@ -428,7 +455,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
     const account = open.find((a) => a.accountId === String(data.get('accountId') ?? ''));
     if (!account) return;
     const expiresAt = endsAt(String(data.get('ends') ?? ''), String(data.get('endsTime') ?? ''));
-    if (expiresAt === false) return setRefusal(t('endsBad'));
+    if (expiresAt === false) return setRefusal({ text: t('endsBad') });
     setBusy(true);
     setRefusal(null);
     try {
@@ -438,8 +465,8 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
         ...(expiresAt ? { expiresAt } : {}),
       });
       if (!alive.current) return;
-      if (!answer.ok) return setRefusal(refusalText(t, answer));
-      if (answer.data.key === null) return setRefusal(t('keyReplayed'));
+      if (!answer.ok) return setRefusal(refusedNote(t, answer));
+      if (answer.data.key === null) return setRefusal({ text: t('keyReplayed') });
       setPending({ made: { ...answer.data, key: answer.data.key }, account });
     } finally {
       if (alive.current) setBusy(false);
@@ -453,7 +480,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
     try {
       const bound = await connectAssistant(api, pending.account.accountId, pending.made.record.id, stepUpApprovalId);
       if (!alive.current) return;
-      if (!bound.ok) return setRefusal(refusalText(t, bound));
+      if (!bound.ok) return setRefusal(refusedNote(t, bound));
       setShown(pending);
       setPending(null);
     } finally {
@@ -523,8 +550,8 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
         </form>
       )}
       {refusal && (
-        <p className="lt-refusal" role="alert" data-testid="agent-connect__refusal">
-          {refusal}
+        <p className="lt-refusal" role="alert" data-testid="agent-connect__refusal" data-code={refusal.code}>
+          {refusal.text}
         </p>
       )}
     </Section>

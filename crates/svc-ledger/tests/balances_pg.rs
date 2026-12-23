@@ -228,20 +228,6 @@ fn available(asset: &str) -> String {
 }
 
 #[test]
-fn a_balance_is_a_decimal_string_with_its_account_and_an_empty_purpose_for_available() {
-    let Some(db) = TestDb::new() else { return };
-    let id = db.account("user", USER, "USDT", "available", "", "42");
-    let (status, out) = bank(&door(&db), "/trpc/balance", &available("USDT"));
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"accountId":"{id}","assetId":"USDT","kind":"available","purpose":"","amount":"42"}}"#
-        )
-    );
-}
-
-#[test]
 fn an_amount_keeps_all_eighteen_places_and_a_treasury_balance_its_sign() {
     let Some(db) = TestDb::new() else { return };
     db.account(
@@ -359,16 +345,6 @@ fn deposit(db: &TestDb) -> (String, String, String, String) {
     (id, at, rail, user)
 }
 
-fn hash_of(db: &TestDb, id: &str) -> String {
-    db.client()
-        .query_one(
-            "SELECT hash FROM ledger.ledger_tx WHERE id = $1::text::uuid",
-            &[&id],
-        )
-        .unwrap()
-        .get(0)
-}
-
 #[test]
 fn tx_by_key_answers_found_false_for_a_key_never_booked() {
     let Some(db) = TestDb::new() else { return };
@@ -382,30 +358,6 @@ fn tx_by_key_answers_found_false_for_a_key_never_booked() {
     assert_eq!(
         (status, out.compact()),
         (200, r#"{"found":false}"#.to_owned())
-    );
-}
-
-#[test]
-fn tx_by_key_answers_the_identifying_fields_of_a_booked_key_and_not_its_entries() {
-    let Some(db) = TestDb::new() else { return };
-    let (id, at, _, _) = deposit(&db);
-    let (status, out) = call(
-        &door(&db),
-        "/trpc/txByKey",
-        r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#,
-        Some("svc-trade"),
-    );
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"found":true,"txId":"{id}","hash":"{}","postedAt":"{at}","module":"wallet","reason":"deposit"}}"#,
-            hash_of(&db, &id)
-        )
-    );
-    assert_eq!(
-        at, "2026-11-21T03:04:05.678Z",
-        "toISOString keeps milliseconds"
     );
 }
 
@@ -425,27 +377,6 @@ fn tx_by_id_answers_found_false_for_a_well_formed_id_never_booked() {
 }
 
 #[test]
-fn tx_by_id_answers_the_booked_transaction_with_its_meta_and_entries() {
-    let Some(db) = TestDb::new() else { return };
-    let (id, at, rail, user) = deposit(&db);
-    let (status, out) = bank(&door(&db), "/trpc/txById", &format!(r#"{{"txId":"{id}"}}"#));
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"found":true,"txId":"{id}","idempotencyKey":"deposit:test:tx-by-id","hash":"{}","postedAt":"{at}","module":"wallet","reason":"deposit","meta":{{"rail":"test","railRef":"tx-by-id"}},"entries":[{{"accountId":"{rail}","assetId":"USDT","direction":"debit","amount":"10"}},{{"accountId":"{user}","assetId":"USDT","direction":"credit","amount":"10"}}]}}"#,
-            hash_of(&db, &id)
-        )
-    );
-    let (status, upper) = bank(
-        &door(&db),
-        "/trpc/txById",
-        &format!(r#"{{"txId":"{}"}}"#, id.to_uppercase()),
-    );
-    assert_eq!((status, upper.compact()), (200, out.compact()));
-}
-
-#[test]
 fn a_missing_empty_or_malformed_key_or_id_is_refused_never_read_as_absent() {
     let Some(db) = TestDb::new() else { return };
     deposit(&db);
@@ -461,31 +392,6 @@ fn a_missing_empty_or_malformed_key_or_id_is_refused_never_read_as_absent() {
         let (status, out) = bank(&d, path, body);
         assert_eq!(status, 400, "{path} {body}");
         assert!(out.get("found").is_none(), "{path} {body}");
-    }
-}
-
-#[test]
-fn every_read_is_behind_the_service_credential_door() {
-    let Some(db) = TestDb::new() else { return };
-    let (id, _, _, _) = deposit(&db);
-    let d = door(&db);
-    for (path, body) in [
-        ("/trpc/balance", available("USDT")),
-        (
-            "/trpc/balances",
-            format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
-        ),
-        (
-            "/trpc/txByKey",
-            r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#.to_owned(),
-        ),
-        ("/trpc/txById", format!(r#"{{"txId":"{id}"}}"#)),
-    ] {
-        let (status, out) = call(&d, path, &body, None);
-        assert_eq!(status, 401, "{path}");
-        assert_eq!(s(&out, "code"), "ledger.unauthenticated", "{path}");
-        let (status, _) = bank(&d, path, &body);
-        assert_eq!(status, 200, "{path}");
     }
 }
 

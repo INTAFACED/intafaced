@@ -92,12 +92,20 @@ export function LooserLimit({
 }) {
   const { t } = agentBuilderCopy.useCopy();
   const { asset, stands, to } = change;
+  /** Without these three an agent spends nothing, so its first ones are asked about in their own words. */
+  const first = Boolean(to.perPeriod) && !stands.perPeriod;
   const shown = (value: string | null | undefined) => (value && value !== NO_LIMIT ? `${value} ${asset}` : t('looserNotSet'));
   return (
     <div className="lt-stack" data-testid="own-agent__looser">
       <ul>
         {OWN_AGENT_LIMITS.filter((limit) => to[limit] && to[limit] !== stands[limit]).map((limit) => (
-          <li key={limit}>{t('looserChange', { limit: t(LIMIT_WORDS[limit]), from: shown(stands[limit]), to: shown(to[limit]) })}</li>
+          <li key={limit}>
+            {t(first ? 'firstLimit' : 'looserChange', {
+              limit: t(LIMIT_WORDS[limit]),
+              from: shown(stands[limit]),
+              to: shown(to[limit]),
+            })}
+          </li>
         ))}
       </ul>
       {said ? (
@@ -113,7 +121,7 @@ export function LooserLimit({
           fields: ownAgentLimitsStepUpFields(agentId, stands, to),
         })}
         words={{
-          why: t('looserWhy'),
+          why: t(first ? 'firstLimitsWhy' : 'looserWhy'),
           code: t('stepUpCode'),
           codeHint: t('stepUpCodeHint'),
           codeShort: t('stepUpCodeShort'),

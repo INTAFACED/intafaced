@@ -2,34 +2,12 @@ use service_kit::json::{self, Json};
 use service_kit::time::{Instant, js_date};
 
 pub const CUSTODY_MODES: [&str; 2] = ["partner_holds", "wallet_pull"];
-pub const LOSS_BEARERS: [&str; 3] = ["partner", "programme", "cardholder"];
-pub const DELIVERY_SPEEDS: [&str; 3] = ["standard", "express", "signed"];
 pub const CARD_TIERS: [&str; 4] = ["none", "standard", "metal", "obsidian"];
-pub const SIM_FIGURES_STALE_AFTER_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reserve {
     NotRequired,
     Required { amount: String, asset_id: String },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FundingOffers {
-    pub fund: bool,
-    pub defund: bool,
-    pub auto_reload: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DisputeRules {
-    pub window_days: i64,
-    pub evidence_after_submission: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PartnerRates {
-    pub in_asset: String,
-    pub per_unit: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,21 +17,19 @@ pub enum FiguresAsOf {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartnerRates {
+    pub in_asset: String,
+    pub per_unit: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartnerTerms {
     pub test: bool,
     pub custody_mode: Option<String>,
     pub spend_from: Option<Vec<String>>,
-    pub loss_liability: Option<(String, String)>,
     pub reserve: Option<Reserve>,
-    pub funder: Option<String>,
     pub balances: Option<Vec<(String, String)>>,
-    pub programme_figures: Option<Vec<(String, (String, String))>>,
     pub figures_as_of: Option<FiguresAsOf>,
-    pub figures_stale_after_ms: i64,
-    pub funding_asset_id: Option<String>,
-    pub funding_offers: Option<FundingOffers>,
-    pub test_secrets: bool,
-    pub dispute_rules: Option<DisputeRules>,
     pub rates: Option<PartnerRates>,
 }
 
@@ -63,17 +39,9 @@ impl PartnerTerms {
             test: true,
             custody_mode: None,
             spend_from: None,
-            loss_liability: None,
             reserve: None,
-            funder: None,
             balances: None,
-            programme_figures: None,
             figures_as_of: None,
-            figures_stale_after_ms: SIM_FIGURES_STALE_AFTER_MS,
-            funding_asset_id: None,
-            funding_offers: None,
-            test_secrets: false,
-            dispute_rules: None,
             rates: None,
         }
     }
@@ -152,27 +120,12 @@ fn string_of<'a>(v: &'a Json, key: &str) -> Result<&'a str, String> {
     }
 }
 
-fn trimmed(v: &Json, key: &str, max: usize) -> Result<String, String> {
-    let s = service_kit::money::js_trim(string_of(v, key)?);
-    if s.is_empty() || s.chars().count() > max {
-        return Err(format!("{key}: length"));
-    }
-    Ok(s.to_owned())
-}
-
 fn asset(v: &Json, key: &str) -> Result<String, String> {
     let s = string_of(v, key)?;
     if is_asset_id(s) {
         Ok(s.to_owned())
     } else {
         Err(format!("{key}: Invalid"))
-    }
-}
-
-fn bool_at(v: &Json, key: &str) -> Result<bool, String> {
-    match v.get(key) {
-        Some(Json::Bool(b)) => Ok(*b),
-        _ => Err(format!("{key}: Expected boolean")),
     }
 }
 
@@ -231,17 +184,18 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
         &[
             "custodyMode",
             "spendFrom",
-            "lossLiability",
             "reserve",
-            "funder",
             "balances",
-            "programmeFigures",
             "figuresAsOf",
+            "rates",
+            // No longer read, and still named in settings written before they went.
+            "lossLiability",
+            "funder",
+            "programmeFigures",
             "fundingAssetId",
             "fundingOffers",
             "secrets",
             "disputeRules",
-            "rates",
         ],
     )?;
     let custody_mode = nullable(v, "custodyMode")?
@@ -275,20 +229,6 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
             Ok(list)
         })
         .transpose()?;
-    let loss_liability = nullable(v, "lossLiability")?
-        .map(|x| {
-            let f = obj(x).ok_or("lossLiability: Expected object")?;
-            strict(f, &["bearer", "terms"])?;
-            let bearer = string_of(x.get("bearer").unwrap_or(&Json::Null), "bearer")?;
-            if !LOSS_BEARERS.contains(&bearer) {
-                return Err("lossLiability.bearer: Invalid enum value".to_owned());
-            }
-            Ok((
-                bearer.to_owned(),
-                trimmed(x.get("terms").unwrap_or(&Json::Null), "terms", 500)?,
-            ))
-        })
-        .transpose()?;
     let reserve = nullable(v, "reserve")?
         .map(|x| {
             let f = obj(x).ok_or("reserve: Expected object")?;
@@ -312,37 +252,8 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
             }
         })
         .transpose()?;
-    let funder = nullable(v, "funder")?
-        .map(|x| trimmed(x, "funder", 200))
-        .transpose()?;
     let balances = nullable(v, "balances")?
         .map(|x| decimal_record(x, "balances", false))
-        .transpose()?;
-    let programme_figures = nullable(v, "programmeFigures")?
-        .map(|x| {
-            let f = obj(x).ok_or("programmeFigures: Expected object")?;
-            if f.len() > 50 {
-                return Err("programmeFigures: at most 50 assets".to_owned());
-            }
-            f.iter()
-                .map(|(k, e)| {
-                    if !is_asset_id(k) {
-                        return Err(format!("programmeFigures.{k}: Invalid key"));
-                    }
-                    let ef = obj(e).ok_or("programmeFigures: Expected object")?;
-                    strict(ef, &["held", "captured"])?;
-                    let d = |key: &str| -> Result<String, String> {
-                        let s = string_of(e.get(key).unwrap_or(&Json::Null), key)?;
-                        if is_decimal(s) {
-                            Ok(s.to_owned())
-                        } else {
-                            Err(format!("programmeFigures.{k}.{key}: Invalid"))
-                        }
-                    };
-                    Ok((k.clone(), (d("held")?, d("captured")?)))
-                })
-                .collect::<Result<Vec<_>, _>>()
-        })
         .transpose()?;
     let figures_as_of = nullable(v, "figuresAsOf")?
         .map(|x| {
@@ -354,40 +265,6 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
             } else {
                 Err("figuresAsOf: Invalid".to_owned())
             }
-        })
-        .transpose()?;
-    let funding_asset_id = nullable(v, "fundingAssetId")?
-        .map(|x| asset(x, "fundingAssetId"))
-        .transpose()?;
-    let funding_offers = nullable(v, "fundingOffers")?
-        .map(|x| {
-            let f = obj(x).ok_or("fundingOffers: Expected object")?;
-            strict(f, &["fund", "defund", "autoReload"])?;
-            Ok::<_, String>(FundingOffers {
-                fund: bool_at(x, "fund")?,
-                defund: bool_at(x, "defund")?,
-                auto_reload: bool_at(x, "autoReload")?,
-            })
-        })
-        .transpose()?;
-    let test_secrets = match v.get("secrets") {
-        None => false,
-        Some(Json::String(s)) if s == "test" => true,
-        Some(_) => return Err("secrets: Invalid literal value, expected \"test\"".to_owned()),
-    };
-    let dispute_rules = optional(v, "disputeRules")
-        .map(|x| {
-            let f = obj(x).ok_or("disputeRules: Expected object")?;
-            strict(f, &["windowDays", "evidenceAfterSubmission"])?;
-            Ok::<_, String>(DisputeRules {
-                window_days: int_in(
-                    x.get("windowDays").unwrap_or(&Json::Null),
-                    "windowDays",
-                    1,
-                    540,
-                )?,
-                evidence_after_submission: bool_at(x, "evidenceAfterSubmission")?,
-            })
         })
         .transpose()?;
     let rates = optional(v, "rates")
@@ -404,156 +281,10 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
         test: true,
         custody_mode,
         spend_from,
-        loss_liability,
         reserve,
-        funder,
         balances,
-        programme_figures,
         figures_as_of,
-        figures_stale_after_ms: SIM_FIGURES_STALE_AFTER_MS,
-        funding_asset_id,
-        funding_offers,
-        test_secrets,
-        dispute_rules,
         rates,
-    })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Design {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProgrammeTerms {
-    pub network: String,
-    pub countries: Vec<String>,
-    pub limit_virtual: i64,
-    pub limit_physical: i64,
-    pub terms_version: String,
-    pub terms_text: String,
-    pub designs: Vec<Design>,
-    pub speeds: Vec<(String, i64)>,
-    pub delivery_countries: Vec<String>,
-}
-
-impl ProgrammeTerms {
-    pub fn limit(&self, card_type: &str) -> i64 {
-        if card_type == "physical" {
-            self.limit_physical
-        } else {
-            self.limit_virtual
-        }
-    }
-}
-
-fn countries(v: Option<&Json>, key: &str) -> Option<Vec<String>> {
-    let Some(Json::Array(items)) = v else {
-        return None;
-    };
-    if items.is_empty() || items.len() > 250 {
-        return None;
-    }
-    items
-        .iter()
-        .map(|i| match i {
-            Json::String(s) if s.len() == 2 && s.bytes().all(|b| b.is_ascii_alphabetic()) => {
-                Some(s.to_ascii_uppercase())
-            }
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()
-        .filter(|_| !key.is_empty())
-}
-
-pub fn parse_programme(raw: Option<&str>) -> Option<ProgrammeTerms> {
-    let raw = raw.filter(|r| !service_kit::money::js_trim(r).is_empty())?;
-    let v = json::parse(raw).ok()?;
-    let f = obj(&v)?;
-    strict(
-        f,
-        &[
-            "network",
-            "countries",
-            "limits",
-            "terms",
-            "designs",
-            "speeds",
-            "deliveryCountries",
-        ],
-    )
-    .ok()?;
-    let network = trimmed(v.get("network")?, "network", 80).ok()?;
-    let countries_list = countries(v.get("countries"), "countries")?;
-    let limits = v.get("limits")?;
-    strict(obj(limits)?, &["virtual", "physical"]).ok()?;
-    let limit_virtual = int_in(limits.get("virtual")?, "virtual", 0, 1000).ok()?;
-    let limit_physical = int_in(limits.get("physical")?, "physical", 0, 1000).ok()?;
-    let terms = v.get("terms")?;
-    strict(obj(terms)?, &["version", "text"]).ok()?;
-    let terms_version = trimmed(terms.get("version")?, "version", 64).ok()?;
-    let terms_text = trimmed(terms.get("text")?, "text", 20_000).ok()?;
-    let Json::Array(ds) = v.get("designs")? else {
-        return None;
-    };
-    if ds.is_empty() || ds.len() > 20 {
-        return None;
-    }
-    let designs = ds
-        .iter()
-        .map(|d| {
-            strict(obj(d)?, &["id", "name"]).ok()?;
-            let id = string_of(d.get("id")?, "id").ok()?;
-            let ok = (1..=32).contains(&id.len())
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-            ok.then_some(())?;
-            Some(Design {
-                id: id.to_owned(),
-                name: trimmed(d.get("name")?, "name", 80).ok()?,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let Json::Array(ss) = v.get("speeds")? else {
-        return None;
-    };
-    if ss.is_empty() || ss.len() > DELIVERY_SPEEDS.len() {
-        return None;
-    }
-    let speeds = ss
-        .iter()
-        .map(|s| {
-            strict(obj(s)?, &["speed", "days"]).ok()?;
-            let speed = string_of(s.get("speed")?, "speed").ok()?;
-            DELIVERY_SPEEDS.contains(&speed).then_some(())?;
-            Some((
-                speed.to_owned(),
-                int_in(s.get("days")?, "days", 1, 90).ok()?,
-            ))
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let delivery_countries = countries(v.get("deliveryCountries"), "deliveryCountries")?;
-    let mut ids: Vec<&str> = designs.iter().map(|d| d.id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let mut sp: Vec<&str> = speeds.iter().map(|(s, _)| s.as_str()).collect();
-    sp.sort_unstable();
-    sp.dedup();
-    if ids.len() != designs.len() || sp.len() != speeds.len() {
-        return None;
-    }
-    Some(ProgrammeTerms {
-        network,
-        countries: countries_list,
-        limit_virtual,
-        limit_physical,
-        terms_version,
-        terms_text,
-        designs,
-        speeds,
-        delivery_countries,
     })
 }
 
@@ -588,20 +319,6 @@ pub fn parse_cashback_rates(raw: Option<&str>) -> Option<CashbackRates> {
     Some(CashbackRates { asset_id, rates })
 }
 
-pub fn sim_cashback_for(
-    setting: Option<&str>,
-    app_env: Option<&str>,
-    node_env: Option<&str>,
-) -> Result<bool, String> {
-    if setting.unwrap_or("off") != "test" {
-        return Ok(false);
-    }
-    if !dev_or_test(app_env, node_env) {
-        return Err("BANK_CARD_SIM_CASHBACK=test is the local test stack\u{2019}s stand-in and refuses to start outside APP_ENV=dev or test, or under NODE_ENV=production".to_owned());
-    }
-    Ok(true)
-}
-
 pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
     let raw = raw?;
     if service_kit::money::js_trim(raw).is_empty() {
@@ -620,47 +337,35 @@ pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
     Some(ids)
 }
 
-pub fn parse_try_limit(raw: Option<&str>) -> Option<i64> {
-    let t = service_kit::money::js_trim(raw?);
-    if t.is_empty() || t.len() > 2 || !t.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let n: i64 = t.parse().ok()?;
-    (1..=10).contains(&n).then_some(n)
-}
-
-pub fn parse_dispute_cap(raw: Option<&str>) -> Result<Option<Vec<(String, String)>>, String> {
-    const ENV: &str = "BANK_CARD_DISPUTE_CAP_JSON";
-    let Some(raw) = raw.filter(|r| !service_kit::money::js_trim(r).is_empty()) else {
-        return Ok(None);
-    };
-    let v = json::parse(raw).map_err(|_| format!("{ENV} is not JSON"))?;
-    let shape = |why: &str| format!("{ENV} is not in shape: {why}");
-    let fields = obj(&v).ok_or_else(|| shape("not an object"))?;
-    let mut cap: Vec<(String, String)> = Vec::new();
-    for (k, x) in fields {
-        let Json::String(amount) = x else {
-            return Err(shape("a cap is a decimal string"));
-        };
-        if !is_asset_id(k) {
-            return Err(shape("an asset id"));
-        }
-        if !is_decimal(amount) || !above_zero(amount) {
-            return Err(shape("a cap is above zero"));
-        }
-        cap.retain(|(a, _)| a != k);
-        cap.push((k.clone(), amount.clone()));
-    }
-    if cap.is_empty() || cap.len() > 50 {
-        return Err(shape("one to fifty assets"));
-    }
-    Ok(Some(cap))
+/// How many open virtual cards one person may hold, from the card programme's `limits.virtual`.
+pub fn parse_virtual_card_limit(raw: Option<&str>) -> Option<i64> {
+    let v = json::parse(raw?).ok()?;
+    int_in(v.get("limits")?.get("virtual")?, "virtual", 0, 1000).ok()
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
+
+    #[test]
+    fn the_virtual_card_limit_is_a_whole_number_from_the_card_programme() {
+        let limit = |raw| parse_virtual_card_limit(Some(raw));
+        assert_eq!(limit(r#"{"limits":{"virtual":3,"physical":1}}"#), Some(3));
+        assert_eq!(limit(r#"{"limits":{"virtual":0}}"#), Some(0));
+        for wrong in [
+            "",
+            "{",
+            "{}",
+            r#"{"limits":{}}"#,
+            r#"{"limits":{"virtual":-1}}"#,
+            r#"{"limits":{"virtual":1.5}}"#,
+            r#"{"limits":{"virtual":"3"}}"#,
+        ] {
+            assert_eq!(limit(wrong), None, "{wrong}");
+        }
+        assert_eq!(parse_virtual_card_limit(None), None);
+    }
 
     #[test]
     fn blank_partner_switches_report_nothing_and_any_switch_outside_dev_or_test_refuses_to_start() {
@@ -671,83 +376,5 @@ mod tests {
         assert!(sim_partner_for(Some("{}"), Some("staging"), None).is_err());
         assert!(sim_partner_for(Some("{}"), Some("test"), Some("production")).is_err());
         assert!(sim_partner_for(Some("{}"), Some("test"), None).is_err());
-    }
-
-    #[test]
-    fn a_full_set_of_partner_switches_reads_back_with_secrets_and_rates() {
-        let raw = r#"{"custodyMode":"partner_holds","spendFrom":["USDC","BTC"],"lossLiability":null,"reserve":{"required":false},"funder":null,"balances":{"USDC":"10"},"programmeFigures":null,"figuresAsOf":"now","fundingAssetId":null,"fundingOffers":null,"secrets":"test","rates":{"in":"USDC","perUnit":{"BTC":"60000"}}}"#;
-        let t = sim_partner_for(Some(raw), Some("test"), None).unwrap();
-        assert!(t.test_secrets);
-        assert_eq!(t.balance("USDC"), Some("10"));
-        assert_eq!(t.reserve, Some(Reserve::NotRequired));
-        assert_eq!(
-            t.rates.unwrap().per_unit,
-            vec![("BTC".to_owned(), "60000".to_owned())]
-        );
-        assert!(
-            sim_partner_for(
-                Some(&raw.replace("\"BTC\"]", "\"USDC\"]")),
-                Some("test"),
-                None
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn programme_terms_need_every_field_in_shape_and_no_design_or_speed_twice() {
-        let raw = r#"{"network":"TEST net","countries":["gb","DE"],"limits":{"virtual":3,"physical":1},"terms":{"version":"v1","text":"TEST terms"},"designs":[{"id":"black","name":"Black"}],"speeds":[{"speed":"standard","days":5}],"deliveryCountries":["GB"]}"#;
-        let t = parse_programme(Some(raw)).unwrap();
-        assert_eq!(t.countries, vec!["GB", "DE"]);
-        assert_eq!(t.limit("physical"), 1);
-        assert!(
-            parse_programme(Some(&raw.replace(
-                "\"black\",\"name\":\"Black\"}]",
-                "\"black\",\"name\":\"Black\"},{\"id\":\"black\",\"name\":\"B\"}]"
-            )))
-            .is_none()
-        );
-        assert!(parse_programme(Some("")).is_none());
-        assert!(parse_programme(Some("{")).is_none());
-    }
-
-    #[test]
-    fn cashback_rates_need_a_tier_and_a_known_one() {
-        assert_eq!(
-            parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{"metal":100}}"#))
-                .unwrap()
-                .rate("metal"),
-            Some(100)
-        );
-        assert!(parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{}}"#)).is_none());
-        assert!(parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{"gold":1}}"#)).is_none());
-    }
-
-    #[test]
-    fn a_dispute_cap_is_blank_for_none_and_refuses_to_start_when_malformed() {
-        assert_eq!(parse_dispute_cap(None), Ok(None));
-        assert_eq!(parse_dispute_cap(Some("  ")), Ok(None));
-        assert_eq!(
-            parse_dispute_cap(Some(r#"{"USDC":"100.00","USDT":"5"}"#)),
-            Ok(Some(vec![
-                ("USDC".to_owned(), "100.00".to_owned()),
-                ("USDT".to_owned(), "5".to_owned())
-            ]))
-        );
-        for bad in [
-            "nope",
-            "{}",
-            r#"{"USDC":"0"}"#,
-            r#"{"USDC":100}"#,
-            r#"{"usdc":"1"}"#,
-            r#"{"USDC":"1.1234567890123456789"}"#,
-            "[]",
-        ] {
-            let err = parse_dispute_cap(Some(bad)).unwrap_err();
-            assert!(
-                err.starts_with("BANK_CARD_DISPUTE_CAP_JSON is not"),
-                "{bad}: {err}"
-            );
-        }
     }
 }

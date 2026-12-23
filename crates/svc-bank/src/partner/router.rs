@@ -1,7 +1,7 @@
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
-use service_kit::time::{Instant, js_date};
+use service_kit::time::Instant;
 use service_kit::trpc::TrpcError;
 
 use super::cash_leg::{self, Ask, CashLegs, VenueAccount};
@@ -10,14 +10,13 @@ use super::pay_in::PayInRail;
 use super::{
     AccountRef, Funding, MERCHANT, MoveRequest, TestPartner, fees_account, payouts_account, refuse,
 };
-use crate::db::{Store, StoreError, with_client};
-use crate::door::{Ctx, Slice, not_ported};
+use crate::db::Store;
+use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
 
 pub struct Wiring {
     pub partner: Option<TestPartner>,
     pub freeze: Box<dyn Freeze>,
-    pub custody_layer: String,
     pub cash_legs: Option<CashLegs>,
     pub pay_in: Option<PayInRail>,
 }
@@ -27,7 +26,6 @@ impl Wiring {
         Wiring {
             partner: None,
             freeze: Box::new(NotWired),
-            custody_layer: "off".to_owned(),
             cash_legs: None,
             pay_in: None,
         }
@@ -61,50 +59,6 @@ fn text(v: &Value, key: &str) -> String {
 
 fn amount(v: &Value, key: &str) -> Result<service_kit::money::Amount, Refusal> {
     parse_amount(v.get(key).as_str().unwrap_or_default()).map_err(Refusal::Other)
-}
-
-fn date(v: &Value, key: &str) -> Result<Instant, Refusal> {
-    js_date(v.get(key).as_str().unwrap_or_default())
-        .ok_or_else(|| Refusal::Other(format!("{key} is no date")))
-}
-
-fn assert_owner(store: &Store, account_id: &str, user_id: &str) -> Result<String, Refusal> {
-    let row = store
-        .pool()
-        .and_then(|pool| {
-            with_client(pool, |c| {
-                let rows = c.query(
-                    "SELECT asset_id, owner_user_id::text FROM bank.business_accounts WHERE id = $1::text::uuid",
-                    &[&account_id],
-                )?;
-                rows.first()
-                    .map(|r| {
-                        Ok::<_, StoreError>((
-                            r.try_get::<_, String>(0).map_err(|e| StoreError::from(&e))?,
-                            r.try_get::<_, String>(1).map_err(|e| StoreError::from(&e))?,
-                        ))
-                    })
-                    .transpose()
-            })
-        })
-        .map_err(|e| Refusal::Other(e.message))?;
-    let Some((asset, owner)) = row else {
-        return Err(refuse(
-            "bank.business_not_found",
-            "No business account has this id.",
-        ));
-    };
-    if owner != user_id {
-        return Err(refuse(
-            "bank.business_owner_only",
-            "Only the owner of this business can do this.",
-        ));
-    }
-    Ok(asset)
-}
-
-pub fn business_account(account_id: &str, asset_id: &str) -> AccountRef {
-    AccountRef::main(&format!("business:{account_id}"), asset_id)
 }
 
 fn view(now: &super::switches::Switches) -> Json {
@@ -170,58 +124,8 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
     let now = ctx.now;
     let custody = w.custody(store);
     let out: Result<Json, Refusal> = (|| match ctx.call.path {
-        "testPartner.switches" => {
-            let p = on(w)?;
-            Ok(view(&p.switches(user)))
-        }
         "testPartner.set" => Ok(set_switches(on(w)?, user, input)),
         "testPartner.fund" => fund_own(on(w)?, user, input, now),
-        "testPartner.fundBusiness" => {
-            let p = on(w)?;
-            let account_id = text(input, "accountId");
-            let asset = assert_owner(store, &account_id, user)?;
-            if custody.bank_for(user).is_none() {
-                return Err(no_partner_bank(
-                    "This business’s money is not held at the TEST partner bank.",
-                ));
-            }
-            let account = business_account(&account_id, &asset);
-            let funded = p.lock().fund(
-                &account.user_id,
-                &Funding {
-                    fund_id: text(input, "fundId"),
-                    asset_id: asset.clone(),
-                    amount: amount(input, "amount")?,
-                },
-                now,
-            )?;
-            balance_out(funded.label, &asset, &funded)
-        }
-        "testPartner.businessStatement" => {
-            on(w)?;
-            let account_id = text(input, "accountId");
-            let asset = assert_owner(store, &account_id, user)?;
-            let Some(held) = custody.bank_for(user) else {
-                return Err(no_partner_bank(
-                    "This business’s money is not held at the TEST partner bank.",
-                ));
-            };
-            let st = held.statement(
-                &business_account(&account_id, &asset),
-                date(input, "from")?,
-                date(input, "to")?,
-                now,
-            )?;
-            Ok(Json::obj([
-                ("label", Json::str(st.label)),
-                ("opening", Json::str(format_amount(st.opening))),
-                ("closing", Json::str(format_amount(st.closing))),
-                (
-                    "lines",
-                    Json::int(i64::try_from(st.lines).unwrap_or(i64::MAX)),
-                ),
-            ]))
-        }
         "testPartner.spend" => {
             on(w)?;
             let Some(held) = custody.bank_for(user) else {
@@ -251,45 +155,9 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
                 ("amount", Json::str(format_amount(moved.amount))),
             ]))
         }
-        "testPartner.openCompliance" => {
-            let p = on(w)?;
-            let id = format!("{user}:{}", text(input, "id"));
-            let due_days = input.get("dueDays").as_whole().unwrap_or(0);
-            let mut state = p.lock();
-            let (label, id, due_at) = if text(input, "kind") == "request" {
-                let r = state.compliance.open_request(user, &id, due_days, now)?;
-                (r.label, r.id, r.due_at)
-            } else {
-                let r = state.compliance.open_review(user, &id, due_days, now)?;
-                (r.label, r.id, r.due_at)
-            };
-            Ok(Json::obj([
-                ("label", Json::str(label)),
-                ("id", Json::str(id)),
-                ("dueAt", Json::str(due_at.iso())),
-            ]))
-        }
-        "testPartner.closurePaidOut" => {
-            let p = on(w)?;
-            let closed = p.lock().report_paid_out(user, now)?;
-            Ok(Json::obj([
-                ("label", Json::str(closed.label)),
-                ("closureId", Json::str(closed.id)),
-                (
-                    "payoutMoveIds",
-                    Json::Array(closed.payout_move_ids.iter().map(Json::str).collect()),
-                ),
-                ("closedAt", Json::str(closed.closed_at.unwrap_or(now).iso())),
-            ]))
-        }
-        "testPartner.cardRefund" => {
-            on(w)?;
-            Err(Refusal::Trpc(not_ported(Slice::CardOps)))
-        }
         "convertCash.offers" => Ok(cash_leg::offers(
             w.cash_legs.as_ref().filter(|_| w.partner.is_some()),
             &custody,
-            &w.custody_layer,
             user,
             now,
         )),
@@ -315,13 +183,7 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
                     owner: text(venue, "owner").to_lowercase(),
                 },
             };
-            Ok(cash_leg::present(&legs.carry(
-                &custody,
-                &w.custody_layer,
-                user,
-                &ask,
-                now,
-            )?))
+            Ok(cash_leg::present(&legs.carry(&custody, user, &ask, now)?))
         }
         "convertCash.leg" => {
             let leg = w

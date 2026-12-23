@@ -402,69 +402,6 @@ fn book_lock(c: &mut impl GenericClient, user_id: &str) -> Result<(), Refusal> {
     .map_err(|e| pg(&e))
 }
 
-pub fn persist(
-    c: &mut impl GenericClient,
-    _cap_raw: Option<&str>,
-    user_id: &str,
-    kind: &str,
-    r: &str,
-    label: Option<&str>,
-) -> Result<Destination, Refusal> {
-    let (kind, r) = assert_persistable(kind, r)?;
-    let label = label.map(assert_label).transpose()?;
-    let keep_label = label.is_none();
-    let mut tx = c.transaction().map_err(|e| pg(&e))?;
-    book_lock(&mut tx, user_id)?;
-    let rows = tx.query(
-        &format!(
-            "INSERT INTO bank.user_withdraw_destinations (user_id, kind, ref, label, origin) \
-             VALUES ($1, $2, $3, $4, 'legacy') \
-             ON CONFLICT (user_id, kind) WHERE origin = 'legacy' \
-             DO UPDATE SET ref = excluded.ref, \
-               label = CASE WHEN $5 THEN bank.user_withdraw_destinations.label ELSE excluded.label END, \
-               updated_at = now() \
-             RETURNING {}",
-            cols()
-        ),
-        &[&user_id, &kind, &r, &label, &keep_label],
-    );
-    let rows = match rows {
-        Ok(rows) => rows,
-        Err(e) if unique_violation(&e, "user_withdraw_destinations_label_idx") => {
-            return Err(label_taken());
-        }
-        Err(e) => return Err(pg(&e)),
-    };
-    let row = rows
-        .first()
-        .ok_or_else(|| Refusal::Other("withdraw destination upsert returned no row".to_owned()))
-        .and_then(from_row)?;
-    tx.commit().map_err(|e| pg(&e))?;
-    Ok(row)
-}
-
-pub fn require(
-    c: &mut impl GenericClient,
-    user_id: &str,
-    kind: &str,
-) -> Result<Destination, Refusal> {
-    let kind = as_kind(kind)?;
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {} FROM bank.user_withdraw_destinations \
-                 WHERE user_id = $1 AND kind = $2 AND origin = 'legacy'",
-                cols()
-            ),
-            &[&user_id, &kind],
-        )
-        .map_err(|e| pg(&e))?;
-    match rows.first() {
-        Some(r) => from_row(r),
-        None => Err(missing(user_id, &format!("for kind {kind}"))),
-    }
-}
-
 pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Destination>, Refusal> {
     c.query(
         &format!(
@@ -722,16 +659,5 @@ mod tests {
         assert!(evm_checksum_matches(
             "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed"
         ));
-    }
-
-    #[test]
-    fn ids_and_owner_numbers_are_read_as_the_typescript_reads_them() {
-        assert!(is_uuid("22222222-2222-4222-8222-222222222222"));
-        assert!(!is_uuid("22222222-2222-0222-8222-222222222222"));
-        assert!(is_guid("22222222-2222-0222-0222-222222222222"));
-        assert_eq!(require_address_book_cap(Some(" 20 ")).ok(), Some(20));
-        assert!(require_address_book_cap(Some("0")).is_err());
-        assert!(require_address_book_cap(Some("1234567")).is_err());
-        assert!(require_address_book_cap(None).is_err());
     }
 }

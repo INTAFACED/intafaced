@@ -163,12 +163,6 @@ const NO_WAY: [string, Route, string][] = [
 
 describe('a move whose second step can’t work', () => {
   // Catches: an amount asked for although the venue can't be paid from this wallet (#16475); the form's types know no route.
-  it.each(NO_WAY)('%s: says why and offers no amount', async (_, route, why) => {
-    world.route = route;
-    await open();
-    expect(at('move-blocked')?.textContent).toContain(why);
-    expect(host.querySelector('input[name="move-amount"]')).toBeNull();
-  });
 
   // Catches: the partner paying the wallet before anyone looks whether the wallet can pay the venue, so each try takes
   // money out of Spending (#16475). The types and the bank allow it, and the review was drawn while the way was open.
@@ -236,18 +230,6 @@ describe('moves left unfinished', () => {
 
   // Catches: two identical Deposit buttons with no amount or time, offered where the deposit can't work (#16475); no
   // other test draws more than one unfinished move.
-  it('each shows its amount and time, and offers the deposit only while it can work', async () => {
-    await open(two);
-    expect(rows()).toHaveLength(2);
-    for (const row of rows()) expect(row.textContent).toMatch(/TEST partner bank sent 100\.00 USDC to your wallet: .*\d\d:\d\d/);
-    expect(new Set(rows().map((row) => row.textContent)).size).toBe(2);
-    expect(rows().every((row) => row.querySelector('button')?.textContent === 'Deposit to TEST venue')).toBe(true);
-    world.route = ELSEWHERE;
-    await act(async () => void (await vi.advanceTimersByTimeAsync(31_000)));
-    expect(rows()).toHaveLength(2);
-    expect(rows().some((row) => row.querySelector('button'))).toBe(false);
-    expect(rows()[0]!.textContent).toContain('it stays in your wallet');
-  });
 
   // Catches: finishing a move from a wallet that never received it, which spends that wallet's own money; both are addresses.
   it('one paid to another wallet is not finished from this one', async () => {

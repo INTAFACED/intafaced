@@ -8,8 +8,14 @@ export const agentTermsSchema = z
     ceiling: decimal.nullable(),
     asset: z.string().nullable(),
     agentPermission: agentPermissionSchema.nullable().optional(),
+    /** What the venue wants a wallet to have traded there, in US dollars, before it opens an account for it. Null: it asks for none. */
+    subAccountVolume: decimal.nullable().optional(),
   })
   .passthrough();
+/** That rule for one wallet, with what the venue counts for it. Null: nothing stands in the way of a new account. */
+export const agentOpeningSchema = z.object({
+  volumeRule: z.object({ needed: decimal, traded: decimal, met: z.boolean() }).nullable(),
+});
 export const typedDataSchema = z.object({
   domain: z.record(z.string(), z.unknown()),
   types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),

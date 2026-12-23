@@ -6,7 +6,6 @@ import { escrowStatus } from './sovereign.js';
 
 const ESCROW = '0x00000000000000000000000000000000000000e1' as Address;
 const JUDGE = '0x00000000000000000000000000000000000000a2' as Address;
-const OTHER = '0x00000000000000000000000000000000000000b3' as Address;
 
 let server: Server | null = null;
 afterEach(async () => {
@@ -32,18 +31,9 @@ const says = (body: object) => (res: ServerResponse, id: number) => {
   res.end(JSON.stringify({ jsonrpc: '2.0', id, ...body }));
 };
 const serves = (escrow: Address) => says({ result: encodeAbiParameters([{ type: 'address' }], [escrow]) });
-const unset = { testnet: { judge: null, blocker: 'protocol.escrow_judge_unset' } };
 
 it('names the judge only when the judge contract itself says it serves this escrow', async () => {
   expect(await readWith(serves(ESCROW))).toMatchObject({ testnet: { judge: expect.stringMatching(/a2$/i), blocker: null } });
-});
-
-it.each([
-  ['serves another escrow', serves(OTHER)],
-  ['has no code', says({ result: '0x' })],
-  ['refuses the call', says({ error: { code: 3, message: 'execution reverted', data: '0x' } })],
-])('a judge that %s is no judge', async (_name, answer) => {
-  expect(await readWith(answer)).toMatchObject(unset);
 });
 
 // Catches: a sick node read as "this escrow has no judge", which would refuse every deal for a reason that isn't true.

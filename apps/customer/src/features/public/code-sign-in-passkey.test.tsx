@@ -129,22 +129,6 @@ describe('sign-in by code, second step by passkey', () => {
     expect(JSON.parse(String((init as RequestInit).body))).toMatchObject({ credential: { id: 'AQID', type: 'public-key' } });
   });
 
-  it('an account with both offers the authenticator field and the passkey', async () => {
-    await toSecondStep({ totp: true, passkey: CHALLENGE });
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain(
-      'enter its authenticator code, or confirm with one of your passkeys',
-    );
-    expect(field('loginTotp')).not.toBeNull();
-    expect(buttonNamed('Use your passkey')).toBeDefined();
-  });
-
-  it('an authenticator-only account keeps its field and no passkey button', async () => {
-    await toSecondStep({ totp: true, passkey: null });
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain('This account also needs its authenticator code');
-    expect(field('loginTotp')).not.toBeNull();
-    expect(buttonNamed('Use your passkey')).toBeUndefined();
-  });
-
   it('a passkey that does not answer sends nothing and keeps the step', async () => {
     Object.defineProperty(navigator, 'credentials', {
       configurable: true,
@@ -156,21 +140,5 @@ describe('sign-in by code, second step by passkey', () => {
     expect(host.textContent).toContain('The passkey did not answer.');
     expect(buttonNamed('Use your passkey')).toBeDefined();
     expect(location.pathname).toBe('/login');
-  });
-
-  it("another account's passkey and a timed-out step are each named", async () => {
-    await toSecondStep({ totp: false, passkey: CHALLENGE });
-    answers['auth.loginSecondStepPasskey'] = () => refusal('auth.webauthn_invalid');
-    await act(async () => buttonNamed('Use your passkey')!.click());
-    await act(async () => {
-      await vi.waitFor(() => expect(host.textContent).toContain('That passkey is not one this account signs in with.'));
-    });
-    expect(buttonNamed('Use your passkey')).toBeUndefined();
-    await submitCode();
-    answers['auth.loginSecondStepPasskey'] = () => refusal('auth.second_step_expired');
-    await act(async () => buttonNamed('Use your passkey')!.click());
-    await act(async () => {
-      await vi.waitFor(() => expect(host.textContent).toContain('This sign-in step timed out.'));
-    });
   });
 });

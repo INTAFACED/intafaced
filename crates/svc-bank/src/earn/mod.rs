@@ -11,24 +11,18 @@ use service_kit::time::Instant;
 use crate::db::Store;
 use crate::errors::Refusal;
 use crate::partner::refuse;
-use crate::spaces::ports::{Ledger, PostFailure};
+use crate::spaces::ports::Ledger;
 use crate::spaces::space::pg;
-use crate::transfers::Approvals;
-use crate::transfers::ports::RecipientState;
 
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub native_asset_id: String,
-    pub risk_wording: Option<String>,
-    pub interest_accrual: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
             native_asset_id: "IFC".to_owned(),
-            risk_wording: None,
-            interest_accrual: true,
         }
     }
 }
@@ -36,33 +30,8 @@ impl Default for Settings {
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn Ledger,
-    pub custody_layer: &'a str,
-    pub recipients: &'a dyn RecipientState,
-    pub approvals: &'a dyn Approvals,
     pub settings: &'a Settings,
     pub now: Instant,
-}
-
-pub fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
-    if d.custody_layer == "on" {
-        return Ok(());
-    }
-    Err(refuse(
-        "bank.no_partner_bank",
-        "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved.",
-    ))
-}
-
-pub fn definite_refusal(f: &PostFailure) -> bool {
-    matches!(
-        f.code(),
-        Some(
-            "ledger.insufficient_funds"
-                | "ledger.invalid_entry"
-                | "ledger.unbalanced"
-                | "ledger.owner_identity_space"
-        )
-    )
 }
 
 pub fn ms(col: &str) -> String {
@@ -202,111 +171,4 @@ pub fn rate_unset(asset_id: Option<&str>) -> Refusal {
             |a| format!("No earn rate is configured for {a}"),
         ),
     )
-}
-
-pub fn stake_principal(
-    position_id: &str,
-    recorded: Amount,
-    book: Amount,
-) -> Result<Amount, Refusal> {
-    if book != recorded {
-        return Err(refuse(
-            "bank.earn_principal_mismatch",
-            format!(
-                "Earn position {position_id} table principal {} disagrees with ledger stake {} — refusing to invent interest",
-                format_amount(recorded),
-                format_amount(book)
-            ),
-        ));
-    }
-    Ok(book)
-}
-
-pub fn code_of(r: &Refusal) -> Option<&'static str> {
-    match r {
-        Refusal::Bank(e) => Some(e.row.code),
-        _ => None,
-    }
-}
-
-pub fn message_of(r: &Refusal) -> String {
-    match r {
-        Refusal::Bank(e) => e.message.clone(),
-        Refusal::Trpc(t) => t.message.clone(),
-        Refusal::Other(m) => m.clone(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_code_the_slice_refuses_with_is_a_bank_error_code() {
-        for code in [
-            "bank.pool_not_found",
-            "bank.pool_conflict",
-            "bank.pool_status_unchanged",
-            "bank.pool_status_stale",
-            "bank.unbond_not_confirmed",
-            "bank.position_unbonding",
-            "bank.earn_release_failed",
-            "bank.earn_rate_unset",
-            "bank.native_asset_not_earnable",
-            "bank.position_not_found",
-            "bank.position_closed",
-            "bank.position_locked",
-            "bank.position_conflict",
-            "bank.position_id_required",
-            "bank.position_pending",
-            "bank.auto_renew_fixed_only",
-            "bank.position_matured",
-            "bank.account_not_active",
-            "bank.earn_renew_failed",
-            "bank.earn_principal_mismatch",
-            "bank.pool_closed",
-            "bank.below_minimum",
-            "bank.pool_underfunded",
-            "bank.pool_terms_invalid",
-            "bank.fixed_pool_rate_locked",
-            "bank.pool_rate_unchanged",
-            "bank.earn_risk_wording_unset",
-            "bank.recipient_check_unset",
-            "bank.recipient_check_unavailable",
-            "bank.asset_paused",
-            "bank.asset_pause_unreadable",
-            "bank.interest_accrual_disabled",
-            "bank.accrual_day_not_begun",
-            "bank.earn_pools_list_limit_unset",
-            "bank.earn_positions_list_limit_unset",
-            "bank.earn_interest_list_limit_unset",
-            "bank.earn_rate_history_limit_unset",
-            "bank.earn_resume_pending_limit_unset",
-            "bank.earn_renew_batch_limit_unset",
-            "bank.earn_release_batch_limit_unset",
-            "bank.validation_failed",
-            "bank.no_partner_bank",
-        ] {
-            assert!(
-                matches!(refuse(code, "m"), Refusal::Bank(_)),
-                "{code} is no BankError code"
-            );
-        }
-    }
-
-    #[test]
-    fn only_the_refusals_made_before_a_commit_prove_nothing_was_booked() {
-        let coded = |code: &str, attempts| PostFailure::Coded {
-            code: code.to_owned(),
-            message: "m".to_owned(),
-            attempts,
-        };
-        assert!(definite_refusal(&coded("ledger.insufficient_funds", 2)));
-        assert!(definite_refusal(&coded("ledger.invalid_entry", 1)));
-        assert!(!definite_refusal(&coded("ledger.frozen", 1)));
-        assert!(!definite_refusal(&coded("ledger.idempotency_conflict", 1)));
-        assert!(!definite_refusal(&PostFailure::Unknown(
-            "timeout".to_owned()
-        )));
-    }
 }

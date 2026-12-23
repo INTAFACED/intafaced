@@ -63,23 +63,25 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
   };
 }
 
+/** What a line is read against right now. Null while the list of markets isn't there. */
+export function seenNow(deps: SayDeps): { readonly mine: Mine; readonly look: Look; readonly all: readonly Market[] } | null {
+  const all = valueOf(deps.markets.read()) ?? [];
+  if (all.length === 0) return null;
+  const quotes = valueOf(deps.quotes.read()) ?? {};
+  const by = new Map(all.map((one) => [one.id, one]));
+  const look: Look = {
+    market: (id) => by.get(id) ?? null,
+    mark: (id) => dec(quotes[id]?.mark ?? null),
+    best: (id) => ({ bid: dec(quotes[id]?.bid ?? null), ask: dec(quotes[id]?.ask ?? null) }),
+  };
+  return { mine: mineOf(deps, all), look, all };
+}
+
 export function createSay(deps: SayDeps): Plug['say'] {
   return (text, here, how): Said => {
-    const all = valueOf(deps.markets.read()) ?? [];
-    if (all.length === 0)
-      return {
-        draft: null,
-        parts: [],
-        problems: [{ field: 'market', words: 'The list of markets is still being read.', weight: 'stops' }],
-        next: [],
-      };
-    const quotes = valueOf(deps.quotes.read()) ?? {};
-    const by = new Map(all.map((one) => [one.id, one]));
-    const look: Look = {
-      market: (id) => by.get(id) ?? null,
-      mark: (id) => dec(quotes[id]?.mark ?? null),
-      best: (id) => ({ bid: dec(quotes[id]?.bid ?? null), ask: dec(quotes[id]?.ask ?? null) }),
-    };
-    return say(mineOf(deps, all), look, all, text, here, how);
+    const seen = seenNow(deps);
+    if (seen) return say(seen.mine, seen.look, seen.all, text, here, how);
+    const words = 'The list of markets is still being read.';
+    return { draft: null, parts: [], problems: [{ field: 'market', words, weight: 'stops' }], next: [] };
   };
 }

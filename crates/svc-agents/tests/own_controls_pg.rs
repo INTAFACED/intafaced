@@ -388,6 +388,7 @@ impl World {
         m.enabled = true;
         m.bus = Box::new(self.bus.clone());
         m.ledger = Box::new(self.ledger.clone());
+        m.payment = Box::new(support::TestPartner(|_: &str, _: &str, _| true));
         m
     }
 
@@ -742,7 +743,7 @@ fn limits_read_blank_store_all_three_and_refuse_what_could_never_apply() {
         .compact(),
         r#"{"limits":null,"agentCap":"1","effectivePerSession":null,"overageGrace":"0.5","assetId":"USDT"}"#
     );
-    let set = data(&set_limits(&door, USER, &id, "0.012", "0.5", "5"));
+    let set = first_limits(&w, &door, USER, &id, ["0.012", "0.5", "5"]);
     assert_eq!(
         set.compact(),
         r#"{"limits":{"perCall":"0.012","perSession":"0.5","perPeriod":"5","period":"month"},"agentCap":"1","effectivePerSession":"0.5","overageGrace":"0.5","assetId":"USDT"}"#
@@ -843,6 +844,25 @@ fn save_limits(door: &AgentsDoor, id: &str, to: [&str; 3], confirmed: Option<&st
     )
 }
 
+/// What the confirmation of an agent's first limits names.
+fn first(to: [&str; 3]) -> [(&'static str, &'static str, &str); 3] {
+    [
+        ("perCall", "", to[0]),
+        ("perSession", "", to[1]),
+        ("perPeriod", "", to[2]),
+    ]
+}
+
+/// Gives an agent its first limits, which its person confirms.
+fn first_limits(w: &World, door: &AgentsDoor, user: &str, id: &str, to: [&str; 3]) -> Json {
+    let yes = w.identity.confirms(user, id, &first(to));
+    let mut input = vec![("id", Json::str(id)), ("stepUpApprovalId", Json::str(yes))];
+    for (limit, _, value) in first(to) {
+        input.push((limit, Json::str(value)));
+    }
+    data(&mutate(door, "own.limits.set", &obj(&input), &person(user)))
+}
+
 fn save_hard_limit(door: &AgentsDoor, id: &str, hard: &str, confirmed: Option<&str>) -> Answer {
     let hard = if hard.is_empty() {
         Json::Null
@@ -880,7 +900,7 @@ fn stands(door: &AgentsDoor, id: &str) -> [String; 5] {
         Some(&id_of(id)),
         &person(USER),
     ));
-    let three = limits.get("limits").unwrap();
+    let three = limits.get("limits").unwrap_or(&Json::Null);
     [
         shown(limits.get("agentCap")),
         shown(three.get("perCall")),
@@ -902,11 +922,9 @@ fn unconfirmed(answer: &Answer) {
 
 /// An agent with a cap of 10, limits of 1, 5 and 50, and a hard limit of 40.
 fn limited(w: &World, door: &AgentsDoor) -> String {
-    let asks = w.identity.asks();
     let id = own_agent(door, USER, Some("10"));
-    data(&save_limits(door, &id, ["1", "5", "50"], None));
+    first_limits(w, door, USER, &id, ["1", "5", "50"]);
     data(&save_hard_limit(door, &id, "40", None));
-    assert_eq!(w.identity.asks(), asks, "a first value is not a looser one");
     id
 }
 
@@ -995,27 +1013,33 @@ fn a_looser_limit_needs_its_own_confirmation_and_a_tighter_one_none() {
 }
 
 #[test]
-fn a_change_that_tightens_one_limit_and_loosens_another_needs_the_confirmation_of_both() {
+fn an_agent_gets_its_first_limits_only_with_one_confirmation_of_exactly_those() {
     let w = world_or_skip!();
     let door = w.door();
-    let id = limited(&w, &door);
-    let before = stands(&door, &id);
-    let to = ["0.5", "5", "75"];
+    let id = own_agent(&door, USER, Some("10"));
+    let to = ["1", "5", "50"];
     unconfirmed(&save_limits(&door, &id, to, None));
-    let only_one = w.identity.confirms(USER, &id, &[("perPeriod", "50", "75")]);
-    unconfirmed(&save_limits(&door, &id, to, Some(&only_one)));
-    assert_eq!(stands(&door, &id), before);
-    let both = w.identity.confirms(
-        USER,
-        &id,
-        &[
-            ("perCall", "1", "0.5"),
-            ("perSession", "5", "5"),
-            ("perPeriod", "50", "75"),
-        ],
-    );
-    data(&save_limits(&door, &id, to, Some(&both)));
-    assert_eq!(stands(&door, &id), ["10", "0.5", "5", "75", "40"]);
+    assert_eq!(w.identity.asks(), 0, "nothing to check yet");
+    let another = own_agent(&door, USER, Some("10"));
+    for wrong in [
+        w.identity.confirms(USER, &id, &first(["1", "5", "49"])),
+        w.identity
+            .confirms(USER, &id, &[("perCall", "", "1"), ("perSession", "", "5")]),
+        w.identity.confirms(USER, &another, &first(to)),
+        w.identity.confirms(OTHER, &id, &first(to)),
+    ] {
+        unconfirmed(&save_limits(&door, &id, to, Some(&wrong)));
+    }
+    assert_eq!(stands(&door, &id), ["10", "", "", "", ""]);
+
+    let yes = w.identity.confirms(USER, &id, &first(to));
+    data(&save_limits(&door, &id, to, Some(&yes)));
+    assert_eq!(stands(&door, &id), ["10", "1", "5", "50", ""]);
+    let asks = w.identity.asks();
+    data(&save_limits(&door, &id, to, None));
+    data(&save_hard_limit(&door, &id, "40", None));
+    assert_eq!(w.identity.asks(), asks, "asked once");
+    unconfirmed(&save_limits(&door, &another, to, Some(&yes)));
 }
 
 #[test]
@@ -1064,8 +1088,9 @@ fn taking_the_hard_limit_away_is_looser_and_changing_only_the_alert_is_not() {
     let w = world_or_skip!();
     let door = w.door();
     let id = limited(&w, &door);
+    let asks = w.identity.asks();
     data(&usage_limits(&door, &id, Some("20"), Some("40"), true));
-    assert_eq!(w.identity.asks(), 0);
+    assert_eq!(w.identity.asks(), asks);
     unconfirmed(&save_hard_limit(&door, &id, "", None));
     let higher = w.identity.confirms(USER, &id, &[("hardLimit", "40", "60")]);
     unconfirmed(&save_hard_limit(&door, &id, "", Some(&higher)));
@@ -1084,12 +1109,13 @@ fn a_confirmation_that_cannot_be_checked_changes_nothing_and_a_value_that_cannot
     let door = w.door();
     let id = limited(&w, &door);
     let before = stands(&door, &id);
+    let asks = w.identity.asks();
     let yes = w.identity.confirms(USER, &id, &named("perCall", "1", "20"));
     assert_eq!(
         refused(&save_limits(&door, &id, ["20", "5", "50"], Some(&yes))).1,
         "agents.spend.above_agent_cap"
     );
-    assert_eq!(w.identity.asks(), 0);
+    assert_eq!(w.identity.asks(), asks);
     w.identity.down.store(true, Ordering::SeqCst);
     for (limit, from, save) in each_limit() {
         let higher = if limit == "perCall" { "4" } else { "9.5" };
@@ -1109,66 +1135,6 @@ fn a_confirmation_that_cannot_be_checked_changes_nothing_and_a_value_that_cannot
 
 fn month() -> String {
     system_now().iso().chars().take(7).collect()
-}
-
-#[test]
-fn usage_limits_read_nothing_set_then_store_re_store_and_clear() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let id = own_agent(&door, USER, Some("1"));
-    let blank = format!(
-        r#"{{"alertAt":null,"hardLimit":null,"email":false,"month":"{}","spent":"0","alertCrossed":false,"alert":null,"hardLimitReached":false,"hardLimitRoom":null,"assetId":"USDT"}}"#,
-        month()
-    );
-    assert_eq!(
-        data(&query(
-            &door,
-            "own.usageLimits.get",
-            Some(&id_of(&id)),
-            &person(USER)
-        ))
-        .compact(),
-        blank
-    );
-    let set = data(&usage_limits(&door, &id, Some("0.5"), Some("2"), true));
-    assert_eq!(
-        set.compact(),
-        format!(
-            r#"{{"alertAt":"0.5","hardLimit":"2","email":true,"month":"{}","spent":"0","alertCrossed":false,"alert":null,"hardLimitReached":false,"hardLimitRoom":"2","assetId":"USDT"}}"#,
-            month()
-        )
-    );
-    assert_eq!(
-        data(&usage_limits(&door, &id, Some("0.5"), Some("2"), true)),
-        set
-    );
-    assert_eq!(
-        data(&query(
-            &door,
-            "own.usageLimits.get",
-            Some(&id_of(&id)),
-            &person(USER)
-        )),
-        set
-    );
-    let no_limit = w
-        .identity
-        .confirms(USER, &id, &[("hardLimit", "2", "none")]);
-    assert_eq!(
-        data(&change(
-            &door,
-            "own.usageLimits.set",
-            &id,
-            &[
-                ("alertAt", Json::str(" ")),
-                ("hardLimit", Json::Null),
-                ("email", Json::Bool(false)),
-            ],
-            Some(&no_limit)
-        ))
-        .compact(),
-        blank
-    );
 }
 
 #[test]
@@ -1223,7 +1189,7 @@ fn usage_limits_refuse_bad_amounts_and_an_alert_at_or_above_the_limit_keeping_wh
 
 fn ready(w: &World, door: &AgentsDoor, rt: &Runtime) -> (String, String) {
     let id = own_agent(door, USER, Some("1"));
-    data(&set_limits(door, USER, &id, "0.012", "0.1", "5"));
+    first_limits(w, door, USER, &id, ["0.012", "0.1", "5"]);
     let session = open(w, rt, USER, &id);
     (id, session)
 }
@@ -1292,19 +1258,6 @@ fn the_alert_is_recorded_once_and_a_bus_fault_is_caught_up_on_the_next_read() {
         )
     );
     assert_eq!(amt(&text(&view, "spent")), first.cost + second.cost);
-}
-
-#[test]
-fn an_alert_set_at_or_below_what_was_spent_is_reached_on_save() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let rt = w.runtime(Box::new(Ample), true);
-    let (id, session) = ready(&w, &door, &rt);
-    run(&w, &rt, &session, "usage-before-1").unwrap();
-    assert!(alert_rows(&w).is_empty());
-    let view = data(&usage_limits(&door, &id, Some(TINY), None, false));
-    assert_eq!(view.get("alertCrossed"), Some(&Json::Bool(true)));
-    assert_eq!(alert_rows(&w).len(), 1);
 }
 
 #[test]
@@ -1474,7 +1427,7 @@ fn a_wallet_not_linked_an_inactive_account_or_identity_down_is_refused_and_nothi
 
 fn with_wallet(w: &World, door: &AgentsDoor, rt: &Runtime) -> String {
     let id = own_agent(door, USER, Some("1"));
-    data(&set_limits(door, USER, &id, "0.012", "0.02", "5"));
+    first_limits(w, door, USER, &id, ["0.012", "0.02", "5"]);
     data(&pm_set(door, USER, &id, Some(LINKED)));
     open(w, rt, USER, &id)
 }
@@ -1610,7 +1563,7 @@ fn with_no_method_chosen_the_platform_balance_is_read_as_before() {
     let rt = w.runtime(w.wallet_funds(true), true);
     *w.platform.balance.lock().unwrap() = worst() - Amount::from_scaled(1);
     let id = own_agent(&door, USER, Some("1"));
-    data(&set_limits(&door, USER, &id, "0.012", "0.02", "5"));
+    first_limits(&w, &door, USER, &id, ["0.012", "0.02", "5"]);
     let session = open(&w, &rt, USER, &id);
     let asks = w.wallets.asks.load(Ordering::SeqCst);
     let err = run(&w, &rt, &session, "pm-ledger-run");
@@ -2309,26 +2262,6 @@ fn with_no_retention_stored_every_period_reads_null_and_keeping_transcripts_refu
     );
 }
 
-#[test]
-fn with_the_transcript_period_set_keeping_transcripts_is_stored() {
-    let w = world_or_skip!();
-    let door = w.door_with(Retention {
-        days: [None, None, Some(30), None, None],
-    });
-    let id = own_agent(&door, USER, Some("1"));
-    let privacy = data(&mutate(
-        &door,
-        "own.privacy.keepTranscripts",
-        &obj(&[("id", Json::str(id.clone())), ("keep", Json::Bool(true))]),
-        &person(USER),
-    ));
-    assert_eq!(privacy.get("keepTranscripts"), Some(&Json::Bool(true)));
-    assert_eq!(
-        privacy.get("periods").unwrap().compact(),
-        r#"[{"kind":"action_log","days":null},{"kind":"memory","days":null},{"kind":"transcripts","days":30},{"kind":"approvals","days":null},{"kind":"usage","days":null}]"#
-    );
-}
-
 fn windows(door: &AgentsDoor, user: &str, id: &str) -> Vec<Json> {
     match data(&query(
         door,
@@ -2372,7 +2305,7 @@ fn agent_named(w: &World, door: &AgentsDoor, user: &str, name: &str) -> String {
         ]),
         &person(user),
     ));
-    data(&set_limits(door, user, &id, "0.012", "0.5", "5"));
+    first_limits(w, door, user, &id, ["0.012", "0.5", "5"]);
     let _ = w;
     id
 }
@@ -2447,17 +2380,6 @@ fn an_open_window_has_no_amount_and_is_left_out_of_usage_by_day() {
     let ws = windows(&door, USER, &id);
     assert_eq!(text(&ws[0], "state"), "open");
     assert_eq!(ws[0].get("amount"), Some(&Json::Null));
-}
-
-#[test]
-fn usage_by_day_answers_only_the_signed_in_person_never_a_key() {
-    let w = world_or_skip!();
-    let door = w.door();
-    let key = caller(USER, &PERSON, Some("key-1"));
-    assert_eq!(
-        refused(&query(&door, "own.usageByDay", None, &key)).0,
-        "FORBIDDEN"
-    );
 }
 
 #[test]

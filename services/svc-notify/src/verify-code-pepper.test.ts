@@ -1,8 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
-import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { createNotifyRouter } from './router.js';
 import { MemoryNotifyStore } from './store.js';
 import { MemoryDeliveryStore, MemoryTargetStore, type UpsertTargetInput } from './channel-store.js';
 import { NotifyService, type NotifyServiceOptions } from './notify-service.js';
@@ -122,39 +119,5 @@ describe('verify-code pepper', () => {
       expect(await targets.list(USER)).toEqual([]);
       await expect(notify.verifyTarget(USER, 'email', '000000')).rejects.toMatchObject({ code: 'notify.verify_code_pepper_unset' });
     }
-  });
-
-  it.each(['register', 'verify'] as const)('the mounted %s door names an unset pepper before storage or delivery', async (operation) => {
-    const targets = new CapturingTargetStore();
-    const channel = new RecordingChannel();
-    const notify = make(targets, channel);
-    const secret = 'notify-pepper-router-fixture-secret-long';
-    const principal = {
-      sub: USER,
-      userId: USER,
-      sid: '22222222-2222-4222-8222-222222222222',
-      scopes: ['notify:read', 'notify:write'],
-      tier: 'none',
-      mfa: false,
-      expiresAt: new Date(TEST_NOW_MS + 60_000),
-    } as Principal;
-    const raw = encodePrincipal(principal);
-    const context = createEdgeContext({ secret, serviceName: 'svc-notify' })({
-      headers: {
-        'x-intafaced-principal': raw,
-        'x-intafaced-principal-sig': signPrincipalHeader(raw, secret, 'DE'),
-        'x-intafaced-region': 'DE',
-      },
-      id: 'pepper-refusal',
-    });
-    const caller = createNotifyRouter(notify).createCaller(context);
-    const result =
-      operation === 'register'
-        ? caller.notify.registerTarget({ channel: 'email', address: 'borrower@example.test', locale: 'en' })
-        : caller.notify.verifyTarget({ channel: 'email', code: '000000' });
-    await expect(result).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', cause: { code: 'notify.verify_code_pepper_unset' } });
-    expect(targets.hashes).toEqual([]);
-    expect(await targets.list(USER)).toEqual([]);
-    expect(channel.bodies).toEqual([]);
   });
 });

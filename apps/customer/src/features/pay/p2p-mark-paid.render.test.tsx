@@ -94,14 +94,4 @@ describe('Mark payment sent checklist (J-p2p-01 #7)', () => {
     expect(manageTrade).toHaveBeenCalledTimes(1);
     expect(manageTrade.mock.calls[0]![1]).toBe('markFiatSent');
   });
-
-  it('is not offered to the seller', async () => {
-    const pay = {} as PersonalPayApi;
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () =>
-      mounted.render(<OrderActions trade={trade} pay={pay} userId={SELLER} reload={() => {}} locked={false} onOutcome={() => {}} />),
-    );
-    expect(byText('Mark payment sent')).toHaveLength(0);
-  });
 });

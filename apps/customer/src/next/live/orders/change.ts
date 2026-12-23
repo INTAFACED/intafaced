@@ -19,7 +19,7 @@ import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { isExit, kindOf } from './guards';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, type Planned, type Step } from './plan';
-import { blank, judgeClose, judgeOpen, type Found } from './rules';
+import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
 import { coinOf, shown, type Refusal } from './words';
 
 type Change = Extract<Draft, { do: 'change order' }>;
@@ -108,10 +108,10 @@ export function planChange(draft: Change, f: Facts): Planned {
       replaces: { id, filled: order.filled },
     },
   ];
-  return {
-    ok: true,
-    plan: {
-      market: market.symbol,
+  const say = (preview: Preview) => {
+    const made = judged.before(preview);
+    return {
+      preview: made,
       words: [
         change,
         ...(filled > ZERO ? [`${shown(order.filled)} of it has filled already.`] : []),
@@ -121,12 +121,20 @@ export function planChange(draft: Change, f: Facts): Planned {
             ]
           : []),
         'The old order is cancelled first, then the new one is placed.',
-        ...judged.warns,
+        ...made.problems.filter((one) => one.weight === 'warns').map((one) => one.words),
       ].join(' '),
+    };
+  };
+  const { ending } = judged;
+  return {
+    ok: true,
+    plan: {
+      market: market.symbol,
+      ...say(judged.preview),
+      ...(ending ? { ending: (end) => say(ending(end)) } : {}),
       steps,
       spends: !order.reduceOnly,
       closes: false,
-      preview: judged.preview,
       again: (now) => {
         const there = orderIn(now, id);
         if (!there) return GONE;
@@ -146,7 +154,7 @@ function judge(
   order: VenueOrder,
   { price, left, stop, target }: { price: string; left: string; stop?: string; target?: string },
   f: Facts,
-): Refusal | { preview: Preview; warns: readonly string[] } {
+): Refusal | { preview: Preview; before: (preview: Preview) => Preview; ending?: OpenOrder['ending'] } {
   const market = f.market.symbol;
   const coin = coinOf(market);
   const {
@@ -182,7 +190,7 @@ function judge(
   const now = blank(f);
   // The figures before the change are those with the order as it is.
   const before = f.summary ? { ...now.before, free: str(sub(dec(f.summary.free) ?? ZERO, dec(order.locked) ?? ZERO)) } : now.before;
-  return { preview: { ...preview, before }, warns: problems.filter((one) => one.weight === 'warns').map((one) => one.words) };
+  return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending } : {}) };
 }
 
 /** A stop or a target of a position: moving it has its own rules and its own way, and only one of each. */

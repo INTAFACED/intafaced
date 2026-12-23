@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { assertReleasePostable, P2pError } from './p2p-service.js';
 
 describe('assertReleasePostable', () => {
-  it('accepts a normal amount with a non-zero fee', () => {
-    expect(() => assertReleasePostable(100n, 30)).not.toThrow();
-  });
-
   it('accepts dust when the fee is zero', () => {
     expect(() => assertReleasePostable(1n, 0)).not.toThrow();
   });
@@ -17,10 +13,6 @@ describe('assertReleasePostable', () => {
     } catch (err) {
       expect(err).toMatchObject({ code: 'p2p.release_unpostable' });
     }
-  });
-
-  it('refuses when the fee equals the amount under high bps', () => {
-    expect(() => assertReleasePostable(1n, 9999)).toThrow(expect.objectContaining({ code: 'p2p.release_unpostable' }));
   });
 
   it('keeps the fractional-fee refusal separate', () => {

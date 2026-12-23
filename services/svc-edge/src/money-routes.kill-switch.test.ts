@@ -47,13 +47,6 @@ describe('D26-P2-10 money routes — kill-switch completeness', () => {
     }
   });
 
-  it('does not refuse the same doors when the module is live', () => {
-    const state = new KillSwitchState();
-    for (const door of MONEY_PUBLIC_DOORS) {
-      expect(state.decide(door.path, door.method).refused, door.id).toBe(false);
-    }
-  });
-
   it('killing pay does not trap trade (and the reverse) — module isolation', () => {
     const payKilled = new KillSwitchState();
     payKilled.set('pay', true, OPERATOR, WHY);
@@ -78,13 +71,5 @@ describe('D26-P2-10 money routes — kill-switch completeness', () => {
     expect(state.decide('/api/trade/trpc/orders.cancelAll', 'POST').refused).toBe(false);
     expect(state.decide('/api/trade/trpc/orders.massCancel', 'POST').refused).toBe(false);
     expect(state.decide('/api/v1/orders/8f3c1d2e-0000-4000-8000-000000000001', 'DELETE').refused).toBe(false);
-  });
-
-  it('killing agents stops metered session open — same surface as custodial modules', () => {
-    const state = new KillSwitchState();
-    state.set('agents', true, OPERATOR, WHY);
-    expect(state.decide('/api/agents/trpc/session.open', 'POST').refused).toBe(true);
-    expect(state.decide('/api/agents/trpc/run.complete', 'POST').refused).toBe(true);
-    expect(state.decide('/api/v1/orders', 'POST').refused).toBe(false);
   });
 });

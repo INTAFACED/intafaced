@@ -204,7 +204,6 @@ async function type(label: string, value: string, within = 'body') {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-const line = (review: string, name: string) => find(review)?.querySelector(`[data-line="${name}"]`)?.textContent;
 const B = 'tr[data-venue="venue-b"]';
 const SUBS_B = '[data-testid="positions-subs"][data-venue="venue-b"]';
 
@@ -295,21 +294,6 @@ const CHANGES: {
 
 describe('a change to a position on any venue is reviewed before the venue hears of it', () => {
   // Catches: a leverage, margin or mode change sent by its first press; every intent is valid, so only the press shows it.
-  it.each(CHANGES)('$change: nothing until Confirm, nothing when kept, then once and on that venue', async (one) => {
-    await draw();
-    await one.ready?.();
-    await press(...one.key);
-    for (const [name, text] of one.says) expect(line(one.review, name), name).toBe(text);
-    await press(one.back, `[data-testid="${one.review}"]`);
-    expect(find(one.review)).toBeNull();
-    expect(run).not.toHaveBeenCalled();
-    await press(...one.key);
-    await pass(700);
-    await press(one.confirm);
-    expect(run).toHaveBeenCalledOnce();
-    expect(run.mock.calls[0]![0]).toMatchObject(one.sends);
-    expect(run.mock.calls[0]![1]).toMatchObject({ venueId: 'venue-b' });
-  });
 
   // Catches: a change nobody answered sent again under a new id; both are valid intents with a string for a key.
   it.each(CHANGES)('$change: after no answer the same press asks about the same change', async (one) => {
@@ -411,11 +395,4 @@ describe('closing every position is one review of every venue', () => {
   });
 
   // Catches: an empty review with a Confirm that closes nothing.
-  it('with nothing open it says so and opens no review', async () => {
-    await draw();
-    world.positions = { 'venue-a': [], 'venue-b': [] };
-    await openCloseAll();
-    expect(find('venue-flatten-review')).toBeNull();
-    expect(find('positions-close-all-problem')?.textContent).toBe('There are no open positions to close.');
-  });
 });

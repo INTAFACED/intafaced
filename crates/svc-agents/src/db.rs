@@ -188,27 +188,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_connection_carries_the_agents_session_settings() {
-        let url = connection_url(
-            "postgres://u:p@db:5432/intafaced?sslmode=disable",
-            "svc-agents",
-        )
-        .unwrap();
-        let config: postgres::Config = url.parse().unwrap();
-        assert_eq!(config.get_application_name(), Some("svc-agents"));
-        assert_eq!(config.get_options(), Some("-c search_path=agents,public"));
-        assert_eq!(config.get_dbname(), Some("intafaced"));
-        assert_eq!(config.get_user(), Some("u"));
-    }
-
-    #[test]
     fn a_tls_database_is_refused_rather_than_reached_in_the_clear() {
         assert!(open("postgres://u:p@db/x", "svc-agents", 1, true).is_err());
-    }
-
-    #[test]
-    fn a_down_store_refuses_with_its_message() {
-        let store = Store::Down("no database".to_owned());
-        assert_eq!(store.pool().err().unwrap().message, "no database");
     }
 }

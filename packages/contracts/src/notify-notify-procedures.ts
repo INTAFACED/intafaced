@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
-import { WAIT_ANSWERS, waitDraftSchema } from './alert-wait.js';
+import { WAIT_ANSWERED, WAIT_ANSWERS, waitDraftSchema } from './alert-wait.js';
 import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
@@ -498,12 +498,21 @@ export const NOTIFY_ANSWER_WAIT = defineProcedure({
   kind: 'mutation',
   path: 'notify.answerWait',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
-  input: z.object({ id: z.string().guid(), answer: z.enum(WAIT_ANSWERS) }),
+  refusals: { [WAIT_ANSWERED]: 'CONFLICT' },
+  /** `not_sent` gives an order back that this same `by` took: nothing went out, so it asks again. */
+  input: z
+    .object({ id: z.string().guid(), answer: z.enum([...WAIT_ANSWERS, 'not_sent']), by: z.string().min(1).max(200).optional() })
+    .refine(({ answer, by }) => answer !== 'not_sent' || by !== undefined, 'not_sent names the try that took the order'),
+  checks: { not_sent_names_its_try: { at: 'input', says: 'not_sent names the try that took the order' } },
   output: z.object({ alert: priceAlertOutput }),
   samples: [
     { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111', answer: 'passed' } },
+    {
+      verdict: 'accept',
+      input: { id: '11111111-1111-4111-8111-111111111111', answer: 'not_sent', by: '22222222-2222-4222-8222-222222222222' },
+    },
     { verdict: 'refuse', input: { id: '11111111-1111-4111-8111-111111111111', answer: 'sent' } },
+    { verdict: 'refuse', by: 'not_sent_names_its_try', input: { id: '11111111-1111-4111-8111-111111111111', answer: 'not_sent' } },
   ],
 });
 

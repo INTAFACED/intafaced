@@ -11,7 +11,7 @@ use self::pay::{
     AddressRequest, Catalogue, Custody, Issued, RecordsQuery, Registry, RegistryAsset,
 };
 use super::Deps;
-use super::recovery::{db, env_value, iso, refusing_tx};
+use super::wire::{db, env_value, iso, refusing_tx};
 use crate::db::StoreError;
 use crate::door::Ctx;
 use crate::errors::Refusal;
@@ -884,31 +884,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
-
-    #[test]
-    fn a_setting_is_a_whole_number_from_1_to_9999_or_unset() {
-        assert_eq!(parse_setting(Some(" 5 ")), Some(5));
-        assert_eq!(parse_setting(Some("9999")), Some(9999));
-        assert_eq!(parse_setting(Some("10000")), None);
-        assert_eq!(parse_setting(Some("0")), None);
-        assert_eq!(parse_setting(Some("05")), None);
-        assert_eq!(parse_setting(Some("")), None);
-        assert_eq!(parse_setting(None), None);
-    }
-
-    #[test]
-    fn a_label_is_trimmed_blank_clears_it_and_a_control_character_refuses() {
-        assert_eq!(
-            clean_label(&Value::String("  Savings ".into()))
-                .unwrap()
-                .as_deref(),
-            Some("Savings")
-        );
-        assert_eq!(clean_label(&Value::String("   ".into())).unwrap(), None);
-        assert_eq!(clean_label(&Value::Null).unwrap(), None);
-        assert!(clean_label(&Value::String("a\u{7}b".into())).is_err());
-        assert!(clean_label(&Value::String("x".repeat(41))).is_err());
-    }
 
     #[test]
     fn a_minimum_is_written_in_its_shortest_exact_form() {

@@ -10,7 +10,7 @@ import { ChartLookContext, dialogOverChart, pricePane, snapOf, type ChartOrderHo
 import type { VenueMarket } from '../../venue-api';
 import { venuePriceAt } from './chart-price';
 import type { PlacedLabel } from './label-rows';
-import { pointedPlace, type PointedPlace } from './pointed-place';
+import { pointedPlace, type PointedPlace, type TagSizes } from './pointed-place';
 import './pointed-price.css';
 
 export interface PointedAnswer {
@@ -36,6 +36,56 @@ function edgeTags(plot: HTMLElement): PlacedLabel[] {
     const box = tag.getBoundingClientRect();
     return { y: (box.top + box.bottom) / 2 - from.top, start: box.left - from.left, end: box.right - from.left };
   });
+}
+
+const JOINT = ' · ';
+
+/** The words on two lines, parted at the joint that leaves the shorter pair. */
+function foldedWords(words: string): readonly [string, string | null] {
+  const parts = words.split(JOINT);
+  const folds = parts.slice(1).map((_, i) => [parts.slice(0, i + 1).join(JOINT), parts.slice(i + 1).join(JOINT)] as const);
+  const longest = (fold: readonly [string, string]) => Math.max(fold[0].length, fold[1].length);
+  return (
+    folds.reduce<readonly [string, string] | null>((best, one) => (best && longest(best) <= longest(one) ? best : one), null) ?? [
+      words,
+      null,
+    ]
+  );
+}
+
+interface Measured {
+  readonly line: number;
+  readonly folded: number;
+  readonly also: number;
+  readonly h: number;
+  /** The height with two lines of words, once that has been drawn. */
+  readonly foldedH: number | null;
+}
+
+/** What the tag measures in each shape, read from the one it is drawn in. */
+function measured(tag: HTMLElement, was: Measured): Measured {
+  const widthOf = (el: Element | null | undefined) => el?.getBoundingClientRect().width ?? 0;
+  const words = tag.querySelector('.pp-text');
+  const [head, joint, rest] = [0, 1, 2].map((part) => widthOf(words?.children[part])) as [number, number, number];
+  const also = widthOf(tag.children[1]);
+  const around = tag.offsetWidth - tag.clientWidth + widthOf(tag.children[0]) - widthOf(words) + also;
+  const under = 'stacked' in tag.dataset ? (tag.children[1]?.getBoundingClientRect().height ?? 0) : 0;
+  const height = 'folded' in tag.dataset ? { h: was.h, foldedH: tag.offsetHeight - under } : { h: tag.offsetHeight, foldedH: was.foldedH };
+  const now = { line: around + head + joint + rest, folded: around + Math.max(head, rest), also, ...height };
+  const moved = (['line', 'folded', 'also', 'h', 'foldedH'] as const).some((key) => Math.abs((now[key] ?? 0) - (was[key] ?? 0)) >= 1);
+  return moved ? now : was;
+}
+
+function sizesOf({ line, folded, also, h, foldedH }: Measured): TagSizes {
+  const two = folded < line ? (foldedH ?? 2 * h) : h;
+  const alone = folded - also;
+  return {
+    line: { w: line, h },
+    folded: { w: folded, h: two },
+    // Without a second key there is nothing to put under the words.
+    stacked: { w: Math.max(alone, also), h: also === 0 ? two : two + h },
+    brief: { w: alone, h: two },
+  };
 }
 
 interface At {
@@ -68,7 +118,7 @@ export function PointedPrice({
   const snap = snapOf(look, look.mode === 'line' || look.mode === 'area' ? 'line' : 'bars');
   const [streamed = null] = useStreamedMarks([market.symbol]);
   const [at, setAt] = useState<At | null>(null);
-  const [size, setSize] = useState({ w: 0, briefW: 0, h: 0 });
+  const [size, setSize] = useState<Measured>({ line: 0, folded: 0, also: 0, h: 0, foldedH: null });
   const place = useRef<PointedPlace | null>(null);
   const byTouch = useRef(false);
   const held = useRef(false);
@@ -134,7 +184,7 @@ export function PointedPrice({
       ? null
       : pointedPlace({
           at,
-          size,
+          sizes: sizesOf(size),
           plotEnd,
           top: pane.top,
           bottom: pane.top + pane.height,
@@ -148,12 +198,7 @@ export function PointedPrice({
 
   const measure = (el: HTMLElement | null) => {
     if (!el) return;
-    const readSize = () => {
-      const keys = [...el.children].map((key) => (key as HTMLElement).offsetWidth);
-      const frame = el.offsetWidth - el.clientWidth;
-      const now = { w: frame + keys.reduce((all, w) => all + w, 0), briefW: frame + (keys[0] ?? 0), h: el.offsetHeight };
-      setSize((was) => (was.w === now.w && was.briefW === now.briefW && was.h === now.h ? was : now));
-    };
+    const readSize = () => setSize((was) => measured(el, was));
     readSize();
     return observeResize(el, readSize);
   };
@@ -161,27 +206,41 @@ export function PointedPrice({
     setAt(null);
     act();
   };
+  const [head, rest] = foldedWords(said.words);
+  const words = (
+    <span className="pp-text">
+      <span>{head}</span>
+      {rest === null ? null : (
+        <>
+          <span className="pp-joint">{JOINT}</span>
+          <span>{rest}</span>
+        </>
+      )}
+    </span>
+  );
   return createPortal(
     <ChartOverlay data-testid="pointed-price-overlay">
       <ChartMark
         kind="menu"
         className="pp-tag"
-        y={(free?.y ?? at.y) - size.h / 2}
+        y={(free?.y ?? at.y) - (free ? sizesOf(size)[free.shape].h : size.h) / 2}
         x={free?.x ?? 0}
         ref={measure}
         data-testid="pointed-price"
         data-side={said.tone}
         data-price={price}
         data-net={said.net ?? ''}
-        data-brief={free?.brief || undefined}
+        data-folded={free && free.shape !== 'line' ? '' : undefined}
+        data-stacked={free?.shape === 'stacked' ? '' : undefined}
+        data-brief={free?.shape === 'brief' ? '' : undefined}
         data-hidden={visible ? undefined : ''}
       >
         {said.act ? (
           <Button tone="quiet" size="sm" tabIndex={-1} onClick={run(said.act)}>
-            {said.words}
+            {words}
           </Button>
         ) : (
-          <span className="pp-words">{said.words}</span>
+          <span className="pp-words">{words}</span>
         )}
         {said.also ? (
           <Button tone="quiet" size="sm" tabIndex={-1} onClick={run(said.also.act)}>

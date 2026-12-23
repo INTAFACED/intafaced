@@ -3,12 +3,9 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::{Instant, civil_from_days, days_from_civil};
 
-use super::Deps;
-use super::limits::granted_limits;
-use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::refuse;
-use crate::spaces::space::{at, pg, with};
+use crate::spaces::space::{at, pg};
 
 pub const STALE_RESERVATION_MS: i64 = 15 * 60 * 1000;
 
@@ -113,8 +110,7 @@ pub fn assert_within_terms(
             ),
         ));
     }
-    let (granted_per, granted_daily) = granted_limits(c, user_id, asset_id)?;
-    let per = granted_per.unwrap_or(terms.per_transfer_limit);
+    let per = terms.per_transfer_limit;
     if amount > per {
         return Err(refuse(
             "bank.personal_transfer_limit_exceeded",
@@ -126,7 +122,7 @@ pub fn assert_within_terms(
     }
     let start = utc_day_start(now);
     let spent = spent_today(c, user_id, asset_id, start, start)?;
-    let daily = granted_daily.unwrap_or(terms.daily_limit);
+    let daily = terms.daily_limit;
     if spent + amount > daily {
         return Err(refuse(
             "bank.personal_transfer_daily_limit_exceeded",
@@ -202,9 +198,8 @@ pub fn quote(
     let terms = terms_row(c, asset_id)?.ok_or_else(|| terms_unset(asset_id))?;
     let reserved_since = Instant(now.0 - STALE_RESERVATION_MS);
     let spent = spent_today(c, user_id, asset_id, utc_day_start(now), reserved_since)?;
-    let (granted_per, granted_daily) = granted_limits(c, user_id, asset_id)?;
-    let per = granted_per.unwrap_or(terms.per_transfer_limit);
-    let daily = granted_daily.unwrap_or(terms.daily_limit);
+    let per = terms.per_transfer_limit;
+    let daily = terms.daily_limit;
     Ok(Quote {
         asset_id: asset_id.to_owned(),
         amount,
@@ -221,41 +216,6 @@ pub fn quote(
         within_per_transfer: amount <= per,
         within_daily: spent + amount <= daily,
     })
-}
-
-pub fn fee_schedule(c: &mut impl GenericClient) -> Result<Json, Refusal> {
-    let rows = c
-        .query(
-            "SELECT asset_id, fee::text, floor(extract(epoch from published_at) * 1000)::int8
-               FROM bank.personal_transfer_terms
-              ORDER BY asset_id",
-            &[],
-        )
-        .map_err(|e| pg(&e))?;
-    let mut entries = Vec::new();
-    for r in &rows {
-        let asset: String = r.try_get(0).map_err(|e| pg(&e))?;
-        let fee = amount(&r.try_get::<_, String>(1).map_err(|e| pg(&e))?)?;
-        let published: i64 = r.try_get(2).map_err(|e| pg(&e))?;
-        entries.push(Json::obj([
-            ("assetId", Json::str(asset)),
-            ("fee", Json::str(format_amount(fee))),
-            ("free", Json::Bool(fee == Amount::ZERO)),
-            (
-                "feeBlocker",
-                if fee > Amount::ZERO {
-                    Json::str(FEE_UNWIRED)
-                } else {
-                    Json::Null
-                },
-            ),
-            ("publishedAt", Json::str(Instant(published).iso())),
-        ]));
-    }
-    Ok(Json::obj([
-        ("published", Json::Bool(!entries.is_empty())),
-        ("entries", Json::Array(entries)),
-    ]))
 }
 
 pub fn assert_transfer_terms(per: Amount, daily: Amount) -> Result<(), Refusal> {
@@ -358,13 +318,6 @@ pub fn publish(
     })
 }
 
-pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
-    match ctx.call.path {
-        "fees.schedule.get" => Some(with(d.store, fee_schedule)),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
@@ -379,30 +332,6 @@ mod tests {
         assert_eq!(
             utc_day_start(before_epoch).iso(),
             "1969-12-31T00:00:00.000Z"
-        );
-    }
-
-    #[test]
-    fn terms_refuse_zero_and_inverted_limits() {
-        let a = |s: &str| parse_amount(s).unwrap();
-        assert!(assert_transfer_terms(a("0"), a("10")).is_err());
-        assert!(assert_transfer_terms(a("10"), a("0")).is_err());
-        let Err(Refusal::Bank(e)) = assert_transfer_terms(a("1001"), a("1000")) else {
-            panic!()
-        };
-        assert_eq!(
-            e.message,
-            "The daily limit 1000 is below the per-transfer limit 1001 (bank.personal_transfer_terms_invalid)"
-        );
-        assert!(assert_transfer_terms(a("250"), a("1000")).is_ok());
-        assert_eq!(
-            publish_fields(" USDT ", a("250.0"), a("1000"), a("0")),
-            vec![
-                ("assetId".to_owned(), "USDT".to_owned()),
-                ("perTransferLimit".to_owned(), "250".to_owned()),
-                ("dailyLimit".to_owned(), "1000".to_owned()),
-                ("fee".to_owned(), "0".to_owned()),
-            ]
         );
     }
 }

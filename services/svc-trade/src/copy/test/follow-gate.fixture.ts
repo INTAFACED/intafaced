@@ -1,4 +1,5 @@
-import { MemoryLedger, parseAmount, recipes, type AccountRef, type Balance } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, type AccountRef, type Balance } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import type { CopyTier } from '../follow-gate.js';
 import type { CopyMinInvestment } from '../follow-rules.js';
 
@@ -13,9 +14,7 @@ export class GateOpenLedger extends MemoryLedger {
   override async balances(ownerType: AccountRef['ownerType'], ownerId: string): Promise<Balance[]> {
     if (ownerType === 'user' && !this.funded.has(ownerId)) {
       this.funded.add(ownerId);
-      await this.post(
-        recipes.deposit({ userId: ownerId, assetId: 'USDT', amount: parseAmount('1000000'), rail: 'test', railRef: `gate-${ownerId}` }),
-      );
+      await this.post(rawFund({ userId: ownerId, assetId: 'USDT', amount: parseAmount('1000000'), ref: `gate-${ownerId}` }));
     }
     return super.balances(ownerType, ownerId);
   }

@@ -1,6 +1,7 @@
 import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, type Found, type Held, type Told } from '../../../features/trade/plain';
 import type { Draft, Hold } from '../../plug';
+import type { Step } from './plan';
 import { clock, coinOf, shown, type Refusal } from './words';
 
 /** What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. */
@@ -29,9 +30,33 @@ export const heldBack = ({ market, since }: Held): Refusal => ({
   words: `Something sent in ${coinOf(market)} at ${clock(since)} has no answer yet. We are asking the exchange. Until it answers, nothing else goes out in ${coinOf(market)}.`,
 });
 
-/** What became of something that had no answer, in one sentence. */
-export function became({ market }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
+/** Said of the order that was asked for when something before it stopped: true while that is on its way, after a reload and for good. */
+export const UNSENT = 'Your order has not been sent.';
+export const before = (went: readonly string[]): string[] => (went.length > 0 ? ['This did go through before it:', ...went] : []);
+
+/** A step that isn't the order itself, by a name of its own. */
+export function nameOf(step: Exclude<Step, { do: 'order' }>, market: string): string {
   const coin = coinOf(market);
+  if (step.do === 'exit' || step.do === 'move') {
+    const role = step.do === 'exit' ? step.role : (step.order.trigger?.role ?? '');
+    return `The new ${/stop/.test(role) ? 'stop' : 'target'} in ${coin} at ${shown(step.at)}`;
+  }
+  return step.do === 'act' && step.intent.kind === 'update_leverage' ? `The new leverage in ${coin}` : `The cancel in ${coin}`;
+}
+/** What is known while one step around an order has no answer: about that step, and about the order. */
+export const besideWords = (name: string, since: number, undone: readonly string[], went: readonly string[]): string =>
+  [`${name} was sent at ${clock(since)} and has no answer yet: we are asking the exchange.`, ...undone, ...before(went)].join(' ');
+/** The same words, taken apart again after a reload: a hold keeps nothing else. */
+const BESIDE = /^(The .+?) was sent at .+? and has no answer yet: we are asking the exchange\.(.*)$/s;
+
+/** What became of something that had no answer, in one sentence. */
+export function became({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
+  const coin = coinOf(market);
+  const [, name, rest = ''] = BESIDE.exec(words) ?? [];
+  if (name) {
+    if (found.is === 'refused') return `The exchange turned down ${name.replace(/^T/, 't')}${found.why ? `: ${found.why}` : ''}.${rest}`;
+    return `${name} ${found.is === 'never' ? "never reached the exchange, and it can't any more" : 'did reach the exchange'}.${rest}`;
+  }
   if (found.is === 'refused')
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'never') return `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;

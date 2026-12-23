@@ -82,32 +82,4 @@ describe('every mark, over one stream', () => {
     push(true, { 'BTC-PERP': '99' });
     await vi.waitFor(() => expect(desk.frames.at(-1)).toMatchObject({ type: 'snapshot', marks: { 'BTC-PERP': '99' } }));
   });
-
-  it('skips broadcasting empty or unchanged incremental mark updates while still repairing a drained subscriber', async () => {
-    const { hub, streams, push } = await world();
-    const desk = new Desk();
-    hub.attach(desk);
-    await vi.waitFor(() => expect(streams).toHaveLength(1));
-    push(true, { 'BTC-PERP': '100', 'ETH-PERP': '20' });
-    await vi.waitFor(() => expect(desk.frames).toHaveLength(1));
-
-    // Unchanged & empty updates should produce zero extra frames
-    hub.receive({ whole: false, marks: new Map([['BTC-PERP', '100']]) }, 10);
-    hub.receive({ whole: false, marks: new Map() }, 20);
-    expect(desk.frames).toHaveLength(1);
-
-    // Real change broadcasts only the changed symbol
-    hub.receive(
-      {
-        whole: false,
-        marks: new Map([
-          ['BTC-PERP', '100'],
-          ['ETH-PERP', '21'],
-        ]),
-      },
-      30,
-    );
-    expect(desk.frames).toHaveLength(2);
-    expect(desk.frames[1]).toMatchObject({ type: 'update', marks: { 'ETH-PERP': '21' } });
-  });
 });

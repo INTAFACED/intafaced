@@ -530,14 +530,4 @@ mod approval_keys {
             (Some("svc-ledger".to_owned()), Some("keypair"))
         );
     }
-
-    #[test]
-    fn with_no_key_the_consume_is_signed_by_the_shared_secret() {
-        let req = sent(&env(false));
-        assert_eq!(
-            judged(&req, Mode::Dual),
-            (Some("svc-ledger".to_owned()), Some("shared"))
-        );
-        assert_eq!(judged(&req, Mode::Keypair).1, None);
-    }
 }

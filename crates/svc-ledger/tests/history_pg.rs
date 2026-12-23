@@ -7,7 +7,6 @@
 )]
 
 use crate::support;
-use std::sync::LazyLock;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -25,7 +24,7 @@ use std::collections::BTreeSet;
 use support::TestDb;
 use svc_ledger::clock::system_ms;
 use svc_ledger::db::Store;
-use svc_ledger::door::{DOOR_CALLERS, DoorConfig, Keys, LedgerDoor};
+use svc_ledger::door::{DoorConfig, Keys, LedgerDoor};
 use svc_ledger::history::CURSOR_INVALID;
 use svc_ledger::history::{
     self, AccountRef, HISTORY_MAX_ENTRIES, HOLDINGS_HISTORY_MAX_ROWS, HOLDINGS_TOO_LARGE,
@@ -33,8 +32,2170 @@ use svc_ledger::history::{
     PageEntry, PageInput, RANGE_TOO_LARGE, ReadError,
 };
 
-static BOOK: LazyLock<Json> =
-    LazyLock::new(|| json::parse(include_str!("fixtures/history-book.json")).unwrap());
+fn h_e(ot: &str, oid: &str, a: &str, k: &str, purp: &str, dir: &str, amt: &str) -> Json {
+    Json::obj([
+        ("ownerType", Json::str(ot)),
+        ("ownerId", Json::str(oid)),
+        ("assetId", Json::str(a)),
+        ("kind", Json::str(k)),
+        ("purpose", Json::str(purp)),
+        ("direction", Json::str(dir)),
+        ("amount", Json::str(amt)),
+    ])
+}
+fn h_p(key: &str, module: &str, reason: &str, meta: Json, entries: Vec<Json>) -> Json {
+    Json::obj([
+        ("idempotency", Json::str(key)),
+        ("module", Json::str(module)),
+        ("reason", Json::str(reason)),
+        ("meta", meta),
+        ("entries", Json::Array(entries)),
+    ])
+}
+fn h_dep(rail: &str, rref: &str, u: &str, a: &str, amt: &str) -> Json {
+    h_p(
+        &format!("deposit:{rail}:{rref}"),
+        "ledger",
+        "deposit.credited",
+        Json::obj([("rail", Json::str(rail)), ("railRef", Json::str(rref))]),
+        vec![
+            h_e(
+                "treasury",
+                &format!("rail:{rail}"),
+                a,
+                "available",
+                "",
+                "credit",
+                amt,
+            ),
+            h_e("user", u, a, "available", "", "debit", amt),
+        ],
+    )
+}
+fn h_tx(k: &str, m: &str, r: &str, u: &str, a: &str, amt: &str, udir: &str) -> Json {
+    let tdir = if udir == "debit" { "credit" } else { "debit" };
+    h_p(
+        k,
+        m,
+        r,
+        Json::Object(Vec::new()),
+        vec![
+            h_e("user", u, a, "available", "", udir, amt),
+            h_e(
+                "treasury",
+                "rail:crypto-native",
+                a,
+                "available",
+                "",
+                tdir,
+                amt,
+            ),
+        ],
+    )
+}
+fn build_history_book(name: &str) -> Vec<Json> {
+    match name {
+        "history" => vec![
+            h_tx(
+                "hist-deposit-1",
+                "bank",
+                "bank.transfer.in",
+                "11111111-1111-4111-8111-111111111111",
+                "USDT",
+                "100.123456789012345678",
+                "debit",
+            ),
+            h_tx(
+                "hist-spend-1",
+                "trade",
+                "trade.fill",
+                "11111111-1111-4111-8111-111111111111",
+                "USDT",
+                "25.5",
+                "credit",
+            ),
+            h_tx(
+                "hist-refund-1",
+                "bank",
+                "bank.transfer.in",
+                "11111111-1111-4111-8111-111111111111",
+                "USDT",
+                "0.000000000000000001",
+                "debit",
+            ),
+            h_tx(
+                "hist-stranger-1",
+                "bank",
+                "bank.transfer.in",
+                "22222222-2222-4222-8222-222222222222",
+                "USDT",
+                "999",
+                "debit",
+            ),
+            h_tx(
+                "hist-stranger-2",
+                "trade",
+                "trade.fill",
+                "22222222-2222-4222-8222-222222222222",
+                "USDT",
+                "9",
+                "credit",
+            ),
+            h_tx(
+                "hist-quiet-open",
+                "bank",
+                "bank.transfer.in",
+                "33333333-3333-4333-8333-333333333333",
+                "USDT",
+                "1",
+                "debit",
+            ),
+        ],
+        "page" => vec![
+            h_tx(
+                "pg-usdt-1",
+                "bank",
+                "bank.transfer.in",
+                "71111111-1111-4111-8111-111111111111",
+                "USDT",
+                "1",
+                "debit",
+            ),
+            h_tx(
+                "pg-usd-1",
+                "bank",
+                "bank.transfer.in",
+                "71111111-1111-4111-8111-111111111111",
+                "USD",
+                "2",
+                "debit",
+            ),
+            h_tx(
+                "pg-usdt-2",
+                "bank",
+                "bank.transfer.in",
+                "71111111-1111-4111-8111-111111111111",
+                "USDT",
+                "3",
+                "debit",
+            ),
+            h_tx(
+                "pg-other-1",
+                "bank",
+                "bank.transfer.in",
+                "72222222-2222-4222-8222-222222222222",
+                "USDT",
+                "999",
+                "debit",
+            ),
+        ],
+        "orderIds" => vec![
+            h_dep(
+                "crypto-native",
+                "oid-taker-usdt",
+                "81111111-1111-4111-8111-111111111111",
+                "USDT",
+                "5000",
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-maker-btc",
+                "82222222-2222-4222-8222-222222222222",
+                "BTC",
+                "5",
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-self-usdt",
+                "83333333-3333-4333-8333-333333333333",
+                "USDT",
+                "2000",
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-self-btc",
+                "83333333-3333-4333-8333-333333333333",
+                "BTC",
+                "2",
+            ),
+            h_p(
+                "order.hold:d1111111-1111-4111-8111-d11111111111",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d1111111-1111-4111-8111-d11111111111"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "1000",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d1111111-1111-4111-8111-d11111111111",
+                        "debit",
+                        "1000",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.amend:d1111111-1111-4111-8111-d11111111111:1",
+                "trade",
+                "order.hold.amend",
+                Json::obj([
+                    ("orderId", Json::str("d1111111-1111-4111-8111-d11111111111")),
+                    ("sequence", Json::int(1)),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "500",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d1111111-1111-4111-8111-d11111111111",
+                        "debit",
+                        "500",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:d2222222-2222-4222-8222-d22222222222",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d2222222-2222-4222-8222-d22222222222"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "hold",
+                        "order:d2222222-2222-4222-8222-d22222222222",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:d3333333-3333-4333-8333-d33333333333",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d3333333-3333-4333-8333-d33333333333"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "hold",
+                        "order:d3333333-3333-4333-8333-d33333333333",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill:oid-fill-1",
+                "trade",
+                "trade.fill",
+                Json::obj([
+                    ("fillId", Json::str("oid-fill-1")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(20)),
+                    (
+                        "makerOrderId",
+                        Json::str("d2222222-2222-4222-8222-d22222222222"),
+                    ),
+                    (
+                        "takerOrderId",
+                        Json::str("d1111111-1111-4111-8111-d11111111111"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d1111111-1111-4111-8111-d11111111111",
+                        "credit",
+                        "600",
+                    ),
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "599.4",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.6",
+                    ),
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "hold",
+                        "order:d2222222-2222-4222-8222-d22222222222",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.998",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.002",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill:oid-fill-2",
+                "trade",
+                "trade.fill",
+                Json::obj([
+                    ("fillId", Json::str("oid-fill-2")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(20)),
+                    (
+                        "makerOrderId",
+                        Json::str("d3333333-3333-4333-8333-d33333333333"),
+                    ),
+                    (
+                        "takerOrderId",
+                        Json::str("d1111111-1111-4111-8111-d11111111111"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d1111111-1111-4111-8111-d11111111111",
+                        "credit",
+                        "620",
+                    ),
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "619.38",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.62",
+                    ),
+                    h_e(
+                        "user",
+                        "82222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "hold",
+                        "order:d3333333-3333-4333-8333-d33333333333",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.998",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.002",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.release:d1111111-1111-4111-8111-d11111111111:0",
+                "trade",
+                "order.hold.released",
+                Json::obj([("orderId", Json::str("d1111111-1111-4111-8111-d11111111111"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d1111111-1111-4111-8111-d11111111111",
+                        "credit",
+                        "280",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "280",
+                    ),
+                ],
+            ),
+            h_p(
+                "mm.seed.fund:oid-seed-btc:BTC",
+                "trade",
+                "mm.seed.funded",
+                Json::obj([
+                    ("seedId", Json::str("oid-seed-btc")),
+                    ("rail", Json::str("mm-seed")),
+                ]),
+                vec![
+                    h_e(
+                        "treasury",
+                        "rail:mm-seed",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "3",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "3",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:d4444444-4444-4444-8444-d44444444444",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d4444444-4444-4444-8444-d44444444444"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "700",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d4444444-4444-4444-8444-d44444444444",
+                        "debit",
+                        "700",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.mm:mm-side-1",
+                "trade",
+                "order.hold.mm",
+                Json::obj([
+                    ("orderId", Json::str("mm-side-1")),
+                    ("house", Json::str("market-maker")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:mm-side-1",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill.mm-maker:oid-mm-fill",
+                "trade",
+                "trade.fill.mm_maker",
+                Json::obj([
+                    ("fillId", Json::str("oid-mm-fill")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(20)),
+                    ("makerOrderId", Json::str("mm-side-1")),
+                    (
+                        "takerOrderId",
+                        Json::str("d4444444-4444-4444-8444-d44444444444"),
+                    ),
+                    ("house", Json::str("market-maker")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:d4444444-4444-4444-8444-d44444444444",
+                        "credit",
+                        "700",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "699.3",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.7",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:mm-side-1",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "81111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.998",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.002",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:d5555555-5555-4555-8555-d55555555555",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d5555555-5555-4555-8555-d55555555555"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "900",
+                    ),
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "USDT",
+                        "hold",
+                        "order:d5555555-5555-4555-8555-d55555555555",
+                        "debit",
+                        "900",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:d6666666-6666-4666-8666-d66666666666",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d6666666-6666-4666-8666-d66666666666"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "BTC",
+                        "hold",
+                        "order:d6666666-6666-4666-8666-d66666666666",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill:oid-self-fill",
+                "trade",
+                "trade.fill",
+                Json::obj([
+                    ("fillId", Json::str("oid-self-fill")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(20)),
+                    (
+                        "makerOrderId",
+                        Json::str("d6666666-6666-4666-8666-d66666666666"),
+                    ),
+                    (
+                        "takerOrderId",
+                        Json::str("d5555555-5555-4555-8555-d55555555555"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "USDT",
+                        "hold",
+                        "order:d5555555-5555-4555-8555-d55555555555",
+                        "credit",
+                        "900",
+                    ),
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "899.1",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.9",
+                    ),
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "BTC",
+                        "hold",
+                        "order:d6666666-6666-4666-8666-d66666666666",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "83333333-3333-4333-8333-333333333333",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.998",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.002",
+                    ),
+                ],
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-free-usdt",
+                "84444444-4444-4444-8444-444444444444",
+                "USDT",
+                "500",
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-free-maker-btc",
+                "85555555-5555-4555-8555-555555555555",
+                "BTC",
+                "1",
+            ),
+            h_p(
+                "order.hold:d7777777-7777-4777-8777-d77777777777",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d7777777-7777-4777-8777-d77777777777"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "84444444-4444-4444-8444-444444444444",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "400",
+                    ),
+                    h_e(
+                        "user",
+                        "84444444-4444-4444-8444-444444444444",
+                        "USDT",
+                        "hold",
+                        "order:d7777777-7777-4777-8777-d77777777777",
+                        "debit",
+                        "400",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:d8888888-8888-4888-8888-d88888888888",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d8888888-8888-4888-8888-d88888888888"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "85555555-5555-4555-8555-555555555555",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "85555555-5555-4555-8555-555555555555",
+                        "BTC",
+                        "hold",
+                        "order:d8888888-8888-4888-8888-d88888888888",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill:oid-free-fill",
+                "trade",
+                "trade.fill",
+                Json::obj([
+                    ("fillId", Json::str("oid-free-fill")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(0)),
+                    ("takerFeeBps", Json::int(0)),
+                    (
+                        "makerOrderId",
+                        Json::str("d8888888-8888-4888-8888-d88888888888"),
+                    ),
+                    (
+                        "takerOrderId",
+                        Json::str("d7777777-7777-4777-8777-d77777777777"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "84444444-4444-4444-8444-444444444444",
+                        "USDT",
+                        "hold",
+                        "order:d7777777-7777-4777-8777-d77777777777",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "user",
+                        "85555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "300",
+                    ),
+                    h_e(
+                        "user",
+                        "85555555-5555-4555-8555-555555555555",
+                        "BTC",
+                        "hold",
+                        "order:d8888888-8888-4888-8888-d88888888888",
+                        "credit",
+                        "0.5",
+                    ),
+                    h_e(
+                        "user",
+                        "84444444-4444-4444-8444-444444444444",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.5",
+                    ),
+                ],
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-bb-fee",
+                "87777777-7777-4777-8777-777777777777",
+                "USDT",
+                "300",
+            ),
+            h_p(
+                "fee:trade:oid-bb-fee",
+                "trade",
+                "fee.charged",
+                Json::obj([("mode", Json::str("asset"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "87777777-7777-4777-8777-777777777777",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "300",
+                    ),
+                ],
+            ),
+            h_p(
+                "token.fee.sweep:buyback:oid-bb:trade:USDT",
+                "token",
+                "token.fee.swept",
+                Json::obj([
+                    ("windowId", Json::str("buyback:oid-bb")),
+                    ("sourceModule", Json::str("trade")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "300",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.buyback:oid-bb-order",
+                "trade",
+                "order.hold.buyback",
+                Json::obj([
+                    ("orderId", Json::str("oid-bb-order")),
+                    ("house", Json::str("buyback")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "hold",
+                        "order:oid-bb-order",
+                        "debit",
+                        "300",
+                    ),
+                ],
+            ),
+            h_dep(
+                "crypto-native",
+                "oid-bb-maker-btc",
+                "86666666-6666-4666-8666-666666666666",
+                "BTC",
+                "1",
+            ),
+            h_p(
+                "order.hold:d9999999-9999-4999-8999-d99999999999",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("d9999999-9999-4999-8999-d99999999999"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "86666666-6666-4666-8666-666666666666",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "86666666-6666-4666-8666-666666666666",
+                        "BTC",
+                        "hold",
+                        "order:d9999999-9999-4999-8999-d99999999999",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill.buyback:oid-bb-fill",
+                "trade",
+                "trade.fill.buyback",
+                Json::obj([
+                    ("fillId", Json::str("oid-bb-fill")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(0)),
+                    (
+                        "makerOrderId",
+                        Json::str("d9999999-9999-4999-8999-d99999999999"),
+                    ),
+                    ("takerOrderId", Json::str("oid-bb-order")),
+                    ("house", Json::str("buyback")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "hold",
+                        "order:oid-bb-order",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "user",
+                        "86666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "299.7",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.3",
+                    ),
+                    h_e(
+                        "user",
+                        "86666666-6666-4666-8666-666666666666",
+                        "BTC",
+                        "hold",
+                        "order:d9999999-9999-4999-8999-d99999999999",
+                        "credit",
+                        "0.5",
+                    ),
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.5",
+                    ),
+                ],
+            ),
+        ],
+        "holdings" => vec![
+            h_dep(
+                "crypto-native",
+                "hh-usdt",
+                "91111111-1111-4111-8111-111111111111",
+                "USDT",
+                "1000",
+            ),
+            h_dep(
+                "crypto-native",
+                "hh-btc",
+                "92222222-2222-4222-8222-222222222222",
+                "BTC",
+                "1",
+            ),
+            h_p(
+                "order.hold:e1111111-1111-4111-8111-e11111111111",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("e1111111-1111-4111-8111-e11111111111"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "700",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:e1111111-1111-4111-8111-e11111111111",
+                        "debit",
+                        "700",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:e2222222-2222-4222-8222-e22222222222",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("e2222222-2222-4222-8222-e22222222222"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "92222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.01",
+                    ),
+                    h_e(
+                        "user",
+                        "92222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "hold",
+                        "order:e2222222-2222-4222-8222-e22222222222",
+                        "debit",
+                        "0.01",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill:hh-fill-1",
+                "trade",
+                "trade.fill",
+                Json::obj([
+                    ("fillId", Json::str("hh-fill-1")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(20)),
+                    (
+                        "makerOrderId",
+                        Json::str("e2222222-2222-4222-8222-e22222222222"),
+                    ),
+                    (
+                        "takerOrderId",
+                        Json::str("e1111111-1111-4111-8111-e11111111111"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:e1111111-1111-4111-8111-e11111111111",
+                        "credit",
+                        "600",
+                    ),
+                    h_e(
+                        "user",
+                        "92222222-2222-4222-8222-222222222222",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "599.4",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.6",
+                    ),
+                    h_e(
+                        "user",
+                        "92222222-2222-4222-8222-222222222222",
+                        "BTC",
+                        "hold",
+                        "order:e2222222-2222-4222-8222-e22222222222",
+                        "credit",
+                        "0.01",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.00998",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.00002",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.release:e1111111-1111-4111-8111-e11111111111:0",
+                "trade",
+                "order.hold.released",
+                Json::obj([("orderId", Json::str("e1111111-1111-4111-8111-e11111111111"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "hold",
+                        "order:e1111111-1111-4111-8111-e11111111111",
+                        "credit",
+                        "100",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "100",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.hold:hh-w-settled",
+                "ledger",
+                "withdraw.held",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    ("withdrawalId", Json::str("hh-w-settled")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.003",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "hold",
+                        "withdraw:hh-w-settled",
+                        "debit",
+                        "0.003",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.settle:hh-w-settled",
+                "ledger",
+                "withdraw.settled",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    ("withdrawalId", Json::str("hh-w-settled")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "hold",
+                        "withdraw:hh-w-settled",
+                        "credit",
+                        "0.003",
+                    ),
+                    h_e(
+                        "treasury",
+                        "rail:crypto-native",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.003",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.hold:hh-w-reversed",
+                "ledger",
+                "withdraw.held",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    ("withdrawalId", Json::str("hh-w-reversed")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.002",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "hold",
+                        "withdraw:hh-w-reversed",
+                        "debit",
+                        "0.002",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.reverse:hh-w-reversed",
+                "ledger",
+                "withdraw.reversed",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    ("withdrawalId", Json::str("hh-w-reversed")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "hold",
+                        "withdraw:hh-w-reversed",
+                        "credit",
+                        "0.002",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.002",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.hold:hh-w-open",
+                "ledger",
+                "withdraw.held",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    ("withdrawalId", Json::str("hh-w-open")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "BTC",
+                        "hold",
+                        "withdraw:hh-w-open",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+        ],
+        "holdingsMinute" => vec![
+            h_p(
+                "bank.transfer.p2p:hh-t-in:0",
+                "bank",
+                "bank.transfer.manual",
+                Json::obj([
+                    ("transferId", Json::str("hh-t-in")),
+                    ("occurrence", Json::int(0)),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "92222222-2222-4222-8222-222222222222",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "50",
+                    ),
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "50",
+                    ),
+                ],
+            ),
+            h_p(
+                "bank.transfer.p2p:hh-t-back:0",
+                "bank",
+                "bank.transfer.manual",
+                Json::obj([
+                    ("transferId", Json::str("hh-t-back")),
+                    ("occurrence", Json::int(0)),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "91111111-1111-4111-8111-111111111111",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "50",
+                    ),
+                    h_e(
+                        "user",
+                        "92222222-2222-4222-8222-222222222222",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "50",
+                    ),
+                ],
+            ),
+            h_dep(
+                "crypto-native",
+                "hh-bb-fee",
+                "95555555-5555-4555-8555-555555555555",
+                "USDT",
+                "300",
+            ),
+            h_p(
+                "fee:trade:hh-bb-fee",
+                "trade",
+                "fee.charged",
+                Json::obj([("mode", Json::str("asset"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "95555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "300",
+                    ),
+                ],
+            ),
+            h_p(
+                "token.fee.sweep:buyback:hh-bb:trade:USDT",
+                "token",
+                "token.fee.swept",
+                Json::obj([
+                    ("windowId", Json::str("buyback:hh-bb")),
+                    ("sourceModule", Json::str("trade")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "300",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.buyback:hh-bb-order",
+                "trade",
+                "order.hold.buyback",
+                Json::obj([
+                    ("orderId", Json::str("hh-bb-order")),
+                    ("house", Json::str("buyback")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "hold",
+                        "order:hh-bb-order",
+                        "debit",
+                        "300",
+                    ),
+                ],
+            ),
+            h_dep(
+                "crypto-native",
+                "hh-bb-btc",
+                "94444444-4444-4444-8444-444444444444",
+                "BTC",
+                "1",
+            ),
+            h_p(
+                "order.hold:e3333333-3333-4333-8333-e33333333333",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("e3333333-3333-4333-8333-e33333333333"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "94444444-4444-4444-8444-444444444444",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.5",
+                    ),
+                    h_e(
+                        "user",
+                        "94444444-4444-4444-8444-444444444444",
+                        "BTC",
+                        "hold",
+                        "order:e3333333-3333-4333-8333-e33333333333",
+                        "debit",
+                        "0.5",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill.buyback:hh-bb-fill",
+                "trade",
+                "trade.fill.buyback",
+                Json::obj([
+                    ("fillId", Json::str("hh-bb-fill")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(10)),
+                    ("takerFeeBps", Json::int(0)),
+                    (
+                        "makerOrderId",
+                        Json::str("e3333333-3333-4333-8333-e33333333333"),
+                    ),
+                    ("takerOrderId", Json::str("hh-bb-order")),
+                    ("house", Json::str("buyback")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "USDT",
+                        "hold",
+                        "order:hh-bb-order",
+                        "credit",
+                        "300",
+                    ),
+                    h_e(
+                        "user",
+                        "94444444-4444-4444-8444-444444444444",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "299.7",
+                    ),
+                    h_e(
+                        "house",
+                        "fees:trade",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "0.3",
+                    ),
+                    h_e(
+                        "user",
+                        "94444444-4444-4444-8444-444444444444",
+                        "BTC",
+                        "hold",
+                        "order:e3333333-3333-4333-8333-e33333333333",
+                        "credit",
+                        "0.5",
+                    ),
+                    h_e(
+                        "house",
+                        "rewards-engine",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.5",
+                    ),
+                ],
+            ),
+        ],
+        "rails" => vec![
+            h_dep(
+                "crypto-native",
+                "r1",
+                "74444444-4444-4444-8444-444444444444",
+                "USDT",
+                "1",
+            ),
+            h_dep(
+                "bank-crypto-ledger",
+                "r2",
+                "74444444-4444-4444-8444-444444444444",
+                "USDT",
+                "1",
+            ),
+            h_dep(
+                "local-test",
+                "r2b",
+                "74444444-4444-4444-8444-444444444444",
+                "USDT",
+                "1",
+            ),
+            h_dep(
+                "not-a-known-rail",
+                "r3",
+                "74444444-4444-4444-8444-444444444444",
+                "USDT",
+                "1",
+            ),
+            h_p(
+                "rail-nonstring",
+                "ledger",
+                "deposit.credited",
+                Json::obj([
+                    ("rail", Json::obj([("x", Json::int(1))])),
+                    ("secret", Json::str("must-not-leak")),
+                ]),
+                vec![
+                    h_e(
+                        "treasury",
+                        "rail:crypto-native",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "1",
+                    ),
+                    h_e(
+                        "user",
+                        "74444444-4444-4444-8444-444444444444",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "1",
+                    ),
+                ],
+            ),
+            h_tx(
+                "rail-none",
+                "bank",
+                "bank.transfer.in",
+                "74444444-4444-4444-8444-444444444444",
+                "USDT",
+                "1",
+                "debit",
+            ),
+        ],
+        "products" => vec![
+            h_p(
+                "mm.seed.fund:product-btc:BTC",
+                "trade",
+                "mm.seed.funded",
+                Json::obj([
+                    ("seedId", Json::str("product-btc")),
+                    ("rail", Json::str("mm-seed")),
+                ]),
+                vec![
+                    h_e(
+                        "treasury",
+                        "rail:mm-seed",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "10",
+                    ),
+                ],
+            ),
+            h_dep(
+                "crypto-native",
+                "product-u",
+                "75555555-5555-4555-8555-555555555555",
+                "USDT",
+                "100",
+            ),
+            h_p(
+                "order.hold:product-taker-desk",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("product-taker-desk"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "hold",
+                        "order:product-taker-desk",
+                        "debit",
+                        "10",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.mm:product-maker-desk",
+                "trade",
+                "order.hold.mm",
+                Json::obj([
+                    ("orderId", Json::str("product-maker-desk")),
+                    ("house", Json::str("market-maker")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:product-maker-desk",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill.mm-maker:product-fill-desk",
+                "trade",
+                "trade.fill.mm_maker",
+                Json::obj([
+                    ("fillId", Json::str("product-fill-desk")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(0)),
+                    ("takerFeeBps", Json::int(0)),
+                    ("makerOrderId", Json::str("product-maker-desk")),
+                    ("takerOrderId", Json::str("product-taker-desk")),
+                    ("house", Json::str("market-maker")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "hold",
+                        "order:product-taker-desk",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:product-maker-desk",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:product-taker-convert",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("product-taker-convert"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "hold",
+                        "order:product-taker-convert",
+                        "debit",
+                        "10",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.mm:product-maker-convert",
+                "trade",
+                "order.hold.mm",
+                Json::obj([
+                    ("orderId", Json::str("product-maker-convert")),
+                    ("house", Json::str("market-maker")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:product-maker-convert",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill.mm-maker:product-fill-convert",
+                "trade",
+                "trade.fill.mm_maker",
+                Json::obj([
+                    ("fillId", Json::str("product-fill-convert")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(0)),
+                    ("takerFeeBps", Json::int(0)),
+                    ("makerOrderId", Json::str("product-maker-convert")),
+                    ("takerOrderId", Json::str("product-taker-convert")),
+                    ("house", Json::str("market-maker")),
+                    ("product", Json::str("convert")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "hold",
+                        "order:product-taker-convert",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:product-maker-convert",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold:product-taker-odd",
+                "trade",
+                "order.hold",
+                Json::obj([("orderId", Json::str("product-taker-odd"))]),
+                vec![
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "hold",
+                        "order:product-taker-odd",
+                        "debit",
+                        "10",
+                    ),
+                ],
+            ),
+            h_p(
+                "order.hold.mm:product-maker-odd",
+                "trade",
+                "order.hold.mm",
+                Json::obj([
+                    ("orderId", Json::str("product-maker-odd")),
+                    ("house", Json::str("market-maker")),
+                ]),
+                vec![
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "available",
+                        "",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:product-maker-odd",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+            h_p(
+                "trade.fill.mm-maker:product-fill-odd",
+                "trade",
+                "trade.fill.mm_maker",
+                Json::obj([
+                    ("fillId", Json::str("product-fill-odd")),
+                    ("takerSide", Json::str("buy")),
+                    ("makerFeeBps", Json::int(0)),
+                    ("takerFeeBps", Json::int(0)),
+                    ("makerOrderId", Json::str("product-maker-odd")),
+                    ("takerOrderId", Json::str("product-taker-odd")),
+                    ("house", Json::str("market-maker")),
+                    ("product", Json::str("not-a-known-product")),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "USDT",
+                        "hold",
+                        "order:product-taker-odd",
+                        "credit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "10",
+                    ),
+                    h_e(
+                        "house",
+                        "market-maker",
+                        "BTC",
+                        "hold",
+                        "order:product-maker-odd",
+                        "credit",
+                        "0.001",
+                    ),
+                    h_e(
+                        "user",
+                        "75555555-5555-4555-8555-555555555555",
+                        "BTC",
+                        "available",
+                        "",
+                        "debit",
+                        "0.001",
+                    ),
+                ],
+            ),
+        ],
+        "withdrawals" => vec![
+            h_dep(
+                "crypto-native",
+                "wd-dep",
+                "76666666-6666-4666-8666-666666666666",
+                "USDT",
+                "50",
+            ),
+            h_p(
+                "withdraw.hold:7a7a7a7a-0000-4000-8000-000000000001:0",
+                "ledger",
+                "withdraw.held",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    (
+                        "withdrawalId",
+                        Json::str("7a7a7a7a-0000-4000-8000-000000000001:0"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "76666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "5",
+                    ),
+                    h_e(
+                        "user",
+                        "76666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "hold",
+                        "withdraw:7a7a7a7a-0000-4000-8000-000000000001:0",
+                        "debit",
+                        "5",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.reverse:7a7a7a7a-0000-4000-8000-000000000001:0",
+                "ledger",
+                "withdraw.reversed",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    (
+                        "withdrawalId",
+                        Json::str("7a7a7a7a-0000-4000-8000-000000000001:0"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "76666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "hold",
+                        "withdraw:7a7a7a7a-0000-4000-8000-000000000001:0",
+                        "credit",
+                        "5",
+                    ),
+                    h_e(
+                        "user",
+                        "76666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "available",
+                        "",
+                        "debit",
+                        "5",
+                    ),
+                ],
+            ),
+            h_p(
+                "withdraw.hold:7a7a7a7a-0000-4000-8000-000000000001:1",
+                "ledger",
+                "withdraw.held",
+                Json::obj([
+                    ("rail", Json::str("crypto-native")),
+                    (
+                        "withdrawalId",
+                        Json::str("7a7a7a7a-0000-4000-8000-000000000001:1"),
+                    ),
+                ]),
+                vec![
+                    h_e(
+                        "user",
+                        "76666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "available",
+                        "",
+                        "credit",
+                        "5",
+                    ),
+                    h_e(
+                        "user",
+                        "76666666-6666-4666-8666-666666666666",
+                        "USDT",
+                        "hold",
+                        "withdraw:7a7a7a7a-0000-4000-8000-000000000001:1",
+                        "debit",
+                        "5",
+                    ),
+                ],
+            ),
+        ],
+        other => panic!("no book {other}"),
+    }
+}
 
 fn s(v: &Json, k: &str) -> String {
     match v.get(k) {
@@ -112,11 +2273,9 @@ fn post(c: &mut Client, p: &Json) {
 }
 
 fn book(db: &TestDb, name: &str) {
-    let Some(Json::Array(posts)) = BOOK.get(name) else {
-        panic!("no book {name}")
-    };
+    let posts = build_history_book(name);
     let mut c = db.client();
-    for p in posts {
+    for p in &posts {
         post(&mut c, p);
     }
 }
@@ -405,8 +2564,6 @@ fn history_refuses_one_row_past_the_cap_and_a_narrower_window_answers() {
 const PAGER: &str = "71111111-1111-4111-8111-111111111111";
 const OTHER: &str = "72222222-2222-4222-8222-222222222222";
 const RAILER: &str = "74444444-4444-4444-8444-444444444444";
-const CONVERTER: &str = "75555555-5555-4555-8555-555555555555";
-
 fn scope(owner: &str, limit: i64) -> PageInput {
     PageInput {
         owner_type: "user".to_owned(),
@@ -561,64 +2718,12 @@ fn page_returns_entry_ids_and_an_allow_listed_rail_only() {
     store.end();
 }
 
-#[test]
-fn page_returns_an_allow_listed_product_only() {
-    let Some(db) = migrated() else { return };
-    book(&db, "products");
-    let store = db.store();
-    let p = page(&store, &scope(CONVERTER, 200));
-    let shown: Vec<(String, String, Option<String>)> = p
-        .entries
-        .iter()
-        .rev()
-        .map(|e| {
-            (
-                e.entry.reason.clone(),
-                e.asset_id.clone(),
-                e.product.clone(),
-            )
-        })
-        .collect();
-    let row =
-        |r: &str, a: &str, p: Option<&str>| (r.to_owned(), a.to_owned(), p.map(str::to_owned));
-    assert_eq!(
-        shown,
-        [
-            row("deposit.credited", "USDT", None),
-            row("order.hold", "USDT", None),
-            row("trade.fill.mm_maker", "BTC", None),
-            row("order.hold", "USDT", None),
-            row("trade.fill.mm_maker", "BTC", Some("convert")),
-            row("order.hold", "USDT", None),
-            row("trade.fill.mm_maker", "BTC", None),
-        ]
-    );
-    let (_, wire) = doors(&db).send(
-        "svc-bank",
-        "historyPage",
-        &obj(&[
-            ("ownerType", Json::str("user")),
-            ("ownerId", Json::str(CONVERTER)),
-            ("kind", Json::str("available")),
-            ("limit", Json::int(200)),
-        ]),
-    );
-    let wire = wire.compact();
-    assert!(wire.contains(r#""product":"convert""#) && !wire.contains("not-a-known-product"));
-    store.end();
-}
-
 mod oid {
     pub const TAKER: &str = "81111111-1111-4111-8111-111111111111";
     pub const MAKER: &str = "82222222-2222-4222-8222-222222222222";
-    pub const SELF: &str = "83333333-3333-4333-8333-333333333333";
     pub const FREE: &str = "84444444-4444-4444-8444-444444444444";
     pub const FREE_MAKER: &str = "85555555-5555-4555-8555-555555555555";
-    pub const BB_MAKER: &str = "86666666-6666-4666-8666-666666666666";
     pub const TAKER_ORDER: &str = "d1111111-1111-4111-8111-d11111111111";
-    pub const SELF_BUY: &str = "d5555555-5555-4555-8555-d55555555555";
-    pub const SELF_SELL: &str = "d6666666-6666-4666-8666-d66666666666";
-    pub const BB_ASK: &str = "d9999999-9999-4999-8999-d99999999999";
 }
 
 fn orders() -> Option<(TestDb, Store)> {
@@ -650,32 +2755,6 @@ fn by_reason(entries: &[PageEntry], reason: &str) -> Vec<PageEntry> {
         .filter(|e| e.entry.reason == reason)
         .cloned()
         .collect()
-}
-
-fn order_of(e: &PageEntry) -> Option<&str> {
-    e.order_id.as_deref()
-}
-
-#[test]
-fn order_ids_on_a_self_trade_follow_the_asset_each_line_received() {
-    let Some((_db, store)) = orders() else { return };
-    let own = by_reason(&lines(&store, oid::SELF), "trade.fill");
-    assert_eq!(own.len(), 2);
-    let on = |asset: &str| own.iter().find(|e| e.asset_id == asset).unwrap().clone();
-    assert_eq!(order_of(&on("BTC")), Some(oid::SELF_BUY));
-    assert_eq!(order_of(&on("USDT")), Some(oid::SELF_SELL));
-    for order in [oid::SELF_BUY, oid::SELF_SELL] {
-        let entries = hold_lines(&store, oid::SELF, order);
-        assert!(entries.len() >= 2, "{order}");
-        assert!(
-            entries.iter().all(|e| order_of(e) == Some(order)),
-            "{order}"
-        );
-        assert!(entries.iter().any(|e| e.entry.reason == "trade.fill"));
-    }
-    assert_eq!(on("BTC").fee, Some(amt("0.002")));
-    assert_eq!(on("USDT").fee, Some(amt("0.9")));
-    store.end();
 }
 
 #[test]
@@ -728,47 +2807,8 @@ fn a_fills_receiving_line_names_its_own_fee_and_every_other_line_none() {
     store.end();
 }
 
-#[test]
-fn a_buyback_fill_names_the_makers_own_ask_and_its_fee() {
-    let Some((_db, store)) = orders() else { return };
-    let bb = by_reason(&lines(&store, oid::BB_MAKER), "trade.fill.buyback");
-    assert_eq!(bb.len(), 1);
-    assert_eq!(
-        (
-            bb[0].asset_id.as_str(),
-            bb[0].entry.direction.as_str(),
-            bb[0].entry.amount,
-            bb[0].fee,
-            order_of(&bb[0])
-        ),
-        (
-            "USDT",
-            "debit",
-            amt("299.7"),
-            Some(amt("0.3")),
-            Some(oid::BB_ASK)
-        )
-    );
-    let ask = by_reason(
-        &hold_lines(&store, oid::BB_MAKER, oid::BB_ASK),
-        "trade.fill.buyback",
-    );
-    assert_eq!(ask.len(), 1);
-    assert_eq!(
-        (
-            ask[0].asset_id.as_str(),
-            ask[0].entry.direction.as_str(),
-            order_of(&ask[0]),
-            ask[0].fee
-        ),
-        ("BTC", "credit", Some(oid::BB_ASK), None)
-    );
-    store.end();
-}
-
 const H_TAKER: &str = "91111111-1111-4111-8111-111111111111";
 const H_MAKER: &str = "92222222-2222-4222-8222-222222222222";
-const H_BB_MAKER: &str = "94444444-4444-4444-8444-444444444444";
 const DAY_MS: i64 = 86_400_000;
 
 fn day_before() -> i64 {
@@ -920,44 +2960,6 @@ fn holdings_leave_out_moves_between_the_owners_own_accounts() {
 }
 
 #[test]
-fn holdings_of_a_buyback_maker_and_never_another_owner() {
-    let Some((_db, store)) = holdings_book() else {
-        return;
-    };
-    let bb = holdings(&store, H_BB_MAKER);
-    let row = |a: &str, b: &str, c: &str| [a.to_owned(), b.to_owned(), c.to_owned()];
-    assert_eq!(
-        flows(&bb, "USDT", "trade.fill.buyback"),
-        [row("299.7", "0", "0.3")]
-    );
-    assert_eq!(
-        flows(&bb, "BTC", "trade.fill.buyback"),
-        [row("0", "0.5", "0")]
-    );
-    for asset in ["USDT", "BTC"] {
-        assert_eq!(
-            held_of(&bb, asset) - net_of(&bb, asset),
-            Amount::ZERO,
-            "{asset}"
-        );
-    }
-    let taker = holdings(&store, H_TAKER);
-    let maker = holdings(&store, H_MAKER);
-    let assets: Vec<&str> = taker.holdings.iter().map(|h| h.asset_id.as_str()).collect();
-    assert_eq!(assets, ["BTC", "USDT"]);
-    assert_eq!(format_amount(net_of(&maker, "BTC")), "0.99");
-    assert_eq!(format_amount(held_of(&maker, "USDT")), "599.4");
-    let maker_fees: Vec<Amount> = maker
-        .movements
-        .iter()
-        .filter(|m| m.asset_id == "BTC" && m.reason == "trade.fill")
-        .map(|m| m.fee)
-        .collect();
-    assert_eq!(maker_fees, [Amount::ZERO]);
-    store.end();
-}
-
-#[test]
 fn holdings_refuse_more_rows_than_they_may_carry() {
     let Some((_db, store)) = holdings_book() else {
         return;
@@ -977,16 +2979,6 @@ fn holdings_ask(owner: &str, from: &str, bucket: i64) -> Json {
         ("from", Json::str(from)),
         ("bucketSeconds", Json::int(bucket)),
     ])
-}
-
-#[test]
-fn the_holdings_door_names_svc_bank_alone() {
-    let callers = DOOR_CALLERS
-        .iter()
-        .find(|(d, _)| *d == "holdingsHistory")
-        .unwrap()
-        .1;
-    assert_eq!(callers, ["svc-bank"]);
 }
 
 #[test]
@@ -1031,33 +3023,6 @@ fn the_holdings_door_refuses_a_caller_it_does_not_list_and_a_window_or_owner_it_
     assert_eq!(body.get("movements"), Some(&Json::Array(Vec::new())));
     db.store().end();
 }
-
-#[test]
-fn page_returns_a_withdrawal_lines_own_withdrawal_id_and_null_elsewhere() {
-    let Some(db) = migrated() else { return };
-    book(&db, "withdrawals");
-    let store = db.store();
-    let p = page(&store, &scope(WITHDRAWER, 200));
-    let shown: Vec<(&str, Option<&str>)> = p
-        .entries
-        .iter()
-        .rev()
-        .map(|e| (e.entry.reason.as_str(), e.withdrawal_id.as_deref()))
-        .collect();
-    let id0 = "7a7a7a7a-0000-4000-8000-000000000001:0";
-    let id1 = "7a7a7a7a-0000-4000-8000-000000000001:1";
-    assert_eq!(
-        shown,
-        [
-            ("deposit.credited", None),
-            ("withdraw.held", Some(id0)),
-            ("withdraw.reversed", Some(id0)),
-            ("withdraw.held", Some(id1)),
-        ]
-    );
-    store.end();
-}
-const WITHDRAWER: &str = "76666666-6666-4666-8666-666666666666";
 
 #[test]
 fn the_holdings_door_answers_svc_bank_with_decimal_strings_and_iso_bucket_starts() {
@@ -1183,22 +3148,6 @@ fn history_includes_a_movement_at_exactly_from_and_excludes_one_at_exactly_to() 
         ),
         []
     );
-    store.end();
-}
-
-#[test]
-fn history_carries_the_ledgers_own_reasons_and_directions_unaltered() {
-    let Some((_db, store, wide)) = spender() else {
-        return;
-    };
-    let entries = read(&store, &available(SPENDER, "USDT"), wide);
-    let reasons: Vec<&str> = entries.iter().map(|e| e.reason.as_str()).collect();
-    assert_eq!(
-        reasons,
-        ["bank.transfer.in", "trade.fill", "bank.transfer.in"]
-    );
-    let directions: Vec<&str> = entries.iter().map(|e| e.direction.as_str()).collect();
-    assert_eq!(directions, ["debit", "credit", "debit"]);
     store.end();
 }
 

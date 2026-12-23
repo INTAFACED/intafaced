@@ -1,5 +1,10 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
-import { add, compare, dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
+import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
+import { restingExits } from '../../features/trade/screen/futures/exit-figures';
+import { isOwnExit, wholeOnTheWay } from '../../features/trade/screen/futures/pointed-path';
+import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
+import { metFirst } from './orders/guards';
+import { leaves, type SoFar } from './orders/so-far';
 import type { Book, Dec, Exit, Level, Position, Time, WhatIf } from '../plug';
 
 const DAY_MS = 86_400_000;
@@ -37,6 +42,49 @@ export function slippageBps(book: Pick<Book, 'bids' | 'asks'>): NonNullable<Book
   return Object.fromEntries(SIZES.map((size) => [size, { buy: costOf(book.asks, size), sell: costOf(book.bids, size) }]));
 }
 
+/** Joins the levels that fall in one step: bids go down to it and asks up, so no level looks better than it is. */
+function grouped(levels: readonly Level[], step: Dec, side: 'bids' | 'asks'): Level[] {
+  const size = dec(step);
+  if (size === null || size <= ZERO) return [...levels];
+  const joined = new Map<bigint, bigint>();
+  for (const one of levels) {
+    const price = dec(one.price);
+    const amount = dec(one.size);
+    if (price === null || amount === null) continue;
+    const down = (price / size) * size;
+    const at = side === 'asks' && down !== price ? down + size : down;
+    joined.set(at, (joined.get(at) ?? ZERO) + amount);
+  }
+  return [...joined]
+    .sort(([a], [b]) => (side === 'asks' ? compare(a, b) : compare(b, a)))
+    .map(([price, amount]) => ({ price: str(price), size: str(amount) }));
+}
+
+/**
+ * How many leading figures of a price the exchange keeps when it joins its levels in steps no wider than this one: at 46,000 a step of
+ * 10 is four figures. Null: its own levels are that fine already. It joins at two figures at most.
+ */
+export function figuresAt(price: Dec | undefined, step: Dec): '2' | '3' | '4' | null {
+  const [near, size] = [dec(price), dec(step)];
+  if (near === null || size === null || near <= ZERO || size <= ZERO) return null;
+  const figures = String(near).length - String(size).length + 1;
+  if (figures > 4) return null;
+  return figures === 4 ? '4' : figures === 3 ? '3' : '2';
+}
+
+/** The live levels in this step, and behind the last of them what the exchange's own wide book says still rests. */
+export function joined(near: readonly Level[], far: readonly Level[], step: Dec, side: 'bids' | 'asks'): Level[] {
+  const close = grouped(near, step, side);
+  const behind = grouped(far, step, side);
+  const edge = close.at(-1);
+  if (!edge) return behind;
+  const at = dec(edge.price)!;
+  // The live book can end in the middle of its last step: whichever saw more there is right.
+  const same = behind.find((one) => dec(one.price) === at);
+  const last = same && compare(dec(same.size)!, dec(edge.size)!) > 0 ? same : edge;
+  return [...close.slice(0, -1), last, ...behind.filter((one) => (side === 'bids' ? dec(one.price)! < at : dec(one.price)! > at))];
+}
+
 /** The highest and lowest price of the last 24 hours. Null while the candles don't reach back that far. */
 export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Time): { high: Dec; low: Dec } | null {
   const from = now - DAY_MS;
@@ -54,14 +102,21 @@ export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Tim
 }
 
 type Ends = WhatIf['positions'][number]['ends'];
+interface Stands {
+  readonly price: Dec;
+  readonly profit: bigint;
+  readonly ends: Ends;
+  /** Not all of it leaves, or stands, at that one price. */
+  readonly parted: boolean;
+}
 export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' | 'guards'> & {
   readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger' | 'covers'> | null;
 };
 /**
  * A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level.
- * A stop or a target for a part closes that part and no more. `parted`: not all of it leaves, or stands, at that one price.
+ * A stop or a target for a part closes that part and no more.
  */
-export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigint; ends: Ends; parted: boolean } {
+export function standsAt(one: Standing, asked: Dec): Stands {
   const long = one.side === 'long';
   const at = dec(asked) ?? ZERO;
   const size = dec(one.size) ?? ZERO;
@@ -91,6 +146,28 @@ export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigin
   return { price: str(at), profit: add(profit, made(at, left)), ends: null, parted: left < size };
 }
 
+const NO_FEES = { ok: true, openingFees: ZERO, closeFeeBps: ZERO, trade: null } as const;
+
+/**
+ * The same where other orders fill on the way: each adds to the position, or closes a part of it, at its own price. `fills`: how many do.
+ * Null where none does, or where nobody can say what it would leave behind.
+ */
+export function standsWith(position: VenuePosition, orders: readonly VenueOrder[], asked: Dec): (Stands & { fills: number }) | null {
+  const at = dec(asked) ?? ZERO;
+  const end = position.liquidationPrice.known ? dec(position.liquidationPrice.value) : null;
+  const over = end !== null && (position.side === 'long' ? at <= end : at >= end);
+  const price = over ? str(end) : asked;
+  const path = wholeOnTheWay({ position, mark: position.markPrice, to: price, orders, basis: NO_FEES });
+  const fills = path.met.filter((one) => !isOwnExit(one)).length;
+  const last = path.met.at(-1);
+  const profit = dec(path.net);
+  if (fills === 0 || !last || profit === null) return null;
+  const open = (dec(path.open) ?? ZERO) > ZERO;
+  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills };
+  const ends = isOwnExit(last) ? (last.trigger?.role === 'stop_loss' ? 'stop' : 'target') : null;
+  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills };
+}
+
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */
 export function queue(atOnce: number): <T>(run: () => Promise<T>, first?: boolean) => Promise<T> {
   const waiting: (() => void)[] = [];
@@ -106,5 +183,43 @@ export function queue(atOnce: number): <T>(run: () => Promise<T>, first?: boolea
       if (next) next();
       else running -= 1;
     }
+  };
+}
+
+/** What leaving costs in hundredths of a percent, and what the trade paid and closed until now. Null: not known. */
+export interface Trade {
+  readonly sum: SoFar | null;
+  readonly bps: Scaled | null;
+}
+
+/**
+ * The stop or the target a position shows: the one the price meets first, with what all of them make, each for what it closes and none
+ * after a liquidation. The whole trade has a figure only when they close all of it.
+ */
+export function exitTold(
+  position: VenuePosition,
+  orders: readonly VenueOrder[],
+  role: 'stop_loss' | 'take_profit',
+  { sum, bps }: Trade,
+): Exit | null {
+  const all = restingExits(position, orders, role);
+  const kind = role === 'stop_loss' ? 'stop' : 'target';
+  const end = position.liquidationPrice.known ? position.liquidationPrice.value : null;
+  const { parts, bare } = metFirst(position, all, kind, end);
+  // One that comes too late is still there: it is shown, and closes nothing.
+  const first = parts[0] ?? metFirst(position, all, kind, null).parts[0];
+  if (!first) return null;
+  const size = dec(position.size) ?? ZERO;
+  const entry = dec(position.entryPrice) ?? ZERO;
+  const makes = bare > ZERO || bps === null ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
+  const moved = sumOf(parts.map((one) => times(sub(dec(one.at)!, entry), dec(one.size)!)));
+  return {
+    orderId: first.order.venueClientOrderId ?? first.order.venueOrderId ?? '',
+    trigger: first.at,
+    result: makes === null || !sum ? null : str(add(dec(sum.net)!, makes)),
+    open: str(position.side === 'long' ? moved : -moved),
+    ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),
+    // rounded down: never said to cover more than it does
+    ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size) } : {}),
   };
 }

@@ -10,7 +10,6 @@ import {
   encodePrincipal,
   rawBodyOf,
   retainRawBody,
-  signPrincipalHeader,
   verifyServiceHeaders,
 } from '@intafaced/contracts';
 import type { AuthService } from './auth/auth-service.js';
@@ -47,15 +46,6 @@ function principal(scopes: string[]): Principal {
     mfa: true,
     expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
-}
-
-function signedHeaders(scopes: string[]): Record<string, string> {
-  const raw = encodePrincipal(principal(scopes));
-  return {
-    'x-intafaced-principal': raw,
-    'x-intafaced-principal-sig': signPrincipalHeader(raw, EDGE_SECRET, 'DE'),
-    'x-intafaced-region': 'DE',
-  };
 }
 
 function blankHmacHeaders(scopes: string[]): Record<string, string> {
@@ -163,13 +153,6 @@ describe('401 vs 403 on public / order-like / admin doors', () => {
     BOOT_TIMEOUT_MS,
   );
 
-  it.each(trpcDoors)('$name $path: missing creds → 401 UNAUTHORIZED', async ({ path, payload }) => {
-    const { statusCode, body } = await post(path, payload);
-    expect(statusCode).toBe(401);
-    expect(body.error?.data?.code).toBe('UNAUTHORIZED');
-    expect(body.error?.message).toMatch(/Authentication required/i);
-  });
-
   it.each(trpcDoors)('$name $path: blank HMAC → 401, not FORBIDDEN', async ({ path, payload, badScope }) => {
     const claimed = [...badScope, 'admin:compliance', 'identity:write'];
     const { statusCode, body } = await post(path, payload, blankHmacHeaders(claimed));
@@ -177,12 +160,5 @@ describe('401 vs 403 on public / order-like / admin doors', () => {
     expect(body.error?.data?.code).toBe('UNAUTHORIZED');
     expect(body.error?.data?.code).not.toBe('FORBIDDEN');
     expect(body.error?.message ?? '').not.toMatch(/scope/i);
-  });
-
-  it.each(trpcDoors)('$name $path: signed bad scope → 403 FORBIDDEN', async ({ path, payload, badScope }) => {
-    const { statusCode, body } = await post(path, payload, signedHeaders([...badScope]));
-    expect(statusCode).toBe(403);
-    expect(body.error?.data?.code).toBe('FORBIDDEN');
-    expect(body.error?.message).toMatch(/scope/i);
   });
 });

@@ -145,18 +145,18 @@ export interface Account {
 
 export type Side = 'long' | 'short';
 
-/** A stop or a target on an open position. */
+/** The stop or the target on an open position. Of several it is the one the price meets first, and the figures count each for what it closes. */
 export interface Exit {
   orderId: string;
   trigger: Dec;
-  /** What the whole trade makes or loses if it fires, fees included. */
+  /** What the whole trade makes or loses if it fires, fees included. Null too when a part of the position would stay open (`covers`). */
   result: Dec | null;
-  /** What is still open makes or loses at that price, counted as `Position.profit` is: what already closed isn't in it. */
+  /** What it closes of what is still open makes or loses there, counted as `Position.profit` is: what already closed isn't in it. */
   open: Dec | null;
   /** Only once a part was closed: what is left makes or loses there by itself, from its entry, the fee of leaving paid. What was paid before stays out: the stop
    * doesn't change it. The one figure for "what does it still cost me", the same as `Preview.restIfStop` and `restIfTarget`. */
   rest?: Dec;
-  /** Only when it closes a part: "0.4" is 40 % of the position. */
+  /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
 }
 /**
@@ -440,7 +440,10 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       target: Dec | 'none';
       /** Waits until the market gets there. */
       when?: Dec;
-      /** `rests` when absent. */
+      /**
+       * `rests` when absent. `maker only` is "post only": for a limit, and refused when it would trade at once. Where `mode` is `test`
+       * or `practice` the engine doesn't offer `now or never` and `until` yet: it refuses them in words, so a screen leaves them out there.
+       */
       lasts?: 'rests' | 'now or never' | 'maker only' | { until: Time };
       closesOnly?: boolean;
       /** How far a market order may run from the best price, as a share. The person's own setting when absent. */
@@ -503,12 +506,18 @@ export interface Preview {
   liquidation: { before: Dec | null; after: Dec | null };
   /** Only true when no price can liquidate the projected position. */
   noLiquidationAfter?: boolean;
-  /** The whole position, also what was there before this order. */
+  /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;
   ifTarget: Dec | null;
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
+  /**
+   * Only when it adds to a position: how much of it the stops close once this order is in, `covers` out of `of`, in the coin. Less than `of`:
+   * the rest has no stop. An order without a stop of its own then says so in `problems` too, and `ifStop` is what those `covers` make at
+   * their stops, their share of the fees so far included. With a stop of its own `ifStop` is null then, and `ownIfStop` speaks for it.
+   */
+  stops?: { covers: Dec; of: Dec };
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;
@@ -586,7 +595,10 @@ export interface Reviewed {
   readonly words: string;
   /** After this moment it can't be sent any more; review again. */
   readonly until: Time;
-  /** What moved since the last review of the same draft. Show it, and ask for a new press. */
+  /**
+   * What a person would decide anew since the last review of the same draft: the position, its stop or target, the leverage, a new warning, a
+   * price that got noticeably worse, a size or a fee that moved by more than a twentieth. A tick isn't one. Show it, and ask for a new press.
+   */
   readonly changed?: readonly string[];
 }
 /** Nothing went out. */
@@ -643,6 +655,8 @@ export interface WhatIf {
     profit: Dec;
     /** What the trade makes from its first fill when it closes there: all fees, funding and what closed before. The same sum as `ifStop`. */
     whole?: Dec;
+    /** How many waiting orders fill on the way there. What they add or close is counted. Absent: none does. */
+    fills?: number;
     ends: 'stop' | 'target' | 'liquidation' | null;
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;
@@ -708,7 +722,11 @@ export interface Plug {
   /** What a watched account made in a range by the exchange's own books, before its parts are read. */
   gained?(range: Range): Live<{ total: Dec; way: readonly Point[] }>;
   holds: Live<readonly Hold[]>;
-  /** What became of an order that had no answer, the newest first. Also of one that was sent on another page of the app. */
+  /**
+   * What became of an order that had no answer, the newest first. Also of one that was sent on another page of the app. Watch it for as long
+   * as you show it: what a screen showed for three seconds counts as heard. Without that, the next review of the same kind is refused once
+   * and says it, so that nobody sends an order again that did arrive.
+   */
   told?: Live<readonly Told[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 

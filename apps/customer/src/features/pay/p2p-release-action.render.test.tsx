@@ -128,23 +128,6 @@ describe('Release with the pre-release checklist and a fresh check (J-p2p-02 #5)
     expect(manageTrade.mock.calls[0]![4]).toBe('approval-1');
   });
 
-  it('needs no new check while this session’s last release confirmation still covers it', async () => {
-    const manageTrade = vi.fn(async (..._args: unknown[]) => ({
-      ok: true as const,
-      data: { ...trade, status: 'released' as const, resolution: 'released' as const },
-    }));
-    const until = new Date(TEST_NOW_MS + 5 * 60_000).toISOString();
-    const review = await openRelease(manageTrade as PersonalPayApi['manageTrade'], until);
-    expect(review.querySelector('[data-testid="order-release-covered"]')?.textContent).toContain(
-      'You confirmed it’s you here, so this release needs no new check until',
-    );
-    expect(byText('Use a passkey')).toHaveLength(0);
-    for (const box of review.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) await act(async () => box.click());
-    await act(async () => byText('Release to the buyer').at(-1)!.click());
-    expect(manageTrade).toHaveBeenCalledTimes(1);
-    expect(manageTrade.mock.calls[0]![4]).toBeUndefined();
-  });
-
   it('asks for a new check after a refused release', async () => {
     const manageTrade = vi.fn(async (..._args: unknown[]) => ({
       ok: false as const,

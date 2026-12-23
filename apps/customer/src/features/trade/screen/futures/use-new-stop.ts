@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import type { ProtectionRequest } from '../../venue-api';
+import { sentNothing, type ProtectionRequest } from '../../venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { exitLinesCopy } from './exit-lines-copy';
@@ -18,7 +18,7 @@ export function useNewStop(owner: string) {
   const connected = useWhenConnected(owner);
   const deliver = useCallback(
     async (input: ProtectionRequest): Promise<ExitSendResult> => {
-      const created = await connected(() => venue.createProtection(input));
+      const created = sentNothing(await connected(() => venue.createProtection(input)));
       if (!created.ok) return { ok: false, by: 'door', message: created.message, code: created.code ?? null };
       if (created.data.restsOn !== 'venue') return { ok: false, by: 'door', message: t('Stop not on venue'), code: null };
       const answer = await sign(created.data, { intent: null, signatures: exitSignatures }).catch(() => null);
