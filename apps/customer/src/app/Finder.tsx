@@ -66,6 +66,8 @@ import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketVie
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
 import { useOwnAccount, useSearchOwner, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
+import { deskChart, useBesideChart } from '../shared/desk-preview';
+import { useStepsOnChart } from './search-steps';
 import type { Held, Kind } from './TopSearch';
 
 const finderCopy = defineCopy('customer.finder', {
@@ -133,6 +135,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Let it wait': 'Let it wait',
   'Open the alert': 'Open the alert',
   Choose: 'Choose',
+  'Keep chart': 'Keep chart',
   Buy: 'Buy',
   'Close half long': 'Close half of your long',
   'Close half short': 'Close half of your short',
@@ -254,6 +257,8 @@ type Row = {
   hint: string;
   icon?: IconName;
   market?: MarketView;
+  /** The market that the desk's chart shows while the row is chosen. */
+  chart?: string;
   /** The market whose logo leads the row, in place of the icon. */
   coin?: string;
   lang?: string;
@@ -267,6 +272,9 @@ type Row = {
 } & ({ href: string } | { run: () => void });
 const perGroup = 8;
 const inAll = 4;
+const STEPS_MOST = 40;
+/** Where the service keeps no lines, this many markets are asked for one by one. */
+const LINES_ALONE = 8;
 const TOP_COINS = 5;
 const OWN_ORDERS_SHOWN = 6;
 const FIGURES = 4;
@@ -346,6 +354,7 @@ export default function Finder({
     }
   };
 
+  useBesideChart(desktop && location.pathname.startsWith(DESK_PATH), boxRef);
   const overlay = (
     <div className="finder-portal" data-system="app" data-palette="titanium">
       <div className="finder-scrim" aria-hidden="true" onPointerDown={close} />
@@ -557,6 +566,8 @@ function SearchPanel({
   const answers = searchAnswerCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
+  /** The desk's chart shows each market as a person steps through the rows. */
+  const steps = futures && deskChart() !== null;
   /** The trading desk names its markets without logos, in this window too. */
   const onDesk = useProduct() === 'desk' && desktop;
   const actions = useRef<HTMLDetailsElement>(null);
@@ -887,6 +898,11 @@ function SearchPanel({
         : []),
     ];
   };
+  const toStep = (): readonly MarketView[] => {
+    const all = orderedMarkets.filter((market) => market.perp);
+    const here = all.findIndex((market) => market.symbol === values.market);
+    return here < STEPS_MOST ? all.slice(0, STEPS_MOST) : [all[here]!, ...all.slice(0, STEPS_MOST - 1)];
+  };
   const start = ((): Row[] => {
     if (words.length) return [];
     const jump = JUMP_TO.flatMap((path) => {
@@ -906,15 +922,16 @@ function SearchPanel({
         },
       ];
     });
-    const traded = orderedMarkets.slice(0, inAll).map<Row>((shown) => ({
+    const traded = (steps ? toStep() : orderedMarkets.slice(0, inAll)).map<Row>((shown) => ({
       key: `traded:${shown.symbol}`,
       group: 'Most traded',
       label: shown.name,
       hint: '',
       href: opensAt(shown),
       market: shown,
+      chart: steps ? shown.symbol : undefined,
     }));
-    return [...suggestions(), ...jump, ...traded];
+    return steps ? [...traded, ...suggestions(), ...jump] : [...suggestions(), ...jump, ...traded];
   })();
   const marketRow = (market: MarketView, group: Group = 'Markets'): Row => ({
     key: `market:${market.symbol}`,
@@ -923,6 +940,7 @@ function SearchPanel({
     hint: market.perp ? market.coinName : `${market.coinName}, ${t('spot')}`,
     href: opensAt(market),
     market,
+    chart: steps && market.perp ? market.symbol : undefined,
   });
   const slimRow = (market: MarketView): Row => ({
     ...marketRow(market, 'Other markets'),
@@ -1223,8 +1241,11 @@ function SearchPanel({
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
   const onlyHelp = words.length > 0 && !isSlash && !found;
   const unpicked = (answer?.choose === true || onlyHelp) && pickedFor !== trimmed;
-  const settles = desktop && words.length > 0 && !isSlash && standing.stage === stage;
-  const keys = settles ? settle(standing.keys, listedKeys, unpicked ? -1 : active) : listedKeys;
+  const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage;
+  /** While nothing is typed, the desk's list opens on the market it is on, and `active` counts from there. */
+  const homeOf = (list: readonly string[]) => (steps && !words.length ? Math.max(0, list.indexOf(`traded:${values.market}`)) : 0);
+  const cursorIn = (list: readonly string[]) => (list.length ? (active + homeOf(list)) % list.length : 0);
+  const keys = settles ? settle(standing.keys, listedKeys, unpicked ? -1 : words.length ? active : cursorIn(standing.keys)) : listedKeys;
   if (standing.stage !== stage || !sameKeys(standing.keys, keys)) setStanding({ stage, keys });
   const byKey = new Map(listed.map((row) => [row.key, row]));
   const visible = settles ? keys.flatMap((key) => byKey.get(key) ?? []) : listed;
@@ -1247,6 +1268,7 @@ function SearchPanel({
     if (!row) return;
     if ('run' in row) return row.run();
     if (words.length && !isSlash && !isPersonalText(trimmed)) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
+    if (row.chart && row.chart === values.market) return dismiss();
     openPath(trade && row.market ? row.market.desk : row.href);
   }
   function pick(next: Kind) {
@@ -1259,12 +1281,14 @@ function SearchPanel({
     setWatchPage((currentWatchPage + delta + pageCount) % pageCount);
   }
 
-  const at = unpicked ? -1 : Math.min(active, Math.max(0, visible.length - 1));
+  const at = unpicked ? -1 : words.length ? Math.min(active, Math.max(0, visible.length - 1)) : cursorIn(keys);
+  const selected = visible[at];
+  const stepped = useStepsOnChart({ on: steps, typed: trimmed, asks: ask !== null, market: selected?.chart ?? null });
   function moveTo(position: number) {
     if (unpicked) setPickedFor(trimmed);
-    setActive(position);
+    stepped();
+    setActive(words.length || !visible.length ? position : (position - homeOf(keys) + visible.length) % visible.length);
   }
-  const selected = visible[at];
   const selectedMarket = selected?.market;
   const spotOf = (market: MarketView) =>
     market.perp ? undefined : market.quote === VENUE_DOLLAR ? { asset: market.coin, symbol: market.symbol } : undefined;
@@ -1381,7 +1405,7 @@ function SearchPanel({
         return;
       }
     }
-    if (!words.length && event.key === 'ArrowUp' && at === 0 && widgetLinks().length) {
+    if (!words.length && !steps && event.key === 'ArrowUp' && at === 0 && widgetLinks().length) {
       event.preventDefault();
       widgetLinks()[0]?.focus();
       return;
@@ -1391,7 +1415,8 @@ function SearchPanel({
       moveTo(visible.length ? (at + 1) % visible.length : 0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      moveTo(visible.length ? (Math.max(at, 0) - 1 + visible.length) % visible.length : 0);
+      const last = steps && !words.length ? visible.findLastIndex((row) => row.chart) : visible.length - 1;
+      moveTo(at > 0 ? at - 1 : Math.max(0, last));
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (event.repeat) return;
@@ -1408,12 +1433,12 @@ function SearchPanel({
 
   const sparkSymbols = useMemo(() => {
     const out = new Set<string>();
-    for (const row of visible) if (row.market) out.add(row.market.symbol);
     if (!words.length) for (const market of pageMarkets) out.add(market.symbol);
+    for (const row of visible) if (row.market) out.add(row.market.symbol);
     return [...out];
   }, [visible, words.length, pageMarkets]);
   const sparks = useSparklines(fromVenue ? [] : sparkSymbols);
-  const days = useVenueDays(fromVenue ? sparkSymbols : []);
+  const days = useVenueDays(fromVenue ? sparkSymbols : [], LINES_ALONE);
   const spark = (symbol: string) => venueSpark(fromVenue && days.status === 'ready' ? days.data[symbol] : undefined);
   const points = (symbol: string) =>
     fromVenue
@@ -1477,7 +1502,7 @@ function SearchPanel({
                     className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
-                      if (at !== position && !unpicked && !actions.current?.open) setActive(position);
+                      if (at !== position && !unpicked && !actions.current?.open) moveTo(position);
                     }}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={(event) => {
@@ -1852,7 +1877,9 @@ function SearchPanel({
           </Key>
           <div className="finder-capsule">
             <span className="finder-foot__go" aria-hidden="true">
-              {unpicked ? fc.t('Choose') : (selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open')))}
+              {unpicked
+                ? fc.t('Choose')
+                : (selected?.go ?? (selected?.chart ? fc.t('Keep chart') : selected && 'run' in selected ? fc.t('Run') : t('Open')))}
               <Keys of={[unpicked ? '↑↓' : '↵']} />
             </span>
             {menu && (
