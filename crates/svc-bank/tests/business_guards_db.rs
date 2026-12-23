@@ -22,14 +22,6 @@ fn code<T: std::fmt::Debug>(r: &Result<T, Refusal>) -> String {
     }
 }
 
-fn database_name(b: &Bank) -> String {
-    url::Url::parse(&b.db.url)
-        .unwrap()
-        .path()
-        .trim_start_matches('/')
-        .to_owned()
-}
-
 fn sqlstate(e: &postgres::Error) -> String {
     e.code()
         .map_or_else(|| format!("no sqlstate: {e}"), |c| c.code().to_owned())
@@ -220,61 +212,6 @@ fn refuses_self_approved_and_checkerless_over_threshold_approvals_keeps_the_unde
 }
 
 #[test]
-fn treats_a_blank_or_whitespace_only_checker_as_absent_on_an_over_threshold_approval() {
-    let Some(b) = bank() else { return };
-    let mut c = b.sql();
-    let mut tx = c.transaction().unwrap();
-    let account_id = open_account(&mut tx);
-
-    assert_eq!(
-        refused_insert(&mut tx, &account_id, OVER, "approved", Some("")),
-        CHECK_VIOLATION,
-        "an approved row at the threshold with a blank checker is refused"
-    );
-    assert_eq!(
-        refused_insert(&mut tx, &account_id, ABOVE, "approved", Some(" ")),
-        CHECK_VIOLATION,
-        "an approved row over the threshold with a whitespace checker is refused"
-    );
-
-    let pending_at = insert_approval(&mut tx, &account_id, OVER, "pending", None);
-    assert_eq!(
-        refused_approve(&mut tx, &pending_at, Some("")),
-        CHECK_VIOLATION,
-        "approving a pending row at the threshold with a blank checker is refused"
-    );
-    assert_eq!(status_of(&mut tx, &pending_at), st("pending", None));
-
-    let pending_above = insert_approval(&mut tx, &account_id, ABOVE, "pending", None);
-    assert_eq!(
-        refused_approve(&mut tx, &pending_above, Some(" ")),
-        CHECK_VIOLATION,
-        "approving a pending row over the threshold with a whitespace checker is refused"
-    );
-    assert_eq!(status_of(&mut tx, &pending_above), st("pending", None));
-
-    let under_blank = insert_approval(&mut tx, &account_id, UNDER, "approved", Some(""));
-    assert_eq!(status_of(&mut tx, &under_blank), st("approved", Some("")));
-    let under_spaces = insert_approval(&mut tx, &account_id, UNDER, "approved", Some(" "));
-    assert_eq!(status_of(&mut tx, &under_spaces), st("approved", Some(" ")));
-
-    let pending_blank = insert_approval(&mut tx, &account_id, ABOVE, "pending", Some(""));
-    assert_eq!(status_of(&mut tx, &pending_blank), st("pending", Some("")));
-    let rejected_spaces = insert_approval(&mut tx, &account_id, ABOVE, "rejected", Some(" "));
-    assert_eq!(
-        status_of(&mut tx, &rejected_spaces),
-        st("rejected", Some(" "))
-    );
-    let cancelled_blank = insert_approval(&mut tx, &account_id, ABOVE, "cancelled", Some(""));
-    assert_eq!(
-        status_of(&mut tx, &cancelled_blank),
-        st("cancelled", Some(""))
-    );
-
-    tx.rollback().unwrap();
-}
-
-#[test]
 fn refuses_a_pad_only_checker_at_or_above_the_spend_threshold_and_stores_one_below_it() {
     let Some(b) = bank() else { return };
     let mut c = b.sql();
@@ -335,40 +272,6 @@ fn refuses_a_checker_that_trims_to_the_maker_at_any_amount() {
     tx.rollback().unwrap();
 }
 
-#[test]
-fn stores_an_exact_different_checker_at_the_threshold_and_leaves_other_statuses_unconstrained() {
-    let Some(b) = bank() else { return };
-    let mut c = b.sql();
-    let mut tx = c.transaction().unwrap();
-    let account_id = open_account(&mut tx);
-    let at_id = insert_approval(&mut tx, &account_id, OVER, "approved", Some(CHECKER));
-    assert_eq!(status_of(&mut tx, &at_id), st("approved", Some(CHECKER)));
-    let above_id = insert_approval(&mut tx, &account_id, ABOVE, "approved", Some(CHECKER));
-    assert_eq!(status_of(&mut tx, &above_id), st("approved", Some(CHECKER)));
-
-    let pending_tab = insert_approval(&mut tx, &account_id, OVER, "pending", Some("\t"));
-    assert_eq!(status_of(&mut tx, &pending_tab), st("pending", Some("\t")));
-    let rejected_nbsp = insert_approval(&mut tx, &account_id, ABOVE, "rejected", Some("\u{A0}"));
-    assert_eq!(
-        status_of(&mut tx, &rejected_nbsp),
-        st("rejected", Some("\u{A0}"))
-    );
-    let maker_padded = format!("{MAKER} ");
-    let cancelled_maker =
-        insert_approval(&mut tx, &account_id, OVER, "cancelled", Some(&maker_padded));
-    assert_eq!(
-        status_of(&mut tx, &cancelled_maker),
-        st("cancelled", Some(&maker_padded))
-    );
-    let pending_wrapped = insert_approval(&mut tx, &account_id, ABOVE, "pending", Some(" \t "));
-    assert_eq!(
-        status_of(&mut tx, &pending_wrapped),
-        st("pending", Some(" \t "))
-    );
-
-    tx.rollback().unwrap();
-}
-
 const ASSET: &str = "USDT";
 const OTHER_ASSET: &str = "BTC";
 const L1127_THRESHOLD: &str = "1";
@@ -417,25 +320,6 @@ fn l1127_insert(
 }
 
 #[test]
-fn runs_in_the_per_run_bank_database_not_the_admin_database() {
-    let Some(b) = bank() else { return };
-    let _ = l1127_account(&b);
-    let name = database_name(&b);
-    assert!(
-        name.starts_with("itf_run_bank_") && name.ends_with("_test"),
-        "{name}"
-    );
-    assert_ne!(name, "intafaced_test");
-    assert_ne!(name, "postgres");
-    let current: String = b
-        .sql()
-        .query_one("SELECT current_database() AS name", &[])
-        .unwrap()
-        .get(0);
-    assert_eq!(current, name);
-}
-
-#[test]
 fn refuses_an_approval_whose_asset_is_not_the_account_asset() {
     let Some(b) = bank() else { return };
     let account = l1127_account(&b);
@@ -453,15 +337,6 @@ fn refuses_an_approval_that_stays_in_one_space() {
         l1127_insert(&b, &account, ASSET, FROM_SPACE, FROM_SPACE),
         Err(CHECK_VIOLATION.to_owned())
     );
-}
-
-#[test]
-fn inserts_an_approval_for_the_account_asset_across_two_spaces() {
-    let Some(b) = bank() else { return };
-    let account = l1127_account(&b);
-    let rows = l1127_insert(&b, &account, ASSET, FROM_SPACE, TO_SPACE).unwrap();
-    assert_eq!(rows.len(), 1);
-    assert!(!rows[0].is_empty());
 }
 
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";

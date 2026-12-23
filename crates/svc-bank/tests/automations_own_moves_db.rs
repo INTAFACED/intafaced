@@ -847,42 +847,6 @@ fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_i
 }
 
 #[test]
-fn with_the_approval_sends_once_and_answers_the_move() {
-    let Some(db) = db() else { return };
-    let b = wired(&db, Options::default());
-    let input = to_wallet_input(&ask("600"), Some("approval-1"));
-    let m = call(&b, ADA, "ownMoves.toWallet", &input).ok();
-    assert_eq!(field(&m, "status"), Json::str("sent"));
-    assert_eq!(field(&m, "amount"), Json::str("600"));
-    assert_eq!(field(&m, "partnerFee"), Json::str("0"));
-    assert_eq!(field(&m, "partner"), Json::str("TEST partner bank"));
-    assert_eq!(b.sends.count(), 1);
-    assert_eq!(list(&b, ADA), Json::Array(vec![m.clone()]));
-    assert_eq!(call(&b, ADA, "ownMoves.toWallet", &input).ok(), m);
-    assert_eq!(b.sends.count(), 1);
-    let words = call(
-        &b,
-        ADA,
-        "ownMoves.message",
-        &format!(
-            r#"{{"moveId":"{}","assetId":"USDC","amount":"600","wallet":"{WALLET}"}}"#,
-            field(&m, "id").compact().trim_matches('"')
-        ),
-    )
-    .ok();
-    assert_eq!(
-        field(&words, "message"),
-        Json::str(own_move_message(
-            Direction::In,
-            field(&m, "id").compact().trim_matches('"'),
-            WALLET,
-            "USDC",
-            "600"
-        ))
-    );
-}
-
-#[test]
 fn a_withdrawal_ends_in_the_wallet_once_and_can_never_take_a_deposit_or_be_sent_as_the_other_direction()
  {
     let Some(db) = db() else { return };

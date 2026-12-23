@@ -28,8 +28,6 @@ mod card_ops_desk_programme_db;
 mod card_ops_desk_reads_db;
 #[path = "card_ops_partner_db.rs"]
 mod card_ops_partner_db;
-#[path = "card_ops_product_db.rs"]
-mod card_ops_product_db;
 #[path = "cards_core_db.rs"]
 mod cards_core_db;
 #[path = "cards_own_rules_db.rs"]

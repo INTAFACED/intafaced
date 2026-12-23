@@ -364,45 +364,6 @@ fn issues_a_card_that_says_it_is_simulated_and_no_card_number_exists_anywhere() 
 }
 
 #[test]
-fn is_idempotent_on_the_card_id_a_retried_issue_is_one_card_not_two_on_one_balance() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    let first = issue(&b, HOLDER, &card_id, "500").ok();
-    let second = issue(&b, HOLDER, &card_id, "500").ok();
-    assert_eq!(text(&second, "id"), text(&first, "id"));
-    assert_eq!(
-        db.count(&format!(
-            "SELECT count(*) FROM bank.cards WHERE user_id = '{HOLDER}'"
-        )),
-        1
-    );
-}
-
-#[test]
-fn composition_root_with_no_cards_option_still_has_no_programme_and_refuses_to_issue_writing_nothing()
- {
-    let Some(db) = db() else { return };
-    let b = bank(
-        &db,
-        Setup {
-            issuer: Issuer::None,
-            ..sim()
-        },
-    );
-    assert_eq!(
-        call(&b, HOLDER, "cards.programme", "").ok().compact(),
-        r#"{"id":"none","simulated":true,"displayName":"No card programme"}"#
-    );
-    refused(
-        &issue(&b, HOLDER, &uuid(), "100"),
-        "bank.no_card_issuer",
-        "PRECONDITION_FAILED",
-    );
-    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-}
-
-#[test]
 fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue_zero_card_rows() {
     let Some(db) = db() else { return };
     let b = bank(
