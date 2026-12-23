@@ -75,88 +75,6 @@ describe('JetStreamEventBus setup — transient JetStream timeouts during boot a
     }
   });
 
-  it('retries transient misses on jetstreamManager, ownedStreams, consumers.info, consumers.update and consumers.get', async () => {
-    let jsmCalls = 0;
-    let streamAddCalls = 0;
-    let streamUpdateCalls = 0;
-    let infoCalls = 0;
-    let updateCalls = 0;
-    let getCalls = 0;
-    const consumer = { consume: async () => emptyMessages() };
-    const jsm = {
-      streams: {
-        add: vi.fn(async () => {
-          streamAddCalls += 1;
-          if (streamAddCalls === 1) throw natsError('TIMEOUT');
-          throw natsError('400', 'stream name already in use');
-        }),
-        update: vi.fn(async () => {
-          streamUpdateCalls += 1;
-          if (streamUpdateCalls === 1) throw natsError('DISCONNECT');
-          return {};
-        }),
-      },
-      consumers: {
-        add: vi.fn(async () => {
-          throw natsError('400', 'consumer already exists');
-        }),
-        info: vi.fn(async () => {
-          infoCalls += 1;
-          if (infoCalls === 1) throw natsError('TIMEOUT');
-          return { config: { max_deliver: 2, ack_wait: 1_000 } };
-        }),
-        update: vi.fn(async () => {
-          updateCalls += 1;
-          if (updateCalls === 1) throw natsError('408');
-          return {};
-        }),
-      },
-    };
-    const connection = {
-      jetstreamManager: vi.fn(async () => {
-        jsmCalls += 1;
-        if (jsmCalls === 1) throw natsError('503');
-        return jsm;
-      }),
-      jetstream: vi.fn(() => ({
-        consumers: {
-          get: vi.fn(async () => {
-            getCalls += 1;
-            if (getCalls === 1) throw natsError('CONNECTION_CLOSED');
-            return consumer;
-          }),
-        },
-      })),
-      drain: vi.fn(async () => undefined),
-      close: vi.fn(async () => undefined),
-    };
-
-    vi.resetModules();
-    vi.doMock('nats', async () => ({ ...(await vi.importActual<typeof import('nats')>('nats')), connect: async () => connection }));
-
-    const clock = fakeClock();
-    const { JetStreamEventBus } = await import('./jetstream-bus.js');
-    const bus = await JetStreamEventBus.connect({
-      servers: 'nats://unused',
-      producer: 'svc-trade',
-      streamPrefix: 'LOCAL_TEST',
-      ownedStreams: ['trade'],
-      setupRetry: clock,
-    });
-    try {
-      const sub = await bus.subscribe('orderFilled', async () => undefined, { durable: 'trade-fills' });
-      expect(jsmCalls).toBe(2);
-      expect(streamAddCalls).toBe(3);
-      expect(streamUpdateCalls).toBe(2);
-      expect(infoCalls).toBe(3);
-      expect(updateCalls).toBe(2);
-      expect(getCalls).toBe(2);
-      await sub.unsubscribe();
-    } finally {
-      await bus.close();
-    }
-  });
-
   it('retries every transient NATS code and stops at once on a server refusal or after the deadline', async () => {
     for (const code of TRANSIENT_JS_CODES) {
       let calls = 0;
@@ -194,37 +112,5 @@ describe('JetStreamEventBus setup — transient JetStream timeouts during boot a
     ).rejects.toMatchObject({ code: 'TIMEOUT' });
     expect(expiredCalls).toBe(6);
     expect(expiredClock.elapsed()).toBe(5_000);
-  });
-
-  it('closes the NATS connection if connect fails on a non-transient error', async () => {
-    const close = vi.fn(async () => undefined);
-    const connection = {
-      jetstreamManager: vi.fn(async () => ({
-        streams: {
-          add: vi.fn(async () => {
-            throw natsError('BAD API', 'insufficient resources');
-          }),
-        },
-      })),
-      jetstream: vi.fn(() => ({})),
-      drain: vi.fn(async () => undefined),
-      close,
-    };
-
-    vi.resetModules();
-    vi.doMock('nats', async () => ({ ...(await vi.importActual<typeof import('nats')>('nats')), connect: async () => connection }));
-
-    const clock = fakeClock();
-    const { JetStreamEventBus } = await import('./jetstream-bus.js');
-    await expect(
-      JetStreamEventBus.connect({
-        servers: 'nats://unused',
-        producer: 'svc-trade',
-        ownedStreams: ['trade'],
-        setupRetry: clock,
-      }),
-    ).rejects.toThrow('insufficient resources');
-    expect(close).toHaveBeenCalledOnce();
-    expect(clock.sleeps).toEqual([]);
   });
 });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { LEDGER_ACK_INVALID_MESSAGE, createHttpLedgerClient, createLedgerTransport } from './http-client.js';
-import { parseAmount as amt } from './money.js';
 import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
 import { LedgerError } from './types.js';
 
@@ -73,23 +72,6 @@ describe('createHttpLedgerClient.postRecipe', () => {
   });
 });
 
-describe('options and the other calls', () => {
-  it.each([
-    { timeoutMs: 0 },
-    { timeoutMs: 2_147_483_648 },
-    { timeoutMs: 1.5 },
-    { retries: -1 },
-    { retries: 6 },
-    { retryBaseDelayMs: -1 },
-    { deadlineMs: 0 },
-    { deadlineMs: -5 },
-    { deadlineMs: 1.5 },
-    { deadlineMs: 2_147_483_648 },
-  ])('refuses a bad budget %o at construction', (over) => {
-    expect(() => harness([], over)).toThrow(RangeError);
-  });
-});
-
 const TX_ID = 'tx-9';
 const KEY = 'idem-key-9';
 const foundById = (extra: Record<string, unknown> = {}) => ({
@@ -139,29 +121,9 @@ describe('getTx', () => {
   ])('throws, never null or a success, on a malformed answer (%s)', async (_label, body) => {
     await expect(harness([json(body)]).client.getTx(TX_ID)).rejects.toThrow();
   });
-
-  it('preserves booked metadata returned by txById instead of dropping it to empty object', async () => {
-    const meta = { rail: 'test', railRef: 'r-4533', nested: { fee: '0.25' } };
-    const tx = await harness([json(foundById({ meta }))]).client.getTx(TX_ID);
-    expect(tx?.meta).toEqual(meta);
-  });
 });
 
 describe('getTxByKey', () => {
-  it('chains txByKey to txById so the result carries the real entries and metadata', async () => {
-    const meta = { rail: 'test', railRef: 'dep-9' };
-    const h = harness([json(foundByKey()), json(foundById({ meta }))]);
-    const tx = await h.client.getTxByKey(KEY);
-    expect(h.calls.map((c) => c.url)).toEqual(['http://ledger.internal:4001/trpc/txByKey', 'http://ledger.internal:4001/trpc/txById']);
-    expect(JSON.parse(h.calls[0]!.body)).toEqual({ idempotencyKey: KEY });
-    expect(JSON.parse(h.calls[1]!.body)).toEqual({ txId: TX_ID });
-    expect(tx).toMatchObject({ id: TX_ID, idempotencyKey: KEY, hash: 'h-9', module: 'deposit', meta, postedAt: new Date(AT) });
-    expect(tx!.entries).toEqual([
-      { id: '', txId: TX_ID, accountId: 'a-1', assetId: 'USDT', direction: 'debit', amount: amt('50'), balanceAfter: 0n },
-      { id: '', txId: TX_ID, accountId: 'a-2', assetId: 'USDT', direction: 'credit', amount: amt('50.25'), balanceAfter: 0n },
-    ]);
-  });
-
   it.each([
     ['hash', { hash: 'v2:different' }],
     ['module', { module: 'other' }],

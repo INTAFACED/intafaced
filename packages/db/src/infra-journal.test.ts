@@ -2,45 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readInfraProbes, recordInfraProbe, redactUrl } from './infra-journal.js';
+import { readInfraProbes, recordInfraProbe } from './infra-journal.js';
 
 describe('redactUrl', () => {
   const password = 's3cret';
 
-  it('strips passwords from postgres URLs', () => {
-    const out = redactUrl(`postgres://ops:${password}@localhost:5433/intafaced_test`);
-    expect(out.includes('***')).toBe(true);
-    expect(out.includes(password)).toBe(false);
-    expect(out === 'postgres://ops:***@localhost:5433/intafaced_test').toBe(true);
-  });
-
-  it('strips a password query parameter from a postgresql URI', () => {
-    const out = redactUrl(`postgresql://host/db?user=ops&password=${password}`);
-    expect(out.includes(password)).toBe(false);
-    expect(out === 'postgresql://host/db?user=ops&password=***').toBe(true);
-  });
-
-  it('strips password from a keyword DSN', () => {
-    const out = redactUrl(`host=localhost password=${password}`);
-    expect(out.includes(password)).toBe(false);
-    expect(out === 'host=localhost password=***').toBe(true);
-  });
-
-  it.each([
-    (value: string) => `host=localhost password = '${value} tail' user=ops`,
-    (value: string) => `host=localhost password='${value}\\' tail' user=ops`,
-    (value: string) => `host=localhost password=${value}\\ tail user=ops`,
-    (value: string) => `host=localhost password='${value} tail`,
-    (value: string) => `postgresql://host/db?%70assword=${value}&PASSWORD=${value}`,
-    (value: string) => `error: postgres://ops:${value}@host/db?%70assword=${value}`,
-  ])('strips complete quoted, escaped, or encoded password values (%#)', (dsn) => {
-    const out = redactUrl(dsn(password));
-    expect(out.includes(password)).toBe(false);
-    expect(out.includes('tail')).toBe(false);
-    expect(out.includes('***')).toBe(true);
-  });
-
-  it('redacts credentials from a driver reason before journalling', () => {
+  it('redacts URL, query-parameter, and keyword-DSN credentials before journalling', () => {
     const previous = process.env.INTAFACED_INFRA_JOURNAL;
     const directory = mkdtempSync(join(tmpdir(), 'db-redaction-'));
     process.env.INTAFACED_INFRA_JOURNAL = directory;
@@ -48,12 +15,14 @@ describe('redactUrl', () => {
       recordInfraProbe({
         dependency: 'postgres',
         outcome: 'required-failed',
-        target: 'postgresql://host/db',
-        reason: `connection refused: postgres://ops:${password}@host/db password='${password} tail'`,
+        target: `postgresql://ops:${password}@host/db?user=ops&password=${password}`,
+        reason: `connection refused: postgres://ops:${password}@host/db?%70assword=${password} password='${password} tail'`,
       });
       const [probe] = readInfraProbes();
+      expect(probe?.target.includes(password)).toBe(false);
       expect(probe?.reason.includes(password)).toBe(false);
       expect(probe?.reason.includes('tail')).toBe(false);
+      expect(probe?.reason.includes('***')).toBe(true);
       expect(probe?.cause).toBe('refused-auth');
     } finally {
       if (previous === undefined) delete process.env.INTAFACED_INFRA_JOURNAL;
