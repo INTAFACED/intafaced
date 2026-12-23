@@ -223,6 +223,17 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Sized from risk':
     'Size {size} {base}, worked out from a loss of {risk} {asset} at a stop of {stop} {asset} and rounded down to the venue’s step of {lot} {base}. At the stop it loses {loss} {asset}, after the venue’s fee and our builder fee on the way in and out.',
   risk_size_no_risk: 'Enter the most you would lose at the stop',
+  risk_size_unreadable: 'Type an amount, such as 50, or a part of your account, such as 1%. Nothing was sent.',
+  risk_size_share_over: 'That is more than your whole account: a percentage goes up to 100%. Nothing was sent.',
+  risk_size_share_unread:
+    'A percentage counts from your account value, and that is not read now. Type an amount, or try again in a moment. Nothing was sent.',
+  risk_size_share_unknown:
+    'A percentage counts from your account value, and the venue gives no such figure for this account. Type an amount. Nothing was sent.',
+  risk_size_share_asset:
+    'A percentage counts from your account value, which is not in {asset}. Type an amount in {asset}. Nothing was sent.',
+  risk_size_share_none: 'A percentage counts from your account value, and that leaves no whole cent to risk. Nothing was sent.',
+  'Risk share says': '{share} of your account value, {equity} {asset}, is {amount} {asset}.',
+  'Own size key': 'Type my own size',
   risk_size_no_entry: 'Enter a price first: the size needs an entry',
   risk_size_no_stop: 'Enter a stop loss below: the size is measured to it',
   risk_size_fee_unpublished: 'The size can’t be worked out: the venue’s fee or our builder fee is not published. Nothing was sent.',
