@@ -314,19 +314,11 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await context.close();
 });
 
-test(`${J}, part of #8, custody off: the bank lends nothing, and Needs you lists no margin item`, async ({ browser }) => {
+test(`${J} #8 the bank lends nothing, and Needs you lists no margin item`, async ({ browser, stepPicture }) => {
   test.setTimeout(300_000);
   const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
   const { work, settled } = needsYou(page);
   const client = await api(fresh);
-  // The level blank: svc-bank publishes the owner's margin warning level (BANK_MARGIN_WARNING_LTV_BPS) only on its loan
-  // products, and with custody off it lends nothing: the stack loads no loan product (local-test-seed.mjs
-  // CUSTODY_OFF_SEED), so no loan of ours has a level in force. Loans on our own ledger are #7, later (custody); a loan
-  // near its call with the level blank is checked in J-home-ia-01-custodial.pw.mjs.
-  const products = await client.get(`/api/bank/trpc/loans.products?input=${encodeURIComponent(JSON.stringify({ limit: 50 }))}`);
-  expect(products.status, JSON.stringify(products.body).slice(0, 300)).toBe(200);
-  expect(products.body.result.data).toEqual([]);
-
   // The bank's own answer for this person holds no margin item and no refusal, and Home's list shows none and no error.
   const bankItems = await client.get('/api/bank/trpc/workItems.list');
   expect(bankItems.status, JSON.stringify(bankItems.body).slice(0, 300)).toBe(200);
@@ -336,6 +328,7 @@ test(`${J}, part of #8, custody off: the bank lends nothing, and Needs you lists
   await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
   await openHow(page);
   await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
+  await stepPicture(page);
   await context.close();
 });
 

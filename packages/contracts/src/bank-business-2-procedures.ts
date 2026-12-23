@@ -1,50 +1,9 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { amountString, businessAccountOutput, businessApprovalOutput } from './bank-call-schemas.js';
-import { stepUpApprovalField } from './bank-cards-procedures.js';
+import { amountString, businessAccountOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
-
-export const BANK_BUSINESS_PROPOSE_TRANSFER = defineProcedure({
-  ...base,
-  name: 'bank.business.proposeTransfer',
-  kind: 'mutation',
-  path: 'business.proposeTransfer',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({
-    accountId: z.string().guid(),
-    fromSpaceId: z.string().guid(),
-    toSpaceId: z.string().guid(),
-    amount: amountString,
-    clientId: z.string().guid(),
-    stepUpApprovalId: stepUpApprovalField,
-  }),
-  output: z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('posted'),
-      transferId: z.string(),
-      ledgerTxId: z.string(),
-    }),
-    z.object({
-      kind: z.literal('pending'),
-      approval: businessApprovalOutput,
-    }),
-  ]),
-  samples: [
-    {
-      verdict: 'accept',
-      input: {
-        accountId: '11111111-1111-4111-8111-111111111111',
-        fromSpaceId: '11111111-1111-4111-8111-111111111111',
-        toSpaceId: '11111111-1111-4111-8111-111111111111',
-        amount: '1',
-        clientId: '11111111-1111-4111-8111-111111111111',
-      },
-    },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
 
 export const BANK_BUSINESS_CREATE = defineProcedure({
   ...base,
@@ -61,45 +20,6 @@ export const BANK_BUSINESS_CREATE = defineProcedure({
   output: businessAccountOutput,
   samples: [
     { verdict: 'accept', input: { accountId: '11111111-1111-4111-8111-111111111111', name: 'USDC', assetId: 'USDC', spendThreshold: '1' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_BUSINESS_RUN_PAYROLL = defineProcedure({
-  ...base,
-  name: 'bank.business.runPayroll',
-  kind: 'mutation',
-  path: 'business.runPayroll',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({
-    payrollId: z.string().guid(),
-    accountId: z.string().guid(),
-    fromSpaceId: z.string().guid(),
-    recipients: z
-      .array(z.object({ toSpaceId: z.string().guid(), amount: amountString }))
-      .min(1)
-      .max(64),
-    stepUpApprovalId: stepUpApprovalField,
-  }),
-  output: z.object({
-    payrollId: z.string(),
-    accountId: z.string(),
-    fromSpaceId: z.string(),
-    assetId: assetIdSchema,
-    ledgerTxId: z.string(),
-    recipients: z.array(z.object({ toSpaceId: z.string(), amount: amountString })),
-    createdAt: z.string(),
-  }),
-  samples: [
-    {
-      verdict: 'accept',
-      input: {
-        payrollId: '11111111-1111-4111-8111-111111111111',
-        accountId: '11111111-1111-4111-8111-111111111111',
-        fromSpaceId: '11111111-1111-4111-8111-111111111111',
-        recipients: [{ toSpaceId: '11111111-1111-4111-8111-111111111111', amount: '1' }],
-      },
-    },
     { verdict: 'refuse', input: 42 },
   ],
 });

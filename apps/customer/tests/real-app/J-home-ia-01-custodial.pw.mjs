@@ -1,29 +1,19 @@
 // World: book, restart
 import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, bestPrices, fromUnits, fund, ORIGIN, restartService, toUnits } from './stack.mjs';
+import { api, bestPrices, fund, ORIGIN, restartService, toUnits } from './stack.mjs';
 import { fundedTrader, openOrders, openHow, signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { CHAIN_ID } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, testDeposit, venueBalance, venueRecord } from './venue.mjs';
-import {
-  grouped,
-  businessUuid,
-  savedToAccount,
-  needsYou,
-  startedSteps,
-  statuses,
-  connectsWallet,
-  homeDrawn,
-  openMore,
-} from './home-steps.mjs';
+import { grouped, savedToAccount, needsYou, startedSteps, statuses, connectsWallet, homeDrawn, openMore } from './home-steps.mjs';
 
 // J-home-ia-01's custodial part (CUSTODIAL_PART in tooling/scripts/launch-custody.mjs): Home where our own ledger holds
-// the person's money, which launch does not run (it runs custody off). It keeps today's switch, custody on. Two steps
-// are proven here too: #7 and #8, since a loan exists only on our own ledger (custody off the bank lends nothing), and #6's
-// ledger branch, a deposit into our own ledger that leaves Add money open, which custody off cannot be made. Every step
-// is also proven on the launch model: #1, #2 and #3 in J-home-ia-01-venue.pw.mjs, #4, #5, #6 and #9 in J-home-ia-01.pw.mjs. One TEST person holds TEST USDT and BTC through the real ledger, plus a fiat code no
+// the person's money, which launch does not run (it runs custody off). It keeps today's switch, custody on. #6's
+// ledger branch is proven here too: a deposit into our own ledger that leaves Add money open, which custody off cannot be
+// made. Every step is also proven on the launch model: #1, #2 and #3 in J-home-ia-01-venue.pw.mjs, #4, #5, #6, #8 and #9
+// in J-home-ia-01.pw.mjs. One TEST person holds TEST USDT and BTC through the real ledger, plus a fiat code no
 // market prices. The three tests titled "with the user-venue door off" read Home's total where the door is off, the
 // bank's own valuation. "Checked on our own ledger" tests read #5's history on our ledger.
 const J = 'J-home-ia-01';
@@ -313,160 +303,6 @@ test(`${J}, part of #5, checked on our own ledger: a failed activity read says s
   const list = page.locator('section[aria-labelledby="home-activity-title"]');
   await list.getByRole('button', { name: /Try again/ }).click();
   await expect(list.getByTestId('home-activity__row')).toHaveCount(3, { timeout: 30_000 });
-});
-
-/** A new person, verified by the stack's TEST operators and signed in again, on a page of their own. */
-async function approvedPerson(browser, prefix) {
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
-  const who = await signUp(page, prefix);
-  await verify(page, who);
-  await signIn(page, who);
-  return { who, page, context };
-}
-
-/** The content seed's BTC-backed USDT loan product's maximum loan-to-value, which #7's TEST warning level sits under. */
-const TEST_PRODUCT_MAX_LTV_BPS = 5000; // TEST_LOANS in tooling/scripts/local-test-seed.mjs
-
-/** Basis points as the bank writes a ratio ("0.6543"), and as Home shows it ("65.43%"), without a float. */
-const bpsRatio = (bps) => {
-  const part = String(bps % 10_000)
-    .padStart(4, '0')
-    .replace(/0+$/, '');
-  return `${Math.trunc(bps / 10_000)}${part ? `.${part}` : ''}`;
-};
-const bpsPercent = (bps) => {
-  const part = String(bps % 100)
-    .padStart(2, '0')
-    .replace(/0+$/, '');
-  return `${Math.trunc(bps / 100)}${part ? `.${part}` : ''}%`;
-};
-
-/**
- * A TEST loan of 100 USDT on the content seed's BTC-backed product, opened by `fresh` about as close to its margin call
- * as a new loan may go, the bank publishing `level` as its margin warning level. Its id is the step's business key.
- */
-async function loanNearItsCall(client, fresh, step, level) {
-  // The bank's TEST loan product from the stack's content seed, with the bands it publishes to borrowers.
-  const products = await client.get(`/api/bank/trpc/loans.products?input=${encodeURIComponent(JSON.stringify({ limit: 50 }))}`);
-  expect(products.status, JSON.stringify(products.body).slice(0, 300)).toBe(200);
-  const product = products.body.result.data.find((row) => row.collateralAssetId === 'BTC' && row.debtAssetId === 'USDT');
-  expect(product, 'the TEST content seed publishes a BTC-backed USDT loan product').toBeTruthy();
-  // The level as the bank holds it, read from its own record: svc-bank publishes the owner's margin warning level
-  // (BANK_MARGIN_WARNING_LTV_BPS) on each loan product, a number of basis points when set and null when blank.
-  expect(product).toHaveProperty('marginWarningLtvBps', level);
-  expect(product.maxLtvBps).toBeLessThan(product.marginCallLtvBps);
-
-  // A loan opened near the product's maximum loan-to-value: the bank's own quote for 100 USDT names the smallest pledge
-  // it accepts, so the loan starts about as close to its margin call band as a new loan may.
-  const quoted = await client.get(
-    `/api/bank/trpc/loans.quote?input=${encodeURIComponent(JSON.stringify({ productId: product.id, principal: '100' }))}`,
-  );
-  expect(quoted.status, JSON.stringify(quoted.body).slice(0, 300)).toBe(200);
-  const quote = quoted.body.result.data;
-  expect(quote.maxLtvBps).toBe(product.maxLtvBps);
-  // Two percent over the smallest pledge, so a tick of the TEST maker's BTC price between the quote and the open does not
-  // refuse the loan; it still starts within a few points of the maximum. Rounded up to a whole satoshi.
-  const sat = 10n ** 10n;
-  const pledge = fromUnits((((toUnits(quote.requiredCollateral) * 102n) / 100n + sat - 1n) / sat) * sat);
-  expect(fund(fresh.email, 'BTC', pledge).tx).toBeTruthy();
-  const opened = await client.post('/api/bank/trpc/loans.open', {
-    // The loan's id is its business key, named by this step and person, so a retried step meets the same loan.
-    loanId: businessUuid(`${J}-${step}-loan:${fresh.handle}`),
-    productId: product.id,
-    collateralAmount: pledge,
-    principal: '100',
-  });
-  expect(opened.status, JSON.stringify(opened.body).slice(0, 300)).toBe(200);
-  const loan = opened.body.result.data;
-  expect(loan.status).toBe('active');
-  // The server's loan-to-value: past the healthy start of the band, short of the call.
-  expect(loan.ltvBps).toBeGreaterThan(product.maxLtvBps - 500);
-  expect(loan.ltvBps).toBeLessThan(product.marginCallLtvBps);
-  return { product, loan };
-}
-
-test(`${J} #7 with a loan over the owner's margin warning level, the list shows it as a warning with the bank's own server loan-to-value`, async ({
-  browser,
-  stepPicture,
-}) => {
-  test.setTimeout(300_000);
-  // The bank restarts with a TEST warning level, which it takes only with the custodial layer on (this file's switch):
-  // ten points under the content seed product's maximum loan-to-value, so a loan opened near that maximum is over it
-  // and still short of its call. Put back after.
-  const level = TEST_PRODUCT_MAX_LTV_BPS - 1000;
-  await restartService('bank', { LOCAL_STACK_BANK_MARGIN_WARNING_LTV_BPS: String(level) });
-  try {
-    const { who: fresh, page, context } = await approvedPerson(browser, 'hmw');
-    const { work, rows, settled } = needsYou(page);
-    const client = await api(fresh);
-    const { product, loan } = await loanNearItsCall(client, fresh, 7, level);
-    expect(product.maxLtvBps, 'the content seed product this level was set from').toBe(TEST_PRODUCT_MAX_LTV_BPS);
-    expect(level).toBeLessThan(product.marginCallLtvBps);
-    expect(loan.ltvBps).toBeGreaterThan(level);
-
-    // The bank's answer names this loan once, as a warning, with the loan-to-value its own health read gives for it,
-    // and Home shows that row with that figure. A tick of the TEST maker's BTC price moves both, so they are read again
-    // until one reading of each agrees.
-    await expect(async () => {
-      const listed = await client.get('/api/bank/trpc/workItems.list');
-      expect(listed.status, JSON.stringify(listed.body).slice(0, 300)).toBe(200);
-      const health = await client.get('/api/bank/trpc/loans.health');
-      expect(health.status, JSON.stringify(health.body).slice(0, 300)).toBe(200);
-      const ltvBps = health.body.result.data.loans.find((row) => row.loanId === loan.loanId).ltvBps;
-      expect(ltvBps).toBeGreaterThan(level);
-      expect(listed.body.result.data.items.filter((item) => item.kind === 'margin_health')).toEqual([
-        {
-          id: `margin_health:${loan.loanId}`,
-          kind: 'margin_health',
-          source: 'bank',
-          severity: 'warning',
-          titleKey: 'bank.margin.warning',
-          link: '/bank',
-          ratio: bpsRatio(ltvBps),
-        },
-      ]);
-      await page.goto('/');
-      await settled();
-      const row = rows.and(work.locator('[data-kind="margin_health"]'));
-      await expect(row).toHaveCount(1);
-      await expect(row).toHaveAttribute('data-severity', 'warning');
-      await expect(row).toContainText('Your loan is nearing its margin call');
-      await expect(row).toContainText(`Loan-to-value ${bpsPercent(ltvBps)}`);
-      const again = await client.get('/api/bank/trpc/loans.health');
-      expect(again.body.result.data.loans.find((r) => r.loanId === loan.loanId).ltvBps).toBe(ltvBps);
-    }).toPass({ timeout: 60_000 });
-    await openHow(page);
-    await stepPicture(page);
-    await context.close();
-  } finally {
-    await restartService('bank', { LOCAL_STACK_BANK_MARGIN_WARNING_LTV_BPS: undefined });
-  }
-});
-
-test(`${J} #8 with the margin warning level blank, a loan as close to its margin call as a new loan may go adds no margin item to the list`, async ({
-  browser,
-  stepPicture,
-}) => {
-  test.setTimeout(300_000);
-  const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
-  const { work, settled } = needsYou(page);
-  const client = await api(fresh);
-  // A loan opened as close to its margin call as a new loan may go: any warning level below the call band would list it;
-  // with the level blank, only a loan already in a call is listed, and this one is not.
-  await loanNearItsCall(client, fresh, 8, null);
-
-  // The bank's own answer for this person holds no margin item and no refusal, and Home's list shows none and no error.
-  const bankItems = await client.get('/api/bank/trpc/workItems.list');
-  expect(bankItems.status, JSON.stringify(bankItems.body).slice(0, 300)).toBe(200);
-  expect(bankItems.body.result.data.items.filter((item) => item.kind === 'margin_health')).toEqual([]);
-  await page.goto('/');
-  await settled();
-  await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
-  await openHow(page);
-  await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
-  await stepPicture(page);
-  await context.close();
 });
 
 /** The TEST USDT #6 puts into INTAFACED's own ledger, and the TEST USDC the TEST venue then credits to the trading account. */

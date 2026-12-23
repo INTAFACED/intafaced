@@ -183,7 +183,7 @@ function PaymentsSection({ section }: { section: SearchAnswer['payments'] }) {
   return (
     <section className="adm-callout dk-stack" data-tone="info" aria-labelledby="h-search-payments" data-testid="search-payments">
       <h2 id="h-search-payments">Payments</h2>
-      {section.kind === 'module-off' && <ModuleOff module="pay-ops" />}
+      {section.kind === 'module-off' && <ModuleOff module="bank-ops" />}
       {section.kind === 'not-asked' && (
         <p className="dk-muted" data-state="not-asked">
           {section.why}

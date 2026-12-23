@@ -1,6 +1,5 @@
 pub mod book;
 pub mod cooling;
-pub mod offramp;
 pub mod onramp;
 pub mod partner_send;
 pub mod refs;
@@ -15,7 +14,6 @@ use crate::door::Ctx;
 
 #[derive(Debug, Clone, Default)]
 pub struct Settings {
-    pub ramp_mode: Option<String>,
     pub offramp_cooling_hours: Option<String>,
     pub address_book_cap: Option<String>,
     pub destination_sanctions: Option<String>,
@@ -55,6 +53,5 @@ pub struct Deps<'a> {
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     book::answer(d, ctx)
         .or_else(|| onramp::answer(d, ctx))
-        .or_else(|| offramp::answer(d, ctx))
         .or_else(|| partner_send::answer(d, ctx))
 }

@@ -356,30 +356,3 @@ fn binding_refuses_a_call_signed_for_another_audience() {
     assert_eq!(status, 401, "{}", res.compact());
     assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
 }
-
-#[test]
-fn binding_posts_an_interest_only_loan_repayment_from_svc_bank_and_refuses_it_from_svc_pay() {
-    let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
-        return;
-    };
-    let body = cb("interestOnlyRepay");
-    let tx = booked(k.keyed("svc-bank", "/trpc/post", &body));
-    let before = total(&k);
-    refused(
-        k.keyed("svc-pay", "/trpc/post", &body),
-        403,
-        CALLER_FORBIDDEN,
-    );
-    assert_eq!(total(&k), before);
-    assert_eq!(k.tx(&s(&body, "idempotencyKey")).unwrap().0, s(&tx, "txId"));
-
-    let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
-        return;
-    };
-    refused(
-        k.keyed("svc-pay", "/trpc/post", &body),
-        403,
-        CALLER_FORBIDDEN,
-    );
-    assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
-}

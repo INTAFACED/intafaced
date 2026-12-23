@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import type { ServiceName } from './service-keys.js';
 
 export const BANK_SEND_DESTINATION_PROCEDURE = 'ramps.destinations.sendable' as const;
-
-export const BANK_SEND_DESTINATION_CALLERS: readonly ServiceName[] = ['svc-pay'];
 
 export const bankSendDestinationInputSchema = z
   .object({

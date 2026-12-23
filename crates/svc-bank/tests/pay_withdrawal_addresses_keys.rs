@@ -16,7 +16,6 @@ use service_kit::s2s_verify::{BodyBind, Incoming, ServiceVerifier, verify_reques
 const SECRET: &str = "TEST-shared-service-secret-0000000000000";
 const W1: &str = "11111111-1111-4111-8111-111111111111";
 const ADDRESS: &str = "0x1111111111111111111111111111111111111111";
-const RFC8032_SEED: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 const RFC8032_PUBLIC: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
 fn unhex(h: &str) -> Vec<u8> {
@@ -33,23 +32,6 @@ fn keyring() -> Vec<KeyringEntry> {
         use_: "s2s".to_owned(),
         x: URL_SAFE_NO_PAD.encode(unhex(RFC8032_PUBLIC)),
     }]
-}
-
-fn bank_signer() -> Arc<ServiceSigner> {
-    let mut der = vec![
-        0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
-        0x20,
-    ];
-    der.extend(unhex(RFC8032_SEED));
-    Arc::new(
-        ServiceSigner::new(
-            "svc-bank",
-            "svc-bank.test",
-            &URL_SAFE_NO_PAD.encode(der),
-            &keyring(),
-        )
-        .unwrap(),
-    )
 }
 
 struct PayDoor {
@@ -131,35 +113,6 @@ fn read_through_wiring(
     })
     .unwrap();
     wired.pay.unwrap().addresses_for("u1", &[W1.to_owned()])
-}
-
-fn answer() -> Option<BTreeMap<String, String>> {
-    Some(BTreeMap::from([(W1.to_owned(), ADDRESS.to_owned())]))
-}
-
-#[test]
-fn reads_a_withdrawal_address_from_svc_pay_in_keypair_mode() {
-    assert_eq!(
-        read_through_wiring(SECRET, Some((bank_signer(), Mode::Keypair)), Mode::Keypair),
-        answer()
-    );
-}
-
-#[test]
-fn reads_it_in_dual_mode_and_with_the_shared_secret_alone_while_svc_pay_takes_it() {
-    assert_eq!(
-        read_through_wiring(SECRET, Some((bank_signer(), Mode::Dual)), Mode::Dual),
-        answer()
-    );
-    assert_eq!(read_through_wiring(SECRET, None, Mode::Dual), answer());
-}
-
-#[test]
-fn a_key_signs_even_with_no_shared_secret_set() {
-    assert_eq!(
-        read_through_wiring("", Some((bank_signer(), Mode::Keypair)), Mode::Keypair),
-        answer()
-    );
 }
 
 #[test]

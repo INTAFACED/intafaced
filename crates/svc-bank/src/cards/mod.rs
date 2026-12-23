@@ -1,12 +1,8 @@
 pub mod core;
-pub mod disputes;
 pub mod issuer;
 pub mod moves;
-pub mod orders;
 pub mod reads;
 pub mod router;
-pub mod safety;
-pub mod secrets;
 pub mod step_up;
 pub mod terms;
 
@@ -16,7 +12,7 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
 use self::issuer::Issuer;
-use self::terms::{CashbackRates, ProgrammeTerms};
+use self::terms::CashbackRates;
 use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::pg;
@@ -39,26 +35,16 @@ impl RankTier for NoRankTier {
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub module_enabled: bool,
-    pub programme: Option<ProgrammeTerms>,
     pub cashback_rates: Option<CashbackRates>,
-    pub simulator_pays: bool,
     pub spend_assets: Option<Vec<String>>,
-    pub pin_try_limit: Option<i64>,
-    pub three_ds_try_limit: Option<i64>,
-    pub dispute_cap: Option<Vec<(String, String)>>,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
             module_enabled: true,
-            programme: None,
             cashback_rates: None,
-            simulator_pays: false,
             spend_assets: None,
-            pin_try_limit: None,
-            three_ds_try_limit: None,
-            dispute_cap: None,
         }
     }
 }
@@ -84,7 +70,6 @@ impl Wiring {
 pub struct Deps<'a> {
     pub t: &'a crate::transfers::Deps<'a>,
     pub w: &'a Wiring,
-    pub rates: &'a dyn crate::loans::prices::PriceSource,
 }
 
 impl Deps<'_> {
@@ -346,18 +331,6 @@ pub fn card(c: &mut impl postgres::GenericClient, card_id: &str) -> Result<Card,
     card_or_none(c, card_id)?.ok_or_else(|| card_not_found(card_id))
 }
 
-pub fn owned_card(
-    c: &mut impl postgres::GenericClient,
-    card_id: &str,
-    user_id: &str,
-) -> Result<Card, Refusal> {
-    let card = card(c, card_id)?;
-    if card.user_id != user_id {
-        return Err(card_not_found(card_id));
-    }
-    Ok(card)
-}
-
 pub fn read_card(d: &Deps<'_>, card_id: &str) -> Result<Card, Refusal> {
     crate::spaces::space::with(d.store(), |c| card(c, card_id))
 }
@@ -425,7 +398,6 @@ pub struct StatusChange<'a> {
     pub owner_user_id: &'a str,
     pub actor: Option<&'a str>,
     pub status: &'a str,
-    pub replacement_card_id: Option<&'a str>,
 }
 
 pub fn note_card_status(
@@ -477,27 +449,14 @@ pub fn note_card_status(
         return log(tx, kind, change.card_id);
     }
     log(tx, "card_unlinked", change.card_id)?;
-    if let Some(next) = change.replacement_card_id {
-        tx.execute(
-            "UPDATE bank.shared_pot_cards SET card_id = $2::text::uuid, linked_at = now() WHERE card_id = $1::text::uuid",
-            &[&change.card_id, &next],
-        )
-        .map_err(|e| pg(&e))?;
-        log(tx, "card_linked", next)?;
-    } else {
-        tx.execute(
-            "DELETE FROM bank.shared_pot_cards WHERE card_id = $1::text::uuid",
-            &[&change.card_id],
-        )
-        .map_err(|e| pg(&e))?;
-    }
+    tx.execute(
+        "DELETE FROM bank.shared_pot_cards WHERE card_id = $1::text::uuid",
+        &[&change.card_id],
+    )
+    .map_err(|e| pg(&e))?;
     Ok(())
 }
 
 pub fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
-}
-
-pub fn iso(t: Option<Instant>) -> Json {
-    t.map_or(Json::Null, |t| Json::str(t.iso()))
 }

@@ -1,5 +1,4 @@
 import { privateKeyToAccount } from 'viem/accounts';
-import { createHash } from 'node:crypto';
 import { expect } from './journey.mjs';
 import { walletSection } from './wallet-page.mjs';
 import { ORIGIN } from './stack.mjs';
@@ -15,12 +14,6 @@ import { connectAndSign, connections } from './venue-room.mjs';
 export function grouped(decimal) {
   const [whole, frac] = decimal.split('.');
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${frac === undefined ? '' : `.${frac}`}`;
-}
-
-/** A UUID (version 4 layout) derived from a business key, for APIs that take a UUID id. */
-export function businessUuid(key) {
-  const hex = createHash('sha256').update(key).digest('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 /** Do `act`, then wait until the change is written to the account's view record (the app waits half a second, then writes). */

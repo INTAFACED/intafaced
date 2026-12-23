@@ -42,24 +42,6 @@
         "status": "active"
       },
       "payloadHash": "sha256:0a86ae2896eb70d42d249f220833b4300ec2c688a26f9861db6962c9a609ef2b"
-    },
-    {
-      "actionType": "bank.ops.requestCardProgrammeFunding",
-      "fields": {
-        "kind": "fund",
-        "amount": "1000",
-        "threshold": ""
-      },
-      "payloadHash": "sha256:5256ab780fee52b4e59f3e6304d5b4a285dd01208c62f9f099e68873dfd923c0"
-    },
-    {
-      "actionType": "bank.ops.requestCardProgrammeFunding",
-      "fields": {
-        "kind": "auto_reload",
-        "amount": "1000",
-        "threshold": "500"
-      },
-      "payloadHash": "sha256:f4fd45a05ebc858eb5a7ce19bd78bb2a479573981639df1bbabaee6a90c34c12"
     }
   ],
   "transferTerms": [

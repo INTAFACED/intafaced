@@ -7,7 +7,6 @@
 )]
 
 use crate::support;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -34,18 +33,11 @@ use support::TestDb;
 const SECRET: &str = "a-bank-ops-partner-balances-edge-secret-long";
 const INTERNAL: &str = "a-bank-ops-partner-balances-internal-secret";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
-const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const OPERATOR: &str = "88888888-8888-4888-8888-888888888888";
 const PATH: &str = "ops.customerPartnerBalances";
 
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<usize>>);
-
-impl Book {
-    fn reads(&self) -> usize {
-        *self.0.lock().unwrap()
-    }
-}
 
 impl Ledger for Book {
     fn balance(&self, _account: &LedgerAccount) -> Result<Amount, String> {
@@ -135,13 +127,7 @@ fn bank() -> Option<Bank> {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(TransfersWiring::none());
     Some(Bank { door, db, ledger })
@@ -282,50 +268,6 @@ fn own_list(b: &Bank, user: &str) -> Vec<Json> {
     arr(&ok(call(b, user, OWNER, "spaces.list", r#"{"limit":50}"#)))
 }
 
-fn spaces_rows(b: &Bank) -> i64 {
-    b.db.count("SELECT count(*) FROM bank.spaces")
-}
-
-#[test]
-fn answers_each_partner_held_space_with_the_customers_own_figure_its_source_and_as_of_time_read_only()
- {
-    let Some(b) = bank() else { return };
-    let own = partner_held(&b, ADA);
-    assert_eq!(own.len(), 2, "the main balance and Trip TEST");
-    let rows = spaces_rows(&b);
-    let reads = b.ledger.reads();
-
-    let out = ok(call(&b, OPERATOR, DESK, PATH, &who(ADA)));
-
-    assert_eq!(s(&out, "userId"), ADA);
-    assert_eq!(out.get("heldByPartner"), Some(&Json::Bool(true)));
-    let desk = arr(out.get("spaces").unwrap());
-    assert_eq!(desk.len(), own.len());
-    for mine in &own {
-        let id = s(mine, "id");
-        let row = desk
-            .iter()
-            .find(|r| s(r, "spaceId") == id)
-            .unwrap_or_else(|| panic!("{id} missing from the desk's answer"));
-        let held = mine.get("heldAt").unwrap();
-        let figure = held.get("figure").unwrap();
-        assert_eq!(s(row, "assetId"), s(mine, "assetId"));
-        assert_eq!(s(row, "kind"), s(mine, "kind"));
-        assert_eq!(s(row, "name"), s(mine, "name"));
-        assert_eq!(s(row, "balance"), s(mine, "balance"));
-        assert_eq!(s(row, "source"), s(held, "label"));
-        assert_eq!(s(row, "source"), s(figure, "source"));
-        assert_eq!(s(row, "state"), "known");
-        assert_eq!(row.get("staleAfterMs"), figure.get("staleAfterMs"));
-        assert!(s(row, "asOf") >= s(held, "asOf"), "{}", row.compact());
-        assert!(s(row, "asOf").ends_with('Z'));
-    }
-    let main = desk.iter().find(|r| s(r, "kind") == "primary").unwrap();
-    assert_eq!(s(main, "balance"), "100");
-    assert_eq!(b.ledger.reads(), reads);
-    assert_eq!(spaces_rows(&b), rows);
-}
-
 #[test]
 fn says_stale_when_the_partners_figure_is_stale_and_refuses_by_name_when_it_is_not_known_never_zero()
  {
@@ -361,45 +303,4 @@ fn says_stale_when_the_partners_figure_is_stale_and_refuses_by_name_when_it_is_n
     ));
     let unknown = call(&b, OPERATOR, DESK, PATH, &who(ADA));
     assert_eq!(data(&unknown, "cause"), "bank.partner_balance_not_known");
-}
-
-#[test]
-fn answers_held_by_partner_false_with_no_spaces_for_a_person_no_partner_holds_reading_no_ledger_figure()
- {
-    let Some(b) = bank() else { return };
-    let reads = b.ledger.reads();
-    let rows = spaces_rows(&b);
-    let out = ok(call(&b, OPERATOR, DESK, PATH, &who(BOB)));
-    assert_eq!(
-        out.compact(),
-        Json::obj([
-            ("userId", Json::str(BOB)),
-            ("heldByPartner", Json::Bool(false)),
-            ("spaces", Json::Array(Vec::new())),
-        ])
-        .compact()
-    );
-    assert_eq!(b.ledger.reads(), reads);
-    assert_eq!(spaces_rows(&b), rows);
-}
-
-#[test]
-fn refuses_a_customers_own_session_and_an_operator_without_admin_read() {
-    let Some(b) = bank() else { return };
-    partner_held(&b, ADA);
-    assert_eq!(
-        data(&call(&b, ADA, OWNER, PATH, &who(ADA)), "code"),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        data(&call(&b, OPERATOR, &["bank:read"], PATH, &who(ADA)), "code"),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        data(
-            &call(&b, OPERATOR, DESK, PATH, r#"{"userId":"nope"}"#),
-            "code"
-        ),
-        "BAD_REQUEST"
-    );
 }

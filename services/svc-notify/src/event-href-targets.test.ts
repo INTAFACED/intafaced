@@ -15,7 +15,6 @@ const LIVE_ROOMS = [
   '/token',
   '/trade/futures',
   '/money/activity?tab=transfers',
-  '/bank/transfers',
   '/uc/recharge',
   '/uc/recharge?asset=:id&network=:id',
   '/trade/copy?tab=follows',
@@ -32,7 +31,7 @@ const LIVE_ROOMS = [
   '/wallet/venue',
 ];
 
-const IA_SPEC_DETAIL_ROWS = ['/bank/loans/:id', '/trade/orders/:id', '/pay/request/:id', '/agents/sessions/:id'];
+const IA_SPEC_DETAIL_ROWS = ['/trade/orders/:id', '/pay/request/:id', '/agents/sessions/:id'];
 
 const UNCHANGED_EMITTERS = ['/trade/:id', '/markets/:id'];
 

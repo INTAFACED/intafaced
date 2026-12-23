@@ -15,7 +15,6 @@ use service_kit::telemetry::{Logger, Telemetry};
 
 use svc_bank::activity;
 use svc_bank::automations;
-use svc_bank::bank_api;
 use svc_bank::bills;
 use svc_bank::cards;
 use svc_bank::db::{self, Store};
@@ -23,7 +22,6 @@ use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth, system_now};
 use svc_bank::earn;
 use svc_bank::env::{self, BankEnv, DEFAULT_PORT};
 use svc_bank::kyc_gates;
-use svc_bank::loans;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
 use svc_bank::partner::router::Wiring;
@@ -96,10 +94,6 @@ fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>
             Box::new(move || rail.poll(partner, || door.now())),
         ));
     }
-    out.push((
-        "statement export worker",
-        Box::new(move || activity::statements::run_statement_jobs(door, door.now())),
-    ));
     out
 }
 
@@ -188,11 +182,7 @@ fn spaces_wiring(env: &BankEnv) -> Result<spaces::Wiring, String> {
             ),
         },
         tables: spaces::Tables {
-            account_terms: owned("BANK_ACCOUNT_TERMS_JSON"),
             currencies: owned("BANK_ACCOUNT_CURRENCIES"),
-            plans: owned("BANK_PLANS_JSON"),
-            fees: owned("BANK_FEE_SCHEDULE_JSON"),
-            dormancy: owned("BANK_DORMANCY_RULES_JSON"),
         },
     })
 }
@@ -228,14 +218,10 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
         stranger_hold_days: env
             .str("BANK_STRANGER_HOLD_DAYS")
             .and_then(|d| d.trim().parse().ok()),
-        schedule_edit_cutoff: owned("BANK_SCHEDULE_EDIT_CUTOFF_MINUTES"),
         step_up_required: env.str("BANK_STEP_UP_MONEY_OUT") == Some("required"),
-        blocked_region_notice: owned("BANK_BLOCKED_REGION_NOTICE"),
         scheduled_transfers: env.flag("SCHEDULED_TRANSFERS_ENABLED").unwrap_or(false),
         batch_size: env.int("TRANSFER_BATCH_SIZE"),
         producer: env.str("SERVICE_NAME").unwrap_or("svc-bank").to_owned(),
-        business_invite_minutes: owned("BANK_BUSINESS_INVITE_MINUTES"),
-        bill_reader: env.str("BANK_BILL_READER").map(str::to_owned),
     };
     let bus: Box<dyn transfers::ports::Bus> = Box::new(JetStreamBus(bus.clone()));
     Ok(match env.str("IDENTITY_URL") {
@@ -284,32 +270,7 @@ fn recovery_jobs<'a>(
     door: &'a BankDoor,
     _env: &'a BankEnv,
 ) -> Vec<(&'static str, recovery::Job<'a>)> {
-    let loan_outcomes = |rows: Vec<loans::service::Resumed>| -> Vec<String> {
-        rows.into_iter().map(|r| r.outcome.to_owned()).collect()
-    };
     vec![
-        (
-            "bank.recovery.resume_pending_loans",
-            Box::new(move |batch| {
-                let now = door.now();
-                door.loans_deps(now, |d| {
-                    loans::service::resume_pending(d, Some(f64::from(batch)))
-                        .map(loan_outcomes)
-                        .map_err(|e| format!("{e:?}"))
-                })
-            }),
-        ),
-        (
-            "bank.recovery.recover_loan_repayments",
-            Box::new(move |batch| {
-                let now = door.now();
-                door.loans_deps(now, |d| {
-                    loans::service::recover_repayments(d, Some(f64::from(batch)))
-                        .map(loan_outcomes)
-                        .map_err(|e| format!("{e:?}"))
-                })
-            }),
-        ),
         (
             "bank.recovery.resume_pending_earn",
             Box::new(move |batch| {
@@ -335,20 +296,6 @@ fn recovery_jobs<'a>(
             "bank.recovery.sweep_received_holds",
             Box::new(move |batch| {
                 door.transfers_deps(|d| Ok(outcomes(transfers::holds::sweep(d, i64::from(batch)))))
-            }),
-        ),
-        (
-            "bank.recovery.deliver_bank_api_webhooks",
-            Box::new(move |batch| {
-                door.bank_api_deps(door.now(), |d| {
-                    bank_api::drain(d, i64::from(batch)).map_err(|e| format!("{e:?}"))
-                })
-            }),
-        ),
-        (
-            "bank.recovery.redrive_cash_outs",
-            Box::new(move |batch| {
-                svc_bank::partner_account::cash_out::recovery(&door.partner_account(), batch)
             }),
         ),
     ]
@@ -411,57 +358,6 @@ fn service_auth(env: &BankEnv) -> Result<ServiceAuth, String> {
     })
 }
 
-fn loans_wiring(env: &BankEnv) -> Result<loans::Wiring, String> {
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
-    let secret = env
-        .str("INTERNAL_SERVICE_SECRET")
-        .unwrap_or_default()
-        .to_owned();
-    let owned = |k: &str| env.raw.get(k).cloned();
-    #[allow(clippy::cast_precision_loss, reason = "a batch size of at most 10000")]
-    let sweep_batch = env.int("LOAN_SWEEP_BATCH_SIZE").map(|b| b as f64);
-    Ok(loans::Wiring {
-        settings: loans::ports::Settings {
-            module_enabled: env.flag("BANK_LOANS_ENABLED").unwrap_or(true),
-            accrual_enabled: env.flag("LOAN_ACCRUAL_ENABLED").unwrap_or(true),
-            risk_sweep_enabled: env.flag("LOAN_RISK_SWEEP_ENABLED").unwrap_or(false),
-            sweep_batch,
-            payoff_fee: owned("BANK_LOAN_PAYOFF_FEE"),
-            origination_fee_bps: owned("BANK_LOAN_ORIGINATION_FEE_BPS"),
-            payoff_window_minutes: owned("BANK_LOAN_PAYOFF_WINDOW_MINUTES"),
-            statement_secret: Some(secret.clone()),
-            margin_warning_ltv_bps: env.int("BANK_MARGIN_WARNING_LTV_BPS"),
-            ..loans::ports::Settings::default()
-        },
-        prices: Box::new(loans::prices::TickerPriceSource::new(
-            env.str("TRADE_URL").unwrap_or("http://localhost:4004"),
-            Box::new(UreqFetch::new()),
-            None,
-            Box::new(system_now),
-        )),
-        venue: Box::new(loans::ports::MarketMaker),
-        affiliates: match env.str("IDENTITY_URL") {
-            Some(url) => Box::new(loans::ports::AffiliatesHttp::new(
-                url,
-                CallSigner::new("svc-bank", "svc-identity", &secret, keyed),
-                Box::new(UreqFetch::new()),
-            )),
-            None => Box::new(loans::ports::NoAffiliates),
-        },
-        publish_margin_calls: true,
-    })
-}
-
 fn activity_wiring(env: &BankEnv) -> Result<activity::Wiring, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -490,11 +386,6 @@ fn activity_wiring(env: &BankEnv) -> Result<activity::Wiring, String> {
 fn earn_settings(env: &BankEnv) -> earn::Settings {
     earn::Settings {
         native_asset_id: env.str("TOKEN_ASSET_ID").unwrap_or("IFC").to_owned(),
-        risk_wording: env
-            .raw
-            .get("BANK_EARN_RISK_WORDING_JSON")
-            .cloned()
-            .filter(|v| !v.trim().is_empty()),
         interest_accrual: env.flag("INTEREST_ACCRUAL_ENABLED").unwrap_or(true),
     }
 }
@@ -517,16 +408,11 @@ fn call_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
 
 fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
-    let app_env = env.str("APP_ENV");
     let node_env = raw("NODE_ENV");
     let partner =
         cards::terms::sim_partner_for(raw("BANK_CARD_SIM_PARTNER_JSON"), raw("APP_ENV"), node_env)?;
-    let live = node_env == Some("production") || matches!(app_env, Some("staging" | "prod"));
-    let simulator_pays = cards::terms::sim_cashback_for(
-        env.str("BANK_CARD_SIM_CASHBACK"),
-        raw("APP_ENV"),
-        node_env,
-    )?;
+    let live =
+        node_env == Some("production") || matches!(env.str("APP_ENV"), Some("staging" | "prod"));
     Ok(cards::Wiring {
         issuer: cards::issuer::Issuer::for_setting(
             env.str("BANK_CARD_ISSUER").unwrap_or("none"),
@@ -544,50 +430,12 @@ fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
         holds: Default::default(),
         settings: cards::Settings {
             module_enabled: env.flag("BANK_CARDS_ENABLED").unwrap_or(true),
-            programme: cards::terms::parse_programme(raw("BANK_CARD_PROGRAMME_JSON")),
             cashback_rates: cards::terms::parse_cashback_rates(raw(
                 "BANK_CARD_CASHBACK_RATES_JSON",
             )),
-            simulator_pays,
             spend_assets: cards::terms::parse_spend_assets(raw("BANK_CARD_SPEND_ASSETS")),
-            pin_try_limit: cards::terms::parse_try_limit(raw("BANK_CARD_PIN_TRY_LIMIT")),
-            three_ds_try_limit: cards::terms::parse_try_limit(raw("BANK_CARD_3DS_TRY_LIMIT")),
-            dispute_cap: cards::terms::parse_dispute_cap(raw("BANK_CARD_DISPUTE_CAP_JSON"))?,
         },
     })
-}
-
-fn bills_wiring(env: &BankEnv) -> Result<bills::Wiring, String> {
-    let raw = |k: &str| env.raw.get(k).map(String::as_str);
-    let mut w = bills::Wiring::none();
-    w.rail_sends = bills::rail_sends::Wiring {
-        cooling_hours: env.str("BANK_PAYEE_COOLING_HOURS").map(str::to_owned),
-    };
-    w.direct_debits = bills::direct_debits::Wiring {
-        scheme: bills::direct_debits::scheme::scheme_for(
-            env.str("BANK_DD_SCHEME").unwrap_or("none"),
-            env.str("BANK_DD_SIM_JSON"),
-            raw("APP_ENV"),
-            raw("NODE_ENV"),
-        )?,
-        collections_enabled: env.flag("BANK_DD_COLLECTIONS_ENABLED").unwrap_or(true),
-    };
-    Ok(w)
-}
-
-fn card_programme_wiring(env: &BankEnv) -> svc_bank::card_programme::Wiring {
-    let raw = |k: &str| env.raw.get(k).map(String::as_str);
-    svc_bank::card_programme::Wiring {
-        sanctions: raw("BANK_CARDHOLDER_SANCTIONS").map(str::to_owned),
-        simulator_allowed: cards::terms::dev_or_test(env.str("APP_ENV"), raw("NODE_ENV")),
-        export_secret: env.str("INTERNAL_SERVICE_SECRET").map(str::to_owned),
-        rates: Box::new(loans::prices::TickerPriceSource::new(
-            env.str("TRADE_URL").unwrap_or("http://localhost:4004"),
-            Box::new(UreqFetch::new()),
-            None,
-            Box::new(system_now),
-        )),
-    }
 }
 
 fn global_wiring(env: &BankEnv) -> Result<svc_bank::global::Wiring, String> {
@@ -643,7 +491,7 @@ fn ramps_book_wiring(env: &BankEnv) -> Result<ramps::book::Wiring, String> {
 }
 
 fn ramps_onramp_wiring(env: &BankEnv) -> Result<ramps::onramp::Wiring, String> {
-    use ramps::onramp::{payin, rails, sim};
+    use ramps::onramp::{payin, sim};
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     let refused = |(code, words): (&str, &str)| format!("{words} ({code})");
     let stand_in = sim::stand_in_for(
@@ -666,19 +514,13 @@ fn ramps_onramp_wiring(env: &BankEnv) -> Result<ramps::onramp::Wiring, String> {
         || Box::new(UreqFetch::new()) as Box<dyn Fetch>,
     )
     .map_err(refused)?;
-    Ok(ramps::onramp::Wiring {
-        programme: rails::programme_for(raw("BANK_RAMP_MODE")),
-        stand_in,
-        partner,
-        ..ramps::onramp::Wiring::none()
-    })
+    Ok(ramps::onramp::Wiring { stand_in, partner })
 }
 
 fn ramps_wiring(env: &BankEnv) -> Result<ramps::Wiring, String> {
     let owned = |k: &str| env.raw.get(k).cloned().filter(|v| !v.trim().is_empty());
     Ok(ramps::Wiring {
         settings: ramps::Settings {
-            ramp_mode: owned("BANK_RAMP_MODE"),
             offramp_cooling_hours: owned("BANK_OFFRAMP_COOLING_HOURS"),
             address_book_cap: owned("BANK_ADDRESS_BOOK_CAP"),
             destination_sanctions: owned("BANK_DESTINATION_SANCTIONS"),
@@ -695,8 +537,9 @@ fn ramps_wiring(env: &BankEnv) -> Result<ramps::Wiring, String> {
 
 fn automations_wiring(env: &BankEnv) -> Result<automations::Wiring, String> {
     let mut w = automations::Wiring::none();
-    w.auto_invest = auto_invest_wiring(env)?;
-    w.rules = automations::rules::Wiring::on_the_bus();
+    w.auto_invest = automations::auto_invest::Wiring {
+        enabled: env.flag("AUTO_INVEST_ENABLED").unwrap_or(true),
+    };
     w.sorter = sorter_wiring(env);
     pay_and_own_moves_wiring(env, w)
 }
@@ -705,28 +548,6 @@ fn sorter_wiring(env: &BankEnv) -> automations::sorter::Wiring {
     automations::sorter::Wiring {
         min_credit: env.raw.get("BANK_INCOME_SORTER_MIN_CREDIT").cloned(),
     }
-}
-
-fn auto_invest_wiring(env: &BankEnv) -> Result<automations::auto_invest::Wiring, String> {
-    let trade = env.str("TRADE_URL").unwrap_or("http://localhost:4004");
-    let convert: Option<Box<dyn automations::auto_invest::convert::ConvertPort>> =
-        if ready::usable_trade_convert_url(Some(trade)) {
-            Some(Box::new(
-                automations::auto_invest::convert::TradeConvert::new(
-                    trade,
-                    call_signer(env, "svc-trade")?,
-                    Box::new(UreqFetch::new()),
-                    env.int("CONVERT_MARKETS_LIMIT"),
-                ),
-            ))
-        } else {
-            None
-        };
-    Ok(automations::auto_invest::Wiring {
-        enabled: env.flag("AUTO_INVEST_ENABLED").unwrap_or(true),
-        convert,
-        batch_size: None,
-    })
 }
 
 fn pay_and_own_moves_wiring(
@@ -792,16 +613,11 @@ fn door(env: &BankEnv, store: Store, bus: &Arc<JetStream>) -> Result<BankDoor, S
     .with_transfers(transfers)
     .with_earn(earn_settings(env))
     .with_cards(cards)
-    .with_loans(loans_wiring(env)?)
     .with_ramps(ramps_wiring(env)?)
     .with_activity(activity_wiring(env)?)
     .with_global(global_wiring(env)?)
-    .with_card_programme(card_programme_wiring(env))
-    .with_bank_api(bank_api::Wiring::new(
-        matches!(raw("APP_ENV"), Some("dev" | "test")) && raw("NODE_ENV") != Some("production"),
-    ))
     .with_automations(automations_wiring(env)?)
-    .with_bills(bills_wiring(env)?);
+    .with_bills(bills::Wiring::none());
     Ok(door)
 }
 
@@ -899,15 +715,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
         }
     }
 
-    let statement_jobs = table
-        .iter()
-        .any(|t| t.name == "statement export worker" && t.every.is_some());
-    if !statement_jobs {
-        log.warn(
-            Vec::new(),
-            "BANK_STATEMENT_JOBS_INTERVAL_MS or BANK_STATEMENT_JOBS_LEASE_MS is blank: background exports are off and asking for one refuses bank.statement_jobs_unset",
-        );
-    }
     if env.str("IDENTITY_URL").is_none() {
         log.warn(
             Vec::new(),
@@ -949,7 +756,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
             ("rampFiatLeg", field(&ramp, "fiatLeg")),
             ("rampFiatVia", field(&ramp, "fiatVia")),
             ("recoveryJobs", Json::Bool(recovery_lock.is_some())),
-            ("statementJobs", Json::Bool(statement_jobs)),
         ],
         "svc-bank ready",
     );
@@ -983,11 +789,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
                     );
                 });
             });
-        }
-        {
-            let stop = &stop;
-            let door = &app.wire;
-            scope.spawn(move || bank_api::run_kicked(door, stop));
         }
         server::serve(&server, &app, log, telemetry, &stop);
     });

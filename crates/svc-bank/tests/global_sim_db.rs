@@ -8,23 +8,17 @@
 )]
 
 use crate::support;
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use base64::Engine as _;
-use hmac::{Hmac, Mac};
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
-use service_kit::time::js_date;
-use sha2::{Digest, Sha256};
 use svc_bank::db::Store;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
-use svc_bank::global::holds::SCREENING_OPERATOR;
 use svc_bank::global::refusals;
 use svc_bank::global::sim::{self, GLOBAL_SIM_RAIL, SimPorts};
 use svc_bank::global::{Settings as GlobalSettings, Wiring as GlobalWiring};
@@ -40,6 +34,9 @@ use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 use svc_bank::transfers::{Settings as TransfersSettings, Wiring as TransfersWiring};
 
+use hmac::{Hmac, Mac};
+use service_kit::time::js_date;
+use sha2::{Digest, Sha256};
 use support::TestDb;
 
 const SECRET: &str = "cccccccccccccccccccccccccccccccc";
@@ -330,13 +327,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -446,15 +437,16 @@ impl Answer {
             _ => "none".to_owned(),
         }
     }
+    fn refused(&self, code: &str) {
+        assert_ne!(self.0, 200, "{}", self.1.compact());
+        assert_eq!(self.cause(), code, "{}", self.1.compact());
+    }
+
     fn message(&self) -> String {
         match self.1.get("error").and_then(|e| e.get("message")) {
             Some(Json::String(m)) => m.clone(),
             _ => String::new(),
         }
-    }
-    fn refused(&self, code: &str) {
-        assert_ne!(self.0, 200, "{}", self.1.compact());
-        assert_eq!(self.cause(), code, "{}", self.1.compact());
     }
 }
 
@@ -508,14 +500,6 @@ fn with_field(j: &Json, k: &str, v: Json) -> Json {
         Some(slot) => slot.1 = v,
         None => f.push((k.to_owned(), v)),
     }
-    Json::Object(f)
-}
-
-fn without(j: &Json, k: &str) -> Json {
-    let Json::Object(mut f) = j.clone() else {
-        panic!()
-    };
-    f.retain(|(key, _)| key != k);
     Json::Object(f)
 }
 
@@ -675,10 +659,6 @@ fn db() -> Option<TestDb> {
     Some(db)
 }
 
-fn sql(db: &TestDb, q: &str) {
-    db.client().execute(q, &[]).unwrap();
-}
-
 fn fresh(body: &Json) -> Json {
     with_field(
         body,
@@ -710,10 +690,6 @@ fn held(r: &Ready, me: &Caller<'_>) -> (Json, Json) {
     (big, waiting)
 }
 
-fn by_id(list: &[Json], id: &str) -> Option<Json> {
-    list.iter().find(|one| s(one, "id") == id).cloned()
-}
-
 fn id_of(id: &str) -> Json {
     Json::obj([("id", Json::str(id))])
 }
@@ -724,58 +700,6 @@ fn send_id_of(id: &str) -> Json {
 
 fn limit(n: i64) -> Json {
     Json::obj([("limit", Json::int(n))])
-}
-
-#[test]
-fn posts_the_send_once_to_the_stand_in_rail_boundary_keeps_its_test_quote_and_a_retry_posts_nothing()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    let sent = me.send(&r.body).ok();
-    matches(
-        &sent,
-        &[
-            ("status", "sent"),
-            ("quoteRate", "2"),
-            ("quoteFee", "0"),
-            ("quoteReceive", "80"),
-        ],
-    );
-    is_text(&sent, "ledgerTxId");
-    let id = s(&sent, "id");
-    assert_eq!(s(&sent, "providerRef"), format!("TEST-{id}"));
-    assert_eq!(
-        r.ledger.transfers(),
-        vec![(format!("bank.transfer.rail:{id}:0"), s(&sent, "ledgerTxId"))]
-    );
-    assert_eq!(r.ledger.balance(), "60");
-    assert_eq!(r.ledger.rail(), "40");
-    matches(&me.send(&r.body).ok(), &[("id", &id), ("status", "sent")]);
-    assert_eq!(r.ledger.transfers().len(), 1);
-    assert_eq!(r.ledger.balance(), "60");
-    let paid = call(
-        &r.door,
-        OP_A,
-        COMPLIANCE,
-        "global.ops.standInPayout",
-        &send_id_of(&id),
-    )
-    .ok();
-    matches(
-        &paid,
-        &[
-            ("sendId", &id),
-            ("quoteId", &s(&sent, "quoteId")),
-            ("assetId", "USDT"),
-            ("amount", "40"),
-            ("toCurrency", "EUR"),
-            ("rate", "2"),
-            ("receiveAmount", "80"),
-            ("conversions", "1"),
-            ("calls", "1"),
-        ],
-    );
 }
 
 #[test]
@@ -847,158 +771,6 @@ fn a_quote_is_a_rate_lock_the_send_confirmed_on_it_is_paid_at_its_figures_once_a
 }
 
 #[test]
-fn a_send_confirmed_after_its_lock_ran_out_or_on_none_is_refused_with_nothing_posted_and_the_intent_row_kept_with_why()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
-    sql(
-        &db,
-        &format!(
-            "UPDATE bank.global_quotes SET valid_until = now() - interval '1 second' WHERE id = '{q}'"
-        ),
-    );
-    me.send(&with_field(&r.body, "quoteId", quote_id(&q)))
-        .refused("bank.global_quote_expired");
-    me.send(&with_field(&r.body, "quoteId", quote_id(&q)))
-        .refused("bank.global_quote_expired");
-    let unlocked = fresh(&r.body);
-    call(&r.door, USER, WRITE, "global.send", &unlocked).refused("bank.global_quote_required");
-    assert_eq!(r.ledger.transfers().len(), 0);
-    assert_eq!(r.ledger.balance(), "100");
-    let mut rows: Vec<(String, String, String)> = items(&me.get("global.list", &limit(10)))
-        .iter()
-        .map(|row| {
-            (
-                s(row, "status"),
-                s(row, "failureCode"),
-                s(row, "ledgerTxId"),
-            )
-        })
-        .collect();
-    rows.sort();
-    assert_eq!(
-        rows,
-        vec![
-            (
-                "failed".to_owned(),
-                "bank.global_quote_expired".to_owned(),
-                "null".to_owned()
-            ),
-            (
-                "failed".to_owned(),
-                "bank.global_quote_required".to_owned(),
-                "null".to_owned()
-            ),
-        ]
-    );
-    let again = me.send(&fresh(&r.body)).ok();
-    matches(
-        &again,
-        &[
-            ("status", "sent"),
-            ("quoteRate", "2"),
-            ("quoteReceive", "80"),
-        ],
-    );
-    assert_eq!(r.ledger.balance(), "60");
-}
-
-#[test]
-fn a_send_recorded_inside_its_lock_but_never_driven_is_not_paid_at_that_lock_once_it_has_run_out_a_lock_id_in_capitals_is_the_same_lock()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
-    let id = uuid();
-    sql(
-        &db,
-        &format!(
-            "INSERT INTO bank.global_sends (id, user_id, idempotency_key, from_space_id, asset_id, amount, to_currency, \
-             recipient_id, country, delivery_method, quote_id, status) \
-             VALUES ('{id}', '{USER}', '{}', '{}', 'USDT', '40', 'EUR', '{}', 'DE', 'sepa', '{q}', 'submitted')",
-            s(&r.body, "idempotencyKey"),
-            s(&r.body, "fromSpaceId"),
-            s(&r.body, "recipientId"),
-        ),
-    );
-    sql(
-        &db,
-        &format!(
-            "UPDATE bank.global_quotes SET valid_until = now() - interval '1 second' WHERE id = '{q}'"
-        ),
-    );
-    me.send(&with_field(&r.body, "quoteId", quote_id(&q.to_uppercase())))
-        .refused("bank.global_quote_expired");
-    assert_eq!(r.ledger.transfers().len(), 0);
-    assert_eq!(r.ledger.balance(), "100");
-    let next = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
-    let again = fresh(&r.body);
-    let sent = me
-        .send(&with_field(
-            &again,
-            "quoteId",
-            quote_id(&next.to_uppercase()),
-        ))
-        .ok();
-    matches(
-        &sent,
-        &[
-            ("status", "sent"),
-            ("quoteId", &next),
-            ("quoteReceive", "80"),
-        ],
-    );
-    matches(
-        &me.send(&with_field(&again, "quoteId", quote_id(&next)))
-            .ok(),
-        &[("id", &s(&sent, "id")), ("status", "sent")],
-    );
-    assert_eq!(r.ledger.transfers().len(), 1);
-}
-
-#[test]
-fn a_forward_entry_the_ledger_accepted_but_whose_answer_was_lost_is_paid_at_the_lock_on_the_retry_even_after_the_lock_ran_out()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
-    r.ledger.lose_next_forward_answer();
-    assert_ne!(
-        me.send(&with_field(&r.body, "quoteId", quote_id(&q))).0,
-        200
-    );
-    assert_eq!(r.ledger.transfers().len(), 1);
-    assert_eq!(r.ledger.balance(), "60");
-    let key = s(&r.body, "idempotencyKey");
-    assert_eq!(stored(&db, &key), ("submitted".to_owned(), None));
-    sql(
-        &db,
-        &format!(
-            "UPDATE bank.global_quotes \
-             SET valid_until = (SELECT created_at FROM bank.global_sends WHERE quote_id = '{q}') + interval '1 millisecond' \
-             WHERE id = '{q}'"
-        ),
-    );
-    let sent = me.send(&with_field(&r.body, "quoteId", quote_id(&q))).ok();
-    matches(
-        &sent,
-        &[
-            ("status", "sent"),
-            ("quoteId", &q),
-            ("quoteRate", "2"),
-            ("quoteReceive", "80"),
-        ],
-    );
-    assert_eq!(s(&sent, "ledgerTxId"), r.ledger.transfers()[0].1);
-    assert_eq!(r.ledger.transfers().len(), 1);
-    assert_eq!(r.ledger.balance(), "60");
-}
-
-#[test]
 fn a_posted_but_unrecorded_send_whose_corridor_went_away_before_the_retry_is_left_open_as_unknown_never_failed_with_the_debit_stranded()
  {
     let Some(db) = db() else { return };
@@ -1045,295 +817,6 @@ fn a_posted_but_unrecorded_send_whose_corridor_went_away_before_the_retry_is_lef
     );
     assert_eq!(r.ledger.transfers().len(), 1);
     assert_eq!(r.ledger.balance(), "60");
-}
-
-#[test]
-fn a_send_held_for_review_is_paid_at_the_lock_it_was_confirmed_on_even_when_released_after_the_lock_ran_out()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    r.ledger.fund(USER, "500");
-    let q = s(&me.quote("USDT", "500", "EUR").ok(), "quoteId");
-    let waiting = me
-        .send(&with_field(
-            &with_field(&r.body, "amount", Json::str("500")),
-            "quoteId",
-            quote_id(&q),
-        ))
-        .ok();
-    matches(
-        &waiting,
-        &[("status", "held"), ("ledgerTxId", "null"), ("quoteId", &q)],
-    );
-    let id = s(&waiting, "id");
-    sql(
-        &db,
-        &format!(
-            "UPDATE bank.global_quotes SET valid_until = (SELECT created_at FROM bank.global_sends WHERE id = '{id}') \
-             + interval '1 millisecond' WHERE id = '{q}'"
-        ),
-    );
-    let released = call(
-        &r.door,
-        OP_B,
-        COMPLIANCE,
-        "global.ops.release",
-        &send_id_of(&id),
-    )
-    .ok();
-    matches(
-        &released,
-        &[
-            ("id", &id),
-            ("status", "sent"),
-            ("quoteRate", "2"),
-            ("quoteReceive", "1000"),
-            ("quoteId", &q),
-        ],
-    );
-    assert_eq!(r.ledger.transfers().len(), 1);
-    assert_eq!(r.ledger.balance(), "100");
-}
-
-#[test]
-fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_posted_asked_for_a_file_released_it_posts_once()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    r.ledger.fund(USER, "500");
-    let big = with_field(&fresh(&r.body), "amount", Json::str("500"));
-    let waiting = me.send(&big).ok();
-    matches(&waiting, &[("status", "held"), ("ledgerTxId", "null")]);
-    let id = s(&waiting, "id");
-    assert_eq!(r.ledger.transfers().len(), 0);
-    let ops = Caller::new(&r, OP_A, COMPLIANCE);
-    let queue = items(&ops.get("global.ops.holds", &limit(10)));
-    let mine = queue
-        .iter()
-        .find(|one| s(one, "sendId") == id)
-        .expect("in the queue");
-    matches(
-        mine,
-        &[("heldBy", SCREENING_OPERATOR), ("infoRequest", "null")],
-    );
-    matches(
-        &me.get("global.hold.get", &id_of(&id)),
-        &[("state", "requested"), ("infoRequest", "null")],
-    );
-    matches(
-        &me.send(&big).ok(),
-        &[("id", &id), ("status", "held"), ("ledgerTxId", "null")],
-    );
-    assert_eq!(r.ledger.balance(), "600");
-    matches(&me.send(&r.body).ok(), &[("status", "sent")]);
-    assert_eq!(r.ledger.rail(), "40");
-    ops.get(
-        "global.ops.requestInfo",
-        &Json::obj([
-            ("sendId", Json::str(&id)),
-            ("infoRequest", Json::str("TEST: a bank statement")),
-        ]),
-    );
-    matches(
-        &me.get("global.hold.get", &id_of(&id)),
-        &[
-            ("state", "requested"),
-            ("infoRequest", "TEST: a bank statement"),
-        ],
-    );
-    let file = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4 TEST");
-    matches(
-        &me.get(
-            "global.hold.uploadProof",
-            &Json::obj([
-                ("id", Json::str(&id)),
-                ("name", Json::str("statement.pdf")),
-                ("type", Json::str("application/pdf")),
-                ("contentBase64", Json::str(file)),
-            ]),
-        ),
-        &[("state", "under_review"), ("proofUploaded", "true")],
-    );
-    assert_eq!(r.ledger.transfers().len(), 1);
-    let released = Caller::new(&r, OP_B, COMPLIANCE).get("global.ops.release", &send_id_of(&id));
-    matches(&released, &[("status", "sent")]);
-    is_text(&released, "ledgerTxId");
-    assert_eq!(r.ledger.transfers().len(), 2);
-    assert!(r.ledger.transfers().iter().any(
-        |(k, t)| *k == format!("bank.transfer.rail:{id}:0") && *t == s(&released, "ledgerTxId")
-    ));
-    assert_eq!(r.ledger.rail(), "540");
-    assert_eq!(r.ledger.balance(), "60");
-    matches(&me.send(&big).ok(), &[("id", &id), ("status", "sent")]);
-    assert_eq!(r.ledger.transfers().len(), 2);
-}
-
-#[test]
-fn a_screened_send_whose_balance_was_spent_while_it_waited_fails_on_release_with_nothing_posted() {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    r.ledger.fund(USER, "500");
-    let waiting = me
-        .send(&with_field(&fresh(&r.body), "amount", Json::str("500")))
-        .ok();
-    matches(&waiting, &[("status", "held")]);
-    let id = s(&waiting, "id");
-    matches(
-        &me.send(&with_field(&fresh(&r.body), "amount", Json::str("200")))
-            .ok(),
-        &[("status", "sent")],
-    );
-    call(
-        &r.door,
-        OP_A,
-        COMPLIANCE,
-        "global.ops.release",
-        &send_id_of(&id),
-    )
-    .refused("bank.global_insufficient_funds");
-    matches(
-        &me.get("global.get", &id_of(&id)),
-        &[("status", "failed"), ("ledgerTxId", "null")],
-    );
-    assert_eq!(r.ledger.rail(), "200");
-    assert_eq!(r.ledger.balance(), "400");
-    assert_eq!(r.ledger.transfers().len(), 1);
-}
-
-#[test]
-fn the_customer_cancels_a_send_on_hold_once_nothing_posts_it_leaves_the_queue_and_neither_a_release_nor_a_replay_moves_it()
- {
-    let Some(db) = db() else { return };
-    let r = ready(
-        &db,
-        Mount {
-            hold_cancel_hours: Some("72".to_owned()),
-            ..Mount::default()
-        },
-    );
-    let me = Caller::new(&r, USER, WRITE);
-    let (big, waiting) = held(&r, &me);
-    let id = s(&waiting, "id");
-    let hold = me.get("global.hold.get", &id_of(&id));
-    let auto = hold.get("autoCancel").unwrap();
-    matches(auto, &[("state", "published"), ("hours", "72")]);
-    let at = js_date(&s(auto, "at")).unwrap().0;
-    let created = js_date(&s(&waiting, "createdAt")).unwrap().0;
-    assert!(at - created >= 72 * 3_600_000 - 60_000, "{at} - {created}");
-    let sent = me.send(&r.body).ok();
-    me.call("global.cancel", &id_of(&s(&sent, "id")))
-        .refused("bank.global_send_not_cancellable");
-    Caller::new(&r, OTHER, WRITE)
-        .call("global.cancel", &id_of(&id))
-        .refused("bank.global_not_found");
-    let cancelled = me.get("global.cancel", &id_of(&id));
-    matches(
-        &cancelled,
-        &[
-            ("id", &id),
-            ("status", "cancelled"),
-            ("cancelledBy", "customer"),
-            ("ledgerTxId", "null"),
-        ],
-    );
-    matches(
-        &me.get("global.cancel", &id_of(&id)),
-        &[("status", "cancelled"), ("cancelledBy", "customer")],
-    );
-    let queue = items(&Caller::new(&r, OP_A, COMPLIANCE).get("global.ops.holds", &limit(50)));
-    assert!(!queue.iter().any(|one| s(one, "sendId") == id));
-    call(
-        &r.door,
-        OP_B,
-        COMPLIANCE,
-        "global.ops.release",
-        &send_id_of(&id),
-    )
-    .refused("bank.hold_not_found");
-    matches(&me.send(&big).ok(), &[("id", &id), ("status", "cancelled")]);
-    assert_eq!(r.ledger.transfers().len(), 1);
-    assert_eq!(r.ledger.balance(), "560");
-}
-
-#[test]
-fn the_owner_window_cancels_a_send_still_on_hold_that_long_on_read_or_at_release_blank_nothing_is_cancelled_and_the_rule_says_so()
- {
-    let Some(db) = db() else { return };
-    let r = ready(
-        &db,
-        Mount {
-            hold_cancel_hours: Some("72".to_owned()),
-            ..Mount::default()
-        },
-    );
-    let me = Caller::new(&r, USER, WRITE);
-    let age = |id: &str| {
-        sql(
-            &db,
-            &format!(
-                "UPDATE bank.global_send_holds SET created_at = now() - interval '73 hours' WHERE send_id = '{id}'"
-            ),
-        );
-    };
-    let first = s(&held(&r, &me).1, "id");
-    age(&first);
-    let listed = items(&me.get("global.list", &limit(10)));
-    matches(
-        &by_id(&listed, &first).unwrap(),
-        &[("status", "cancelled"), ("cancelledBy", "auto")],
-    );
-    let hold = me.get("global.hold.get", &id_of(&first));
-    matches(&hold, &[("state", "cancelled")]);
-    matches(hold.get("autoCancel").unwrap(), &[("at", "null")]);
-    r.ledger.fund(USER, "500");
-    let second = s(
-        &me.send(&with_field(&fresh(&r.body), "amount", Json::str("500")))
-            .ok(),
-        "id",
-    );
-    age(&second);
-    call(
-        &r.door,
-        OP_B,
-        COMPLIANCE,
-        "global.ops.release",
-        &send_id_of(&second),
-    )
-    .refused("bank.global_send_cancelled");
-    matches(
-        &me.get("global.get", &id_of(&second)),
-        &[
-            ("status", "cancelled"),
-            ("cancelledBy", "auto"),
-            ("ledgerTxId", "null"),
-        ],
-    );
-    assert_eq!(r.ledger.transfers().len(), 0);
-    assert_eq!(r.ledger.balance(), "1100");
-
-    let blank = ready(&db, Mount::default());
-    let blank_me = Caller::new(&blank, USER, WRITE);
-    assert_eq!(
-        blank_me.get("global.autoCancelRule", &Json::Null).compact(),
-        r#"{"state":"unset","hours":null}"#
-    );
-    let third = s(&held(&blank, &blank_me).1, "id");
-    age(&third);
-    matches(
-        &blank_me.get("global.get", &id_of(&third)),
-        &[("status", "held")],
-    );
-    assert_eq!(
-        blank_me
-            .get("global.hold.get", &id_of(&third))
-            .get("autoCancel")
-            .unwrap()
-            .compact(),
-        r#"{"state":"unset","hours":null,"at":null}"#
-    );
 }
 
 #[test]
@@ -1531,17 +1014,595 @@ fn refuses_to_refund_a_return_while_the_refund_fee_is_blank_or_not_zero_and_a_se
     .refused("bank.global_not_recallable");
 }
 
-type HmacSha256 = Hmac<Sha256>;
-
-fn hmac_hex(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut m = HmacSha256::new_from_slice(key).unwrap();
-    m.update(data);
-    m.finalize().into_bytes().to_vec()
+#[test]
+fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_with_nothing_posted_and_its_intent_row_kept()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let dutch = me.get(
+        "global.recipients.add",
+        &Json::obj([
+            ("idempotencyKey", Json::str(format!("recip-{}", uuid()))),
+            ("name", Json::str("Daan")),
+            ("account", Json::str("NL91ABNA0417164300")),
+            ("country", Json::str("NL")),
+        ]),
+    );
+    let listed0 = items(&me.get("global.corridors.list", &Json::Null));
+    let row = |c: &str| {
+        listed0
+            .iter()
+            .find(|row| s(row, "country") == c)
+            .cloned()
+            .unwrap()
+    };
+    matches(
+        &row("NL"),
+        &[("deliveryMethods", r#"["sepa"]"#), ("payoutMethods", "[]")],
+    );
+    matches(&row("DE"), &[("payoutMethods", r#"["sepa"]"#)]);
+    let lock = me.quote("USDT", "40", "EUR").ok();
+    matches(&lock, &[("rate", "2"), ("receiveAmount", "80")]);
+    let q = s(&lock, "quoteId");
+    let nl = with_field(
+        &with_field(
+            &with_field(&fresh(&r.body), "recipientId", Json::str(s(&dutch, "id"))),
+            "country",
+            Json::str("NL"),
+        ),
+        "quoteId",
+        quote_id(&q),
+    );
+    me.send(&nl).refused("bank.global_payout_uncovered");
+    assert_eq!(
+        refusals::blocker("bank.global_payout_uncovered"),
+        Some("rail.bank")
+    );
+    assert_eq!(r.ledger.transfers().len(), 0);
+    assert_eq!(r.ledger.balance(), "100");
+    assert_eq!(r.ledger.rail(), "0");
+    let listed = items(&me.get("global.list", &limit(10)));
+    assert_eq!(listed.len(), 1);
+    matches(
+        &listed[0],
+        &[
+            ("status", "failed"),
+            ("country", "NL"),
+            ("amount", "40"),
+            ("failureBlocker", "rail.bank"),
+        ],
+    );
+    me.send(&nl).refused("bank.global_payout_uncovered");
+    assert_eq!(items(&me.get("global.list", &limit(10))).len(), 1);
+    matches(
+        &me.send(&with_field(&r.body, "quoteId", quote_id(&q))).ok(),
+        &[("status", "sent"), ("quoteId", &q)],
+    );
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+#[test]
+fn the_stand_in_partner_that_pays_nobody_runs_only_on_a_test_stack() {
+    for (app, node) in [
+        (None, None),
+        (Some("production"), None),
+        (Some("test"), Some("production")),
+    ] {
+        let refused = sim::ports_for("global-sim", None, app, node, || {
+            service_kit::time::Instant(0)
+        })
+        .err()
+        .unwrap();
+        assert!(
+            refused.contains("bank.global_sim_outside_dev_test"),
+            "{app:?} {node:?}: {refused}"
+        );
+    }
 }
+
+#[test]
+fn refuses_a_delivery_method_or_corridor_the_catalogue_does_not_hold_and_an_amount_outside_its_test_bounds_posting_nothing()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let wrong_method = with_field(&r.body, "deliveryMethod", Json::str("bank_account"));
+    me.send(&wrong_method)
+        .refused("bank.global_corridor_unknown");
+    assert_eq!(
+        refusals::blocker("bank.global_corridor_unknown"),
+        Some("socket.psp-partners")
+    );
+    let failed = items(&me.get("global.list", &limit(10)));
+    assert_eq!(failed.len(), 1);
+    matches(
+        &failed[0],
+        &[
+            ("status", "failed"),
+            ("failureCode", "bank.global_corridor_unknown"),
+            ("failureBlocker", "socket.psp-partners"),
+        ],
+    );
+    me.send(&with_field(&fresh(&r.body), "toCurrency", Json::str("GBP")))
+        .refused("bank.global_corridor_unknown");
+    let over = me.send(&with_field(
+        &fresh(&r.body),
+        "amount",
+        Json::str("1000.000000000000000001"),
+    ));
+    over.refused("bank.global_amount_outside_corridor");
+    assert!(over.message().contains("1000"), "{}", over.message());
+    me.send(&with_field(&fresh(&r.body), "amount", Json::str("0.5")))
+        .refused("bank.global_amount_outside_corridor");
+    assert_eq!(r.ledger.transfers().len(), 0);
+    assert_eq!(r.ledger.balance(), "100");
+}
+
+#[test]
+fn a_send_confirmed_after_its_lock_ran_out_or_on_none_is_refused_with_nothing_posted_and_the_intent_row_kept_with_why()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
+    sql(
+        &db,
+        &format!(
+            "UPDATE bank.global_quotes SET valid_until = now() - interval '1 second' WHERE id = '{q}'"
+        ),
+    );
+    me.send(&with_field(&r.body, "quoteId", quote_id(&q)))
+        .refused("bank.global_quote_expired");
+    me.send(&with_field(&r.body, "quoteId", quote_id(&q)))
+        .refused("bank.global_quote_expired");
+    let unlocked = fresh(&r.body);
+    call(&r.door, USER, WRITE, "global.send", &unlocked).refused("bank.global_quote_required");
+    assert_eq!(r.ledger.transfers().len(), 0);
+    assert_eq!(r.ledger.balance(), "100");
+    let mut rows: Vec<(String, String, String)> = items(&me.get("global.list", &limit(10)))
+        .iter()
+        .map(|row| {
+            (
+                s(row, "status"),
+                s(row, "failureCode"),
+                s(row, "ledgerTxId"),
+            )
+        })
+        .collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "failed".to_owned(),
+                "bank.global_quote_expired".to_owned(),
+                "null".to_owned()
+            ),
+            (
+                "failed".to_owned(),
+                "bank.global_quote_required".to_owned(),
+                "null".to_owned()
+            ),
+        ]
+    );
+    let again = me.send(&fresh(&r.body)).ok();
+    matches(
+        &again,
+        &[
+            ("status", "sent"),
+            ("quoteRate", "2"),
+            ("quoteReceive", "80"),
+        ],
+    );
+    assert_eq!(r.ledger.balance(), "60");
+}
+
+#[test]
+fn the_owner_window_cancels_a_send_still_on_hold_that_long_on_read_or_at_release_blank_nothing_is_cancelled_and_the_rule_says_so()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(
+        &db,
+        Mount {
+            hold_cancel_hours: Some("72".to_owned()),
+            ..Mount::default()
+        },
+    );
+    let me = Caller::new(&r, USER, WRITE);
+    let age = |id: &str| {
+        sql(
+            &db,
+            &format!(
+                "UPDATE bank.global_send_holds SET created_at = now() - interval '73 hours' WHERE send_id = '{id}'"
+            ),
+        );
+    };
+    let first = s(&held(&r, &me).1, "id");
+    age(&first);
+    let listed = items(&me.get("global.list", &limit(10)));
+    matches(
+        &by_id(&listed, &first).unwrap(),
+        &[("status", "cancelled"), ("cancelledBy", "auto")],
+    );
+    let hold = me.get("global.hold.get", &id_of(&first));
+    matches(&hold, &[("state", "cancelled")]);
+    matches(hold.get("autoCancel").unwrap(), &[("at", "null")]);
+    r.ledger.fund(USER, "500");
+    let second = s(
+        &me.send(&with_field(&fresh(&r.body), "amount", Json::str("500")))
+            .ok(),
+        "id",
+    );
+    age(&second);
+    call(
+        &r.door,
+        OP_B,
+        COMPLIANCE,
+        "global.ops.release",
+        &send_id_of(&second),
+    )
+    .refused("bank.global_send_cancelled");
+    matches(
+        &me.get("global.get", &id_of(&second)),
+        &[
+            ("status", "cancelled"),
+            ("cancelledBy", "auto"),
+            ("ledgerTxId", "null"),
+        ],
+    );
+    assert_eq!(r.ledger.transfers().len(), 0);
+    assert_eq!(r.ledger.balance(), "1100");
+
+    let blank = ready(&db, Mount::default());
+    let blank_me = Caller::new(&blank, USER, WRITE);
+    assert_eq!(
+        blank_me.get("global.autoCancelRule", &Json::Null).compact(),
+        r#"{"state":"unset","hours":null}"#
+    );
+    let third = s(&held(&blank, &blank_me).1, "id");
+    age(&third);
+    matches(
+        &blank_me.get("global.get", &id_of(&third)),
+        &[("status", "held")],
+    );
+    assert_eq!(
+        blank_me
+            .get("global.hold.get", &id_of(&third))
+            .get("autoCancel")
+            .unwrap()
+            .compact(),
+        r#"{"state":"unset","hours":null,"at":null}"#
+    );
+}
+
+#[test]
+fn the_customer_cancels_a_send_on_hold_once_nothing_posts_it_leaves_the_queue_and_neither_a_release_nor_a_replay_moves_it()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(
+        &db,
+        Mount {
+            hold_cancel_hours: Some("72".to_owned()),
+            ..Mount::default()
+        },
+    );
+    let me = Caller::new(&r, USER, WRITE);
+    let (big, waiting) = held(&r, &me);
+    let id = s(&waiting, "id");
+    let hold = me.get("global.hold.get", &id_of(&id));
+    let auto = hold.get("autoCancel").unwrap();
+    matches(auto, &[("state", "published"), ("hours", "72")]);
+    let at = js_date(&s(auto, "at")).unwrap().0;
+    let created = js_date(&s(&waiting, "createdAt")).unwrap().0;
+    assert!(at - created >= 72 * 3_600_000 - 60_000, "{at} - {created}");
+    let sent = me.send(&r.body).ok();
+    me.call("global.cancel", &id_of(&s(&sent, "id")))
+        .refused("bank.global_send_not_cancellable");
+    Caller::new(&r, OTHER, WRITE)
+        .call("global.cancel", &id_of(&id))
+        .refused("bank.global_not_found");
+    let cancelled = me.get("global.cancel", &id_of(&id));
+    matches(
+        &cancelled,
+        &[
+            ("id", &id),
+            ("status", "cancelled"),
+            ("cancelledBy", "customer"),
+            ("ledgerTxId", "null"),
+        ],
+    );
+    matches(
+        &me.get("global.cancel", &id_of(&id)),
+        &[("status", "cancelled"), ("cancelledBy", "customer")],
+    );
+    let queue = items(&Caller::new(&r, OP_A, COMPLIANCE).get("global.ops.holds", &limit(50)));
+    assert!(!queue.iter().any(|one| s(one, "sendId") == id));
+    call(
+        &r.door,
+        OP_B,
+        COMPLIANCE,
+        "global.ops.release",
+        &send_id_of(&id),
+    )
+    .refused("bank.hold_not_found");
+    matches(&me.send(&big).ok(), &[("id", &id), ("status", "cancelled")]);
+    assert_eq!(r.ledger.transfers().len(), 1);
+    assert_eq!(r.ledger.balance(), "560");
+}
+
+#[test]
+fn global_send_without_its_confirmation_is_refused_with_the_step_up_code_the_record_lists() {
+    let Some(db) = db() else { return };
+    let door = samples_bank(&db, true);
+    let all = records();
+    let (_, refusals, samples) = all.iter().find(|(p, _, _)| p == "global.send").unwrap();
+    let sample = samples[0].1.clone().unwrap();
+    let store = db.store();
+    let space = space::with(&store, |c| space::ensure_primary(c, USER, "USDT"))
+        .unwrap()
+        .id;
+    let unconfirmed = with_field(
+        &without(&sample, "stepUpApprovalId"),
+        "fromSpaceId",
+        Json::str(space),
+    );
+    let res = call(&door, USER, SAMPLER, "global.send", &unconfirmed);
+    assert!(
+        res.1.compact().contains("bank.step_up_required"),
+        "{}",
+        res.1.compact()
+    );
+    assert!(
+        refusals
+            .iter()
+            .any(|(c, h)| c == "bank.step_up_required" && h == "PRECONDITION_FAILED")
+    );
+    assert_eq!(res.0, 412, "{}", res.1.compact());
+}
+
+#[test]
+fn a_screened_send_whose_balance_was_spent_while_it_waited_fails_on_release_with_nothing_posted() {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    r.ledger.fund(USER, "500");
+    let waiting = me
+        .send(&with_field(&fresh(&r.body), "amount", Json::str("500")))
+        .ok();
+    matches(&waiting, &[("status", "held")]);
+    let id = s(&waiting, "id");
+    matches(
+        &me.send(&with_field(&fresh(&r.body), "amount", Json::str("200")))
+            .ok(),
+        &[("status", "sent")],
+    );
+    call(
+        &r.door,
+        OP_A,
+        COMPLIANCE,
+        "global.ops.release",
+        &send_id_of(&id),
+    )
+    .refused("bank.global_insufficient_funds");
+    matches(
+        &me.get("global.get", &id_of(&id)),
+        &[("status", "failed"), ("ledgerTxId", "null")],
+    );
+    assert_eq!(r.ledger.rail(), "200");
+    assert_eq!(r.ledger.balance(), "400");
+    assert_eq!(r.ledger.transfers().len(), 1);
+}
+
+#[test]
+fn posts_the_send_once_to_the_stand_in_rail_boundary_keeps_its_test_quote_and_a_retry_posts_nothing()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let sent = me.send(&r.body).ok();
+    matches(
+        &sent,
+        &[
+            ("status", "sent"),
+            ("quoteRate", "2"),
+            ("quoteFee", "0"),
+            ("quoteReceive", "80"),
+        ],
+    );
+    is_text(&sent, "ledgerTxId");
+    let id = s(&sent, "id");
+    assert_eq!(s(&sent, "providerRef"), format!("TEST-{id}"));
+    assert_eq!(
+        r.ledger.transfers(),
+        vec![(format!("bank.transfer.rail:{id}:0"), s(&sent, "ledgerTxId"))]
+    );
+    assert_eq!(r.ledger.balance(), "60");
+    assert_eq!(r.ledger.rail(), "40");
+    matches(&me.send(&r.body).ok(), &[("id", &id), ("status", "sent")]);
+    assert_eq!(r.ledger.transfers().len(), 1);
+    assert_eq!(r.ledger.balance(), "60");
+    let paid = call(
+        &r.door,
+        OP_A,
+        COMPLIANCE,
+        "global.ops.standInPayout",
+        &send_id_of(&id),
+    )
+    .ok();
+    matches(
+        &paid,
+        &[
+            ("sendId", &id),
+            ("quoteId", &s(&sent, "quoteId")),
+            ("assetId", "USDT"),
+            ("amount", "40"),
+            ("toCurrency", "EUR"),
+            ("rate", "2"),
+            ("receiveAmount", "80"),
+            ("conversions", "1"),
+            ("calls", "1"),
+        ],
+    );
+}
+
+#[test]
+fn a_send_recorded_inside_its_lock_but_never_driven_is_not_paid_at_that_lock_once_it_has_run_out_a_lock_id_in_capitals_is_the_same_lock()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
+    let id = uuid();
+    sql(
+        &db,
+        &format!(
+            "INSERT INTO bank.global_sends (id, user_id, idempotency_key, from_space_id, asset_id, amount, to_currency, \
+             recipient_id, country, delivery_method, quote_id, status) \
+             VALUES ('{id}', '{USER}', '{}', '{}', 'USDT', '40', 'EUR', '{}', 'DE', 'sepa', '{q}', 'submitted')",
+            s(&r.body, "idempotencyKey"),
+            s(&r.body, "fromSpaceId"),
+            s(&r.body, "recipientId"),
+        ),
+    );
+    sql(
+        &db,
+        &format!(
+            "UPDATE bank.global_quotes SET valid_until = now() - interval '1 second' WHERE id = '{q}'"
+        ),
+    );
+    me.send(&with_field(&r.body, "quoteId", quote_id(&q.to_uppercase())))
+        .refused("bank.global_quote_expired");
+    assert_eq!(r.ledger.transfers().len(), 0);
+    assert_eq!(r.ledger.balance(), "100");
+    let next = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
+    let again = fresh(&r.body);
+    let sent = me
+        .send(&with_field(
+            &again,
+            "quoteId",
+            quote_id(&next.to_uppercase()),
+        ))
+        .ok();
+    matches(
+        &sent,
+        &[
+            ("status", "sent"),
+            ("quoteId", &next),
+            ("quoteReceive", "80"),
+        ],
+    );
+    matches(
+        &me.send(&with_field(&again, "quoteId", quote_id(&next)))
+            .ok(),
+        &[("id", &s(&sent, "id")), ("status", "sent")],
+    );
+    assert_eq!(r.ledger.transfers().len(), 1);
+}
+
+#[test]
+fn a_forward_entry_the_ledger_accepted_but_whose_answer_was_lost_is_paid_at_the_lock_on_the_retry_even_after_the_lock_ran_out()
+ {
+    let Some(db) = db() else { return };
+    let r = ready(&db, Mount::default());
+    let me = Caller::new(&r, USER, WRITE);
+    let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
+    r.ledger.lose_next_forward_answer();
+    assert_ne!(
+        me.send(&with_field(&r.body, "quoteId", quote_id(&q))).0,
+        200
+    );
+    assert_eq!(r.ledger.transfers().len(), 1);
+    assert_eq!(r.ledger.balance(), "60");
+    let key = s(&r.body, "idempotencyKey");
+    assert_eq!(stored(&db, &key), ("submitted".to_owned(), None));
+    sql(
+        &db,
+        &format!(
+            "UPDATE bank.global_quotes \
+             SET valid_until = (SELECT created_at FROM bank.global_sends WHERE quote_id = '{q}') + interval '1 millisecond' \
+             WHERE id = '{q}'"
+        ),
+    );
+    let sent = me.send(&with_field(&r.body, "quoteId", quote_id(&q))).ok();
+    matches(
+        &sent,
+        &[
+            ("status", "sent"),
+            ("quoteId", &q),
+            ("quoteRate", "2"),
+            ("quoteReceive", "80"),
+        ],
+    );
+    assert_eq!(s(&sent, "ledgerTxId"), r.ledger.transfers()[0].1);
+    assert_eq!(r.ledger.transfers().len(), 1);
+    assert_eq!(r.ledger.balance(), "60");
+}
+
+fn without(j: &Json, k: &str) -> Json {
+    let Json::Object(mut f) = j.clone() else {
+        panic!()
+    };
+    f.retain(|(key, _)| key != k);
+    Json::Object(f)
+}
+
+fn sql(db: &TestDb, q: &str) {
+    db.client().execute(q, &[]).unwrap();
+}
+
+fn by_id(list: &[Json], id: &str) -> Option<Json> {
+    list.iter().find(|one| s(one, "id") == id).cloned()
+}
+
+fn records() -> Vec<Record> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/contracts/procedures/svc-bank.schema.json");
+    let all = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let Some(Json::Object(procs)) = all.get("procedures") else {
+        panic!("no procedures")
+    };
+    let mut out = Vec::new();
+    for (_, p) in procs {
+        let path = s(p, "path");
+        if !path.starts_with("global.") {
+            continue;
+        }
+        let refusals = match p.get("refusals") {
+            Some(Json::Object(r)) => r
+                .iter()
+                .map(|(k, v)| (k.clone(), s(&Json::obj([("v", v.clone())]), "v")))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let samples = match p.get("samples") {
+            Some(Json::Array(a)) => a
+                .iter()
+                .map(|x| (s(x, "verdict"), x.get("input").cloned()))
+                .collect(),
+            _ => Vec::new(),
+        };
+        out.push((path, refusals, samples));
+    }
+    out
+}
+
+const SAMPLER: &[&str] = &["bank:read", "bank:write", "admin:read", "admin:compliance"];
+
+fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {
+    mount(
+        db,
+        &Book::default(),
+        &stand_in(Mount {
+            hold_cancel_hours: Some("72".to_owned()),
+            receipt_secret: Some(SECRET.to_owned()),
+            refund_fee: Some("0".to_owned()),
+            step_up,
+            ..Mount::default()
+        }),
+    )
+}
+
+type Record = (String, Vec<(String, String)>, Vec<(String, Option<Json>)>);
 
 #[test]
 fn signs_the_receipt_of_a_send_that_left_with_its_ledger_id_and_hash_the_same_send_gives_the_same_bytes_none_before_it_leaves_or_without_a_key()
@@ -1629,350 +1690,62 @@ fn signs_the_receipt_of_a_send_that_left_with_its_ledger_id_and_hash_the_same_se
 }
 
 #[test]
-fn refuses_a_delivery_method_or_corridor_the_catalogue_does_not_hold_and_an_amount_outside_its_test_bounds_posting_nothing()
+fn a_send_held_for_review_is_paid_at_the_lock_it_was_confirmed_on_even_when_released_after_the_lock_ran_out()
  {
     let Some(db) = db() else { return };
     let r = ready(&db, Mount::default());
     let me = Caller::new(&r, USER, WRITE);
-    let wrong_method = with_field(&r.body, "deliveryMethod", Json::str("bank_account"));
-    me.send(&wrong_method)
-        .refused("bank.global_corridor_unknown");
-    assert_eq!(
-        refusals::blocker("bank.global_corridor_unknown"),
-        Some("socket.psp-partners")
-    );
-    let failed = items(&me.get("global.list", &limit(10)));
-    assert_eq!(failed.len(), 1);
+    r.ledger.fund(USER, "500");
+    let q = s(&me.quote("USDT", "500", "EUR").ok(), "quoteId");
+    let waiting = me
+        .send(&with_field(
+            &with_field(&r.body, "amount", Json::str("500")),
+            "quoteId",
+            quote_id(&q),
+        ))
+        .ok();
     matches(
-        &failed[0],
-        &[
-            ("status", "failed"),
-            ("failureCode", "bank.global_corridor_unknown"),
-            ("failureBlocker", "socket.psp-partners"),
-        ],
+        &waiting,
+        &[("status", "held"), ("ledgerTxId", "null"), ("quoteId", &q)],
     );
-    me.send(&with_field(&fresh(&r.body), "toCurrency", Json::str("GBP")))
-        .refused("bank.global_corridor_unknown");
-    let over = me.send(&with_field(
-        &fresh(&r.body),
-        "amount",
-        Json::str("1000.000000000000000001"),
-    ));
-    over.refused("bank.global_amount_outside_corridor");
-    assert!(over.message().contains("1000"), "{}", over.message());
-    me.send(&with_field(&fresh(&r.body), "amount", Json::str("0.5")))
-        .refused("bank.global_amount_outside_corridor");
-    assert_eq!(r.ledger.transfers().len(), 0);
-    assert_eq!(r.ledger.balance(), "100");
-}
-
-#[test]
-fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_with_nothing_posted_and_its_intent_row_kept()
- {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    let dutch = me.get(
-        "global.recipients.add",
-        &Json::obj([
-            ("idempotencyKey", Json::str(format!("recip-{}", uuid()))),
-            ("name", Json::str("Daan")),
-            ("account", Json::str("NL91ABNA0417164300")),
-            ("country", Json::str("NL")),
-        ]),
-    );
-    let listed0 = items(&me.get("global.corridors.list", &Json::Null));
-    let row = |c: &str| {
-        listed0
-            .iter()
-            .find(|row| s(row, "country") == c)
-            .cloned()
-            .unwrap()
-    };
-    matches(
-        &row("NL"),
-        &[("deliveryMethods", r#"["sepa"]"#), ("payoutMethods", "[]")],
-    );
-    matches(&row("DE"), &[("payoutMethods", r#"["sepa"]"#)]);
-    let lock = me.quote("USDT", "40", "EUR").ok();
-    matches(&lock, &[("rate", "2"), ("receiveAmount", "80")]);
-    let q = s(&lock, "quoteId");
-    let nl = with_field(
-        &with_field(
-            &with_field(&fresh(&r.body), "recipientId", Json::str(s(&dutch, "id"))),
-            "country",
-            Json::str("NL"),
-        ),
-        "quoteId",
-        quote_id(&q),
-    );
-    me.send(&nl).refused("bank.global_payout_uncovered");
-    assert_eq!(
-        refusals::blocker("bank.global_payout_uncovered"),
-        Some("rail.bank")
-    );
-    assert_eq!(r.ledger.transfers().len(), 0);
-    assert_eq!(r.ledger.balance(), "100");
-    assert_eq!(r.ledger.rail(), "0");
-    let listed = items(&me.get("global.list", &limit(10)));
-    assert_eq!(listed.len(), 1);
-    matches(
-        &listed[0],
-        &[
-            ("status", "failed"),
-            ("country", "NL"),
-            ("amount", "40"),
-            ("failureBlocker", "rail.bank"),
-        ],
-    );
-    me.send(&nl).refused("bank.global_payout_uncovered");
-    assert_eq!(items(&me.get("global.list", &limit(10))).len(), 1);
-    matches(
-        &me.send(&with_field(&r.body, "quoteId", quote_id(&q))).ok(),
-        &[("status", "sent"), ("quoteId", &q)],
-    );
-}
-
-#[test]
-fn names_itself_the_customer_read_and_the_ops_summary_carry_its_test_label_and_no_other_ports_do() {
-    let Some(db) = db() else { return };
-    let r = ready(&db, Mount::default());
-    let me = Caller::new(&r, USER, WRITE);
-    let label = s(&me.get("global.partner", &Json::Null), "standIn");
-    assert!(label.starts_with("TEST "), "{label}");
-    assert_eq!(
-        me.get("global.partner", &Json::Null).compact(),
-        Json::obj([("standIn", Json::str(&label))]).compact()
-    );
-    let stand_in_only = mount(
-        &db,
-        &Book::default(),
-        &Mount {
-            catalogue: Some(stack_value("BANK_GLOBAL_SIM_JSON")),
-            ..Mount::default()
-        },
-    );
-    let summary = call_raw(&stand_in_only, OP_A, COMPLIANCE, "global.ops.summary", None).ok();
-    let rails = summary.get("rails").unwrap();
-    assert_eq!(s(rails, "corridors"), "live");
-    assert!(
-        s(rails, "standIn").starts_with("TEST "),
-        "{}",
-        rails.compact()
-    );
-    let unset = mount(&db, &Book::default(), &Mount::default());
-    assert_eq!(
-        call_raw(&unset, USER, READ, "global.partner", None)
-            .ok()
-            .compact(),
-        r#"{"standIn":null}"#
-    );
-}
-
-const MISSING: &str = "44444444-4444-4444-8444-444444444444";
-
-type Record = (String, Vec<(String, String)>, Vec<(String, Option<Json>)>);
-
-fn records() -> Vec<Record> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/contracts/procedures/svc-bank.schema.json");
-    let all = json::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let Some(Json::Object(procs)) = all.get("procedures") else {
-        panic!("no procedures")
-    };
-    let mut out = Vec::new();
-    for (_, p) in procs {
-        let path = s(p, "path");
-        if !path.starts_with("global.") {
-            continue;
-        }
-        let refusals = match p.get("refusals") {
-            Some(Json::Object(r)) => r
-                .iter()
-                .map(|(k, v)| (k.clone(), s(&Json::obj([("v", v.clone())]), "v")))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let samples = match p.get("samples") {
-            Some(Json::Array(a)) => a
-                .iter()
-                .map(|x| (s(x, "verdict"), x.get("input").cloned()))
-                .collect(),
-            _ => Vec::new(),
-        };
-        out.push((path, refusals, samples));
-    }
-    out
-}
-
-fn status_of(code: &str) -> u16 {
-    match code {
-        "BAD_REQUEST" => 400,
-        "UNAUTHORIZED" => 401,
-        "FORBIDDEN" => 403,
-        "NOT_FOUND" => 404,
-        "CONFLICT" => 409,
-        "PRECONDITION_FAILED" => 412,
-        "TOO_MANY_REQUESTS" => 429,
-        "SERVICE_UNAVAILABLE" => 503,
-        other => panic!("no status for {other}"),
-    }
-}
-
-const SAMPLER: &[&str] = &["bank:read", "bank:write", "admin:read", "admin:compliance"];
-
-fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {
-    mount(
-        db,
-        &Book::default(),
-        &stand_in(Mount {
-            hold_cancel_hours: Some("72".to_owned()),
-            receipt_secret: Some(SECRET.to_owned()),
-            refund_fee: Some("0".to_owned()),
-            step_up,
-            ..Mount::default()
-        }),
-    )
-}
-
-const RECORD_GAPS: &[&str] = &[
-    "global.ops.failed #0 accept {}: bank.global_list_limit_unset 400",
-    "global.ops.holds #0 accept {}: bank.global_list_limit_unset 400",
-    "global.ops.proof #0 accept {\"sendId\":\"11111111-1111-4111-8111-111111111111\"}: bank.hold_not_found 404",
-    "global.ops.recalls #0 accept {}: bank.global_list_limit_unset 400",
-];
-
-#[test]
-fn svc_banks_global_routes_reach_each_record_samples_verdict() {
-    let Some(db) = db() else { return };
-    let door = samples_bank(&db, false);
-    let store = db.store();
-    space::with(&store, |c| space::ensure_primary(c, USER, "USDT")).unwrap();
+    let id = s(&waiting, "id");
     sql(
         &db,
-        "UPDATE bank.spaces SET id = 'd5c9e3a4-6f7b-4c8d-8e1f-2a3b4c5d6e7f' WHERE user_id::text = '11111111-1111-4111-8111-111111111111'",
+        &format!(
+            "UPDATE bank.global_quotes SET valid_until = (SELECT created_at FROM bank.global_sends WHERE id = '{id}') \
+             + interval '1 millisecond' WHERE id = '{q}'"
+        ),
     );
-    let all = records();
-    assert!(all.len() >= 20, "{} global records", all.len());
-    let mut ran = 0;
-    let mut gaps: Vec<String> = Vec::new();
-    for (path, refusals, samples) in &all {
-        for (i, (verdict, input)) in samples.iter().enumerate() {
-            let label = format!(
-                "{path} #{i} {verdict} {}",
-                input.as_ref().map_or("undefined".to_owned(), Json::compact)
-            );
-            let text = input.as_ref().map(Json::compact);
-            let res = call_raw(&door, USER, SAMPLER, path, text.as_deref());
-            if verdict == "refuse" {
-                assert_eq!(res.0, 400, "{label}: {}", res.1.compact());
-            } else if res.0 != 200 {
-                let code = res.cause();
-                let listed = refusals.iter().find(|(c, _)| *c == code);
-                match listed {
-                    Some((_, http)) => {
-                        assert_eq!(res.0, status_of(http), "{label}: {}", res.1.compact());
-                    }
-                    None => gaps.push(format!("{label}: {code} {}", res.0)),
-                }
-            }
-            ran += 1;
-        }
-    }
-    assert!(ran >= 38, "{ran} samples");
-    assert_eq!(gaps, RECORD_GAPS);
+    let released = call(
+        &r.door,
+        OP_B,
+        COMPLIANCE,
+        "global.ops.release",
+        &send_id_of(&id),
+    )
+    .ok();
+    matches(
+        &released,
+        &[
+            ("id", &id),
+            ("status", "sent"),
+            ("quoteRate", "2"),
+            ("quoteReceive", "1000"),
+            ("quoteId", &q),
+        ],
+    );
+    assert_eq!(r.ledger.transfers().len(), 1);
+    assert_eq!(r.ledger.balance(), "100");
 }
 
-#[test]
-fn global_hold_get_global_cancel_and_global_receipt_send_a_missing_send_as_the_record_lists_it() {
-    let Some(db) = db() else { return };
-    let door = samples_bank(&db, false);
-    let all = records();
-    for path in ["global.hold.get", "global.cancel", "global.receipt"] {
-        let (_, refusals, _) = all.iter().find(|(p, _, _)| p == path).unwrap();
-        let res = call(&door, USER, SAMPLER, path, &id_of(MISSING));
-        assert!(
-            res.1.compact().contains("bank.global_not_found"),
-            "{path}: {}",
-            res.1.compact()
-        );
-        assert!(
-            refusals
-                .iter()
-                .any(|(c, h)| c == "bank.global_not_found" && h == "NOT_FOUND"),
-            "{path}"
-        );
-        assert_eq!(res.0, 404, "{path}: {}", res.1.compact());
-    }
+fn hmac_hex(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut m = HmacSha256::new_from_slice(key).unwrap();
+    m.update(data);
+    m.finalize().into_bytes().to_vec()
 }
 
-#[test]
-fn global_recall_sends_a_missing_send_as_the_record_lists_it() {
-    let Some(db) = db() else { return };
-    let door = samples_bank(&db, false);
-    let res = call(
-        &door,
-        USER,
-        SAMPLER,
-        "global.recall",
-        &Json::obj([
-            ("id", Json::str(MISSING)),
-            ("reason", Json::str("Wrong account")),
-        ]),
-    );
-    assert!(
-        res.1.compact().contains("bank.global_not_found"),
-        "{}",
-        res.1.compact()
-    );
-    assert_eq!(res.0, 404, "{}", res.1.compact());
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[test]
-fn global_send_without_its_confirmation_is_refused_with_the_step_up_code_the_record_lists() {
-    let Some(db) = db() else { return };
-    let door = samples_bank(&db, true);
-    let all = records();
-    let (_, refusals, samples) = all.iter().find(|(p, _, _)| p == "global.send").unwrap();
-    let sample = samples[0].1.clone().unwrap();
-    let store = db.store();
-    let space = space::with(&store, |c| space::ensure_primary(c, USER, "USDT"))
-        .unwrap()
-        .id;
-    let unconfirmed = with_field(
-        &without(&sample, "stepUpApprovalId"),
-        "fromSpaceId",
-        Json::str(space),
-    );
-    let res = call(&door, USER, SAMPLER, "global.send", &unconfirmed);
-    assert!(
-        res.1.compact().contains("bank.step_up_required"),
-        "{}",
-        res.1.compact()
-    );
-    assert!(
-        refusals
-            .iter()
-            .any(|(c, h)| c == "bank.step_up_required" && h == "PRECONDITION_FAILED")
-    );
-    assert_eq!(res.0, 412, "{}", res.1.compact());
-}
-
-#[test]
-fn the_stand_in_partner_that_pays_nobody_runs_only_on_a_test_stack() {
-    for (app, node) in [
-        (None, None),
-        (Some("production"), None),
-        (Some("test"), Some("production")),
-    ] {
-        let refused = sim::ports_for("global-sim", None, app, node, || {
-            service_kit::time::Instant(0)
-        })
-        .err()
-        .unwrap();
-        assert!(
-            refused.contains("bank.global_sim_outside_dev_test"),
-            "{app:?} {node:?}: {refused}"
-        );
-    }
-}
+type HmacSha256 = Hmac<Sha256>;

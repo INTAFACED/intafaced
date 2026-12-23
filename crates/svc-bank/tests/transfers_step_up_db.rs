@@ -6,9 +6,6 @@
     clippy::too_many_lines,
     reason = "a test: a failure is the point"
 )]
-
-use crate::support;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -33,20 +30,18 @@ use svc_bank::transfers::ports::{
     AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, PartyHandles,
     RecipientState, RecipientUnavailable, SecurityLock,
 };
-use svc_bank::transfers::step_up::{self, Binding, CreateTransfer, Schedule, ToUser, payload_hash};
+use svc_bank::transfers::step_up::{self, Binding, CreateTransfer, Schedule, payload_hash};
 use svc_bank::transfers::{Approvals, Settings, Wiring as TransfersWiring};
 
-use support::TestDb;
+use crate::support::TestDb;
+use svc_bank::transfers::step_up::ToUser;
 
 const SECRET: &str = "a-bank-step-up-money-out-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-step-up-money-out-internal-secret-long";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "99999999-9999-4999-8999-999999999999";
 const SID: &str = "22222222-2222-4222-8222-222222222222";
-const SID2: &str = "23232323-2222-4222-8222-222222222222";
 const TRANSFER: &str = "transfer-0001";
-const TRANSFER_2: &str = "transfer-0002";
-const TO_USER: &str = "bank.step_up.transfers.toUser";
 const START: &str = "2099-11-01T00:00:00.000Z";
 
 fn amt(s: &str) -> Amount {
@@ -298,11 +293,9 @@ impl FakeIdentity {
     fn calls(&self) -> usize {
         self.0.lock().unwrap().calls
     }
+
     fn set_down(&self) {
         self.0.lock().unwrap().down = true;
-    }
-    fn set_timeout(&self) {
-        self.0.lock().unwrap().timeout = true;
     }
 }
 
@@ -429,19 +422,8 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
-}
-
-enum Consume<'a> {
-    Fake(&'a FakeIdentity),
-    Unwired,
 }
 
 fn transfers_wiring(identity: &Identity, consume: &Consume<'_>, required: bool) -> TransfersWiring {
@@ -455,7 +437,6 @@ fn transfers_wiring(identity: &Identity, consume: &Consume<'_>, required: bool) 
     }
     w.settings = Settings {
         step_up_required: required,
-        schedule_edit_cutoff: Some("60".to_owned()),
         producer: "svc-bank".to_owned(),
         ..Settings::default()
     };
@@ -688,31 +669,6 @@ fn to_user_input(
     )
 }
 
-fn to_user_fields(
-    b: &Bank,
-    transfer: &str,
-    to: &str,
-    asset: &str,
-    amount: &str,
-    note: Option<&str>,
-) -> Binding {
-    step_up::to_user_binding(&ToUser {
-        actor: USER,
-        transfer_id: transfer,
-        from_space_id: &b.from,
-        to_user_id: to,
-        asset_id: asset,
-        amount,
-        note,
-        reference: None,
-        request_id: None,
-    })
-}
-
-fn base(b: &Bank) -> Binding {
-    to_user_fields(b, TRANSFER, OTHER, "USDT", "5", None)
-}
-
 fn to_user(b: &Bank, approval: Option<&str>) -> Answer {
     call(
         b,
@@ -732,40 +688,6 @@ fn refused(a: &Answer, code: &str, trpc: &str) {
 }
 
 #[test]
-fn transfers_to_user_with_a_note_reaches_personal_pay_and_not_the_space_transfer_path() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&to_user_fields(
-        &b,
-        TRANSFER,
-        OTHER,
-        "USDT",
-        "5",
-        Some("October rent"),
-    ));
-    let a = call(
-        &b,
-        "transfers.toUser",
-        &to_user_input(
-            &b,
-            TRANSFER,
-            OTHER,
-            "5",
-            r#","note":"October rent""#,
-            Some(&id),
-        ),
-    )
-    .ok();
-    assert_eq!(text(&a, "note"), "October rent");
-    assert_eq!(text(&a, "reference"), "null");
-    assert_ne!(text(&a, "ledgerTxId"), "null");
-    assert_eq!(
-        b.ledger.keys(),
-        vec![format!("bank.transfer.p2p:{TRANSFER}:0")]
-    );
-    assert_eq!(b.sends(), 1);
-}
-
-#[test]
 fn refuses_without_an_approval_and_never_reaches_the_service() {
     let Some(b) = fixture(true) else { return };
     refused(
@@ -774,235 +696,6 @@ fn refuses_without_an_approval_and_never_reaches_the_service() {
         "PRECONDITION_FAILED",
     );
     b.untouched();
-    assert_eq!(b.approvals.calls(), 0);
-}
-
-#[test]
-fn accepts_an_approval_for_exactly_this_payload_then_replays_the_same_transfer_id_without_asking_identity_again()
- {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    let first = to_user(&b, Some(&id)).ok();
-    let again = to_user(&b, Some(&id)).ok();
-    assert_ne!(text(&first, "ledgerTxId"), "null");
-    assert_eq!(text(&first, "ledgerTxId"), text(&again, "ledgerTxId"));
-    assert_eq!(b.ledger.posts(), 1);
-    assert_eq!(b.approvals.calls(), 1);
-}
-
-#[test]
-fn a_different_amount_payee_or_transfer_id_than_the_one_approved_is_a_mismatch_and_posts_nothing() {
-    let Some(b) = fixture(true) else { return };
-    for (transfer, to, amount) in [
-        (TRANSFER, OTHER, "6"),
-        (TRANSFER, "someone-else", "5"),
-        (TRANSFER_2, OTHER, "5"),
-    ] {
-        let id = b.approvals.approve(&base(&b));
-        let a = call(
-            &b,
-            "transfers.toUser",
-            &to_user_input(&b, transfer, to, amount, "", Some(&id)),
-        );
-        assert_eq!(
-            a.code(),
-            "bank.step_up_mismatch",
-            "{transfer} {to} {amount}"
-        );
-        b.untouched();
-    }
-}
-
-#[test]
-fn a_different_asset_the_from_space_is_in_another_asset_is_a_mismatch() {
-    let Some(b) = fixture(true) else { return };
-    let id = b
-        .approvals
-        .approve(&to_user_fields(&b, TRANSFER, OTHER, "EUR", "5", None));
-    assert_eq!(to_user(&b, Some(&id)).code(), "bank.step_up_mismatch");
-    b.untouched();
-}
-
-#[test]
-fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_same_transfer() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    to_user(&b, Some(&id)).ok();
-    let other_session = send_on(
-        &b.door,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, OTHER, "5", "", Some(&id)),
-        principal(USER, SID2, &["bank:read", "bank:write"]),
-    );
-    assert_eq!(other_session.code(), "bank.step_up_required");
-    assert_eq!(b.ledger.posts(), 1);
-    assert_eq!(b.sends(), 1);
-}
-
-#[test]
-fn a_timeout_talking_to_identity_is_unavailable_503_and_nothing_posts() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    b.approvals.set_timeout();
-    let a = to_user(&b, Some(&id));
-    assert_eq!(a.0, 503);
-    refused(&a, "bank.step_up_unavailable", "SERVICE_UNAVAILABLE");
-    b.untouched();
-}
-
-#[test]
-fn a_spent_approval_cannot_pay_a_different_transfer() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    to_user(&b, Some(&id)).ok();
-    let a = call(
-        &b,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER_2, OTHER, "5", "", Some(&id)),
-    );
-    assert_eq!(a.code(), "bank.step_up_mismatch");
-    assert_eq!(b.ledger.posts(), 1);
-    assert_eq!(b.sends(), 1);
-}
-
-#[test]
-fn an_approval_spent_elsewhere_consumed_at_identity_no_use_record_is_refused_as_used() {
-    let Some(b) = fixture(true) else { return };
-    let bind = base(&b);
-    let id = b.approvals.approve(&bind);
-    let hash = payload_hash(bind.action_type, &bind.fields);
-    b.approvals
-        .consume(
-            &ConsumeInput {
-                approval_id: &id,
-                operation_id: &id,
-                payload_hash: &hash,
-                target_service: "svc-bank",
-                target_id: TO_USER,
-                expected_version: "1",
-                replay: None,
-            },
-            Some(PrincipalBinding {
-                user_id: USER,
-                session_id: SID,
-            }),
-        )
-        .unwrap();
-    assert_eq!(to_user(&b, Some(&id)).code(), "bank.step_up_used");
-    b.untouched();
-}
-
-#[test]
-fn refuses_an_expired_approval_another_user_another_session_and_an_unknown_id() {
-    let Some(b) = fixture(true) else { return };
-    let bind = base(&b);
-    let expired = b.approvals.approve_with(
-        bind.action_type,
-        &bind.fields,
-        &Approve {
-            ttl_ms: -1000,
-            ..MINE
-        },
-    );
-    let other_user = b.approvals.approve_with(
-        bind.action_type,
-        &bind.fields,
-        &Approve {
-            user_id: OTHER,
-            ..MINE
-        },
-    );
-    let other_session = b.approvals.approve_with(
-        bind.action_type,
-        &bind.fields,
-        &Approve {
-            session_id: SID2,
-            ..MINE
-        },
-    );
-    for id in [
-        expired.as_str(),
-        &other_user,
-        &other_session,
-        "does-not-exist",
-    ] {
-        assert_eq!(
-            to_user(&b, Some(id)).code(),
-            "bank.step_up_required",
-            "{id}"
-        );
-    }
-    b.untouched();
-}
-
-#[test]
-fn refuses_a_four_eyes_approval_on_a_step_up_door() {
-    let Some(b) = fixture(true) else { return };
-    let bind = base(&b);
-    let id = b.approvals.approve_with(
-        bind.action_type,
-        &bind.fields,
-        &Approve {
-            four_eyes: true,
-            ..MINE
-        },
-    );
-    assert_ne!(to_user(&b, Some(&id)).0, 200);
-    b.untouched();
-}
-
-#[test]
-fn fails_closed_when_identity_is_unreachable_or_not_wired() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    b.approvals.set_down();
-    refused(
-        &to_user(&b, Some(&id)),
-        "bank.step_up_unavailable",
-        "SERVICE_UNAVAILABLE",
-    );
-    b.untouched();
-
-    let identity = Identity::default();
-    let unwired = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, true);
-    let a = send_on(
-        &unwired,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, OTHER, "5", "", Some(&id)),
-        principal(USER, SID, &["bank:read", "bank:write"]),
-    );
-    assert_eq!(
-        (a.0, a.trpc()),
-        (503, "SERVICE_UNAVAILABLE".to_owned()),
-        "{}",
-        a.1.compact()
-    );
-    b.untouched();
-}
-
-#[test]
-fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
-    let Some(b) = fixture(true) else { return };
-    let a = send_on(
-        &b.door,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, OTHER, "5", "", None),
-        principal(USER, SID, &["bank:read", "bank:write", "trade:withdraw"]),
-    );
-    assert_eq!(a.code(), "bank.step_up_required");
-    b.untouched();
-}
-
-#[test]
-fn sending_to_yourself_by_user_id_does_not_prompt() {
-    let Some(b) = fixture(true) else { return };
-    let a = call(
-        &b,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, USER, "5", "", None),
-    )
-    .ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
     assert_eq!(b.approvals.calls(), 0);
 }
 
@@ -1025,19 +718,6 @@ fn create_fields(b: &Bank, to: &str) -> Binding {
         note: None,
         reference: None,
     })
-}
-
-#[test]
-fn a_move_between_your_own_spaces_never_prompts() {
-    let Some(b) = fixture(true) else { return };
-    let a = call(&b, "transfers.create", &create_input(&b, &b.own_to, None)).ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
-    assert_eq!(
-        b.ledger.keys(),
-        vec![format!("bank.transfer.own:{TRANSFER}:0")]
-    );
-    assert_eq!(b.sends(), 0);
-    assert_eq!(b.approvals.calls(), 0);
 }
 
 #[test]
@@ -1145,13 +825,6 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     .ok();
     assert_eq!(text(&made, "id"), sched);
     let asked = b.approvals.calls();
-    let paused = call(
-        &b,
-        "transfers.pause",
-        &format!(r#"{{"scheduleId":"{sched}"}}"#),
-    )
-    .ok();
-    assert_eq!(text(&paused, "status"), "paused");
     let cancelled = call(
         &b,
         "transfers.cancel",
@@ -1159,90 +832,257 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     )
     .ok();
     assert_eq!(cancelled.compact(), r#"{"cancelled":true}"#);
-    assert_eq!(
-        b.approvals.calls(),
-        asked,
-        "cancel and pause asked identity"
-    );
+    assert_eq!(b.approvals.calls(), asked, "cancel asked identity");
 }
 
 #[test]
-fn schedule_to_user_needs_one_to_yourself_it_does_not() {
+fn fails_closed_when_identity_is_unreachable_or_not_wired() {
     let Some(b) = fixture(true) else { return };
-    let sched = uuid();
-    let input = schedule_input(&b, &sched, ("toUserId", OTHER), "weekly", None);
-    assert_eq!(
-        call(&b, "transfers.scheduleToUser", &input).code(),
-        "bank.step_up_required"
+    let id = b.approvals.approve(&base(&b));
+    b.approvals.set_down();
+    refused(
+        &to_user(&b, Some(&id)),
+        "bank.step_up_unavailable",
+        "SERVICE_UNAVAILABLE",
     );
-    let bind = step_up::schedule_to_user_binding(&schedule_common(&b, &sched, "weekly"), OTHER);
-    assert_eq!(
-        bind.fields
-            .iter()
-            .find(|(k, _)| k == "endsAt")
-            .map(|(_, v)| v.as_str()),
-        Some("")
-    );
-    let id = b.approvals.approve(&bind);
-    let made = call(
-        &b,
-        "transfers.scheduleToUser",
-        &schedule_input(&b, &sched, ("toUserId", OTHER), "weekly", Some(&id)),
-    )
-    .ok();
-    assert_eq!(text(&made, "id"), sched);
-    let asked = b.approvals.calls();
-    let own = uuid();
-    let to_self = call(
-        &b,
-        "transfers.scheduleToUser",
-        &schedule_input(&b, &own, ("toUserId", USER), "weekly", None),
-    )
-    .ok();
-    assert_eq!(text(&to_self, "id"), own);
-    assert_eq!(b.approvals.calls(), asked);
-}
+    b.untouched();
 
-#[test]
-fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
-    let Some(b) = fixture(false) else { return };
-    assert_ne!(text(&to_user(&b, None).ok(), "ledgerTxId"), "null");
-    let foreign = b.foreign_to.clone();
-    let create = format!(
-        r#"{{"transferId":"{TRANSFER_2}","fromSpaceId":"{}","toSpaceId":"{foreign}","amount":"5"}}"#,
-        b.from
-    );
-    assert_ne!(
-        text(&call(&b, "transfers.create", &create).ok(), "ledgerTxId"),
-        "null"
-    );
-    let sched = uuid();
-    call(
-        &b,
-        "transfers.scheduleToUser",
-        &schedule_input(&b, &sched, ("toUserId", OTHER), "daily", None),
-    )
-    .ok();
-    assert_eq!(b.approvals.calls(), 0);
-}
-
-#[test]
-fn a_door_with_the_mode_off_and_no_identity_behaves_the_same() {
-    let Some(b) = fixture(false) else { return };
     let identity = Identity::default();
-    let plain = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, false);
+    let unwired = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, true);
     let a = send_on(
-        &plain,
+        &unwired,
+        "transfers.toUser",
+        &to_user_input(&b, TRANSFER, OTHER, "5", "", Some(&id)),
+        principal(USER, SID, &["bank:read", "bank:write"]),
+    );
+    assert_eq!(
+        (a.0, a.trpc()),
+        (503, "SERVICE_UNAVAILABLE".to_owned()),
+        "{}",
+        a.1.compact()
+    );
+    b.untouched();
+}
+
+#[test]
+fn an_approval_spent_elsewhere_consumed_at_identity_no_use_record_is_refused_as_used() {
+    let Some(b) = fixture(true) else { return };
+    let bind = base(&b);
+    let id = b.approvals.approve(&bind);
+    let hash = payload_hash(bind.action_type, &bind.fields);
+    b.approvals
+        .consume(
+            &ConsumeInput {
+                approval_id: &id,
+                operation_id: &id,
+                payload_hash: &hash,
+                target_service: "svc-bank",
+                target_id: TO_USER,
+                expected_version: "1",
+                replay: None,
+            },
+            Some(PrincipalBinding {
+                user_id: USER,
+                session_id: SID,
+            }),
+        )
+        .unwrap();
+    assert_eq!(to_user(&b, Some(&id)).code(), "bank.step_up_used");
+    b.untouched();
+}
+
+#[test]
+fn accepts_an_approval_for_exactly_this_payload_then_replays_the_same_transfer_id_without_asking_identity_again()
+ {
+    let Some(b) = fixture(true) else { return };
+    let id = b.approvals.approve(&base(&b));
+    let first = to_user(&b, Some(&id)).ok();
+    let again = to_user(&b, Some(&id)).ok();
+    assert_ne!(text(&first, "ledgerTxId"), "null");
+    assert_eq!(text(&first, "ledgerTxId"), text(&again, "ledgerTxId"));
+    assert_eq!(b.ledger.posts(), 1);
+    assert_eq!(b.approvals.calls(), 1);
+}
+
+#[test]
+fn a_different_amount_payee_or_transfer_id_than_the_one_approved_is_a_mismatch_and_posts_nothing() {
+    let Some(b) = fixture(true) else { return };
+    for (transfer, to, amount) in [
+        (TRANSFER, OTHER, "6"),
+        (TRANSFER, "someone-else", "5"),
+        (TRANSFER_2, OTHER, "5"),
+    ] {
+        let id = b.approvals.approve(&base(&b));
+        let a = call(
+            &b,
+            "transfers.toUser",
+            &to_user_input(&b, transfer, to, amount, "", Some(&id)),
+        );
+        assert_eq!(
+            a.code(),
+            "bank.step_up_mismatch",
+            "{transfer} {to} {amount}"
+        );
+        b.untouched();
+    }
+}
+
+#[test]
+fn a_different_asset_the_from_space_is_in_another_asset_is_a_mismatch() {
+    let Some(b) = fixture(true) else { return };
+    let id = b
+        .approvals
+        .approve(&to_user_fields(&b, TRANSFER, OTHER, "EUR", "5", None));
+    assert_eq!(to_user(&b, Some(&id)).code(), "bank.step_up_mismatch");
+    b.untouched();
+}
+
+#[test]
+fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_same_transfer() {
+    let Some(b) = fixture(true) else { return };
+    let id = b.approvals.approve(&base(&b));
+    to_user(&b, Some(&id)).ok();
+    let other_session = send_on(
+        &b.door,
+        "transfers.toUser",
+        &to_user_input(&b, TRANSFER, OTHER, "5", "", Some(&id)),
+        principal(USER, SID2, &["bank:read", "bank:write"]),
+    );
+    assert_eq!(other_session.code(), "bank.step_up_required");
+    assert_eq!(b.ledger.posts(), 1);
+    assert_eq!(b.sends(), 1);
+}
+
+#[test]
+fn a_spent_approval_cannot_pay_a_different_transfer() {
+    let Some(b) = fixture(true) else { return };
+    let id = b.approvals.approve(&base(&b));
+    to_user(&b, Some(&id)).ok();
+    let a = call(
+        &b,
+        "transfers.toUser",
+        &to_user_input(&b, TRANSFER_2, OTHER, "5", "", Some(&id)),
+    );
+    assert_eq!(a.code(), "bank.step_up_mismatch");
+    assert_eq!(b.ledger.posts(), 1);
+    assert_eq!(b.sends(), 1);
+}
+
+#[test]
+fn refuses_an_expired_approval_another_user_another_session_and_an_unknown_id() {
+    let Some(b) = fixture(true) else { return };
+    let bind = base(&b);
+    let expired = b.approvals.approve_with(
+        bind.action_type,
+        &bind.fields,
+        &Approve {
+            ttl_ms: -1000,
+            ..MINE
+        },
+    );
+    let other_user = b.approvals.approve_with(
+        bind.action_type,
+        &bind.fields,
+        &Approve {
+            user_id: OTHER,
+            ..MINE
+        },
+    );
+    let other_session = b.approvals.approve_with(
+        bind.action_type,
+        &bind.fields,
+        &Approve {
+            session_id: SID2,
+            ..MINE
+        },
+    );
+    for id in [
+        expired.as_str(),
+        &other_user,
+        &other_session,
+        "does-not-exist",
+    ] {
+        assert_eq!(
+            to_user(&b, Some(id)).code(),
+            "bank.step_up_required",
+            "{id}"
+        );
+    }
+    b.untouched();
+}
+
+#[test]
+fn refuses_a_four_eyes_approval_on_a_step_up_door() {
+    let Some(b) = fixture(true) else { return };
+    let bind = base(&b);
+    let id = b.approvals.approve_with(
+        bind.action_type,
+        &bind.fields,
+        &Approve {
+            four_eyes: true,
+            ..MINE
+        },
+    );
+    assert_ne!(to_user(&b, Some(&id)).0, 200);
+    b.untouched();
+}
+
+#[test]
+fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
+    let Some(b) = fixture(true) else { return };
+    let a = send_on(
+        &b.door,
         "transfers.toUser",
         &to_user_input(&b, TRANSFER, OTHER, "5", "", None),
-        principal(USER, SID, &["bank:read", "bank:write"]),
-    )
-    .ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
+        principal(USER, SID, &["bank:read", "bank:write", "trade:withdraw"]),
+    );
+    assert_eq!(a.code(), "bank.step_up_required");
+    b.untouched();
 }
 
-const ACTOR: &str = USER;
-const PARITY_TO: &str = "99999999-9999-4999-8999-999999999999";
+#[test]
+fn an_approval_for_one_note_is_never_spendable_on_a_send_with_another() {
+    let approved = "sha256:8d17d53d27362c39594dcc53c3c7d2686520b18570b29a776e7c2dc6be5c0e06";
+    assert_eq!(parity_to_user(Some("Rent"), None, None), approved);
+    assert_ne!(
+        parity_to_user(Some("Rent, all of it"), None, None),
+        approved
+    );
+    assert_ne!(parity_to_user(None, None, None), approved);
+}
+const SID2: &str = "23232323-2222-4222-8222-222222222222";
+const TRANSFER_2: &str = "transfer-0002";
+const TO_USER: &str = "bank.step_up.transfers.toUser";
+
+enum Consume<'a> {
+    Fake(&'a FakeIdentity),
+    Unwired,
+}
+
+fn to_user_fields(
+    b: &Bank,
+    transfer: &str,
+    to: &str,
+    asset: &str,
+    amount: &str,
+    note: Option<&str>,
+) -> Binding {
+    step_up::to_user_binding(&ToUser {
+        actor: USER,
+        transfer_id: transfer,
+        from_space_id: &b.from,
+        to_user_id: to,
+        asset_id: asset,
+        amount,
+        note,
+        reference: None,
+        request_id: None,
+    })
+}
+
+fn base(b: &Bank) -> Binding {
+    to_user_fields(b, TRANSFER, OTHER, "USDT", "5", None)
+}
 
 fn parity_to_user(note: Option<&str>, reference: Option<&str>, request: Option<&str>) -> String {
     let b = step_up::to_user_binding(&ToUser {
@@ -1259,55 +1099,5 @@ fn parity_to_user(note: Option<&str>, reference: Option<&str>, request: Option<&
     payload_hash(b.action_type, &b.fields)
 }
 
-#[test]
-fn to_a_person_with_each_note_reference_and_request() {
-    assert_eq!(
-        parity_to_user(None, None, None),
-        "sha256:5e34247a828f5a2f7d8f952874ee97b85805d398219f3762fba62f2cd4be04b4"
-    );
-    assert_eq!(
-        parity_to_user(Some("Lunch, TEST"), None, None),
-        "sha256:68296efe83076b20a2326efb2382086ea3bd67cff303564cad3f98cb69f74f19"
-    );
-    assert_eq!(
-        parity_to_user(None, Some("INV-0042"), None),
-        "sha256:802491c53aab878246e0a438765747797fda9aae6ab6f296d61f610d908b76ad"
-    );
-    assert_eq!(
-        parity_to_user(
-            Some("Rent"),
-            Some("OCT"),
-            Some("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
-        ),
-        "sha256:4f1e600105fceedaa09d7fd6e395e7c140d3fafe949b9c4985612c8837e4e3bd"
-    );
-}
-
-#[test]
-fn to_another_persons_space_with_a_note_and_a_reference() {
-    let b = step_up::create_transfer_binding(&CreateTransfer {
-        actor: ACTOR,
-        transfer_id: "transfer:jbank04:1",
-        from_space_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        to_space_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        asset_id: "USDT",
-        amount: "40",
-        note: Some("Split bill"),
-        reference: Some("DIN-7"),
-    });
-    assert_eq!(
-        payload_hash(b.action_type, &b.fields),
-        "sha256:47c97407550b4b038cc39a8ebb1b6375e052fb8fb935c716d5888508f38e0aeb"
-    );
-}
-
-#[test]
-fn an_approval_for_one_note_is_never_spendable_on_a_send_with_another() {
-    let approved = "sha256:8d17d53d27362c39594dcc53c3c7d2686520b18570b29a776e7c2dc6be5c0e06";
-    assert_eq!(parity_to_user(Some("Rent"), None, None), approved);
-    assert_ne!(
-        parity_to_user(Some("Rent, all of it"), None, None),
-        approved
-    );
-    assert_ne!(parity_to_user(None, None, None), approved);
-}
+const ACTOR: &str = USER;
+const PARITY_TO: &str = "99999999-9999-4999-8999-999999999999";

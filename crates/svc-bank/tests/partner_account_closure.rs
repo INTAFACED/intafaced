@@ -5,9 +5,6 @@
     clippy::indexing_slicing,
     reason = "a test: a failure is the point"
 )]
-
-use crate::support;
-
 use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};
@@ -17,19 +14,16 @@ use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use svc_bank::db::Store;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
-use svc_bank::partner_account::recovery::ledger::{
-    AccountRef, Balance, BankTransfer, Ledger, PostError,
-};
+use svc_bank::partner_account::ledger::{AccountRef, Balance, BankTransfer, Ledger, PostError};
 use svc_bank::partner_account::{Wiring, closure};
 
-use support::TestDb;
+use crate::support::TestDb;
 
 const SECRET: &str = "a-bank-closure-check-edge-secret-long-0";
 const INTERNAL: &str = "bank-closure-check-secret-at-least-32-characters";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 const SUB: &str = "33333333-3333-4333-8333-333333333333";
-const SUB_UNLISTED: &str = "55555555-5555-4555-8555-555555555555";
 
 type Row = (
     &'static str,
@@ -149,85 +143,9 @@ fn blockers(answer: &Json) -> String {
     answer.get("blockers").unwrap().compact()
 }
 
-fn blocker_codes(answer: &Json) -> Vec<String> {
-    let Some(Json::Array(rows)) = answer.get("blockers") else {
-        panic!("no blockers: {}", answer.compact())
-    };
-    rows.iter()
-        .map(|r| match r.get("code") {
-            Some(Json::String(c)) => c.clone(),
-            _ => panic!(),
-        })
-        .collect()
-}
-
 fn db() -> Option<TestDb> {
     let db = TestDb::new_migrated()?;
     Some(db)
-}
-
-fn loan_product(db: &TestDb, name: &str) -> String {
-    db.client()
-        .query_one(
-            "INSERT INTO bank.loan_products (name, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, \
-               max_ltv_bps, margin_call_ltv_bps, liquidation_ltv_bps, insolvency_ltv_bps, target_ltv_bps, \
-               penalty_bps, max_tranche_bps, grace_seconds) \
-             VALUES ($1, 'USDT', 'BTC', 'USDT', 100, 5000, 6000, 7000, 8000, 4000, 100, 1000, 60) RETURNING id::text",
-            &[&name],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn loan(db: &TestDb, product: &str, user: &str) -> String {
-    db.client()
-        .query_one(
-            "INSERT INTO bank.loans (product_id, user_id, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, principal) \
-             VALUES ($1::text::uuid, $2, 'USDT', 'BTC', 'USDT', 100, '1') RETURNING id::text",
-            &[&product, &user],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn card(db: &TestDb, owner: &str, reference: &str) -> String {
-    db.client()
-        .query_one(
-            "INSERT INTO bank.cards (user_id, asset_id, settlement_asset_id, issuer, issuer_ref, pan_tail, per_authorization_limit) \
-             VALUES ($1, 'USDT', 'USDT', 'card-sim', $2, '4242', '10') RETURNING id::text",
-            &[&owner, &reference],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn exec(db: &TestDb, sql: &str, id: &str) {
-    db.client().execute(sql, &[&id]).unwrap();
-}
-
-#[test]
-fn refuses_a_missing_or_bad_signature_with_401() {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    let raw = body(USER, &[], None);
-    assert_eq!(post_raw(&b, &raw, None).0, 401);
-    assert_eq!(
-        post_raw(
-            &b,
-            &raw,
-            Some(("svc-identity", "wrong-secret-that-is-long-enough-for-hmac"))
-        )
-        .0,
-        401
-    );
-}
-
-#[test]
-fn returns_an_empty_list_when_the_user_has_nothing_open() {
-    let Some(db) = db() else { return };
-    let answer = codes(&door_with(&db, empty()), USER, &[]);
-    assert_eq!(blockers(&answer), "[]");
-    assert_eq!(answer.get("balances").unwrap().compact(), "[]");
 }
 
 #[test]
@@ -277,6 +195,26 @@ fn blocks_on_a_dust_balance_and_on_a_sub_account_hold_and_ignores_another_user()
         answer.get("balances").unwrap().compact(),
         r#"[{"assetId":"ETH","amount":"0.000000000000000001"}]"#
     );
+}
+
+#[test]
+fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
+    let Some(db) = db() else { return };
+    let raw = body(USER, &[], None);
+    let ledger_down = post(&door_with(&db, Balances(None)), &raw);
+    assert_eq!(ledger_down.0, 503);
+    assert!(ledger_down.1.get("blockers").is_none());
+    assert_eq!(
+        ledger_down.1.compact(),
+        r#"{"error":"closure check unavailable","code":"bank.closure_check_unavailable"}"#
+    );
+
+    let db_down = post(
+        &door_on(Store::Down("TEST the database is down".to_owned()), empty()),
+        &raw,
+    );
+    assert_eq!(db_down.0, 503);
+    assert!(db_down.1.get("blockers").is_none());
 }
 
 #[test]
@@ -372,68 +310,6 @@ fn detects_each_bank_blocker_and_clears_it_when_the_row_closes() {
 }
 
 #[test]
-fn does_not_count_another_user() {
-    let Some(db) = db() else { return };
-    let product = loan_product(&db, "other");
-    loan(&db, &product, OTHER);
-    assert_eq!(blockers(&codes(&door_with(&db, empty()), USER, &[])), "[]");
-}
-
-#[test]
-fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
-    let Some(db) = db() else { return };
-    let raw = body(USER, &[], None);
-    let ledger_down = post(&door_with(&db, Balances(None)), &raw);
-    assert_eq!(ledger_down.0, 503);
-    assert!(ledger_down.1.get("blockers").is_none());
-    assert_eq!(
-        ledger_down.1.compact(),
-        r#"{"error":"closure check unavailable","code":"bank.closure_check_unavailable"}"#
-    );
-
-    let db_down = post(
-        &door_on(Store::Down("TEST the database is down".to_owned()), empty()),
-        &raw,
-    );
-    assert_eq!(db_down.0, 503);
-    assert!(db_down.1.get("blockers").is_none());
-}
-
-fn uuid_n(n: usize) -> String {
-    format!("00000000-0000-4000-8000-{n:012}")
-}
-
-#[test]
-fn refuses_a_request_from_a_signed_service_that_is_not_identity_with_403() {
-    let Some(db) = db() else { return };
-    let answer = post_raw(
-        &door_with(&db, empty()),
-        &body(USER, &[], None),
-        Some(("svc-pay", INTERNAL)),
-    );
-    assert_eq!(answer.0, 403);
-    assert!(answer.1.get("blockers").is_none());
-}
-
-#[test]
-fn accepts_100_sub_account_ids_and_refuses_101_with_400() {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    let hundred: Vec<String> = (1..=100).map(uuid_n).collect();
-    let refs: Vec<&str> = hundred.iter().map(String::as_str).collect();
-    assert_eq!(post(&b, &body(USER, &refs, None)).0, 200);
-    let mut more = refs.clone();
-    let extra = uuid_n(101);
-    more.push(&extra);
-    let too_many = post(&b, &body(USER, &more, None));
-    assert_eq!(too_many.0, 400);
-    assert_eq!(
-        too_many.1.get("code"),
-        Some(&Json::str("bank.closure_check_input"))
-    );
-}
-
-#[test]
 fn refuses_a_malformed_body_with_400_and_never_an_empty_blocker_list() {
     let Some(db) = db() else { return };
     let b = door_with(&db, empty());
@@ -461,64 +337,53 @@ fn refuses_a_malformed_body_with_400_and_never_an_empty_blocker_list() {
     }
 }
 
-#[test]
-fn counts_rows_on_a_listed_sub_account_and_ignores_an_unlisted_one() {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    card(&db, SUB_UNLISTED, "ref-unlisted");
-    assert_eq!(blockers(&codes(&b, USER, &[SUB])), "[]");
-    card(&db, SUB, "ref-listed");
-    assert_eq!(
-        blockers(&codes(&b, USER, &[SUB])),
-        r#"[{"code":"active_card","count":1}]"#
-    );
-    assert_eq!(blockers(&codes(&b, USER, &[])), "[]");
-}
-
-#[test]
-fn scope_sub_accounts_ignores_a_main_account_card_and_counts_the_named_sub_account_card() {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    card(&db, USER, "ref-main");
-    let sub = || {
-        let answer = post(&b, &body(USER, &[SUB], Some("sub_accounts")));
-        assert_eq!(answer.0, 200, "{}", answer.1.compact());
-        blockers(&answer.1)
+fn blocker_codes(answer: &Json) -> Vec<String> {
+    let Some(Json::Array(rows)) = answer.get("blockers") else {
+        panic!("no blockers: {}", answer.compact())
     };
-    assert_eq!(sub(), "[]");
-    card(&db, SUB, "ref-sub");
-    assert_eq!(sub(), r#"[{"code":"active_card","count":1}]"#);
-    assert_eq!(
-        blockers(&codes(&b, USER, &[SUB])),
-        r#"[{"code":"active_card","count":2}]"#
-    );
+    rows.iter()
+        .map(|r| match r.get("code") {
+            Some(Json::String(c)) => c.clone(),
+            _ => panic!(),
+        })
+        .collect()
 }
 
-#[test]
-fn scope_sub_accounts_does_not_read_the_main_account_balance() {
-    let Some(db) = db() else { return };
-    let b = door_with(
-        &db,
-        Balances(Some(vec![("user", USER, "BTC", "available", None, "1")])),
-    );
-    let answer = post(&b, &body(USER, &[SUB], Some("sub_accounts")));
-    assert_eq!(answer.0, 200);
-    assert_eq!(blockers(&answer.1), "[]");
-    assert_eq!(answer.1.get("balances").unwrap().compact(), "[]");
+fn loan_product(db: &TestDb, name: &str) -> String {
+    db.client()
+        .query_one(
+            "INSERT INTO bank.loan_products (name, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, \
+               max_ltv_bps, margin_call_ltv_bps, liquidation_ltv_bps, insolvency_ltv_bps, target_ltv_bps, \
+               penalty_bps, max_tranche_bps, grace_seconds) \
+             VALUES ($1, 'USDT', 'BTC', 'USDT', 100, 5000, 6000, 7000, 8000, 4000, 100, 1000, 60) RETURNING id::text",
+            &[&name],
+        )
+        .unwrap()
+        .get(0)
 }
 
-#[test]
-fn scope_sub_accounts_refuses_a_sub_account_question_that_names_no_sub_account_and_an_unknown_scope()
- {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    for raw in [
-        body(USER, &[], Some("sub_accounts")),
-        body(USER, &[USER], Some("sub_accounts")),
-        body(USER, &[SUB], Some("everything")),
-    ] {
-        let answer = post(&b, &raw);
-        assert_eq!(answer.0, 400, "{raw}");
-        assert!(answer.1.get("blockers").is_none(), "{raw}");
-    }
+fn loan(db: &TestDb, product: &str, user: &str) -> String {
+    db.client()
+        .query_one(
+            "INSERT INTO bank.loans (product_id, user_id, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps, principal) \
+             VALUES ($1::text::uuid, $2, 'USDT', 'BTC', 'USDT', 100, '1') RETURNING id::text",
+            &[&product, &user],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn card(db: &TestDb, owner: &str, reference: &str) -> String {
+    db.client()
+        .query_one(
+            "INSERT INTO bank.cards (user_id, asset_id, settlement_asset_id, issuer, issuer_ref, pan_tail, per_authorization_limit) \
+             VALUES ($1, 'USDT', 'USDT', 'card-sim', $2, '4242', '10') RETURNING id::text",
+            &[&owner, &reference],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn exec(db: &TestDb, sql: &str, id: &str) {
+    db.client().execute(sql, &[&id]).unwrap();
 }

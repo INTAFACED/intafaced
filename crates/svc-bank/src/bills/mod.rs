@@ -1,20 +1,14 @@
-pub mod direct_debits;
 pub mod pay;
-pub mod rail_sends;
 pub mod router;
 
 pub struct Wiring {
     pub pay: pay::Wiring,
-    pub direct_debits: direct_debits::Wiring,
-    pub rail_sends: rail_sends::Wiring,
 }
 
 impl Wiring {
     pub fn none() -> Wiring {
         Wiring {
             pay: pay::Wiring::none(),
-            direct_debits: direct_debits::Wiring::none(),
-            rail_sends: rail_sends::Wiring::none(),
         }
     }
 }

@@ -2,25 +2,16 @@ use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::schema::Value;
 use service_kit::server::Response;
-use service_kit::time::Instant;
 
-use super::compliance::REQUIREMENTS;
 use super::{AccountRef, Move, TestPartner, label};
-use crate::errors::Refusal;
-use crate::partner_account::account_details::test_set;
 
 pub const BASE: &str = "/test-partner";
 pub const RECORD_ID: &str = "test-partner-bank";
-pub const ROUTES: [(&str, &str); 9] = [
+pub const ROUTES: [(&str, &str); 4] = [
     ("GET", "/venue"),
     ("POST", "/balances"),
     ("POST", "/accounts"),
     ("POST", "/moves"),
-    ("POST", "/open-orders"),
-    ("POST", "/onboarding"),
-    ("POST", "/account-details"),
-    ("POST", "/direct-debits"),
-    ("POST", "/dd-refund"),
 ];
 
 pub fn on_loopback(peer: &str) -> bool {
@@ -59,18 +50,6 @@ fn move_line(m: &Move) -> Json {
     Json::Object(fields)
 }
 
-fn refund_line(f: &super::desks::Refund) -> Json {
-    Json::obj([
-        ("owner", Json::str(&f.user_id)),
-        ("mandateId", Json::str(&f.mandate_id)),
-        ("collectionId", Json::str(&f.collection_id)),
-        ("assetId", Json::str(&f.asset_id)),
-        ("amount", Json::str(format_amount(f.amount))),
-        ("moveId", Json::str(&f.move_id)),
-        ("refundedAt", Json::str(f.refunded_at.iso())),
-    ])
-}
-
 fn answer_json(status: u16, body: Json) -> (u16, Json) {
     (status, body)
 }
@@ -86,13 +65,7 @@ fn test(value: Json) -> (u16, Json) {
     )
 }
 
-pub fn answer(
-    partner: &TestPartner,
-    method: &str,
-    path: &str,
-    body: &Value,
-    now: Instant,
-) -> (u16, Json) {
+pub fn answer(partner: &TestPartner, method: &str, path: &str, body: &Value) -> (u16, Json) {
     match path {
         "/venue" => {
             if method != "GET" {
@@ -112,87 +85,7 @@ pub fn answer(
                 ]),
             );
         }
-        "/direct-debits" => {
-            if method != "POST" {
-                return error(405, "POST only");
-            }
-            let report = partner.lock().dd_report(now);
-            return test(Json::obj([
-                (
-                    "mandates",
-                    Json::Array(
-                        report
-                            .mandates
-                            .iter()
-                            .map(|(owner, mandate, blocked, _)| {
-                                Json::obj([
-                                    ("owner", Json::str(owner)),
-                                    ("mandateId", Json::str(mandate)),
-                                    (
-                                        "state",
-                                        Json::str(if blocked.is_some() {
-                                            "blocked"
-                                        } else {
-                                            "active"
-                                        }),
-                                    ),
-                                    (
-                                        "blockedAt",
-                                        blocked.map_or(Json::Null, |b| Json::str(b.iso())),
-                                    ),
-                                ])
-                            })
-                            .collect(),
-                    ),
-                ),
-                (
-                    "failures",
-                    Json::Array(
-                        report
-                            .failures
-                            .iter()
-                            .map(|(owner, mandate, collection, code)| {
-                                Json::obj([
-                                    ("owner", Json::str(owner)),
-                                    ("mandateId", Json::str(mandate)),
-                                    ("collectionId", Json::str(collection)),
-                                    ("code", Json::str(code)),
-                                ])
-                            })
-                            .collect(),
-                    ),
-                ),
-                (
-                    "refunds",
-                    Json::Array(report.refunds.iter().map(refund_line).collect()),
-                ),
-            ]));
-        }
-        "/dd-refund" => {
-            if method != "POST" {
-                return error(405, "POST only");
-            }
-            let (Some(owner), Some(mandate), Some(collection)) = (
-                body.get("owner").as_str(),
-                body.get("mandateId").as_str(),
-                body.get("collectionId").as_str(),
-            ) else {
-                return error(400, "owner, mandateId and collectionId are required");
-            };
-            return match partner.lock().dd_refund(owner, mandate, collection, now) {
-                Ok(f) => test(refund_line(&f)),
-                Err(Refusal::Bank(e)) => answer_json(
-                    409,
-                    Json::obj([
-                        ("error", Json::str(&e.message)),
-                        ("code", Json::str(e.row.code)),
-                    ]),
-                ),
-                Err(_) => error(500, "the TEST partner could not answer"),
-            };
-        }
-        "/balances" | "/accounts" | "/moves" | "/open-orders" | "/onboarding"
-        | "/account-details" => {}
+        "/balances" | "/accounts" | "/moves" => {}
         _ => return error(404, "no such path"),
     }
     if method != "POST" {
@@ -209,70 +102,6 @@ pub fn answer(
         return error(400, "the partner keeps no sub-accounts");
     }
     let state = partner.lock();
-    if path == "/onboarding" {
-        let mut requests = state.compliance.requests(owner);
-        requests.reverse();
-        return test(Json::obj([
-            (
-                "requirements",
-                Json::Array(REQUIREMENTS.iter().map(|r| Json::str(*r)).collect()),
-            ),
-            (
-                "identityCaseAccepted",
-                Json::Bool(state.board.read(owner, |s| s.identity_case == "accepted")),
-            ),
-            (
-                "requests",
-                Json::Array(
-                    requests
-                        .iter()
-                        .map(|q| {
-                            Json::obj([
-                                ("id", Json::str(&q.id)),
-                                ("title", Json::str(q.title)),
-                                ("status", Json::str(q.status)),
-                                ("dueAt", Json::str(q.due_at.iso())),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-        ]));
-    }
-    if path == "/account-details" {
-        let Some(currency) = body
-            .get("currency")
-            .as_str()
-            .filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase()))
-        else {
-            return error(400, "currency (three capital letters) is required");
-        };
-        let (issued, holder) = state.board.read(owner, |s| {
-            (s.account_details == "issued", s.holder_name.clone())
-        });
-        let sets = if issued {
-            vec![test_set(owner, currency).json()]
-        } else {
-            Vec::new()
-        };
-        return test(Json::obj([
-            ("issued", Json::Bool(issued)),
-            (
-                "holderName",
-                holder.as_deref().map_or(Json::Null, Json::str),
-            ),
-            ("sets", Json::Array(sets)),
-        ]));
-    }
-    if path == "/open-orders" {
-        return test(Json::Array(
-            state
-                .open_orders(owner)
-                .iter()
-                .map(|o| Json::obj([("id", Json::str(&o.id)), ("asset", Json::str(&o.asset_id))]))
-                .collect(),
-        ));
-    }
     let book = state.record(owner);
     if path == "/accounts" {
         return test(Json::Array(
@@ -316,7 +145,6 @@ pub fn door(
     path: &str,
     peer: &str,
     body: impl FnOnce() -> Result<Value, Response>,
-    now: Instant,
 ) -> Option<Response> {
     let below = path.strip_prefix(BASE)?;
     if !ROUTES.iter().any(|(m, p)| *m == method && *p == below) {
@@ -333,7 +161,7 @@ pub fn door(
             body: Json::obj([("error", Json::str("loopback only"))]).compact(),
         });
     }
-    let (status, out) = answer(partner, method, below, &body, now);
+    let (status, out) = answer(partner, method, below, &body);
     Some(Response {
         status,
         body: out.compact(),
@@ -347,6 +175,7 @@ mod tests {
     use crate::partner::{Funding, MoveRequest};
     use service_kit::json;
     use service_kit::money::parse_amount;
+    use service_kit::time::Instant;
 
     const ADA: &str = "11111111-1111-4111-8111-111111111111";
     const BOB: &str = "22222222-2222-4222-8222-222222222222";
@@ -354,7 +183,7 @@ mod tests {
 
     fn ask(p: &TestPartner, method: &str, path: &str, body: &str) -> (u16, String) {
         let body = Value::from_json(&json::parse(body).unwrap());
-        let (status, out) = answer(p, method, path, &body, NOW);
+        let (status, out) = answer(p, method, path, &body);
         (status, out.compact())
     }
 
@@ -378,20 +207,6 @@ mod tests {
             .get(owner)
             .with(&Value::from_json(&json::parse(change).unwrap()));
         state.board.set(owner, next);
-    }
-
-    #[test]
-    fn mounts_every_path_the_journeys_read() {
-        for path in [
-            "/balances",
-            "/accounts",
-            "/moves",
-            "/open-orders",
-            "/onboarding",
-            "/account-details",
-        ] {
-            assert!(ROUTES.contains(&("POST", path)), "{path}");
-        }
     }
 
     #[test]
@@ -444,64 +259,5 @@ mod tests {
             ask(&p, "POST", "/open-orders", &account(BOB)).1,
             r#"{"label":"TEST","value":[]}"#
         );
-    }
-
-    #[test]
-    fn opens_no_currency_account_while_it_is_down() {
-        let p = TestPartner::new().unwrap();
-        set(&p, ADA, r#"{"down":true}"#);
-        let refused = p.lock().open_currency(ADA, "USDC", NOW);
-        assert!(
-            matches!(refused, Err(Refusal::Bank(e)) if e.row.code == "bank.partner_unavailable")
-        );
-        set(&p, ADA, r#"{"down":false}"#);
-        assert_eq!(
-            ask(&p, "POST", "/accounts", &account(ADA)).1,
-            r#"{"label":"TEST","value":[]}"#
-        );
-    }
-
-    #[test]
-    fn answers_the_account_details_it_issued_one_person_with_the_holder_name_it_keeps_and_none_before_it_issues_them()
-     {
-        let p = TestPartner::new().unwrap();
-        let details = |owner: &str, currency: &str| {
-            let a = account(owner);
-            let body = format!("{},{}", &a[..a.len() - 1], currency);
-            ask(&p, "POST", "/account-details", &format!("{body}}}"))
-        };
-        assert_eq!(
-            details(ADA, r#""currency":"USD""#),
-            (
-                200,
-                r#"{"label":"TEST","value":{"issued":false,"holderName":null,"sets":[]}}"#
-                    .to_owned()
-            )
-        );
-        set(
-            &p,
-            ADA,
-            r#"{"accountDetails":"issued","holderName":"TEST Ada"}"#,
-        );
-        let number = format!("TEST-USD-{}", ADA.replace('-', "").to_uppercase());
-        let issued = format!(
-            r#"{{"label":"TEST","value":{{"issued":true,"holderName":"TEST Ada","sets":[{{"id":"test-partner:{ADA}:USD","accountNumber":"{number}","sortCode":null,"routingNumber":null,"bsb":null,"iban":null,"bic":null,"partnerBank":"TEST partner bank","restrictions":["TEST details: no real account exists and nothing can be received"]}}]}}}}"#
-        );
-        assert_eq!(details(ADA, r#""currency":"USD""#), (200, issued.clone()));
-        set(
-            &p,
-            ADA,
-            r#"{"accountDetails":"issued","holderName":"TEST Ada","down":true}"#,
-        );
-        assert_eq!(details(ADA, r#""currency":"USD""#), (200, issued));
-        assert_eq!(
-            details(BOB, r#""currency":"USD""#).1,
-            r#"{"label":"TEST","value":{"issued":false,"holderName":null,"sets":[]}}"#
-        );
-        assert_eq!(details(ADA, r#""x":1"#).0, 400);
-        assert_eq!(details(ADA, r#""currency":"usd""#).0, 400);
-        assert_eq!(ask(&p, "GET", "/account-details", "null").0, 405);
-        assert_eq!(ask(&p, "GET", "/open-orders", "null").0, 405);
-        assert_eq!(ask(&p, "GET", "/accounts", "null").0, 405);
     }
 }

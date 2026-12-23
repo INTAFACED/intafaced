@@ -671,7 +671,7 @@ describe('money modules — same kill surface (D26-P2-10)', () => {
   const SAMPLE_DOOR: Record<(typeof MONEY_MODULES)[number], string> = {
     trade: '/api/trade/trpc/convert.accept',
     pay: '/api/pay/v1/payments',
-    bank: '/api/bank/trpc/loans.open',
+    bank: '/api/bank/trpc/spaces.create',
     p2p: '/api/p2p/trpc/disputes.open',
     token: '/api/token/trpc/unstake',
     agents: '/api/agents/trpc/run.complete',

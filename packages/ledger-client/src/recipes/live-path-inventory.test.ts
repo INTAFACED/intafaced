@@ -136,6 +136,18 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
   { name: 'burn', fingerprint: 'e8507c42df5e' },
   { name: 'mintEmission', fingerprint: '7606a5226ce8' },
+  { name: 'businessApprovalHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessApprovalRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessApprovalSettle', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessPayroll', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnPoolFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanBadDebt', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanCollateralLock', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanCollateralRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanDraw', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanLiquidate', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanRepay', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanReserveFund', fingerprint: 'ec44b1ea0276' },
 ];
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {

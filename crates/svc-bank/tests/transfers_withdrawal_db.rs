@@ -9,20 +9,15 @@
 )]
 
 use crate::support;
-
+use service_kit::json::Json;
+use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::s2s_verify::BodyBind;
+use service_kit::time::{Instant, js_date};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-
-use service_kit::edge;
-use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
-use service_kit::s2s;
-use service_kit::s2s_verify::BodyBind;
-use service_kit::server::Request;
-use service_kit::time::{Instant, js_date};
 use svc_bank::db::Store;
-use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
+use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
@@ -36,12 +31,22 @@ use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 use svc_bank::transfers::personal::{self, Withdrawal};
 use svc_bank::transfers::ports::{
-    AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, NoIdentity,
-    PartyHandles, RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
+    AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, PartyHandles,
+    RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
 };
 use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring};
 
+use service_kit::edge;
+use service_kit::json::{self};
+use service_kit::s2s;
+use service_kit::server::Request;
 use support::TestDb;
+use svc_bank::door::Kind;
+use svc_bank::transfers::ports::NoIdentity;
+
+thread_local! {
+    static CLOCK: Cell<i64> = const { Cell::new(0) };
+}
 
 const SECRET: &str = "a-bank-withdrawal-db-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-withdrawal-db-internal-secret-long-enough";
@@ -49,14 +54,9 @@ const USER_A: &str = "11111111-1111-4111-8111-111111111111";
 const USER_B: &str = "22222222-2222-4222-8222-222222222222";
 const ADA: &str = USER_A;
 const BOB: &str = USER_B;
-const CARA: &str = "33333333-3333-4333-8333-333333333333";
 const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const W1: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const W2: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-
-thread_local! {
-    static CLOCK: Cell<i64> = const { Cell::new(0) };
-}
 
 fn clock() -> Instant {
     let at = CLOCK.with(Cell::get);
@@ -140,12 +140,6 @@ impl Book {
     fn available(&self, user: &str) -> String {
         self.of("user", user, "USDT")
     }
-    fn pot(&self, space: &str) -> String {
-        self.of("subaccount", space, "USDT")
-    }
-    fn posts(&self) -> usize {
-        self.0.lock().unwrap().journal.len()
-    }
     fn keys(&self) -> Vec<String> {
         self.0
             .lock()
@@ -157,9 +151,6 @@ impl Book {
     }
     fn poison(&self, prefix: &str) {
         self.0.lock().unwrap().poison = Some(prefix.to_owned());
-    }
-    fn total(&self) -> String {
-        format_amount(self.0.lock().unwrap().balances.values().sum())
     }
 }
 
@@ -387,13 +378,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -404,7 +389,6 @@ fn transfers_wiring(identity: &Identity, o: &Owner) -> TransfersWiring {
     w.extras = Box::new(identity.clone());
     w.handles = Some(Box::new(identity.clone()));
     w.settings = Settings {
-        schedule_edit_cutoff: o.cutoff.map(str::to_owned),
         scheduled_transfers: o.scheduled,
         batch_size: o.batch,
         ..Settings::default()
@@ -456,9 +440,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    fn reopened(&self, o: Owner) -> BankDoor {
-        door_for(&self.db, &self.ledger, &self.identity, &o)
-    }
     fn store(&self) -> Store {
         self.db.store()
     }
@@ -469,6 +450,10 @@ impl Bank {
                 .unwrap_or_else(|| e.to_string())
         })
     }
+    fn count(&self, sql: &str) -> i64 {
+        self.db.count(sql)
+    }
+
     fn status(&self, schedule: &str) -> String {
         self.db
             .client()
@@ -479,155 +464,6 @@ impl Bank {
             .unwrap()
             .get(0)
     }
-    fn count(&self, sql: &str) -> i64 {
-        self.db.count(sql)
-    }
-}
-
-fn person(user: &str) -> Vec<(String, String)> {
-    let raw = Json::obj([
-        ("sub", Json::str(user)),
-        (
-            "scopes",
-            Json::Array(vec![Json::str("bank:read"), Json::str("bank:write")]),
-        ),
-        ("tier", Json::str("full")),
-        ("mfa", Json::Bool(true)),
-        ("sid", Json::str("99999999-9999-4999-8999-999999999999")),
-        ("userId", Json::str(user)),
-        ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
-    ])
-    .compact();
-    let sig = edge::sign(&raw, SECRET, "DE").unwrap();
-    vec![
-        ("x-intafaced-principal".to_owned(), raw),
-        ("x-intafaced-principal-sig".to_owned(), sig),
-        ("x-intafaced-region".to_owned(), "DE".to_owned()),
-    ]
-}
-
-fn encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                char::from(b).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
-}
-
-#[derive(Debug, Clone)]
-struct Answer(u16, Json);
-
-impl Answer {
-    fn ok(&self) -> Json {
-        assert_eq!(self.0, 200, "{}", self.1.compact());
-        self.1
-            .get("result")
-            .and_then(|r| r.get("data"))
-            .cloned()
-            .unwrap_or(Json::Null)
-    }
-    fn code(&self) -> String {
-        let cause = self
-            .1
-            .get("error")
-            .and_then(|e| e.get("data"))
-            .and_then(|d| d.get("cause"))
-            .and_then(|c| c.get("code"));
-        match (self.0, cause) {
-            (200, _) => "ok".to_owned(),
-            (_, Some(Json::String(c))) => c.clone(),
-            (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
-        }
-    }
-    fn trpc(&self) -> String {
-        match self
-            .1
-            .get("error")
-            .and_then(|e| e.get("data"))
-            .and_then(|d| d.get("code"))
-        {
-            Some(Json::String(c)) => c.clone(),
-            _ => "ok".to_owned(),
-        }
-    }
-    fn message(&self) -> String {
-        match self.1.get("error").and_then(|e| e.get("message")) {
-            Some(Json::String(m)) => m.clone(),
-            _ => String::new(),
-        }
-    }
-    fn wire_shape(&self) -> String {
-        format!(
-            "{} {} {} {}",
-            self.0,
-            self.trpc(),
-            self.1
-                .get("error")
-                .and_then(|e| e.get("data"))
-                .and_then(|d| d.get("cause"))
-                .map_or("none".to_owned(), Json::compact),
-            self.message()
-        )
-    }
-}
-
-fn send(
-    door: &BankDoor,
-    path: &str,
-    input: Option<&str>,
-    mut headers: Vec<(String, String)>,
-) -> Answer {
-    let kind = door::call(path).map(|c| c.kind);
-    let (method, url, body) = match kind {
-        Some(Kind::Query) => (
-            "GET",
-            match input {
-                Some(i) => format!("/trpc/{path}?input={}", encode(i)),
-                None => format!("/trpc/{path}"),
-            },
-            String::new(),
-        ),
-        _ => (
-            "POST",
-            format!("/trpc/{path}"),
-            input.unwrap_or("").to_owned(),
-        ),
-    };
-    if !body.is_empty() {
-        headers.push(("content-type".to_owned(), "application/json".to_owned()));
-    }
-    let res = door.handle_from(
-        &Request {
-            method,
-            url: &url,
-            headers: &headers,
-            body: &body,
-        },
-        "req-transfers-db",
-        "127.0.0.1",
-    );
-    Answer(res.status, json::parse(&res.body).unwrap())
-}
-
-fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
-    call_on(&b.door, user, path, input)
-}
-
-fn call_on(door: &BankDoor, user: &str, path: &str, input: &str) -> Answer {
-    send(
-        door,
-        path,
-        (!input.is_empty()).then_some(input),
-        person(user),
-    )
-}
-
-fn signed(service: &str, body: &str) -> Vec<(String, String)> {
-    s2s::legacy_headers(service, INTERNAL, body, clock().0.div_euclid(1000)).unwrap()
 }
 
 fn text(j: &Json, key: &str) -> String {
@@ -668,7 +504,6 @@ fn settle_on(
     amount: &str,
 ) -> Result<Json, Refusal> {
     let partner = partner_wiring();
-    let spaces = spaces_wiring(&b.ledger);
     let store = b.store();
     let custody = partner.custody(&store);
     let d = transfers::Deps {
@@ -676,7 +511,6 @@ fn settle_on(
         ledger: &b.ledger,
         custody: &custody,
         partner: &partner,
-        spaces: &spaces,
         w,
         now: clock(),
     };
@@ -724,45 +558,6 @@ fn sends(b: &Bank) -> Vec<String> {
 
 fn tx_of(b: &Bank, key: &str) -> String {
     b.ledger.tx_by_key(key).unwrap().unwrap().id
-}
-
-#[test]
-fn moves_the_amount_from_the_main_account_to_the_receiver_once_and_the_receiver_sees_who_sent_it() {
-    let Some(b) = withdrawals() else { return };
-    let first = settle(&b, W1, "20").unwrap();
-    assert_eq!(text(&first, "state"), "posted");
-    assert_eq!(text(&first, "transferId"), key_of(W1));
-    let again = settle(&b, W1, "20").unwrap();
-    assert_eq!(again, first);
-    assert_eq!(sends(&b).len(), 1);
-    assert_eq!(b.ledger.available(ADA), "80");
-    assert_eq!(b.ledger.available(BOB), "20");
-    let row = b
-        .db
-        .client()
-        .query_one(
-            "SELECT status, from_handle, to_handle FROM bank.personal_transfers WHERE transfer_id = $1",
-            &[&key_of(W1)],
-        )
-        .unwrap();
-    let got: (String, String, String) = (row.get(0), row.get(1), row.get(2));
-    assert_eq!(
-        got,
-        ("posted".to_owned(), "ada".to_owned(), "bob".to_owned())
-    );
-}
-
-#[test]
-fn refuses_a_frozen_receiver_before_anything_is_reserved_or_posted() {
-    let Some(b) = withdrawals() else { return };
-    b.identity.0.set_status(BOB, RecipientStatus::Frozen);
-    assert_eq!(
-        settle(&b, W1, "20").unwrap(),
-        refused("bank.recipient_cannot_receive")
-    );
-    assert!(sends(&b).is_empty());
-    assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
-    assert_eq!(b.ledger.available(ADA), "100");
 }
 
 #[test]
@@ -848,28 +643,6 @@ fn refuses_while_the_sender_security_lock_holds_before_anything_is_written_a_sen
 }
 
 #[test]
-fn with_no_security_lock_wired_every_withdrawal_is_refused_never_no_lock() {
-    let Some(b) = withdrawals() else { return };
-    let mut unwired = transfers_wiring(&b.identity, &b.owner);
-    unwired.lock = Box::new(NoIdentity);
-    assert_eq!(
-        settle_on(&b, &unwired, W1, "20").unwrap(),
-        refused("bank.security_lock_unset")
-    );
-    assert!(sends(&b).is_empty());
-}
-
-#[test]
-fn keeps_the_person_to_person_limits_above_the_per_transfer_limit_is_refused_and_nothing_posts() {
-    let Some(b) = withdrawals() else { return };
-    assert_eq!(
-        settle(&b, W1, "60").unwrap(),
-        refused("bank.personal_transfer_limit_exceeded")
-    );
-    assert!(sends(&b).is_empty());
-}
-
-#[test]
 fn refuses_more_than_the_sender_holds_and_posts_nothing() {
     let Some(b) = withdrawals() else { return };
     b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 1000")
@@ -910,6 +683,94 @@ fn a_lost_answer_throws_never_a_refusal_and_the_retry_with_the_same_key_posts_on
 }
 
 #[test]
+fn invariant_every_posted_send_is_one_ledger_transaction_under_its_key_and_the_books_still_balance()
+{
+    let Some(b) = withdrawals() else { return };
+    settle(&b, W1, "20").unwrap();
+    settle(&b, W1, "20").unwrap();
+    settle(&b, W2, "10").unwrap();
+    let rows = b
+        .db
+        .client()
+        .query(
+            "SELECT transfer_id, ledger_tx_id FROM bank.personal_transfers WHERE status = 'posted' ORDER BY transfer_id",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for r in &rows {
+        let id: String = r.get(0);
+        let tx: String = r.get(1);
+        assert_eq!(tx_of(&b, &format!("bank.transfer.p2p:{id}:0")), tx);
+    }
+    assert_eq!(
+        amt(&b.ledger.available(ADA)) + amt(&b.ledger.available(BOB)),
+        amt("100")
+    );
+}
+
+#[test]
+fn moves_the_amount_from_the_main_account_to_the_receiver_once_and_the_receiver_sees_who_sent_it() {
+    let Some(b) = withdrawals() else { return };
+    let first = settle(&b, W1, "20").unwrap();
+    assert_eq!(text(&first, "state"), "posted");
+    assert_eq!(text(&first, "transferId"), key_of(W1));
+    let again = settle(&b, W1, "20").unwrap();
+    assert_eq!(again, first);
+    assert_eq!(sends(&b).len(), 1);
+    assert_eq!(b.ledger.available(ADA), "80");
+    assert_eq!(b.ledger.available(BOB), "20");
+    let row = b
+        .db
+        .client()
+        .query_one(
+            "SELECT status, from_handle, to_handle FROM bank.personal_transfers WHERE transfer_id = $1",
+            &[&key_of(W1)],
+        )
+        .unwrap();
+    let got: (String, String, String) = (row.get(0), row.get(1), row.get(2));
+    assert_eq!(
+        got,
+        ("posted".to_owned(), "ada".to_owned(), "bob".to_owned())
+    );
+}
+
+#[test]
+fn refuses_a_frozen_receiver_before_anything_is_reserved_or_posted() {
+    let Some(b) = withdrawals() else { return };
+    b.identity.0.set_status(BOB, RecipientStatus::Frozen);
+    assert_eq!(
+        settle(&b, W1, "20").unwrap(),
+        refused("bank.recipient_cannot_receive")
+    );
+    assert!(sends(&b).is_empty());
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
+    assert_eq!(b.ledger.available(ADA), "100");
+}
+
+#[test]
+fn with_no_security_lock_wired_every_withdrawal_is_refused_never_no_lock() {
+    let Some(b) = withdrawals() else { return };
+    let mut unwired = transfers_wiring(&b.identity, &b.owner);
+    unwired.lock = Box::new(NoIdentity);
+    assert_eq!(
+        settle_on(&b, &unwired, W1, "20").unwrap(),
+        refused("bank.security_lock_unset")
+    );
+    assert!(sends(&b).is_empty());
+}
+
+#[test]
+fn keeps_the_person_to_person_limits_above_the_per_transfer_limit_is_refused_and_nothing_posts() {
+    let Some(b) = withdrawals() else { return };
+    assert_eq!(
+        settle(&b, W1, "60").unwrap(),
+        refused("bank.personal_transfer_limit_exceeded")
+    );
+    assert!(sends(&b).is_empty());
+}
+
+#[test]
 fn a_refusal_whose_key_already_holds_this_very_send_answers_that_send_never_refused() {
     let Some(b) = withdrawals() else { return };
     let first = settle(&b, W1, "20").unwrap();
@@ -941,33 +802,6 @@ fn serves_svc_pay_only_another_service_is_forbidden_and_no_service_is_unauthoriz
     assert_eq!(text(&posted, "state"), "posted");
     assert_eq!(text(&posted, "transferId"), key_of(W1));
     assert_eq!(b.ledger.available(BOB), "20");
-}
-
-#[test]
-fn invariant_every_posted_send_is_one_ledger_transaction_under_its_key_and_the_books_still_balance()
-{
-    let Some(b) = withdrawals() else { return };
-    settle(&b, W1, "20").unwrap();
-    settle(&b, W1, "20").unwrap();
-    settle(&b, W2, "10").unwrap();
-    let rows = b
-        .db
-        .client()
-        .query(
-            "SELECT transfer_id, ledger_tx_id FROM bank.personal_transfers WHERE status = 'posted' ORDER BY transfer_id",
-            &[],
-        )
-        .unwrap();
-    assert_eq!(rows.len(), 2);
-    for r in &rows {
-        let id: String = r.get(0);
-        let tx: String = r.get(1);
-        assert_eq!(tx_of(&b, &format!("bank.transfer.p2p:{id}:0")), tx);
-    }
-    assert_eq!(
-        amt(&b.ledger.available(ADA)) + amt(&b.ledger.available(BOB)),
-        amt("100")
-    );
 }
 
 #[test]
@@ -1008,4 +842,151 @@ fn transfers_to_user_with_a_note_writes_no_bank_transfer_messages_row() {
         stored,
         vec![(Some("personal hello".to_owned()), Some("INV-1".to_owned()))]
     );
+}
+const CARA: &str = "33333333-3333-4333-8333-333333333333";
+
+fn send(
+    door: &BankDoor,
+    path: &str,
+    input: Option<&str>,
+    mut headers: Vec<(String, String)>,
+) -> Answer {
+    let kind = door::call(path).map(|c| c.kind);
+    let (method, url, body) = match kind {
+        Some(Kind::Query) => (
+            "GET",
+            match input {
+                Some(i) => format!("/trpc/{path}?input={}", encode(i)),
+                None => format!("/trpc/{path}"),
+            },
+            String::new(),
+        ),
+        _ => (
+            "POST",
+            format!("/trpc/{path}"),
+            input.unwrap_or("").to_owned(),
+        ),
+    };
+    if !body.is_empty() {
+        headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    }
+    let res = door.handle_from(
+        &Request {
+            method,
+            url: &url,
+            headers: &headers,
+            body: &body,
+        },
+        "req-transfers-db",
+        "127.0.0.1",
+    );
+    Answer(res.status, json::parse(&res.body).unwrap())
+}
+
+fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
+    call_on(&b.door, user, path, input)
+}
+
+fn signed(service: &str, body: &str) -> Vec<(String, String)> {
+    s2s::legacy_headers(service, INTERNAL, body, clock().0.div_euclid(1000)).unwrap()
+}
+
+fn encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone)]
+struct Answer(u16, Json);
+
+impl Answer {
+    fn ok(&self) -> Json {
+        assert_eq!(self.0, 200, "{}", self.1.compact());
+        self.1
+            .get("result")
+            .and_then(|r| r.get("data"))
+            .cloned()
+            .unwrap_or(Json::Null)
+    }
+    fn code(&self) -> String {
+        let cause = self
+            .1
+            .get("error")
+            .and_then(|e| e.get("data"))
+            .and_then(|d| d.get("cause"))
+            .and_then(|c| c.get("code"));
+        match (self.0, cause) {
+            (200, _) => "ok".to_owned(),
+            (_, Some(Json::String(c))) => c.clone(),
+            (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
+        }
+    }
+    fn trpc(&self) -> String {
+        match self
+            .1
+            .get("error")
+            .and_then(|e| e.get("data"))
+            .and_then(|d| d.get("code"))
+        {
+            Some(Json::String(c)) => c.clone(),
+            _ => "ok".to_owned(),
+        }
+    }
+    fn message(&self) -> String {
+        match self.1.get("error").and_then(|e| e.get("message")) {
+            Some(Json::String(m)) => m.clone(),
+            _ => String::new(),
+        }
+    }
+    fn wire_shape(&self) -> String {
+        format!(
+            "{} {} {} {}",
+            self.0,
+            self.trpc(),
+            self.1
+                .get("error")
+                .and_then(|e| e.get("data"))
+                .and_then(|d| d.get("cause"))
+                .map_or("none".to_owned(), Json::compact),
+            self.message()
+        )
+    }
+}
+
+fn call_on(door: &BankDoor, user: &str, path: &str, input: &str) -> Answer {
+    send(
+        door,
+        path,
+        (!input.is_empty()).then_some(input),
+        person(user),
+    )
+}
+
+fn person(user: &str) -> Vec<(String, String)> {
+    let raw = Json::obj([
+        ("sub", Json::str(user)),
+        (
+            "scopes",
+            Json::Array(vec![Json::str("bank:read"), Json::str("bank:write")]),
+        ),
+        ("tier", Json::str("full")),
+        ("mfa", Json::Bool(true)),
+        ("sid", Json::str("99999999-9999-4999-8999-999999999999")),
+        ("userId", Json::str(user)),
+        ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
+    ])
+    .compact();
+    let sig = edge::sign(&raw, SECRET, "DE").unwrap();
+    vec![
+        ("x-intafaced-principal".to_owned(), raw),
+        ("x-intafaced-principal-sig".to_owned(), sig),
+        ("x-intafaced-region".to_owned(), "DE".to_owned()),
+    ]
 }

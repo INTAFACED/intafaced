@@ -736,7 +736,6 @@
       { "n": 4, "money": false },
       { "n": 5, "money": false },
       { "n": 6, "money": true },
-      { "n": 7, "money": false },
       { "n": 8, "money": false },
       { "n": 9, "money": false }
     ]

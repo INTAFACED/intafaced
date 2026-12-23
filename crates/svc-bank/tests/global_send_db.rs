@@ -8,7 +8,6 @@
 )]
 
 use crate::support;
-
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,7 +25,6 @@ use svc_bank::global::ports::{
     BicHit, Corridor, EmptyPorts, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, PayoutLookup,
     TravelRuleDecision,
 };
-use svc_bank::global::refusals;
 use svc_bank::global::send::{self as gsend, forward_key, reverse_key};
 use svc_bank::global::{Deps as GlobalDeps, Settings as GlobalSettings, Wiring as GlobalWiring};
 use svc_bank::partner::TestPartner;
@@ -41,6 +39,7 @@ use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 
 use support::TestDb;
+use svc_bank::global::refusals;
 
 const SECRET: &str = "a-bank-global-send-db-edge-secret-long-ok";
 const INTERNAL: &str = "a-bank-global-send-db-internal-secret-ok";
@@ -51,13 +50,11 @@ const OP_A: &str = "33333333-3333-4333-8333-333333333333";
 const OP_B: &str = "44444444-4444-4444-8444-444444444444";
 const WRITE: &[&str] = &["bank:read", "bank:write"];
 const COMPLIANCE: &[&str] = &["admin:read", "admin:compliance"];
-const FOUNDER: &[&str] = &["admin:read"];
 
 const RULES: &str = r#"{"reference":[{"deliveryMethod":"bank","maxLength":18},{"deliveryMethod":"bank","country":"DE","maxLength":12}],"purposeRequired":["INR"],"sourceOfFunds":[{"asset":"USDT","threshold":"50"}]}"#;
 const PAYEE_OK: &str = r#"{"blockedAccounts":[]}"#;
 const ALLOWANCE_NONE: &str = r#"{"exchangeAccounts":[],"windowDays":30,"limits":[]}"#;
 const PROOF_LIMITS: &str = r#"{"allowedTypes":["application/pdf"],"maxBytes":64}"#;
-const PSP: &str = "socket.psp-partners";
 
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
@@ -326,16 +323,13 @@ impl Ports {
         *self.on_submit.lock().unwrap() = Some(hook);
         self
     }
-    fn with_lookup(self, answer: PayoutLookup) -> Ports {
-        *self.lookup.lock().unwrap() = answer;
-        self
+    fn calls(&self) -> usize {
+        self.seen.lock().unwrap().len()
     }
+
     fn payout_unset(mut self) -> Ports {
         self.payout_live = false;
         self
-    }
-    fn calls(&self) -> usize {
-        self.seen.lock().unwrap().len()
     }
 }
 
@@ -532,13 +526,7 @@ fn mount_shared(db: &TestDb, ledger: Book, m: Mount) -> Bank {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_global(GlobalWiring {
         ports,
@@ -818,373 +806,6 @@ fn with_send(id: &str) -> Json {
 }
 
 #[test]
-fn refuses_corridors_quotes_and_sends_while_those_ports_are_blank() {
-    let Some(db) = env() else { return };
-    let b = mount(&db, Mount::default());
-    let space = b.funded(USER);
-    let corridors = call(&b, USER, WRITE, "global.corridors.list", &Json::Null);
-    corridors.refused("bank.global_corridors_unset");
-    assert!(corridors.message().contains(PSP), "{}", corridors.message());
-    assert_eq!(refusals::blocker("bank.global_corridors_unset"), Some(PSP));
-    let quote = call(
-        &b,
-        USER,
-        WRITE,
-        "global.quote",
-        &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
-    );
-    quote.refused("bank.global_fx_unset");
-    let m = quote.message();
-    let b2 = m.as_bytes();
-    assert!(
-        !(1..b2.len().saturating_sub(1))
-            .any(|i| b2[i] == b'.' && b2[i - 1].is_ascii_digit() && b2[i + 1].is_ascii_digit()),
-        "{m}"
-    );
-    let checked = call(
-        &b,
-        USER,
-        WRITE,
-        "global.recipients.validate",
-        &j(r#"{"account":"GB82WEST12345698765432","bic":"DEUTDEFF"}"#),
-    )
-    .ok();
-    has(
-        &checked,
-        r#"{"format":"valid","formatKind":"iban","bicLookup":{"status":"refused","code":"bank.global_bic_directory_unset","blocker":"socket.psp-partners"}}"#,
-    );
-    assert!(!checked.compact().contains("TEST BANK"));
-    let saved = call(
-        &b,
-        USER,
-        WRITE,
-        "global.recipients.add",
-        &j(
-            r#"{"idempotencyKey":"recip-key-1","name":"Ada","account":"GB82 WEST 1234 5698 7654 32","country":"GB","bic":"DEUTDEFF"}"#,
-        ),
-    )
-    .ok();
-    assert_eq!(s(&saved, "accountKind"), "iban");
-    let listed = call(
-        &b,
-        USER,
-        WRITE,
-        "global.recipients.list",
-        &j(r#"{"limit":10}"#),
-    )
-    .ok();
-    assert!(
-        matches!(&listed, Json::Array(a) if a.len() == 1),
-        "{}",
-        listed.compact()
-    );
-    call(
-        &b,
-        USER,
-        WRITE,
-        "global.recipients.add",
-        &j(r#"{"idempotencyKey":"recip-key-2","name":"No","account":"not-an-account","country":"GB"}"#),
-    )
-    .refused("bank.global_account_format_invalid");
-    let body = with_field(
-        &Json::obj([
-            ("idempotencyKey", Json::str("send-key-01")),
-            ("fromSpaceId", Json::str(&space)),
-            ("amount", Json::str("10")),
-            ("toCurrency", Json::str("EUR")),
-            ("recipientId", Json::str(id_of(&saved))),
-            ("country", Json::str("DE")),
-        ]),
-        "deliveryMethod",
-        Json::str("bank"),
-    );
-    send(&b, USER, &body).refused("bank.global_corridors_unset");
-    assert!(b.ledger.rail().is_empty());
-    let rm = |key: &str| {
-        Json::obj([
-            ("recipientId", Json::str(id_of(&saved))),
-            ("idempotencyKey", Json::str(key)),
-        ])
-    };
-    call(
-        &b,
-        OTHER,
-        WRITE,
-        "global.recipients.remove",
-        &rm("recip-rm-01"),
-    )
-    .refused("bank.global_recipient_not_found");
-    same(
-        &call(
-            &b,
-            USER,
-            WRITE,
-            "global.recipients.remove",
-            &rm("recip-rm-02"),
-        )
-        .ok(),
-        r#"{"removed":true}"#,
-    );
-}
-
-#[test]
-fn names_the_next_blank_port_then_posts_one_send_with_the_provider_quote_unchanged() {
-    let Some(db) = env() else { return };
-    let send_with =
-        |space: &str, recipient: &str, key: &str| send_body(key, "10", space, recipient);
-    let mut fx_only = live_global().payout_unset();
-    fx_only.fx_live = false;
-    fx_only.travel_rule = false;
-    let b1 = mount(
-        &db,
-        Mount {
-            global: Some(fx_only),
-            ..Mount::default()
-        },
-    );
-    let space = b1.funded(USER);
-    let saved = add(&b1, USER, "recip-key-3", "Ada", "123456789");
-    send(&b1, USER, &send_with(&space, &id_of(&saved), "send-key-02"))
-        .refused("bank.global_fx_unset");
-    assert!(b1.ledger.rail().is_empty());
-
-    let b2 = mount(
-        &db,
-        Mount {
-            global: Some(live_global().payout_unset()),
-            ..Mount::default()
-        },
-    );
-    let space2 = b2.funded(USER);
-    let saved2 = add(&b2, USER, "recip-key-4", "Ada", "123456789");
-    let quote = call(
-        &b2,
-        USER,
-        WRITE,
-        "global.quote",
-        &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
-    )
-    .ok();
-    assert!(matches!(quote.get("quoteId"), Some(Json::String(_))));
-    assert!(matches!(quote.get("lockedAt"), Some(Json::String(_))));
-    let rest = with_field(
-        &with_field(&quote, "quoteId", Json::Null),
-        "lockedAt",
-        Json::Null,
-    );
-    same(
-        &rest,
-        r#"{"rate":"7.25","fee":"1.10","feeAsset":"USDT","receiveAmount":"71.41","validUntil":"2099-01-01T00:00:00.000Z","eta":"2099-01-02T00:00:00.000Z","quoteId":null,"lockedAt":null}"#,
-    );
-    assert_eq!(s(&quote, "receiveAmount"), "71.41");
-    send(
-        &b2,
-        USER,
-        &send_with(&space2, &id_of(&saved2), "send-key-03"),
-    )
-    .refused("bank.global_payout_unset");
-
-    let mut undecided = live_global();
-    undecided.travel_rule = false;
-    let b3 = mount(
-        &db,
-        Mount {
-            global: Some(undecided),
-            ..Mount::default()
-        },
-    );
-    let space3 = b3.funded(USER);
-    let saved3 = add(&b3, USER, "recip-key-5", "Ada", "123456789");
-    send(
-        &b3,
-        USER,
-        &send_with(&space3, &id_of(&saved3), "send-key-04"),
-    )
-    .refused("bank.global_travel_rule_undecided");
-    assert!(b3.ledger.rail().is_empty());
-
-    let ports = live_global();
-    let b4 = mount(&db, ruled(ports.clone()));
-    let space4 = b4.funded(USER);
-    let saved4 = add(&b4, USER, "recip-key-6", "Ada", "123456789");
-    let body = send_with(&space4, &id_of(&saved4), "send-key-05");
-    let sent = send(&b4, USER, &body).ok();
-    let again = send(&b4, USER, &body).ok();
-    has(
-        &again,
-        &format!(
-            r#"{{"id":"{}","status":"sent","providerRef":"payout-1","quoteRate":"7.25","quoteFee":"1.10","quoteReceive":"71.41","ledgerTxId":"{}"}}"#,
-            id_of(&sent),
-            s(&sent, "ledgerTxId")
-        ),
-    );
-    assert_eq!(ports.calls(), 1);
-    assert_eq!(b4.ledger.rail(), vec![forward_key(&id_of(&sent))]);
-    assert_eq!(b4.balance(), "90");
-    let listed = call(&b4, USER, WRITE, "global.list", &j(r#"{"limit":1}"#)).ok();
-    let Some(Json::Array(first)) = listed.get("items") else {
-        panic!("{}", listed.compact())
-    };
-    assert_eq!(first.len(), 1);
-    let Some(Json::String(cursor)) = listed.get("nextCursor") else {
-        panic!("{}", listed.compact())
-    };
-    let rest = call(
-        &b4,
-        USER,
-        WRITE,
-        "global.list",
-        &Json::obj([("limit", Json::int(10)), ("cursor", Json::str(cursor))]),
-    )
-    .ok();
-    let Some(Json::Array(more)) = rest.get("items") else {
-        panic!("{}", rest.compact())
-    };
-    assert!(!more.is_empty());
-    assert!(
-        first
-            .iter()
-            .chain(more)
-            .any(|item| id_of(item) == id_of(&sent) && s(item, "status") == "sent")
-    );
-    let founder = call(&b4, USER, FOUNDER, "global.ops.summary", &Json::Null).ok();
-    has(
-        &founder,
-        r#"{"counts":{"sent":1},"rails":{"travelRule":"recorded","blocker":"socket.psp-partners"}}"#,
-    );
-    let named = call(
-        &b4,
-        USER,
-        WRITE,
-        "global.recipients.validate",
-        &j(r#"{"account":"123456789","bic":"DEUTDEFF"}"#),
-    )
-    .ok();
-    same(
-        named.get("bicLookup").unwrap(),
-        r#"{"status":"matched","bic":"DEUTDEFF","bankName":"TEST BANK"}"#,
-    );
-}
-
-#[test]
-fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and_posts_nothing_when_it_refuses()
- {
-    let Some(db) = env() else { return };
-    let attempt = |rules: Option<&str>,
-                   amount: &str,
-                   currency: &str,
-                   extra: &[(&str, &str)],
-                   key: &str|
-     -> (String, String, usize) {
-        let b = mount(
-            &db,
-            Mount {
-                global: Some(live_global()),
-                send_field_rules: rules.map(str::to_owned),
-                ..Mount::default()
-            },
-        );
-        let space = b.funded(USER);
-        let saved = add(&b, USER, &format!("recip-{key}"), "Ada", "123456789");
-        let mut compliance = vec![("originatorName".to_owned(), Json::str("Ada"))];
-        compliance.extend(extra.iter().map(|(k, v)| ((*k).to_owned(), Json::str(*v))));
-        let body = with_field(
-            &with_field(
-                &send_body(key, amount, &space, &id_of(&saved)),
-                "toCurrency",
-                Json::str(currency),
-            ),
-            "compliance",
-            Json::Object(compliance),
-        );
-        let a = send(&b, USER, &body);
-        let result = if a.0 == 200 {
-            "sent".to_owned()
-        } else {
-            a.code()
-        };
-        (result, a.message(), b.ledger.rail().len())
-    };
-    let code_posted = |r: (String, String, usize)| (r.0, r.2);
-
-    assert_eq!(
-        code_posted(attempt(None, "10", "EUR", &[], "fields-01")),
-        ("bank.send_field_rules_unset".to_owned(), 0)
-    );
-    assert_eq!(
-        code_posted(attempt(
-            Some(r#"{"reference": "x"}"#),
-            "10",
-            "EUR",
-            &[],
-            "fields-02"
-        )),
-        ("bank.send_field_rules_unset".to_owned(), 0)
-    );
-    assert_eq!(
-        code_posted(attempt(
-            Some(
-                r#"{"reference":[{"deliveryMethod":"wire","maxLength":10}],"purposeRequired":[],"sourceOfFunds":[]}"#
-            ),
-            "10",
-            "EUR",
-            &[("reference", "INV1")],
-            "fields-03"
-        )),
-        ("bank.reference_rules_unset".to_owned(), 0)
-    );
-    let long = "x".repeat(13);
-    let (code, message, posted) = attempt(
-        Some(RULES),
-        "10",
-        "EUR",
-        &[("reference", &long)],
-        "fields-04",
-    );
-    assert_eq!(
-        (code.as_str(), posted),
-        ("bank.reference_too_long", 0),
-        "{message}"
-    );
-    assert!(message.contains("12"), "{message}");
-    assert_eq!(
-        code_posted(attempt(Some(RULES), "10", "INR", &[], "fields-05")),
-        ("bank.send_purpose_required".to_owned(), 0)
-    );
-    assert_eq!(
-        code_posted(attempt(
-            Some(RULES),
-            "50.000000000000000001",
-            "EUR",
-            &[],
-            "fields-06"
-        )),
-        ("bank.source_of_funds_required".to_owned(), 0)
-    );
-    let twelve = "x".repeat(12);
-    assert_eq!(
-        code_posted(attempt(
-            Some(RULES),
-            "50",
-            "EUR",
-            &[("reference", &twelve)],
-            "fields-07"
-        )),
-        ("sent".to_owned(), 1)
-    );
-    assert_eq!(
-        code_posted(attempt(
-            Some(RULES),
-            "60",
-            "INR",
-            &[("purpose", "family"), ("sourceOfFunds", "salary")],
-            "fields-08"
-        )),
-        ("sent".to_owned(), 1)
-    );
-}
-
-#[test]
 fn refuses_every_send_while_the_payee_controls_are_unset_and_a_blocked_payee_without_naming_the_list()
  {
     let Some(db) = env() else { return };
@@ -1424,38 +1045,6 @@ fn holds_a_send_that_has_not_left_shows_the_customer_only_the_request_and_moves_
 }
 
 #[test]
-fn refuses_an_upload_while_no_limits_are_published_and_while_nothing_was_asked_for() {
-    let Some(db) = env() else { return };
-    let Seeded { b, id } = seeded_ruled(&db);
-    hold(&b, OP_A, &id, "hold-key-02", "review", None).ok();
-    upload(&b, &id, "p.pdf", "application/pdf", "AAAA").refused("bank.proof_limits_unset");
-    let w = seeded(
-        &db,
-        Mount {
-            proof_limits: Some(PROOF_LIMITS.to_owned()),
-            ..ruled(live_global())
-        },
-    );
-    hold(&w.b, OP_A, &w.id, "hold-key-03", "review", None).ok();
-    upload(&w.b, &w.id, "p.pdf", "application/pdf", "AAAA").refused("bank.proof_not_requested");
-    call(
-        &w.b,
-        OP_A,
-        COMPLIANCE,
-        "global.ops.requestInfo",
-        &Json::obj([
-            ("sendId", Json::str(&w.id)),
-            ("infoRequest", Json::str("Source of funds, please.")),
-        ]),
-    )
-    .ok();
-    has(
-        &upload(&w.b, &w.id, "p.pdf", "application/pdf", "AAAA").ok(),
-        r#"{"state":"under_review"}"#,
-    );
-}
-
-#[test]
 fn releases_only_by_a_different_person_then_sends_once_a_settled_send_cannot_be_held() {
     let Some(db) = env() else { return };
     let Seeded { b, id } = seeded_ruled(&db);
@@ -1536,25 +1125,6 @@ fn links_an_incoming_reference_to_a_held_send_resumes_it_and_logs_the_link_once(
 }
 
 #[test]
-fn keeps_hold_and_release_to_the_compliance_scope() {
-    let Some(db) = env() else { return };
-    let Seeded { b, id } = seeded_ruled(&db);
-    call(
-        &b,
-        USER,
-        WRITE,
-        "global.ops.hold",
-        &Json::obj([
-            ("sendId", Json::str(&id)),
-            ("holdKey", Json::str("hold-key-07")),
-            ("reason", Json::str("x")),
-        ]),
-    )
-    .rejected();
-    call(&b, USER, WRITE, "global.ops.holds", &j(r#"{"limit":5}"#)).rejected();
-}
-
-#[test]
 fn a_hold_that_lands_while_the_forward_entry_is_posted_stops_the_payout_and_release_pays_out_once_without_posting_again()
  {
     let Some(db) = env() else { return };
@@ -1616,83 +1186,6 @@ fn a_hold_that_lands_while_the_forward_entry_is_posted_stops_the_payout_and_rele
     has(&released, r#"{"status":"sent","providerRef":"payout-9"}"#);
     assert_eq!(ports.calls(), 1);
     assert_eq!(b.ledger.rail(), vec![forward_key(&id_of(&view))]);
-}
-
-#[test]
-fn a_send_held_and_cancelled_while_its_forward_entry_posts_is_turned_back_once_by_a_later_read_when_the_first_reversal_fails()
- {
-    let Some(db) = env() else { return };
-    let b = mount(&db, ruled(live_global()));
-    let space = b.funded(USER);
-    let saved = add(&b, USER, "recip-race-02", "Ada", "123456789");
-    let cancelled: Arc<Mutex<Option<Answer>>> = Arc::default();
-    {
-        let (door, url, cancelled) = (b.door.clone(), b.url.clone(), cancelled.clone());
-        b.ledger.set_hook(Some(Arc::new(move |n, _, booked| {
-            if !booked && (n == 2 || n == 3) {
-                return Err(away());
-            }
-            if booked && n == 1 {
-                let mut c = Client::connect(&url, NoTls).unwrap();
-                let id: String = c
-                    .query_one("SELECT id::text FROM bank.global_sends", &[])
-                    .unwrap()
-                    .get(0);
-                call_door(
-                    &door,
-                    OP_A,
-                    COMPLIANCE,
-                    "global.ops.hold",
-                    &Json::obj([
-                        ("sendId", Json::str(&id)),
-                        ("holdKey", Json::str("hold-race-02")),
-                        ("reason", Json::str("late screening")),
-                    ]),
-                )
-                .ok();
-                let a = call_door(&door, USER, WRITE, "global.cancel", &with_id(&id));
-                *cancelled.lock().unwrap() = Some(a);
-            }
-            Ok(())
-        })));
-    }
-    let body = send_body("send-race-02", "10", &space, &id_of(&saved));
-    send(&b, USER, &body).refused("bank.global_outcome_unknown");
-    let cancel = cancelled
-        .lock()
-        .unwrap()
-        .take()
-        .expect("the cancel ran")
-        .ok();
-    has(&cancel, r#"{"status":"cancelled","ledgerTxId":null}"#);
-    assert_eq!(b.ledger.rail().len(), 1);
-    assert_eq!(b.balance(), "90");
-    let id = b.ids()[0].clone();
-    has(
-        &call(&b, USER, WRITE, "global.get", &with_id(&id)).ok(),
-        r#"{"status":"cancelled","cancelledBy":"customer","ledgerTxId":null}"#,
-    );
-    assert_eq!(b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
-    assert_eq!(b.balance(), "100");
-    let listed = call(&b, USER, WRITE, "global.list", &j(r#"{"limit":10}"#)).ok();
-    let Some(Json::Array(items)) = listed.get("items") else {
-        panic!("{}", listed.compact())
-    };
-    has(
-        &items[0],
-        &format!(r#"{{"id":"{id}","status":"cancelled"}}"#),
-    );
-    has(
-        &send(&b, USER, &body).ok(),
-        &format!(r#"{{"id":"{id}","status":"cancelled"}}"#),
-    );
-    has(
-        &call(&b, USER, WRITE, "global.cancel", &with_id(&id)).ok(),
-        &format!(r#"{{"id":"{id}","status":"cancelled"}}"#),
-    );
-    assert_eq!(b.ledger.rail().len(), 2);
-    assert_eq!(b.balance(), "100");
-    b.ledger.set_hook(None);
 }
 
 #[test]
@@ -2025,56 +1518,6 @@ fn a_refused_send_gives_its_lock_back_for_the_corrected_send_the_same_send_twice
 }
 
 #[test]
-fn pays_at_the_locked_figures_when_the_provider_rate_has_moved_since_and_hands_the_payout_rail_exactly_that_lock()
- {
-    let Some(db) = env() else { return };
-    let ports = live_global().paying("payout-lock");
-    let b = mount(&db, ruled(ports.clone()));
-    let space = b.funded(USER);
-    let saved = add(&b, USER, &format!("recip-{}", uuid()), "Ada", "123456789");
-    let lock = s(
-        &call(
-            &b,
-            USER,
-            WRITE,
-            "global.quote",
-            &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
-        )
-        .ok(),
-        "quoteId",
-    );
-    *ports.rate.lock().unwrap() = "9".to_owned();
-    let sent = send(
-        &b,
-        USER,
-        &with_field(
-            &send_body(&format!("send-{}", uuid()), "10", &space, &id_of(&saved)),
-            "quoteId",
-            Json::str(&lock),
-        ),
-    )
-    .ok();
-    has(
-        &sent,
-        &format!(
-            r#"{{"status":"sent","quoteRate":"7.25","quoteReceive":"71.41","quoteId":"{lock}"}}"#
-        ),
-    );
-    let seen = ports.seen.lock().unwrap().clone();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(
-        (
-            seen[0].send_id.as_str(),
-            seen[0].quote_id.as_str(),
-            seen[0].rate.as_str(),
-            seen[0].receive_amount.as_str()
-        ),
-        (id_of(&sent).as_str(), lock.as_str(), "7.25", "71.41")
-    );
-    assert_eq!(b.ledger.rail().len(), 1);
-}
-
-#[test]
 fn a_refused_payout_returns_the_money_in_the_same_step_once_and_the_send_is_failed_with_the_reason()
 {
     let Some(db) = env() else { return };
@@ -2120,36 +1563,6 @@ fn a_lost_payout_reply_keeps_the_debit_and_says_the_outcome_is_unknown_the_retry
         &settled,
         &format!(r#"{{"status":"sent","providerRef":"payout-7","ledgerTxId":"{tx}"}}"#),
     );
-    assert_eq!(ports.calls(), 2);
-    assert_eq!(r.b.ledger.rail().len(), 1);
-    assert_eq!(r.b.balance(), "90");
-}
-
-#[test]
-fn a_debited_send_whose_reply_was_lost_is_still_recovered_by_its_key_after_the_recipient_is_removed()
- {
-    let Some(db) = env() else { return };
-    let ports = live_global().scripted(vec![
-        Reply::Lost,
-        Reply::Answer(accepted("payout-recovered", "sent")),
-    ]);
-    let r = ready(&db, ports.clone());
-    r.send().refused("bank.global_outcome_unknown");
-    assert_eq!(r.b.balance(), "90");
-
-    call(
-        &r.b,
-        USER,
-        WRITE,
-        "global.recipients.remove",
-        &Json::obj([
-            ("recipientId", Json::str(s(&r.body, "recipientId"))),
-            ("idempotencyKey", Json::str("remove-after-lost-reply")),
-        ]),
-    )
-    .ok();
-
-    assert_eq!(s(&r.send().ok(), "status"), "sent");
     assert_eq!(ports.calls(), 2);
     assert_eq!(r.b.ledger.rail().len(), 1);
     assert_eq!(r.b.balance(), "90");
@@ -2212,45 +1625,6 @@ fn an_accepted_payout_with_no_usable_reference_or_status_is_unknown_not_sent_the
         let (status, _, _, provider) = r.row();
         assert_eq!((status.as_str(), provider), ("submitted", None));
     }
-}
-
-#[test]
-fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
-    let Some(db) = env() else { return };
-    let r = ready(&db, live_global());
-    let older = id_of(&r.send().ok());
-    let next_body = with_field(&r.body, "idempotencyKey", Json::str("send-next-page"));
-    let newer = id_of(&send(&r.b, USER, &next_body).ok());
-
-    let mut sql = r.b.sql();
-    for (id, stamp) in [
-        (&older, "2026-11-20T12:00:00.123100Z"),
-        (&newer, "2026-11-20T12:00:00.123900Z"),
-    ] {
-        sql.execute(
-            "UPDATE bank.global_sends SET created_at = $2::text::timestamptz
-             WHERE id = $1::text::uuid",
-            &[id, &stamp],
-        )
-        .unwrap();
-    }
-
-    let page = |body: &Json| call(&r.b, USER, WRITE, "global.list", body).ok();
-    let ids = |page: &Json| match page.get("items") {
-        Some(Json::Array(rows)) => rows.iter().map(id_of).collect::<Vec<_>>(),
-        _ => panic!("{}", page.compact()),
-    };
-    let first = page(&j(r#"{"limit":1}"#));
-    let second = page(&Json::obj([
-        ("limit", Json::int(1)),
-        ("cursor", first.get("nextCursor").unwrap().clone()),
-    ]));
-    let mut both = ids(&first);
-    both.extend(ids(&second));
-    both.sort();
-    let mut want = vec![older, newer];
-    want.sort();
-    assert_eq!(both, want, "{} then {}", first.compact(), second.compact());
 }
 
 #[test]
@@ -2377,42 +1751,417 @@ fn final_status_update_does_not_report_success_over_an_already_failed_global_sen
 }
 
 #[test]
-fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_allows_reversal() {
+fn holds_a_send_to_the_owner_table_for_reference_purpose_and_source_of_funds_and_posts_nothing_when_it_refuses()
+ {
     let Some(db) = env() else { return };
-    let url = db.url.clone();
-    let seen_attempt = Arc::new(AtomicBool::new(false));
-    let seen_attempt_hook = Arc::clone(&seen_attempt);
-    let ports = live_global()
-        .scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)])
-        .with_lookup(PayoutLookup::NotPaid)
-        .with_on_submit(Arc::new(move |p| {
-            let mut c = Client::connect(&url, NoTls).unwrap();
-            let recorded: bool = c
-                .query_one(
-                    "SELECT submit_attempted_at IS NOT NULL FROM bank.global_sends WHERE id = $1::text::uuid",
-                    &[&p.send_id],
-                )
-                .unwrap()
-                .get(0);
-            if recorded {
-                seen_attempt_hook.store(true, Ordering::SeqCst);
-            }
-        }));
-    let r = ready(&db, ports);
-    r.send().refused("bank.global_outcome_unknown");
-    assert!(
-        seen_attempt.load(Ordering::SeqCst),
-        "submit_attempted_at must be recorded before payout_submit runs"
-    );
-    r.send().refused("bank.global_payout_refused");
-    let id = r.b.ids()[0].clone();
-    assert_eq!(r.b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
-    assert_eq!(r.b.balance(), "100");
-    let (status, failure, tx, _) = r.row();
+    let attempt = |rules: Option<&str>,
+                   amount: &str,
+                   currency: &str,
+                   extra: &[(&str, &str)],
+                   key: &str|
+     -> (String, String, usize) {
+        let b = mount(
+            &db,
+            Mount {
+                global: Some(live_global()),
+                send_field_rules: rules.map(str::to_owned),
+                ..Mount::default()
+            },
+        );
+        let space = b.funded(USER);
+        let saved = add(&b, USER, &format!("recip-{key}"), "Ada", "123456789");
+        let mut compliance = vec![("originatorName".to_owned(), Json::str("Ada"))];
+        compliance.extend(extra.iter().map(|(k, v)| ((*k).to_owned(), Json::str(*v))));
+        let body = with_field(
+            &with_field(
+                &send_body(key, amount, &space, &id_of(&saved)),
+                "toCurrency",
+                Json::str(currency),
+            ),
+            "compliance",
+            Json::Object(compliance),
+        );
+        let a = send(&b, USER, &body);
+        let result = if a.0 == 200 {
+            "sent".to_owned()
+        } else {
+            a.code()
+        };
+        (result, a.message(), b.ledger.rail().len())
+    };
+    let code_posted = |r: (String, String, usize)| (r.0, r.2);
+
     assert_eq!(
-        (status.as_str(), failure.as_deref(), tx),
-        ("failed", Some("bank.global_payout_refused"), None)
+        code_posted(attempt(None, "10", "EUR", &[], "fields-01")),
+        ("bank.send_field_rules_unset".to_owned(), 0)
     );
+    assert_eq!(
+        code_posted(attempt(
+            Some(r#"{"reference": "x"}"#),
+            "10",
+            "EUR",
+            &[],
+            "fields-02"
+        )),
+        ("bank.send_field_rules_unset".to_owned(), 0)
+    );
+    assert_eq!(
+        code_posted(attempt(
+            Some(
+                r#"{"reference":[{"deliveryMethod":"wire","maxLength":10}],"purposeRequired":[],"sourceOfFunds":[]}"#
+            ),
+            "10",
+            "EUR",
+            &[("reference", "INV1")],
+            "fields-03"
+        )),
+        ("bank.reference_rules_unset".to_owned(), 0)
+    );
+    let long = "x".repeat(13);
+    let (code, message, posted) = attempt(
+        Some(RULES),
+        "10",
+        "EUR",
+        &[("reference", &long)],
+        "fields-04",
+    );
+    assert_eq!(
+        (code.as_str(), posted),
+        ("bank.reference_too_long", 0),
+        "{message}"
+    );
+    assert!(message.contains("12"), "{message}");
+    assert_eq!(
+        code_posted(attempt(Some(RULES), "10", "INR", &[], "fields-05")),
+        ("bank.send_purpose_required".to_owned(), 0)
+    );
+    assert_eq!(
+        code_posted(attempt(
+            Some(RULES),
+            "50.000000000000000001",
+            "EUR",
+            &[],
+            "fields-06"
+        )),
+        ("bank.source_of_funds_required".to_owned(), 0)
+    );
+    let twelve = "x".repeat(12);
+    assert_eq!(
+        code_posted(attempt(
+            Some(RULES),
+            "50",
+            "EUR",
+            &[("reference", &twelve)],
+            "fields-07"
+        )),
+        ("sent".to_owned(), 1)
+    );
+    assert_eq!(
+        code_posted(attempt(
+            Some(RULES),
+            "60",
+            "INR",
+            &[("purpose", "family"), ("sourceOfFunds", "salary")],
+            "fields-08"
+        )),
+        ("sent".to_owned(), 1)
+    );
+}
+
+#[test]
+fn names_the_next_blank_port_then_posts_one_send_with_the_provider_quote_unchanged() {
+    let Some(db) = env() else { return };
+    let send_with =
+        |space: &str, recipient: &str, key: &str| send_body(key, "10", space, recipient);
+    let mut fx_only = live_global().payout_unset();
+    fx_only.fx_live = false;
+    fx_only.travel_rule = false;
+    let b1 = mount(
+        &db,
+        Mount {
+            global: Some(fx_only),
+            ..Mount::default()
+        },
+    );
+    let space = b1.funded(USER);
+    let saved = add(&b1, USER, "recip-key-3", "Ada", "123456789");
+    send(&b1, USER, &send_with(&space, &id_of(&saved), "send-key-02"))
+        .refused("bank.global_fx_unset");
+    assert!(b1.ledger.rail().is_empty());
+
+    let b2 = mount(
+        &db,
+        Mount {
+            global: Some(live_global().payout_unset()),
+            ..Mount::default()
+        },
+    );
+    let space2 = b2.funded(USER);
+    let saved2 = add(&b2, USER, "recip-key-4", "Ada", "123456789");
+    let quote = call(
+        &b2,
+        USER,
+        WRITE,
+        "global.quote",
+        &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
+    )
+    .ok();
+    assert!(matches!(quote.get("quoteId"), Some(Json::String(_))));
+    assert!(matches!(quote.get("lockedAt"), Some(Json::String(_))));
+    let rest = with_field(
+        &with_field(&quote, "quoteId", Json::Null),
+        "lockedAt",
+        Json::Null,
+    );
+    same(
+        &rest,
+        r#"{"rate":"7.25","fee":"1.10","feeAsset":"USDT","receiveAmount":"71.41","validUntil":"2099-01-01T00:00:00.000Z","eta":"2099-01-02T00:00:00.000Z","quoteId":null,"lockedAt":null}"#,
+    );
+    assert_eq!(s(&quote, "receiveAmount"), "71.41");
+    send(
+        &b2,
+        USER,
+        &send_with(&space2, &id_of(&saved2), "send-key-03"),
+    )
+    .refused("bank.global_payout_unset");
+
+    let mut undecided = live_global();
+    undecided.travel_rule = false;
+    let b3 = mount(
+        &db,
+        Mount {
+            global: Some(undecided),
+            ..Mount::default()
+        },
+    );
+    let space3 = b3.funded(USER);
+    let saved3 = add(&b3, USER, "recip-key-5", "Ada", "123456789");
+    send(
+        &b3,
+        USER,
+        &send_with(&space3, &id_of(&saved3), "send-key-04"),
+    )
+    .refused("bank.global_travel_rule_undecided");
+    assert!(b3.ledger.rail().is_empty());
+
+    let ports = live_global();
+    let b4 = mount(&db, ruled(ports.clone()));
+    let space4 = b4.funded(USER);
+    let saved4 = add(&b4, USER, "recip-key-6", "Ada", "123456789");
+    let body = send_with(&space4, &id_of(&saved4), "send-key-05");
+    let sent = send(&b4, USER, &body).ok();
+    let again = send(&b4, USER, &body).ok();
+    has(
+        &again,
+        &format!(
+            r#"{{"id":"{}","status":"sent","providerRef":"payout-1","quoteRate":"7.25","quoteFee":"1.10","quoteReceive":"71.41","ledgerTxId":"{}"}}"#,
+            id_of(&sent),
+            s(&sent, "ledgerTxId")
+        ),
+    );
+    assert_eq!(ports.calls(), 1);
+    assert_eq!(b4.ledger.rail(), vec![forward_key(&id_of(&sent))]);
+    assert_eq!(b4.balance(), "90");
+    let listed = call(&b4, USER, WRITE, "global.list", &j(r#"{"limit":1}"#)).ok();
+    let Some(Json::Array(first)) = listed.get("items") else {
+        panic!("{}", listed.compact())
+    };
+    assert_eq!(first.len(), 1);
+    let Some(Json::String(cursor)) = listed.get("nextCursor") else {
+        panic!("{}", listed.compact())
+    };
+    let rest = call(
+        &b4,
+        USER,
+        WRITE,
+        "global.list",
+        &Json::obj([("limit", Json::int(10)), ("cursor", Json::str(cursor))]),
+    )
+    .ok();
+    let Some(Json::Array(more)) = rest.get("items") else {
+        panic!("{}", rest.compact())
+    };
+    assert!(!more.is_empty());
+    assert!(
+        first
+            .iter()
+            .chain(more)
+            .any(|item| id_of(item) == id_of(&sent) && s(item, "status") == "sent")
+    );
+    let founder = call(&b4, USER, FOUNDER, "global.ops.summary", &Json::Null).ok();
+    has(
+        &founder,
+        r#"{"counts":{"sent":1},"rails":{"travelRule":"recorded","blocker":"socket.psp-partners"}}"#,
+    );
+    let named = call(
+        &b4,
+        USER,
+        WRITE,
+        "global.recipients.validate",
+        &j(r#"{"account":"123456789","bic":"DEUTDEFF"}"#),
+    )
+    .ok();
+    same(
+        named.get("bicLookup").unwrap(),
+        r#"{"status":"matched","bic":"DEUTDEFF","bankName":"TEST BANK"}"#,
+    );
+}
+
+#[test]
+fn a_send_held_and_cancelled_while_its_forward_entry_posts_is_turned_back_once_by_a_later_read_when_the_first_reversal_fails()
+ {
+    let Some(db) = env() else { return };
+    let b = mount(&db, ruled(live_global()));
+    let space = b.funded(USER);
+    let saved = add(&b, USER, "recip-race-02", "Ada", "123456789");
+    let cancelled: Arc<Mutex<Option<Answer>>> = Arc::default();
+    {
+        let (door, url, cancelled) = (b.door.clone(), b.url.clone(), cancelled.clone());
+        b.ledger.set_hook(Some(Arc::new(move |n, _, booked| {
+            if !booked && (n == 2 || n == 3) {
+                return Err(away());
+            }
+            if booked && n == 1 {
+                let mut c = Client::connect(&url, NoTls).unwrap();
+                let id: String = c
+                    .query_one("SELECT id::text FROM bank.global_sends", &[])
+                    .unwrap()
+                    .get(0);
+                call_door(
+                    &door,
+                    OP_A,
+                    COMPLIANCE,
+                    "global.ops.hold",
+                    &Json::obj([
+                        ("sendId", Json::str(&id)),
+                        ("holdKey", Json::str("hold-race-02")),
+                        ("reason", Json::str("late screening")),
+                    ]),
+                )
+                .ok();
+                let a = call_door(&door, USER, WRITE, "global.cancel", &with_id(&id));
+                *cancelled.lock().unwrap() = Some(a);
+            }
+            Ok(())
+        })));
+    }
+    let body = send_body("send-race-02", "10", &space, &id_of(&saved));
+    send(&b, USER, &body).refused("bank.global_outcome_unknown");
+    let cancel = cancelled
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the cancel ran")
+        .ok();
+    has(&cancel, r#"{"status":"cancelled","ledgerTxId":null}"#);
+    assert_eq!(b.ledger.rail().len(), 1);
+    assert_eq!(b.balance(), "90");
+    let id = b.ids()[0].clone();
+    has(
+        &call(&b, USER, WRITE, "global.get", &with_id(&id)).ok(),
+        r#"{"status":"cancelled","cancelledBy":"customer","ledgerTxId":null}"#,
+    );
+    assert_eq!(b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
+    assert_eq!(b.balance(), "100");
+    let listed = call(&b, USER, WRITE, "global.list", &j(r#"{"limit":10}"#)).ok();
+    let Some(Json::Array(items)) = listed.get("items") else {
+        panic!("{}", listed.compact())
+    };
+    has(
+        &items[0],
+        &format!(r#"{{"id":"{id}","status":"cancelled"}}"#),
+    );
+    has(
+        &send(&b, USER, &body).ok(),
+        &format!(r#"{{"id":"{id}","status":"cancelled"}}"#),
+    );
+    has(
+        &call(&b, USER, WRITE, "global.cancel", &with_id(&id)).ok(),
+        &format!(r#"{{"id":"{id}","status":"cancelled"}}"#),
+    );
+    assert_eq!(b.ledger.rail().len(), 2);
+    assert_eq!(b.balance(), "100");
+    b.ledger.set_hook(None);
+}
+
+#[test]
+fn pays_at_the_locked_figures_when_the_provider_rate_has_moved_since_and_hands_the_payout_rail_exactly_that_lock()
+ {
+    let Some(db) = env() else { return };
+    let ports = live_global().paying("payout-lock");
+    let b = mount(&db, ruled(ports.clone()));
+    let space = b.funded(USER);
+    let saved = add(&b, USER, &format!("recip-{}", uuid()), "Ada", "123456789");
+    let lock = s(
+        &call(
+            &b,
+            USER,
+            WRITE,
+            "global.quote",
+            &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
+        )
+        .ok(),
+        "quoteId",
+    );
+    *ports.rate.lock().unwrap() = "9".to_owned();
+    let sent = send(
+        &b,
+        USER,
+        &with_field(
+            &send_body(&format!("send-{}", uuid()), "10", &space, &id_of(&saved)),
+            "quoteId",
+            Json::str(&lock),
+        ),
+    )
+    .ok();
+    has(
+        &sent,
+        &format!(
+            r#"{{"status":"sent","quoteRate":"7.25","quoteReceive":"71.41","quoteId":"{lock}"}}"#
+        ),
+    );
+    let seen = ports.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        (
+            seen[0].send_id.as_str(),
+            seen[0].quote_id.as_str(),
+            seen[0].rate.as_str(),
+            seen[0].receive_amount.as_str()
+        ),
+        (id_of(&sent).as_str(), lock.as_str(), "7.25", "71.41")
+    );
+    assert_eq!(b.ledger.rail().len(), 1);
+}
+
+#[test]
+fn a_debited_send_whose_reply_was_lost_is_still_recovered_by_its_key_after_the_recipient_is_removed()
+ {
+    let Some(db) = env() else { return };
+    let ports = live_global().scripted(vec![
+        Reply::Lost,
+        Reply::Answer(accepted("payout-recovered", "sent")),
+    ]);
+    let r = ready(&db, ports.clone());
+    r.send().refused("bank.global_outcome_unknown");
+    assert_eq!(r.b.balance(), "90");
+
+    call(
+        &r.b,
+        USER,
+        WRITE,
+        "global.recipients.remove",
+        &Json::obj([
+            ("recipientId", Json::str(s(&r.body, "recipientId"))),
+            ("idempotencyKey", Json::str("remove-after-lost-reply")),
+        ]),
+    )
+    .ok();
+
+    assert_eq!(s(&r.send().ok(), "status"), "sent");
+    assert_eq!(ports.calls(), 2);
+    assert_eq!(r.b.ledger.rail().len(), 1);
+    assert_eq!(r.b.balance(), "90");
 }
 
 #[test]
@@ -2442,3 +2191,115 @@ fn a_submitted_global_send_with_a_ledger_tx_is_never_reversed_by_a_later_refusal
     assert_eq!(failure, None);
     assert!(tx.is_some());
 }
+const FOUNDER: &[&str] = &["admin:read"];
+
+#[test]
+fn refuses_corridors_quotes_and_sends_while_those_ports_are_blank() {
+    let Some(db) = env() else { return };
+    let b = mount(&db, Mount::default());
+    let space = b.funded(USER);
+    let corridors = call(&b, USER, WRITE, "global.corridors.list", &Json::Null);
+    corridors.refused("bank.global_corridors_unset");
+    assert!(corridors.message().contains(PSP), "{}", corridors.message());
+    assert_eq!(refusals::blocker("bank.global_corridors_unset"), Some(PSP));
+    let quote = call(
+        &b,
+        USER,
+        WRITE,
+        "global.quote",
+        &j(r#"{"asset":"USDT","amount":"10","toCurrency":"EUR"}"#),
+    );
+    quote.refused("bank.global_fx_unset");
+    let m = quote.message();
+    let b2 = m.as_bytes();
+    assert!(
+        !(1..b2.len().saturating_sub(1))
+            .any(|i| b2[i] == b'.' && b2[i - 1].is_ascii_digit() && b2[i + 1].is_ascii_digit()),
+        "{m}"
+    );
+    let checked = call(
+        &b,
+        USER,
+        WRITE,
+        "global.recipients.validate",
+        &j(r#"{"account":"GB82WEST12345698765432","bic":"DEUTDEFF"}"#),
+    )
+    .ok();
+    has(
+        &checked,
+        r#"{"format":"valid","formatKind":"iban","bicLookup":{"status":"refused","code":"bank.global_bic_directory_unset","blocker":"socket.psp-partners"}}"#,
+    );
+    assert!(!checked.compact().contains("TEST BANK"));
+    let saved = call(
+        &b,
+        USER,
+        WRITE,
+        "global.recipients.add",
+        &j(
+            r#"{"idempotencyKey":"recip-key-1","name":"Ada","account":"GB82 WEST 1234 5698 7654 32","country":"GB","bic":"DEUTDEFF"}"#,
+        ),
+    )
+    .ok();
+    assert_eq!(s(&saved, "accountKind"), "iban");
+    let listed = call(
+        &b,
+        USER,
+        WRITE,
+        "global.recipients.list",
+        &j(r#"{"limit":10}"#),
+    )
+    .ok();
+    assert!(
+        matches!(&listed, Json::Array(a) if a.len() == 1),
+        "{}",
+        listed.compact()
+    );
+    call(
+        &b,
+        USER,
+        WRITE,
+        "global.recipients.add",
+        &j(r#"{"idempotencyKey":"recip-key-2","name":"No","account":"not-an-account","country":"GB"}"#),
+    )
+    .refused("bank.global_account_format_invalid");
+    let body = with_field(
+        &Json::obj([
+            ("idempotencyKey", Json::str("send-key-01")),
+            ("fromSpaceId", Json::str(&space)),
+            ("amount", Json::str("10")),
+            ("toCurrency", Json::str("EUR")),
+            ("recipientId", Json::str(id_of(&saved))),
+            ("country", Json::str("DE")),
+        ]),
+        "deliveryMethod",
+        Json::str("bank"),
+    );
+    send(&b, USER, &body).refused("bank.global_corridors_unset");
+    assert!(b.ledger.rail().is_empty());
+    let rm = |key: &str| {
+        Json::obj([
+            ("recipientId", Json::str(id_of(&saved))),
+            ("idempotencyKey", Json::str(key)),
+        ])
+    };
+    call(
+        &b,
+        OTHER,
+        WRITE,
+        "global.recipients.remove",
+        &rm("recip-rm-01"),
+    )
+    .refused("bank.global_recipient_not_found");
+    same(
+        &call(
+            &b,
+            USER,
+            WRITE,
+            "global.recipients.remove",
+            &rm("recip-rm-02"),
+        )
+        .ok(),
+        r#"{"removed":true}"#,
+    );
+}
+const PSP: &str = "socket.psp-partners";

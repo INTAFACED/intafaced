@@ -36,7 +36,6 @@ export async function hybridKeyFingerprint(key: HybridPublicKey): Promise<string
 }
 
 export const DEVICE_SIGNED_ACTIONS = {
-  'bank.step_up.ramps.setWithdrawDestination': 'address',
   'pay.step_up.payoutDestination.set': 'address',
   'trade.step_up.venue.agentAccount': 'agent-key',
   'trade.step_up.venue.agentConnect': 'agent-key',

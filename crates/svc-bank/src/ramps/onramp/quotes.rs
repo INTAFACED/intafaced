@@ -3,14 +3,14 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, is_js_whitespace, js_trim, parse_amount};
 use service_kit::time::Instant;
 
-use super::ports::{FeeAsk, Instruction, OpenAsk, QuoteAsk};
-use super::rails::{self, refuse_fiat};
+use super::ports::{Instruction, OpenAsk, QuoteAsk, QuoteSource};
+use super::rails::{self};
 use super::shape::js_len;
 use super::{Deps, Onramp};
 use crate::earn::ms;
 use crate::errors::Refusal;
 use crate::partner::refuse;
-use crate::ramps::refs::{is_bank_destination_ref, is_evm_address_ref};
+use crate::ramps::refs::is_bank_destination_ref;
 use crate::spaces::space::{at, in_tx, pg, with};
 
 fn quote_cols() -> String {
@@ -171,26 +171,6 @@ impl CustomerOnramp {
         ])
     }
 
-    pub fn create_json(&self) -> Json {
-        Json::obj([
-            ("onrampId", Json::str(self.id.clone())),
-            ("quoteId", Json::str(self.quote_id.clone())),
-            ("assetId", Json::str(self.asset_id.clone())),
-            ("amount", Json::str(format_amount(self.amount))),
-            ("method", Json::str(self.method.clone())),
-            ("payAmount", Json::str(format_amount(self.pay_amount))),
-            ("fee", Json::str(format_amount(self.fee))),
-            ("rate", Json::str(format_amount(self.rate))),
-            ("payCurrency", Json::str(self.pay_currency.clone())),
-            ("status", Json::str("pending_payment")),
-            ("simulated", Json::Bool(true)),
-            ("partnerRail", Json::str(self.partner_rail.clone())),
-            ("hostedUrl", self.hosted()),
-            ("bankInstructions", self.bank_json()),
-            ("createdAt", Json::str(self.created_at.iso())),
-        ])
-    }
-
     pub fn add_money_json(&self) -> Json {
         Json::obj([
             ("onrampId", Json::str(self.id.clone())),
@@ -302,23 +282,12 @@ pub fn quote_onramp(d: &Deps<'_>, o: &Onramp, ask: &OnrampAsk<'_>) -> Result<Quo
             "On-ramp country must be two letters",
         ));
     }
-    let stand_in =
+    let Some(source) =
         o.w.stand_in
             .as_ref()
-            .filter(|s| s.covers(ask.asset_id, ask.method, &country));
-    if stand_in.is_none() {
-        rails::assert_fiat_socket_when_none(&o.programme())?;
-        rails::resolve_rail_id(o.w.pay_fiat.as_ref(), "onramp")?;
-    }
-    let source: &dyn super::ports::QuoteSource = match (stand_in, o.w.quotes.as_deref()) {
-        (Some(s), _) => s,
-        (None, Some(q)) => q,
-        (None, None) => {
-            return Err(refuse(
-                "bank.onramp_rate_unset",
-                "On-ramp quote has no rate or fee source. socket.psp-partners is not a price. No pay amount, fee, or rate is invented.",
-            ));
-        }
+            .filter(|s| s.covers(ask.asset_id, ask.method, &country))
+    else {
+        return Err(rails::refuse_fiat());
     };
     assert_test_fee_known(d, ask.user_id)?;
     let Some(terms) = source.quote(
@@ -676,72 +645,4 @@ pub fn onramps_by_ids(
         )
         .map_err(|e| pg(&e))?;
     rows.iter().map(CustomerOnramp::from_row).collect()
-}
-
-pub fn quote_offramp(
-    d: &Deps<'_>,
-    o: &Onramp,
-    asset_id: &str,
-    amount: &str,
-    kind: &str,
-    destination_ref: &str,
-) -> Result<Json, Refusal> {
-    if kind == "fiat" {
-        return Err(refuse_fiat());
-    }
-    let amount = positive(amount, "Off-ramp amount", "bank.ramp_invalid_amount")?;
-    assert_asset(asset_id)?;
-    let destination_ref = js_trim(destination_ref);
-    if !is_evm_address_ref(destination_ref) {
-        return Err(refuse(
-            "bank.ramp_invalid_destination",
-            "Crypto off-ramp quote destination must be an EVM address",
-        ));
-    }
-    rails::assert_crypto(&o.programme())?;
-    let unset = "bank.offramp_fee_unset";
-    let Some(fees) = o.w.fees.as_deref() else {
-        return Err(refuse(
-            unset,
-            "No off-ramp fee schedule is published for the crypto ledger half. A zero fee is not assumed, and no net amount is returned.",
-        ));
-    };
-    let Some(terms) = fees.quote(
-        &FeeAsk {
-            asset_id: asset_id.to_owned(),
-            amount: format_amount(amount),
-            destination_ref: destination_ref.to_owned(),
-        },
-        d.now,
-    )?
-    else {
-        return Err(refuse(
-            unset,
-            "The fee source returned no off-ramp quote. A zero fee is not assumed, and no net amount is returned.",
-        ));
-    };
-    let fee = non_negative(&terms.fee, "Off-ramp fee", unset)?;
-    let net = positive(&terms.net_amount, "Off-ramp net amount", unset)?;
-    if fee.checked_add(net) != Some(amount) {
-        return Err(refuse(
-            "bank.offramp_fee_inconsistent",
-            "The fee source published a fee and net that do not add up to the amount. The numbers are not adjusted.",
-        ));
-    }
-    let Some(expires_at) = terms.expires_at.filter(|e| e.0 > d.now.0) else {
-        return Err(refuse(
-            unset,
-            "The fee source did not publish a future expiry",
-        ));
-    };
-    Ok(Json::obj([
-        ("assetId", Json::str(asset_id)),
-        ("amount", Json::str(format_amount(amount))),
-        ("kind", Json::str("crypto")),
-        ("destinationRef", Json::str(destination_ref)),
-        ("fee", Json::str(format_amount(fee))),
-        ("netAmount", Json::str(format_amount(net))),
-        ("expiresAt", Json::str(expires_at.iso())),
-        ("simulated", Json::Bool(true)),
-    ]))
 }

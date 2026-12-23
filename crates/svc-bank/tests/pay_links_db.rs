@@ -12,7 +12,6 @@
 )]
 
 use crate::support;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -21,7 +20,6 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
-use service_kit::time::Instant;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
@@ -39,9 +37,11 @@ use svc_bank::transfers::ports::{
     AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, NoBus,
     PartyHandles, RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
 };
-use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring};
+use svc_bank::transfers::{Settings, Wiring as TransfersWiring};
 
+use service_kit::time::Instant;
 use support::TestDb;
+use svc_bank::transfers::{self};
 
 const SECRET: &str = "a-bank-pay-links-db-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-pay-links-db-internal-secret-long-enough";
@@ -141,6 +141,7 @@ impl Book {
     fn unsure(&self, on: bool) {
         self.0.lock().unwrap().unsure = on;
     }
+
     fn book_key(&self, key: &str) {
         self.0.lock().unwrap().journal.push((
             key.to_owned(),
@@ -331,13 +332,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -430,9 +425,15 @@ impl Bank {
         self.ledger.fund(user, amount);
         id
     }
+    fn sends_for(&self, link: &str) -> i64 {
+        self.count(&format!(
+            "SELECT count(*) FROM bank.personal_transfers WHERE transfer_id = 'paylink:{link}' \
+                OR transfer_id LIKE 'paylink:{link}:%'"
+        ))
+    }
+
     fn deps<T>(&self, handles: bool, now: Instant, f: impl FnOnce(&transfers::Deps<'_>) -> T) -> T {
         let partner = partner_wiring();
-        let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, handles);
         let store = self.db.store();
         let custody = partner.custody(&store);
@@ -441,16 +442,9 @@ impl Bank {
             ledger: &self.ledger,
             custody: &custody,
             partner: &partner,
-            spaces: &spaces,
             w: &w,
             now,
         })
-    }
-    fn sends_for(&self, link: &str) -> i64 {
-        self.count(&format!(
-            "SELECT count(*) FROM bank.personal_transfers WHERE transfer_id = 'paylink:{link}' \
-                OR transfer_id LIKE 'paylink:{link}:%'"
-        ))
     }
 }
 
@@ -677,103 +671,6 @@ fn a_member_makes_one_personal_link_and_a_retried_create_returns_it() {
         "{states:?}"
     );
     assert!(list(&b, BOB).is_empty(), "a list is the owner's own");
-}
-
-// Catches: a link made with an amount but no asset, an expiry in the past, a control character in its note, or for someone who cannot receive (or while identity cannot say); each is a handler check the input schema cannot express.
-#[test]
-fn a_create_refuses_what_it_cannot_honour() {
-    let Some(b) = bank() else { return };
-    create(
-        &b,
-        ADA,
-        &[
-            ("kind", "one_time"),
-            ("clientKey", "no-asset-1"),
-            ("amount", "5"),
-        ],
-    )
-    .refused("bank.pay_link_amount_needs_asset");
-    create(
-        &b,
-        ADA,
-        &[
-            ("kind", "one_time"),
-            ("clientKey", "past-expiry-1"),
-            ("expiresAt", "2020-01-01T00:00:00Z"),
-        ],
-    )
-    .refused("bank.pay_link_expiry_past");
-    create(
-        &b,
-        ADA,
-        &[
-            ("kind", "one_time"),
-            ("clientKey", "bad-note-1"),
-            ("note", "a\u{7}b"),
-        ],
-    )
-    .refused("bank.personal_note_invalid");
-    create(
-        &b,
-        GONE,
-        &[("kind", "personal"), ("clientKey", "gone-personal")],
-    )
-    .refused("bank.recipient_cannot_receive");
-    *b.identity.0.recipient_failure.lock().unwrap() = Some(RecipientUnavailable {
-        message: "IDENTITY_URL is unset (LOCAL TEST)".to_owned(),
-        unset: true,
-    });
-    create(
-        &b,
-        ADA,
-        &[("kind", "personal"), ("clientKey", "unset-check")],
-    )
-    .refused("bank.recipient_check_unset");
-    *b.identity.0.recipient_failure.lock().unwrap() = Some(RecipientUnavailable {
-        message: "identity timed out (LOCAL TEST)".to_owned(),
-        unset: false,
-    });
-    create(
-        &b,
-        ADA,
-        &[("kind", "personal"), ("clientKey", "down-check")],
-    )
-    .refused("bank.recipient_check_unavailable");
-    *b.identity.0.recipient_failure.lock().unwrap() = None;
-    create(&b, ADA, &[("kind", "forever"), ("clientKey", "bad-kind-1")]).refused("Invalid option");
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.pay_links"),
-        0,
-        "no link was made"
-    );
-}
-
-// Catches: a payer shown the wrong payee or amount, or a payee named while identity is unwired or has no handle for them, before money moves; only the handler joins the link to identity.
-#[test]
-fn anyone_signed_in_resolves_a_link_to_its_payee_and_amount() {
-    let Some(b) = bank() else { return };
-    let link = one_time(&b, ADA, "dinner-resolve", "12.5");
-    let seen = resolve(&b, BOB, &link).ok();
-    assert_eq!(s(&seen, "payeeHandle"), "ada");
-    assert_eq!(s(&seen, "payeeUserId"), ADA);
-    assert_eq!(s(&seen, "amount"), "12.5");
-    assert_eq!(s(&seen, "assetId"), "USDT");
-    assert_eq!(s(&seen, "note"), "Dinner");
-    assert_eq!(s(&seen, "kind"), "one_time");
-    assert_eq!(s(&seen, "yours"), "false");
-    assert_eq!(s(&resolve(&b, ADA, &link).ok(), "yours"), "true");
-    resolve(&b, BOB, "abcdefghijklmnopqrst").refused("bank.pay_link_not_found");
-
-    let now = door::system_now();
-    let unset = b
-        .deps(false, now, |d| pay_links::resolve(d, BOB, &link))
-        .unwrap_err();
-    assert!(
-        format!("{unset:?}").contains("bank.party_handles_unset"),
-        "{unset:?}"
-    );
-    b.identity.0.handles.lock().unwrap().remove(ADA);
-    resolve(&b, BOB, &link).refused("bank.recipient_cannot_receive");
 }
 
 // Catches: a one-time link paid twice (a retry or a second payer making a second send), or the money going anywhere but the owner; the money path is shared, and only this flow ties it to the link.
@@ -1018,31 +915,6 @@ fn a_pay_refuses_each_way_it_cannot_send() {
     );
 }
 
-// Catches: a payer with too little money holding a one-time link's claim forever, so its owner is never paid; the release depends on the send path's own outcome, which no other test reads.
-#[test]
-fn a_payer_who_cannot_pay_does_not_burn_a_one_time_link() {
-    let Some(b) = bank() else { return };
-    b.primary(ADA);
-    let poor = b.funded(CY, "1");
-    let from = b.funded(BOB, "100");
-    let link = one_time(&b, ADA, "dinner-poor", "12.5");
-
-    let short = pay(&b, CY, &[("linkId", &link), ("fromSpaceId", &poor)]);
-    short.refused("bank.insufficient_funds");
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.pay_links WHERE link_id = '{link}' AND claimed_by IS NULL"
-        )),
-        1,
-        "the claim was released: nothing was sent under it"
-    );
-    resolve(&b, BOB, &link).ok();
-    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).ok();
-    assert_eq!(b.ledger.available(ADA), "12.5");
-    assert_eq!(b.ledger.available(CY), "1");
-    assert_eq!(b.sends_for(&link), 1);
-}
-
 // Catches: a claim released, or taken over, while its send may still post, which would let a second payer send too; or a claim never freed once the send path itself abandons the reservation.
 #[test]
 fn a_send_the_ledger_left_unsure_holds_the_link_until_the_send_path_would_abandon_it() {
@@ -1077,88 +949,6 @@ fn a_send_the_ledger_left_unsure_holds_the_link_until_the_send_path_would_abando
     assert_eq!(b.ledger.available(CY), "1");
     assert_eq!(b.sends_for(&link), 1);
     assert_eq!(b.ledger.keys_with(&link).len(), 1);
-}
-
-// Catches: a second payer taking a one-time link while the first payer's send is within its in-flight bound, while the ledger cannot be read, or after the ledger already holds the send; floor 3: whose money is stranded if this crashes here.
-#[test]
-fn a_claim_whose_send_may_still_land_holds_the_link() {
-    let Some(b) = bank() else { return };
-    b.primary(ADA);
-    let from = b.funded(BOB, "100");
-    let link = one_time(&b, ADA, "dinner-held", "12.5");
-    let claim = |minutes: i64| {
-        b.sql(&format!(
-            "UPDATE bank.pay_links SET claimed_by = '{DEE}', claim_transfer_id = 'paylink:{link}', \
-             claimed_at = now() - interval '{minutes} minutes' WHERE link_id = '{link}'"
-        ));
-    };
-
-    claim(1);
-    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).refused("bank.pay_link_spent");
-
-    claim(60);
-    b.ledger.unreadable(true);
-    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).refused("bank.pay_link_spent");
-    b.ledger.unreadable(false);
-
-    b.ledger
-        .book_key(&format!("bank.transfer.p2p:paylink:{link}:0"));
-    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).refused("bank.pay_link_spent");
-    assert_eq!(b.ledger.available(BOB), "100");
-
-    let Some(b) = bank() else { return };
-    b.primary(ADA);
-    let from = b.funded(BOB, "100");
-    let link = one_time(&b, ADA, "dinner-stale", "12.5");
-    b.sql(&format!(
-        "UPDATE bank.pay_links SET claimed_by = '{DEE}', claim_transfer_id = 'paylink:{link}', \
-         claimed_at = now() - interval '60 minutes' WHERE link_id = '{link}'"
-    ));
-    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).ok();
-    assert_eq!(
-        b.ledger.available(ADA),
-        "12.5",
-        "a stale claim that never sent is taken over"
-    );
-}
-
-// Catches: concurrent payers each claiming a one-time link and each sending; a lost lock or a per-payer key would let that through, and only concurrent pays on a real database show it.
-#[test]
-fn a_one_time_link_produces_at_most_one_send_when_payers_race() {
-    let Some(b) = bank() else { return };
-    b.primary(ADA);
-    let payers: Vec<(&str, String)> = [BOB, CY, DEE, EVE]
-        .iter()
-        .map(|u| (*u, b.funded(u, "100")))
-        .collect();
-    for round in 0..3 {
-        let link = one_time(&b, ADA, &format!("race-round-{round}"), "7");
-        let before = b.ledger.total();
-        let answers: Vec<Answer> = std::thread::scope(|sc| {
-            let handles: Vec<_> = payers
-                .iter()
-                .flat_map(|(u, from)| [(*u, from.clone()), (*u, from.clone())])
-                .map(|(u, from)| {
-                    let b = &b;
-                    let link = link.clone();
-                    sc.spawn(move || pay(b, u, &[("linkId", &link), ("fromSpaceId", &from)]))
-                })
-                .collect();
-            handles.into_iter().map(|h| h.join().unwrap()).collect()
-        });
-        let won: Vec<&Answer> = answers.iter().filter(|a| a.0 == 200).collect();
-        assert!(!won.is_empty(), "someone paid: {answers:?}");
-        let txs: std::collections::BTreeSet<String> =
-            won.iter().map(|a| s(&a.ok(), "ledgerTxId")).collect();
-        assert_eq!(txs.len(), 1, "every success is the one send: {answers:?}");
-        for a in answers.iter().filter(|a| a.0 != 200) {
-            a.refused("bank.pay_link_spent");
-        }
-        assert_eq!(b.sends_for(&link), 1);
-        assert_eq!(b.ledger.keys_with(&link).len(), 1);
-        assert_eq!(b.ledger.total(), before, "the book neither gains nor loses");
-    }
-    assert_eq!(b.ledger.available(ADA), "21");
 }
 
 /// A small, seeded generator (no library): xorshift64*.
@@ -1246,4 +1036,208 @@ fn random_pays_retries_revokes_and_failures_never_send_a_one_time_link_twice() {
         paid, spent,
         "every send to the owner is one link's one send"
     );
+}
+
+// Catches: a link made with an amount but no asset, an expiry in the past, a control character in its note, or for someone who cannot receive (or while identity cannot say); each is a handler check the input schema cannot express.
+#[test]
+fn a_create_refuses_what_it_cannot_honour() {
+    let Some(b) = bank() else { return };
+    create(
+        &b,
+        ADA,
+        &[
+            ("kind", "one_time"),
+            ("clientKey", "no-asset-1"),
+            ("amount", "5"),
+        ],
+    )
+    .refused("bank.pay_link_amount_needs_asset");
+    create(
+        &b,
+        ADA,
+        &[
+            ("kind", "one_time"),
+            ("clientKey", "past-expiry-1"),
+            ("expiresAt", "2020-01-01T00:00:00Z"),
+        ],
+    )
+    .refused("bank.pay_link_expiry_past");
+    create(
+        &b,
+        ADA,
+        &[
+            ("kind", "one_time"),
+            ("clientKey", "bad-note-1"),
+            ("note", "a\u{7}b"),
+        ],
+    )
+    .refused("bank.personal_note_invalid");
+    create(
+        &b,
+        GONE,
+        &[("kind", "personal"), ("clientKey", "gone-personal")],
+    )
+    .refused("bank.recipient_cannot_receive");
+    *b.identity.0.recipient_failure.lock().unwrap() = Some(RecipientUnavailable {
+        message: "IDENTITY_URL is unset (LOCAL TEST)".to_owned(),
+        unset: true,
+    });
+    create(
+        &b,
+        ADA,
+        &[("kind", "personal"), ("clientKey", "unset-check")],
+    )
+    .refused("bank.recipient_check_unset");
+    *b.identity.0.recipient_failure.lock().unwrap() = Some(RecipientUnavailable {
+        message: "identity timed out (LOCAL TEST)".to_owned(),
+        unset: false,
+    });
+    create(
+        &b,
+        ADA,
+        &[("kind", "personal"), ("clientKey", "down-check")],
+    )
+    .refused("bank.recipient_check_unavailable");
+    *b.identity.0.recipient_failure.lock().unwrap() = None;
+    create(&b, ADA, &[("kind", "forever"), ("clientKey", "bad-kind-1")]).refused("Invalid option");
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.pay_links"),
+        0,
+        "no link was made"
+    );
+}
+
+// Catches: a payer shown the wrong payee or amount, or a payee named while identity is unwired or has no handle for them, before money moves; only the handler joins the link to identity.
+#[test]
+fn anyone_signed_in_resolves_a_link_to_its_payee_and_amount() {
+    let Some(b) = bank() else { return };
+    let link = one_time(&b, ADA, "dinner-resolve", "12.5");
+    let seen = resolve(&b, BOB, &link).ok();
+    assert_eq!(s(&seen, "payeeHandle"), "ada");
+    assert_eq!(s(&seen, "payeeUserId"), ADA);
+    assert_eq!(s(&seen, "amount"), "12.5");
+    assert_eq!(s(&seen, "assetId"), "USDT");
+    assert_eq!(s(&seen, "note"), "Dinner");
+    assert_eq!(s(&seen, "kind"), "one_time");
+    assert_eq!(s(&seen, "yours"), "false");
+    assert_eq!(s(&resolve(&b, ADA, &link).ok(), "yours"), "true");
+    resolve(&b, BOB, "abcdefghijklmnopqrst").refused("bank.pay_link_not_found");
+
+    let now = door::system_now();
+    let unset = b
+        .deps(false, now, |d| pay_links::resolve(d, BOB, &link))
+        .unwrap_err();
+    assert!(
+        format!("{unset:?}").contains("bank.party_handles_unset"),
+        "{unset:?}"
+    );
+    b.identity.0.handles.lock().unwrap().remove(ADA);
+    resolve(&b, BOB, &link).refused("bank.recipient_cannot_receive");
+}
+
+// Catches: a payer with too little money holding a one-time link's claim forever, so its owner is never paid; the release depends on the send path's own outcome, which no other test reads.
+#[test]
+fn a_payer_who_cannot_pay_does_not_burn_a_one_time_link() {
+    let Some(b) = bank() else { return };
+    b.primary(ADA);
+    let poor = b.funded(CY, "1");
+    let from = b.funded(BOB, "100");
+    let link = one_time(&b, ADA, "dinner-poor", "12.5");
+
+    let short = pay(&b, CY, &[("linkId", &link), ("fromSpaceId", &poor)]);
+    short.refused("bank.insufficient_funds");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.pay_links WHERE link_id = '{link}' AND claimed_by IS NULL"
+        )),
+        1,
+        "the claim was released: nothing was sent under it"
+    );
+    resolve(&b, BOB, &link).ok();
+    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).ok();
+    assert_eq!(b.ledger.available(ADA), "12.5");
+    assert_eq!(b.ledger.available(CY), "1");
+    assert_eq!(b.sends_for(&link), 1);
+}
+
+// Catches: a second payer taking a one-time link while the first payer's send is within its in-flight bound, while the ledger cannot be read, or after the ledger already holds the send; floor 3: whose money is stranded if this crashes here.
+#[test]
+fn a_claim_whose_send_may_still_land_holds_the_link() {
+    let Some(b) = bank() else { return };
+    b.primary(ADA);
+    let from = b.funded(BOB, "100");
+    let link = one_time(&b, ADA, "dinner-held", "12.5");
+    let claim = |minutes: i64| {
+        b.sql(&format!(
+            "UPDATE bank.pay_links SET claimed_by = '{DEE}', claim_transfer_id = 'paylink:{link}', \
+             claimed_at = now() - interval '{minutes} minutes' WHERE link_id = '{link}'"
+        ));
+    };
+
+    claim(1);
+    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).refused("bank.pay_link_spent");
+
+    claim(60);
+    b.ledger.unreadable(true);
+    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).refused("bank.pay_link_spent");
+    b.ledger.unreadable(false);
+
+    b.ledger
+        .book_key(&format!("bank.transfer.p2p:paylink:{link}:0"));
+    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).refused("bank.pay_link_spent");
+    assert_eq!(b.ledger.available(BOB), "100");
+
+    let Some(b) = bank() else { return };
+    b.primary(ADA);
+    let from = b.funded(BOB, "100");
+    let link = one_time(&b, ADA, "dinner-stale", "12.5");
+    b.sql(&format!(
+        "UPDATE bank.pay_links SET claimed_by = '{DEE}', claim_transfer_id = 'paylink:{link}', \
+         claimed_at = now() - interval '60 minutes' WHERE link_id = '{link}'"
+    ));
+    pay(&b, BOB, &[("linkId", &link), ("fromSpaceId", &from)]).ok();
+    assert_eq!(
+        b.ledger.available(ADA),
+        "12.5",
+        "a stale claim that never sent is taken over"
+    );
+}
+
+// Catches: concurrent payers each claiming a one-time link and each sending; a lost lock or a per-payer key would let that through, and only concurrent pays on a real database show it.
+#[test]
+fn a_one_time_link_produces_at_most_one_send_when_payers_race() {
+    let Some(b) = bank() else { return };
+    b.primary(ADA);
+    let payers: Vec<(&str, String)> = [BOB, CY, DEE, EVE]
+        .iter()
+        .map(|u| (*u, b.funded(u, "100")))
+        .collect();
+    for round in 0..3 {
+        let link = one_time(&b, ADA, &format!("race-round-{round}"), "7");
+        let before = b.ledger.total();
+        let answers: Vec<Answer> = std::thread::scope(|sc| {
+            let handles: Vec<_> = payers
+                .iter()
+                .flat_map(|(u, from)| [(*u, from.clone()), (*u, from.clone())])
+                .map(|(u, from)| {
+                    let b = &b;
+                    let link = link.clone();
+                    sc.spawn(move || pay(b, u, &[("linkId", &link), ("fromSpaceId", &from)]))
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let won: Vec<&Answer> = answers.iter().filter(|a| a.0 == 200).collect();
+        assert!(!won.is_empty(), "someone paid: {answers:?}");
+        let txs: std::collections::BTreeSet<String> =
+            won.iter().map(|a| s(&a.ok(), "ledgerTxId")).collect();
+        assert_eq!(txs.len(), 1, "every success is the one send: {answers:?}");
+        for a in answers.iter().filter(|a| a.0 != 200) {
+            a.refused("bank.pay_link_spent");
+        }
+        assert_eq!(b.sends_for(&link), 1);
+        assert_eq!(b.ledger.keys_with(&link).len(), 1);
+        assert_eq!(b.ledger.total(), before, "the book neither gains nor loses");
+    }
+    assert_eq!(b.ledger.available(ADA), "21");
 }

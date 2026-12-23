@@ -1187,9 +1187,7 @@ services:
       # on. Off, svc-bank refuses a customer-balance post by name (bank.no_partner_bank) before svc-ledger would, and a card
       # authorisation no partner holds refuses bank.partner_unset. One value for both services, so they never disagree.
       LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
-      # Identity affiliate accrue/payout after loan house fees. env.ts is
-      # optional with no localhost default; unset is a noop port. Fleet
-      # identity only — not a rate, not JWT restamp, not #2194 quote/sweep keys.
+      # Identity answers who a handle is, step-up approvals and account state.
       IDENTITY_URL: http://svc-identity:4002
       # Access-token lifetime + iss/aud. Identity / authEnvSchema already
       # default these (900 / intafaced / intafaced.api). Without compose
@@ -1200,14 +1198,9 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-      # Loan LTV marks read svc-trade public REST. env.ts defaults to
-      # http://localhost:4004, which is unreachable inside compose and leaves
-      # every mark as bank.mark_missing. Same surface notify already uses.
+      # Portfolio values read svc-trade public REST. env.ts defaults to
+      # http://localhost:4004, which is unreachable inside compose.
       TRADE_URL: http://svc-trade:4004
-      # Mark asset for loan LTV. Owner-published; env.ts has no USDT default.
-      # Blank / unset refuses boot. Compose passes empty, never :-USDT.
-      # A wrong id refuses `bank.mark_missing` — it does not invent a price.
-      LOAN_QUOTE_ASSET_ID: ${LOAN_QUOTE_ASSET_ID:-}
       TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
       # `none` means this deployment has NO CARD PROGRAMME, and every card
       # procedure refuses `bank.no_card_issuer` by name. The only other value is
@@ -1223,12 +1216,6 @@ services:
       # without changing issuer. Issuer stays `none` — this is the emergency
       # product stop, not a live programme. No BIN, scheme, or live issuer.
       BANK_CARDS_ENABLED: ${BANK_CARDS_ENABLED:-true}
-      # WHICH BANK RAMP PROGRAMME THIS DEPLOYMENT HAS. env.ts already names
-      # BANK_RAMP_MODE (none | crypto-ledger, default none). Without compose
-      # pass-through a host `.env` never reaches the container. Default stays
-      # `none` — `crypto-ledger` is an operator act, not a stack default. Fiat
-      # PSP, chain broadcast, and APY are not named here.
-      BANK_RAMP_MODE: ${BANK_RAMP_MODE:-none}
       # Owner-set offramp wait hours. Blank refuses `bank.offramp_cooling_unset`
       # rather than inventing 24. Zero is a real choice (no wait). Dest-elapsed
       # uses the dest row's updated_at — compose must not invent a number.
@@ -1257,26 +1244,10 @@ services:
       AUTO_INVEST_ENABLED: ${AUTO_INVEST_ENABLED:-true}
       # Earn-pool interest accrual kill. env.ts already names this (default true);
       # without compose pass-through a host `.env` never reaches the container and
-      # cannot halt a runaway payout. Loan charging is a separate key (below).
+      # cannot halt a runaway payout.
       # No APY or pool rate is invented.
       INTEREST_ACCRUAL_ENABLED: ${INTEREST_ACCRUAL_ENABLED:-true}
-      # Loan interest capitalisation kill. env.ts already names this (default true);
-      # without compose pass-through a host `.env` never reaches the container.
-      # Separate from INTEREST_ACCRUAL_ENABLED so stopping earn payout does not
-      # also stop charging borrowers. No APY, LTV, or USDT mid is invented.
-      LOAN_ACCRUAL_ENABLED: ${LOAN_ACCRUAL_ENABLED:-true}
-      # Loans module kill + collateral-sale sweep. env.ts already names these;
-      # without compose pass-through a host `.env` never reaches the container.
-      # BANK_LOANS_ENABLED defaults ON (matches env.ts). LOAN_RISK_SWEEP_ENABLED
-      # MUST stay default OFF — a host must not inherit a schema flip that sells
-      # collateral. No LTV, price source, or liquidation venue is named here.
-      BANK_LOANS_ENABLED: ${BANK_LOANS_ENABLED:-true}
-      LOAN_RISK_SWEEP_ENABLED: ${LOAN_RISK_SWEEP_ENABLED:-false}
-      # Owner-published loan-sweep batch ceiling — pass-through, no compose
-      # default. Blank refuses boot. Host may set 500 explicitly. Never invent
-      # 500. Sweep stays OFF above — this is not turning it on. No APY/LTV/mids.
-      LOAN_SWEEP_BATCH_SIZE: ${LOAN_SWEEP_BATCH_SIZE:-}
-      # Unknown loan/earn recovery. Interval default matches the trade
+      # Unknown earn recovery. Interval default matches the trade
       # hold-unknown sweep (60000). Batch default matches sweepHoldUnknown (50).
       # `${VAR-default}` keeps a blank host value so the process can disable
       # with a startup warning. `:-` would fill the blank back in.
@@ -1289,9 +1260,8 @@ services:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4009/health']
     depends_on:
       # `nats` is now required. svc-bank owns INTAFACED_BANK and creates it at
-      # boot — the stream has never existed, so svc-notify's finished margin-call
-      # consumer has parked on it since it shipped. A margin call raised with no
-      # transport is a grace clock running against a borrower who was never told.
+      # boot — the stream has never existed, so svc-notify's consumer
+      # parks on it.
       <<: *needs-bus
       postgres:
         condition: service_healthy
@@ -1491,7 +1461,7 @@ services:
       SERVICE_NAME: svc-notify
       HTTP_PORT: '4015'
       DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced
-      # Same public ticker surface svc-bank already uses for loan marks (#1586).
+      # Same public ticker surface svc-bank reads for portfolio values.
       # Without this, price watches stay dark forever in the compose stack even
       # though trade is up and the live MarkSource factory is wired in code.
       TRADE_URL: http://svc-trade:4004

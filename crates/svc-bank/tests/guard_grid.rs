@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use service_kit::edge::Principal;
 use service_kit::json::{self, Json};
+use service_kit::s2s_verify::BodyBind;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
@@ -16,7 +17,11 @@ fn door() -> BankDoor {
         .collect();
     BankDoor::new(DoorConfig {
         edge_secret: "a-bank-guard-grid-edge-secret-long-enough".to_owned(),
-        services: ServiceAuth::unwired(),
+        services: ServiceAuth {
+            secret: None,
+            keys: None,
+            trpc_bind: BodyBind::Require,
+        },
         env,
         now: door::system_now,
         store: svc_bank::db::Store::Down("no database".to_owned()),
