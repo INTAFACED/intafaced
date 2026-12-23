@@ -2,25 +2,31 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
-import { listAlerts, type PriceAlert } from '../../features/notifications/screen/notify-api';
+import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
+import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
+import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
+import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Refused, Who } from '../plug';
 import { createAccess, type Allow } from './access';
+import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
+import { createDaily } from './daily';
 import { keeper } from './kept';
+import { createLists, readLists } from './lists';
 import * as market from './market';
 import { createLasts, type Counted } from './lasts';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
-import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow } from './services';
+import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, LOADING, type Answer } from './store';
+import { derive, LOADING, map, perKey, type Answer } from './store';
 import { trades } from './trades';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
@@ -107,7 +113,24 @@ const who: Live<Who> = derive((get): Known<Who> => {
 // ---------------------------------------------------------------- the contract
 
 const kept = keeper(userId);
-const watchlist = kept<readonly MarketId[]>('watchlist', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
+/** One of a person's own reads as it is now. `why` is said when nobody could read it. */
+function told<T>(one: Reading<T>, why: string): Answer<T> {
+  if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+  return one.failure ? { missing: 'unread', why } : LOADING;
+}
+const LISTS_MS = 60_000;
+const listsKey = (user: string) => `next-lists:${user}`;
+const { lists, watchlist } = createLists({
+  api: () => api.read(),
+  userId,
+  here: kept<readonly MarketId[]>('watchlist', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']),
+  read: perKey((user) =>
+    derive((get) =>
+      told(get(read(listsKey(user), (signal) => readLists(api.read(), signal), LISTS_MS)), 'Your lists can’t be read right now.'),
+    ),
+  ),
+  again: (user) => reloadVenueReads(listsKey(user)),
+});
 /** What the last trade sized by its risk could lose: the size of a typed line that names none. */
 const lastRisk = kept<string | null>('last-risk', null);
 const typed: SayDeps = {
@@ -149,24 +172,59 @@ const shared = createShared({
   read,
 });
 
-const WAITS_MS = 10_000;
-const waitsKey = (user: string) => `next-waits:${user}`;
+/** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */
+const WATCHED_MS = 10_000;
+const SLOW_MS = 60_000;
+const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number, why: string) => {
+  const key = (user: string) => `next-${name}:${user}`;
+  return {
+    now: derive((get): Answer<T> => {
+      const user = get(userId);
+      return user === null ? { missing: 'unread', why: 'Sign in to see it.' } : told(get(read(key(user), load, everyMs)), why);
+    }),
+    again() {
+      const user = userId.read();
+      if (user !== null) reloadVenueReads(key(user));
+    },
+  };
+};
+const watched = own<AlertList>('watched', (signal) => listAlerts(api.read(), signal), WATCHED_MS, 'What waits can’t be read right now.');
+const rang = own(
+  'rang',
+  (signal) => listAlertTriggers(api.read(), { limit: 100 }, signal),
+  WATCHED_MS,
+  'What rang can’t be read right now.',
+);
+const quota = own('alert-quota', (signal) => readAlertQuota(api.read(), signal), SLOW_MS, 'It can’t be read right now.');
+const alertWays = own(
+  'alert-ways',
+  (signal) => everyAlertWay(api.read(), signal),
+  SLOW_MS,
+  'How alerts reach you can’t be read right now.',
+);
+const alerts = createAlerts({
+  api: () => api.read(),
+  userId,
+  kept: watched.now,
+  rang: derive((get) => map(get(rang.now), ({ items }) => items)),
+  quota: quota.now,
+  ways: alertWays.now,
+  again(what) {
+    if (what === 'ways') return alertWays.again();
+    watched.again();
+    quota.again();
+  },
+  markets: market.markets,
+  quote: market.quote,
+  permission: () => readPermission(browserHost()),
+});
 const waiting = createWaits({
   api: () => api.read(),
   userId: () => userId.read(),
   owner: () => owner.read().address,
   whose: account.whose,
-  kept: derive((get): Answer<readonly PriceAlert[]> => {
-    const user = get(userId);
-    if (user === null) return { missing: 'unread', why: 'Sign in to see it.' };
-    const now = get(read(waitsKey(user), (signal) => listAlerts(api.read(), signal), WAITS_MS));
-    if (now.data) return { value: now.data.items, at: Date.now(), ...(now.failure ? { late: true } : {}) };
-    return now.failure ? { missing: 'unread', why: 'What waits can’t be read right now.' } : LOADING;
-  }),
-  again: () => {
-    const user = userId.read();
-    if (user !== null) reloadVenueReads(waitsKey(user));
-  },
+  kept: derive((get) => map(get(watched.now), ({ items }) => items)),
+  again: watched.again,
   seen: () => seenNow(typed),
   positions: account.positions,
   holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
@@ -224,6 +282,7 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
+  daily: createDaily({ userId, lists, alerts }),
   review: (draft) => lasting.beside(draft, waiting.review(draft)),
   send: (reviewed) =>
     waiting.send(reviewed).then((answer) => {

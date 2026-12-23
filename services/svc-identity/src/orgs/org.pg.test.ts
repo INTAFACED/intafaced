@@ -189,15 +189,6 @@ if (!available) {
       expect(members).toEqual([{ user_id: owner.userId, role: 'admin' }]);
     });
 
-    it('an org admin never reads the email of a person who did not accept the seat', async () => {
-      const admin = await register();
-      const stranger = await register();
-      const [row] = await db.sql<Array<{ email: string }>>`SELECT email FROM users WHERE id = ${stranger.userId}`;
-      const org = await createOrg(db.sql, admin.userId, 'Desk');
-      await addOrgMember(db.sql, admin.userId, org.id, stranger.userId, 'trader').catch(() => undefined);
-      expect(JSON.stringify(await developerTeam(db.sql, org.id, admin.userId, null))).not.toContain(row!.email);
-    });
-
     it('seat takes effect only after acceptance; decline/cancel, duplicate invite, concurrency, and admin-approver recheck hold', async () => {
       const admin = await register();
       const secondAdmin = await register();

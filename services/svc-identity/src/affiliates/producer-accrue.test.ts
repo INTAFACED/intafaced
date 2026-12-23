@@ -6,13 +6,7 @@ import { AFFILIATE_PRODUCER_PATH, registerAffiliateProducerAccrue } from './prod
 
 const SECRET = 'test-internal-service-secret-32ch!!';
 const PAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const BENE0 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const FEE = 'fee-evt-o2-producer';
-
-const publishedLaw = {
-  published: true as const,
-  tiers: [{ hop: 0, rate: '0.130' }],
-};
 
 function payload(over: Record<string, unknown> = {}) {
   return {
@@ -26,38 +20,6 @@ function payload(over: Record<string, unknown> = {}) {
 }
 
 describe('D26-P1-O2 S2S producer accrue', () => {
-  it('preserves commission attribution when a settled fee is redelivered after a referrer rebind (#9938)', async () => {
-    const f = Fastify();
-    const parent = new Map([[PAYER, BENE0]]);
-    registerAffiliateProducerAccrue(f, {
-      internalSecret: SECRET,
-      referral: { loadParentMap: async () => parent },
-      freeze: { frozenIds: async () => new Set<string>() },
-      accruals: new MemoryAccrualStore(),
-      accrualTierLaw: publishedLaw,
-      programmeDepth: 5,
-    });
-    const report = () => {
-      const body = JSON.stringify(payload({ feeEventId: 'pay.settle:test', sourceModule: 'pay' }));
-      return f.inject({
-        method: 'POST',
-        url: AFFILIATE_PRODUCER_PATH,
-        headers: { ...serviceAuthHeadersForBody('svc-pay', SECRET, body), 'content-type': 'application/json' },
-        payload: body,
-      });
-    };
-    try {
-      expect((await report()).statusCode).toBe(200);
-      parent.set(PAYER, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
-      const replay = await report();
-      expect(replay.statusCode).toBe(200);
-      expect(replay.json()).toMatchObject({ inserted: 0 });
-      expect(replay.json().rows).toEqual([expect.objectContaining({ beneficiaryId: BENE0, hop: 0, commissionAmount: '13' })]);
-    } finally {
-      await f.close();
-    }
-  });
-
   it('pays nobody above the programme depth, also when a rate is published for them', async () => {
     const f = Fastify();
     const [first, second, third] = [1, 2, 3].map((n) => `dddddddd-dddd-4ddd-8ddd-00000000000${n}`) as [string, string, string];

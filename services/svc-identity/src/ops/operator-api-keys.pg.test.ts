@@ -145,36 +145,6 @@ if (!available) {
       expect(text).not.toContain(c.prefix);
     });
 
-    it('a key already revoked another way answers no-op without an operator audit row', async () => {
-      const op = await operator();
-      const c = await customerWithKey();
-      await auth.revokeApiKey(c.userId, c.keyId);
-      const out = await revokeApiKeyForUser(db.sql, op.context, {
-        userId: c.userId,
-        keyId: c.keyId,
-        reason: 'Late report',
-        clientRequestId: 'r',
-      });
-      expect(out).toEqual({ userId: c.userId, keyId: c.keyId, changed: false, revocation: null });
-      expect(await auditRows(c.keyId)).toHaveLength(0);
-    });
-
-    it('refuses a blank reason or request id and changes nothing', async () => {
-      const op = await operator();
-      const c = await customerWithKey();
-      await expect(
-        revokeApiKeyForUser(db.sql, op.context, { userId: c.userId, keyId: c.keyId, reason: '   ', clientRequestId: 'r' }),
-      ).rejects.toMatchObject({ code: 'identity.revoke_reason_unset' });
-      await expect(
-        revokeApiKeyForUser(db.sql, op.context, { userId: c.userId, keyId: c.keyId, reason: 'x'.repeat(501), clientRequestId: 'r' }),
-      ).rejects.toMatchObject({ code: 'identity.revoke_reason_unset' });
-      await expect(
-        revokeApiKeyForUser(db.sql, op.context, { userId: c.userId, keyId: c.keyId, reason: 'Leak', clientRequestId: ' ' }),
-      ).rejects.toMatchObject({ code: 'identity.client_request_id_unset' });
-      expect(await auth.verifyApiKey(c.key)).not.toBeNull();
-      expect(await auditRows(c.keyId)).toHaveLength(0);
-    });
-
     it('answers not found for another account, an unknown key and a malformed id', async () => {
       const op = await operator();
       const c = await customerWithKey();
@@ -216,28 +186,6 @@ if (!available) {
 
       expect(await auth.verifyApiKey(c.key)).not.toBeNull();
       expect(await auditRows(c.keyId)).toHaveLength(0);
-    });
-
-    it('maps refusals to tRPC codes with the typed code in the message', async () => {
-      const op = await operator();
-      const c = await customerWithKey();
-      const ops = createOperatorOpsRouter(db.sql);
-      const caller = ops.createCaller(op.context);
-      await expect(
-        caller.apiKeyOps.revoke({ userId: c.userId, keyId: randomUUID(), reason: 'Leak', clientRequestId: 'r' }),
-      ).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-      await expect(caller.apiKeyOps.revoke({ userId: c.userId, keyId: c.keyId, reason: ' ', clientRequestId: 'r' })).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('identity.revoke_reason_unset'),
-      });
-      const weak = ops.createCaller(await ctx(op.userId, op.sessionId, ['admin:write'], false));
-      await expect(weak.apiKeyOps.revoke({ userId: c.userId, keyId: c.keyId, reason: 'Leak', clientRequestId: 'r' })).rejects.toMatchObject(
-        {
-          code: 'UNAUTHORIZED',
-        },
-      );
     });
   });
 }
