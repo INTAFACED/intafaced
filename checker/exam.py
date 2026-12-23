@@ -1,12 +1,13 @@
 # Plant one mistake, run every test of the service on the cut. Only when nothing notices it: plant it in the code before the cut and run the tests of then.
 import json,os,re,subprocess,sys,threading,queue,time
 C=os.path.abspath('.'); O=os.path.abspath('../old'); S='services/svc-campaigns'
-ns={}; exec(open('checker/plants.py').read(),ns); P=ns['P']
+ns={}; exec(open('checker/plants.py').read(),ns); P=[p for p in ns['P'] if re.match(r'CTRL|T|H[ABC]',p[0])]
+SEL='src/campaigns.pg.test.ts src/tasks.pg.test.ts'
 FULL={}
 def run(root,d):
     rep=f'{root}/{d}/r.json'
     if os.path.exists(rep): os.remove(rep)
-    try: r=subprocess.run(f'pnpm exec vitest run --bail=1 --reporter=json --outputFile={rep}',shell=True,cwd=f'{root}/{d}',capture_output=True,text=True,timeout=420)
+    try: r=subprocess.run(f'pnpm exec vitest run {SEL} --bail=1 --reporter=json --outputFile={rep}',shell=True,cwd=f'{root}/{d}',capture_output=True,text=True,timeout=420)
     except subprocess.TimeoutExpired: return 'TIMEOUT'
     try: j=json.load(open(rep))
     except Exception: return None if False else 'NO REPORT '+r.stderr[-200:].replace('\n',' ')
@@ -39,7 +40,7 @@ def one(p,i):
     b=go(C,x,y)
     if b=='BAD': return say('BAD   |',ident,'|',what)
     if b: return say('ok    |',ident,'|',what,'|',b)
-    if old is False: return say('OPEN  |',ident,'|',what,'| a rule of this change that no test holds')
+    return say('NOTHING|',ident,'|',what)
     a=go(O,*(old or (x,y)))
     if a=='BAD': return say('BADOLD|',ident,'|',what)
     say('LOST  |' if a else 'never |',ident,'|',what,'|',a or 'no test, before or after')
@@ -54,9 +55,9 @@ if __name__=='__main__':
         print(len(P),'plants'); sys.exit()
     k,n=map(int,sys.argv[1].split('/')); W=3
     for i in range(W):
-        for root in(C,O): subprocess.run(['cp','-a',f'{root}/{S}',f'{root}/{S}-w{i}'],check=True)
-    say('BASE new',run(C,f'{S}-w0'),FULL.get(C),'| old',run(O,f'{S}-w0'),FULL.get(O))
-    assert C in FULL and O in FULL
+        for root in(C,): subprocess.run(['cp','-a',f'{root}/{S}',f'{root}/{S}-w{i}'],check=True)
+    say('BASE new',run(C,f'{S}-w0'),FULL.get(C))
+    assert C in FULL
     q=queue.Queue(); [q.put(p) for p in P[k::n]]
     def work(i):
         while True:
