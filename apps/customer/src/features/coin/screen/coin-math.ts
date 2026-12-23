@@ -47,14 +47,15 @@ export function tickerMove(ticker: TickerRow | null): Move | null {
   };
 }
 
-/** The change over a span, for the figure at the top and the one on its button: from the start of the line to the price now. */
+/** The change over a span, for the figure at the top and the one on its button: from the first price of the line to its last. The price now can be the mark, which isn't on the line. */
 export function rangeMove(
   candles: Loadable<Candle[]>,
   rangeId: string,
   ticker: TickerRow | null,
 ): { move: Move | null; fromTicker: boolean } {
   const drawn = candles.status === 'ready' ? drawnFrom(candles.data) : [];
-  if (drawn.length > 0) return { move: moveSince(drawn, ticker?.last ?? null), fromTicker: false };
+  const last = drawn.findLast((candle) => !candle.filled);
+  if (last) return { move: moveSince(drawn, last.c), fromTicker: false };
   const move = rangeId === '1D' && candles.status !== 'empty' ? tickerMove(ticker) : null;
   return { move, fromTicker: move !== null };
 }

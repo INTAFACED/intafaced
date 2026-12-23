@@ -96,6 +96,19 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       ],
     },
     {
+      title: 'Section position row',
+      keys: [
+        { what: 'Key row stop', ways: [['S']] },
+        { what: 'Key row stop step', ways: [['↑'], ['↓']] },
+        { what: 'Key row stop big step', ways: [['Shift', '↑ ↓']] },
+        { what: 'Key row stop entry', ways: [['E']] },
+        { what: 'Key row stop distance', ways: [['S']] },
+        { what: 'Key row stop review', ways: [['↵']] },
+        { what: 'Key row stop wider', ways: [['Shift', '↵']] },
+        { what: 'Key row stop undo', ways: [['Esc']] },
+      ],
+    },
+    {
       title: 'Section book',
       keys: [
         { what: 'Key book step', ways: [['↑'], ['↓']] },

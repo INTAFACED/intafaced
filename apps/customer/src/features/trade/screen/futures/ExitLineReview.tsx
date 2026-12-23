@@ -30,11 +30,15 @@ export function ExitLineReview<A>({
   shown,
   market,
   figures,
+  warning = null,
+  byKeyboard = false,
 }: {
   review: SendReview<A, ExitReview>;
   shown: ExitReview;
   market: VenueMarket;
-  figures: { net: string | null; r: string | null } | null;
+  figures: { net: string | null; r?: string | null } | null;
+  warning?: string | null;
+  byKeyboard?: boolean;
 }) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -50,7 +54,13 @@ export function ExitLineReview<A>({
       title={t(`Exit review ${kind}`, { symbol: deskName(market.symbol) })}
       confirmLabel={t(order ? 'Confirm move' : kind === 'take' ? 'Confirm target' : 'Confirm stop')}
       asOf={readAt}
+      startsOnConfirm={byKeyboard && warning === null}
     >
+      {warning !== null ? (
+        <p className="lt-callout lt-callout-warn" role="alert" data-testid="exit-line-review-warning">
+          {warning}
+        </p>
+      ) : null}
       <dl className="lt-kv">
         {from !== null ? (
           <div>
@@ -100,7 +110,8 @@ export function ExitLineReview<A>({
           <div>
             <dt>{t('Exit review result')}</dt>
             <dd className="lt-num" data-line="result" data-value={figures.net ?? ''}>
-              {resultWords(t, figures.net, market.quoteAsset)} · {rWords(t, figures.r)}
+              {resultWords(t, figures.net, market.quoteAsset)}
+              {figures.r === undefined ? null : ` · ${rWords(t, figures.r)}`}
             </dd>
           </div>
         ) : null}

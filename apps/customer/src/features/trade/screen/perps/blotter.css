@@ -255,7 +255,7 @@
   .pd-blotter .lt-table tbody tr[data-empty] .pd-empty {
     position: sticky;
     inset-inline-start: 0;
-    inline-size: 100cqi;
+    inline-size: var(--pd-blotter-line, 100cqi);
   }
 }
 
@@ -321,10 +321,10 @@
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) > bdi {
       flex-wrap: wrap;
-      max-inline-size: calc(100cqi - 2rem);
+      max-inline-size: calc(var(--pd-blotter-line, 100cqi) - 2rem);
     }
     .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
-      --pd-answer-width: min(22rem, 100cqi - 2rem);
+      --pd-answer-width: min(22rem, var(--pd-blotter-line, 100cqi) - 2rem);
       justify-self: start;
       inline-size: var(--pd-answer-width);
       margin-inline: 0 calc(-1 * var(--pd-answer-width));
@@ -400,9 +400,13 @@
     padding-inline-end: 0.875rem;
   }
   [data-type='positions'] > .pd-panel-body {
-    container: positions / size;
+    container: positions blotter / size;
   }
-  [data-type='positions'] .pd-blotter {
+  /* The panel's body answers for the lists' width: the lists' own box is measured before it is given its height, and as a
+     container it restyled every row twice at each price (issue 16866). A line in it is its two 1px edges narrower. */
+  [data-type='positions'] > .pd-panel-body .pd-blotter {
+    --pd-blotter-line: calc(100cqi - 2px);
+    container: none;
     min-block-size: 100cqb;
   }
 }
@@ -581,6 +585,46 @@
 }
 .pd-stop-part {
   color: var(--lit-warn-text);
+}
+/* A stop being moved: the price it would go to, and what that gives in the place of the row's keys. Neither may widen its
+   column, or every figure in the table would jump as it is picked up. */
+.pd-stop-to {
+  position: relative;
+  font-weight: 600;
+}
+.pd-stop-to::before {
+  position: absolute;
+  inset-inline-end: calc(100% + 0.25rem);
+  content: '→' / '';
+}
+.pd-stop-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* The tabs' line says which coin is being moved and why a change was dropped, so it stays in sight when the list scrolls.
+   Its ground is the panel's own, and it reaches the panel's edges because the table does. */
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {
+  z-index: 2;
+  align-self: stretch;
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  background: linear-gradient(var(--ds-summit-panel), var(--ds-summit-panel)), var(--ds-summit-ground);
+}
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > .pd-tabs-side {
+  position: sticky;
+  inset-block-start: 0;
+}
+@container blotter (width >= 56rem) {
+  .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :has(+ .pd-tabs-side) {
+    position: sticky;
+    inset-block-start: 0;
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+  }
+}
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) tbody tr {
+  scroll-margin-block: 2.5rem 0.5rem;
 }
 /* Drawn beside the liquidation price and read aloud after it, but no part of the price's own words. */
 .pd-liq-away {
