@@ -142,13 +142,13 @@ const NO_ANSWER: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: n
 
 /**
  * Only the venue's own answer for this order ends a lost close. A refusal of the repeat says nothing about the first one.
- * `leaves` is asked in the step in which the order goes out: false takes it back, and then nothing was sent.
+ * `hold.leaves` is asked in the step in which the order goes out: false takes it back, and then nothing was sent.
  */
 export async function sendClose(
   run: RunAction,
   owner: string,
   { position, intent, part, sentBefore }: { position: Row; intent: OrderIntent; part: number; sentBefore: boolean },
-  leaves?: () => boolean,
+  hold?: { readonly leaves: () => boolean; readonly givenUp: AbortSignal },
 ): Promise<ActionResult> {
   const key = intent.clientOrderKey;
   const update = (to: (was: LostClose) => LostClose | null) =>
@@ -163,13 +163,14 @@ export async function sendClose(
     noted = true;
     putLost(owner, position, [...lostClosesOf(owner, position), { intent, part, clientOrderId: null, state: 'sending' }]);
   };
-  if (!leaves) note();
+  if (!hold) note();
   const opts = {
     ...(part === 100 && { whole: true }),
     ...(sentBefore && { resendLostWithSameSignature: true }),
-    ...(leaves && {
+    ...(hold && {
+      givenUp: hold.givenUp,
       leaves: () => {
-        const goes = leaves();
+        const goes = hold.leaves();
         if (goes) note();
         return goes;
       },
