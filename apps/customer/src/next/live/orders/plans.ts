@@ -1,0 +1,175 @@
+/**
+ * Every draft as one plan, or as one for each market it touches. "Close everything" and "cancel all" are one review and one press, and
+ * each market in it is judged, sent, held and answered on its own: one that refuses keeps its position and its stop, and is named.
+ */
+import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
+import type { Draft, Outcome, Preview, Problem } from '../../plug';
+import { add, compare, dec, str, times, ZERO } from './amounts';
+import { planChange } from './change';
+import type { Depth } from './cost';
+import type { Facts } from './facts';
+import { isExit } from './guards';
+import { plan, type Plan, type Planned } from './plan';
+import { planFlip } from './turn';
+import { cents, coinOf, shown, type Refusal } from './words';
+
+export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
+  if (draft.do === 'flip') return planFlip(f, depth);
+  if (draft.do === 'change order') return planChange(draft, f);
+  return plan(draft, f, depth);
+}
+
+/** A press that names no market: it is about every market where something is open or rests. */
+export type Wide = Extract<Draft, { do: 'close all' } | { do: 'cancel' }>;
+export const isWide = (draft: Draft): draft is Wide => draft.do === 'close all' || (draft.do === 'cancel' && !draft.market);
+
+/** The account at one moment. Null: that list couldn't be read. */
+export interface Whole {
+  readonly positions: readonly VenuePosition[] | null;
+  readonly orders: readonly VenueOrder[] | null;
+  /** Every market the exchange has: a name that isn't one is a mistake, never a position that may close. */
+  readonly listed: readonly string[] | null;
+}
+
+const open = (positions: readonly VenuePosition[]) => positions.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
+export const refusal = (refused: string, words: string): Refusal => ({ refused, words });
+
+/** The same press, once for each market it touches. */
+export function onesOf(draft: Wide, { positions, orders, listed }: Whole): readonly (Draft & { market: string })[] | Refusal {
+  if (draft.do === 'cancel') {
+    if (orders === null) return refusal('next.account_unread', "Your orders can't be read right now. Nothing was sent.");
+    const { orders: ids } = draft;
+    const wanted = orders.filter((o) =>
+      ids === 'all' ? !isExit(o) : ids.some((id) => id === o.venueClientOrderId || id === o.venueOrderId),
+    );
+    if (wanted.length === 0)
+      return refusal('next.no_such_order', ids === 'all' ? 'You have no order that waits.' : 'That order is no longer open.');
+    return [...new Set(wanted.map((o) => o.symbol))].map((market) => ({ do: 'cancel', orders: ids, market }));
+  }
+  if (positions === null) return refusal('next.account_unread', "Your positions can't be read right now. Nothing was sent.");
+  const held = open(positions);
+  const named = [...(draft.except ?? []), ...(draft.only ?? [])];
+  if (named.some((one) => !one.trim())) return refusal('next.market_unknown', 'Except what? Name the position that stays.');
+  // What is open is a market, also while the list of all of them can't be read.
+  const odd = named.find((one) => !held.some((position) => position.symbol === one) && !listed?.includes(one));
+  if (odd !== undefined)
+    return listed === null
+      ? refusal('next.market_unknown', "The list of markets can't be read right now, so the name can't be checked. Nothing was sent.")
+      : refusal('next.market_unknown', `There is no market called ${coinOf(odd)}.`);
+  const markets = held.map((one) => one.symbol).filter((one) => (!draft.only || draft.only.includes(one)) && !draft.except?.includes(one));
+  if (markets.length === 0) return refusal('next.nothing_open', held.length > 0 ? 'Nothing else is open.' : 'You have no open position.');
+  return markets.map((market) => ({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' }));
+}
+
+export interface Turned {
+  readonly market: string;
+  readonly why: Refusal;
+}
+
+const list = (names: readonly string[]): string =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+const some = (count: number, what: string) => `${count} ${what}${count === 1 ? '' : 's'}`;
+/** Null as soon as one of them isn't known: a sum that leaves something out is wrong. */
+const total = (amounts: readonly (string | null | undefined)[]): string | null => {
+  const each = amounts.map(dec);
+  return each.some((one) => one === null) ? null : str(each.reduce<bigint>((sum, one) => add(sum, one!), ZERO));
+};
+
+/** What one review says about all of it. A market that refuses is named with its reason, and the others still go. */
+export function together(
+  draft: Wide,
+  { positions, orders }: Whole,
+  plans: readonly Plan[],
+  turned: readonly Turned[],
+  quote: string,
+): { readonly preview: Preview; readonly words: string } | Refusal {
+  const closing = draft.do === 'close all';
+  const first = plans[0];
+  if (!first)
+    return refusal(turned[0]?.why.refused ?? 'next.failed', turned.map((one) => `${coinOf(one.market)}: ${one.why.words}`).join(' '));
+  const problems: Problem[] = turned.map(({ market, why }) => ({
+    field: 'market',
+    weight: 'warns',
+    words: `${coinOf(market)} ${closing ? 'stays open' : 'stays as it is'}: ${why.words}`,
+  }));
+  const going = plans.map((one) => one.market);
+  const held = open(positions ?? []);
+  const names = held.filter((one) => going.includes(one.symbol)).map((one) => `${coinOf(one.symbol)} ${one.side} ${shown(one.size)}`);
+  const stays = held.filter((one) => !going.includes(one.symbol) && !turned.some((other) => other.market === one.symbol));
+  const resting = (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
+  const earned = total(plans.map((one) => one.preview.earns?.amount));
+  const whole = plans.every((one) => one.preview.earns?.whole === true);
+  const words = closing
+    ? [
+        `Close ${some(plans.length, 'position')} at market: ${list(names)}.`,
+        ...(stays.length > 0 ? [`${list(stays.map((one) => coinOf(one.symbol)))} ${stays.length === 1 ? 'stays' : 'stay'} open.`] : []),
+        earned === null
+          ? "What that makes or loses can't be worked out right now."
+          : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
+        ...(resting > 0 ? [`${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`] : []),
+        'Each stop stays until its position is closed.',
+      ]
+    : [
+        draft.orders === 'all'
+          ? `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`
+          : plans.map((one) => one.words).join(' '),
+      ];
+  return {
+    words: [...words, ...problems.map((one) => (one.words.endsWith('.') ? one.words : `${one.words}.`))].join(' '),
+    preview: {
+      ...first.preview,
+      problems,
+      effect: closing ? 'closes' : undefined,
+      removes: [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
+      size: null,
+      price: null,
+      worst: null,
+      value: closing ? total(plans.map((one) => one.preview.value)) : null,
+      fee: closing ? total(plans.map((one) => one.preview.fee)) : null,
+      liquidation: { before: null, after: null },
+      exits: null,
+      ifStop: null,
+      ifTarget: null,
+      earns: earned === null || !closing ? undefined : { amount: earned, whole },
+      fromEntry: undefined,
+    },
+  };
+}
+
+type Accepted = Extract<Outcome, { result: 'accepted' }>;
+type Part = NonNullable<Accepted['parts']>[number];
+
+/** What became of all of it. A market is only called done when its own answer says so. */
+export function answered(plans: readonly Plan[], answers: readonly Outcome[]): Outcome {
+  const named = (one: Exclude<Outcome, Accepted>, i: number) => `${coinOf(plans[i]!.market)}: ${one.words}`;
+  const without = answers.flatMap((one, i) => (one.result === 'accepted' ? [] : [named(one, i)])).join(' ');
+  const taken = answers.filter((one) => one.result === 'accepted');
+  const first = answers[0]!;
+  if (taken.length === 0 && first.result !== 'accepted')
+    return answers.some((one) => one.result === 'unanswered')
+      ? { result: 'unanswered', words: without }
+      : { result: 'refused', code: first.result === 'refused' ? first.code : 'next.failed', words: without };
+  const worth = (one: Accepted) => (one.price === null ? ZERO : times(dec(one.filled) ?? ZERO, dec(one.price) ?? ZERO));
+  return {
+    result: 'accepted',
+    // The coins differ, so this counts what they were worth.
+    filled: str(taken.reduce((sum, one) => add(sum, worth(one)), ZERO)),
+    price: null,
+    orders: taken.flatMap((one) => one.orders),
+    protected: taken.every((one) => one.protected),
+    parts: answers.map((one, i): Part => {
+      const { market, closes } = plans[i]!;
+      if (one.result !== 'accepted') return { market, words: named(one, i), state: one.result };
+      const odd = one.parts?.find((part) => part.state !== 'done');
+      if (!closes) return { market, words: odd?.words ?? plans[i]!.words, state: odd?.state ?? 'done' };
+      const all = plans[i]!.steps.find((step) => step.do === 'order');
+      const size = all?.do === 'order' ? all.intent.amount : one.filled;
+      const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;
+      if (compare(dec(one.filled) ?? ZERO, dec(size) ?? ZERO) < 0)
+        return { market, words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`, state: 'refused' };
+      return odd
+        ? { market, words: `${name} ${shown(size)} closed. ${odd.words}`, state: odd.state }
+        : { market, words: `${name} ${shown(size)} closed`, state: 'done' };
+    }),
+  };
+}

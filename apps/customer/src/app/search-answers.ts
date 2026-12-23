@@ -5,13 +5,16 @@ import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
 import type { AskedAmount, RiskAsk, SearchAsk } from './search-ask';
+import type { ConvertAsk } from './search-convert';
+import { converts } from './search-convert-answers';
+import type { MarketView } from './search-markets';
 import type { NewWait } from '../features/notifications';
 import type { SavedLines } from './search-plan';
 import { breakevens, closesRest, flips, forgets, futuresOf, notAsSaved, planExample, plans, saveRow, saves } from './search-plan-answers';
 import { waitExamples, waits } from './search-wait-answers';
 
-/** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts. */
-export type ActAsk = Exclude<SearchAsk, RiskAsk>;
+/** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts, what asks about worth in search-convert-answers.ts. */
+export type ActAsk = Exclude<SearchAsk, RiskAsk | ConvertAsk>;
 
 export interface AnswerMarket {
   symbol: string;
@@ -43,6 +46,7 @@ export type AnswerAct =
   | { do: 'wait'; wait: NewWait }
   | { do: 'save'; name: string; line: string }
   | { do: 'forget'; name: string }
+  | { do: 'copy'; text: string }
   | { do: 'more' };
 
 export interface AnswerRow {
@@ -79,6 +83,9 @@ export interface AnswerWorld {
   /** What the ticket would size an order with in this market. Null when it could not be read. */
   facts?: (symbol: string) => TradeFacts | 'reading' | null;
   saved?: SavedLines;
+  /** A coin's dollar markets, the one its price is shown from first. */
+  pricesOf?: (coin: string) => readonly MarketView[];
+  now?: number;
   t: AnswerCopy;
 }
 
@@ -97,7 +104,8 @@ const coinOfMarket = (markets: readonly AnswerMarket[], symbol: string) => marke
 const onScreen = (ask: ActAsk, here: string | null): ActAsk =>
   ask.verb === 'alert' && ask.coin === null && ask.price !== null && !ask.unread.length ? { ...ask, coin: here } : ask;
 
-export function answerAsk(typed: ActAsk, world: AnswerWorld): Answer {
+export function answerAsk(typed: ActAsk | ConvertAsk, world: AnswerWorld): Answer {
+  if (typed.verb === 'convert') return converts(typed, world);
   const { t } = world;
   const ask = onScreen(typed, world.here);
   const said = ask.unread.join(' ');

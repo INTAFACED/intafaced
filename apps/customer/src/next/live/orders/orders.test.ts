@@ -232,7 +232,7 @@ function world() {
           outcome: {
             definite: true,
             accepted: false,
-            refusal: { venueId: 'sim', code: 'order_final', detail: 'withdrawn' },
+            refusal: { venueId: 'sim', code: 'never_sent', detail: 'withdrawn' },
             asOf: stamp(),
           },
         });
@@ -656,6 +656,42 @@ describe('what a review may not become', () => {
     const w = world();
     w.state.askAt = 16_000;
     expect(await w.tab().review(buy())).toMatchObject({ refused: 'next.no_price' });
+  });
+});
+
+// Catches: somebody's shared trade bought past the price at which it is still that trade, or sized as if it filled at a better one.
+describe('a market order with a worst price of its own', () => {
+  it('never gets worse than that price, and its size counts from there', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ price: '3005', size: { in: 'risk', amount: '25' } }));
+    // From 3005 to 2900 it is 105, and 5.5 of 10,000 on both sides 3.24775: 25 pays for 0.23, and loses 24.8969825.
+    expect(made.preview).toMatchObject({ worst: '3005', size: '0.23', ifStop: '-24.8969825' });
+    expect(made.words).toContain('Buy 0.23 ETH at market, at no more than 3,005.');
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect([...w.held.values()].map(({ intent }) => [intent.type, intent.price, intent.amount])).toEqual([['market', '3005', '0.23']]);
+  });
+
+  it('never widens the usual bound', async () => {
+    const tab = world().tab();
+    expect((await reviewed(tab, buy({ price: '3100' }))).preview.worst).toBe('3015');
+    expect((await reviewed(tab, buy({ side: 'short', stop: '3100', price: '2990' }))).preview.worst).toBe('2990');
+  });
+
+  it('is refused once the market is past it, and when it has gone half of the way since the review', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ price: '3005' }));
+    w.state.ask = '3002.6';
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.price_moved' });
+    w.state.ask = '3005.1';
+    expect(await tab.review(buy({ price: '3005' }))).toMatchObject({
+      refused: 'next.past_worst',
+      words: 'ETH is at 3,005.1 now, past the worst price for this trade, 3,005.',
+    });
+    expect(await tab.review(buy({ side: 'short', stop: '3100', price: '3000' }))).toMatchObject({ refused: 'next.past_worst' });
+    for (const price of ['0', 'abc', '3005.05']) expect(await tab.review(buy({ price }))).toHaveProperty('refused');
+    expect(w.state.submits).toBe(0);
   });
 });
 

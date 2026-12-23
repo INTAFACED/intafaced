@@ -506,10 +506,6 @@ export const TRPC = {
   'agents:log.mine': () => testAgentLog(),
   'agents:log.count': () => ({ total: testAgentLog().length }),
   'agents:session.selected': () => null,
-  // pay: a personal account with no business yet (matches `bank:business.list: () => []`), so business rooms show their
-  // no-business state with one "Open a business account" menu entry and `/pay/onboarding` opens on the first setup step.
-  'pay:merchant.myAccess': () => ({ memberships: [] }),
-  'pay:merchant.me': () => null,
   // p2p: six TEST people selling USDC for IDR, and the TEST account's one open order and three finished ones.
   'p2p:offers.page': (input) => p2p.offerPage(input),
   'p2p:offers.get': (input) => p2p.offer(input),

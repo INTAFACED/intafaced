@@ -1,8 +1,8 @@
 import { type Protocol, type Environment, PROTOCOLS, ENVIRONMENTS } from '@intafaced/contracts/customer-developers-developers-model';
 export { type Protocol, type Environment, DATA_PRODUCTS, DATA_TERMS } from '@intafaced/contracts/customer-developers-developers-model';
-export type Audience = 'exchange' | 'institutional' | 'embedded' | 'broker' | 'practice';
+export type Audience = 'exchange' | 'institutional' | 'broker' | 'practice';
 
-export const AUDIENCES: readonly Audience[] = ['exchange', 'institutional', 'embedded', 'broker', 'practice'];
+export const AUDIENCES: readonly Audience[] = ['exchange', 'institutional', 'broker', 'practice'];
 
 const PAGE_SECTION_IDS = [
   'permissions',
@@ -49,8 +49,6 @@ export const SECTIONS: readonly Section[] = [
   { id: 'connectivity', audience: 'institutional', page: true },
   { id: 'fix', audience: 'institutional', waitsFor: 'DV-fix-01' },
   { id: 'protocols', audience: 'institutional', waitsFor: 'DV-websocket-01' },
-  { id: 'webhooks', audience: 'embedded', published: { href: '/pay/developer/webhooks' } },
-  { id: 'business-cards', audience: 'embedded', published: { href: '/bank/business/cards#card-api' } },
   { id: 'apps', audience: 'broker', published: { href: '/developers/apps' } },
   { id: 'quickstart', audience: 'practice', page: true },
   { id: 'sdks', audience: 'practice', waitsFor: 'DV-tools-01' },

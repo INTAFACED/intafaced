@@ -464,6 +464,8 @@ export type VenueRefusalCode =
   | 'market_off_hours'
   | 'unknown_order'
   | 'order_final'
+  /** Ours, never a venue's: our own service stopped the action, so nothing reached the venue. */
+  | 'never_sent'
   | 'test_venue_outside_test'
   | 'invalid_client_order_key'
   | 'nonce_rejected'
@@ -1018,14 +1020,20 @@ export interface UserVenueArrival {
   readonly accountFee?: Amount;
 }
 
+/** Money that left the account. `amount` plus `accountFee` is what it cost the account. */
 export interface UserVenueDeparture {
   readonly departureId: string;
-  readonly kind: 'transfer_out';
+  readonly kind: 'withdrawal' | 'transfer_out';
   readonly asset: string;
   readonly amount: Amount;
-  readonly destination: string;
+  /** `null`: the venue doesn't say where a withdrawal went. */
+  readonly destination: string | null;
   readonly leftAt: Date;
   readonly accountFee?: Amount;
+  /** The coin the fee was paid in. Absent: `asset`. */
+  readonly accountFeeAsset?: string;
+  /** The nonce the owner signed, the one `withdrawal` is asked by: a withdrawal signed here is also in the list of those. */
+  readonly nonce?: string;
 }
 
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
@@ -1044,6 +1052,12 @@ export interface UserVenueAgent {
 export interface UserVenueSubAccount {
   readonly subAccount: string;
   readonly name: string;
+}
+
+/** What the venue asks of an owner before it opens a sub-account for them. */
+export interface UserVenueSubAccountOpening {
+  /** The volume the owner has to have traded there first, in US dollars, and what the venue counts for them. Null: it asks for none. */
+  readonly volumeRule: { readonly neededVolume: Amount; readonly tradedVolume: Amount } | null;
 }
 
 export interface UserVenueTransfer {
@@ -1704,11 +1718,12 @@ export interface UserVenue {
 export interface UserVenueSubAccountReads {
   subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>>;
   transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>>;
+  subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>>;
 }
 
 export function hasSubAccountReads(venue: UserVenue): venue is UserVenue & UserVenueSubAccountReads {
   const v = venue as Partial<UserVenueSubAccountReads>;
-  return typeof v.subAccounts === 'function' && typeof v.transfer === 'function';
+  return typeof v.subAccounts === 'function' && typeof v.transfer === 'function' && typeof v.subAccountOpening === 'function';
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

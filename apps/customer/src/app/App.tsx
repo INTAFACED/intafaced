@@ -5,7 +5,6 @@ import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, opensInPlace, resolveAlias, roomAtAddress, roomDescription, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
-import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
 import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
@@ -14,14 +13,12 @@ import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
 import { useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
-import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
+import { betaAddressRedirect, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { betaRooms, useFollowBetaAccess } from './beta-volt';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
-import { waitsForCopy, type WaitsFor } from './waits-for-copy';
-import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
@@ -97,16 +94,6 @@ function DevRibbon({ feature }: { feature: Feature }) {
 
 const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
 const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email|freeze\/confirm|support\/guest)(\/|$)/;
-
-function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
-  const { t } = shellCopy.useCopy();
-  const reasons = waitsForCopy.useCopy();
-  return (
-    <p className="room-blocker" role="note" data-room-blocker={feature.id}>
-      {t('Waits for: {reason}', { reason: reasons.t(waitsFor) })}
-    </p>
-  );
-}
 
 function NotOfferedNote({ path }: { path: string }) {
   const { t, requestedLocale } = shellCopy.useCopy();
@@ -212,11 +199,7 @@ export function App() {
   }
   const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
   const needsSession =
-    room &&
-    !visitorHome &&
-    !(room.open && !restoreFailed) &&
-    ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
-    path !== '/pay/checkout';
+    room && !visitorHome && !(room.open && !restoreFailed) && ['home', 'money', 'pay', 'more', 'person'].includes(room.area);
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
@@ -227,10 +210,8 @@ export function App() {
     else if (room.area === 'public') quiet(loadPublic);
     else if (room.area === 'web3') quiet(loadProtocol);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
-    if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
-  const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
-  const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
+  const ribbon = dev && hidden && !devFeatures ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} path={path} />;
   const framedFallback = (
     <Shell door={room?.door} path={path}>
@@ -340,7 +321,6 @@ export function App() {
     <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}
       <NotOfferedNote path={path} />
-      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );

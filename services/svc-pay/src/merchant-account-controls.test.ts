@@ -5,11 +5,10 @@ import { beforeAll, beforeEach, afterAll, describe, it, expect, afterEach, vi } 
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { accountControlResultSchema, type AccountControlInput, type Context } from '@intafaced/contracts';
 import { MerchantAccountControls, MerchantControlError } from './merchant-account-controls.js';
-import { withPayoutLock, insertPayoutAdmission, finalizePayoutIdentity, drainPendingPayoutIdentityIntents } from './payout-admission.js';
-import type { IdentityOperationDecisionPort } from '@intafaced/contracts';
+import { drainPendingIdentityIntents } from './identity-intents.js';
+import type { IdentityOperationDecisionPort, IdentityOperationIntent } from '@intafaced/contracts';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { createMerchantStateRouter } from './merchant-state-router.js';
-import type { MerchantStateService } from './merchant-state-service.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -78,7 +77,7 @@ describe('merchant founder controls real PostgreSQL', () => {
     );
     const principal = await verifyAccessToken(issued.token, config);
     expect(principal.scopes.some((scope) => scope.startsWith('admin:'))).toBe(false);
-    const caller = createMerchantStateRouter({} as MerchantStateService, controls).createCaller({ ...context(), principal });
+    const caller = createMerchantStateRouter(controls).createCaller({ ...context(), principal });
     const id = await merchant();
     expect((await caller.accountControls.change(command(id))).outcome).toBe('changed');
     expect(await caller.accountControls.getState({ target: { area: 'merchant', merchantId: id } })).toMatchObject({
@@ -114,7 +113,7 @@ describe('merchant founder controls real PostgreSQL', () => {
       { ...context(), principal: await signed(founders[0], { subAccountId: randomUUID() }) },
       { ...context(), principal: founder, service: 'svc-admin' },
     ]) {
-      const caller = createMerchantStateRouter({} as MerchantStateService, controls).createCaller(rejected);
+      const caller = createMerchantStateRouter(controls).createCaller(rejected);
       expect(await caller.accountControls.change(command(id))).toMatchObject({
         outcome: 'refused',
         code: 'operator.denied',
@@ -128,7 +127,7 @@ describe('merchant founder controls real PostgreSQL', () => {
         code: 'FORBIDDEN',
       });
     }
-    const service = createMerchantStateRouter({} as MerchantStateService, controls).createCaller({
+    const service = createMerchantStateRouter(controls).createCaller({
       ...context(),
       principal: null,
       service: 'svc-admin',
@@ -212,96 +211,21 @@ describe('merchant founder controls real PostgreSQL', () => {
       'operator.denied',
     );
   });
-  async function preparedPayout(merchantId: string, port: IdentityOperationDecisionPort) {
-    const settlementId = randomUUID(),
-      userId = (await db.sql`SELECT user_id FROM pay.merchants WHERE id=${merchantId}`)[0]!.user_id as string;
+  async function pendingPayoutQuestion(merchantId: string) {
+    const settlementId = randomUUID();
+    const id = randomUUID();
+    const userId = (await db.sql`SELECT user_id FROM pay.merchants WHERE id=${merchantId}`)[0]!.user_id as string;
+    const intent: IdentityOperationIntent = {
+      operation: { service: 'svc-pay', kind: 'payout', userId, merchantId },
+      businessId: settlementId,
+      payloadHash: `sha256:${'0'.repeat(64)}`,
+      authority: { kind: 'merchant_policy', merchantId },
+    };
     await db.sql`INSERT INTO pay.settlements(id,merchant_id,"window",asset_id,gross,fees,net,status) VALUES(${settlementId},${merchantId},'test-window','USDT','10','0','10','posted')`;
-    return withPayoutLock(db.sql, settlementId, (connection) =>
-      insertPayoutAdmission(
-        connection,
-        {
-          settlement_id: settlementId,
-          merchant_id: merchantId,
-          merchant_user_id: userId,
-          attempt: 0,
-          business_id: settlementId,
-          net: '10',
-          asset_id: 'USDT',
-          rail_id: 'crypto-native',
-          destination_kind: 'crypto',
-          destination_ref: '0x0000000000000000000000000000000000000f01',
-          window: 'test-window',
-        },
-        async () => undefined,
-        port,
-      ),
-    );
+    await db.sql`INSERT INTO pay.payout_admissions(id,settlement_id,merchant_id,merchant_user_id,attempt,business_id,net,asset_id,rail_id,destination_kind,destination_ref,"window",merchant_control_version,identity_intent)
+      VALUES(${id},${settlementId},${merchantId},${userId},0,${settlementId},'10','USDT','crypto-native','crypto','0x0000000000000000000000000000000000000f01','test-window','0',${db.sql.json(intent)})`;
   }
-  it('immutable prepared intent and request marker commit before the identity grant request', async () => {
-    const id = await merchant();
-    let called = false;
-    const port: IdentityOperationDecisionPort = {
-      decide: async (input) => {
-        called = true;
-        expect(await db.sql`SELECT id FROM pay.payout_admissions`).toHaveLength(1);
-        expect(await db.sql`SELECT kind FROM pay.payout_outcomes WHERE kind='identity_requested'`).toHaveLength(1);
-        return {
-          status: 'granted',
-          intent: input.intent,
-          grantId: randomUUID(),
-          identityVersion: '1',
-          decidedAt: new Date(TEST_NOW_MS).toISOString(),
-        };
-      },
-    };
-    const record = await preparedPayout(id, port);
-    expect(called).toBe(false);
-    await withPayoutLock(db.sql, record.settlement_id, (connection) =>
-      finalizePayoutIdentity(connection, record, async () => undefined, port),
-    );
-    expect(called).toBe(true);
-  });
-  it('restriction resolves a lost grant acknowledgement and original admitted recovery remains permitted', async () => {
-    const id = await merchant();
-    let grant: unknown;
-    const port: IdentityOperationDecisionPort = {
-      decide: async (input) => {
-        if (input.mode === 'grant') {
-          grant = {
-            status: 'granted',
-            intent: input.intent,
-            grantId: randomUUID(),
-            identityVersion: '1',
-            decidedAt: new Date(TEST_NOW_MS).toISOString(),
-          };
-          throw new Error('Lost acknowledgement');
-        }
-        return grant as Awaited<ReturnType<IdentityOperationDecisionPort['decide']>>;
-      },
-    };
-    const record = await preparedPayout(id, port);
-    await expect(
-      withPayoutLock(db.sql, record.settlement_id, (connection) => finalizePayoutIdentity(connection, record, async () => undefined, port)),
-    ).rejects.toThrow('Lost acknowledgement');
-    const guarded = new MerchantAccountControls(
-      db.sql,
-      async (ctx) => ctx.principal!.userId,
-      (tx, merchantId) => drainPendingPayoutIdentityIntents(tx, merchantId, port),
-    );
-    expect((await guarded.change(context(), command(id))).outcome).toBe('changed');
-    await withPayoutLock(db.sql, record.settlement_id, (connection) =>
-      finalizePayoutIdentity(
-        connection,
-        record,
-        async () => {
-          throw new Error('Must not read fresh eligibility for original recovery');
-        },
-        port,
-      ),
-    );
-    expect(await db.sql`SELECT kind FROM pay.payout_outcomes WHERE kind='identity_granted'`).toHaveLength(1);
-  });
-  it('pending marker cannot pass a committed restriction; cancellation is durably enforced on late retry', async () => {
+  it('restriction first settles the payout question identity was still asked, and records its answer', async () => {
     const id = await merchant();
     const port: IdentityOperationDecisionPort = {
       decide: async (input) => ({
@@ -311,21 +235,19 @@ describe('merchant founder controls real PostgreSQL', () => {
         decidedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     };
-    const record = await preparedPayout(id, port);
+    await pendingPayoutQuestion(id);
     const guarded = new MerchantAccountControls(
       db.sql,
       async (ctx) => ctx.principal!.userId,
-      (tx, merchantId) => drainPendingPayoutIdentityIntents(tx, merchantId, port),
+      (tx, merchantId) => drainPendingIdentityIntents(tx, merchantId, port),
     );
     expect((await guarded.change(context(), command(id))).outcome).toBe('changed');
-    await expect(
-      withPayoutLock(db.sql, record.settlement_id, (connection) => finalizePayoutIdentity(connection, record, async () => undefined, port)),
-    ).rejects.toHaveProperty('code', 'pay.identity_admission_denied');
+    expect(await db.sql`SELECT kind FROM pay.payout_outcomes`).toEqual([{ kind: 'identity_cancelled' }]);
   });
   it('missing, incomplete or unreachable pending-intent drains refuse the restriction without discarding intents', async () => {
     const id = await merchant(),
       port: IdentityOperationDecisionPort = { decide: async () => ({ status: 'unavailable', code: 'authority.unavailable' }) };
-    await preparedPayout(id, port);
+    await pendingPayoutQuestion(id);
     for (const writer of [
       controls,
       new MerchantAccountControls(
@@ -336,7 +258,7 @@ describe('merchant founder controls real PostgreSQL', () => {
       new MerchantAccountControls(
         db.sql,
         async (ctx) => ctx.principal!.userId,
-        (tx, merchantId) => drainPendingPayoutIdentityIntents(tx, merchantId, port),
+        (tx, merchantId) => drainPendingIdentityIntents(tx, merchantId, port),
       ),
     ]) {
       expect(await writer.change(context(), command(id))).toMatchObject({ outcome: 'refused', code: 'authority.unavailable' });

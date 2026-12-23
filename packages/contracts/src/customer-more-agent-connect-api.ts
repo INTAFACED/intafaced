@@ -21,7 +21,7 @@ export const agentNextSchema = z
     actionKey: z.string(),
     step: z.string(),
     signed: z.boolean(),
-    prepared: z.object({ digest: z.string(), typedData: typedDataSchema }).passthrough(),
+    prepared: z.object({ digest: z.string(), nonce: z.string().optional(), typedData: typedDataSchema }).passthrough(),
   })
   .passthrough();
 export const agentAccountSchema = z
@@ -39,7 +39,25 @@ export const agentAccountSchema = z
       .object({ value: z.array(z.object({ asset: z.string(), total: decimal }).passthrough()) })
       .passthrough()
       .nullable(),
+    /** The asset the venue lists the account's money under, where that isn't `asset`. */
+    balanceAsset: z.string().optional(),
+    moves: z
+      .array(
+        z
+          .object({
+            actionKey: z.string(),
+            direction: z.enum(['into_sub_account', 'out_of_sub_account']),
+            amount: decimal,
+            state: z.string(),
+          })
+          .passthrough(),
+      )
+      .optional(),
     next: agentNextSchema.nullable(),
+    /** Why the signature it waits for can't be prepared now. */
+    held: z.object({ code: z.string(), message: z.string() }).nullable().optional(),
+    /** The venue's own words, when it refused what the wallet signed. */
+    refusal: z.object({ code: z.string(), detail: z.string() }).passthrough().nullable().optional(),
     test: z.boolean().optional(),
     agentPermission: agentPermissionSchema.optional(),
   })

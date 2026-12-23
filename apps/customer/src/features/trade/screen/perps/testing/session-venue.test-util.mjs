@@ -28,7 +28,7 @@ const filled = ({ symbol, side, amount, price, reduceOnly }, n) => ({
 
 export const sessionWorld = () => ({ agent: null, live: false, validUntil: null, intents: [], sent: [], lost: 1, reversed: null });
 
-export async function routeSessionVenue(page, world = sessionWorld()) {
+export async function routeSessionVenue(page, world = sessionWorld(), settings = {}) {
   const prepared = (actionKey, signer, intent) => ({
     actionKey,
     reused: false,
@@ -53,7 +53,7 @@ export async function routeSessionVenue(page, world = sessionWorld()) {
       const json = reply(route.request());
       return json ? route.fulfill({ json }) : route.fallback();
     });
-  await answer('status', () => ({ ...STATUS, tradesSignedBy: 'session_key', reversesTogether: true }));
+  await answer('status', () => ({ ...STATUS, tradesSignedBy: 'session_key', reversesTogether: true, ...settings }));
   await answer('session', (request) => ({
     venueId: STATUS.venue.id,
     owner: new URL(request.url()).searchParams.get('owner'),

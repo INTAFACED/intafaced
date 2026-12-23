@@ -14,37 +14,19 @@ const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((mo
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
-export function isBankRoom(path: string): boolean {
+function isBankRoom(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
   if (pathname !== '/bank' && !pathname.startsWith('/bank/')) return false;
-  return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);
+  return !/^\/bank\/ramps(?:\/|$)/.test(pathname);
 }
-
-function isPayRoom(path: string): boolean {
-  const pathname = path.split(/[?#]/)[0] ?? path;
-  return pathname.startsWith('/pay/');
-}
-
-const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
-  '/bank/ramps',
-  '/bank/ramps/accounts',
-  '/bank/ramps/cash-out',
-  '/uc/recharge',
-  '/uc/withdraw',
-  '/uc/withdraw/address',
-  '/uc/withdraw/allowlist',
-  '/uc/withdraw/approvals',
-]);
 
 function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
-  if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   const room = findRoom(route);
   if (room && ['/agents', '/agents/:agentId', '/p2p', '/support/tickets/:ticketId'].includes(room.path)) return null;
   if (desktop && room?.ownDesktopFrame) return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
-  if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';
   return 'desk-room';
 }
 

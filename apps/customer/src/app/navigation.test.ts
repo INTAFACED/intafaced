@@ -31,7 +31,7 @@ it('preserves the validated authenticated destination query and fragment, includ
   for (const destination of [
     '/bank/spaces?section=owner#identity-profile',
     '/bank/spaces#identity-profile',
-    '/bank/transfers?tab=history#original',
+    '/bank/spaces?tab=history#original',
   ])
     expect(safeReturnTo(destination)).toBe(destination);
 });
@@ -63,18 +63,14 @@ it('keeps notification href shape and auth return room validation separate', () 
 
 it('keeps legitimate Money notification links and refuses non-customer destinations', () => {
   expect(customerRoomHref('/money')).toBe('/money');
-  expect(customerRoomHref('/portfolio/BTC/repeat-buy')).toBe('/portfolio/BTC/repeat-buy');
+  expect(customerRoomHref('/coin/BTC')).toBe('/coin/BTC');
   expect(customerRoomHref('/help')).toBe('/help');
   expect(customerRoomHref('/ops')).toBeUndefined();
   expect(customerRoomHref('//external.invalid')).toBeUndefined();
 });
 
-it('finds the Merchant home in Personal search, but never the Team desk or Business-only rooms', () => {
-  const personal = searchRooms('', 'Personal').map((room) => room.path);
-  expect(personal).toContain('/pay/merchant');
-  expect(personal).not.toContain('/pay/payouts');
+it('never finds the Team desk in Personal search', () => {
   expect(searchRooms('operator', 'Personal')).toHaveLength(0);
-  expect(searchRooms('payouts', 'Business').map((room) => room.path)).toContain('/pay/payouts');
 });
 
 it('lists a room searched by its own title before any room that only mentions it, so a short list keeps it', () => {
@@ -84,7 +80,6 @@ it('lists a room searched by its own title before any room that only mentions it
       const named = found.filter((other) => other.title.toLowerCase() === room.title.toLowerCase());
       expect(found.slice(0, named.length), `${mode}: ${room.title}`).toContain(room);
     }
-  expect(searchRooms('payments', 'Business')[0]?.path).toBe('/pay/payments');
 });
 
 it('lets a message lead to a Web3 room, but never to the Team desk, and never makes either a sign-in return target', () => {
@@ -98,7 +93,7 @@ it('lets a message lead to a Web3 room, but never to the Team desk, and never ma
 // Catches: a notice, push or email that leads to a page that left the app or was never in it, to the Team desk, the sign-in page or another website, or to the wrong tab; svc-notify writes its links as text, so no type ties them to the room table.
 it('every link svc-notify writes opens a page the app has', () => {
   const asking = new Set<string>();
-  for (const file of ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts', 'merchant-email/merchant-email.ts']) {
+  for (const file of ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts']) {
     const source = readFileSync(new URL(`../../../../services/svc-notify/src/${file}`, import.meta.url), 'utf8');
     const links = [...source.matchAll(/\bhref: (?:'([^'\n]*)'|`([^`\n]*)`)|'(\/[^'\n]*)'|`(\/[^`\n]*)`/g)].map((found) =>
       found
@@ -114,12 +109,10 @@ it('every link svc-notify writes opens a page the app has', () => {
     }
   }
   expect([...asking].sort()).toEqual([
-    '/bank/loans/detail?loan=x1',
     '/money/activity?tab=transfers',
     '/p2p?makerId=x1',
     '/trade/futures?symbol=x1&wait=x1',
     '/trade/perps?symbol=x1',
-    '/uc/recharge?asset=x1&network=x1',
   ]);
 });
 
@@ -134,7 +127,6 @@ it('finds translated and canonical room labels while preserving customer scope',
   expect(searchRooms('seguridad', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('security', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('sécurité', 'Personal', 'fr').map((room) => room.path)).toContain('/uc/safe');
-  expect(searchRooms('paiements entreprise', 'Personal', 'fr').map((room) => room.path)).toEqual(['/pay/merchant']);
   expect(searchRooms('operador', 'Personal', 'es')).toHaveLength(0);
 });
 
@@ -149,20 +141,8 @@ it('offers every room in search, and only the detail pages, aliases and Team des
   for (const query of ['deposit', 'withdraw', 'bank', 'futures', 'person-to-person', 'learn', 'bill pay', 'notices', ''])
     for (const room of searchRooms(query, 'Personal')) expect(isHiddenPath(room.path), `${query}: ${room.path}`).toBe(false);
   const paths = (query: string) => searchRooms(query, 'Personal').map((room) => room.path);
-  expect(paths('deposit')).toContain('/uc/recharge');
-  expect(paths('withdraw')).toContain('/uc/withdraw');
   expect(paths('bank')).toContain('/bank');
-  expect(paths('')).toEqual(
-    expect.arrayContaining([
-      '/bank/spaces',
-      '/bank/transfers',
-      '/bank/earn',
-      '/bank/loans',
-      '/bank/cards',
-      '/bank/ramps',
-      '/bank/analytics',
-    ]),
-  );
+  expect(paths('')).toEqual(expect.arrayContaining(['/bank/spaces', '/bank/cards']));
   expect(paths('notices')).toContain('/notice');
   expect(paths('activity')).toContain('/money/activity');
   expect(paths('markets')).toContain('/trade');

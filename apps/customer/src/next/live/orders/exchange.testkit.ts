@@ -1,0 +1,530 @@
+/**
+ * A pretend exchange with our service in front of it, for tests: three markets that really match, with exact amounts. It can lose an
+ * answer, refuse, fill a part, or fall silent in one market. It only knows what an exchange knows: orders, positions, prices and fills.
+ */
+import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { add, compare, dec, roundScaled, str, sub, times, ZERO } from '../../../data/decimal';
+import type { VenueOrder } from '../../../features/trade/plain';
+import { createOrders, type OrdersDeps } from './engine';
+import { soFar } from './so-far';
+
+export const OWNER = '0x00000000000000000000000000000000000000a1';
+const ok = <T>(data: T) => ({ ok: true as const, data });
+const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
+const unreadable = { ok: false as const, reason: 'error' as const, message: 'It could not be read.' };
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
+const abs = (a: bigint) => (a < ZERO ? -a : a);
+
+type Trigger = NonNullable<VenueOrder['trigger']>;
+/** What goes wrong in one market. */
+export type Fault = 'orders' | 'cancels' | 'stops' | 'cut before' | 'cut after' | 'half' | 'nothing';
+interface Intent {
+  kind: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  type: 'market' | 'limit';
+  price: string;
+  amount: string;
+  timeInForce: VenueOrder['timeInForce'];
+  reduceOnly: boolean;
+  clientOrderKey: string;
+  actionKey?: string;
+  venueClientOrderId?: string;
+  parentClientOrderKey?: string;
+  trigger?: Pick<Trigger, 'price' | 'source' | 'role'> | null;
+  orders?: Intent[];
+}
+type Leg = { definite: true; accepted: boolean; venueRef: null; order: VenueOrder | null; asOf: string; refusal?: unknown };
+/** One order the exchange took, and what it did to the position. */
+export interface Took {
+  readonly key: string;
+  readonly market: string;
+  readonly side: 'buy' | 'sell';
+  readonly reduceOnly: boolean;
+  readonly filled: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+const MARKETS = [
+  { symbol: 'BTC-PERP', baseAsset: 'BTC', tickSize: '1', lotSize: '0.001', price: '50000' },
+  { symbol: 'ETH-PERP', baseAsset: 'ETH', tickSize: '0.1', lotSize: '0.01', price: '3000' },
+  { symbol: 'SOL-PERP', baseAsset: 'SOL', tickSize: '0.01', lotSize: '0.1', price: '100' },
+] as const;
+
+export function exchange() {
+  const price = new Map<string, bigint>(MARKETS.map((one) => [one.symbol, dec(one.price)!]));
+  /** More than zero is a long. */
+  const size = new Map<string, bigint>();
+  const entry = new Map<string, bigint>();
+  const orders = new Map<string, VenueOrder>();
+  const fills: Record<string, unknown>[] = [];
+  const took: Took[] = [];
+  const faults = new Map<string, Fault>();
+  const prepared = new Map<string, { intent: Intent; reviewedAt?: string; signed: number | null; withdrawn: boolean; accepted: boolean }>();
+  const box = new Map<string, string>();
+  const state = {
+    reads: true,
+    settle: true,
+    /** Whether a stop can get another price without becoming another order. The real exchange can't. */
+    movesInPlace: false,
+    cancelsPerAction: 20,
+    /** How many reads still show a position after it closed. */
+    slow: 0,
+    submits: 0,
+    /** What happens at the exchange while an action is on its way to it. */
+    onTheWay: null as null | (() => void),
+  };
+  let made = 0;
+  const now = () => new Date().toISOString();
+  const as = <T>(value: T) => ok({ venueId: 'sim', value, asOf: now() });
+  const rules = (symbol: string) => MARKETS.find((one) => one.symbol === symbol)!;
+  const best = (symbol: string) => {
+    const tick = dec(rules(symbol).tickSize)!;
+    return { bid: sub(price.get(symbol)!, tick), ask: add(price.get(symbol)!, tick) };
+  };
+  const live = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
+  const refusal = (code: string, detail: string): Leg =>
+    ({ definite: true, accepted: false, venueRef: null, order: null, refusal: { venueId: 'sim', code, detail }, asOf: now() }) as Leg;
+  const accepted = (order: VenueOrder | null): Leg => ({ definite: true, accepted: true, venueRef: null, order, asOf: now() });
+
+  /** Fills up to `most` of an order at this price, and moves the position by it. */
+  function trade(o: VenueOrder, at: bigint, most: bigint): VenueOrder {
+    const was = size.get(o.symbol) ?? ZERO;
+    const way = o.side === 'buy' ? 1n : -1n;
+    const open = was === ZERO || was > ZERO === way > ZERO ? ZERO : abs(was);
+    const amount = o.reduceOnly ? min(most, open) : most;
+    if (amount <= ZERO) return o;
+    const is = was + way * amount;
+    if (was === ZERO || was > ZERO !== is > ZERO) entry.set(o.symbol, at);
+    else if (abs(is) > abs(was)) entry.set(o.symbol, (abs(was) * entry.get(o.symbol)! + amount * at) / abs(is));
+    size.set(o.symbol, is);
+    const value = times(at, amount);
+    fills.push({
+      fillId: `fill-${fills.length}`,
+      symbol: o.symbol,
+      side: o.side,
+      amount: str(amount),
+      price: str(at),
+      positionBefore: str(abs(was)),
+      realisedPnl: '0',
+      venueFee: str((value * 45n) / 100_000n),
+      builderFee: str(value / 10_000n),
+      filledAt: now(),
+    });
+    took.push({
+      key: o.venueClientOrderId!,
+      market: o.symbol,
+      side: o.side,
+      reduceOnly: o.reduceOnly,
+      filled: str(amount),
+      from: str(was),
+      to: str(is),
+    });
+    const filled = add(dec(o.filled)!, amount);
+    const left = sub(dec(o.amount)!, filled);
+    return {
+      ...o,
+      filled: str(filled),
+      remaining: str(left),
+      averagePrice: str(at),
+      status: left === ZERO ? 'filled' : 'partially_filled',
+    };
+  }
+
+  function place(intent: Intent, waits = false): Leg {
+    const { symbol, side } = intent;
+    const fault = faults.get(symbol);
+    if (fault === 'orders' && !intent.trigger) return refusal('bad', 'not today');
+    if (fault === 'stops' && intent.trigger) return refusal('bad', 'no stop today');
+    const id = venueClientOrderId('sim', intent.clientOrderKey);
+    if (orders.has(id)) return accepted(orders.get(id)!);
+    const amount = dec(intent.amount)!;
+    if (roundLot(amount, symbol) !== amount) return refusal('bad', 'not a lot');
+    const o: VenueOrder = {
+      venueOrderId: `${(made += 1)}`,
+      venueClientOrderId: id,
+      symbol,
+      side,
+      type: intent.type,
+      timeInForce: intent.timeInForce,
+      price: intent.price,
+      amount: intent.amount,
+      filled: '0',
+      remaining: intent.amount,
+      averagePrice: null,
+      status: 'open',
+      locked: intent.reduceOnly ? '0' : str(times(amount, dec(intent.price)!) / 5n),
+      lockedAsset: 'USDC',
+      reduceOnly: intent.reduceOnly,
+      ...(waits ? { waitsForEntry: true } : {}),
+      ...(intent.parentClientOrderKey ? { parentClientOrderId: venueClientOrderId('sim', intent.parentClientOrderKey) } : {}),
+      trigger: intent.trigger ? { ...intent.trigger, state: 'waiting', triggeredAt: null, failure: null } : null,
+    };
+    const held = size.get(symbol) ?? ZERO;
+    if (intent.trigger) {
+      // An exchange may refuse this: a stop that isn't part of an opening order, for more than is open.
+      if (!intent.parentClientOrderKey && amount > abs(held)) return refusal('reduce_only', 'larger than the position');
+      // Our service refuses a second one for all of it, unless it takes the place of the first.
+      const second = [...orders.values()].some(
+        (one) =>
+          live(one) &&
+          one.symbol === symbol &&
+          one.side === side &&
+          !one.waitsForEntry &&
+          one.trigger?.role === intent.trigger!.role &&
+          amount >= abs(held) &&
+          dec(one.remaining)! >= abs(held) &&
+          !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`),
+      );
+      if (!intent.parentClientOrderKey && second)
+        return refusal('trade.venue_whole_close_taken', 'one for the whole position already rests');
+      orders.set(id, o);
+      return accepted(o);
+    }
+    if (intent.reduceOnly && (held === ZERO || held > ZERO === (side === 'buy'))) return refusal('reduce_only', 'nothing to reduce');
+    const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
+    const limit = dec(intent.price)!;
+    const crosses = side === 'buy' ? limit >= meets : limit <= meets;
+    const part = fault === 'nothing' || !crosses ? ZERO : fault === 'half' ? roundLot(amount / 2n, symbol) : amount;
+    let done = trade(o, meets, part);
+    if (intent.timeInForce === 'IOC' && live(done)) done = { ...done, status: 'canceled', remaining: '0' };
+    orders.set(id, done);
+    return accepted(done);
+  }
+  const roundLot = (amount: bigint, symbol: string) => {
+    const lot = dec(rules(symbol).lotSize)!;
+    return (amount / lot) * lot;
+  };
+
+  function cancel(id: string, symbol: string): Leg {
+    if (faults.get(symbol) === 'cancels') return refusal('bad', 'cancels are down');
+    const o = orders.get(id);
+    if (!o) return refusal('unknown_order', `no order ${id}`);
+    if (o.status === 'canceled') return accepted(o);
+    if (!live(o)) return refusal('order_final', `the order is already ${o.status}`);
+    const gone: VenueOrder = { ...o, status: 'canceled', locked: '0' };
+    orders.set(id, gone);
+    for (const [key, one] of orders) if (one.parentClientOrderId === id && live(one)) orders.set(key, { ...one, status: 'canceled' });
+    return accepted(gone);
+  }
+
+  function apply(intent: Intent): Leg & { legs?: Leg[] } {
+    if (intent.kind === 'place_order') return place(intent);
+    if (intent.kind === 'place_orders') {
+      const [first, ...exits] = intent.orders!;
+      const leg = place(first!);
+      const rests = leg.order?.status === 'open';
+      const nothing = !leg.accepted || (!rests && dec(leg.order!.filled) === ZERO);
+      return {
+        ...accepted(null),
+        legs: [
+          leg,
+          ...exits.map((one) =>
+            nothing ? refusal('bad', 'its entry did not fill') : place({ ...one, amount: rests ? one.amount : leg.order!.filled }, rests),
+          ),
+        ],
+      };
+    }
+    if (intent.kind === 'cancel_orders')
+      return { ...accepted(null), legs: intent.orders!.map((o) => cancel(o.venueClientOrderId!, o.symbol)) };
+    if (intent.kind === 'move') {
+      const o = orders.get(intent.venueClientOrderId!)!;
+      const next = { ...o, trigger: { ...o.trigger!, price: intent.price } };
+      orders.set(intent.venueClientOrderId!, next);
+      return accepted(next);
+    }
+    return accepted(null);
+  }
+
+  const symbolOf = (intent: Intent): string => intent.symbol ?? intent.orders![0]!.symbol;
+  const keep = (key: string, intent: Intent, reviewedAt?: string) => {
+    if (!prepared.has(key)) prepared.set(key, { intent, reviewedAt, signed: null, withdrawn: false, accepted: false });
+    return {
+      actionKey: key,
+      reused: false,
+      signed: prepared.get(key)!.signed !== null,
+      lastOutcome: null,
+      prepared: {
+        digest: `0x${key}`,
+        nonce: '1',
+        venueClientOrderId: intent.clientOrderKey ? venueClientOrderId('sim', intent.clientOrderKey) : null,
+        typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+        signer: { role: 'owner', address: OWNER },
+      },
+    };
+  };
+  const read =
+    <T>(value: () => T) =>
+    async () =>
+      state.reads ? as(value()) : unreadable;
+  /** What the lists still show of a position that closed a moment ago. */
+  let shown = new Map<string, bigint>();
+  const positions = () => {
+    if (state.slow > 0) state.slow -= 1;
+    else shown = new Map(size);
+    return [...shown].flatMap(([symbol, held]) => {
+      if (held === ZERO) return [];
+      const [mark, from] = [price.get(symbol)!, entry.get(symbol)!];
+      return [
+        {
+          symbol,
+          side: held > ZERO ? 'long' : 'short',
+          size: str(abs(held)),
+          entryPrice: str(from),
+          markPrice: str(mark),
+          liquidationPrice: { known: false },
+          unrealisedPnl: str(times(sub(mark, from), held)),
+          marginMode: 'cross',
+          leverageBps: 50_000,
+          margin: str(times(mark, abs(held)) / 5n),
+        },
+      ];
+    });
+  };
+  const venue = {
+    markets: read(() =>
+      MARKETS.map((one) => ({
+        ...one,
+        kind: 'perpetual',
+        quoteAsset: 'USDC',
+        status: 'open',
+        minOrderNotional: '10',
+        maxLeverageBps: 500_000,
+        marginModes: ['cross', 'isolated'],
+        orderTypes: ['market', 'limit'],
+        timeInForce: ['GTC', 'IOC'],
+        triggerSources: ['mark'],
+        marginAssets: ['USDC'],
+        mark: { known: true, value: str(price.get(one.symbol)!) },
+        takerFeeBps: { known: true, value: '4.5' },
+        makerFeeBps: { known: true, value: '1.5' },
+        feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
+        initialMarginBps: null,
+        maintenanceMarginBps: null,
+      })),
+    ),
+    bestPrices: async (symbol: string) =>
+      ok({
+        venueId: 'sim',
+        value: { symbol, bid: str(best(symbol).bid), ask: str(best(symbol).ask) },
+        asOf: now(),
+        slippageCapBps: { known: true, value: '50' },
+      }),
+    positions: read(positions),
+    openOrders: read(() => [...orders.values()].filter(live)),
+    fills: read(() => fills),
+    fundingPayments: read(() => []),
+    entryExits: async () => ok({ exits: [] }),
+    accountSummary: read(() => ({
+      equity: '100000',
+      free: '80000',
+      usedMargin: '20000',
+      crossAvailable: { known: true, value: '80000' },
+    })),
+    feeTier: async () => as({ account: { perpetual: null } }),
+    leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
+    protectionAgent: async () => ok({ approved: true }),
+    builderFeeApproval: async () => as('1'),
+    preview: async () => as({}),
+    orderByClientId: async (_owner: string, id: string) => (state.settle ? as(orders.get(id) ?? null) : lost),
+    prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
+      ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
+    createProtection: async (one: {
+      symbol: string;
+      kind: string;
+      side: 'buy' | 'sell';
+      quantity: string;
+      triggerPrice: string;
+      clientOrderId: string;
+    }) => {
+      const key = `protect:${one.clientOrderId}`;
+      const trigger = { price: one.triggerPrice, source: 'mark', role: one.kind };
+      const intent = {
+        kind: 'place_order',
+        symbol: one.symbol,
+        side: one.side,
+        type: 'market',
+        price: one.triggerPrice,
+        amount: one.quantity,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: key,
+        trigger,
+      } as Intent;
+      return ok({ restsOn: 'venue', ...keep(key, intent) });
+    },
+    /** As our service does it where an exchange can't change one in its place: a new one for no more than is open, then the old one off. */
+    moveTrigger: async (one: { symbol: string; venueClientOrderId: string; triggerPrice: string }) => {
+      const id = one.venueClientOrderId;
+      const o = orders.get(id);
+      if (!o || !live(o))
+        return { ok: false as const, reason: 'refused' as const, code: 'trade.trigger_not_resting', message: 'It is no longer there.' };
+      if (state.movesInPlace) {
+        const intent = { kind: 'move', symbol: one.symbol, venueClientOrderId: id, price: one.triggerPrice } as Intent;
+        return ok({ does: 'move', next: 'done', ...keep(`move:${(made += 1)}`, intent) });
+      }
+      const amount = str(min(dec(o.remaining)!, abs(size.get(one.symbol) ?? ZERO)));
+      const key = `trigger-move:${id}:${one.triggerPrice}:${amount}`;
+      const placed = orders.get(venueClientOrderId('sim', key));
+      if (placed && live(placed)) {
+        const intent = { kind: 'cancel_orders', orders: [{ symbol: one.symbol, venueClientOrderId: id }] } as Intent;
+        return ok({ does: 'cancel', next: 'done', ...keep(`trigger-move:cancel:${id}:${one.triggerPrice}`, intent) });
+      }
+      const intent = {
+        kind: 'place_order',
+        symbol: one.symbol,
+        side: o.side,
+        type: o.type,
+        price: one.triggerPrice,
+        amount,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: key,
+        trigger: { price: one.triggerPrice, source: 'mark', role: o.trigger!.role },
+      } as Intent;
+      return ok({ does: 'place', next: 'call_again', ...keep(key, intent) });
+    },
+    submit: async (key: string) => {
+      state.submits += 1;
+      state.onTheWay?.();
+      const row = prepared.get(key)!;
+      const fault = faults.get(symbolOf(row.intent));
+      if (fault === 'cut before') return lost;
+      if (row.withdrawn) return ok({ outcome: refusal('order_final', 'withdrawn') });
+      // The service's own rule: the same order, signed after this review was opened, isn't sent again.
+      const terms = ({ intent }: { intent: Intent }) => {
+        const one = intent.kind === 'place_orders' ? intent.orders![0]! : intent;
+        return JSON.stringify([one.kind, one.symbol, one.side, one.type, one.amount, one.reduceOnly]);
+      };
+      const since = row.reviewedAt ? Date.parse(row.reviewedAt) : Infinity;
+      if ([...prepared.values()].some((one) => one !== row && one.signed !== null && one.signed >= since && terms(one) === terms(row)))
+        return {
+          ok: false as const,
+          reason: 'refused' as const,
+          code: 'trade.venue_same_order_sent',
+          message: 'This same order was already sent.',
+        };
+      row.signed ??= Date.now();
+      const outcome = apply(row.intent);
+      row.accepted = outcome.accepted;
+      return fault === 'cut after' ? lost : ok({ outcome });
+    },
+  };
+  const api = {
+    call: async (record: { name: string }, input: { actionKey: string }) => {
+      if (record.name !== 'trade.venueAction.settle') return ok({ today: null, cooling: null });
+      if (!state.settle) return lost;
+      const row = prepared.get(input.actionKey)!;
+      if (row.signed === null) {
+        row.withdrawn = true;
+        return ok({ state: 'never_sent', detail: null });
+      }
+      return ok({ state: row.accepted ? 'accepted' : 'waiting', detail: null });
+    },
+  };
+  type Turn = (lock: { name: string } | null) => Promise<unknown>;
+  const busy = new Set<string>();
+  const locks = {
+    request: async (name: string, a: Turn | { ifAvailable?: boolean }, b?: Turn) => {
+      const run = b ?? (a as Turn);
+      if (busy.has(name) && b && (a as { ifAvailable?: boolean }).ifAvailable) return run(null);
+      while (busy.has(name)) await Promise.resolve();
+      busy.add(name);
+      try {
+        return await run({ name });
+      } finally {
+        busy.delete(name);
+      }
+    },
+  };
+  const storageOf = (kept: Map<string, string>) => ({
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+    key: (i: number) => [...kept.keys()][i] ?? null,
+    get length() {
+      return kept.size;
+    },
+  });
+  const deps = (): OrdersDeps =>
+    ({
+      api: () => api,
+      venue: () => venue,
+      status: () => ({
+        venue: { id: 'sim' },
+        chainId: 1,
+        tradesSignedBy: 'owner_wallet',
+        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+        closeSlippageBps: 1000,
+        exitsWithEntry: true,
+        cancelsPerAction: state.cancelsPerAction,
+      }),
+      acting: () => ({
+        owner: OWNER,
+        venue,
+        sign: async () => ({ status: 'signed', signature: '0x1' }),
+        connect: async () => ({ ok: true }),
+        session: () => null,
+        say: (words: string) => words,
+      }),
+      box: storageOf(box),
+      locks,
+      soFar: (symbol: string) => {
+        const position = positions().find((one) => one.symbol === symbol);
+        return position ? soFar(position as never, fills as never, []) : null;
+      },
+    }) as never;
+
+  /** The price goes there. Limits that it meets fill, and stops that it passes fire. */
+  function priceTo(symbol: string, to: string) {
+    price.set(symbol, dec(to)!);
+    for (const [id, o] of orders) {
+      if (o.symbol !== symbol || !live(o)) continue;
+      const at = price.get(symbol)!;
+      if (!o.trigger) {
+        const limit = dec(o.price)!;
+        if (o.side === 'buy' ? at <= limit : at >= limit) orders.set(id, trade(o, limit, dec(o.remaining)!));
+        for (const [child, one] of orders)
+          if (one.parentClientOrderId === id && orders.get(id)!.status === 'filled') orders.set(child, { ...one, waitsForEntry: false });
+        continue;
+      }
+      const level = dec(o.trigger.price)!;
+      const falls = (o.side === 'sell') === /stop/.test(o.trigger.role);
+      if (o.waitsForEntry || !(falls ? at <= level : at >= level)) continue;
+      orders.set(id, { ...trade(o, at, dec(o.remaining)!), status: 'filled', trigger: { ...o.trigger, state: 'triggered' } } as VenueOrder);
+    }
+  }
+
+  return {
+    state,
+    faults,
+    orders,
+    took,
+    priceTo,
+    /** What is open now: more than zero is a long. */
+    held: (symbol: string) => str(size.get(symbol) ?? ZERO),
+    resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
+    /** Something another program of the same person placed. */
+    place: (intent: Partial<Intent>) =>
+      place({
+        kind: 'place_order',
+        type: 'limit',
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: `else:${(made += 1)}`,
+        ...intent,
+      } as Intent).order!,
+    tab: (over: Partial<OrdersDeps> = {}) => createOrders({ ...deps(), ...over }),
+    /** The same person on another device: nothing is shared but the account. */
+    device: () =>
+      createOrders({
+        ...deps(),
+        box: storageOf(new Map()),
+        locks: { request: (_: string, a: Turn, b?: Turn) => (b ?? a)({ name: 'own' }) },
+      } as never),
+    half: (amount: string, symbol: string) => str(roundLot(roundScaled(dec(amount)! / 2n, 18, 'down'), symbol)),
+    same: (a: string, b: string) => compare(dec(a)!, dec(b)!) === 0,
+  };
+}
+export type Exchange = ReturnType<typeof exchange>;

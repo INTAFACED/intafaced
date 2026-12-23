@@ -18,6 +18,7 @@ const position = {
   entryPrice: '96000',
   markPrice: '97000',
   unrealisedPnl: '500',
+  liquidationPrice: { known: true, value: '80000' },
 } as VenuePosition;
 const stop = {
   symbol: 'BTC-PERP',
@@ -84,6 +85,20 @@ describe('RiskStrip', () => {
     act(() => root.render(<RiskStrip positions={[position, short]} orders={[stop]} quote="USDC" netAt={net} />));
     expect(text('venue-risk-stops')).toBe('No stop on ETH-PERP');
     expect(host.textContent).toContain('After the venue’s fee and ours, in and out');
+  });
+
+  // Catches: the panel saying nothing about a stop the liquidation comes before, or "None set" beside a row that shows one (#16848).
+  it('a stop behind the liquidation is no stop to count on, and says why beside a position that has none', () => {
+    const late = { ...position, liquidationPrice: { known: true, value: '95500' } } as VenuePosition;
+    const bare = { ...position, symbol: 'ETH-PERP' } as VenuePosition;
+    act(() => root.render(<RiskStrip positions={[late]} orders={[stop]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('None to count on');
+    const held = { ...position, symbol: 'SOL-PERP' } as VenuePosition;
+    const good = { ...stop, symbol: 'SOL-PERP' } as VenueOrder;
+    act(() => root.render(<RiskStrip positions={[late, bare, held]} orders={[stop, good]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('No stop to count on for BTC-PERP, ETH-PERP');
+    expect(text('venue-risk-no-stop')).toBe('no stop on ETH-PERP');
+    expect(text('venue-risk-late-stop')).toBe('liquidation comes before the stop on BTC-PERP');
   });
 
   it('open P&L is netted at the mark after fees, and says not known when a fee is missing (#12032)', () => {

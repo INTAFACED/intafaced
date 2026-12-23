@@ -1,6 +1,6 @@
 import { dec } from '../data/decimal';
 import { marketCoin, marketName, marketVenue, onCoinPage } from '../data/market-name';
-import type { Decimal, MarketRow, TickerRow } from '../data/types';
+import type { Decimal, Loadable, MarketRow, TickerRow } from '../data/types';
 import { onDesk } from '../data/venue-market-states';
 import type { AnswerMarket } from './search-answers';
 import type { CoinWords } from './search-ask';
@@ -21,6 +21,8 @@ export interface MarketView {
   volume: Decimal | null;
   funding: Decimal | null;
   interest: Decimal | null;
+  /** When `last` was true: its trade, or else the read that brought it. */
+  pricedAt: number | 'reading' | null;
   desk: string;
   /** Null where no coin page shows this market. */
   coinPage: string | null;
@@ -41,6 +43,8 @@ export interface IndexedFrom {
   source: readonly MarketRow[];
   perps: ReadonlySet<string>;
   tickers: Readonly<Record<string, TickerRow>> | undefined;
+  /** When the prices were read. */
+  pricesAt: number | 'reading' | null;
   facts: Readonly<Record<string, { funding: Decimal | null; interest: Decimal | null }>>;
   favorites: readonly string[];
   futuresHidden: boolean;
@@ -49,6 +53,12 @@ export interface IndexedFrom {
   deskOf: (symbol: string, perp: boolean) => string;
   pageOf: (base: string) => string;
 }
+
+/** The age of the prices on screen. Marks whose stream and read both stopped lie over a newer read, so theirs counts. */
+export const readAt = (tickers: Loadable<unknown>, marksOldSince: number | null): IndexedFrom['pricesAt'] =>
+  tickers.status === 'ready' ? Math.min(tickers.asOf, marksOldSince ?? Infinity) : tickers.status === 'loading' ? 'reading' : null;
+const pricedAt = (readAt: IndexedFrom['pricesAt'], tradedAt: string | null | undefined) =>
+  typeof readAt === 'number' && tradedAt ? Math.min(readAt, Date.parse(tradedAt)) : readAt;
 
 export function indexMarkets(from: IndexedFrom): MarketIndex {
   const { source, perps, tickers, facts, nameOf } = from;
@@ -82,6 +92,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
           volume: ticker?.quoteVolume24h ?? null,
           funding: facts[market.symbol]?.funding ?? null,
           interest: facts[market.symbol]?.interest ?? null,
+          pricedAt: pricedAt(from.pricesAt, ticker?.lastAt),
           desk,
           coinPage: onCoinPage(market.symbol, market.quote, perp) ? from.pageOf(market.base) : null,
         },
@@ -124,6 +135,14 @@ const volumeOf = (market: MarketView) => dec(market.volume) ?? -1n;
 export function mainMarket(markets: readonly MarketView[], futuresFirst: boolean): MarketView | null {
   const futures = futuresFirst ? markets.find((market) => market.perp) : undefined;
   return futures ?? markets.reduce<MarketView | null>((best, one) => (best && volumeOf(best) >= volumeOf(one) ? best : one), null);
+}
+
+const DOLLAR_QUOTES: ReadonlySet<string> = new Set(['USD', 'USDC']);
+/** A coin's markets that are priced in dollars, the one its card shows first. */
+export function pricesOfCoin(index: MarketIndex, coin: string, futuresFirst: boolean): MarketView[] {
+  const mine = index.listed.flatMap(({ view }) => (marketCoin(view.coin) === coin && DOLLAR_QUOTES.has(view.quote) ? [view] : []));
+  const main = mainMarket(mine, futuresFirst);
+  return main ? [main, ...mine.filter((one) => one !== main)] : [];
 }
 
 export function findMarkets(

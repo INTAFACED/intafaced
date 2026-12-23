@@ -90,4 +90,10 @@ describe('useProfiles', () => {
       root = null;
     }
   });
+
+  it('goes back to Personal, and says so, when the bank no longer lists the business the person last used', async () => {
+    savePreferences({ activeProfile: 'business:b2' });
+    await mount(fakeApi(() => ({ ok: true, data: [business('b1', 'TEST Coffee')] })));
+    expect(latest).toMatchObject({ status: 'ready', active: 'personal', business: null, notice: 'gone' });
+  });
 });

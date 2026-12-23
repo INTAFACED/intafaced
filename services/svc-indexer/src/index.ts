@@ -138,7 +138,12 @@ export const appRouter = createIndexerRouter({
       }
     : {}),
   searchNetworks: searchNetworkFinders(searchNetworks),
-  walletNetworks: walletNetworks.map((network) => new WalletNetworkReader(network)),
+  walletNetworks: walletNetworks.map(
+    (network) =>
+      new WalletNetworkReader(network, Date.now, (reason) =>
+        app.log.warn({ chainId: network.chainId, reason }, "a wallet's own coin could not be read there"),
+      ),
+  ),
   pools: {
     reads: {
       list: (q) => store.explorerPools(q),

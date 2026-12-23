@@ -2,11 +2,14 @@ import { netIfClosedAt, openingOf } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 
-export function closeFeeBpsOf(market: Pick<VenueMarket, 'takerFeeBps'> | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null {
-  if (!market?.takerFeeBps.known || !status.builder) return null;
-  const taker = dec(market.takerFeeBps.value);
+const withOurs = (rate: VenueMarket['takerFeeBps'] | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null => {
+  if (!rate?.known || !status.builder) return null;
+  const theirs = dec(rate.value);
   const ours = dec(status.builder.feeBps);
-  return taker === null || ours === null ? null : add(taker, ours);
+  return theirs === null || ours === null ? null : add(theirs, ours);
+};
+export function closeFeeBpsOf(market: Pick<VenueMarket, 'takerFeeBps'> | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null {
+  return withOurs(market?.takerFeeBps, status);
 }
 
 function opening(position: VenuePosition, fills: readonly VenueFill[]): { fees: Scaled; trade: string | null } | null {
@@ -27,20 +30,28 @@ function opening(position: VenuePosition, fills: readonly VenueFill[]): { fees: 
 }
 
 export type FeeBasis =
-  | { readonly ok: true; readonly openingFees: Scaled; readonly closeFeeBps: Scaled; readonly trade: string | null }
+  | {
+      readonly ok: true;
+      readonly openingFees: Scaled;
+      readonly closeFeeBps: Scaled;
+      /** What an order pays that rested on the book. Absent when the venue's rate for it isn't known: then the higher one counts. */
+      readonly restingFeeBps?: Scaled | undefined;
+      readonly trade: string | null;
+    }
   | { readonly ok: false; readonly missing: 'fees' | 'history' };
 
 export function feeBasis(
   position: VenuePosition,
   fills: readonly VenueFill[],
-  market: Pick<VenueMarket, 'takerFeeBps'> | undefined,
+  market: (Pick<VenueMarket, 'takerFeeBps'> & Partial<Pick<VenueMarket, 'makerFeeBps'>>) | undefined,
   status: Pick<VenueUp, 'builder'>,
 ): FeeBasis {
   const closeFeeBps = closeFeeBpsOf(market, status);
   if (closeFeeBps === null) return { ok: false, missing: 'fees' };
   const paid = opening(position, fills);
   if (paid === null) return { ok: false, missing: 'history' };
-  return { ok: true, openingFees: paid.fees, closeFeeBps, trade: paid.trade };
+  const restingFeeBps = withOurs(market?.makerFeeBps, status) ?? undefined;
+  return { ok: true, openingFees: paid.fees, closeFeeBps, restingFeeBps, trade: paid.trade };
 }
 
 export function netAt(position: VenuePosition, price: string, basis: FeeBasis, slice?: { size: string; before: string }): string | null {
@@ -83,6 +94,25 @@ export function rAt(net: string | null, riskNet: string | null): string | null {
 
 export const guardsNow = (order: Pick<VenueOrder, 'trigger' | 'waitsForEntry'>): boolean =>
   order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
+
+/**
+ * What a stop is worth when the price falls fast. Only `counts` protects: it closes at the market, lives at the exchange, and its price
+ * comes before the liquidation. `unsure`: the exchange doesn't say where the liquidation is, so nobody can tell which comes first.
+ */
+export type StopWorth = 'counts' | 'late' | 'limit' | 'server' | 'unsure';
+
+/** The one judgement of a stop that waits at the exchange: every count of stops goes by it. */
+export function stopWorth(
+  position: Pick<VenuePosition, 'side' | 'liquidationPrice'>,
+  order: Pick<VenueOrder, 'type' | 'trigger'>,
+): Exclude<StopWorth, 'server'> {
+  if (/limit/i.test(order.type)) return 'limit';
+  const { liquidationPrice: end } = position;
+  if (!end.known) return end.none ? 'counts' : 'unsure';
+  const [stop, out] = [dec(order.trigger?.price), dec(end.value)];
+  if (stop === null || out === null) return 'unsure';
+  return (position.side === 'long' ? stop > out : stop < out) ? 'counts' : 'late';
+}
 
 export const restingExits = (
   position: Pick<VenuePosition, 'symbol' | 'side'>,

@@ -145,6 +145,7 @@ const en = {
   recentUnread: 'Recent moves could not be read from the chain just now.',
   recentPartly: 'Transfers on {networks} can’t be read here, so none are listed.',
   recentCovered: 'On {network}, only {coins} transfers since {day} are listed.',
+  recentCoinPartly: 'Some {asset} that a contract moved there may be missing.',
   keptTitle: 'How it is kept',
   keptPasskey: 'Passkey',
   keptPasskeyNote: 'Only this device signs.',
@@ -194,6 +195,8 @@ const en = {
   sheetMovesNothing: 'Signing this message moves no funds.',
   sheetMayAuthorise:
     'A signature like this can let a contract or another address act on your behalf later, including moving tokens. Check every line.',
+  sheetHashed:
+    'The exchange has this signed as a code, so your wallet shows only the code. We worked the code out again from the lines below, and it matches.',
   sheetExact: 'Exact data',
   sheetMovesFunds: 'This can move funds from your wallet.',
   sheetContinue: 'Continue in wallet',
@@ -226,6 +229,9 @@ const en = {
   fact_nonce: 'Replaces the transaction with nonce',
   fact_gasLimit: 'Gas limit',
   fact_arrivesOn: 'Arrives on',
+  fact_opensSubAccount: 'Opens a sub-account named',
+  fact_intoSubAccount: 'From your main account into the sub-account',
+  fact_outOfSubAccount: 'To your main account from the sub-account',
   permitTitle: 'Sign a token allowance',
   permitNote:
     'A permit lets the spender you name move up to this amount of the token from your wallet until it expires. The token, its signing details and your next nonce are read through your wallet’s own network connection. The signature stays on this page: nothing is sent to us or to the spender.',
@@ -282,6 +288,7 @@ const en = {
   sendTokenListHidden: 'Balances are hidden.',
   sendTokenListReading: 'Reading the tokens you can send…',
   sendTokenListPartly: 'Some tokens could not be read just now.',
+  sendTokenListElsewhere: 'Switch your wallet to {network} to see everything it holds there.',
   sendWhy_network: 'Your wallet is on another network. Switch it to {network}.',
   sendWhy_gas: 'This wallet holds no {gas} on {network}. The network fee is paid in {gas}, so nothing can be sent yet.',
   sendFromTrading: 'Send from your trading account instead',

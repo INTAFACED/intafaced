@@ -145,7 +145,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   return { value, at, ...(day.late || (has(own) && own.late) ? { late: true } : {}) };
 });
 
-const best = perKey((symbol) =>
+export const best = perKey((symbol) =>
   read(`best:${symbol}`, (signal) => venue.read().bestPrices(symbol, signal), VENUE_POLL_MS, liveBest(symbol)),
 );
 const tape = perKey((symbol) =>

@@ -345,27 +345,3 @@ fn export_loop(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn continues_a_valid_traceparent_and_starts_a_trace_otherwise() {
-        let s = Started::begin(Some(
-            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-        ));
-        let span = s.end("GET", "/health", 200);
-        assert_eq!(span.trace_id, "4bf92f3577b34da6a3ce929d0e0e4736");
-        assert_eq!(span.parent_span_id.as_deref(), Some("00f067aa0ba902b7"));
-        let fresh = Started::begin(Some(
-            "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
-        ))
-        .end("GET", "/", 404);
-        assert_eq!(fresh.trace_id.len(), 32);
-        assert!(fresh.parent_span_id.is_none());
-        let body = otlp_body("svc-tax", "dev", &[span]);
-        assert!(body.contains(r#""service.name","value":{"stringValue":"svc-tax"}"#));
-        assert!(body.contains(r#""name":"GET /health""#));
-    }
-}

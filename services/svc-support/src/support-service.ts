@@ -974,6 +974,8 @@ export class SupportService implements SupportContract {
     return this.store.latestCaseFile(ticket.id);
   }
 
+  private readonly pendingSearchMisses = new Set<Promise<void>>();
+
   async listKb(options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<SupportKbArticle[]> {
     const limit = assertListKbLimit(options.limit);
     const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
@@ -992,7 +994,12 @@ export class SupportService implements SupportContract {
     const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
     const hits = searchKb(query, this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer));
     if (q.length > 0 && hits.length === 0) {
-      await this.store.recordSearchMiss({ query: q, at: this.now().toISOString() });
+      const write = Promise.resolve(this.store.recordSearchMiss({ query: q, at: this.now().toISOString() }))
+        .catch(() => undefined)
+        .finally(() => {
+          this.pendingSearchMisses.delete(write);
+        });
+      this.pendingSearchMisses.add(write);
     }
     return [...hits].slice(0, limit).map(toPublicKb);
   }
@@ -2165,6 +2172,7 @@ export class SupportService implements SupportContract {
 
   async kbSearchMisses(input: { limit?: number } = {}): Promise<KbSearchMiss[]> {
     const limit = assertListKbLimit(input.limit);
+    if (this.pendingSearchMisses.size > 0) await Promise.all(this.pendingSearchMisses);
     return this.store.listSearchMisses(limit);
   }
 

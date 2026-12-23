@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { uiViewPreferenceSchema } from './ui-view-preferences.js';
 import { homeTilesPreferenceSchema } from './home-tiles-preferences.js';
-import { tradeInstantPreferenceSchema } from './trade-instant-preferences.js';
+import { perpOneClickPreferenceSchema, tradeInstantPreferenceSchema } from './trade-instant-preferences.js';
 import { savedScreensPreferenceSchema, watchlistsPreferenceSchema } from './watchlists-preferences.js';
 import { addressWatchesPreferenceSchema, tokenWatchlistPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
@@ -54,6 +54,7 @@ export const preference = z.union([
   favoritesPreferenceSchema,
   socialSettingsPreferenceSchema,
   ticketDefaultsPreferenceSchema,
+  perpOneClickPreferenceSchema,
 ]);
 
 export const IDENTITY_PREFERENCES_GET = defineProcedure({
@@ -67,7 +68,7 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
   output: preference,
   outputChecks: {
     unique_ids_holds: { at: ['output|3.value.order', 'output|3.value.hidden'], says: 'each tile once' },
-    instant_holds: { at: 'output|4.value|0.agreedAt', says: 'a real instant' },
+    instant_holds: { at: ['output|4.value|0.agreedAt', 'output|15.value|0.agreedAt'], says: 'a real instant' },
     watchlists_value_holds: { at: 'output|5.value', says: 'each list id once' },
     watchlist_holds: { at: 'output|5.value[]', says: 'each symbol once in a list' },
     watchlist_section_holds: { at: 'output|5.value[].sections[]', says: 'each symbol once in a section' },
@@ -169,6 +170,7 @@ export const storedPreference = z.union([
   favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
   socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
   ticketDefaultsPreferenceSchema.extend({ outcome: stored }).strict(),
+  perpOneClickPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
 
 export const IDENTITY_PREFERENCES_SET = defineProcedure({
@@ -189,7 +191,7 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
   output: storedPreference,
   outputChecks: {
     unique_ids_holds: { at: ['output|3.value.order', 'output|3.value.hidden'], says: 'each tile once' },
-    instant_holds: { at: 'output|4.value|0.agreedAt', says: 'a real instant' },
+    instant_holds: { at: ['output|4.value|0.agreedAt', 'output|15.value|0.agreedAt'], says: 'a real instant' },
     watchlists_value_holds: { at: 'output|5.value', says: 'each list id once' },
     watchlist_holds: { at: 'output|5.value[]', says: 'each symbol once in a list' },
     watchlist_section_holds: { at: 'output|5.value[].sections[]', says: 'each symbol once in a section' },

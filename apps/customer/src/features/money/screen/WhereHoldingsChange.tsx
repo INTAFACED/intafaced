@@ -60,6 +60,10 @@ async function readHistory(
       .map((d) => ({ asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }));
   }
 
+  const left = departures.ok ? departures.data.value : [];
+  /** A withdrawal signed here is in both lists once the venue has it. */
+  const leftNonces = new Set(left.map((d) => d.nonce));
+
   return {
     ok: true,
     data: {
@@ -67,10 +71,16 @@ async function readHistory(
       arrivals,
       funding: funding.ok ? funding.data.value : [],
       departures: [
-        ...(departures.ok ? departures.data.value.map((d) => ({ ...d, fee: d.accountFee ?? '0' })) : []),
+        ...left.map((d) => ({
+          asset: d.asset,
+          amount: d.amount,
+          fee: d.accountFee ?? '0',
+          feeAsset: d.accountFeeAsset ?? d.asset,
+          leftAt: d.leftAt,
+        })),
         ...(withdrawals.ok
           ? withdrawals.data.value
-              .filter((w) => w.status !== 'failed')
+              .filter((w) => w.status !== 'failed' && !leftNonces.has(w.nonce))
               .map((w) => ({
                 asset: w.asset,
                 amount: w.amount,

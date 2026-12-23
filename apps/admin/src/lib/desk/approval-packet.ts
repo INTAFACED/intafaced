@@ -4,7 +4,7 @@ import {
   reconciliationDecimalSchema,
   type ReconciliationLifecycle,
 } from '@intafaced/contracts/ledger-reconciliation';
-import { CASE_REF, DEPOSIT_ADDRESS, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
+import { CASE_REF, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
 import { RESTORE_NO, RESTORE_SERVICES, type RestoreServiceName } from '@/lib/restore';
 import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN } from '@intafaced/contracts/ops-staff-holds';
 import { kycSelfieDecisionSchema, type KycSelfieDecision } from '@intafaced/contracts/identity-kyc-selfie';
@@ -50,13 +50,6 @@ export type DeskRequest =
     }
   | { readonly kind: 'bank.card.status'; readonly cardId: string; readonly status: CardStatus; readonly reason: string }
   | {
-      readonly kind: 'bank.card.funding';
-      readonly fundingKind: CardFundingKind;
-      readonly amount: string;
-      readonly threshold: string;
-      readonly reason: string;
-    }
-  | {
       readonly kind: 'p2p.dispute.resolve';
       readonly tradeId: string;
       readonly disputeId: string;
@@ -76,14 +69,6 @@ export type DeskRequest =
     }
   | { readonly kind: 'identity.staff.invite'; readonly requestId: string; readonly email: string; readonly displayName: string }
   | { readonly kind: 'identity.account.unfreeze'; readonly userId: string; readonly reason: string; readonly version: string }
-  | {
-      readonly kind: 'pay.deposit_address.unfreeze';
-      readonly userId: string;
-      readonly networkId: string;
-      readonly address: string;
-      readonly freezeId: string;
-      readonly reason: string;
-    }
   | {
       readonly kind: 'identity.account.close';
       readonly userId: string;
@@ -152,10 +137,6 @@ const DISPUTE_RESOLUTIONS = ['release', 'refund'] as const;
 export type DisputeResolution = (typeof DISPUTE_RESOLUTIONS)[number];
 const CARD_STATUSES = ['frozen', 'active'] as const;
 export type CardStatus = (typeof CARD_STATUSES)[number];
-const CARD_FUNDING_KINDS = ['fund', 'defund', 'auto_reload'] as const;
-export type CardFundingKind = (typeof CARD_FUNDING_KINDS)[number];
-const POSITIVE_DECIMAL = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
-const positiveDecimal = (v: unknown): v is string => typeof v === 'string' && POSITIVE_DECIMAL.test(v) && /[1-9]/.test(v);
 export const SELFIE_DECISIONS = kycSelfieDecisionSchema.options;
 export type SelfieDecision = KycSelfieDecision;
 const AUTH_KEY_ID = /^[a-z0-9][a-z0-9._-]{0,31}$/;
@@ -244,21 +225,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.version !== 'string' || !/^(?:0|[1-9]\d{0,39})$/.test(raw.version)) return null;
     return { kind: 'identity.account.unfreeze', userId: raw.userId, reason: raw.reason, version: raw.version };
   }
-  if (raw.kind === 'pay.deposit_address.unfreeze') {
-    if (keys !== 'address,freezeId,kind,networkId,reason,userId') return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
-    if (typeof raw.freezeId !== 'string' || !UUID.test(raw.freezeId)) return null;
-    if (typeof raw.networkId !== 'string' || !NETWORK_ID.test(raw.networkId)) return null;
-    if (typeof raw.address !== 'string' || !DEPOSIT_ADDRESS.test(raw.address)) return null;
-    return {
-      kind: 'pay.deposit_address.unfreeze',
-      userId: raw.userId,
-      networkId: raw.networkId,
-      address: raw.address,
-      freezeId: raw.freezeId,
-      reason: raw.reason,
-    };
-  }
   if (raw.kind === 'identity.account.close') {
     if (keys !== 'kind,reason,reasonCode,userId,version') return null;
     if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validClosureReason(raw.reason)) return null;
@@ -345,19 +311,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.cardId !== 'string' || !UUID.test(raw.cardId) || !validReason(raw.reason)) return null;
     if (typeof raw.status !== 'string' || !(CARD_STATUSES as readonly string[]).includes(raw.status)) return null;
     return { kind: 'bank.card.status', cardId: raw.cardId, status: raw.status as CardStatus, reason: raw.reason };
-  }
-  if (raw.kind === 'bank.card.funding') {
-    if (keys !== 'amount,fundingKind,kind,reason,threshold') return null;
-    if (typeof raw.fundingKind !== 'string' || !(CARD_FUNDING_KINDS as readonly string[]).includes(raw.fundingKind)) return null;
-    if (!positiveDecimal(raw.amount) || !validReason(raw.reason)) return null;
-    if (raw.fundingKind === 'auto_reload' ? !positiveDecimal(raw.threshold) : raw.threshold !== '') return null;
-    return {
-      kind: 'bank.card.funding',
-      fundingKind: raw.fundingKind as CardFundingKind,
-      amount: raw.amount,
-      threshold: raw.threshold as string,
-      reason: raw.reason,
-    };
   }
   if (raw.kind === 'p2p.dispute.resolve') {
     if (keys !== 'disputeId,kind,reason,resolution,tradeId') return null;
@@ -546,8 +499,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `${request.lifecycle.toUpperCase()} CONTROL ${request.controlId.slice(0, 8)}`;
     case 'bank.card.status':
       return `${request.status === 'frozen' ? 'FREEZE' : 'UNFREEZE'} CARD ${request.cardId.slice(0, 8)}`;
-    case 'bank.card.funding':
-      return `${request.fundingKind === 'auto_reload' ? 'AUTO RELOAD' : request.fundingKind.toUpperCase()} CARD PROGRAMME ${request.amount}`;
     case 'p2p.dispute.resolve':
       return `${request.resolution === 'release' ? 'PAY BUYER' : 'RETURN TO SELLER'} ${request.tradeId.slice(0, 8)}`;
     case 'identity.auth_key.rotate':
@@ -560,8 +511,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `INVITE ${request.email.toUpperCase()}`;
     case 'identity.account.unfreeze':
       return `UNFREEZE ACCOUNT ${request.userId.slice(0, 8)}`;
-    case 'pay.deposit_address.unfreeze':
-      return `UNFREEZE ADDRESS ${request.address.slice(0, 10)}`;
     case 'identity.account.close':
       return `CLOSE ACCOUNT ${request.userId.slice(0, 8)}`;
     case 'identity.account.reopen':
@@ -621,10 +570,6 @@ export function describeRequest(request: DeskRequest): string {
       return request.status === 'frozen'
         ? `Freeze card ${request.cardId} as an operator: the card is frozen and its owner cannot unfreeze it. Only an operator can lift it. The owner can still close it.`
         : `Lift the freeze on card ${request.cardId}, whoever set it: this includes a freeze the owner set themselves (for example after reporting the card lost). The card can be spent again at once. svc-bank does not show this console who froze it, so check with the owner first.`;
-    case 'bank.card.funding':
-      return request.fundingKind === 'auto_reload'
-        ? `Set auto reload at the card partner: when the programme falls below ${request.threshold}, the partner tops it up by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`
-        : `${request.fundingKind === 'fund' ? 'Fund' : 'Defund'} the card programme at the partner by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`;
     case 'p2p.dispute.resolve':
       return `Rule on dispute ${request.disputeId}: the coins of order ${request.tradeId} go ${request.resolution === 'release' ? 'to the buyer' : 'back to the seller'}. A ruling cannot be changed here afterwards. The escrow contract holds the coins, so they move only when two support judges sign this ruling with their own wallets.`;
     case 'identity.auth_key.rotate':
@@ -639,8 +584,6 @@ export function describeRequest(request: DeskRequest): string {
       return `Invite ${request.displayName} (${request.email}) to the console as staff. They get a one-time link by email and set their own password at first connection. They hold no role, and so can do nothing, until roles are given to them.`;
     case 'identity.account.unfreeze':
       return `Lift the staff freeze on account ${request.userId} ("${request.reason}"): its owner can sign in again. Sessions, API keys and sub-accounts revoked by the freeze stay revoked. Identity applies it only if the account is still at control version ${request.version}.`;
-    case 'pay.deposit_address.unfreeze':
-      return `Lift the compliance freeze on deposit address ${request.address} (${request.networkId}) of account ${request.userId} ("${request.reason}"). Deposits held by the freeze are judged again, and each one that has its confirmations is credited once, under the same key as any deposit. svc-pay lifts it only if freeze ${request.freezeId.slice(0, 8)} is still the open one, and refuses the founder who approved it as the one who runs it.`;
     case 'identity.account.close':
       return `Close account ${request.userId} (reason code ${request.reasonCode.replace(/_/g, ' ')}: "${request.reason}"). Its owner is signed out and cannot sign in; sessions, API keys and sub-accounts are revoked. Identity refuses while the account still has open products or balances, and applies it only if the account is still at control version ${request.version}. ${request.reasonCode === 'customer_request' ? 'Closed at the customer’s request, it can be reopened later.' : 'Closed for this reason, it cannot be reopened.'}`;
     case 'identity.account.reopen':

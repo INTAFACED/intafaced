@@ -36,8 +36,8 @@ import type { Allow } from '../access';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf } from './guards';
-import { carriedBy, leaves, stillOf, wayOutBps } from './so-far';
-import { clock, coinOf, shown } from './words';
+import { carriedBy, evenAt, leaves, stillOf, toStep, wayOutBps, wholeAt, type First } from './so-far';
+import { cents, clock, coinOf, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -137,6 +137,12 @@ function capOf(slip: string | undefined, capBps: string | null): string | null {
   return compare(bps, dec(capBps) ?? ZERO) < 0 ? str(bps) : capBps;
 }
 
+/** Whether a price is worse than another for whoever trades on this side. */
+const further = (side: 'buy' | 'sell', price: string, than: string): boolean => {
+  const [one, other] = [dec(price) ?? ZERO, dec(than) ?? ZERO];
+  return side === 'buy' ? one > other : one < other;
+};
+
 /** The leverage this trade would use: the draft's own when it says one, set before the order goes. */
 export function leverageFor(
   draft: Pick<Open, 'leverage'>,
@@ -202,8 +208,19 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   let price: string | null = null;
   if (draft.kind === 'market') {
     const cap = capOf(draft.slip, f.capBps);
-    price = best && cap !== null ? slippageLimit(side, best, cap, market.tickSize) : null;
-    if (price === null) stops('market', 'next.no_price', `There is no price to trade ${coin} at right now.`);
+    const usual = best && cap !== null ? slippageLimit(side, best, cap, market.tickSize) : null;
+    const now = side === 'buy' ? best?.ask : best?.bid;
+    if (usual === null || !now) stops('market', 'next.no_price', `There is no price to trade ${coin} at right now.`);
+    else if (draft.price === undefined) price = usual;
+    else if (!above(draft.price)) stops('price', 'next.price_missing', 'Set a price above zero.');
+    else if (!onStep(draft.price, priceStepOf(market, draft.price)))
+      stops('price', 'next.price_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, draft.price))}.`);
+    else {
+      const own = canonical(draft.price);
+      if (further(side, now, own))
+        stops('price', 'next.past_worst', `${coin} is at ${shown(now)} now, past the worst price for this trade, ${shown(own)}.`);
+      else price = further(side, own, usual) ? usual : own;
+    }
   } else if (!above(draft.price)) stops('price', 'next.price_missing', 'Set a price above zero.');
   else if (!onStep(draft.price!, priceStepOf(market, draft.price!)))
     stops('price', 'next.price_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, draft.price!))}.`);
@@ -432,15 +449,47 @@ export interface CloseOrder {
   readonly side: 'buy' | 'sell';
   readonly type: 'market' | 'limit';
   readonly size: string;
+  /** A limit's own price, or the worst one that closing at the market may reach. */
   readonly price: string;
+  readonly lasts: 'GTC' | 'IOC';
+  /** It waits for its price: nothing has closed yet, and every stop stays as it is. */
+  readonly rests: boolean;
   readonly whole: boolean;
-  /** What closing makes or loses at the price now, before fees. */
+  /** What closing makes or loses at the price it gets, before fees. */
   readonly result: string;
   /** The same after its fee. `whole`: with everything the trade paid and closed before. Null: the exchange's fee isn't known. */
   readonly earns: Preview['earns'] | null;
+  /** What this order alone brings, its fee paid. Null: the exchange's fee isn't known. */
+  readonly brings: string | null;
+  /** Where the stop and the target of what stays open go, once this part has closed. */
+  readonly moves: readonly ExitChange[];
 }
 
-export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
+/** The price of a limit order that closes: on its step, not far past the price of now, and inside what the exchange takes. */
+function judgeLimit(price: string | undefined, side: 'buy' | 'sell', worst: string, f: Facts): Found | { price: string; rests: boolean } {
+  const { market, best } = f;
+  const coin = coinOf(market.symbol);
+  const no = (code: string, words: string): Found => ({ field: 'price', code, words, weight: 'stops' });
+  if (!above(price)) return no('next.price_missing', 'Set a price above zero.');
+  if (!onStep(price!, priceStepOf(market, price!)))
+    return no('next.price_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, price!))}.`);
+  const at = canonical(price!);
+  const meets = side === 'sell' ? best?.bid : best?.ask;
+  if (!meets) return no('next.no_price', `There is no price for ${coin} right now, so this limit can't be checked. Close at the market.`);
+  const rests = limitRests(side, 'GTC', at, meets);
+  if (!rests && compare(dec(at)!, dec(worst)!) === (side === 'sell' ? -1 : 1))
+    return no(
+      'next.limit_past_worst',
+      `At ${shown(at)} it would ${side} far past the price of now, ${shown(meets)}. Close at the market instead, or check the price.`,
+    );
+  const band = market.priceBand?.known ? market.priceBand.value : null;
+  if (band && clampToBand(at, band, market.tickSize).outside)
+    return no('next.price_outside_band', `The exchange takes prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`);
+  return { price: at, rests };
+}
+
+/** `size`: this much of it instead of a share. Only for an order that rests already and gets another price or size. */
+export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<CloseOrder> {
   const { market, status, best } = f;
   const coin = coinOf(market.symbol);
   const problems: Found[] = [];
@@ -452,8 +501,13 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
     stops('market', 'next.nothing_open', `You have nothing open in ${coin}.`);
     return none();
   }
-  if (draft.kind === 'limit' || draft.stopTo !== undefined || draft.targetTo !== undefined || draft.slip !== undefined) {
-    stops('market', 'next.not_here', 'This page closes at market only, and leaves the stop and the target where they are.');
+  const limit = draft.kind === 'limit';
+  if (limit && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
+    stops(
+      'stop',
+      'next.stop_after_close',
+      'The stop can only move once that part has closed. Close at the market, or move the stop on its own.',
+    );
     return none();
   }
   const share = dec(draft.share);
@@ -470,64 +524,115 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
       'next.market_cancel_only',
       `${coin} only lets you cancel orders right now. You can close again when its prices are back.`,
     );
-  const whole = share === all;
-  const part = str(times(dec(position.size)!, share));
+  const whole = exactly === undefined ? share === all : compare(dec(exactly)!, dec(position.size)!) >= 0;
+  const part = exactly ?? str(times(dec(position.size)!, share));
   if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)
     stops('size', 'next.size_step', `That part is smaller than one step of ${shown(market.lotSize)} ${coin}.`);
   const size = whole ? position.size : nearestStep(part, market.lotSize, 'down');
-  const small = underSmallestOrder(market, { size, markPrice: position.markPrice });
-  if (small && !whole)
+  const side = closingSide(position.side);
+
+  // The price: a limit's own, or the worst one that closing at the market may reach.
+  const cap = capOf(draft.slip, status.closeSlippageBps == null ? null : String(status.closeSlippageBps));
+  if (draft.slip !== undefined && !above(draft.slip)) stops('price', 'next.slip', 'Say how far the price may move, above zero.');
+  const slipBps = cap === null ? (status.closeSlippageBps ?? null) : Math.floor(Number(cap));
+  const worst = closeMarketPrice(position, market.tickSize, best && { value: best }, slipBps);
+  const judged = limit ? judgeLimit(draft.price, side, worst, f) : { price: worst, rests: false };
+  if ('code' in judged) problems.push(judged);
+  const price = 'code' in judged ? worst : judged.price;
+  const rests = 'code' in judged ? false : judged.rests;
+  const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
+  if (small && !(whole && !limit))
     stops(
       'size',
       'trade.below_min_notional',
-      `That part is worth less than the smallest order, ${shown(small.least)} ${market.quoteAsset}. Close all of it.`,
+      `That is worth less than the smallest order, ${shown(small.least)} ${market.quoteAsset}. Close all of it${limit ? ' at the market' : ''}.`,
     );
-  const price = closeMarketPrice(position, market.tickSize, best && { value: best }, status.closeSlippageBps ?? null);
-  const side = closingSide(position.side);
-  const at = (side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice;
+  const also = limit ? f.orders.filter((o) => o.symbol === market.symbol && o.reduceOnly && !o.trigger && o.side === side) : [];
+  if (also.length > 0)
+    problems.push({
+      field: 'market',
+      code: 'next.also_closes',
+      words: `${also.length === 1 ? 'An order waits' : `${also.length} orders wait`} already to close ${shown(str(sumOf(also.map((o) => dec(o.remaining) ?? ZERO))))} ${coin}. This adds one more.`,
+      weight: 'warns',
+    });
+
+  const at = rests ? price : ((side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice);
   const moved = position.side === 'long' ? sub(dec(at)!, dec(position.entryPrice)!) : sub(dec(position.entryPrice)!, dec(at)!);
   const result = str(times(moved, dec(size)!));
   const bps = wayOutBps(f);
+  const book = best && { bestBid: best.bid, bestAsk: best.ask };
+  /** What this order itself pays: less when it waits in the book. */
+  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, status.builder?.feeBps ?? null)) : bps;
   const sum = stillOf(f.soFar, position);
-  const brings = bps === null ? null : leaves(position, size, at, bps);
+  const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
   /** What stays open, closed at what guards it. */
   const rest = whole ? null : { ...position, size: str(sub(dec(position.size)!, dec(size)!)) };
-  const [atStop, atTarget] = (['stop_loss', 'take_profit'] as const).map((role) => rest && guardedAt(rest, f, role));
-  const wholeTrade = (left: Scaled | null | undefined) =>
-    left == null || !sum || brings === null ? null : str(sumOf([dec(sum.net)!, brings, left]));
+
+  // The stop and the target of what stays open, moved once this part has closed.
+  const moves: ExitChange[] = [];
+  const first: First = { size, price: at };
+  const to: Partial<Record<ExitLeg[0], string>> = {};
+  for (const [role, field, wanted] of [
+    ['stop_loss', 'stop', draft.stopTo],
+    ['take_profit', 'target', draft.targetTo],
+  ] as const) {
+    if (wanted === undefined || whole) continue;
+    const placed = wanted === 'entry' ? evenOf(position, f, first) : { ok: true as const, at: wanted };
+    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    if (!change.ok) stops(field, change.code, change.words);
+    else {
+      to[role] = canonical((placed as { at: string }).at);
+      moves.push(...change.changes);
+    }
+  }
+
+  // Nothing has closed while it rests, so every figure below stays that of the whole position.
+  const stays = rests ? position : rest;
+  const makes = (role: ExitLeg[0]): Scaled | null => {
+    const moved = to[role];
+    if (!stays) return null;
+    return moved === undefined ? guardedAt(stays, f, role) : bps === null ? null : leaves(stays, stays.size, moved, bps);
+  };
+  const [atStop, atTarget] = [makes('stop_loss'), makes('take_profit')];
+  const wholeTrade = (left: Scaled | null) =>
+    left === null || !sum || brings === null ? null : str(sumOf([dec(sum.net)!, rests ? ZERO : brings, left]));
+  const stands = stays && standsOn(stays, f);
   return {
     problems,
-    order:
-      problems.length > 0
-        ? null
-        : {
-            position,
-            side,
-            type: market.orderTypes.includes('market') ? 'market' : 'limit',
-            size,
-            price,
-            whole,
-            result,
-            earns,
-          },
+    order: problems.some((one) => one.weight === 'stops')
+      ? null
+      : {
+          position,
+          side,
+          type: limit || !market.orderTypes.includes('market') ? 'limit' : 'market',
+          size,
+          price,
+          lasts: limit ? 'GTC' : 'IOC',
+          rests,
+          whole,
+          result,
+          earns,
+          brings: decOrNull(brings),
+          moves,
+        },
     preview: {
       ...preview,
       problems,
       effect: whole ? 'closes' : 'shrinks',
-      removes: whole ? protectionIn(f, position) : [],
+      removes: whole && !rests ? protectionIn(f, position) : [],
       size,
       value: valueOf(size, at),
       price: at,
-      worst: price,
+      worst: limit ? null : price,
       fee: brings === null ? null : str(sub(dec(result)!, brings)),
-      liquidation: { ...preview.liquidation, after: whole ? null : preview.liquidation.before },
-      exits: rest && standsOn(rest, f),
+      liquidation: { ...preview.liquidation, after: whole && !rests ? null : preview.liquidation.before },
+      exits: stands && { stop: to.stop_loss ?? stands.stop, target: to.take_profit ?? stands.target },
       ifStop: wholeTrade(atStop),
       ifTarget: wholeTrade(atTarget),
       ...(earns ? { earns } : {}),
       ...(rest && sum && brings !== null ? { fromEntry: str(sub(brings, carriedBy(sum, size))) } : {}),
-      ...(rest ? { restIfStop: decOrNull(atStop ?? null), restIfTarget: decOrNull(atTarget ?? null) } : {}),
+      ...(rest && !rests ? { restIfStop: decOrNull(atStop), restIfTarget: decOrNull(atTarget) } : {}),
     },
   };
 }
@@ -588,6 +693,82 @@ export function covered(position: VenuePosition, orders: readonly VenueOrder[]):
   return compare(total, dec(position.size) ?? ZERO) >= 0;
 }
 
+type Placed<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly code: string; readonly words: string };
+
+/**
+ * Where "stop to entry" goes: the entry, or the first price beyond it at which the whole trade loses nothing. Refused in words when
+ * that isn't known, or when the price is past it already.
+ */
+export function evenOf(position: VenuePosition, f: Facts, first?: First): Placed<{ readonly at: string }> {
+  const no = (code: string, words: string) => ({ ok: false, code, words }) as const;
+  const { market } = f;
+  const coin = coinOf(position.symbol);
+  const sum = stillOf(f.soFar, position);
+  const bps = wayOutBps(f);
+  const mark = market.mark.known ? market.mark.value : null;
+  if (!sum)
+    return no(
+      'next.cost_unknown',
+      `What your ${coin} trade has cost so far can't be read, so the price at which it loses nothing isn't known. Set the stop as a price.`,
+    );
+  if (bps === null)
+    return no('next.fee_unknown', "The exchange's fee isn't known right now, so this price can't be worked out. Set the stop as a price.");
+  if (mark === null) return no('trade.no_reference_price', `The price of ${coin} isn't known right now, so a stop can't be checked.`);
+  const long = position.side === 'long';
+  const entry = toStep(dec(position.entryPrice)!, market, long);
+  const even = dec(evenAt(position, sum, market, bps, first));
+  const at = str(even !== null && even > entry === long ? even : entry);
+  const side = long ? 'buy' : 'sell';
+  // Ahead at every price a long can fall to is no reason to refuse; a short that loses at every price is.
+  const loses = even === null && wholeAt(position, sum, at, bps, first) < ZERO;
+  if (!loses && !exitWrongSide(side, 'stop_loss', at, mark)) return { ok: true, at };
+  if (exitWrongSide(side, 'stop_loss', position.entryPrice, mark))
+    return no(
+      'next.past_entry',
+      `The price is ${shown(mark)}, on the losing side of your entry at ${shown(position.entryPrice)}. A stop there would fire at once.`,
+    );
+  const costs = cents(str(wholeAt(position, sum, position.entryPrice, bps, first))).replace('-', '');
+  return no(
+    'next.not_even_yet',
+    `With its fees and funding this trade comes out even at ${loses ? 'no price' : shown(at)}, and the price is ${shown(mark)}. A stop at your entry of ${shown(position.entryPrice)} would still cost about ${costs} ${market.quoteAsset}.`,
+  );
+}
+
+/** One stop or target for the whole position at this price: what has to change for it, or why it can't stand there. */
+function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Placed<{ readonly changes: ExitChange[] }> {
+  const { market } = f;
+  const coin = coinOf(market.symbol);
+  const name = role === 'stop_loss' ? 'stop' : 'target';
+  const mark = market.mark.known ? market.mark.value : null;
+  const entry = position.side === 'long' ? 'buy' : 'sell';
+  const liquidation = position.liquidationPrice.known ? position.liquidationPrice.value : null;
+  const no = (code: string, words: string) => ({ ok: false, code, words }) as const;
+  if (!above(wanted)) return no('trade.exit.not_number', `Set the ${name} as a price above zero, or say you want none.`);
+  if (!onStep(wanted, priceStepOf(market, wanted)))
+    return no('trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, wanted))}.`);
+  if (mark === null) return no('trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${name} can't be checked.`);
+  if (exitWrongSide(entry, role, wanted, mark))
+    return no('trade.protection_wrong_side', `The ${name} would fire at once: the price is ${shown(mark)} now.`);
+  if (role === 'stop_loss' && stopPastLiquidation({ side: entry, stop: wanted, liquidation, reduceOnly: false }))
+    return no(
+      'next.stop_past_liquidation',
+      `The exchange would close this trade near ${shown(liquidation ?? '')}, before your stop is reached.`,
+    );
+  const at = canonical(wanted);
+  const now = exitsOn(position, f.orders, role);
+  // One that is for all of it is moved, also when a part has closed since: only one for the whole position may rest at a time.
+  const all = now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0);
+  const whole = all.find((one) => canonical(one.trigger!.price) === at) ?? all[0];
+  const others = now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const);
+  if (whole)
+    return {
+      ok: true,
+      changes: [...(canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at } as const]), ...others],
+    };
+  // The new one stands before an old one goes, so the position is never without.
+  return { ok: true, changes: [{ kind: 'place', role, at }, ...others] };
+}
+
 export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const { market } = f;
   const coin = coinOf(market.symbol);
@@ -599,50 +780,23 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
     return { problems, order: null, preview: { ...preview, problems } };
   }
   const mark = market.mark.known ? market.mark.value : null;
-  const entry = position.side === 'long' ? 'buy' : 'sell';
   const changes: ExitChange[] = [];
+  /** The stop in a price, also when it was asked for as "entry". */
+  let stopAt = draft.stop;
   for (const [role, field, wanted] of [
     ['stop_loss', 'stop', draft.stop],
     ['take_profit', 'target', draft.target],
   ] as const) {
-    const stops = (code: string, words: string) => void problems.push({ field, code, words, weight: 'stops' });
     if (wanted === 'keep') continue;
-    const now = exitsOn(position, f.orders, role);
     if (wanted === 'none') {
-      changes.push(...now.map((order) => ({ kind: 'drop', order, role }) as const));
+      changes.push(...exitsOn(position, f.orders, role).map((order) => ({ kind: 'drop', order, role }) as const));
       continue;
     }
-    if (!above(wanted)) stops('trade.exit.not_number', `Set the ${field} as a price above zero, or say you want none.`);
-    else if (!onStep(wanted, priceStepOf(market, wanted)))
-      stops('trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, wanted))}.`);
-    else if (mark === null)
-      stops('trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${field} can't be checked.`);
-    else if (exitWrongSide(entry, role, wanted, mark))
-      stops('trade.protection_wrong_side', `The ${field} would fire at once: the price is ${shown(mark)} now.`);
-    else if (
-      role === 'stop_loss' &&
-      stopPastLiquidation({
-        side: entry,
-        stop: wanted,
-        liquidation: position.liquidationPrice.known ? position.liquidationPrice.value : null,
-        reduceOnly: false,
-      })
-    )
-      stops(
-        'next.stop_past_liquidation',
-        `The exchange would close this trade near ${shown(position.liquidationPrice.known ? position.liquidationPrice.value : '')}, before your stop is reached.`,
-      );
-    else {
-      const at = canonical(wanted);
-      const whole = now.length === 1 && compare(dec(now[0]!.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0 ? now[0]! : null;
-      if (whole && canonical(whole.trigger!.price) === at) continue;
-      if (whole) changes.push({ kind: 'move', order: whole, role, at });
-      else {
-        // The new one stands before an old one goes, so the position is never without.
-        changes.push({ kind: 'place', role, at });
-        changes.push(...now.map((order) => ({ kind: 'drop', order, role }) as const));
-      }
-    }
+    const placed = wanted === 'entry' ? evenOf(position, f) : { ok: true as const, at: wanted };
+    if (placed.ok && wanted === 'entry') stopAt = placed.at;
+    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    if (change.ok) changes.push(...change.changes);
+    else problems.push({ field, code: change.code, words: change.words, weight: 'stops' });
   }
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
@@ -658,7 +812,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       return { at: kept, makes: null };
     return { at: canonical(wanted), makes: bps === null ? null : leaves(position, position.size, wanted, bps) };
   };
-  const stop = there('stop_loss', draft.stop, now.stop);
+  const stop = there('stop_loss', stopAt, now.stop);
   const target = there('take_profit', draft.target, now.target);
   const whole = (makes: Scaled | null) => (makes === null || !sum ? null : str(add(dec(sum.net)!, makes)));
   /** The one exit that is asked for, by itself. */

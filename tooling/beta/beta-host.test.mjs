@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
+import {
+  explorerWalletNetworks,
+  HL_TESTNET_BALANCE_NODE,
+  HL_TESTNET_WALLET_NODE,
+  userVenueKind,
+  walletProviderNodes,
+} from '../scripts/local-test-venue.mjs';
 
 import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
@@ -41,7 +47,7 @@ import {
 
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
 import { publicCopy, stackPublicOrigin } from '../scripts/public-words.mjs';
-import { TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS } from '../scripts/local-test-gates.mjs';
+import { TEST_ASSET_ROWS } from '../scripts/local-test-gates.mjs';
 
 const environ = (obj) =>
   Object.entries(obj)
@@ -127,6 +133,7 @@ test("#11417: the beta's own round passes its TEST wallet provider's node on the
   const beta = stackEnv(betaPaths('/home/x'), {});
   const provider = {
     TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta),
+    INDEXER_WALLET_NETWORKS: explorerWalletNetworks(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta),
     EDGE_URL: 'http://127.0.0.1:17500',
   };
   const records = { 'test-wallet-provider': { pid: 51 } };
@@ -136,12 +143,16 @@ test("#11417: the beta's own round passes its TEST wallet provider's node on the
     pass.lines.filter((l) => l.startsWith('FAIL')),
     [],
   );
-  assert.deepEqual([...BETA_ROUND_HOSTS].sort(), ['beta.intafaced.com', new URL(HL_TESTNET_WALLET_NODE.url).host].sort());
+  assert.deepEqual(
+    [...BETA_ROUND_HOSTS].sort(),
+    ['beta.intafaced.com', new URL(HL_TESTNET_WALLET_NODE.url).host, new URL(HL_TESTNET_BALANCE_NODE.url).host].sort(),
+  );
   for (const off of [
     'https://sepolia.base.org',
     'https://arb1.arbitrum.io/rpc',
     'https://sepolia-rollup.arbitrum.io.evil.xyz/rpc',
     'https://evil.sepolia-rollup.arbitrum.io/rpc',
+    'https://arbitrum.gateway.tenderly.co',
   ]) {
     const r = fundsCheck({
       records,
@@ -365,12 +376,8 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       'no beta screen shows the word TEST',
     );
     assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank (test)');
-    const published = publicCopy(stackPublicOrigin(), [TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS]);
-    assert.deepEqual(
-      JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g),
-      null,
-      'the asset and deposit rows the beta publishes read no TEST',
-    );
+    const published = publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS);
+    assert.deepEqual(JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g), null, 'the asset rows the beta publishes read no TEST');
     assert.match(JSON.stringify(published), /"Ethereum \(test\)"/);
     assert.ok(protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').includes('https://beta.intafaced.com'));
     assert.ok(

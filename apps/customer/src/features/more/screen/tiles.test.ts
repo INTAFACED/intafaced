@@ -62,7 +62,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
         'risk',
       ],
       ['agents'],
-      ['bank', 'spaces', 'merchant', 'p2p'],
+      ['bank', 'spaces', 'p2p'],
       ['help'],
       ['overview', 'account', 'security', 'verification', 'display', 'notifications'],
     ]);
@@ -72,7 +72,6 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     const hrefs = Object.fromEntries(TILES.map((tile) => [tile.id, tile.href]));
     expect(hrefs).toMatchObject({
       bank: '/bank',
-      merchant: '/pay/merchant',
       p2p: '/p2p',
       overview: '/money?at=trading',
       agents: '/agents',

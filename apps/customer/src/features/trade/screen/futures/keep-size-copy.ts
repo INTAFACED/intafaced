@@ -15,6 +15,7 @@ export const keepSizeCopy = defineCopy('trade.futures.keep-size', {
   'Leverage from to': '{from}x → {to}x',
   'Leverage unread': 'Leverage not known: your account value is not read',
   'Leverage apart': 'Leverage not known: a position has a margin account of its own',
+  'Leverage mixed': 'Leverage not known: your positions are not all counted in one currency',
   'Next key': 'next size',
   'Review does': 'reviews',
   'Undo does': 'puts it back',
@@ -39,7 +40,15 @@ export const keepSizeCopy = defineCopy('trade.futures.keep-size', {
   'Result unknown': 'not known',
   'Review leverage': 'Account leverage',
   'Review how': 'Each one is reduce-only, at the market. What the venue can’t fill at that price stays open.',
+  'Review opens go': 'An order that could open the coin again is cancelled before the close.',
+  'Review opens kept': 'No cancel is possible here for {order}, so it stays and can open {symbol} again.',
   'Review stop goes': 'Its stop and target are cancelled only after the whole position is closed.',
+  'Order named': '{side} {amount} {symbol} at {price}',
   'Said stop kept': 'The {symbol} stop was left in place.',
+  'Said opens stay': 'Still at the venue, and able to open {symbol} again: {orders}. Cancel it under Open orders.',
+  'Said opens unread': 'Your orders could not be read after that. Look under Open orders for one that can open {symbol} again.',
+  'Said opens filled':
+    'No longer waiting, and not because we cancelled it: {orders}. It may have filled, so look whether you still hold {symbol}.',
+  'Said opens went': 'The orders that waited on {symbol} were cancelled first.',
   'Said exits stay': '{symbol} is closed. An order that would close it may still rest on the venue: look under Open orders.',
 });

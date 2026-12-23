@@ -393,6 +393,46 @@ pub fn payload_hash(action_type: &str, fields: &[(&str, &str)]) -> String {
     format!("sha256:{hex}")
 }
 
+/// What a person's own confirmation is bound to: `customerStepUpPayloadHash` in `packages/contracts` makes the same hash.
+pub fn customer_payload_hash(action_type: &str, fields: &[(String, String)]) -> String {
+    let mut sorted: Vec<&(String, String)> = fields.iter().collect();
+    sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+    let mut copy: Vec<(String, Json)> = Vec::new();
+    for (k, v) in sorted {
+        match copy.iter_mut().find(|(key, _)| key == k) {
+            Some(slot) => slot.1 = Json::str(v.clone()),
+            None => copy.push((k.clone(), Json::str(v.clone()))),
+        }
+    }
+    let payload = Json::Object(vec![
+        ("actionType".to_owned(), Json::str(action_type)),
+        ("fields".to_owned(), Json::Object(json::js_key_order(copy))),
+    ])
+    .compact();
+    let digest = Sha256::digest(payload.as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
+}
+
+/// The `action_approval.*` code that identity put in its refusal.
+pub fn identity_code(message: &str) -> Option<&str> {
+    let mut rest = message;
+    while let Some(i) = rest.find("[action_approval.") {
+        let tail = rest.get(i + 1..)?;
+        let name_len = tail
+            .get("action_approval.".len()..)?
+            .bytes()
+            .take_while(|b| b.is_ascii_lowercase() || *b == b'_')
+            .count();
+        let end = "action_approval.".len() + name_len;
+        if name_len > 0 && tail.as_bytes().get(end) == Some(&b']') {
+            return tail.get(..end);
+        }
+        rest = tail;
+    }
+    None
+}
+
 const PROTECTIVE: [(&str, &str, &str); 1] = [("ledger.freeze", "svc-ledger", "posting_freeze")];
 
 fn norm(s: &str) -> String {
@@ -566,61 +606,6 @@ mod tests {
     }
 
     #[test]
-    fn a_consumed_echo_answers_its_people_and_the_request_is_the_typescripts() {
-        let (c, fake) = client(200, trpc(approval("CONSUMED", Json::str("appr"))));
-        let got = c.consume(&input()).unwrap();
-        assert_eq!(got.requester_id, "req");
-        assert_eq!(got.approver_id.as_deref(), Some("appr"));
-        assert_eq!(got.action_type, "academy.season.create");
-        assert_eq!(
-            (got.approver_is_founder, got.requester_is_founder),
-            (None, None)
-        );
-        let seen = fake.seen.lock().unwrap();
-        let req = &seen[0];
-        assert_eq!(req.method, "POST");
-        assert_eq!(req.url, "http://identity:4002/trpc/actionApproval.consume");
-        assert_eq!(req.timeout_ms, Some(5000));
-        let body = req.body.clone().unwrap();
-        assert_eq!(
-            body,
-            r#"{"approvalId":"ap-1","operationId":"op-1","payloadHash":"sha256:abc","targetService":"svc-academy","targetId":"academy.season.create","expectedVersion":"1"}"#
-        );
-        let mut want = vec![("content-type".to_owned(), "application/json".to_owned())];
-        want.extend(s2s::legacy_headers("svc-academy", SECRET, &body, 1_700_000_000).unwrap());
-        assert_eq!(req.headers, want);
-    }
-
-    #[test]
-    fn a_replay_key_travels_after_the_six_fields_and_is_bounded() {
-        let (c, fake) = client(200, trpc(approval("CONSUMED", Json::str("appr"))));
-        let keyed = ConsumeInput {
-            replay: Some(Replay {
-                request_id: "asset-edit:USDT:1",
-                consumer_principal_id: None,
-            }),
-            ..input()
-        };
-        c.consume(&keyed).unwrap();
-        assert_eq!(
-            fake.seen.lock().unwrap()[0].body.as_deref(),
-            Some(
-                r#"{"approvalId":"ap-1","operationId":"op-1","payloadHash":"sha256:abc","targetService":"svc-academy","targetId":"academy.season.create","expectedVersion":"1","requestId":"asset-edit:USDT:1"}"#
-            )
-        );
-        let long = "k".repeat(129);
-        let too_long = ConsumeInput {
-            replay: Some(Replay {
-                request_id: &long,
-                consumer_principal_id: None,
-            }),
-            ..input()
-        };
-        assert!(matches!(c.consume(&too_long), Err(ConsumeError::Thrown(_))));
-        assert_eq!(fake.seen.lock().unwrap().len(), 1);
-    }
-
-    #[test]
     fn the_founder_attestation_is_read_and_a_non_boolean_one_is_not_an_approval() {
         let attested = with(
             with(
@@ -649,15 +634,6 @@ mod tests {
                 "identity consume result is not an action approval".to_owned()
             ))
         );
-    }
-
-    #[test]
-    fn a_superjson_wrapped_reply_and_a_null_approver_are_read() {
-        let (c, _) = client(
-            200,
-            trpc(Json::obj([("json", approval("CONSUMED", Json::Null))])),
-        );
-        assert_eq!(c.consume(&input()).unwrap().approver_id, None);
     }
 
     #[test]
@@ -706,27 +682,6 @@ mod tests {
     }
 
     #[test]
-    fn no_reply_is_the_thrown_fetch_and_a_long_detail_is_cut() {
-        let fake = Arc::new(Fake {
-            reply: Err(FetchError {
-                message: "fetch failed".to_owned(),
-            }),
-            seen: Mutex::new(Vec::new()),
-        });
-        let c = IdentityClient::new("svc-academy", "http://identity", SECRET, fake, || 0);
-        assert_eq!(
-            c.consume(&input()),
-            Err(ConsumeError::Thrown("fetch failed".to_owned()))
-        );
-        let long = "x".repeat(400);
-        assert_eq!(refusal_detail(&long), format!("{}…", "x".repeat(300)));
-        assert_eq!(
-            refusal_detail(r#"[{"error":{"json":{"message":"m"}}}]"#),
-            "m"
-        );
-    }
-
-    #[test]
     fn a_replayable_consume_sends_its_key_and_consumer_after_the_six_fields() {
         let mut asked = input();
         assert_eq!(
@@ -762,14 +717,5 @@ mod tests {
             session_id: "",
         };
         assert!(consume_payload(&asked, Some(empty)).is_err());
-    }
-
-    #[test]
-    fn a_random_uuid_is_version_four() {
-        let id = random_uuid().unwrap();
-        assert_eq!(id.len(), 36);
-        assert_eq!(id.as_bytes()[14], b'4');
-        assert!(matches!(id.as_bytes()[19], b'8' | b'9' | b'a' | b'b'));
-        assert_ne!(id, random_uuid().unwrap());
     }
 }

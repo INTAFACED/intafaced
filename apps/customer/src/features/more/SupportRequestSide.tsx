@@ -4,7 +4,6 @@ import '@intafaced/ui/app/parts-tools.css';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { usePreferences } from '../../shared/preferences';
 import { useResource, type Resource } from '../../shared/resource';
-import { isHiddenPath } from '../../app/feature-registry';
 import { helpHref, kbArticleText } from '../public';
 import { useApi, useSession } from '../session';
 import { AgentSheet, AppRead } from './agents-room/app-parts';
@@ -251,7 +250,7 @@ export function useArticles() {
 }
 
 const shownArticles = (rows: readonly KbArticle[]): KbArticle[] =>
-  rows.filter((row) => row.published !== false && !(isHiddenPath('/uc/recharge') && HIDDEN_FEATURE_ARTICLES.has(row.id)));
+  rows.filter((row) => row.published !== false && !HIDDEN_FEATURE_ARTICLES.has(row.id));
 
 export function solvedArticleHref(ticket: Ticket, articles: Resource<KbArticle[]>): string | null {
   if (customerStatus(ticket) !== 'solved' || articles.status !== 'ready') return null;

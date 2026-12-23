@@ -27,7 +27,6 @@ function staffInviteSubject(request: Extract<DeskRequest, { kind: 'identity.staf
   });
 }
 
-const DEPOSIT_ADDRESS_UNFREEZE = 'pay.deposit_address_unfreeze';
 const KYC_DOCUMENT_GET = 'kyc.doc.get';
 const KYC_SELFIE_DECIDE = 'kyc.selfie.decide';
 const KYC_APPROVE = 'kyc.approve';
@@ -76,14 +75,6 @@ export function payloadHashFor(request: DeskRequest): string {
       });
     case 'identity.account.unfreeze':
       return shaIdentity(request.userId, { reason: request.reason });
-    case 'pay.deposit_address.unfreeze':
-      return sha(DEPOSIT_ADDRESS_UNFREEZE, {
-        freezeId: request.freezeId.toLowerCase(),
-        userId: request.userId,
-        networkId: request.networkId,
-        address: request.address.toLowerCase(),
-        reason: request.reason,
-      });
     case 'identity.account.close':
       return shaIdentity(request.userId, { action: 'close', reasonCode: request.reasonCode, reason: request.reason });
     case 'identity.account.reopen':
@@ -104,12 +95,6 @@ export function payloadHashFor(request: DeskRequest): string {
       });
     case 'bank.card.status':
       return shaBank('bank.ops.setCardStatus', { cardId: request.cardId, status: request.status });
-    case 'bank.card.funding':
-      return shaBank('bank.ops.requestCardProgrammeFunding', {
-        kind: request.fundingKind,
-        amount: request.amount,
-        threshold: request.threshold,
-      });
     case 'p2p.dispute.resolve':
       return sha(P2P_DISPUTE_RESOLVE, {
         disputeId: request.disputeId,
@@ -205,15 +190,6 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         targetService: 'svc-ledger',
         targetId: 'posting_reconciliation_control.lifecycle',
         expectedVersion: request.version,
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'bank.card.funding':
-      return {
-        actionType: 'bank.ops.requestCardProgrammeFunding',
-        targetService: 'svc-bank',
-        targetId: 'bank.ops.requestCardProgrammeFunding',
-        expectedVersion: '1',
         payloadHash,
         policyVersion: 'v1',
       };
@@ -326,15 +302,6 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         actionType: KYC_APPROVE,
         targetService: 'svc-identity',
         targetId: KYC_APPROVE,
-        expectedVersion: '1',
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'pay.deposit_address.unfreeze':
-      return {
-        actionType: DEPOSIT_ADDRESS_UNFREEZE,
-        targetService: 'svc-pay',
-        targetId: DEPOSIT_ADDRESS_UNFREEZE,
         expectedVersion: '1',
         payloadHash,
         policyVersion: 'v1',
