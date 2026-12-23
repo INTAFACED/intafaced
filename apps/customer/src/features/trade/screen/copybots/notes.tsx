@@ -9,7 +9,7 @@ import { VerifyFirstNote } from '../../../../shared/verify-first';
 export function RefusalNote({ failure, retry }: { failure: Failure; retry?: () => void }) {
   const { t } = roomCopy.useCopy();
   const words = roomRefusal(failure);
-  if (isVerifyFirst(failure)) return <VerifyFirstNote code={failure.code} />;
+  if (isVerifyFirst(failure)) return <VerifyFirstNote failure={failure} />;
   return (
     <div className="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
       <p className="lt-refusal-title">{words.title}</p>

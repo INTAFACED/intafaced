@@ -482,7 +482,8 @@ test(`${J} #1 signs up as a fresh customer: a new signed-in account; INTAFACED h
   // The bank, the partner account of #6, is what still asks for the full verification: Assets' partner account card, on the beta.
   await page.goto('/money');
   const ask = page.getByRole('main').getByTestId('partner-verify-first');
-  await expect(ask.getByText('Verify your identity first', { exact: true })).toBeVisible();
+  await expect(ask.getByText('Needs Full verification', { exact: true })).toBeVisible();
+  await expect(ask.getByText('You have Basic for trading only.', { exact: true })).toBeVisible();
   await expect(ask.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   const asked = new URL(page.url());
   run.write({ askedAt: `${asked.pathname}${asked.search}` });
@@ -540,7 +541,7 @@ test(`${J} #2 passes TEST verification: the account reads as fully verified, and
   await expect(page.getByTestId('account-summary')).toContainText('Verification: Full');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('partner-verify-first')).toHaveCount(0);
-  await expect(page.getByRole('main').getByText('Verify your identity first', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Needs Full verification', { exact: true })).toHaveCount(0);
   await page.goto('/trade');
   await page.mouse.move(0, 600);
   await expect(page.getByTestId('trade-access')).toHaveAttribute('data-state', 'verified');

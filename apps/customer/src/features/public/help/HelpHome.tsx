@@ -398,7 +398,7 @@ export function HelpBrowse({ topic, place }: { topic?: (reads: HelpReads) => Rea
     <BentoGrid cols={3}>
       <BentoTile label={t('publishedAnswers')} value={!off && read.status === 'ready' ? String(answers.length) : '\u2014'} />
       <BentoTile label={t('myRequests')} value={requests.openCount === null ? '\u2014' : t('openCount', { count: requests.openCount })} />
-      <BentoTile label={t('status')} value={status.word} />
+      {status.known ? <BentoTile label={t('status')} value={status.word} /> : null}
     </BentoGrid>
   );
   const chips = CHIPS[person ?? 'funded'];

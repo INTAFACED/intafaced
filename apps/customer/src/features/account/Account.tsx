@@ -745,7 +745,7 @@ export function Account() {
             <AppPanel />
           </Col>
           <Col span={showSubaccounts ? 8 : 12} stack="col">
-            <AccountStatus />
+            <AccountStatus level={level.resource} />
             <RankPerks />
             <Membership />
             <EligibilityStatement />

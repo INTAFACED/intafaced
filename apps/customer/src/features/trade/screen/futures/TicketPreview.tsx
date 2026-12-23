@@ -18,6 +18,7 @@ import { blankDraft, useTicketDraft } from './ticket-draft';
 import { word } from '../../venue/venue-words';
 import { venueCopy } from '../../venue/venue-copy';
 import type { TicketHandle } from './VenueTicket';
+import { deskName } from '../../venue/desk-name';
 
 const IN_COINS = { unit: null, typedIn: 'base' } as const;
 const IN_VALUE = { unit: 'quote', typedIn: 'quote' } as const;
@@ -66,7 +67,7 @@ export function TicketPreview({
       setNotTaken(null);
       if (at === undefined) return;
       if (!offers('limit')) {
-        return setNotTaken(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
+        return setNotTaken(t('Ladder price no limit', { venue: status.venue.displayName, symbol: deskName(market.symbol), price: at }));
       }
       edit({ type: 'limit', price: at, priceTyped: true });
     },
@@ -76,7 +77,9 @@ export function TicketPreview({
       edit({ type: 'market', price: '', priceTyped: false });
       if (kind === 'market') return;
       if (!offers('limit')) {
-        return setNotTaken(t('Key not offered', { venue: status.venue.displayName, type: t('Order kind limit'), symbol: market.symbol }));
+        return setNotTaken(
+          t('Key not offered', { venue: status.venue.displayName, type: t('Order kind limit'), symbol: deskName(market.symbol) }),
+        );
       }
       const at = bookPrice(on);
       edit({ type: 'limit', price: at ?? '', priceTyped: at !== null });
@@ -99,7 +102,7 @@ export function TicketPreview({
       : times === null || times < 1
         ? p('Leverage bad')
         : max !== null && times > max
-          ? p('Leverage over', { symbol: market.symbol, max: String(max) })
+          ? p('Leverage over', { symbol: deskName(market.symbol), max: String(max) })
           : null;
   const usable = leverageProblem === null && times !== null ? times : null;
   const limitPrice = limit?.trim() || null;
@@ -153,8 +156,8 @@ export function TicketPreview({
       ) : null}
       <Field
         id={sizeId}
-        label={t('Size', { asset: byValue ? market.quoteAsset : market.baseAsset })}
-        aria-label={t('Size', { asset: byValue ? market.quoteAsset : market.baseAsset })}
+        label={t('Size', { asset: byValue ? market.quoteAsset : deskName(market.baseAsset) })}
+        aria-label={t('Size', { asset: byValue ? market.quoteAsset : deskName(market.baseAsset) })}
         inputMode="decimal"
         value={byValue ? draft.value : size}
         onChange={(e) =>

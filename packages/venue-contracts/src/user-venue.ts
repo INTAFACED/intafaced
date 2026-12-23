@@ -95,6 +95,20 @@ export interface UserVenueLeverage {
   readonly marginMode: VenueMarginMode;
 }
 
+/** What the venue itself lets this account open in one market now. `margin` is what an order of that side may take, `size` the largest one at the mark. */
+export interface UserVenueOpeningRoom {
+  readonly symbol: string;
+  readonly leverageBps: number;
+  readonly markPrice: Amount;
+  readonly buy: UserVenueSideRoom;
+  readonly sell: UserVenueSideRoom;
+}
+
+export interface UserVenueSideRoom {
+  readonly margin: Amount;
+  readonly size: Amount;
+}
+
 export interface AmendUserOrderIntent {
   readonly kind: 'amend_order';
   readonly symbol: string;
@@ -590,7 +604,7 @@ export interface UserVenueOrder {
    * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
    */
   readonly waitsForEntry?: boolean;
-  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
+  readonly cancelReason?: 'position_closed' | 'linked' | 'entry_ended' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   readonly origin?: VenueOrderOrigin;
   readonly originRef?: string | null;
   readonly label?: string | null;
@@ -657,6 +671,7 @@ export interface UserVenueAccountHistory {
 export interface UserVenueAccountSummary {
   readonly asset: string;
   readonly equity: Amount;
+  /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;

@@ -12,7 +12,7 @@ export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 export function AppFailure({ result, retry }: { result: Failed; retry?: () => void }) {
   const words = useFailureWords(result, Boolean(retry));
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div data-testid="failure">
       <Fail

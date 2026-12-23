@@ -14,6 +14,7 @@ import { Button } from '@intafaced/ui/lit';
 import { guardsNow } from '../futures/exit-figures';
 import { SignInLink } from '../futures/NextStep';
 import { pnlCopy } from '../perps/pnl-copy';
+import { deskName } from '../../venue/desk-name';
 
 export function AccountViews({ owner, stops, markets }: { owner: string | null; stops: boolean; markets: readonly VenueMarket[] }) {
   const { t } = perpsCopy.useCopy();
@@ -37,15 +38,15 @@ function PickRow({ symbol, children }: { symbol: string; children: React.ReactNo
   if (!pick)
     return (
       <tr>
-        <td>{symbol}</td>
+        <td>{deskName(symbol)}</td>
         {children}
       </tr>
     );
   return (
     <tr className="pd-pick-row" data-symbol={symbol} onClick={() => pick(symbol)}>
       <td>
-        <Button tone="bare" aria-label={t('Pick market row', { symbol })}>
-          {symbol}
+        <Button tone="bare" aria-label={t('Pick market row', { symbol: deskName(symbol) })}>
+          {deskName(symbol)}
         </Button>
       </td>
       {children}

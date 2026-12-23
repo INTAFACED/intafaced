@@ -1,6 +1,6 @@
-import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import type { AsOf, UserVenueAccount, UserVenueOpeningRoom, UserVenueSideRoom } from '@intafaced/venue-contracts';
 import type { AccountMove } from './account-feed.js';
-import type { FetchLike, HyperliquidTestnetOptions } from './core.js';
+import { amt, arr, BPS_PER_X, int, obj, type FetchLike, type HyperliquidTestnetOptions } from './core.js';
 import { HyperliquidMarketStream } from './market-stream.js';
 import { HyperliquidReads } from './reads.js';
 
@@ -19,8 +19,12 @@ export interface HyperliquidWalletReadsOptions {
   };
 }
 
+/** How old the opening room may be while the venue pushes none: every read of it weighs 20. */
+const ROOM_FRESH_MS = 10_000;
+
 export class HyperliquidWalletReads extends HyperliquidReads {
   private readonly readUsers = new Set<string>();
+  private changedAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(options: HyperliquidWalletReadsOptions) {
     super(
@@ -40,7 +44,29 @@ export class HyperliquidWalletReads extends HyperliquidReads {
     );
   }
 
+  /**
+   * What the venue itself says each side may open in one market. Its two figures come in the order buy, sell. The box's own
+   * `activeAssetData` is kept for half an hour, so only the browser answers this.
+   */
+  async openingRoom(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueOpeningRoom | null>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') return this.asOf(null);
+    const withinMs = Math.min(ROOM_FRESH_MS, this.clock().getTime() - this.changedAtMs);
+    const data = obj(await this.info({ type: 'activeAssetData', user: this.user(account), coin: m.coin }, { withinMs }), 'activeAssetData');
+    const margins = arr(data.availableToTrade, 'availableToTrade');
+    const sizes = arr(data.maxTradeSzs, 'maxTradeSzs');
+    const side = (at: 0 | 1): UserVenueSideRoom => ({ margin: amt(margins[at], 'availableToTrade'), size: amt(sizes[at], 'maxTradeSzs') });
+    return this.asOf({
+      symbol,
+      leverageBps: int(obj(data.leverage, 'leverage').value, 'leverage value') * BPS_PER_X,
+      markPrice: amt(data.markPx, 'markPx'),
+      buy: side(0),
+      sell: side(1),
+    });
+  }
+
   forgetOwnReads(actionType?: string): void {
+    this.changedAtMs = this.clock().getTime();
     this.forgetReads([...this.readUsers], actionType);
     for (const user of this.readUsers) this.marketStream?.forgetAccount(user);
   }

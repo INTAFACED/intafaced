@@ -15,6 +15,7 @@ import {
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
 import { uiMessage, type UiMessage } from './ui-copy';
+import { isGateSentence, verificationGap } from './verification-gap';
 
 export type RefusalReason =
   'unauthorized' | 'forbidden' | 'not_mounted' | 'not_supported' | 'unreachable' | 'invalid_response' | 'aborted' | 'error' | 'uncertain';
@@ -53,9 +54,8 @@ export type RestOptions = RequestOptions & {
 
 export const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
 
-const VERIFY_SENTENCE = /^Verification tier "[^"]*" (?:is )?required\b/;
 export function needsVerification(code: string | undefined, message: string | undefined): boolean {
-  return code === 'denied.kyc_required' || code === 'tier.insufficient' || VERIFY_SENTENCE.test(message ?? '');
+  return code === 'denied.kyc_required' || code === 'tier.insufficient' || isGateSentence(message);
 }
 export function isVerifyFirst(result: { messageCopy?: UiMessage; code?: string | null }): boolean {
   return result.messageCopy?.key === 'verifyFirst' || needsVerification(result.code ?? undefined, undefined);
@@ -201,6 +201,9 @@ export function createApiClient(
         const message = error?.message ?? data?.message;
         const requestId = error?.data?.requestId ?? response.headers.get('x-request-id') ?? undefined;
         const retryAfterSeconds = error?.data?.retryAfterSeconds ?? data?.retryAfterSeconds;
+        const gap = needsVerification(code, message)
+          ? verificationGap({ requiredTier: error?.data?.requiredTier ?? data?.requiredTier, message }, token)
+          : undefined;
         let reason: RefusalReason = 'error';
         if (response.status === 401) {
           reason = 'unauthorized';
@@ -212,7 +215,7 @@ export function createApiClient(
         else if (response.status >= 500) reason = method === 'GET' ? 'unreachable' : data?.sent === false ? 'error' : 'uncertain';
         return {
           ...(needsVerification(code, message)
-            ? authoredRefusal(reason, { key: 'verifyFirst' }, response.status)
+            ? authoredRefusal(reason, { key: 'verifyFirst', ...(gap ? { gap } : {}) }, response.status)
             : message === undefined
               ? authoredRefusal(
                   reason,

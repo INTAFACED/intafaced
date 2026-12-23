@@ -9,6 +9,7 @@ import { useBalance } from './desk-view';
 import { amountAtStep } from '../../venue/own-step';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import { futuresVenueCopy } from './venue-copy';
+import { deskName } from '../../venue/desk-name';
 
 const cancelWords = ({ reduceOnly, trigger }: VenueOrder) => {
   if (!reduceOnly || !trigger) return 'Flatten review cancel';
@@ -68,13 +69,13 @@ export function FlattenReviewSheet<A, T>({
     return (
       <li key={leg.id} data-review-close={leg.symbol} data-venue={on?.venue.id} data-checking={leg.checking || undefined}>
         <span className="lt-num">
-          {t('Flatten review close', { symbol: leg.symbol, side: word(v, 'side', leg.position.side) })}
+          {t('Flatten review close', { symbol: deskName(leg.symbol), side: word(v, 'side', leg.position.side) })}
           {' · '}
           <span data-line="close-side" data-value={intent.side}>
             {word(v, 'side', intent.side)}
           </span>{' '}
           <span data-line="close-size" data-value={intent.amount}>
-            {amount(displayAmount(intent.amount))} {market?.baseAsset}
+            {amount(displayAmount(intent.amount))} {deskName(market?.baseAsset ?? '')}
           </span>
           {on ? <span data-line="venue"> {t('Flatten review on venue', { venue: on.venue.name })}</span> : null}
         </span>
@@ -116,11 +117,11 @@ export function FlattenReviewSheet<A, T>({
         {cancels.map((leg) => (
           <li key={leg.id} className="lt-num" data-review-cancel={leg.order.venueClientOrderId}>
             {t(cancelWords(leg.order), {
-              symbol: leg.symbol,
+              symbol: deskName(leg.symbol),
               side: word(v, 'side', leg.order.side),
               amount: amount(displayAmount(leg.order.remaining)),
               price: displayAmount(orderPrice(leg.order)),
-              base: marketOf(leg.symbol)?.baseAsset ?? '',
+              base: deskName(marketOf(leg.symbol)?.baseAsset ?? ''),
               quote: marketOf(leg.symbol)?.quoteAsset ?? '',
             })}
           </li>

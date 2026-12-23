@@ -8,6 +8,8 @@ import { Known, useVenueApi } from '../venue/VenueKit';
 import { crossAccountCopy } from './cross-account-copy';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
+import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type Venue = { id: string | undefined; name: string };
 
@@ -70,6 +72,7 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
 }
 
 export function CrossPositions({ owner, venue, asset, revision }: { owner: string; venue: Venue; asset: string; revision: number }) {
+  useAlikeNames();
   const { t } = crossAccountCopy.useCopy();
   const api = useVenueApi();
   const read = usePolled(
@@ -95,7 +98,7 @@ export function CrossPositions({ owner, venue, asset, revision }: { owner: strin
       >
         {rows.map((p) => (
           <tr key={p.symbol} data-symbol={p.symbol} data-side={p.side}>
-            <td>{p.symbol}</td>
+            <td>{deskName(p.symbol)}</td>
             <td>{p.side === 'long' ? t('long') : t('short')}</td>
             <td className="lt-mono" data-cell="size" data-value={p.size}>
               {p.size}

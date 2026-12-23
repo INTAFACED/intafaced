@@ -39,9 +39,9 @@ import {
 } from '../venue/VenueKit';
 import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
-import { entryKindOf } from '../venue/waiting-entry';
 import { groupVenueFillsByOrder } from '../venue/venue-fill-groups';
 import { ProductSwitch } from './FuturesOrdersRoom';
+import { whyEnded, whyKey } from './venue-order-reason';
 import { venueOrdersCopy } from './venue-orders-copy';
 import { readVenueParams, type VenueHistoryParams, type VenueOrdersView } from './venue-orders-address';
 import { EmptyFills } from './orders-parts';
@@ -51,6 +51,8 @@ import { fromMarket } from './orders-records-math';
 import { ordersRecordsCopy } from './orders-records-copy';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
+import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -165,6 +167,7 @@ export function VenueOrdersPanel({
   order?: string | null;
   records?: OrdersLayout;
 }) {
+  useAlikeNames();
   const { t } = venueOrdersCopy.useCopy();
   const o = ordersCopy.useCopy().t;
   const url = new URL(path, location.origin);
@@ -286,7 +289,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                     data-chosen={isChosen(id, records) || undefined}
                   >
                     <td data-cell="venue">{venueName || read.data?.venueId}</td>
-                    <td>{o.symbol}</td>
+                    <td>{deskName(o.symbol)}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
                     <td className="lt-num">{displayAmount(orderPrice(o))}</td>
@@ -505,7 +508,7 @@ function VenueHistory({ path, ctx, records }: { path: string; ctx: VenueRoomCont
                   >
                     <td>{time(placedAt)}</td>
                     <td data-cell="venue">{shownVenue}</td>
-                    <td>{o.symbol}</td>
+                    <td>{deskName(o.symbol)}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
                     <td className="lt-num">{displayAmount(orderPrice(o))}</td>
@@ -617,7 +620,7 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                   <tr key={`fill:${row.fill.fillId}`} data-fill={row.fill.fillId} data-client-order-id={row.fill.venueClientOrderId ?? ''}>
                     <td>{time(row.at)}</td>
                     <td data-cell="venue">{venueName || resource.data.venueId}</td>
-                    <td>{row.fill.symbol}</td>
+                    <td>{deskName(row.fill.symbol)}</td>
                     <td data-cell="kind">{t('kindTrade')}</td>
                     <td>{word(v, 'side', row.fill.side)}</td>
                     <td className="lt-num" data-cell="price">
@@ -649,7 +652,7 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                   <tr key={`liq:${row.part.partId}`} data-part={row.part.partId}>
                     <td>{time(row.at)}</td>
                     <td data-cell="venue">{venueName || resource.data.venueId}</td>
-                    <td>{row.symbol}</td>
+                    <td>{deskName(row.symbol)}</td>
                     <td data-cell="kind">{t('kindLiquidation')}</td>
                     <td>{word(v, 'side', row.side)}</td>
                     <td className="lt-num" data-cell="price">
@@ -795,7 +798,7 @@ function VenueOrderBody({
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
   const quote = market ? market.quoteAsset : '';
-  const base = o.symbol.split('-')[0] ?? '';
+  const base = deskName(o.symbol.split('-')[0] ?? '');
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
   const origin = o.origin ?? ours.origin ?? orderOrigin(o);
   const originRef = o.originRef ?? ours.originRef ?? null;
@@ -806,7 +809,7 @@ function VenueOrderBody({
   return sheet(
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
-        {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
+        {t('detailHeading', { side: word(v, 'side', o.side), symbol: deskName(o.symbol) })}{' '}
         <span data-cell="status">{word(v, 'status', o.status)}</span>
       </h2>
       <dl className="orders-list" data-testid="venue-order-facts">
@@ -882,26 +885,7 @@ function VenueOrderBody({
   );
 }
 
-type WhyKey = 'position_closed' | 'linked' | 'self_trade' | 'margin' | 'rejected' | 'none';
-
 const hasEnded = (o: Pick<VenueOrder, 'status'>) => o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
-
-function whyKey(o: VenueOrder): WhyKey {
-  if (o.cancelReason === 'position_closed' || o.cancelReason === 'linked' || o.cancelReason === 'self_trade' || o.cancelReason === 'margin')
-    return o.cancelReason;
-  if (o.status === 'rejected' && o.trigger?.failure) return 'rejected';
-  return 'none';
-}
-
-function whyEnded(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], o: VenueOrder): string {
-  const key = whyKey(o);
-  if (key === 'position_closed') return t('reasonPositionClosed');
-  if (key === 'linked') return t('reasonLinked');
-  if (key === 'self_trade') return t('reasonSelfTrade');
-  if (key === 'margin') return t(entryKindOf(o) ? 'reasonEntryMargin' : 'reasonMargin');
-  if (key === 'rejected') return t('reasonRejected', { failure: o.trigger?.failure ?? '' });
-  return t('reasonNotRecorded');
-}
 
 function FromMarket({ order, prices }: { order: VenueOrder; prices: VenueBestPrices | undefined }) {
   const r = ordersRecordsCopy.useCopy().t;

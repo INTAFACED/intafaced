@@ -1,3 +1,4 @@
+import type { WaitFrame } from '@intafaced/contracts/alert-wait';
 import { formatAmount, parseAmount } from '../shared/money';
 import { movableAmount, type MoveAsk, type MoveAskTab } from '../shared/move-ask';
 
@@ -17,7 +18,24 @@ export type SearchAsk =
   | { verb: 'close'; coin: string | null; percent: number; unread: readonly string[] }
   | { verb: 'stop'; coin: string | null; price: string | null; unread: readonly string[] }
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
-  | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] };
+  | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
+  | WaitAsk;
+
+/** An order that waits: what has to happen, and what to prepare then. Whatever is still missing is null. */
+export interface WaitAsk {
+  verb: 'wait';
+  coin: string | null;
+  /** The price must be there when a candle closes, not only be reached. */
+  closes: boolean;
+  frame: WaitFrame | null;
+  crosses: 'above' | 'below' | null;
+  price: string | null;
+  act: WaitedAct | null;
+  /** The words of the part after the condition, to finish a sentence that is half typed. */
+  rest: string;
+  unread: readonly string[];
+}
+export type WaitedAct = Extract<SearchAsk, { verb: 'buy' | 'sell' | 'close' | 'stop' }>;
 
 export type CoinWords = ReadonlyMap<string, string>;
 
@@ -49,7 +67,7 @@ const POLITE = 'my me i of the a an some please to for with in on want can you n
 const FILLER = {
   trade: words(`${POLITE} market`),
   close: words(`${POLITE} position positions trade trades long short open market`),
-  stop: words(`${POLITE} put set add place loss position trade long short it at if when hits falls drops rises price order`),
+  stop: words(`${POLITE} put set add move place loss position trade long short it at if when hits falls drops rises price order`),
   cancel: words(`${POLITE} order orders open all every everything resting waiting limit limits`),
   alert: words(`${POLITE} when if once hits hit reaches reach gets get goes go is at it price trades touches let know crosses`),
 } as const;
@@ -86,11 +104,11 @@ type Piece =
   | { is: 'number'; amount: string; dollars: boolean }
   | { is: 'percent'; percent: number };
 
-function piecesOf(text: string, coins: CoinWords, plainWordsNameCoins = false): Piece[] {
+function piecesOf(text: string, coins: CoinWords, plainWordsNameCoins = false, plain = ALSO_PLAIN_WORDS): Piece[] {
   const tokens = text.toLowerCase().replaceAll('’', "'").split(/\s+/).filter(Boolean);
   const out: Piece[] = [];
   for (let at = 0; at < tokens.length; at++) {
-    const named = coinAt(tokens, at, coins, plainWordsNameCoins);
+    const named = coinAt(tokens, at, coins, plainWordsNameCoins, plain);
     if (named) {
       out.push({ is: 'coin', coin: named.coin });
       at += named.words - 1;
@@ -109,10 +127,11 @@ function coinAt(
   at: number,
   coins: CoinWords,
   plainWordsNameCoins: boolean,
+  plainWords: ReadonlySet<string>,
 ): { coin: string; words: number } | null {
   for (let count = Math.min(NAME_WORDS_MOST, tokens.length - at); count > 0; count--) {
     const coin = coins.get(tokens.slice(at, at + count).join(' '));
-    const plain = count === 1 && ALSO_PLAIN_WORDS.has(tokens[at]!);
+    const plain = count === 1 && plainWords.has(tokens[at]!);
     if (coin && (!plain || (plainWordsNameCoins && at > 0 && !DOLLARS.has(tokens[at]!)))) return { coin, words: count };
   }
   return null;
@@ -145,7 +164,8 @@ function pieceOf(token: string, coins: CoinWords): Piece[] {
   return [{ is: 'word', text: token }];
 }
 
-type Verb = SearchAsk['verb'];
+type PlainAsk = Exclude<SearchAsk, WaitAsk>;
+type Verb = PlainAsk['verb'];
 function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   const find = (set: ReadonlySet<string>) => pieces.findIndex((piece) => piece.is === 'word' && set.has(piece.text));
   const first = pieces[0];
@@ -170,13 +190,15 @@ function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
 }
 
 export function readAsk(text: string, coins: CoinWords): SearchAsk | null {
+  const waits = readWait(text, coins);
+  if (waits !== 'no condition') return waits;
   const read = readPieces(piecesOf(text, coins));
   if (read?.coin !== null || !(read.verb === 'buy' || read.verb === 'sell')) return read;
   const again = readPieces(piecesOf(text, coins, true));
   return again?.verb === read.verb && again.coin !== null && again.unread.length === 0 ? again : read;
 }
 
-function readPieces(pieces: readonly Piece[]): SearchAsk | null {
+function readPieces(pieces: readonly Piece[]): PlainAsk | null {
   const found = verbOf(pieces);
   if (!found) return null;
   const { verb, at: verbAt } = found;
@@ -259,6 +281,121 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
     default:
       return verb satisfies never;
   }
+}
+
+const IF = words('if when once whenever');
+const CLOSING = words('closes close closed closing');
+const REACHING = words('hits hit reaches reached reach touches touched touch crosses crossed cross breaks break tags');
+const WAIT_ABOVE = words(`${[...ABOVE].join(' ')} higher more greater >= ≥`);
+const WAIT_BELOW = words(`${[...BELOW].join(' ')} lower less beneath <= ≤`);
+const WAIT_FILLER = words(
+  `${POLITE} price candle candles bar bars it its it's is are be goes go gets get trades moves at than usd usdc dollar dollars $`,
+);
+const JOINS = words(', then and ask');
+const ACTS: ReadonlySet<string> = new Set(
+  [BUY, SELL, CLOSE, STOP, CANCEL, ALERT, words('put set move add place let')].flatMap((set) => [...set]),
+);
+const WAIT_WORDS: ReadonlySet<string> = new Set(
+  [ALSO_PLAIN_WORDS, IF, CLOSING, REACHING, WAIT_ABOVE, WAIT_BELOW, WAIT_FILLER, JOINS, ACTS].flatMap((set) => [...set]),
+);
+
+/** A candle a person can name, said before the numbers are read, so that "4 hours" is never the price 4. */
+const FRAMES: readonly (readonly [RegExp, WaitFrame])[] = [
+  [/\b(?:(?:1|one)[\s-]?(?:d|day)|24[\s-]?(?:h|hr|hours?)|d1|day|daily)\b/g, '1d'],
+  [/\b(?:(?:4|four)[\s-]?(?:h|hrs?|hours?|hourly)|h4)\b/g, '4h'],
+  [/\b(?:(?:1|one)[\s-]?(?:h|hr|hour)|h1|hour|hourly)\b/g, '1h'],
+];
+const FRAME_MARK = '\u2063';
+const frameOf = (word: string): WaitFrame | null => (word.startsWith(FRAME_MARK) ? (word.slice(1) as WaitFrame) : null);
+
+const wordOf = (piece: Piece | undefined): string | null => (piece?.is === 'word' ? piece.text : null);
+const saidAs = (piece: Piece): string =>
+  piece.is === 'word'
+    ? (frameOf(piece.text) ?? piece.text)
+    : piece.is === 'coin'
+      ? piece.coin.toLowerCase()
+      : piece.is === 'percent'
+        ? `${piece.percent}%`
+        : piece.amount;
+
+/**
+ * A sentence with a condition. One that starts with "if" or "when" is read here or not at all: it can never fall through to a reading
+ * that acts now. Behind an order ("close half if btc …") the condition is read the same way. Null: a question for the plain search.
+ */
+function readWait(text: string, coins: CoinWords): SearchAsk | null | 'no condition' {
+  let said = text.toLowerCase().replaceAll(/[‘’]/g, "'").replaceAll(/["“”]/g, ' ');
+  for (const [name, frame] of FRAMES) said = said.replaceAll(name, ` ${FRAME_MARK}${frame} `);
+  said = said.replaceAll(/[<>]=?|[≤≥]/g, ' $& ').replaceAll(/[,;:.!?…]+(?=\s|$)|,(?=[a-z])/g, ' , ');
+  const pieces = piecesOf(said, coins, false, WAIT_WORDS);
+  const start = pieces.findIndex((piece) => !(piece.is === 'word' && (FILLER.trade.has(piece.text) || piece.text === ',')));
+  const at = pieces.findIndex((piece) => IF.has(wordOf(piece) ?? ''));
+  if (at < 0) return 'no condition';
+  if (at === start) return conditionThenAct(pieces.slice(at + 1));
+
+  const lead = readPieces(pieces.slice(0, at).filter((piece) => wordOf(piece) !== ','));
+  if (!lead || lead.verb === 'alert' || lead.verb === 'cancel' || (lead.verb === 'stop' && lead.price === null)) return 'no condition';
+  const { rest: _, act, ...when } = readCondition(pieces.slice(at + 1));
+  return {
+    ...when,
+    coin: when.coin ?? lead.coin,
+    act: lead,
+    rest: pieces.slice(0, at).map(saidAs).join(' '),
+    unread: [...lead.unread, ...when.unread, ...act.map(saidAs)],
+  };
+}
+
+function conditionThenAct(pieces: readonly Piece[]): SearchAsk | null {
+  const { act: left, ...when } = readCondition(pieces);
+  const aboutPrice = when.closes || when.crosses !== null || when.coin !== null || when.price !== null;
+  if (!aboutPrice && !left.length && when.unread.length) return null;
+  const act = left.length ? readPieces(left) : null;
+  if (act?.verb === 'alert' && !when.closes && when.price !== null && !when.unread.length && !act.unread.length && act.price === null)
+    return { verb: 'alert', coin: when.coin ?? act.coin, price: when.price, crosses: when.crosses, unread: [] };
+  if (!act || act.verb === 'alert' || act.verb === 'cancel') return { ...when, act: null, unread: [...when.unread, ...left.map(saidAs)] };
+  return { ...when, act, unread: [...when.unread, ...act.unread] };
+}
+
+/** Everything up to the first word that says what to do. "Close" is the candle's before its price and right behind its name. */
+function readCondition(pieces: readonly Piece[]): Omit<WaitAsk, 'act'> & { act: Piece[] } {
+  const when = { verb: 'wait', coin: null, closes: false, frame: null, crosses: null, price: null } as Omit<
+    WaitAsk,
+    'act' | 'rest' | 'unread'
+  >;
+  const unread: string[] = [];
+  let touched = false;
+  let at = 0;
+  for (; at < pieces.length; at++) {
+    const piece = pieces[at]!;
+    const word = wordOf(piece);
+    const before = wordOf(pieces[at - 1]);
+    if (word === null) {
+      if (piece.is === 'coin' && (when.coin === null || when.coin === piece.coin)) when.coin = piece.coin;
+      else if (piece.is === 'number' && when.price === null) when.price = piece.amount;
+      else unread.push(piece.is === 'coin' ? piece.coin : saidAs(piece));
+      continue;
+    }
+    const candles =
+      word === 'close' && before !== ',' && (when.price === null || (before !== null && (frameOf(before) !== null || before === 'candle')));
+    if (ACTS.has(word) && !candles) break;
+    const frame = frameOf(word);
+    if (frame) {
+      if (when.frame === null) when.frame = frame;
+      else unread.push(frame);
+    } else if (CLOSING.has(word)) when.closes = true;
+    else if (REACHING.has(word)) touched = true;
+    else if (WAIT_ABOVE.has(word) || WAIT_BELOW.has(word)) {
+      const crosses = WAIT_ABOVE.has(word) ? 'above' : 'below';
+      if (when.crosses === null || when.crosses === crosses) when.crosses = crosses;
+      else unread.push(word);
+    } else if (!WAIT_FILLER.has(word) && !(JOINS.has(word) && (when.price !== null || word === ','))) unread.push(word);
+  }
+  if (when.closes && touched) unread.push('closes');
+  if (when.frame !== null && !when.closes) {
+    if (touched) unread.push(when.frame);
+    else when.closes = true;
+  }
+  const act = pieces.slice(at).filter((piece) => wordOf(piece) !== ',');
+  return { ...when, act, rest: act.map(saidAs).join(' '), unread };
 }
 
 const MOVES: ReadonlyMap<string, MoveAskTab> = new Map([

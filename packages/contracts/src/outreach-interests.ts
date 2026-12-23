@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { outreachAudienceSchema, outreachContinuationInputSchema, type OutreachDraft } from './outreach-crm.js';
+import { outreachAudienceSchema, outreachContinuationInputSchema } from './outreach-crm.js';
 
 export const outreachAddInterestsInputSchema = outreachContinuationInputSchema
   .extend({
@@ -13,6 +13,3 @@ export const outreachAddInterestsInputSchema = outreachContinuationInputSchema
   })
   .strict();
 export type OutreachAddInterestsInput = z.infer<typeof outreachAddInterestsInputSchema>;
-export interface OutreachInterestExtensionContract {
-  addInterests(input: OutreachAddInterestsInput): Promise<OutreachDraft>;
-}

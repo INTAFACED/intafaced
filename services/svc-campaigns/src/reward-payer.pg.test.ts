@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CUSTODY_LAYER_OFF_CODE,
   LedgerError,
@@ -236,9 +236,9 @@ async function fundWallet(amount: string) {
   world.balances.set(OURS, (world.balances.get(OURS) ?? 0n) + unitsOf(a, 6)!);
 }
 
-async function complete(campaignId: string) {
+async function complete(campaignId: string, accountId = ME) {
   await db!.sql`
-    INSERT INTO campaigns.task_completions (campaign_id, account_id, completed_at) VALUES (${campaignId}, ${ME}, now())
+    INSERT INTO campaigns.task_completions (campaign_id, account_id, completed_at) VALUES (${campaignId}, ${accountId}, now())
     ON CONFLICT DO NOTHING`;
 }
 
@@ -429,6 +429,46 @@ if (!db) {
       expect(world.balances.get(MY_WALLET)).toBe(10_000_000n);
       expect(wire.mode.posts.filter((k) => k.startsWith('campaigns:owe:'))).toHaveLength(1);
       expect(new Set(wire.mode.posts.filter((k) => k.startsWith('campaigns:reward-paid:'))).size).toBe(1);
+      await reconciles('20');
+    });
+
+    // Catches: an owed reward stops counting until it is sent, so the next claim takes the campaign past its budget.
+    it('an owed reward holds its budget before and after it is paid: the next person is refused', async () => {
+      await seed('50', '20');
+      const c = await joined({ budget: { asset: 'USDC', limit: '10' } });
+      people.set(FUNDER, person(FUNDER));
+      const s = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
+      await s.join({ campaignId: c.id, accountId: FUNDER });
+      await complete(c.id);
+      await complete(c.id, FUNDER);
+      const next = () => tasks.claim({ campaignId: c.id, accountId: FUNDER, forwarded: FORWARDED });
+      expect((await tasks.claim({ campaignId: c.id, accountId: ME, forwarded: FORWARDED })).reward.state).toBe('owed');
+      await expect(next()).rejects.toMatchObject({ code: 'campaigns.budget_exhausted' });
+      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
+      await expect(next()).rejects.toMatchObject({ code: 'campaigns.budget_exhausted' });
+    });
+
+    // Catches: a reward written just before the service stopped is never picked up again, so somebody is promised what nobody pays.
+    it('a reward written when the service stopped is owed and paid once after it starts again', async () => {
+      await seed('50', '20');
+      const c = await joined();
+      await complete(c.id);
+      const claim = () => tasks.claim({ campaignId: c.id, accountId: ME, forwarded: FORWARDED });
+      vi.spyOn(PayoutSaga.prototype, 'attempt').mockRejectedValueOnce(new Error('TEST stopped'));
+      await expect(claim()).rejects.toThrow('TEST stopped');
+      expect((await claim()).reward.state).toBe('qualified');
+      const started = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+      });
+      await started.reconcile();
+      await started.reconcile();
+      expect((await claim()).reward.state).toBe('owed');
+      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
+      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
+      expect((await claim()).reward.state).toBe('paid');
       await reconciles('20');
     });
 

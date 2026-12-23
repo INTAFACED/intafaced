@@ -1,8 +1,9 @@
-import type { Loadable } from './types';
+import type { Loadable, Refused } from './types';
 import type { Source } from './source';
 import { readArrived, watchLink, type LinkEvent } from './feed-link';
+import type { UiMessage } from '../shared/ui-copy';
 
-export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number };
+export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number; messageCopy?: UiMessage };
 export type Fetcher<T> = (signal: AbortSignal) => Promise<Outcome<T>>;
 
 export interface VisibilitySource {
@@ -87,9 +88,8 @@ class RequestBudget {
   }
 }
 
-interface Failure {
+interface Failure extends Refused {
   kind: 'refused' | 'error';
-  code: string;
   slowDown?: true;
 }
 
@@ -110,11 +110,13 @@ interface Entry {
   retry: () => void;
 }
 
-export function classifyFailure(outcome: { reason: string; code?: string; status?: number }): Failure {
+export function classifyFailure(outcome: { reason: string; code?: string; status?: number; messageCopy?: UiMessage }): Failure {
   const status = outcome.status;
   if (status === 401) return { kind: 'refused', code: outcome.code ?? 'auth.required' };
   if (status === 429) return { kind: 'error', code: outcome.code ?? 'edge.rate_limited', slowDown: true };
-  if (status !== undefined && status >= 400 && status < 500) return { kind: 'refused', code: outcome.code ?? 'unknown' };
+  const gap = outcome.messageCopy?.gap;
+  if (status !== undefined && status >= 400 && status < 500)
+    return { kind: 'refused', code: outcome.code ?? 'unknown', ...(gap ? { gap } : {}) };
   return { kind: 'error', code: outcome.code ?? outcome.reason };
 }
 
@@ -176,7 +178,10 @@ export function createPoller(options: PollerOptions = {}): Poller {
   function recompute(entry: Entry) {
     const t = now();
     const next: Loadable<unknown> = (() => {
-      if (entry.failure?.kind === 'refused') return { status: 'refused', code: entry.failure.code } as const;
+      if (entry.failure?.kind === 'refused') {
+        const { code, gap } = entry.failure;
+        return { status: 'refused', code, ...(gap ? { gap } : {}) } as const;
+      }
       if (entry.lastGood) {
         if (!entry.failure || t - entry.lastGood.seenAt <= staleAfter(entry))
           return { status: 'ready', data: entry.lastGood.data, asOf: entry.lastGood.at } as const;

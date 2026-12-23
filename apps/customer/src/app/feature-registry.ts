@@ -596,6 +596,13 @@ export function betaHidden(href: string): boolean {
   const [path] = splitHref(href);
   return betaHides(path) || betaOffFeatureFor(href) !== undefined || leftTheApp(path);
 }
+/** What a move cleans off an address: as `betaHidden`, but an answer that isn't in yet takes nothing away. */
+export function betaMoveHidden(href: string): boolean {
+  const [path] = splitHref(href);
+  const { business, venue } = betaAccess();
+  const unlessOff: BetaAccess = { business: business ?? true, venue: venue ?? true };
+  return betaHides(path) || betaOffFeatureFor(href, unlessOff) !== undefined || leftTheApp(path);
+}
 const EVERY_NEED: BetaAccess = { business: true, venue: true };
 function betaSwitchedOff(path: string): boolean {
   return betaRow(path) !== undefined && (betaHides(path) || betaOffFeatureFor(path, EVERY_NEED) !== undefined);

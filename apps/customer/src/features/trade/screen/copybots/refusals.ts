@@ -657,7 +657,7 @@ const GRID: Readonly<Record<string, Words>> = {
 };
 
 export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>): RefusalCopy & { code: string | null } {
-  if (isVerifyFirst(failure)) return { ...refusalCopy('denied.kyc_required'), code: null };
+  if (isVerifyFirst(failure)) return { ...refusalCopy('denied.kyc_required', { gap: failure.messageCopy?.gap }), code: null };
   const code = failure.code ?? null;
   const words = code ? (COPY[code] ?? BOTS[code] ?? GRID[code] ?? DEVICE[code]) : undefined;
   if (words) return { ...words, code };

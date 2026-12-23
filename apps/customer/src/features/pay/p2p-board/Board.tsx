@@ -86,7 +86,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
           >
             <Pane level={1} title={payCopy.t('personToPerson')} sub={<span>{t('words')}</span>} />
             {refused ? (
-              <VerifyFirstPane code={refused.code}>
+              <VerifyFirstPane failure={refused}>
                 <CheckRows checks={verification.resource} retry={verification.reload} />
               </VerifyFirstPane>
             ) : empty ? (

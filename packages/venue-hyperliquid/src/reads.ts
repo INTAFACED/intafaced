@@ -1,5 +1,5 @@
 import { keccak256, toHex } from 'viem';
-import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   type AsOf,
@@ -802,7 +802,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       {
         asset: mode === 'unified' || mode === 'portfolio_margin' ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
         equity,
-        free: amt(p.withdrawable, 'withdrawable'),
+        free: freeToTrade(p),
         withdrawable: amt(p.withdrawable, 'withdrawable'),
         usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
         maintenanceMargin: maintenance,
@@ -1783,6 +1783,7 @@ function compareTid(x: string, y: string): number {
 
 export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
   if (venueStatus === 'selfTradeCanceled') return { ...order, cancelReason: 'self_trade' };
+  if (venueStatus === 'scheduledCancel') return { ...order, cancelReason: 'scheduled_cancel' };
   return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
 }
 
@@ -1928,6 +1929,20 @@ function withTrigger(
  * "transfer_margin_required = max(initial_margin_required, 0.1 * total_position_value)", its margining page.
  */
 const TRANSFER_MARGIN_DIVISOR = parseAmount('10');
+
+/**
+ * What the next order may use: `withdrawable` and the part of that tenth above the margin in use, which the venue keeps back
+ * from a withdrawal only. Margin that resting orders hold stays out, and it is never above the account's value less its margin in use.
+ */
+function freeToTrade(state: { [key: string]: Json }): Amount {
+  const withdrawable = amt(state.withdrawable, 'withdrawable');
+  const cross = state.crossMarginSummary === undefined ? null : obj(state.crossMarginSummary, 'crossMarginSummary');
+  if (cross?.totalMarginUsed === undefined || cross.totalNtlPos === undefined) return withdrawable;
+  const used = amt(cross.totalMarginUsed, 'cross totalMarginUsed');
+  const keptBack = max(used, div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TRANSFER_MARGIN_DIVISOR, 'floor'));
+  const free = min(add(withdrawable, sub(keptBack, used)), sub(amt(cross.accountValue, 'cross accountValue'), used));
+  return max(free, withdrawable);
+}
 
 function withPositionMargin(row: UserVenueBalance, states: readonly { [key: string]: Json }[]): UserVenueBalance {
   const positions: { symbol: string; side: 'long' | 'short'; margin: Amount }[] = [];

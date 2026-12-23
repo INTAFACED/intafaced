@@ -5,6 +5,8 @@ import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
 import type { AskedAmount, SearchAsk } from './search-ask';
+import type { NewWait } from '../features/notifications';
+import { waitExamples, waits } from './search-wait-answers';
 
 export interface AnswerMarket {
   symbol: string;
@@ -19,6 +21,7 @@ export interface AnswerMarket {
 
 export interface OwnAccount {
   connected: boolean;
+  owner: string | null;
   positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[] | null;
   spotFree: ((coin: string) => string | null) | null;
@@ -30,7 +33,8 @@ export type AnswerAct =
   | { do: 'desk'; ask: DeskAsk; desk: string }
   | { do: 'spot'; draft: SpotDraft }
   | { do: 'type'; text: string }
-  | { do: 'open'; href: string };
+  | { do: 'open'; href: string }
+  | { do: 'wait'; wait: NewWait };
 
 export interface AnswerRow {
   key: string;
@@ -53,6 +57,9 @@ export interface AnswerWorld {
   onFutures: boolean;
   spotForm: boolean;
   typed: string;
+  signedIn: boolean;
+  /** Set while the answer is about later: the price an order waits for. */
+  waitsFor?: string;
   top: readonly string[];
   here: string | null;
   near: (word: string) => string | null;
@@ -94,6 +101,8 @@ export function answerAsk(typed: SearchAsk, world: AnswerWorld): Answer {
       return cancels(ask.coin, coinName, ask.side, world);
     case 'alert':
       return ask.coin && coinName ? alerts({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
+    case 'wait':
+      return waits(ask, world, answerAsk);
     default:
       return ask satisfies never;
   }
@@ -133,6 +142,7 @@ function examples(ask: SearchAsk, world: AnswerWorld): AnswerRow[] {
   const { markets, t, top } = world;
   const meant = corrected(world);
   if (meant) return [typeRow(meant, meant, t)];
+  if (ask.verb === 'wait') return waitExamples(ask, world);
   if (ask.coin === null && !ask.unread.length && (ask.verb === 'buy' || ask.verb === 'sell' || ask.verb === 'alert'))
     return pickCoin(ask, world);
   const coin = (ask.coin ?? top[0] ?? 'BTC').toLowerCase();
@@ -405,7 +415,21 @@ function stops(coin: string | null, coinName: string | null, price: string | nul
   const able = held.filter((p) => !crossed(p));
   const [first] = held;
   if (!able.length && first)
-    return answer([], t(first.side === 'long' ? 'Stop above now' : 'Stop below now', { price: num.price(first.markPrice) }));
+    return answer(
+      [],
+      t(
+        first.side === 'long'
+          ? world.waitsFor
+            ? 'Stop above then'
+            : 'Stop above now'
+          : world.waitsFor
+            ? 'Stop below then'
+            : 'Stop below now',
+        {
+          price: num.price(first.markPrice),
+        },
+      ),
+    );
   const rows = able.flatMap((p) => stopRow(p, price, world) ?? []);
   return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
 }

@@ -1,8 +1,10 @@
-import { useVenueRead } from '../../venue/shared-read';
+import { reloadVenueReads, useVenueRead } from '../../venue/shared-read';
 import type { ApiClient } from '../../../../shared/api';
+import { useEventListener } from '../../../../shared/outside';
 import { displayAmount } from '../../../../shared/money';
 import type { Loadable, TickerRow } from '../../../../data';
 import {
+  ALERT_FIRED_HERE,
   alertWays,
   listAlerts,
   listAlertTriggers,
@@ -13,13 +15,26 @@ import {
   type OwnMarket,
   type OwnMarketsState,
   type PriceAlert,
+  WAITS_CHANGED,
 } from '../../../notifications';
 import { isPrice, midPrice } from './price-step';
 
 const ALERTS_POLL_MS = 30_000;
 
-export const useDeskAlertsOf = (api: ApiClient, userId: string | null) =>
-  useVenueRead((signal) => listAlerts(api, signal), userId === null ? null : `desk-alerts:${userId}`, ALERTS_POLL_MS);
+const told = new WeakSet<Event>();
+
+/** One read for the bell, the chart and the orders list. Whoever holds it, it reads again when this browser changes an alert or meets one. */
+export function useDeskAlertsOf(api: ApiClient, userId: string | null) {
+  const page = typeof window === 'undefined' ? null : window;
+  const readAgain = (event: Event) => {
+    if (userId === null || told.has(event)) return;
+    told.add(event);
+    reloadVenueReads(`desk-alerts:${userId}`);
+  };
+  useEventListener(page, WAITS_CHANGED, readAgain);
+  useEventListener(page, ALERT_FIRED_HERE, readAgain);
+  return useVenueRead((signal) => listAlerts(api, signal), userId === null ? null : `desk-alerts:${userId}`, ALERTS_POLL_MS);
+}
 export const useDeskAlerts = (api: ApiClient, userId: string) => useDeskAlertsOf(api, userId);
 
 const ACTIVITY_LIMIT = 200;
