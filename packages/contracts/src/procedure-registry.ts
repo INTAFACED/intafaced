@@ -380,10 +380,6 @@ import * as m_support_ticket_charts_lookup_procedures from './support-ticket-cha
 import * as m_support_views_list_procedures from './support-views-list-procedures.js';
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
-import * as m_token_distribute_revenue_procedures from './token-distribute-revenue-procedures.js';
-import * as m_token_launch_procedures from './token-launch-procedures.js';
-import * as m_token_mint_epoch_procedures from './token-mint-epoch-procedures.js';
-import * as m_token_next_emission_epoch_procedures from './token-next-emission-epoch-procedures.js';
 import * as m_token_procedures from './token-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
@@ -414,6 +410,7 @@ import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
 import * as m_trade_signals_procedures from './trade-signals-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
+import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
@@ -1932,6 +1929,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN,
   m_identity_auth_procedures.IDENTITY_AUTH_REGISTER,
   m_identity_auth_procedures.IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
+  m_identity_auth_procedures.IDENTITY_AUTH_VISITOR_FRONT,
   m_identity_auth_procedures.IDENTITY_AUTH_REFRESH,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGOUT,
   m_identity_auth_procedures.IDENTITY_AUTH_WALLET_CHALLENGE,
@@ -3586,57 +3584,10 @@ const part_tax_procedures: readonly ProcedureRecord[] = [
   m_tax_procedures.TAX_EXPORT_PACK,
 ];
 
-const part_token_distribute_revenue_procedures: readonly ProcedureRecord[] = [
-  m_token_distribute_revenue_procedures.TOKEN_DISTRIBUTE_REVENUE,
-];
-
-const part_token_launch_procedures: readonly ProcedureRecord[] = [
-  m_token_launch_procedures.TOKEN_LAUNCH_ADMIN_MOVES,
-  m_token_launch_procedures.TOKEN_LAUNCH_ADMIN_ISSUERS,
-  m_token_launch_procedures.TOKEN_LAUNCH_ADMIN_EVENTS,
-  m_token_launch_procedures.TOKEN_LAUNCH_ISSUER_SET,
-  m_token_launch_procedures.TOKEN_LAUNCH_EVENTS_CREATE,
-  m_token_launch_procedures.TOKEN_LAUNCH_EVENTS_MOVE,
-  m_token_launch_procedures.TOKEN_LAUNCH_EVENTS_LIST,
-  m_token_launch_procedures.TOKEN_LAUNCH_EVENTS_GET,
-  m_token_launch_procedures.TOKEN_LAUNCH_ELIGIBILITY,
-  m_token_launch_procedures.TOKEN_LAUNCH_BASIS,
-];
-
-const part_token_mint_epoch_procedures: readonly ProcedureRecord[] = [m_token_mint_epoch_procedures.TOKEN_MINT_EPOCH];
-
-const part_token_next_emission_epoch_procedures: readonly ProcedureRecord[] = [
-  m_token_next_emission_epoch_procedures.TOKEN_NEXT_EMISSION_EPOCH,
-];
-
 const part_token_procedures: readonly ProcedureRecord[] = [
   m_token_procedures.TOKEN_ACCESS_OF,
   m_token_procedures.TOKEN_LIST_STAKES,
-  m_token_procedures.TOKEN_EMISSION_SCHEDULE,
-  m_token_procedures.TOKEN_REVENUE_SHARE_HISTORY,
-  m_token_procedures.TOKEN_TREASURY,
-  m_token_procedures.TOKEN_BUYBACK_RUNS,
-  m_token_procedures.TOKEN_BURNED_SUPPLY,
-  m_token_procedures.TOKEN_GOVERNANCE_HOME,
-  m_token_procedures.TOKEN_FOLLOW_SPACE,
-  m_token_procedures.TOKEN_LIST_PROPOSALS,
-  m_token_procedures.TOKEN_CREATE_PROPOSAL,
-  m_token_procedures.TOKEN_EDIT_PROPOSAL,
-  m_token_procedures.TOKEN_GOVERNANCE_CANCEL,
-  m_token_procedures.TOKEN_GET_PROPOSAL,
-  m_token_procedures.TOKEN_CLOSE_PROPOSAL,
-  m_token_procedures.TOKEN_CAST_VOTE,
-  m_token_procedures.TOKEN_VOTE_MESSAGE,
-  m_token_procedures.TOKEN_VOTING_POWER_OF_PROPOSAL,
-  m_token_procedures.TOKEN_VOTING_POWER_HISTORY,
-  m_token_procedures.TOKEN_DELEGATION,
-  m_token_procedures.TOKEN_DELEGATE,
   m_token_procedures.TOKEN_FEE_DISCOUNT_GET,
-  m_token_procedures.TOKEN_GOVERNANCE_SETTINGS,
-  m_token_procedures.TOKEN_GOVERNANCE_SETTINGS_HISTORY,
-  m_token_procedures.TOKEN_GOVERNANCE_SET_SETTINGS,
-  m_token_procedures.TOKEN_GOVERNANCE_ROLES_LIST,
-  m_token_procedures.TOKEN_GOVERNANCE_SET_ROLE,
 ];
 
 const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
@@ -3845,6 +3796,8 @@ const part_trade_signals_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
+
+const part_trade_venue_action_procedures: readonly ProcedureRecord[] = [m_trade_venue_action_procedures.VENUE_ACTION_SETTLE];
 
 const part_trade_venue_convert_procedures: readonly ProcedureRecord[] = [m_trade_venue_convert_procedures.VENUE_CONVERT_RESOLVE_UNANSWERED];
 
@@ -4242,10 +4195,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_views_list_procedures,
   ...part_support_views_save_procedures,
   ...part_tax_procedures,
-  ...part_token_distribute_revenue_procedures,
-  ...part_token_launch_procedures,
-  ...part_token_mint_epoch_procedures,
-  ...part_token_next_emission_epoch_procedures,
   ...part_token_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_admin_procedures,
@@ -4276,6 +4225,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_risk_alerts_procedures,
   ...part_trade_signals_procedures,
   ...part_trade_staff_access_procedures,
+  ...part_trade_venue_action_procedures,
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,

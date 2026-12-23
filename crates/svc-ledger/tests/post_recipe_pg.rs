@@ -1328,38 +1328,23 @@ fn insurance_topup(amount: &str) -> Json {
 }
 
 #[test]
-fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off_and_a_short_pot_is_refused()
- {
+fn trade_a_insurance_topup_is_refused_to_every_service_and_books_nothing() {
     let Some((_db, k)) = trade_door() else {
         return;
     };
     let fees = usdt("house", "fees:trade", "");
-    let fund = usdt("house", "insurance-fund", "");
     seed_quote(&k, "deposit:test:trade-fees", fees.clone(), "USDT", "200");
-    let key = "futures.insurance.topup:topup-1";
-    let (status, body) = trade(&k, &insurance_topup("200.000000000000000001"));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (400, Some(INSUFFICIENT_FUNDS)),
-        "{}",
-        body.compact()
-    );
-    assert_eq!(k.rows(key), 0);
-    let first = booked(trade(&k, &insurance_topup("80")));
-    let again = booked(trade(&k, &insurance_topup("80")));
-    assert_eq!(s(&first, "txId"), s(&again, "txId"));
-    assert_eq!(k.rows(key), 1);
-    assert_eq!(
-        (k.bal(&fees), k.bal(&fund)),
-        ("120".to_owned(), "80".to_owned())
-    );
-    let (status, body) = market(&k, &insurance_topup("1"));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (403, Some(CALLER_FORBIDDEN)),
-        "{}",
-        body.compact()
-    );
+    for post in [trade, market] {
+        let (status, body) = post(&k, &insurance_topup("80"));
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{}",
+            body.compact()
+        );
+    }
+    assert_eq!(k.rows("futures.insurance.topup:topup-1"), 0);
+    assert_eq!(k.bal(&fees), "200");
 }
 
 const PROFIT_ID: &str = "close-7f3c:profit";
@@ -1849,19 +1834,11 @@ fn buyback_release(amount: &str, sequence: f64) -> Json {
 }
 
 #[test]
-fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_short_engine_or_hold_is_refused()
- {
+fn trade_a_buyback_hold_and_release_are_refused_to_every_service_and_book_nothing() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
     let engine = quote_account("house", "rewards-engine", "USDT", "");
-    let hold = Json::obj([
-        ("ownerType", Json::str("house")),
-        ("ownerId", Json::str("rewards-engine")),
-        ("assetId", Json::str("USDT")),
-        ("kind", Json::str("hold")),
-        ("purpose", Json::str(format!("order:{BUYBACK_ORDER}"))),
-    ]);
     seed_quote(
         &k,
         "deposit:test:buyback-engine",
@@ -1869,70 +1846,19 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
         "USDT",
         "50",
     );
-    let hold_key = format!("order.hold.buyback:{BUYBACK_ORDER}");
-    let (status, body) = trade(
-        &k,
-        &attributed(
-            buyback_hold("50.000000000000000001"),
-            None,
-            Some("house-buyback"),
-        ),
-    );
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (400, Some(INSUFFICIENT_FUNDS)),
-        "{}",
-        body.compact()
-    );
-    assert_eq!(k.rows(&hold_key), 0);
-    let held = attributed(buyback_hold("50"), None, Some("house-buyback"));
-    let first = booked(trade(&k, &held));
-    let again = booked(trade(&k, &held));
-    assert_eq!(s(&first, "txId"), s(&again, "txId"));
-    assert_eq!(k.rows(&hold_key), 1);
-    let (_, meta) = k.tx(&hold_key).unwrap();
-    assert_eq!(meta.get("house"), Some(&Json::str("buyback")));
-    assert_eq!(meta.get("apiKeyId"), Some(&Json::str("house-buyback")));
-    assert_eq!(meta.get("sessionId"), Some(&Json::Null));
-    let release = attributed(buyback_release("12.5", 0.0), None, Some("house-buyback"));
-    booked(trade(&k, &release));
-    booked(trade(&k, &release));
-    assert_eq!(
-        k.rows(&format!("order.release.buyback:{BUYBACK_ORDER}:0")),
-        1
-    );
-    let (status, body) = trade(&k, &buyback_release("37.500000000000000001", 1.0));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (400, Some(INSUFFICIENT_FUNDS)),
-        "{}",
-        body.compact()
-    );
-    assert_eq!(
-        k.rows(&format!("order.release.buyback:{BUYBACK_ORDER}:1")),
-        0
-    );
-    assert_eq!(
-        (k.bal(&engine), k.bal(&hold)),
-        ("12.5".to_owned(), "37.5".to_owned())
-    );
-    let (status, body) = trade(
-        &k,
-        &attributed(customer_hold("1"), Some(SPOT_SESSION), None),
-    );
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (412, Some(CUSTODY_LAYER_OFF)),
-        "{}",
-        body.compact()
-    );
-    let (status, body) = market(&k, &buyback_hold("1"));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (403, Some(CALLER_FORBIDDEN)),
-        "{}",
-        body.compact()
-    );
+    for post in [trade, market] {
+        for body in [buyback_hold("50"), buyback_release("12.5", 0.0)] {
+            let (status, reply) = post(&k, &body);
+            assert_eq!(
+                (status, code(&reply).as_deref()),
+                (403, Some(CALLER_FORBIDDEN)),
+                "{}",
+                reply.compact()
+            );
+        }
+    }
+    assert_eq!(k.rows(&format!("order.hold.buyback:{BUYBACK_ORDER}")), 0);
+    assert_eq!(k.bal(&engine), "50");
 }
 
 const SPOT_MAKER: &str = "33333333-3333-4333-8333-333333333333";
@@ -2116,40 +2042,18 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
 }
 
 #[test]
-fn trade_a_spot_fill_a_rebate_and_a_buyback_fill_are_refused_with_the_custody_layer_off() {
+fn trade_a_spot_fill_and_a_rebate_are_refused_with_the_custody_layer_off() {
     let Some((_db, k)) = quote_door(false) else {
         return;
     };
-    let buyback = Json::obj([
-        ("fillId", Json::str(QUOTE_FILL)),
-        ("makerId", Json::str(SPOT_MAKER)),
-        ("makerOrderId", Json::str(SPOT_MAKER_ORDER)),
-        ("takerOrderId", Json::str(BUYBACK_ORDER)),
-        ("baseAsset", Json::str("IFC")),
-        ("quoteAsset", Json::str("USDT")),
-        ("qty", Json::str("5")),
-        ("quoteAmount", Json::str("100")),
-        ("makerFeeBps", Json::Number(10.0)),
-    ]);
-    for (body, key) in [
-        (
-            fill_stamped("tradeFill", spot_fill("1", "100")),
-            format!("trade.fill:{QUOTE_FILL}"),
-        ),
-        (
-            fill_stamped("buybackTakerFill", buyback),
-            format!("trade.fill.buyback:{QUOTE_FILL}"),
-        ),
-    ] {
-        let (status, reply) = trade(&k, &body);
-        assert_eq!(
-            (status, code(&reply).as_deref()),
-            (412, Some(CUSTODY_LAYER_OFF)),
-            "{}",
-            reply.compact()
-        );
-        assert_eq!(k.rows(&key), 0);
-    }
+    let (status, reply) = trade(&k, &fill_stamped("tradeFill", spot_fill("1", "100")));
+    assert_eq!(
+        (status, code(&reply).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        reply.compact()
+    );
+    assert_eq!(k.rows(&format!("trade.fill:{QUOTE_FILL}")), 0);
     let (status, reply) = trade(
         &k,
         &fill_stamped(

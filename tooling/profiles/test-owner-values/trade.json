@@ -136,11 +136,6 @@
       "value": "full",
       "note": "TEST verification level for creating a bot: full, the level the journeys verify to, so an unverified account is refused (trade.bots_verification_insufficient)."
     },
-    "TRADE_OPS_METRICS_WINDOW_SECONDS": {
-      "service": "trade",
-      "value": "86400",
-      "note": "TEST window for the operator module counts of quotes requested and settled. Blank refuses trade.ops_metrics_window_not_set."
-    },
     "TRADE_CHART_FEED_FALLBACK_SOURCES": {
       "service": "trade",
       "value": "test-backup",
@@ -269,7 +264,7 @@
     "TRADE_AGENT_KEY_SEED": {
       "service": "trade",
       "value": "intafaced LOCAL TEST agent key seed - public, holds nothing real",
-      "note": "LOCAL TEST SIMULATOR ONLY, a public phrase and never a secret: svc-trade refuses it whenever its venue is anything other than the in-memory TEST simulator (proofLevel === 'simulator'). Local and hosted stacks mint a per-host secret seed (secrets.tradeAgentKeySeed / beta-secrets.mjs); blank refuses every create agents.agent_key_unset."
+      "note": "LOCAL TEST SIMULATOR ONLY, a public phrase and never a secret: svc-trade refuses it whenever its venue is anything other than the in-memory TEST simulator (proofLevel === 'simulator'). Local stacks mint a per-host secret seed (secrets.tradeAgentKeySeed); blank refuses every create agents.agent_key_unset."
     },
     "TRADE_AGENT_MAX_ORDER_NOTIONAL": {
       "service": "trade",

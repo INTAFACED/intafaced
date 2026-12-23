@@ -334,13 +334,13 @@ describe('D26-P2-01a public doors — convert refuse invent mids / depth', () =>
     await app.close();
   });
 
-  it('convert.execute refuses kill-switch over the wire (no invent convert path)', async () => {
-    const convertExecute = vi.fn(async () => {
+  it('convert.accept refuses kill-switch over the wire (no invent convert path)', async () => {
+    const convertAccept = vi.fn(async () => {
       throw new TradeError('convert is disabled by the operator kill-switch', 'trade.convert_disabled');
     });
-    const { app } = await mountTrpc({ trade: { convertExecute } });
+    const { app } = await mountTrpc({ trade: { convertAccept } });
 
-    const { statusCode, body } = await postTrpc(app, 'convert.execute', {
+    const { statusCode, body } = await postTrpc(app, 'convert.accept', {
       quoteId: '00000000-0000-4000-8000-0000000000c1',
       symbol: 'BTC/USDT',
       side: 'buy',
@@ -350,7 +350,7 @@ describe('D26-P2-01a public doors — convert refuse invent mids / depth', () =>
 
     expect(statusCode).toBe(400);
     expect(body.error!.message).toMatch(/trade\.convert_disabled|convert is disabled/i);
-    expect(convertExecute).toHaveBeenCalled();
+    expect(convertAccept).toHaveBeenCalled();
     await app.close();
   });
 
@@ -579,11 +579,11 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
     await app.close();
   });
 
-  it('convert.execute rejects missing quoteId at the schema — never invents a mid', async () => {
-    const convertExecute = vi.fn();
-    const { app } = await mountTrpc({ trade: { convertExecute } });
+  it('convert.accept rejects missing quoteId at the schema — never invents a mid', async () => {
+    const convertAccept = vi.fn();
+    const { app } = await mountTrpc({ trade: { convertAccept } });
 
-    const { statusCode } = await postTrpc(app, 'convert.execute', {
+    const { statusCode } = await postTrpc(app, 'convert.accept', {
       symbol: 'BTC/USDT',
       side: 'buy',
       qty: '1',
@@ -591,7 +591,7 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
     });
 
     expect(statusCode).toBe(400);
-    expect(convertExecute).not.toHaveBeenCalled();
+    expect(convertAccept).not.toHaveBeenCalled();
     await app.close();
   });
 

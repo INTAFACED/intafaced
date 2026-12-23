@@ -344,7 +344,7 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
   const { account: who, owner, ledgerStart } = state();
   const { displayName: venueName } = await venueInfo();
   const prices = await pricesPublished();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
+  expect(prices).toMatchObject({ published: true, test: true, source: "INTAFACED's beta price list" });
   const price = new Map(prices.prices.map((row) => [row.asset, units(row.usd)]));
   const btcFill = (await venueRecord(owner, '/fills', { since: new Date(0).toISOString() })).value.find((f) => f.symbol === SYMBOL);
   expect(btcFill, 'the TEST venue recorded the BTC-USDC fill from setup').toBeTruthy();
@@ -424,7 +424,7 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
   // source and as-of time, and what is left out named.
   const standing = page.getByTestId('assets-total');
   await expect(standing.getByTestId('standing-figure')).toHaveAttribute('data-total-usd', fixed(round(total, 2), 2));
-  await expect(standing.getByTestId('standing-prices')).toContainText('Simulation prices');
+  await expect(standing.getByTestId('standing-prices')).toContainText("INTAFACED's beta price list");
   const parts = standing.getByTestId('standing-part');
   await expect(parts).toHaveCount(3);
   for (const [id, label] of [
@@ -473,7 +473,7 @@ test(`${J} #2 reads the valuation note: the price source and refresh rate, stabl
   const { owner } = state();
   const { displayName: venueName } = await venueInfo();
   const prices = await pricesPublished();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
+  expect(prices).toMatchObject({ published: true, test: true, source: "INTAFACED's beta price list" });
   // Read the venue's own record for the BTC holding and its BTC-USDC spot market print.
   const btcHolding = await venueBalance(owner, 'BTC');
   expect(units(btcHolding.total)).toBeGreaterThan(0n);

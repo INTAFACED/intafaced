@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryLedger, futuresLossSink, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
+import { parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import {
   ProfitSourceConfigError,
-  checkProfitBound,
   formatAccountRef,
   optionalProfitSourceFromConfig,
   parseAccountRef,
@@ -99,76 +98,9 @@ describe('profitSourceFromConfig — refuse to boot rather than default', () => 
     }
   });
 
-  it('accepts the account the recipe actually draws from, and reports the asset-specific ref', () => {
+  it('accepts the account the recipe actually draws from', () => {
     const source = profitSourceFromConfig(RECIPE_SPELLING);
     expect(source.configured).toBe(RECIPE_SPELLING);
-    expect(source.accountFor('USDT')).toEqual(futuresLossSink('USDT'));
-    expect(source.accountFor('EUR').assetId).toBe('EUR');
-  });
-});
-
-describe('checkProfitBound', () => {
-  const USER = '11111111-1111-4111-8111-111111111111';
-
-  async function fundedLedger(amount: string) {
-    const ledger = new MemoryLedger();
-    if (amount !== '0') {
-      const positionId = `loser-${amount}`;
-      await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt(amount), rail: 'test', railRef: `seed-${amount}` }));
-      await ledger.post(recipes.futuresMarginLock({ positionId, userId: USER, assetId: 'USDT', amount: amt(amount) }));
-      await ledger.post(
-        recipes.futuresRealizeLoss({
-          positionId,
-          userId: USER,
-          assetId: 'USDT',
-          fromMargin: amt(amount),
-          fromInsurance: 0n,
-          lossId: `seed-${amount}`,
-        }),
-      );
-    }
-    return ledger;
-  }
-
-  it('passes when the source covers the payout', async () => {
-    const ledger = new MemoryLedger();
-    const source = profitSourceFromConfig(RECIPE_SPELLING);
-    const check = await checkProfitBound({
-      source,
-      assetId: 'USDT',
-      amount: 0n,
-      balance: (ref) => ledger.balance(ref),
-    });
-    expect(check.ok).toBe(true);
-  });
-
-  it('refuses when the payout exceeds the named balance, and names the account', async () => {
-    const ledger = await fundedLedger('0');
-    const source = profitSourceFromConfig(RECIPE_SPELLING);
-    const check = await checkProfitBound({
-      source,
-      assetId: 'USDT',
-      amount: amt('1'),
-      balance: (ref) => ledger.balance(ref),
-    });
-    expect(check.ok).toBe(false);
-    expect(check.available).toBe(0n);
-    expect(check.reason).toContain(formatAccountRef(futuresLossSink('USDT')));
-    expect(check.reason).toContain('refusing rather than overdrawing');
-  });
-
-  it('checks the balance of the SOURCE account, not the user being paid', async () => {
-    const ledger = new MemoryLedger();
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'rich' }));
-    expect((await ledger.balance(userAvailable(USER, 'USDT'))).amount).toBe(amt('1000'));
-
-    const check = await checkProfitBound({
-      source: profitSourceFromConfig(RECIPE_SPELLING),
-      assetId: 'USDT',
-      amount: amt('1'),
-      balance: (ref) => ledger.balance(ref),
-    });
-    expect(check.ok).toBe(false);
   });
 });
 
@@ -194,6 +126,5 @@ describe('optionalProfitSourceFromConfig', () => {
     const optional = optionalProfitSourceFromConfig(RECIPE_SPELLING);
     expect(optional).not.toBeNull();
     expect(optional!.configured).toBe(strict.configured);
-    expect(optional!.accountFor('USDT')).toEqual(strict.accountFor('USDT'));
   });
 });

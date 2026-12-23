@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { sessionSchema, type Session } from '../session';
 import { authKinds, recordSchema } from './public-auth-guards-stored';
 export type AuthKind = (typeof authKinds)[number];
 const journalSchema = z.array(recordSchema).superRefine((records, ctx) => {
@@ -45,11 +44,6 @@ export function finishAuth(record: AuthRecord): boolean {
   } catch {
     return false;
   }
-}
-export function validAuthSession(value: Session): boolean {
-  if (!sessionSchema.safeParse(value).success) return false;
-  const time = Date.parse(value.expiresAt);
-  return Number.isFinite(time) && time > Date.now() && value.accessToken.trim().length > 0;
 }
 export function knownAuthRefusal(kind: AuthKind, answer: ApiResult<unknown>): boolean {
   if (answer.ok) return false;

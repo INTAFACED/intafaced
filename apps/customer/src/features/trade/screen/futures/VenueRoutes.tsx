@@ -48,6 +48,7 @@ import {
   type TradeLimitView,
 } from '../../risk/daily-loss-source';
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
 
@@ -473,7 +474,14 @@ export function RoutedReview({
   const filled = result?.kind === 'outcome' && result.outcome.accepted ? result.outcome : null;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
-    <Sheet open title={title} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+    <Sheet
+      open
+      title={title}
+      mark={<PracticeMark />}
+      onClose={onClose}
+      closeLabel={ui('closeDialog')}
+      closeLang={uiLanguage('closeDialog')}
+    >
       <div data-testid="venue-route-review" className="lt-stack">
         {!chosen ? (
           <div role="alert" data-testid="venue-route-none">

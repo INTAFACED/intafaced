@@ -87,6 +87,9 @@ export function wireBuilderFees(deps: {
     },
   };
 
+  /** A practice exchange pays in play money: none of it is ours, so none of it reaches our books. */
+  const paysUs = async (door: UserVenueDoor): Promise<boolean> => (await door.venue()).venue.practice !== true;
+
   function scheduleJobs(host: JobHost): void {
     if (userVenueDoors.length > 0 && builderMode.builder !== null) {
       host.every('venue.builder_mode', env.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, async () => {
@@ -128,6 +131,7 @@ export function wireBuilderFees(deps: {
         for (const door of userVenueDoors) {
           const pace = paces.get(door) ?? null;
           try {
+            if (!(await paysUs(door))) continue;
             const run = await postBuilderFees({
               ...(pace ? { pace } : {}),
               venue: () => door.venue(),
@@ -163,6 +167,7 @@ export function wireBuilderFees(deps: {
         const stopped: unknown[] = [];
         for (const door of userVenueDoors) {
           try {
+            if (!(await paysUs(door))) continue;
             const venue = await door.venue();
             if (unsupportedCapabilities.isAbsent(venue.venue.id, 'builderClaims')) continue;
             const run = await collectBuilderFees({
@@ -196,6 +201,7 @@ export function wireBuilderFees(deps: {
         const stopped: unknown[] = [];
         for (const door of userVenueDoors) {
           try {
+            if (!(await paysUs(door))) continue;
             const run = await sweepOwnFunds({
               venue: await door.venue(),
               builder,
@@ -226,6 +232,7 @@ export function wireBuilderFees(deps: {
         'TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE',
       );
       host.every('venue.builder_fee_recon', env.TRADE_BUILDER_FEE_RECON_INTERVAL_MS, async () => {
+        if (!(await paysUs(userVenue))) return;
         const to = new Date();
         const readPace = reconPerMinute === null ? undefined : new AccountReadPace(reconPerMinute, () => new Date());
         const read = await builderFees.recon(new Date(to.getTime() - 86_400_000), to, readPace);

@@ -12,7 +12,7 @@ import {
   recoverTypedDataAddress,
   type TypedDataDefinition,
 } from 'viem';
-import { base64url } from '../../session';
+import { base64url } from '../../session/plain';
 
 export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
 

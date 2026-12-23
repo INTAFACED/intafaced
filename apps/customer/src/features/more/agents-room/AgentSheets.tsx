@@ -288,7 +288,7 @@ export function DetailSheet({
         {old.t('openCoach')}
       </PressKey>
     );
-  else
+  else if (parked)
     foot = (
       <PressKey off describedBy={`agent-blocker-${agent.id}`}>
         {old.t('openSession')}

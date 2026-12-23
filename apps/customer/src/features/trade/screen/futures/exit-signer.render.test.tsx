@@ -78,14 +78,14 @@ describe("a position's exit order on a session-key venue", () => {
     walletState.address = OWNER;
     walletState.guard = { ok: false };
     let h = render(null);
-    expect(await h.sign(prepared({ role: 'owner', address: OWNER }))).toEqual({
+    expect(await h.sign(prepared({ role: 'owner', address: OWNER }), { intent: null })).toEqual({
       kind: 'wallet_failed',
       message: 'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
     });
     walletState.address = '0x2222222222222222222222222222222222222222';
     walletState.guard = { ok: true };
     h = render(null);
-    expect(await h.sign(prepared({ role: 'owner', address: OWNER }))).toMatchObject({ kind: 'wallet_failed' });
+    expect(await h.sign(prepared({ role: 'owner', address: OWNER }), { intent: null })).toMatchObject({ kind: 'wallet_failed' });
     expect(walletSign).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
   });

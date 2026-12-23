@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use service_kit::json::{self, Json};
 use service_kit::money::parse_amount;
-use svc_matching::book::types::{ComboLeg, EngineOrder, Opt, OrderType, Side, Tif};
+use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
+use svc_matching::book::wire::from_wire;
 use svc_matching::engine::{EngineError, EngineParts, EventBus, MatchingEngine, MemoryEventBus};
 use svc_matching::journal::record::JournalRecord;
 use svc_matching::journal::replay::MemorySnapshotSink;
@@ -41,7 +42,6 @@ fn engine(path: &Path, every: u64) -> MatchingEngine {
         snapshot_every: every,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -136,7 +136,7 @@ fn the_record_after_a_cut_takes_the_next_seq_and_the_snapshot_sits_beside_the_jo
     assert_eq!(seqs(&path), vec![5]);
     let snapshot = json::parse(fs::read_to_string(snapshot_of(&path)).unwrap().trim()).unwrap();
     assert_eq!(snapshot.get("journalSeq"), Some(&Json::int(4)));
-    assert_eq!(snapshot.get("format"), Some(&Json::int(1)));
+    assert_eq!(snapshot.get("format"), Some(&Json::int(2)));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -195,11 +195,125 @@ fn a_snapshot_of_another_format_refuses_the_cold_start() {
     let body =
         fs::read_to_string(snapshot_of(&path))
             .unwrap()
-            .replacen("\"format\":1", "\"format\":2", 1);
+            .replacen("\"format\":2", "\"format\":1", 1);
     fs::write(snapshot_of(&path), body).unwrap();
     let mut cold = engine(&path, 2);
     let err = cold.recover().unwrap_err();
     assert!(matches!(err, EngineError::Replay(_)), "{err}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn refuses_to_open(path: &Path, body: &str, why: &str) {
+    fs::write(path, body).unwrap();
+    for _ in 0..2 {
+        let err = FileJournal::open(path).unwrap_err().to_string();
+        assert!(err.contains(why), "{why}: {err}");
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            body,
+            "{why}: the old record is still there, whole"
+        );
+    }
+}
+
+#[test]
+fn an_old_record_of_a_removed_order_kind_refuses_the_start() {
+    let dir = temp_dir("matching-old-kind-");
+    let path = dir.join("engine.ndjson");
+    submit_five(&path, 0);
+    let plain = fs::read_to_string(&path).unwrap();
+    for (key, value) in [
+        ("spread", r#"{"instrument":{},"anchorReference":null}"#),
+        ("strike", "\"100\""),
+        ("strike", "null"),
+        ("expiry", "\"2026-12-25T00:00:00.000Z\""),
+        ("expiry", "null"),
+        ("exercise", "true"),
+        ("combo", "true"),
+        ("legs", "[]"),
+        ("legs", "null"),
+        ("instrument", "\"spot\""),
+    ] {
+        let old = plain.replacen(
+            "\"tif\":\"GTC\"",
+            &format!("\"tif\":\"GTC\",\"{key}\":{value}"),
+            1,
+        );
+        assert_ne!(old, plain);
+        refuses_to_open(
+            &path,
+            &old,
+            &format!("{key}: this engine no longer runs that kind of order"),
+        );
+        let first = json::parse(old.lines().next().unwrap()).unwrap();
+        assert!(from_wire(first.get("order").unwrap()).is_err(), "{key}");
+    }
+    for (kind, rest) in [
+        ("session_dead", r#""sessionId":"s-1""#),
+        (
+            "spread_list",
+            r#""marketId":"SPR-1","operatorId":"op-1","instrument":{}"#,
+        ),
+    ] {
+        let line = format!(r#"{{"seq":6,"kind":"{kind}","at":"2026-01-01T00:00:00.000Z",{rest}}}"#);
+        refuses_to_open(
+            &path,
+            &format!("{plain}{line}\n"),
+            &format!("journal encode missed {kind}"),
+        );
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_old_record_behind_an_old_snapshot_refuses_the_start_too() {
+    let dir = temp_dir("matching-old-both-");
+    let path = dir.join("engine.ndjson");
+    submit_five(&path, 2);
+    let snapshot =
+        fs::read_to_string(snapshot_of(&path))
+            .unwrap()
+            .replacen("\"format\":2", "\"format\":1", 1);
+    fs::write(snapshot_of(&path), &snapshot).unwrap();
+    let old = fs::read_to_string(&path).unwrap().replacen(
+        "\"tif\":\"GTC\"",
+        "\"tif\":\"GTC\",\"strike\":\"100\"",
+        1,
+    );
+    refuses_to_open(
+        &path,
+        &old,
+        "strike: this engine no longer runs that kind of order",
+    );
+    assert_eq!(fs::read_to_string(snapshot_of(&path)).unwrap(), snapshot);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_old_plain_order_keeps_every_field_it_was_written_with() {
+    let dir = temp_dir("matching-old-plain-");
+    let path = dir.join("engine.ndjson");
+    let books = submit_five(&path, 0);
+    let plain = fs::read_to_string(&path).unwrap();
+    for (fields, count) in [
+        (
+            r#""sessionId":"s-1","clientOrderId":"c-1","environment":"live""#,
+            1,
+        ),
+        (r#""combo":false"#, 5),
+    ] {
+        let old = plain.replacen(
+            "\"tif\":\"GTC\"",
+            &format!("\"tif\":\"GTC\",{fields}"),
+            count,
+        );
+        assert_ne!(old, plain);
+        fs::write(&path, &old).unwrap();
+        let mut cold = engine(&path, 0);
+        assert_eq!(cold.recover().unwrap().records, 5, "{fields}");
+        assert_eq!(cold.serialize(), books, "{fields}: the same books");
+        assert_eq!(fs::read_to_string(&path).unwrap(), old, "{fields}");
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -230,7 +344,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
             snapshot_every: 2,
             sink: Box::new(MemorySnapshotSink::default()),
             enabled: true,
-            spread_fills: true,
         });
         let first = order(
             "11111110-1111-4111-8111-111111111111",
@@ -262,7 +375,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
         snapshot_every: 2,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     assert_eq!(cold.recover().unwrap().records, 4);
     let more = order(
@@ -305,7 +417,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     let amount = |s: &str| parse_amount(s).unwrap();
 
@@ -357,57 +468,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     accepted(&mut live, "TRL", &ts);
     assert!(live.mark_trailing_stops("TRL", "104").unwrap().accepted);
 
-    let opt = |id: &str, account: &str, side: Side, qty: &str| {
-        let mut o = lim(id, account, side, qty, "5");
-        o.strike = Opt::Some(amount("100"));
-        o.expiry = Opt::Some("2027-03-26T08:00:00.000Z".to_owned());
-        o
-    };
-    accepted(
-        &mut live,
-        "OPT",
-        &opt(
-            "d1000000-0000-4000-8000-000000000001",
-            "writer",
-            Side::Sell,
-            "3",
-        ),
-    );
-    accepted(
-        &mut live,
-        "OPT",
-        &opt(
-            "d1000000-0000-4000-8000-000000000002",
-            "holder",
-            Side::Buy,
-            "1",
-        ),
-    );
-
-    let mut combo = lim(
-        "e1000000-0000-4000-8000-000000000001",
-        "desk",
-        Side::Buy,
-        "1",
-        "7",
-    );
-    combo.combo = Opt::Some(true);
-    combo.legs = Opt::Some(vec![
-        ComboLeg {
-            name: Some("call".to_owned()),
-            ratio: Some(amount("1")),
-            strike: Some(amount("100")),
-            expiry: Some("2027-03-26T08:00:00.000Z".to_owned()),
-        },
-        ComboLeg {
-            name: Some("put".to_owned()),
-            ratio: Some(amount("1")),
-            strike: Some(amount("90")),
-            expiry: Some("2027-03-26T08:00:00.000Z".to_owned()),
-        },
-    ]);
-    accepted(&mut live, "CMB", &combo);
-
     let mut ice = lim(
         "f1000000-0000-4000-8000-000000000001",
         "maker",
@@ -450,26 +510,21 @@ fn a_snapshot_carries_every_layer_s_rows() {
             "200",
         ),
     );
-    let mut claimed = lim(
+    let last = lim(
         "f1000000-0000-4000-8000-000000000004",
         "same",
         Side::Sell,
         "1",
         "300",
     );
-    claimed.client_order_id = Some("client-1".to_owned());
-    accepted(&mut live, "ICE", &claimed);
+    accepted(&mut live, "ICE", &last);
 
     let view = live.cold_view().compact();
     for row in [
         "\"pending\":[[",
         "\"trailRows\":[\"",
-        "\"rest\":[[",
-        "\"open\":[[",
-        "\"identity\":",
         "\"displayPeak\":\"2\"",
         "\"previousTradePrice\":\"200\"",
-        "\"claims\":[[",
     ] {
         assert!(view.contains(row), "the scenario leaves {row} live: {view}");
     }

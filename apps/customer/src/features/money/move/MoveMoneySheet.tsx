@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Amount,
   Seg,
@@ -29,6 +29,7 @@ import type { OwnMoveView } from '@intafaced/contracts/bank-trading-account-read
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_RECORD, BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { useSession } from '../../session';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { useResource } from '../../../shared/resource';
 import { useMounted } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -100,10 +101,12 @@ import {
   type SpendingSent,
 } from './withdraw-from-spending';
 import { num } from '../../../data';
+import { usePractice } from '../../../shared/practice';
+import { PracticeMoves } from '../../../shared/PracticeMoves';
 
 export type MoveStart = MoveTab;
 
-const MoveFromSpending = lazy(() => loadMoveFromSpending().then((m) => ({ default: m.MoveFromSpending })));
+const MoveFromSpending = lazyPart(() => loadMoveFromSpending().then((m) => ({ default: m.MoveFromSpending })), STAY_ON_PAGE);
 
 const ADD_MONEY_THROUGH_PARTNER = '/bank/ramps/new';
 
@@ -159,11 +162,21 @@ type Step =
     }
   | { kind: 'receipt'; done: Done };
 
-export function MoveMoneySheet({ start, at, onClose }: { start: MoveStart; at?: MovePart; onClose: () => void }) {
+export function MoveMoneySheet({
+  start,
+  amount = null,
+  at,
+  onClose,
+}: {
+  start: MoveStart;
+  amount?: string | null;
+  at?: MovePart;
+  onClose: () => void;
+}) {
   return (
     <AppFrame>
       <div data-focus-sheet="v2-solid">
-        <Move start={start} at={at} onClose={onClose} />
+        <Move start={start} asked={amount} at={at} onClose={onClose} />
       </div>
     </AppFrame>
   );
@@ -207,7 +220,7 @@ function InTest({ test: _test, children }: { test: boolean; children: ReactNode 
   return <span className="app-num">{children}</span>;
 }
 
-function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: () => void }) {
+function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | null; at?: MovePart; onClose: () => void }) {
   const { t } = moveCopy.useCopy();
   const { timeZone, hideBalances: hide } = usePreferences();
   const { api, userId } = useSession();
@@ -224,6 +237,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const held = usePartnerSpaces();
   const partner = partnerReadOf(held.failure ? null : held.data, held.failure);
   const mounted = useMounted();
+  const practice = usePractice();
   const [revision, setRevision] = useState(0);
 
   const routeOk: VenueDepositRoute | null = route === 'checking' ? null : route;
@@ -277,7 +291,8 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     ...(isHiddenPath('/wallet/send') ? [] : [{ id: 'send' as const, label: t('Tab send') }]),
     ...(partner.state === 'none' ? [] : [{ id: 'pay' as const, label: t('Tab pay') }]),
   ];
-  const [tab, setTab] = useState<MoveTab>(tabs.some((k) => k.id === start) ? start : 'deposit');
+  const startOffered = tabs.some((k) => k.id === start);
+  const [tab, setTab] = useState<MoveTab>(startOffered ? start : 'deposit');
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const fromChosen = useRef(false);
   const spendingFree = coin === SPENDING_COIN ? (partnerFreeOf(held.data, SPENDING_COIN)?.free ?? null) : null;
@@ -288,7 +303,11 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const withdrawFromChosen = useRef(false);
   const spendingCoin = partnerFreeOf(held.data, SPENDING_COIN)?.free ?? null;
   const spendingCanLeave = spendingCoin !== null && /[1-9]/.test(spendingCoin);
-  const [entry, setEntry] = useState({ amount: '0', derived: false });
+  const [entry, setEntry] = useState<{ amount: string; derived: boolean; asked?: boolean }>(
+    asked !== null && startOffered ? { amount: asked, derived: false, asked: true } : { amount: '0', derived: false },
+  );
+  const untyped = entry.asked === true || !/[1-9]/.test(entry.amount);
+  const askedAmount = entry.asked ? entry.amount : null;
   const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
   const [problem, setProblem] = useState<string | null>(null);
   const [sendTo, setSendTo] = useState('');
@@ -297,21 +316,13 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     payTyped.current = true;
     setEntry({ amount: floorPlaces(realised.amount), derived: true });
   }
-  if (tab === 'deposit' && !fromChosen.current && owner && routeOk && spendingHolds && !walletHolds && !/[1-9]/.test(entry.amount)) {
+  if (tab === 'deposit' && !fromChosen.current && owner && routeOk && spendingHolds && !walletHolds && untyped) {
     fromChosen.current = true;
     setFrom('spending');
   }
   const tradingRead = venueMode.mode !== 'checking' && venueRead.resource.status !== 'loading';
   const tradingHolds = /[1-9]/.test(venue ? floorPlaces(venue.withdrawable) : '');
-  if (
-    tab === 'withdraw' &&
-    !withdrawFromChosen.current &&
-    owner &&
-    tradingRead &&
-    !tradingHolds &&
-    spendingCanLeave &&
-    !/[1-9]/.test(entry.amount)
-  ) {
+  if (tab === 'withdraw' && !withdrawFromChosen.current && owner && tradingRead && !tradingHolds && spendingCanLeave && untyped) {
     withdrawFromChosen.current = true;
     setWithdrawFrom('spending');
   }
@@ -404,7 +415,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const plain = (children: ReactNode, foot?: ReactNode) => (
     <Sheet title={t('Title')} onClose={onClose} tabs={seg} foot={foot}>
       {children}
-      {routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
+      {fromSpending ? <BetaMoney chainId={APP_CHAIN_ID} /> : routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
     </Sheet>
   );
 
@@ -849,6 +860,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       keys={isHiddenPath('/wallet') ? undefined : <Door href="/wallet">{t('Need wallet door')}</Door>}
     />
   );
+  if (practice && tab !== 'send') return plain(<PracticeMoves />);
   if (needWallet && !(tab === 'deposit' && (from === 'address' || from === 'partner'))) return plain(needWalletNote);
   if (!venueUp && tab !== 'send' && !fromSpending) return plain(<Note center tight disc="alert" name={t('Venue off')} />);
 
@@ -923,7 +935,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
             onFrom={() => setStep({ kind: 'pick', side: 'from' })}
           />
           <Suspense fallback={<Note center tight disc="clock" name={t('Reading')} />}>
-            <MoveFromSpending owner={owner} venueName={venueName} onMoved={() => setRevision((n) => n + 1)} />
+            <MoveFromSpending owner={owner} venueName={venueName} amount={askedAmount} onMoved={() => setRevision((n) => n + 1)} />
           </Suspense>
         </>,
       );
@@ -1022,7 +1034,13 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     const token = routeOk?.token;
     return plain(
       <>
-        <RouteBox from={places.wallet} to={places.other} lines={[]} currency={coin} decimals={MOVE_PLACES} />
+        <RouteBox
+          from={places.wallet}
+          to={places.other}
+          lines={askedAmount === null ? [] : [{ label: t('Line amount'), value: `${num.exactPrice(askedAmount)} ${coin}` }]}
+          currency={coin}
+          decimals={MOVE_PLACES}
+        />
         <TextField
           label={t('Send address')}
           hint={own ? t('Send own address') : address !== '' && !valid ? t('Send address bad') : t('Send address hint')}
@@ -1035,7 +1053,10 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         <p className="app-label app-t2">{t('Send note')}</p>
       </>,
       valid && !own ? (
-        <Key variant="lime" href={`/wallet/send?to=${address}${token ? `&pick=${token}` : ''}`}>
+        <Key
+          variant="lime"
+          href={`/wallet/send?to=${address}${token ? `&pick=${token}` : ''}${token && askedAmount !== null ? `&amount=${askedAmount}` : ''}`}
+        >
           {t('Go send')}
         </Key>
       ) : undefined,

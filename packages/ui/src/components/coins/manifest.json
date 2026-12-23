@@ -21,6 +21,15 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "ACE": {
+      "file": "ace.svg",
+      "source": "https://fusionist.notion.site/Fusionist-Brand-Files-8f0eb9accc044abbaa5644e655c66f95",
+      "sourcePath": "ACE_LOGO_FULL COLOR INSET ON LICORICE.svg",
+      "retrieved": "2026-12-23",
+      "contract": "bsc:0xc27a719105a987b4c34116223cae8bd8f4b5def4",
+      "licence": "project-published",
+      "kind": "crypto"
+    },
     "ACN": {
       "file": "share-acn.svg",
       "source": "simple-icons/simple-icons:icons/accenture.svg",
@@ -744,6 +753,15 @@
       "file": "link.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/LINK.svg",
       "licence": "MIT",
+      "kind": "crypto"
+    },
+    "LIT": {
+      "file": "lit.svg",
+      "source": "https://lighter.xyz/media/brand/lighter-lit.zip",
+      "sourcePath": "LIT/LIT-TICKER-ICON.svg",
+      "retrieved": "2026-12-23",
+      "contract": "ethereum:0x232ce3bd40fcd6f80f3d55a522d03f25df784ee2",
+      "licence": "project-published",
       "kind": "crypto"
     },
     "LSK": {
@@ -1474,6 +1492,14 @@
       "file": "usdt.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/USDT.svg",
       "licence": "MIT",
+      "kind": "crypto"
+    },
+    "USELESS": {
+      "file": "useless.webp",
+      "source": "https://theuselesscoin.com/useless_logo_round.png",
+      "retrieved": "2026-12-23",
+      "contract": "solana:Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+      "licence": "project-published",
       "kind": "crypto"
     },
     "USH": {

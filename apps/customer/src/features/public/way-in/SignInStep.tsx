@@ -10,10 +10,12 @@ import {
 } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
+import { useVenueMarketStatesIf } from '../../../data/venue-market-states';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useLeave } from '../../../shared/leave';
 import { useMounted, useTimeout, useWhenSet } from '../../../shared/outside';
 import { singleFlight } from '../../../shared/password';
+import { usePractice } from '../../../shared/practice';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 import { betaRooms } from '../../../app/beta-volt';
@@ -25,8 +27,7 @@ import { codeSignInCopy } from '../code-sign-in-copy';
 import { DeviceApproval } from '../DeviceApproval';
 import { MfaReset } from '../MfaReset';
 import { mfaResetCopy } from '../mfa-reset-copy';
-import { validAuthSession } from '../public-auth-guards';
-import { signInAnswerSchema, type SignInAnswer } from '../RecoveryCodeUsed';
+import { signInAnswerSchema, validAuthSession, type SignInAnswer } from '../sign-in-answer';
 import { secondsLeft } from '../sign-up';
 import { wayInCopy } from './way-in-copy';
 import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
@@ -54,6 +55,9 @@ export function SignInStep({
   onPassword: () => void;
 }) {
   const { t } = wayInCopy.useCopy();
+  const practice = usePractice();
+  // Until the market list has said which exchange the beta trades on, the card names none.
+  const venueAsked = useVenueMarketStatesIf(betaRooms() !== undefined).status === 'loading';
   const codeWords = codeSignInCopy.useCopy();
   const reset = mfaResetCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -460,15 +464,22 @@ export function SignInStep({
       </div>
       <div className="app-box">
         <Lines
-          lines={[
-            ...(betaRooms()
+          lines={
+            practice
               ? [
-                  { label: t('network'), value: t('networkBeta') },
-                  { label: t('testMoney'), value: t('testMoneyAfter') },
+                  { label: t('practiceTrading'), value: t('practicePrices') },
+                  { label: t('practiceStart'), value: t('practiceAmount') },
                 ]
-              : []),
-            { label: t('yourMoney'), value: t('yourMoneyKept') },
-          ]}
+              : [
+                  ...(betaRooms() && !venueAsked
+                    ? [
+                        { label: t('network'), value: t('networkBeta') },
+                        { label: t('testMoney'), value: t('testMoneyAfter') },
+                      ]
+                    : []),
+                  { label: t('yourMoney'), value: t('yourMoneyKept') },
+                ]
+          }
         />
       </div>
     </form>

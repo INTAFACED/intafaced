@@ -150,7 +150,7 @@ export function FlattenHold({
         tries,
       });
     }
-    const answer = await run(closeIntent(leg), leg.retryRefused ? { retryRefused: true, onSigned } : { onSigned });
+    const answer = await run(closeIntent(leg), { whole: true, onSigned, ...(leg.retryRefused ? { retryRefused: true } : {}) });
     const { state, reason, refused } = legAnswer(leg, answer, words);
     if (state !== 'unknown') {
       closeAnswered(placeOf(leg.id));

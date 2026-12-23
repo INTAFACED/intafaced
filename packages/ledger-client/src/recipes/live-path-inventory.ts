@@ -73,25 +73,43 @@ export const RECIPE_SOCKETS = {
     kind: 'socket',
     socket: '§13',
     reason:
-      '§13 J-dex-protocol-17 buyback IOC order hold from the rewards engine; svc-trade wires it in the next PR (recipes land first, one package per PR).',
+      '§13 — a buyback IOC order hold from the rewards engine: the token buyback left svc-trade until its turn comes (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
   },
   buybackOrderHoldRelease: {
     kind: 'socket',
     socket: '§13',
     reason:
-      '§13 J-dex-protocol-17 unfilled remainder of a buyback IOC order back to the rewards engine; svc-trade wires it in the next PR.',
+      '§13 — the unfilled remainder of a buyback IOC order back to the rewards engine: the token buyback left svc-trade until its turn comes (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
   },
   buybackTakerFill: {
     kind: 'socket',
     socket: '§13',
     reason:
-      '§13 J-dex-protocol-17 buyback IOC fill against a customer ask, bought base into the rewards engine; svc-trade wires it in the next PR.',
+      '§13 — a buyback IOC fill against a customer ask, bought base into the rewards engine: the token buyback left svc-trade until its turn comes (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
+  },
+  futuresInsuranceTopup: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — an operator moves trade fees into the insurance fund: the staff call had no page and left svc-trade until its turn comes (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
   },
   subAccountTransfer: {
     kind: 'socket',
     socket: '§13',
     reason:
       '§13 — a transfer between two sub-accounts of one person. svc-identity only asserts the transfer door (assertTransferDoor in router.ts) and moves no value; no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
+  },
+  burn: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — bought-back IFC taken out of the supply. The token service's buybacks left the code until their turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  mintEmission: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — new IFC for one reward period. The token service's emissions left the code until their turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
   },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 

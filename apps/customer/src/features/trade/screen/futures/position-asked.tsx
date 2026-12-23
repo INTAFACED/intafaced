@@ -11,6 +11,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
 import { ProtectDialog } from './VenueProtect';
 import { stopKindOn } from './venue-protect-logic';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 export type PositionAsk = Extract<DeskAsk, { kind: 'close' | 'stop' }>;
 
@@ -45,6 +46,7 @@ export function PositionAsked({
       <Sheet
         open
         title={marketName(ask.symbol)}
+        mark={<PracticeMark />}
         onClose={onClose}
         closeLabel={ui('closeDialog')}
         closeLang={languageFor('closeDialog')}

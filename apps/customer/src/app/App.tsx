@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
+import { lazyPart, lazyRoom, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomDescription, roomTitle, type Room } from './navigation';
@@ -26,6 +26,7 @@ import { SessionNotice } from './SessionNotice';
 import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
+import { ARRIVAL_PATHS } from './desk-paths';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { useProduct } from '../shared/product';
@@ -39,7 +40,7 @@ const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultR
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
-const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
+const BetaAccessSync = lazyPart(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })), STAY_ON_PAGE);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
@@ -157,7 +158,7 @@ export function App() {
     if (link?.isConnected && document.activeElement === document.body) link.focus({ preventScroll: true });
   });
   const visits = useWayInVisits();
-  const arrival = path === '/' || path === '/register';
+  const arrival = ARRIVAL_PATHS.has(path);
   const sessionKnown = !restoring && !restoreFailed;
   useWhenSet(path === '/register' && sessionKnown && !session ? search : null, (query) => {
     const { invite, hasReturn, destination } = publicAuthContext(path, query);
@@ -222,7 +223,7 @@ export function App() {
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
-  useWhenSet(room && willRender ? path : null, () => {
+  useWhenSet(room && willRender && !arrival ? path : null, () => {
     if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);

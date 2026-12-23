@@ -60,6 +60,7 @@ import { CoinLink, Empty, Problem } from './parts';
 import { ChartBody, Change, coinPrice, Price, rove, TickerProblem, usePriceRange } from './PriceCard';
 import { RANGES } from './ranges';
 import { dayAndTime } from './time';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 export type DeskProps = {
   asset: string;
@@ -234,6 +235,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
       {chart}
       <HoldingPane
         asset={p.asset}
+        future={p.perpetual ? (p.market?.symbol ?? null) : null}
         account={p.account}
         holds={p.holds}
         read={spotRead}
@@ -555,6 +557,7 @@ function NoMarketPane({
 
 function HoldingPane({
   asset,
+  future,
   account,
   holds,
   read,
@@ -572,6 +575,8 @@ function HoldingPane({
   distance,
 }: {
   asset: string;
+  /** The future this coin trades as, when it has no open spot market. */
+  future: string | null;
   account: Resource<CoinAccount> | null;
   holds: Holding | null;
   read: HoldingRead;
@@ -610,8 +615,11 @@ function HoldingPane({
     <div data-state="none">
       <PaneEmpty
         action={
-          <Key variant="line" href={`/trade/buy?asset=${encodeURIComponent(asset)}`}>
-            {t('Buy or sell')}
+          <Key
+            variant="line"
+            href={future ? `/trade/futures/${encodeURIComponent(future)}` : `/trade/buy?asset=${encodeURIComponent(asset)}`}
+          >
+            {future ? t('Trade {asset}', { asset }) : t('Buy or sell')}
           </Key>
         }
       >
@@ -698,7 +706,12 @@ function HoldingPane({
   return (
     <Pane
       flush
-      title={<span data-testid="coin-h2">{t('Your position')}</span>}
+      title={
+        <span data-testid="coin-h2">
+          {t('Your position')}
+          <PracticeMark />
+        </span>
+      }
       count={hidden ? undefined : count}
       tools={
         <a className="app-link" href="/money">
@@ -1019,7 +1032,12 @@ function ReadOrders({ asset, account }: { asset: string; account: Resource<CoinA
   return (
     <Pane
       flush
-      title={t('Open orders in {asset}', { asset })}
+      title={
+        <>
+          {t('Open orders in {asset}', { asset })}
+          <PracticeMark />
+        </>
+      }
       count={read.status === 'ready' ? num.count(read.orders.length) : undefined}
       testId="coin-orders"
     >

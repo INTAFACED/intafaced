@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import {
   GAS_SPONSOR_UNSET,
-  type EmbeddedWalletPasskey,
   type ProtocolEmbeddedWalletProvider,
   type ProtocolEmbeddedWalletRecord,
   type ProtocolEmbeddedWalletStatus,
@@ -17,14 +16,11 @@ import { venueRefusal } from '../venue-wallet/connect-wallet';
 import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { embeddedWalletCopy, type EmbeddedWalletCopyKey } from './embedded-wallet-copy';
 import { noteEmbeddedWalletMade } from './EmbeddedWalletAnnouncer';
+import { codeOf, walletMaker } from './make-wallet';
 import { embeddedWalletClient, type ClientFailure } from './provider-client';
 
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-export function codeOf(failure: Failed): string | undefined {
-  return failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message ?? '')?.[1];
-}
 
 export const providerName = (provider: ProtocolEmbeddedWalletProvider | null, t: T) => provider?.displayName ?? t('walletProvider');
 
@@ -116,7 +112,7 @@ export function useEmbeddedWallet() {
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const pendingPasskey = useRef<EmbeddedWalletPasskey | null>(null);
+  const [make] = useState(() => walletMaker());
 
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const provider = made?.provider ?? read?.provider ?? null;
@@ -149,42 +145,12 @@ export function useEmbeddedWallet() {
 
   const create = () =>
     once(async () => {
-      const latest = await embedded.status();
-      if (!latest.ok) return setRefusal(embeddedRefusal(latest, provider, t));
-      if (latest.data.wallet) return setMade({ wallet: latest.data.wallet, provider: latest.data.provider });
-      if (!latest.data.provider)
-        return setRefusal(
-          embeddedRefusal(
-            { ok: false, reason: 'error', message: 'wallet.embedded_provider_unset:', code: 'wallet.embedded_provider_unset' },
-            null,
-            t,
-          ),
-        );
-      const latestClient = embeddedWalletClient(latest.data.provider);
-      if (!latestClient)
-        return setRefusal(
-          embeddedRefusal(
-            { ok: false, reason: 'error', message: 'wallet.embedded_provider_unwired:', code: 'wallet.embedded_provider_unwired' },
-            latest.data.provider,
-            t,
-          ),
-        );
-      let passkey = pendingPasskey.current;
-      if (!passkey) {
-        const made = await latestClient.createPasskey();
-        if (!made.ok) return setRefusal(clientRefusal(made.failure, latest.data.provider, t, made.nothingSent));
-        passkey = pendingPasskey.current = made.data;
-      }
-      const result = await embedded.create(passkey);
-      if (!result.ok) {
-        if (codeOf(result) === 'wallet.embedded_wallet_mismatch') pendingPasskey.current = null;
-        return setRefusal(embeddedRefusal(result, latest.data.provider, t));
-      }
-      pendingPasskey.current = null;
-      const kept = await embedded.status();
-      const keptAt = kept.ok && kept.data.wallet?.address === result.data.wallet.address ? kept.data.provider : null;
-      setMade({ wallet: result.data.wallet, provider: keptAt });
-      if (!keptAt) status.reload();
+      const result = await make(embedded);
+      if (result.status === 'refused') return setRefusal(embeddedRefusal(result.failure, result.provider ?? provider, t));
+      if (result.status === 'no_passkey') return setRefusal(clientRefusal(result.failure, result.provider, t, result.nothingSent));
+      setMade({ wallet: result.wallet, provider: result.provider });
+      if (result.before) return;
+      if (!result.provider) status.reload();
       noteEmbeddedWalletMade();
     });
 

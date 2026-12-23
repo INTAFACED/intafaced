@@ -167,9 +167,16 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome fee unknown':
     'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
+  'Outcome sign in renewed': 'Your sign-in was being renewed, so nothing was sent. Press again.',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',
+  'Order unanswered':
+    'The order you sent in {market} at {time} is still without an answer, and we are asking the venue. This one was not sent. Try again in a moment.',
+  'Order arrived':
+    'The order you sent in {market} at {time} did reach the venue after all. This one was not sent. Look at your position first, then send it again if you still want it.',
+  'Order sent elsewhere': 'Another order in {market} is being sent from another window right now. This one was not sent.',
+  'Orders unreadable': 'This browser can’t read which orders it sent before, so an order could go out twice. Nothing was sent.',
   'Outcome unknown cancel':
     'Not known: the venue gave no definite answer to the cancel. Press again to send a new cancel; a cancel sent twice finds the order gone.',
   'Outcome rejected wallet': 'You cancelled in your wallet. Nothing was signed or sent.',

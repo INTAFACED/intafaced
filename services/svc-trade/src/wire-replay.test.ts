@@ -52,13 +52,10 @@ import { registerSignalIntake } from './signals/intake-rest.js';
 import { PlatformPauseDesk } from './copy/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
-import { parseMetricsWindowSeconds } from './admin/copy-bots-otc.js';
 import { parseSweepEnabled, parseSweepLimit, parseSweepMinAgeSeconds } from './admin/bust.js';
 import { chartOwnerValuesPublicReader, readChartScalars } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { readQueuePosition } from './spot/queue-position.js';
-import { InsuranceTopupAdmin } from './admin/insurance-topup.js';
-import { SupportTradeSummaryReader } from './support/trade-summary.js';
 import { orderableForListedMarket, registerPublicRest } from './public-rest.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
 import { readGatedList } from './futures/gated-list.js';
@@ -100,7 +97,6 @@ import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
 import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
-import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
@@ -162,15 +158,10 @@ import { presentVenueLatencyHealth } from './futures/venue-latency-health.js';
 import { presentInsuranceListingPolicy } from './futures/insurance-listing-gate.js';
 import { presentFuturesJobsHealth } from './futures/futures-jobs-health.js';
 import { sqlMarginModeSwitchAudit } from './futures/margin-mode.js';
-import { registerInternalFundingRate } from './futures/internal-funding-rate.js';
-import { writeOperatorAudit } from './admin/common.js';
 import { loadLiquidationFeeFraction } from './futures/liquidation-fee.js';
-import { memoryFundingHistory, registerFundingHistory } from './futures/funding-history.js';
 import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
-import { parseMmSeedTargets } from './mm/seed-jobs.js';
-import { presentMmSeedHealth } from './mm/seed-health.js';
 import { parseCandleMarketIds } from './spot/candles.js';
 import { markSourceFromDepth } from './futures/mark-from-depth.js';
 import { markBookResolver, parseIndexSpotMarkets } from './futures/mark-from-spot-index.js';
@@ -208,7 +199,6 @@ import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import type { PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
-import { registerBuybackDoor } from './spot/buyback-door.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
 import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
@@ -452,7 +442,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     algoEnabled: env.TRADE_ALGO_ENABLED,
     algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
     algoJobsIntervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS,
-    seedPlaceEnabled: env.TRADE_MM_SEED_ENABLED,
     feeSchedule,
     subAccounts,
     emailProof,
@@ -799,12 +788,9 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     wireTradeOpsAdmin({
       sql,
       trade,
-      ledger,
       approvals: tradeOpsApprovals,
       feeSchedule,
       vipProofKey: parseVipProofKey(env.TRADE_VIP_PROOF_KEY),
-      otcLaw: otcDeskLaw,
-      metricsWindowSeconds: parseMetricsWindowSeconds(env.TRADE_OPS_METRICS_WINDOW_SECONDS),
       chartFeed: {
         fallbackSources: parseFallbackSources(env.TRADE_CHART_FEED_FALLBACK_SOURCES),
         exportRowLimit: parseExportRowLimit(env.TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT),
@@ -834,8 +820,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         };
       },
     }),
-    new InsuranceTopupAdmin({ sql, ledger, approvals: tradeOpsApprovals }),
-    new SupportTradeSummaryReader({ sql }),
     leadDesk,
     grid,
     platformPauses,
@@ -960,17 +944,11 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     closeOrder: (userId, clientOrderId) => conditionalOrders.getByClientId(userId, clientOrderId),
     sync: (input) => conditionalOrders.syncRiskStop(input),
   });
-  const mmSeedTargets = parseMmSeedTargets(env.TRADE_MM_SEED_MARKETS);
   app.get('/health', async () => ({
     ok: true,
     service: env.SERVICE_NAME,
     venueLatency: presentVenueLatencyHealth(venuePublicAdapter, new Date('2026-06-01T00:00:00.000Z'), {
       streamEnabled: env.TRADE_VENUE_MARK_STREAM,
-    }),
-    mmSeed: presentMmSeedHealth({
-      enabled: env.TRADE_MM_SEED_ENABLED,
-      targetCount: mmSeedTargets.length,
-      operatorTick: env.TRADE_MM_SEED_INTERVAL_MS != null,
     }),
     futuresJobs: presentFuturesJobsHealth({
       enabled: env.TRADE_FUTURES_JOBS_ENABLED,
@@ -1117,7 +1095,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     instrument: env.TRADE_DELTA_HEDGE_INSTRUMENT,
   });
   registerQuantLiveDeployRest(app, { ...edge, pin: env.TRADE_QUANT_LIVE_DEPLOY_PIN });
-  registerPromoRest(app, { ...edge, budget: env.TRADE_PROMO_BUDGET, end: env.TRADE_PROMO_END });
   registerSpotOrderPreviewRest(app, {
     ...edge,
     now: () => new Date('2026-06-01T00:00:00.000Z'),
@@ -1181,21 +1158,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     store: new VipApplicationStore(sql, parseVipProofKey(env.TRADE_VIP_PROOF_KEY)),
     scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
   });
-  const fundingHistory = memoryFundingHistory();
-  registerInternalFundingRate(app, {
-    internalSecret: env.INTERNAL_SERVICE_SECRET,
-    s2s: undefined,
-    publishFundingRate: (entry) => futuresJobs.publishFundingRate(entry),
-    recordFundingHistory: (row) => fundingHistory.record(row),
-    maxAbsRate: fundingMaxAbsRate,
-    installRawBody: false,
-    approvals: currentTradingRestrictApprovals() ?? stub('identityApprovals'),
-    writeAudit: (row) => writeOperatorAudit(sql, row),
-  });
-  registerFundingHistory(app, {
-    marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-    historyForMarket: async (marketId) => fundingHistory.list(marketId),
-  });
   registerDeveloperPortalRest(app, {
     hosts: parseDeveloperHosts(env.TRADE_DEVELOPER_HOSTS),
     dataTerms: parseDataTerms(env.TRADE_DEVELOPER_DATA_TERMS),
@@ -1207,12 +1169,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: undefined,
     store: marketLifecycleStore,
-    installRawBody: false,
-  });
-  registerBuybackDoor(app, {
-    internalSecret: env.INTERNAL_SERVICE_SECRET,
-    s2s: undefined,
-    placeBuybackIocBuy: (input) => trade.placeBuybackIocBuy(input),
     installRawBody: false,
   });
   if (localTestTapeRetimeEnabled(process.env))

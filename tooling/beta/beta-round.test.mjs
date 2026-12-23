@@ -11,12 +11,10 @@ import {
   BETA_SLOT,
   READY_WAIT_MS,
   askBack,
-  askKeep,
   askMove,
   betaPaths,
   ensureAnvil,
   provenHead,
-  quietNow,
   readied,
   round,
   statusLine,
@@ -58,6 +56,7 @@ function fakes(
     check = PASS,
     checkFor = () => check,
     launch = 0,
+    switches = 0,
     readyAfter = 0,
     warmBefore = true,
     chainNew = false,
@@ -72,16 +71,24 @@ function fakes(
   let clock = Date.parse('2026-11-23T09:00:00Z');
   let current = head;
   let calls = 0;
+  let before = 0;
   const launches = [launch].flat();
   const seen = [];
   const look = (step) => {
     const s = fs.existsSync(paths.status) ? readStatus(paths) : null;
-    seen.push({ step, state: s?.state ?? null, shown: holdOf(s) ?? 'app', phase: s?.phase ?? null, took: s?.took ?? null });
+    seen.push({
+      step,
+      state: s?.state ?? null,
+      shown: holdOf(s) ?? (fs.existsSync(paths.pause) ? 'held' : 'app'),
+      phase: s?.phase ?? null,
+      took: s?.took ?? null,
+    });
   };
   const io = {
     paidCeiling,
     proven: () => proven,
     gate,
+    front: () => {},
     newer: () => newer,
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
@@ -94,8 +101,10 @@ function fakes(
       return { status: 0, stdout: '', stderr: '' };
     },
     run: async (_p, cmd, args) => {
-      const step = cmd === 'pnpm' ? 'install' : (['launch', 'build'].find((name) => args.includes(name)) ?? 'stop');
+      const step = cmd === 'pnpm' ? 'install' : (['launch', 'build', 'switch'].find((name) => args.includes(name)) ?? 'stop');
+      if (step === 'switch') fs.writeFileSync(args.at(-1), '');
       look(step);
+      if (step === 'switch') return switches;
       if (step === 'install' && current === installFails) return 1;
       // Without `--beside` the script refuses to build next to a running stack.
       if (step === 'build') return args.includes('--beside') ? buildExit(current) : 2;
@@ -104,13 +113,15 @@ function fakes(
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
     reapAnvil: () => ({ stopped: [], line: null }),
     takeBuild: async () => false,
+    takeFronts: async () => null,
     check: async () => (look('check'), checkFor(current)),
     readied: async () => {
-      const first = calls++ === 0;
-      if (first && seen.length === 0) return { ok: warmBefore, why: 'before the round' };
+      if (seen.length === 0)
+        return { ok: [warmBefore].flat()[Math.min(before++, [warmBefore].flat().length - 1)], why: 'before the round' };
+      calls++;
       look('readied');
       if (pricesMissing) return { ok: false, answered: true, why: "none of the venue's 27 markets has a price yet" };
-      return calls - 1 > readyAfter ? { ok: true, why: '20 of 27 markets have a price' } : { ok: false, why: 'none yet' };
+      return calls > readyAfter ? { ok: true, why: '20 of 27 markets have a price' } : { ok: false, why: 'none yet' };
     },
     sleep: async (ms) => {
       clock += ms;
@@ -172,23 +183,69 @@ test('a database served custody on is kept aside once, so svc-ledger starts cust
   assert.equal(fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-')).length, 1);
 });
 
-// Catches: testers locked out while the next version is built (project-state#5207: about three hours on 22 December).
-test('an update round: the old version serves until the new one is built, and the front shows its updating page only from the launch until the new stack is readied', async () => {
+// Catches: testers thrown out by every move (23 December: five times in an hour, for 3 to 5 minutes each).
+test('an update never closes the beta: what people ask is held only from the switch until the TEST funds check has passed', async () => {
   const paths = home();
   fs.writeFileSync(
     paths.status,
     JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z', upSince: '2026-11-23T04:00:00Z' }),
   );
+  invite(paths);
   const { io, seen } = fakes(paths, { readyAfter: 4 });
   const end = await round(paths, io);
   assert.deepEqual(
     seen.map((s) => `${s.step}: ${s.shown}`),
-    ['checkout: app', 'install: app', 'build: app', 'launch: updating', 'check: updating', ...Array(5).fill('readied: updating')],
+    [
+      'checkout: app',
+      'install: app',
+      'build: app',
+      'switch: held',
+      'check: held',
+      'launch: app',
+      'check: app',
+      ...Array(5).fill('readied: app'),
+    ],
   );
-  assert.equal(end.state, 'up');
-  assert.equal(end.sha, NEW);
-  assert.equal(end.upSince, '2026-11-23T09:00:40.000Z', 'up since the new stack was readied, not since before the update');
-  assert.equal(holdOf(readStatus(paths)), null, 'the app is shown once it is up');
+  assert.deepEqual([end.state, end.sha], ['up', NEW]);
+});
+
+// Catches: a switch that broke halfway leaving the beta held for ever, or a version that names a real address let in after it.
+test('a switch that fails closes the beta and starts it whole, and one that fails the TEST funds check never opens', async () => {
+  const start = () => {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+    return paths;
+  };
+  for (const switches of [1, 2, 3]) {
+    const paths = start();
+    const { io, seen } = fakes(paths, { switches });
+    const end = await round(paths, io);
+    assert.deepEqual(
+      seen.slice(3, 6).map((s) => `${s.step}: ${s.shown}`),
+      ['switch: held', 'launch: updating', 'check: updating'],
+    );
+    assert.deepEqual([end.state, end.sha, fs.existsSync(paths.pause)], ['up', NEW, false]);
+  }
+  const paths = start();
+  const { io, seen } = fakes(paths, {
+    checkFor: (sha) => (sha === NEW ? { ok: false, lines: ['FAIL svc-x names https://api.real.xyz'] } : PASS),
+  });
+  const end = await round(paths, io);
+  assert.deepEqual(
+    seen.slice(3).filter((s) => s.shown === 'app'),
+    [],
+    'nobody meets it',
+  );
+  assert.ok(steps(seen).includes('stop'));
+  assert.deepEqual([end.state, end.sha, end.refused.sha, fs.existsSync(paths.pause)], ['up', OLD, NEW, false]);
+  const late = start();
+  const broke = fakes(late, { launch: [1, 1, 0] });
+  const back = await round(late, broke.io);
+  assert.deepEqual(
+    [back.state, back.sha, back.refused.sha],
+    ['up', OLD, NEW],
+    'the old version is gone, so it is started again, not called still serving',
+  );
 });
 
 // Catches: the beta running files the walks never passed on (another version's build, a leftover of the old one, or
@@ -277,7 +334,7 @@ test('an update runs the very build its walks passed on, and compiles one itself
     let shown;
     const takeBuild = async (_p, sha) => ((shown = holdOf(readStatus(paths))), taken && sha === NEW);
     assert.equal((await round(paths, { ...io, run, takeBuild })).state, 'up');
-    assert.deepEqual([shown, steps(seen).slice(2, 4)], [null, ['build', 'launch']], 'the old version serves while the build is fetched');
+    assert.deepEqual([shown, steps(seen).slice(2, 4)], [null, ['build', 'switch']], 'the old version serves while the build is fetched');
     assert.deepEqual(told, taken ? ['1', '1'] : [undefined, undefined], 'the build beside it and the launch both know');
   }
 });
@@ -302,7 +359,7 @@ test('a version that does not build never closes the beta: the old one serves un
     const end = await round(paths, io);
     assert.deepEqual(
       seen.slice(0, 7).map((s) => `${s.step}: ${s.shown}`),
-      ['checkout: app', 'install: app', 'build: app', 'checkout: app', 'install: app', 'build: app', 'launch: updating'],
+      ['checkout: app', 'install: app', 'build: app', 'checkout: app', 'install: app', 'build: app', 'switch: held'],
     );
     assert.deepEqual([end.state, end.sha, end.refused.sha], ['up', OLD, NEW]);
     assert.match(end.refused.reason, /the build exited 1/);
@@ -338,17 +395,15 @@ test('an update cut off halfway still goes back to the last good version when th
     { state: 'down', reason: 'x', sha: NEW },
     { state: 'up', sha: OLD },
   ];
-  for (const status of cut)
-    for (const target of [NEW, THIRD]) {
-      const paths = home();
-      fs.writeFileSync(paths.status, JSON.stringify({ ...status, updatedAt: '2026-11-23T08:30:00Z' }));
-      fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: null }));
-      invite(paths, '2026-11-23T08:58:00Z');
-      const { io } = fakes(paths, { head: NEW, target, checkFor: (sha) => (sha === NEW ? { ok: false, lines: ['FAIL x'] } : PASS) });
-      const end = await round(paths, io);
-      assert.deepEqual([end.state, end.sha], ['up', OLD], `${status.state}, main ${target.slice(0, 1)}`);
-      assert.equal(end.refused.sha, NEW);
-    }
+  for (const status of cut) {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ ...status, updatedAt: '2026-11-23T08:30:00Z' }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: null }));
+    const { io } = fakes(paths, { head: NEW, checkFor: (sha) => (sha === NEW ? { ok: false, lines: ['FAIL x'] } : PASS) });
+    const end = await round(paths, io);
+    assert.deepEqual([end.state, end.sha], ['up', OLD], status.state);
+    assert.equal(end.refused.sha, NEW);
+  }
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'updating', sha: NEW, target: OLD }));
   fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: { sha: NEW, reason: 'it did not start' } }));
@@ -381,7 +436,16 @@ test('a launch that fails is tried once more: the beta closes, or goes back, onl
   }
 });
 
-test('files left half built are built beside the version that serves, and the page closes for the restart', async () => {
+// Catches: one slow answer of a crowded box closing the beta for the whole build (23 December, 03:04: nine minutes).
+test('one slow answer of the old version does not close the beta before the build', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { warmBefore: [false, true] });
+  await round(paths, io);
+  assert.equal(seen.find((s) => s.step === 'build').shown, 'app');
+});
+
+test('files left half built are built beside the version that serves, and the switch takes them', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
   fs.writeFileSync(path.join(paths.state, 'build-stamp.json'), JSON.stringify({ head: null }));
@@ -389,17 +453,17 @@ test('files left half built are built beside the version that serves, and the pa
   const end = await round(paths, io);
   assert.deepEqual(
     seen.slice(0, 2).map((s) => `${s.step}: ${s.shown}`),
-    ['build: app', 'launch: updating'],
+    ['build: app', 'switch: held'],
   );
   assert.deepEqual([end.state, end.sha], ['up', OLD]);
 });
 
-test('a version kept from before `build --beside` is built in its launch', async () => {
+test('a version kept from before `build --beside` and `switch` is built in its launch', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  const { io, seen } = fakes(paths, { buildExit: () => 2 });
+  const { io, seen } = fakes(paths, { buildExit: () => 2, switches: 2 });
   const end = await round(paths, io);
-  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'build', 'launch']);
+  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'build', 'switch']);
   assert.deepEqual([end.state, end.sha], ['up', NEW]);
 });
 
@@ -412,31 +476,9 @@ test('a version that changes beta-host.mjs is built and launched by the new copy
   const end = await round(paths, io);
   assert.deepEqual(
     seen.slice(0, 2).map((s) => `${s.step}: ${s.shown}`),
-    ['build: app', 'launch: updating'],
+    ['build: app', 'switch: held'],
   );
   assert.deepEqual([end.state, end.sha], ['up', NEW]);
-});
-
-// Catches: a fix that waits for the night because one tester is using the app, and a tester closed out mid-use by every merge.
-test('while a tester uses the app a new version waits for a quiet five minutes, and never longer than an hour after the last move', async () => {
-  const paths = home();
-  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
-  invite(paths, '2026-11-23T08:58:00Z');
-  const { io, seen } = fakes(paths);
-  const end = await round(paths, io);
-  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
-  assert.deepEqual([end.sha, end.waits], [OLD, NEW]);
-  assert.match(end.why, /1 invited tester is using the app: main waits for a quiet moment/);
-  const at = (time) => quietNow(paths, Date.parse(`2026-11-23T${time}Z`));
-  assert.equal(at('09:02:00'), false, 'still in use');
-  assert.equal(at('09:04:00'), true, 'quiet for over five minutes');
-  invite(paths, '2026-11-23T09:28:00Z');
-  assert.equal(at('09:29:00'), false);
-  assert.equal(at('09:30:00'), true, 'an hour after the last move');
-  invite(paths, '2026-11-23T08:50:00Z');
-  const moved = await round(paths, fakes(paths).io);
-  assert.deepEqual([moved.sha, moved.waits], [NEW, undefined]);
-  assert.equal(at('10:00:00'), false, 'nothing waits any more');
 });
 
 test('a start that fails is down, never up, and leaves the new settings unrecorded, so the next round restarts onto them', async () => {
@@ -643,7 +685,7 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), true);
 });
 
-test('#14660: `back` and `keep` to a version that did not pass everything are refused: the ask ends and the beta stays', async () => {
+test('#14660: `back` to a version that did not pass everything is refused: the ask ends and the beta stays', async () => {
   const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]));
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
@@ -657,21 +699,10 @@ test('#14660: `back` and `keep` to a version that did not pass everything are re
   assert.equal(back.why, 'back to aaaaaaaaa is refused: real-app-journeys.yml ended failure on aaaaaaaaa (run 6)');
   assert.equal(fs.existsSync(paths.backTo), false, 'the ask is used once');
   assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'no hold kept');
-
-  const other = home();
-  fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, new Date('2026-11-23T08:00:00Z'));
-  const keep = await round(other, fakes(other, { head: OLD, target: OLD, gate: no }).io);
-  assert.equal(keep.sha, OLD);
-  assert.equal(keep.kept ?? null, null);
-  assert.equal(keep.why, 'keep to ccccccccc is refused: real-app-journeys.yml ended failure on ccccccccc (run 6)');
-  assert.equal(fs.existsSync(other.keep), false, 'the keep is removed');
-  assert.match(fs.readFileSync(other.log, 'utf8'), /keep to ccccccccc is refused/);
 });
 
-const invite = (paths, used = '2026-11-23T08:30:00Z') => {
+const invite = (paths) => {
   fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens: { tester1: '2026-11-22T10:00:00Z' } }));
-  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { tester1: used } }));
 };
 const steps = (seen) => seen.map((s) => s.step);
 
@@ -682,12 +713,12 @@ test('a moved commit that fails its check goes back to the last good commit, whi
   const bad = { ok: false, lines: ['FAIL svc-x names https://api.real.xyz'] };
   const { io, seen } = fakes(paths, { checkFor: (sha) => (sha === NEW ? bad : PASS) });
   const end = await round(paths, io);
-  assert.deepEqual(steps(seen).slice(0, 5), ['checkout', 'install', 'build', 'launch', 'check'], 'the new commit is tried first');
+  assert.deepEqual(steps(seen).slice(0, 5), ['checkout', 'install', 'build', 'switch', 'check'], 'the new commit is tried first');
   assert.ok(steps(seen).slice(5).includes('stop'), 'the failed stack is stopped');
   const back = steps(seen).slice(steps(seen).lastIndexOf('checkout'));
   assert.deepEqual(back.slice(0, 4), ['checkout', 'install', 'launch', 'check'], 'then the last good one is started');
   assert.equal(back.at(-1), 'readied');
-  for (const s of seen.slice(3)) assert.equal(s.shown, 'updating', `${s.step}: testers see the updating page, never the failed build`);
+  for (const s of seen.slice(3)) assert.notEqual(s.shown, 'app', `${s.step}: testers never meet the failed build`);
   assert.equal(end.state, 'up');
   assert.equal(end.sha, OLD);
   assert.equal(end.refused.sha, NEW);
@@ -844,10 +875,6 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
   assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
-  const now = Date.parse('2026-12-22T18:20:00Z');
-  const kept = (until) => nextRoundIn({ state: 'up', kept: { until } }, 30, now);
-  assert.equal(kept('2026-12-22T18:25:00Z'), 5 * 60_000 + 1000, 'the beta moves on as soon as a keep runs out');
-  assert.deepEqual([kept('2026-12-22T19:25:00Z'), kept('2026-12-22T18:19:00Z')], [30 * 60_000, 30 * 60_000]);
 });
 
 const portOpen = (port) =>
@@ -1081,12 +1108,4 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
     }
     docker.cleanup();
   }
-});
-
-test('a keep on a version that failed its check is not honoured', async () => {
-  const paths = home();
-  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: { sha: THIRD, reason: 'x' } }));
-  askKeep(paths, { sha: THIRD, until: '2026-11-24T10:00:00Z' }, new Date('2026-11-23T08:00:00Z'));
-  assert.equal((await round(paths, fakes(paths).io)).sha, NEW);
 });

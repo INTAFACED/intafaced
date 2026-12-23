@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type Amount, ZERO, formatAmount, mulBps, parseAmount } from '@intafaced/ledger-client';
+import { type Amount, ZERO, formatAmount, parseAmount } from '@intafaced/ledger-client';
 
 export type StakeTier = 'flex' | 'm3' | 'm12';
 
@@ -39,12 +39,6 @@ export function isUnlocked(tier: StakeTier, startedAt: Date, now: Date): boolean
   assertValidDate(now, 'now');
   if (unlocksAt === null) return true;
   return now.getTime() >= unlocksAt.getTime();
-}
-
-export function stakeWeight(amount: Amount, tier: StakeTier): Amount {
-  const spec = specFor(tier);
-  if (amount < ZERO) throw new RangeError('Stake amount must not be negative');
-  return mulBps(amount, spec.multiplierBps, 'floor');
 }
 
 export interface AccessTier {

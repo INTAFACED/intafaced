@@ -1,10 +1,11 @@
 import { CommandSource } from '../shared/command-values';
-import { lazy, Suspense, useState, type ComponentProps, type ReactNode } from 'react';
+import { Suspense, useState, type ComponentProps, type ReactNode } from 'react';
 import { HideBalancesProvider, ToastProvider, TooltipProvider, useToast } from '@intafaced/ui/lit';
 import { BrandBar, Key, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
+import { lazyPart, STAY_ON_PAGE } from '../shared/lazy-room';
 import { usePreferences } from '../shared/preferences';
 import { useBannerOffset } from '../shared/banner-offset';
 import type { Door } from './navigation';
@@ -25,8 +26,12 @@ import { openSearch } from '../shared/search-entry';
 import { deskFrame } from './products/desk/desk-frame';
 import { desktopFrame } from './products/desktop/desktop-frame';
 import { phoneFrame } from './products/phone/phone-frame';
+import { PracticeMark } from '../shared/PracticeMark';
 
-const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
+const AlertPopups = lazyPart(
+  () => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })),
+  STAY_ON_PAGE,
+);
 
 const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
 
@@ -133,9 +138,23 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
       <BrandBar />
     </a>
   );
+  // Every page says it, because side lists and searches show balances and orders too. A signed-in phone's bar has no brand.
+  const markBesideBell = session !== null && product === 'phone';
   const app = {
-    brand,
-    bell: session ? <LazyBell path={path} /> : null,
+    brand: markBesideBell ? (
+      brand
+    ) : (
+      <>
+        {brand}
+        <PracticeMark />
+      </>
+    ),
+    bell: session ? (
+      <>
+        {markBesideBell ? <PracticeMark /> : null}
+        <LazyBell path={path} />
+      </>
+    ) : null,
     account: session ? <AccountButton avatar onSignOut={signOut} /> : null,
     guest,
     labels,

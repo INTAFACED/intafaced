@@ -13,6 +13,7 @@ import { SendDesk } from './SendDesk';
 import { SendPanel } from './SendPanel';
 import { useSendTokens } from './send-tokens';
 import { sameAddress } from './transfer';
+import { movableAmount } from '../../../shared/move-ask';
 import { WalletProvider } from './WalletProvider';
 import { useWalletFrame } from './wallet-frame';
 
@@ -49,7 +50,16 @@ export function SendRoom() {
       : (list.tokens.find((token) => token.id === picked) ?? null);
   const chainId = chosen?.chainId ?? APP_CHAIN_ID;
   const desktop = useProduct() === 'desktop';
-  const sendPanel = <SendPanel to={query.get('to') ?? ''} asked={asked !== null} list={list} chosen={chosen} onPick={setPicked} />;
+  const sendPanel = (
+    <SendPanel
+      to={query.get('to') ?? ''}
+      amount={movableAmount(query.get('amount')) ?? ''}
+      asked={asked !== null}
+      list={list}
+      chosen={chosen}
+      onPick={setPicked}
+    />
+  );
   if (desktop)
     return (
       <SendRegionNotice>

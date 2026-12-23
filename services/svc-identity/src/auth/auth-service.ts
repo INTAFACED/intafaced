@@ -2533,7 +2533,7 @@ export class AuthService {
   async confirmWebauthnRegistration(
     userId: string,
     actor: FactorActor,
-    response: RegistrationResponseJSON,
+    response: RegistrationResponseJSON & { label?: string | undefined },
   ): Promise<{ credentialId: string }> {
     const rows = WebauthnCredsRow.array().parse(await this.sql`SELECT webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
@@ -2562,7 +2562,7 @@ export class AuthService {
         throw new AuthError('Passkey limit reached', 'identity.passkey_limit');
       }
       const isFirstFactor = !accountHasSecondFactor(locked[0]);
-      const next = [...existing, stored];
+      const next = [...existing, response.label ? { ...stored, label: response.label } : stored];
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
       const { ended: revokedIds } = await recordFactorChange(tx, {
         userId,

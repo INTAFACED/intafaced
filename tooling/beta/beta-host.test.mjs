@@ -4,8 +4,9 @@ import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../s
 import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
-import { AGENTS_INVITE_PREFIX, recordInvited } from './beta-invited.mjs';
+import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,8 +30,6 @@ import {
   listeningSockets,
   procHost,
   readListeners,
-  HOSTED_TEST_NETWORK_HOSTS,
-  hostedAllowList,
   mailboxPage,
   mailboxRows,
   outsideAddresses,
@@ -38,7 +37,6 @@ import {
   rotateLogs,
   selfRestart,
   stackEnv,
-  testersOn,
 } from './beta-host.mjs';
 
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
@@ -265,55 +263,6 @@ test(
     }
   },
 );
-test('hosted allow list (#10208): the test networks and the beta host pass; a planted mainnet or bank host fails', () => {
-  const allow = hostedAllowList('Beta.Example-Host.com');
-  assert.deepEqual([...allow].sort(), [...HOSTED_TEST_NETWORK_HOSTS, 'beta.example-host.com'].sort());
-  const records = { trade: { pid: 31 } };
-  const hosted = {
-    TRADE_USER_VENUE_URL: 'https://api.hyperliquid-testnet.xyz',
-    PAY_CRYPTO_RPC_URL: 'https://sepolia.base.org',
-    PUBLIC_URL: 'https://beta.example-host.com/app',
-    EDGE_URL: 'http://127.0.0.1:17500',
-  };
-  const pass = fundsCheck({ records, readEnviron: () => environ(hosted), page: PAGE, allow });
-  assert.equal(pass.ok, true, pass.lines.join('\n'));
-  assert.match(
-    pass.lines.join('\n'),
-    /1 of 1 running processes: every address in their environments is this machine, a reserved name or the hosted allow list/,
-  );
-
-  assert.equal(fundsCheck({ records, readEnviron: () => environ(hosted), page: PAGE }).ok, false);
-
-  for (const [key, url, host] of [
-    ['TRADE_USER_VENUE_URL', 'https://api.hyperliquid.xyz', 'api.hyperliquid.xyz'],
-    ['PAY_CRYPTO_RPC_URL', 'https://mainnet.base.org', 'mainnet.base.org'],
-    ['BANK_RAIL_URL', 'https://api.bank-live.com/v1', 'api.bank-live.com'],
-    ['PAY_CRYPTO_RPC_URL', 'https://sepolia.base.org.attacker.net', 'sepolia.base.org.attacker.net'],
-    ['TRADE_USER_VENUE_URL', 'wss://ws.api.hyperliquid-testnet.xyz', 'ws.api.hyperliquid-testnet.xyz'],
-  ]) {
-    const r = fundsCheck({ records, readEnviron: () => environ({ ...hosted, [key]: url }), page: PAGE, allow });
-    assert.equal(r.ok, false, `${url} must fail`);
-    assert.ok(
-      r.lines.includes(`FAIL trade (pid 31): ${key} names ${url.split(':')[0]}://${host}, off this machine and the hosted allow list`),
-      r.lines.join('\n'),
-    );
-  }
-});
-
-test('hosted allow list (#10208): the beta host is one plain DNS name, else it throws and nothing runs open', () => {
-  for (const bad of [
-    undefined,
-    '',
-    'localhost',
-    '*.example.com',
-    'https://beta.example.com',
-    'beta.example.com:443',
-    'beta.example.com/x',
-    'a b.com',
-  ])
-    assert.throws(() => hostedAllowList(bad), /one plain DNS name/, String(bad));
-});
-
 test('mailboxRows: the last day, newest first, codes and links read from the outbox lines', () => {
   const now = Date.parse('2026-11-22T12:00:00Z');
   const text = [
@@ -546,6 +495,25 @@ test('the owner-walk opt-in names one walker account, restarts the stack once on
   }
 });
 
+// Catches: the way back to the test network needing a release, or a setting nobody knows turning practice on.
+test('one setting puts the beta on practice and back, and only the exchange changes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-user-venue-'));
+  const paths = betaPaths(home);
+  const host = path.join(import.meta.dirname, 'beta-host.mjs');
+  const say = (...args) => spawnSync(process.execPath, [host, 'venue', ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  const before = stackSettings(paths);
+  assert.equal(before.LOCAL_STACK_USER_VENUE, 'hl-testnet', 'unset is the test network');
+  assert.equal(say('practice').status, 0);
+  assert.deepEqual(stackSettings(paths), { ...before, LOCAL_STACK_USER_VENUE: 'practice' });
+  assert.equal(stackEnv(paths, {}).LOCAL_STACK_USER_VENUE, 'practice');
+  assert.notEqual(say('mainnet').status, 0);
+  assert.equal(stackSettings(paths).LOCAL_STACK_USER_VENUE, 'practice', 'a refused name changes nothing');
+  assert.equal(say('hl-testnet').status, 0);
+  assert.equal(JSON.stringify(stackSettings(paths)), JSON.stringify(before), 'back is the very same line of settings');
+  fs.writeFileSync(paths.userVenue, 'something else\n');
+  assert.equal(stackSettings(paths).LOCAL_STACK_USER_VENUE, 'hl-testnet');
+});
+
 test('status shows this month’s paid signatures against the ceiling, from svc-protocol’s log', async () => {
   const now = Date.parse('2026-11-29T12:00:00.000Z');
   const line = (month, count) => ({ month, count, ceiling: 400 });
@@ -626,17 +594,6 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
     server.close();
     fs.rmSync(dir, { recursive: true });
   }
-});
-
-test("#13948: only a tester using the app holds the beta, never the agents' own walks", () => {
-  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-')));
-  const now = Date.parse('2026-12-06T00:32:00Z');
-  const using = (token) => {
-    recordInvited(paths.invited, token, new Date(now - 3 * 24 * 3_600_000));
-    fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [token]: new Date(now - 60_000).toISOString() } }));
-    return testersOn(paths, now);
-  };
-  assert.deepEqual([using(`${AGENTS_INVITE_PREFIX}-walk-1a2b3c4d5e`), using('alice-0123456789')], [0, 1]);
 });
 
 test("the stack's logs are cut before they fill the disk, and the last copy is kept", () => {

@@ -34,7 +34,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   const page = await browser.newPage();
   try {
-    const account = await signUp(page, 'vhl');
+    // Home reads the venue's prices, which this file's recording does not hold.
+    const account = await signUp(page, 'vhl', { landing: '/verification' });
     await verify(page, account);
     // The trader's key is never written to the run's state file: it is read from the environment each time.
     run.reset({ account, walletKey: venue.key ? null : testWalletKey() });

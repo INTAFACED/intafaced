@@ -29,6 +29,8 @@ import { tradingAccountCopy } from './trading-account-copy';
 import { moveInRefusal, readWayToVenue, underMinimum, wayToVenue, type MoveBlock, type PartnerFree } from './move-route';
 import { MoveTerms } from './MoveTerms';
 import { RefusalReference } from '../../../shared/refusal-reference';
+import { usePractice } from '../../../shared/practice';
+import { PracticeMoves } from '../../../shared/PracticeMoves';
 
 export const MOVE_ASSET = 'USDC';
 const ASSET = MOVE_ASSET;
@@ -98,6 +100,7 @@ export function MoveIn({
   partner,
   spending,
   moves,
+  start = '',
   onMoved,
 }: {
   owner: string;
@@ -105,10 +108,12 @@ export function MoveIn({
   partner: string | null;
   spending: PartnerFree | null;
   moves: OwnMoves;
+  start?: string;
   onMoved: () => void;
 }) {
   const { t } = tradingAccountCopy.useCopy();
   const { api, userId } = useSession();
+  const practice = usePractice();
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const door = usePolled((signal) => account.status(signal), `move:door:${userId}`, 30_000);
@@ -116,7 +121,7 @@ export function MoveIn({
   const way = wayToVenue(door.data);
   const route: VenueDepositRoute | null = way.route;
   const blocked = door.data ? way.block : null;
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(start);
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const kept = useRef<Asked | null>(null);
@@ -381,6 +386,7 @@ export function MoveIn({
     const minimum = underMinimum(m.amount, route);
     return minimum ? t('moveDepositBelowMinimum', { venue: venue.name, minimum, asset: m.assetId, amount: m.amount }) : null;
   };
+  if (practice) return <PracticeMoves />;
   return (
     <section className="lt-stack" aria-label={t('moveTitle')} data-testid="move-in">
       <h2>{t('moveTitle')}</h2>

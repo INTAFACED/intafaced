@@ -199,7 +199,10 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
     remember({ sort: next && isSortColumn(next.columnId) ? { columnId: next.columnId, direction: next.direction } : null });
   };
 
-  const loading = markets.status === 'loading' || (markets.status === 'ready' && tickers.status === 'loading');
+  const loading =
+    markets.status === 'loading' ||
+    (markets.status === 'ready' && tickers.status === 'loading') ||
+    (markets.status === 'empty' && venueStates.status === 'loading');
   const meta = <Freshness tickers={tickers} />;
 
   const showPaused =
@@ -393,14 +396,14 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
             </div>
           )}
           <RoomTable
-            entries={markets.status === 'empty' ? [] : rows}
+            entries={rows}
             sort={sort}
             onSort={changeSort}
             favorite={favorite}
             signedIn={signedIn}
             statuses={statuses}
             loading={loading}
-            empty={markets.status === 'empty' ? <Empty title={t('No markets are open right now.')} /> : empty}
+            empty={empty}
             chosen={current?.market.symbol ?? null}
             onChoose={pick}
             facts={known ? facts : null}

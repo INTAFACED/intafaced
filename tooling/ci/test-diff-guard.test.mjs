@@ -17,7 +17,21 @@ test("check 1: a skip, todo, only or fixme added is flagged; a skip gated on the
   eq(t({ added: ["  describe.only('x', () => {"] }).length, 1, 'only added');
   eq(t({ added: ["  test.describe.serial.only('x', () => {"] }).length, 1, 'only behind another word');
   eq(t({ added: ["  test['only']('x', () => {"] }).length, 1, 'only in brackets');
-  eq(t({ added: ["  xit('x', () => {})"] }).length, 1, 'xit added');
+  // Catches: a money test that stops running and still counts as passed (the register that listed each one is gone).
+  for (const skip of [
+    "xit('x', () => {",
+    "xdescribe('x', () => {",
+    "xtest('x', () => {",
+    "it.todo('x')",
+    "it.concurrent.skip('x', () => {",
+    "it.skip.each([1])('x', () => {",
+    "it.runIf(ready)('x', () => {",
+    'ctx.skip()',
+    'this.skip()',
+    'const d = ready ? describe : describe.skip;',
+    'const t = !ready ? test.skip : test;',
+  ])
+    eq(t({ path: 'services/svc-pay/src/a.test.ts', added: [`  ${skip}`] }).length, 1, skip);
   eq(t({ added: ["  describe.skip('account closure (Postgres unavailable)', () => {"] }).length, 0, 'journalled no-database skip is fine');
   eq(
     t({ added: ["  describe.skip('a (Postgres unavailable)', () => { it.skip('x', () => {}); });"] }).length,
@@ -70,6 +84,28 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
     'deleted with no source of its name: a finding, never a pass by silence',
   );
   eq(judge([{ path: 'a/x.ts', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }]).length, 0, 'non-test ignored');
+  const own = (path, all) => judge([{ path, status: 'D', removed: [], added: [], sourceExists: true }], { all }).length;
+  eq(own('tooling/ci/why-red.test.mjs'), 0, "the factory's own test goes without a line");
+  eq(own('tooling/ci/why-red.test.mjs', true), 1, 'and is still asked about when it failed before');
+  for (const lock of [
+    'ci/merge-seal',
+    'ci/custody-scan',
+    'ci/journey-list-guard',
+    'ci/fabricated-money-scan',
+    'scripts/launch-custody',
+    'scripts/pre-push-hook',
+    'lint/oxlint-plugin-garden/rules',
+    'beta/beta-host',
+    'infra/backup/pg-backup',
+    'ci/hl-funding-workflows',
+    'ci/app-token',
+    'ci/main-base',
+    'scripts/local-test-seed',
+    'ci/compose-ports',
+    'ci/a-new-one',
+  ])
+    eq(own(`tooling/${lock}.test.mjs`), 1, `a guard's own test is judged like the product's: ${lock}`);
+  eq(own('services/svc-ledger/src/post.test.ts'), 1, 'and so is a product test');
   eq(DECLARED.test('Why\n\nTest-change: removed the legacy vue snapshot test'), true, 'declared line');
   eq(DECLARED.test('Test-change: n/a'), false, 'declaration needs a real reason');
 });
@@ -81,6 +117,15 @@ test('check 7: the log reader and the match against earlier failures', () => {
   const failures = read.files.map((file) => ({ sha: 'a'.repeat(40), job: 'Tests (changed)', packages: read.packages, file }));
   eq(gotGreen(['services/svc-quant/src/edge-trust.test.ts'], failures).length, 1, 'planted: deleted after it failed: fails');
   eq(gotGreen(['services/svc-tax/src/edge-trust.test.ts'], failures).length, 0, 'same name, another package: not this failure');
+  const tooling = failedInLog('2026-12-23T01:00:00.0Z   ✖ names the red step  (tooling/ci/why-red.test.mjs:12:1)\n').files;
+  eq(
+    gotGreen(
+      ['tooling/ci/why-red.test.mjs'],
+      tooling.map((file) => ({ sha: 'a', job: 'Tooling tests (1/4)', packages: [], file })),
+    ).length,
+    1,
+    "planted: the factory's own test deleted after it failed: fails",
+  );
   eq(gotGreen(['services/svc-quant/src/engine/bars.test.ts'], failures).length, 0, 'a test that did not fail: no finding');
 });
 
@@ -101,6 +146,7 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
           { id: 20, name: 'Tests (changed)', conclusion: 'failure' },
           { id: 21, name: 'Doctrine gates', conclusion: 'failure' },
           { id: 22, name: 'Tests (3/16)', conclusion: 'success' },
+          { id: 23, name: 'Tooling tests (1/4)', conclusion: 'success' },
         ],
       };
     throw new Error(`unexpected ${path}`);

@@ -40,6 +40,7 @@ import {
 } from './venue-desk';
 import { useTradeAccess } from './venue-access';
 import { usePublicStep } from '../../venue/public-reads';
+import { shownOnDesk } from '../../venue/send-memory';
 import { useSpotDefaults } from './use-spot-defaults';
 import { useStandingOrder } from '../perps/ticket-defaults';
 import { FeeCurrencyRow } from './VenueReviewRows';
@@ -295,6 +296,7 @@ export function VenueSpotDesk({
     }
   };
   const onFound = (entry: PendingOrder, order: VenueOrder) => {
+    if (owner) shownOnDesk(owner, entry.clientOrderId);
     pendingStore?.remove(entry.clientOrderId);
     setPending(pendingStore?.list() ?? []);
     setSettledKeys((now) => [...now, entry.key]);

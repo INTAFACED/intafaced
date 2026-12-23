@@ -16,6 +16,7 @@ import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } 
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
+import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
@@ -148,6 +149,7 @@ import {
   type MarketClaim,
   type MarketHolder,
 } from './market-claim.js';
+import { assertNotSentAlready, SameOrderSent } from './same-order.js';
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
@@ -191,6 +193,9 @@ const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<VenueInt
   'create_sub_account',
   'sub_account_transfer',
 ]);
+
+/** Said only by an exchange whose balances and orders are play money. */
+const saysPractice = (venue: UserVenue['venue']) => (venue.practice === true ? { practice: true as const } : {});
 
 const published = (value: Amount | undefined): string | null => (value === undefined ? null : formatAmount(value));
 
@@ -351,6 +356,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_is_trigger'
   | 'trade.venue_whole_close_taken'
   | 'trade.venue_market_busy'
+  | 'trade.venue_same_order_sent'
   | ReviewCode
   | 'trade.venue_stop_left_open'
   | 'trade.equity_licence_unset'
@@ -508,6 +514,15 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_position',
 ]);
 const UNSIGNED_HOLD_MS = 15_000;
+const LAPSED: VenueActionSettled = { state: 'lapsed', detail: null };
+
+type AcceptedAction = Extract<VenueSubmitOutcome, { definite: true; accepted: true }>;
+/** The exchange can take several orders as one action and refuse some of them. A stop alone isn't the order it was sent with. */
+function saidOfOrders(intent: VenueIntent, action: AcceptedAction): Extract<VenueSubmitOutcome, { definite: true }> {
+  if (intent.kind !== 'place_orders' || !action.legs) return action;
+  const orders = action.legs.filter((_, i) => !intent.orders[i]?.trigger);
+  return orders.find((leg) => leg.accepted) ?? orders[0] ?? action;
+}
 
 const UNKNOWN_RATES: VenueFeeRates = { makerFeeBps: { known: false }, takerFeeBps: { known: false } };
 
@@ -731,6 +746,8 @@ export interface PrepareRequest {
   readonly instantMaxQuote?: string | null;
   readonly slippageBps?: number | null;
   readonly guard?: unknown;
+  /** The time of the preview the person confirmed (its `asOf`). The same order sent since then is not sent again. */
+  readonly reviewedAt?: string | null;
   readonly acceptedRiskTier?: number | null;
 }
 
@@ -792,6 +809,22 @@ function parseRequestDeadline(requestDeadline: string | null | undefined): numbe
   if (Number.isNaN(at)) invalid('requestDeadline must be an ISO-8601 timestamp');
   return at;
 }
+
+function reviewTime(at: string | null | undefined): Date | null {
+  if (at === undefined || at === null) return null;
+  if (typeof at !== 'string' || !ISO_TIMESTAMP_RE.test(at) || Number.isNaN(Date.parse(at)))
+    invalid('reviewedAt must be an ISO-8601 timestamp');
+  return new Date(at);
+}
+
+const saidOnce = (error: unknown) =>
+  error instanceof SameOrderSent
+    ? new UserVenueDoorError(
+        'this same order was already sent after you opened this review, so it is not sent twice. To place it once more, review it again. Nothing was sent',
+        'trade.venue_same_order_sent',
+        409,
+      )
+    : error;
 
 function assertRequestDeadline(requestDeadline: string | null | undefined, now: Date): void {
   const at = parseRequestDeadline(requestDeadline);
@@ -1089,7 +1122,12 @@ export class UserVenueDoor {
     return {
       enabled: true,
       available: true,
-      venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
+      venue: {
+        id: venue.venue.id,
+        displayName: venue.venue.displayName,
+        proofLevel: venue.venue.proofLevel,
+        ...saysPractice(venue.venue),
+      },
       ordersPerAction: deskOrdersTogether(venue.venue),
       reversesTogether: ordersTakenTogether(venue.venue) >= 2,
       amendsInPlace: venue.venue.amendsInPlace === true,
@@ -1495,7 +1533,7 @@ export class UserVenueDoor {
     return {
       venueId: read.venueId,
       value: {
-        venue: { id: venue.venue.id, displayName: venue.venue.displayName },
+        venue: { id: venue.venue.id, displayName: venue.venue.displayName, ...saysPractice(venue.venue) },
         markets: read.value.map((m) => ({
           symbol: m.symbol,
           kind: m.kind,
@@ -2547,6 +2585,7 @@ export class UserVenueDoor {
             : intent.kind === 'move_trigger' && personPresses(caller)
               ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
               : this.businessKey(intent, req.actionKey);
+    const reviewedAt = reviewTime(req.reviewedAt ?? guard?.quotedAt);
     const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
       const existing = await this.deps.store.find(principal.userId, key);
@@ -2725,14 +2764,22 @@ export class UserVenueDoor {
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
       );
       await this.assertConfirmed(confirmed(finalIntent), key);
+      if (reviewedAt) {
+        const sent = await this.deps.store.signedSince(principal.userId, reviewedAt);
+        assertNotSentAlready({ businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } }, sent);
+      }
       const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
     } catch (error) {
       await this.abandon(principal, key);
-      throw error;
+      throw saidOnce(error);
     }
-    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), { builderFeeBases: feeBases, guard });
+    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
+      builderFeeBases: feeBases,
+      guard,
+      reviewedAt,
+    });
     if (stored.prepared.digest !== prepared.digest) return this.reuse(stored, account, signer, finalIntent);
     return {
       actionKey: key,
@@ -3193,6 +3240,57 @@ export class UserVenueDoor {
     return { orders, leverage };
   }
 
+  /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
+  private async signedByThePerson(principal: Principal, { signer }: PreparedVenueAction): Promise<boolean> {
+    if (signer.role === 'owner') return true;
+    const approvals = await this.deps.store.agentApprovals(principal.userId, signer.address.toLowerCase());
+    return approvals.some((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));
+  }
+
+  /**
+   * What became of an action whose answer never came back. One that was never sent is withdrawn first, under the same claim
+   * as sending, so the answer `never_sent` stays true: a submit that arrives later finds it withdrawn.
+   */
+  async settleUnanswered(principal: Principal, actionKey: string): Promise<VenueActionSettled> {
+    const key = (actionKey ?? '').trim();
+    const row = key ? await this.deps.store.find(principal.userId, key) : null;
+    if (!row || !(await this.signedByThePerson(principal, row.prepared)))
+      throw new UserVenueDoorError(`no action of yours under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
+    const unsent = await this.withdrawUnsent(principal, key);
+    if (unsent === 'withdrawn' || unsent === 'refused') return { state: 'never_sent', detail: null };
+    if (unsent !== 'signed') return { state: 'waiting', detail: null };
+    if (row.prepared.intent.kind === 'place_order') {
+      const { state, refusal } = await this.orderByKey(principal, key);
+      if (state === 'refused') return refusal?.code === 'nonce_rejected' ? LAPSED : { state, detail: refusal?.detail ?? null };
+      return { state: state === 'accepted' ? state : 'waiting', detail: null };
+    }
+    const signed = (await this.deps.store.find(principal.userId, key)) ?? row;
+    const last = signed.lastOutcome;
+    if (last?.definite) {
+      const said = last.accepted ? saidOfOrders(signed.prepared.intent, last) : last;
+      return said.accepted ? { state: 'accepted', detail: null } : { state: 'refused', detail: said.refusal.detail };
+    }
+    // Asked for the time first: an order that isn't there after its deadline can't arrive any more.
+    const over = await this.cannotLand(signed.prepared, this.deps.now());
+    const stands = await this.anyLegStands(signed.prepared);
+    if (stands) return { state: 'accepted', detail: null };
+    return over && stands !== null ? LAPSED : { state: 'waiting', detail: null };
+  }
+
+  /** Whether the venue shows one of the orders sent as one action. Null: it can't be asked now. */
+  private async anyLegStands({ intent, venueId, account }: PreparedVenueAction): Promise<boolean | null> {
+    if (intent.kind !== 'place_orders') return false;
+    try {
+      const venue = await this.venue();
+      for (const { clientOrderKey, trigger } of intent.orders)
+        if (!trigger && (await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value) return true;
+      return false;
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
+    }
+  }
+
   private async assertSessionKeyOfThisSignIn(principal: Principal, signerAddress: string): Promise<void> {
     const address = (signerAddress ?? '').toLowerCase();
     const signIns = (await this.deps.store.agentApprovals(principal.userId, address))
@@ -3332,7 +3430,7 @@ export class UserVenueDoor {
           this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
         signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
-        throw markedBeforeSending(error);
+        throw markedBeforeSending(saidOnce(error));
       }
       await this.assertStandsBeforeSending(signed);
     }

@@ -120,25 +120,19 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'orderHoldAmend', fingerprint: 'eb8454c78c05' },
   { name: 'marketListingFee', fingerprint: 'c6b5159bbd35' },
   { name: 'marketPremiumPlacement', fingerprint: 'ef52f37a4786' },
-  { name: 'buybackOrderHold', fingerprint: '30408fba090e' },
-  { name: 'buybackOrderHoldRelease', fingerprint: '10956b0267e4' },
-  { name: 'buybackTakerFill', fingerprint: 'feb69e826223' },
+  { name: 'buybackOrderHold', fingerprint: 'f006107ab0ec' },
+  { name: 'buybackOrderHoldRelease', fingerprint: '1fa8881e4bc8' },
+  { name: 'buybackTakerFill', fingerprint: 'e00606eaf273' },
   { name: 'bankTransferReversal', fingerprint: '56a8770216cd' },
   { name: 'feeSharePayOut', fingerprint: '8c5f9df47085' },
   { name: 'partnerFeeSettle', fingerprint: 'fa297367e6cc' },
   { name: 'feeGiveBackOwe', fingerprint: '3c7e9fe3e86f' },
   { name: 'feeGiveBackPayOut', fingerprint: 'f7f6a98f3e44' },
+  { name: 'futuresInsuranceTopup', fingerprint: '2d8edd9251a5' },
   { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
+  { name: 'burn', fingerprint: 'e8507c42df5e' },
+  { name: 'mintEmission', fingerprint: '7606a5226ce8' },
 ];
-
-const BUYBACK_PLACE = 'services/svc-trade/src/spot/trade-service/buyback.ts';
-const HOLD_RELEASE = 'services/svc-trade/src/spot/trade-service/hold-release.ts';
-const BUYBACK_FILLS = 'services/svc-trade/src/spot/trade-service/fills.ts';
-const SOCKET_CALLER_ALLOWLIST: ReadonlyMap<RecipeName, readonly string[]> = new Map([
-  ['buybackOrderHold', [BUYBACK_PLACE]],
-  ['buybackOrderHoldRelease', [HOLD_RELEASE]],
-  ['buybackTakerFill', [BUYBACK_FILLS]],
-]);
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
   const inventory = buildRecipeMatrixInventory();
@@ -150,11 +144,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 93 live + 14 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 90 live + 17 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 93, socket: 14 });
+    expect(counts).toEqual({ live: 90, socket: 17 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(93);
+    expect(liveRecipeKeys(inventory)).toHaveLength(90);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 
@@ -170,16 +164,14 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     }
   });
 
-  it('production scan: live recipes have callers; socket callers stay explicitly allowlisted', () => {
+  it('production scan: live recipes have callers; socket recipes have none', () => {
     const callers = scanProductionRecipeCallers();
     for (const name of inventory.live) {
       const posters = callers.get(name) ?? [];
       expect(posters, `live recipe ${name} has no production caller: wire it, or give it a §13 row in RECIPE_SOCKETS`).not.toEqual([]);
     }
     for (const name of inventory.sockets) {
-      expect([...(callers.get(name) ?? [])].sort(), `socket recipe ${name} has an unexpected production caller`).toEqual(
-        [...(SOCKET_CALLER_ALLOWLIST.get(name) ?? [])].sort(),
-      );
+      expect(callers.get(name) ?? [], `socket recipe ${name} has an unexpected production caller`).toEqual([]);
     }
     for (const name of callers.keys()) {
       expect(inventory.recipes, `unknown production recipes.${name}`).toContain(name);
@@ -220,7 +212,7 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('futuresInsuranceTopup conserves (live — the trade operator desk top-up door)', async () => {
+  it('futuresInsuranceTopup conserves (socket — no service posts it)', async () => {
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('80'), rail: 'test', railRef: 'd26-ins' }));
     await ledger.post(
       recipes.feeCharge({

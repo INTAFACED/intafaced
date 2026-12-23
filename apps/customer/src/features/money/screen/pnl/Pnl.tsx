@@ -82,6 +82,7 @@ import { useMoneyPortfolio } from '../portfolio-source';
 import { stamp, utcDay } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -1470,7 +1471,10 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const panel = (inside: ReactNode) => <section className="app-panel">{inside}</section>;
   const head = (
     <div className="app-c12 app-pagehead">
-      <h1 className="app-title">{t('Profit and loss')}</h1>
+      <h1 className="app-title">
+        {t('Profit and loss')}
+        <PracticeMark />
+      </h1>
       <span className="app-label app-t2">{t('Pnl page words')}</span>
     </div>
   );

@@ -10,6 +10,7 @@ import { PERP_WINDOW_DAYS, type PerpState } from '../pnl-perps';
 import type { CoinResult, KnownPart, Part } from '../pnl-desk-model';
 import { Amount } from './parts';
 import { knownWords, pnlDeskCopy } from './pnl-desk-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type Words = ReturnType<typeof pnlDeskCopy.useCopy>['t'];
 
@@ -74,6 +75,7 @@ export function PnlDeskFrame({
           <header className="ws-head">
             <h1 className="app-title" id="pnl-title">
               {title}
+              <PracticeMark />
             </h1>
             <span className="ws-sub">{d('Words')}</span>
             {aside !== undefined ? <div className="ws-tools">{aside}</div> : null}

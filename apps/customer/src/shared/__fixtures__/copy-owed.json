@@ -171,6 +171,8 @@
     "customer.payGlobal/fr",
     "customer.payPersonal/es",
     "customer.payPersonal/fr",
+    "customer.practice/es",
+    "customer.practice/fr",
     "customer.public/es",
     "customer.public/fr",
     "customer.room-directory/es",

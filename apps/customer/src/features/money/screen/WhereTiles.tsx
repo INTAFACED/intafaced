@@ -12,7 +12,7 @@ import type { whereCopy } from './where-it-sits-copy';
 import type { DepositsRead, OutRead } from './WhereSide';
 import { pendingWithdrawals } from './standing-data';
 import { num } from '../../../data';
-import { isHiddenPath } from './deps';
+import { isHiddenPath, marketName } from './deps';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 type Polled<D> = { data: D | null; failure: { message?: string } | null };
@@ -28,6 +28,14 @@ const LOCKED_WORD = {
 function joined(items: readonly string[], t: T): string {
   if (items.length <= 1) return items[0] ?? '';
   return t('Total line and', { a: items.slice(0, -1).join(', '), b: items[items.length - 1] ?? '' });
+}
+
+const NAMED_POSITIONS = 3;
+
+function marginLine(positions: NonNullable<LockedPart['positions']>, held: { amount: string; asset: string }, t: T): string {
+  if (positions.length > NAMED_POSITIONS) return t('Tile locked margin many', { ...held, count: String(positions.length) });
+  const named = positions.map(({ symbol, side }) => t(`Position ${side}`, { market: marketName(symbol) }));
+  return t('Tile locked margin', { ...held, positions: joined(named, t) });
 }
 
 const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
@@ -108,7 +116,8 @@ export function WhereTiles({
   const unexplained: string[] = [];
   for (const p of tiles.lockedParts) {
     const held = heldOf(p);
-    if (p.orders) lockedLines.push(t('Tile locked orders', { ...held, count: String(p.orders) }));
+    if (p.positions) lockedLines.push(marginLine(p.positions, held, t));
+    else if (p.orders) lockedLines.push(t('Tile locked orders', { ...held, count: String(p.orders) }));
     else if (p.kind === 'locked') unexplained.push(`${held.amount} ${held.asset}`);
     else lockedLines.push(t(LOCKED_WORD[p.kind], held));
   }

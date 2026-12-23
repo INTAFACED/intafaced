@@ -1,5 +1,7 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
+import { collateralPar } from './standing';
 import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
+import { isPractice } from '../../../shared/practice';
 
 export interface WalletToken {
   address: string | null;
@@ -123,6 +125,12 @@ export interface VenueBalanceRow {
   locked: string;
   total: string;
   lockedBy?: { inOrders: string; margin: string; staked: string; delegated?: string; unstaking?: string };
+  marginFor?: { amount: string; positions: PositionMargin[] };
+}
+export interface PositionMargin {
+  symbol: string;
+  side: 'long' | 'short';
+  margin: string;
 }
 export interface VenueOrderLock {
   venueOrderId: string | null;
@@ -146,11 +154,15 @@ export function venueRows(
   orders: VenueOrderLock[],
   summary?: { asset: string; withdrawable?: string } | null,
 ): VenueRow[] {
+  const practice = isPractice();
+  /** An account with one USDC balance has no `USDC-PERP` row: what its perp orders lock is locked in that USDC. */
+  const heldIn = ({ lockedAsset }: VenueOrderLock) =>
+    balances.some((row) => row.asset === lockedAsset) ? lockedAsset : (collateralPar(lockedAsset) ?? lockedAsset);
   return balances
     .filter((row) => !isZero(row.total))
     .map(({ lockedBy, ...row }) => ({
       ...row,
-      withdrawable: summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,
+      withdrawable: practice ? '0' : summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,
       split: lockedBy
         ? {
             inOrders: lockedBy.inOrders,
@@ -161,7 +173,7 @@ export function venueRows(
           }
         : null,
       orders: orders
-        .filter((order) => order.lockedAsset === row.asset && !isZero(order.locked))
+        .filter((order) => heldIn(order) === row.asset && !isZero(order.locked))
         .map((order) => ({
           id: order.venueClientOrderId ?? order.venueOrderId ?? '',
           symbol: order.symbol,
@@ -173,12 +185,31 @@ export function venueRows(
 
 const LOCK_ROUNDING_SHARE = 10_000n;
 
-export function orderLock(row: Pick<VenueRow, 'locked' | 'orders'>): { byOrders: string; rest: string } {
+const least = (a: bigint, b: bigint) => (a < b ? a : b);
+
+/**
+ * What holds a lock the venue doesn't split itself. The margin its positions use comes first, because the venue names that
+ * figure; then the open orders; then the rest of what the venue keeps back for the positions. The three add up to the lock.
+ */
+export function lockHolders(row: Pick<VenueRow, 'locked' | 'orders' | 'marginFor'>): {
+  byPositions: string;
+  byOrders: string;
+  rest: string;
+} {
   const locked = parseAmount(row.locked);
+  const kept = least(locked, parseAmount(row.marginFor?.amount ?? '0'));
+  const used = (row.marginFor?.positions ?? []).reduce((sum, position) => sum + parseAmount(position.margin), 0n);
   const orders = row.orders.reduce((sum, order) => sum + parseAmount(order.locked), 0n);
-  const left = locked > orders ? locked - orders : 0n;
-  const rest = left * LOCK_ROUNDING_SHARE < locked ? 0n : left;
-  return { byOrders: formatAmount(locked - rest), rest: formatAmount(rest) };
+  let byPositions = least(kept, used);
+  let byOrders = least(locked - byPositions, orders);
+  byPositions += least(locked - byPositions - byOrders, kept - byPositions);
+  let rest = locked - byPositions - byOrders;
+  if (rest * LOCK_ROUNDING_SHARE < locked) {
+    if (byOrders > 0n) byOrders += rest;
+    else byPositions += rest;
+    rest = 0n;
+  }
+  return { byPositions: formatAmount(byPositions), byOrders: formatAmount(byOrders), rest: formatAmount(rest) };
 }
 
 export function shortOrderId(id: string): string {

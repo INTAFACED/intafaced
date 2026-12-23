@@ -1,9 +1,7 @@
-import { FEED_GAP_WINDOW_MAX_MINUTES } from './feed-health.js';
 import { z } from 'zod';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { TradeOpsError } from './common.js';
-import { SETTABLE_MARKET_MODES } from './market-mode.js';
 import { parseChartFeedAction } from './chart-feed-controls.js';
 import type { TradeOpsAdmin } from './service.js';
 
@@ -13,10 +11,7 @@ const reason = z.string().trim().min(3).max(500);
 const clientRequestId = z.string().trim().min(1).max(128);
 const nullableText = z.string().trim().min(1).max(128).nullish();
 const approvalId = z.string().trim().min(1).max(128);
-const decimalText = z.string().trim().min(1).max(64);
-const agreementKind = z.enum(['derivatives_risk', 'margin_terms']);
 const versionText = z.string().regex(/^(?:0|[1-9]\d*)$/);
-const tenorRow = z.object({ tenor: z.enum(['weekly', 'monthly', 'quarterly']), enabled: z.boolean() }).strict();
 
 const chartCountSet = <K extends string>(key: K, max: number) =>
   z
@@ -81,34 +76,6 @@ const limits = z
   })
   .strict();
 
-const fundingParamsInput = z
-  .object({
-    baseComponent: z.string().nullable(),
-    cap: z.string().nullable(),
-    cadenceSeconds: z.number().int().nullable(),
-    trimRatioBps: z.number().int().nullable(),
-    minSamples: z.number().int().nullable(),
-    periodSeconds: z.number().int().nullable(),
-    periodAnchor: z.string().nullable(),
-  })
-  .strict();
-
-const indexSourcesConfig = z
-  .object({
-    sources: z
-      .array(z.object({ sourceId: z.string().trim().min(1).max(64), weight: z.number().int(), enabled: z.boolean() }).strict())
-      .max(16),
-    params: z
-      .object({
-        minSources: z.number().int().nullable(),
-        outlierBandBps: z.number().int().nullable(),
-        maxAgeSeconds: z.number().int().nullable(),
-      })
-      .strict(),
-  })
-  .strict();
-
-const expectedVersion = z.string().regex(/^(?:0|[1-9]\d*)$/);
 const venueWrite = z.object({
   symbol: z.string().trim().min(1).max(64),
   expectedVersion: z.string().trim().min(1).max(16),
@@ -116,8 +83,6 @@ const venueWrite = z.object({
   approvalId,
   operationId: z.string().trim().min(1).max(128),
 });
-const seedValue = z.string().max(64).nullable();
-const typed = z.string().max(64).nullable();
 
 function fail(error: unknown): never {
   if (error instanceof TRPCError) throw error;
@@ -153,15 +118,6 @@ const inlineSchema2 = z.object({ orderId: id }).strict();
 const inlineSchema3 = z
   .object({ accountId: z.string().trim().min(1).max(128), venueClientOrderId: z.string().trim().min(1).max(66) })
   .strict();
-const inlineSchema4 = z.object({
-  status: z.string().min(1).max(40),
-  market: id.nullish(),
-  accountId: id.nullish(),
-  from: z.string().nullish(),
-  to: z.string().nullish(),
-  cursor: z.string().nullish(),
-  limit,
-});
 const inlineSchema5 = z.object({ orderId: id, clientRequestId }).strict();
 const inlineSchema6 = z.object({ clientRequestId, reason }).strict();
 const inlineSchema7 = z.object({ orderId: id, approvalId: z.string().trim().min(1).max(128), clientRequestId, reason }).strict();
@@ -187,18 +143,6 @@ const inlineSchema12 = z.object({
 const inlineSchema13 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema14 = z.object({ side: z.enum(['buy', 'sell']), limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema15 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
-const inlineSchema16 = z.object({ accountId: z.string().nullish(), market: id.nullish(), cursor: z.string().nullish(), limit });
-const inlineSchema17 = z.object({ positionId: id }).strict();
-const inlineSchema18 = z.object({ market: id }).strict();
-const inlineSchema19 = z.object({ market: id.nullish(), limit }).strict();
-const inlineSchema20 = z.object({ asset: z.string().trim().min(1).max(32), limit }).strict();
-const inlineSchema21 = z.object({
-  kind: z.enum(['orders', 'fills', 'positions']),
-  filters: z.object({ market: id.nullish(), accountId: z.string().nullish() }).strict(),
-  clientRequestId,
-});
-const inlineSchema22 = z.object({ id }).strict();
-const inlineSchema23 = z.object({ ref: z.string().min(1).max(512) }).strict();
 const inlineSchema24 = z.object({
   cursor: z.string().nullish(),
   kind: z.string().max(80).nullish(),
@@ -207,209 +151,7 @@ const inlineSchema24 = z.object({
   to: z.string().nullish(),
   limit,
 });
-const inlineSchema25 = z.object({ market: id, from: z.string().nullish(), to: z.string().nullish() });
-const inlineSchema26 = z.object({ market: id, enabled: z.boolean(), approvalId: z.string().min(1).max(128), clientRequestId });
-const inlineSchema27 = z.object({ market: id }).strict();
-const inlineSchema28 = z
-  .object({
-    market: id,
-    config: z
-      .object({
-        enabled: z.boolean(),
-        halfSpreadBps: seedValue,
-        stepBps: seedValue,
-        levels: seedValue,
-        qtyPerLevel: seedValue,
-        midSource: z.enum(['configured', 'venue']).nullable(),
-        configuredMid: seedValue,
-      })
-      .strict(),
-    expectedVersion,
-    approvalId: z.string().min(1).max(128),
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema29 = z
-  .object({
-    terms: z
-      .object({
-        tiers: z
-          .array(
-            z
-              .object({
-                name: typed,
-                minMakerVolume30d: typed,
-                minUptimePct: typed,
-                maxSpreadAtDepthBps: typed,
-                rebateBps: typed,
-              })
-              .strict(),
-          )
-          .max(10),
-        maxSpreadBps: typed,
-        minDepth: typed,
-        minUptimePct: typed,
-        cancelToFillCeiling: typed,
-        clawbackWindowDays: typed,
-        equalAccessCriteria: z.string().max(2000).nullable(),
-      })
-      .strict(),
-    expectedVersion,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema30 = z
-  .object({
-    member: z
-      .object({
-        accountId: typed,
-        tier: typed,
-        status: z.enum(['active', 'suspended', 'exited']).nullable(),
-        conflictDeclaration: z.string().max(2000).nullable(),
-      })
-      .strict(),
-    expectedVersion,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema31 = z.object({ market: id }).strict();
-const inlineSchema32 = z
-  .object({
-    market: id,
-    plan: z
-      .object({
-        makers: z.array(z.object({ accountId: typed, capital: typed, asset: typed }).strict()).max(20),
-        maxSpreadBps: typed,
-        minDepth: typed,
-        depthBandBps: typed,
-        minUptimePct: typed,
-        inventoryMin: typed,
-        inventoryMax: typed,
-        exitReviewDate: typed,
-        exitUptimeBelowPct: typed,
-        exitSpreadAboveBps: typed,
-      })
-      .strict(),
-    expectedVersion,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema33 = z.object({ market: id }).strict();
-const inlineSchema34 = z.object({ market: id, params: fundingParamsInput, expectedVersion, reason, approvalId, clientRequestId }).strict();
-const inlineSchema35 = z.object({ market: id }).strict();
-const inlineSchema36 = z.object({ market: id, config: indexSourcesConfig, expectedVersion, reason, approvalId, clientRequestId }).strict();
-const inlineSchema37 = z.object({ market: id.nullish(), limit, sampleLimit: z.number().int().min(1).max(1000) }).strict();
-const inlineSchema38 = z
-  .object({
-    symbol: z.string().trim().min(1).max(64),
-    baseAsset: z.string().trim().min(1).max(32),
-    quoteAsset: z.string().trim().min(1).max(32),
-    tickSize: decimalText,
-    lotSize: decimalText,
-    minQty: decimalText,
-    maxQty: decimalText.nullable(),
-    minNotional: decimalText,
-    makerBps: z.number().int().min(0),
-    takerBps: z.number().int().min(0),
-    expiryAt: z.string().trim().min(1).max(64),
-    status: z.enum(['pending', 'active']).optional(),
-    family: z.enum(['linear', 'inverse']).nullish(),
-    settleAsset: z.string().trim().min(1).max(32).nullish(),
-    displayName: z.string().trim().min(1).max(128).nullish(),
-    reason,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema39 = z
-  .object({
-    tenors: z.array(tenorRow).min(1).max(3),
-    expectedVersion: z.string().regex(/^(?:0|[1-9]\d*)$/),
-    reason,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema40 = z.object({ market: id }).strict();
-const inlineSchema41 = z
-  .object({
-    market: id,
-    flatFundingRate: decimalText.nullable(),
-    markClampBps: z.number().int().min(1).max(2_147_483_647).nullable(),
-    expectedVersion: z.string().regex(/^(?:0|[1-9]\d*)$/),
-    reason,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema42 = z.object({ market: id, reason, approvalId, clientRequestId }).strict();
-const inlineSchema43 = z
-  .object({
-    symbol: z.string().trim().min(1).max(64),
-    gapWindowMinutes: z.number().int().min(1).max(FEED_GAP_WINDOW_MAX_MINUTES),
-  })
-  .strict();
-const inlineSchema44 = z.object({ from: z.string().max(64).nullish(), to: z.string().max(64).nullish() }).strict();
 const inlineSchema45 = z.object({ from: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(64) }).strict();
-const inlineSchema46 = z.object({ symbol: z.string().trim().min(1).max(40) }).strict();
-const inlineSchema47 = z
-  .object({
-    symbol: z.string().trim().min(1).max(40),
-    mode: z.enum(SETTABLE_MARKET_MODES),
-    expectedMode: z.string().trim().min(1).max(40),
-    reason,
-    approvalId: z.string().trim().min(1).max(128),
-    operationId: z.string().trim().min(1).max(128),
-  })
-  .strict();
-const inlineSchema48 = z.object({ kind: agreementKind }).strict();
-const inlineSchema49 = z
-  .object({
-    kind: agreementKind,
-    texts: z
-      .array(
-        z
-          .object({
-            region: z.string().trim().min(1).max(16),
-            title: z.string().trim().min(1).max(200),
-            body: z.string().trim().min(1).max(200_000),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(64),
-    expectedVersion: versionText,
-    reason,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema50 = z
-  .object({
-    kind: agreementKind.nullish(),
-    version: z.number().int().min(1).nullish(),
-    region: z.string().trim().min(1).max(16).nullish(),
-    userId: z.string().guid().nullish(),
-    from: z.string().nullish(),
-    to: z.string().nullish(),
-    cursor: z.string().nullish(),
-    limit,
-  })
-  .strict();
-const inlineSchema51 = z
-  .object({
-    kind: agreementKind.nullish(),
-    version: z.number().int().min(1).nullish(),
-    region: z.string().trim().min(1).max(16).nullish(),
-    userId: z.string().guid().nullish(),
-    from: z.string().nullish(),
-    to: z.string().nullish(),
-    reason,
-  })
-  .strict();
 const inlineSchema52 = z
   .object({
     questions: z
@@ -450,9 +192,7 @@ const inlineSchema55 = z
   })
   .strict();
 const inlineSchema56 = z.object({ applicationId: id, reason, approvalId, operationId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema57 = z.object({ userId: z.string().trim().min(1).max(128) }).strict();
 const inlineSchema58 = z.object({ userId: id, limit }).strict();
-const inlineSchema59 = z.object({ market: id, cursor: z.string().nullish(), limit });
 
 export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
   const operator = scopedProcedure('admin:read');
@@ -477,7 +217,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       massCancel: operatorWrite.input(inlineSchema1).mutation(({ ctx, input }) => ready().massCancel(ctx.principal, input).catch(fail)),
       get: operator.input(inlineSchema2).query(({ ctx, input }) => ready().getOrder(ctx.principal, input.orderId).catch(fail)),
       venueGet: operator.input(inlineSchema3).query(({ ctx, input }) => ready().getVenueOrder(ctx.principal, input).catch(fail)),
-      list: operator.input(inlineSchema4).query(({ ctx, input }) => ready().listOrders(ctx.principal, input).catch(fail)),
       reconcile: operatorWrite.input(inlineSchema5).mutation(({ ctx, input }) => ready().reconcile(ctx.principal, input).catch(fail)),
       reconcileStatus: operator.query(({ ctx }) => ready().reconcileStatus(ctx.principal).catch(fail)),
       startReconcileSweep: operatorWrite
@@ -506,92 +245,11 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .input(inlineSchema15)
         .query(({ ctx, input }) => ready().feesConvert.venueSellQuotes(ctx.principal, input.limit).catch(fail)),
     }),
-    positions: router({
-      list: operator.input(inlineSchema16).query(({ ctx, input }) => ready().listPositions(ctx.principal, input).catch(fail)),
-      get: operator.input(inlineSchema17).query(({ ctx, input }) => ready().getPosition(ctx.principal, input.positionId).catch(fail)),
-    }),
-    futures: router({
-      snapshot: operator.input(inlineSchema18).query(({ ctx, input }) => ready().futuresSnapshot(ctx.principal, input.market).catch(fail)),
-      liquidations: operator.input(inlineSchema19).query(({ ctx, input }) => ready().futuresLiquidations(ctx.principal, input).catch(fail)),
-      insuranceHistory: operator
-        .input(inlineSchema20)
-        .query(({ ctx, input }) => ready().futuresInsuranceHistory(ctx.principal, input).catch(fail)),
-    }),
-    exports: router({
-      create: operator.input(inlineSchema21).mutation(({ ctx, input }) => ready().createExport(ctx.principal, input).catch(fail)),
-      get: operator.input(inlineSchema22).query(({ ctx, input }) => ready().getExport(ctx.principal, input.id).catch(fail)),
-      download: operator.input(inlineSchema23).mutation(({ ctx, input }) => ready().downloadExport(ctx.principal, input.ref).catch(fail)),
-    }),
     audit: router({
       feed: operator.input(inlineSchema24).query(({ ctx, input }) => ready().auditFeed(ctx.principal, input).catch(fail)),
     }),
-    marketMaker: router({
-      seedReport: operator.input(inlineSchema25).query(({ ctx, input }) => ready().seedReport(ctx.principal, input).catch(fail)),
-      setSeed: operatorWrite.input(inlineSchema26).mutation(({ ctx, input }) => ready().setSeed(ctx.principal, input).catch(fail)),
-      seedConfigs: operator.query(({ ctx }) => ready().seedConfig.list(ctx.principal).catch(fail)),
-      seedConfigHistory: operator
-        .input(inlineSchema27)
-        .query(({ ctx, input }) => ready().seedConfig.history(ctx.principal, input.market).catch(fail)),
-      setSeedConfig: operatorWrite
-        .input(inlineSchema28)
-        .mutation(({ ctx, input }) => ready().seedConfig.set(ctx.principal, input).catch(fail)),
-    }),
-    makerProgramme: router({
-      terms: operator.query(({ ctx }) => ready().makerProgramme.terms(ctx.principal).catch(fail)),
-      members: operator.query(({ ctx }) => ready().makerProgramme.members(ctx.principal).catch(fail)),
-      clawbacks: operator.query(({ ctx }) => ready().makerProgramme.clawbacks(ctx.principal).catch(fail)),
-      setTerms: operatorWrite
-        .input(inlineSchema29)
-        .mutation(({ ctx, input }) => ready().makerProgramme.setTerms(ctx.principal, input).catch(fail)),
-      setMember: operatorWrite
-        .input(inlineSchema30)
-        .mutation(({ ctx, input }) => ready().makerProgramme.setMember(ctx.principal, input).catch(fail)),
-    }),
-    launchLiquidity: router({
-      plans: operator.query(({ ctx }) => ready().makerProgramme.plans(ctx.principal).catch(fail)),
-      planHistory: operator
-        .input(inlineSchema31)
-        .query(({ ctx, input }) => ready().makerProgramme.planHistory(ctx.principal, input.market).catch(fail)),
-      setPlan: operatorWrite
-        .input(inlineSchema32)
-        .mutation(({ ctx, input }) => ready().makerProgramme.setPlan(ctx.principal, input).catch(fail)),
-    }),
-    fundingParams: router({
-      get: operator.input(inlineSchema33).query(({ ctx, input }) => ready().funding.paramsGet(ctx.principal, input.market).catch(fail)),
-      set: operatorWrite.input(inlineSchema34).mutation(({ ctx, input }) => ready().funding.paramsSet(ctx.principal, input).catch(fail)),
-    }),
-    indexSources: router({
-      get: operator.input(inlineSchema35).query(({ ctx, input }) => ready().funding.sourcesGet(ctx.principal, input.market).catch(fail)),
-      set: operatorWrite.input(inlineSchema36).mutation(({ ctx, input }) => ready().funding.sourcesSet(ctx.principal, input).catch(fail)),
-    }),
-    fundingPeriods: router({
-      recent: operator.input(inlineSchema37).query(({ ctx, input }) => ready().funding.periods(ctx.principal, input).catch(fail)),
-    }),
-    futuresListing: router({
-      create: operatorWrite
-        .input(inlineSchema38)
-        .mutation(({ ctx, input }) => ready().futuresContracts.listingCreate(ctx.principal, input).catch(fail)),
-    }),
-    futuresSchedule: router({
-      get: operator.query(({ ctx }) => ready().futuresContracts.scheduleGet(ctx.principal).catch(fail)),
-      set: operatorWrite
-        .input(inlineSchema39)
-        .mutation(({ ctx, input }) => ready().futuresContracts.scheduleSet(ctx.principal, input).catch(fail)),
-    }),
-    futuresPremarket: router({
-      get: operator
-        .input(inlineSchema40)
-        .query(({ ctx, input }) => ready().futuresContracts.premarketGet(ctx.principal, input.market).catch(fail)),
-      set: operatorWrite
-        .input(inlineSchema41)
-        .mutation(({ ctx, input }) => ready().futuresContracts.premarketSet(ctx.principal, input).catch(fail)),
-      convert: operatorWrite
-        .input(inlineSchema42)
-        .mutation(({ ctx, input }) => ready().futuresContracts.premarketConvert(ctx.principal, input).catch(fail)),
-    }),
     feedHealth: router({
       list: operator.query(({ ctx }) => ready().feedHealth.list(ctx.principal).catch(fail)),
-      market: operator.input(inlineSchema43).query(({ ctx, input }) => ready().feedHealth.market(ctx.principal, input).catch(fail)),
     }),
     chartOwnerValues: router({
       get: operator.query(({ ctx }) => ready().chartOwnerValues.get(ctx.principal).catch(fail)),
@@ -611,9 +269,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
           .then(() => ready().chartFeedControls.apply(ctx.principal, { ...input, action: parseChartFeedAction(input.action) }))
           .catch(fail),
       ),
-      export: operator
-        .input(inlineSchema44)
-        .mutation(({ ctx, input }) => ready().chartFeedControls.export(ctx.principal, input).catch(fail)),
     }),
     venueMarkets: router({
       list: operator.query(({ ctx }) => venueDesk().list(ctx.principal).catch(fail)),
@@ -633,23 +288,9 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
     venueRouting: router({
       report: operator.input(inlineSchema45).query(({ ctx, input }) => ready().venueRoutingReport(ctx.principal, input).catch(fail)),
     }),
-    marketMode: router({
-      get: operator.input(inlineSchema46).query(({ ctx, input }) => ready().marketMode.get(ctx.principal, input.symbol).catch(fail)),
-      set: operatorWrite.input(inlineSchema47).mutation(({ ctx, input }) => ready().marketMode.set(ctx.principal, input).catch(fail)),
-    }),
-    agreements: router({
-      get: operator.input(inlineSchema48).query(({ ctx, input }) => ready().agreements.agreementGet(ctx.principal, input.kind).catch(fail)),
-      publish: operatorWrite
-        .input(inlineSchema49)
-        .mutation(({ ctx, input }) => ready().agreements.agreementPublish(ctx.principal, input).catch(fail)),
-      list: operator.input(inlineSchema50).query(({ ctx, input }) => ready().agreements.list(ctx.principal, input).catch(fail)),
-      export: operator.input(inlineSchema51).mutation(({ ctx, input }) => ready().agreements.export(ctx.principal, input).catch(fail)),
-    }),
     eligibilityRules: router({
-      get: operator.query(({ ctx }) => ready().agreements.eligibilityRulesGet(ctx.principal).catch(fail)),
-      set: operatorWrite
-        .input(inlineSchema52)
-        .mutation(({ ctx, input }) => ready().agreements.eligibilityRulesSet(ctx.principal, input).catch(fail)),
+      get: operator.query(({ ctx }) => ready().eligibilityRules.get(ctx.principal).catch(fail)),
+      set: operatorWrite.input(inlineSchema52).mutation(({ ctx, input }) => ready().eligibilityRules.set(ctx.principal, input).catch(fail)),
     }),
     vipApplications: router({
       list: operator.input(inlineSchema53).query(({ ctx, input }) => ready().vipApplications.list(ctx.principal, input).catch(fail)),
@@ -661,14 +302,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .input(inlineSchema56)
         .mutation(({ ctx, input }) => ready().vipApplications.grantTrial(ctx.principal, input).catch(fail)),
     }),
-    copyBotsOtc: router({
-      metrics: operator.query(({ ctx }) => ready().copyBotsOtc.metrics(ctx.principal).catch(fail)),
-      lookup: operator.input(inlineSchema57).query(({ ctx, input }) => ready().copyBotsOtc.lookup(ctx.principal, input).catch(fail)),
-      quoteDesk: operator.query(({ ctx }) => ready().copyBotsOtc.quoteDesk(ctx.principal).catch(fail)),
-    }),
     customerOrders: operator.input(inlineSchema58).query(({ ctx, input }) => ready().customerOrders.read(ctx.principal, input).catch(fail)),
-    markets: router({
-      statusHistory: operator.input(inlineSchema59).query(({ ctx, input }) => ready().statusHistory(ctx.principal, input).catch(fail)),
-    }),
   });
 }

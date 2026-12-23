@@ -8,6 +8,7 @@ import { NO_CHAT_MAIL, type ChatMailPort } from './chat-email.js';
 const SECRET = 'a'.repeat(64);
 const key = () => randomBytes(32).toString('base64url');
 const ALICE = '11111111-1111-4111-8111-111111111111';
+const BOB = '22222222-2222-4222-8222-222222222222';
 const AGENT = '33333333-3333-4333-8333-333333333333';
 
 function staff(availability: StaffMember['availability'], userId = AGENT): StaffMember {
@@ -74,6 +75,42 @@ function world(
   );
   return { chat, book, desk, tickets, tick: (ms: number) => (now = new Date(now.getTime() + ms)) };
 }
+
+describe('whose chat it is', () => {
+  const refused = { claim: 'refused', claimRefusal: 'support.chat_identity_invalid' };
+  const prechat = { name: 'TEST Guest', email: 'guest@local-test.invalid' };
+
+  it("another account's signed identity never becomes the owner: the chat stays the caller's own", async () => {
+    const { chat } = world();
+    const claim = chat.identityToken(BOB).token;
+    const { session } = await chat.open(ALICE, { clientKey: key(), identity: claim, message: 'hello' });
+    expect(session).toMatchObject({ identity: 'account', ...refused });
+    expect((await chat.deskPoll({ sessionId: session.id, after: 0 })).session.userId).toBe(ALICE);
+  });
+
+  it("an altered, unsigned or expired identity names nobody: the chat is a guest's", async () => {
+    const { chat, tick } = world({ guestRateLimit: 10 });
+    const claim = chat.identityToken(BOB).token;
+    const [payload, signature] = claim.split('.') as [string, string];
+    const renamed = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, 'base64url').toString()), u: ALICE })).toString(
+      'base64url',
+    );
+    const guestWith = async (identity: string) => {
+      const { session } = await chat.open(null, { clientKey: key(), identity, prechat, message: 'hello' });
+      return { session, userId: (await chat.deskPoll({ sessionId: session.id, after: 0 })).session.userId };
+    };
+
+    expect((await chat.open(null, { clientKey: key(), identity: claim, message: 'hello' })).session).toMatchObject({
+      identity: 'account',
+      claim: 'verified',
+    });
+    for (const forged of [`${renamed}.${signature}`, payload, `${claim}.more`])
+      expect(await guestWith(forged)).toMatchObject({ session: { identity: 'guest', ...refused }, userId: null });
+    // The claim lives for the 300 seconds this desk set.
+    tick(300_000);
+    expect(await guestWith(claim)).toMatchObject({ session: { identity: 'guest', ...refused }, userId: null });
+  });
+});
 
 describe('closing', () => {
   it('a closed chat is one request holding the transcript, and cannot be written to', async () => {

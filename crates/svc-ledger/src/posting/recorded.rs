@@ -1162,17 +1162,7 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 12] = [
             ("withdrawSettle", "ledger"),
         ],
     ),
-    (
-        "svc-token",
-        &[
-            ("burn", "token"),
-            ("mintEmission", "token"),
-            ("rewardPay", "token"),
-            ("stake", "token"),
-            ("sweepFeesToRewards", "token"),
-            ("unstake", "token"),
-        ],
-    ),
+    ("svc-token", &[("stake", "token"), ("unstake", "token")]),
     (
         "svc-trade",
         &[
@@ -1181,12 +1171,8 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 12] = [
             ("feeShareBudgetFund", "trade"),
             ("feeShareOwe", "trade"),
             ("ownFundsMove", "treasury"),
-            ("buybackOrderHold", "trade"),
-            ("buybackOrderHoldRelease", "trade"),
-            ("buybackTakerFill", "trade"),
             ("feeCharge", "trade"),
             ("futuresFundingPay", "trade"),
-            ("futuresInsuranceTopup", "trade"),
             ("futuresMarginAdd", "trade"),
             ("futuresMarginLock", "trade"),
             ("futuresMarginRelease", "trade"),

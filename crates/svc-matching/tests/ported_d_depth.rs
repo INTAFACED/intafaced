@@ -49,7 +49,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -419,6 +418,17 @@ fn l3_limit_empty_zero_501_and_text_refuse_with_no_invented_50() {
         let res = get(&door, &format!("/markets/{MARKET}/depth/l3{q}"));
         assert_eq!(res.status, 400, "{q}: {}", res.raw);
         assert_eq!(res.text("code"), "matching.l3_depth_limit_unset", "{q}");
+        assert!(!res.has("asks"), "{q}");
+    }
+}
+
+#[test]
+fn l2_limit_omitted_empty_zero_501_and_text_refuse_with_no_invented_50() {
+    let door = two_rests();
+    for q in ["", "?limit=", "?limit=0", "?limit=501", "?limit=nope"] {
+        let res = get(&door, &format!("/markets/{MARKET}/depth{q}"));
+        assert_eq!(res.status, 400, "{q}: {}", res.raw);
+        assert_eq!(res.text("code"), "matching.l2_limit_unset", "{q}");
         assert!(!res.has("asks"), "{q}");
     }
 }

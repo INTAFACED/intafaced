@@ -42,7 +42,12 @@ export const venueStatusSchema = z.union([
   z.object({
     enabled: z.literal(true),
     available: z.literal(true),
-    venue: z.object({ id: z.string(), displayName: z.string(), proofLevel: z.enum(['simulator', 'partner-sandbox', 'live']) }),
+    venue: z.object({
+      id: z.string(),
+      displayName: z.string(),
+      proofLevel: z.enum(['simulator', 'partner-sandbox', 'live']),
+      practice: z.literal(true).optional(),
+    }),
     test: z.boolean(),
     label: z.literal('TEST').optional(),
     chainId: z.number().int().positive().nullable(),
@@ -396,6 +401,12 @@ export const venueBalanceSchema = z.object({
       staked: decimalSchema,
       delegated: decimalSchema.optional(),
       unstaking: decimalSchema.optional(),
+    })
+    .optional(),
+  marginFor: z
+    .object({
+      amount: decimalSchema,
+      positions: z.array(z.object({ symbol: z.string(), side: z.enum(['long', 'short']), margin: decimalSchema })),
     })
     .optional(),
 });
@@ -834,7 +845,7 @@ export const venueMarketStateSchema = z.object({
 export type VenueMarketState = z.infer<typeof venueMarketStateSchema>;
 export const venueMarketStatesSchema = asOf(
   z.object({
-    venue: z.object({ id: z.string(), displayName: z.string() }),
+    venue: z.object({ id: z.string(), displayName: z.string(), practice: z.literal(true).optional() }),
     markets: z.array(venueMarketStateSchema),
     test: z.boolean(),
     label: z.literal('TEST').optional(),

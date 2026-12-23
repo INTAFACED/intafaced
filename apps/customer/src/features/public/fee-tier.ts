@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
 import { FEE_SCHEDULE_BLANK } from './fees';
-import { snapshotSchema, benefitsSchema, passSchema, feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
+import { snapshotSchema, benefitsSchema, feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 export { feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 
 export type FeeTier = z.infer<typeof feeTierSchema>;

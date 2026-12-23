@@ -8,6 +8,7 @@ import { Permissions, Storage } from 'happy-dom';
 import { TestSessionProvider } from '../features/session';
 import { createApiClient } from '../shared/api';
 import { createPoller, setDefaultPoller } from '../data/poll';
+import { barSlot } from '../shared/bar-slots';
 import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
@@ -382,6 +383,33 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(dialog()).toBeNull();
   });
 
+  // Catches: a market found by search with no logo beside its name, or logos coming back on the trading desk, which names its markets without them.
+  it('shows the logo beside a market it finds, and none while the trading desk is open (project-state decision PR #5123)', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', ctrlKey: true });
+    const logos = () => [...dialog()!.querySelectorAll('[data-asset] img')].map((img) => img.getAttribute('src'));
+    await vi.waitFor(() => expect(logos()).toContain('/coins/btc.svg'));
+    await typeInFinder('gold');
+    await vi.waitFor(() => expect(dialog()!.querySelector('.finder-card__title img')?.getAttribute('src')).toBe('/coins/gold.svg'));
+
+    const leave: (void | (() => void))[] = [];
+    await act(async () => {
+      for (const place of Object.values(barSlot)) leave.push(place(document.createElement('div')));
+    });
+    expect(dialog()!.querySelector('.finder-card')).not.toBeNull();
+    expect(logos()).toEqual([]);
+    await typeInFinder('');
+    await vi.waitFor(() => expect(widgets()).not.toBeNull());
+    expect(logos()).toEqual([]);
+    await act(async () => leave.forEach((go) => go?.()));
+  });
+
   // Catches: watchlist pagination breaking on ⋮ button click or ⌘⇧↑↓ shortcuts, leaving pages stuck or skipping markets; types do not verify modular page wrapping or keyboard chord handling.
   it('cycles Paged Watchlist via ⋮ pager click and ⌘⇧↑↓ shortcuts without losing dialog focus (project-state decision PR #4930, project-state decision PR #4936)', async () => {
     await act(async () => {
@@ -641,6 +669,62 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     } finally {
       permission.state = original;
       await navigator.clipboard.writeText(prior);
+      await act(async () => {
+        savePreferences({ hideBalances: false });
+      });
+    }
+  });
+  // Catches: an action found only behind "/", so "hide" and "withdraw 5" answer "No results"; and a money sentence read
+  // with a word left out, so "send 5 btc" opens a move of 5 USDC (intafaced#16664).
+  it('finds an action by its plain name, and opens Move money with the amount that was typed', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <Screen mounted />
+        </TestSessionProvider>,
+      );
+    });
+    const press = () =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    const first = () => dialog()?.querySelector('[role="option"]')?.getAttribute('aria-label');
+    const names = () => [...dialog()!.querySelectorAll('[role="option"]')].map((row) => row.getAttribute('aria-label'));
+    try {
+      await openViaKey();
+      await typeInFinder('hide');
+      expect(first()).toBe('Hide balances');
+      await press();
+      expect(currentPreferences().hideBalances).toBe(true);
+      expect(window.location.pathname).toBe('/home');
+      await openViaKey();
+      await typeInFinder('sho');
+      expect(first()).toBe('Show balances');
+      await press();
+      expect(currentPreferences().hideBalances, 'half a word never uncovers them at once').toBe(true);
+      await press();
+      expect(currentPreferences().hideBalances).toBe(false);
+      await openViaKey();
+      for (const wrong of ['send 5 btc', 'withdraw -5', 'withdraw 5 10']) {
+        await typeInFinder(wrong);
+        expect(names().filter((name) => name?.includes('USDC'))).toEqual([]);
+      }
+      await act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      for (const [typed, label, href] of [
+        ['withdraw 5', 'Withdraw 5 USDC', '/money/move?do=withdraw&amount=5'],
+        ['deposit $1,500.50', 'Deposit 1,500.5 USDC', '/money/move?do=deposit&amount=1500.5'],
+        ['send 5 usdc', 'Send 5 USDC', '/money/move?do=send&amount=5'],
+        ['withdraw 5.123', 'Withdraw USDC', '/money/move?do=withdraw'],
+      ] as const) {
+        await openViaKey();
+        await typeInFinder(typed);
+        expect(first()).toBe(label);
+        await press();
+        expect(window.location.pathname + window.location.search).toBe(href);
+      }
+    } finally {
       await act(async () => {
         savePreferences({ hideBalances: false });
       });

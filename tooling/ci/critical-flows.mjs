@@ -19,6 +19,7 @@ export const CRITICAL = [
       app('features/public/(way-in|[^/]*(auth|sign-?(in|up)|second-?step|device-?approval|password|mfa))'),
       app('features/account/[^/]*(auth|passkey|sign-?in|session|step-?up|mfa)'),
       app('app/(way-in|SignInPanel|SessionNotice)'),
+      app('next/(boot|live/)'),
       service('svc-identity', 'affiliates|agents|membership|ops|orgs|preferences|profile|rank|waitlist'),
       app('shared/(device-(session|signing)-key|passkey|step-up)'),
       'packages/ui/src/lit/components/auth-parts',
@@ -68,6 +69,7 @@ export const CRITICAL = [
       trade('screen/(buy|convert|desk|futures|venue-trade)/'),
       trade('screen/perps/[^/]*(order|ticket|flatten|position|trading-keys)'),
       trade('[^/]*(ticket|draft|trade-|venue)'),
+      app('next/'), // the whole new front: every room of it can prepare or send an order
       service(
         'svc-trade',
         'admin|agents|algo|closure|copy|greeks|grid|market-facts|mm|otc|outcomes|quant|recurring|signals|statements|support',

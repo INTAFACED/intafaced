@@ -2095,6 +2095,16 @@ function kindOf(asked, said) {
   });
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
+// The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
+const NO_SERVICE_POSTS = new Set([
+  'buybackOrderHold',
+  'buybackOrderHoldRelease',
+  'buybackTakerFill',
+  'futuresInsuranceTopup',
+  'burn',
+  'mintEmission',
+]);
+
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
   const answerIndex = new Map();
@@ -2117,8 +2127,12 @@ function recording(recipes, bodies, callers = CALLERS) {
   }
   for (const recipe of recipes) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
-    const booked = cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[0]].startsWith('{"post"'));
-    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(callers[0])}`);
+    const books = (caller) =>
+      cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[callers.indexOf(caller)]].startsWith('{"post"'));
+    const poster = NO_SERVICE_POSTS.has(recipe) ? null : callers[0];
+    if (!books(poster)) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(poster)}`);
+    const keyed = callers.find((caller) => caller?.kind === 'bound' && books(caller));
+    if (poster === null && keyed) throw new Error(`${NAME}: ${keyed.service} books ${recipe}, which no service may post`);
   }
   const posts = answers.filter((a) => a.startsWith('{"post"')).length;
   const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;

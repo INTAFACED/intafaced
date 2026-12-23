@@ -64,7 +64,11 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }
       : {}),
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
-    ...(process.env.LOCAL_STACK_NEXT_FRONT ? { IDENTITY_NEXT_FRONT_USER_IDS: process.env.LOCAL_STACK_NEXT_FRONT } : {}),
+    ...(process.env.LOCAL_STACK_NEXT_FRONT === 'everyone'
+      ? { IDENTITY_NEXT_FRONT_EVERYONE: 'yes' }
+      : process.env.LOCAL_STACK_NEXT_FRONT
+        ? { IDENTITY_NEXT_FRONT_USER_IDS: process.env.LOCAL_STACK_NEXT_FRONT }
+        : {}),
     ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
     // External: a WebAuthn relying-party ID must be a hostname.
     WEBAUTHN_ENABLED: 'true',
@@ -197,7 +201,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     ...(process.env.LOCAL_STACK_IDENTITY_SANDBOX_CAP === 'off'
       ? {}
       : { IDENTITY_SANDBOXES_MAX_BY_TIER: testValue('IDENTITY_SANDBOXES_MAX_BY_TIER') }),
-    IDENTITY_SANDBOX_BASE_URL: testValue('IDENTITY_SANDBOX_BASE_URL'),
+    // The TEST address is this machine's own localhost, which nobody outside can reach: a public stack has none (#16623).
+    IDENTITY_SANDBOX_BASE_URL: PUBLIC_ORIGIN ? '' : testValue('IDENTITY_SANDBOX_BASE_URL'),
     ...(process.env.LOCAL_STACK_IDENTITY_RATE_LIMITS === 'off' ? {} : { IDENTITY_API_RATE_LIMITS: testValue('IDENTITY_API_RATE_LIMITS') }),
     ...(process.env.LOCAL_STACK_IDENTITY_KEY_ROTATE_OVERLAP_MAX === 'off'
       ? {}

@@ -161,6 +161,7 @@
     { "path": "auth.stepUpOptions", "type": "mutation" },
     { "path": "auth.stepUpPay", "type": "mutation" },
     { "path": "auth.subAccountSession", "type": "mutation" },
+    { "path": "auth.visitorFront", "type": "query", "caller": "public" },
     { "path": "auth.walletChallenge", "type": "mutation", "caller": "public" },
     { "path": "auth.walletSignIn", "type": "mutation", "caller": "public" },
     { "path": "authKeys.removeOld", "type": "mutation" },

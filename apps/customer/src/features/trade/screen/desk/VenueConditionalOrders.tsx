@@ -216,7 +216,7 @@ function ConditionalForm({
     const made = created.data;
     const toSign = made.restsOn === 'venue' ? made : made.entry && !made.entry.signed ? made.entry : null;
     if (toSign) {
-      const answer = await sign(toSign);
+      const answer = await sign(toSign, { intent: { kind: 'place_order', symbol: asked.symbol, reduceOnly: false } });
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       if (answer.kind === 'outcome') newDraft();
       if (refused) return setRefusal(refused);
@@ -593,7 +593,7 @@ export function AgentPermission({ owner }: { owner: string }) {
     try {
       const prepared = await connected(() => venue.prepareSpotAgent(owner));
       if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
-      const answer = await sign(prepared.data);
+      const answer = await sign(prepared.data, { intent: null });
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       if (refused) return setRefusal(refused);
       setAccepted(true);
@@ -631,7 +631,7 @@ export function AgentPermission({ owner }: { owner: string }) {
       if (!res.ok) return setRefusal({ message: res.reason === 'uncertain' ? t('Change unknown') : res.message, code: res.code ?? null });
       setAccepted(false);
       if (res.data.revoke) {
-        const answer = await sign(res.data.revoke);
+        const answer = await sign(res.data.revoke, { intent: null });
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) return setRefusal(refused);
       }

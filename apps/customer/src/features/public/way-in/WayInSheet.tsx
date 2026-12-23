@@ -6,8 +6,11 @@ import { betaRooms } from '../../../app/beta-volt';
 import { currentReturnLocation, navigate } from '../../../app/location';
 import { safeReturnTo } from '../../../app/navigation';
 import { closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
+import { useVenueMarketStatesIf } from '../../../data/venue-market-states';
 import { callAs } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
+import { usePractice } from '../../../shared/practice';
+import { practiceCopy } from '../../../shared/practice-copy';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 import { held, useResource } from '../../../shared/resource';
@@ -42,6 +45,8 @@ const CARD: Partial<Record<Step, number>> = { start: 1, code: 2, about: 3, walle
 export default function WayInSheet({ way }: { way: WayIn }) {
   const { t } = wayInCopy.useCopy();
   const { userId, renew } = useSession();
+  // The market list says to somebody without an account whether the beta trades with practice money.
+  useVenueMarketStatesIf(userId === null && betaRooms() !== undefined);
   const [step, setStep] = useState<Step>(way.step);
   const [signUp, setSignUp] = useState<SignUpTicket | null>(way.step === 'about' ? way.signUp : null);
   const [codeAt, setCodeAt] = useState<number | null>(null);
@@ -216,6 +221,19 @@ function WalletStep({
   );
 }
 
+/** The account opens with its practice money in it, so there is nothing to wait for. */
+function PracticeStart() {
+  const { t } = wayInCopy.useCopy();
+  const { t: say } = practiceCopy.useCopy();
+  return (
+    <section className="app-wi__arrival" aria-label={t('arrived')} data-testid="way-in-practice-money">
+      <p className="app-label app-t2">{t('arrived')}</p>
+      <p className="app-head">{t('practiceIn')}</p>
+      <p className="app-label app-t2">{say('means')}</p>
+    </section>
+  );
+}
+
 function YouAreIn({
   wallet,
   onReady,
@@ -235,6 +253,7 @@ function YouAreIn({
   const { timeZone } = usePreferences();
   useWhenSet(wallet.address, onReady);
   const beta = Boolean(betaRooms());
+  const practice = usePractice();
   const { api } = useSession();
   const hasDestination = invited || returnTo !== undefined;
   const desk = () => onOpen(hasDestination ? undefined : location.pathname.startsWith('/trade/') ? currentReturnLocation() : DESK_PATH);
@@ -246,7 +265,7 @@ function YouAreIn({
         </span>
         <h3 className="app-title">{t('doneTitle')}</h3>
       </div>
-      {beta && <TestMoney address={wallet.address} api={api} />}
+      {practice ? <PracticeStart /> : beta && <TestMoney address={wallet.address} api={api} />}
       <div className="app-box">
         <Lines
           lines={[

@@ -3,9 +3,9 @@ import { askInfo, intervalMsOf, type InfoAnswer, type InfoRequest, type ReaderFe
 import { MinuteBudget } from './pace.js';
 import { MarketReaderError } from './types.js';
 
-/** External: one address may spend a weight of 1,200 a minute on reads. Charts stop at half of it, so the list of markets always fits. */
-const CHART_WEIGHT = 600;
-const ALL_WEIGHT = 800;
+/** External: one address may spend a weight of 1,200 a minute on reads. Charts stop at two thirds of it, so the list of markets always fits. */
+const CHART_WEIGHT = 800;
+const ALL_WEIGHT = 1_000;
 const LONGEST_WAIT_MS = 15_000;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;

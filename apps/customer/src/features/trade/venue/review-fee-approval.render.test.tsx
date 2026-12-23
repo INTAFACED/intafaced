@@ -6,6 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestSessionProvider } from '../../session';
 import type { OrderIntent, VenuePreview, VenueUp } from '../venue-api';
 import { ReviewDialog } from './VenueReview';
 import type { ActionResult, VenueAccount } from './VenueKit';
@@ -86,19 +87,21 @@ async function approveWith(answer: ActionResult) {
   root = createRoot(host);
   act(() =>
     root!.render(
-      <ReviewDialog
-        title="Review your long"
-        preview={{ asOf: ASOF, venueId: 'hyperliquid', value: PREVIEW }}
-        intent={INTENT}
-        status={STATUS}
-        account={account}
-        owner={OWNER}
-        run={run}
-        confirmLabel="Open long"
-        result={null}
-        onConfirm={() => undefined}
-        onClose={() => undefined}
-      />,
+      <TestSessionProvider>
+        <ReviewDialog
+          title="Review your long"
+          preview={{ asOf: ASOF, venueId: 'hyperliquid', value: PREVIEW }}
+          intent={INTENT}
+          status={STATUS}
+          account={account}
+          owner={OWNER}
+          run={run}
+          confirmLabel="Open long"
+          result={null}
+          onConfirm={() => undefined}
+          onClose={() => undefined}
+        />
+      </TestSessionProvider>,
     ),
   );
   const approve = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Approve our builder fee in your wallet');
