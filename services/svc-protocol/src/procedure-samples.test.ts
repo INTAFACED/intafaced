@@ -13,20 +13,11 @@ import {
 import type { ProcedureRecord, ProcedureSample } from '@intafaced/contracts/procedure';
 import { PROTOCOL_AMM_PROCEDURES } from '@intafaced/contracts/protocol-amm-procedures';
 import {
-  PROTOCOL_AUDIT_PRODUCTS,
-  PROTOCOL_AUDIT_STATUS,
-  PROTOCOL_BLOCKERS,
-  PROTOCOL_BUILD_REVOKE_ALL_SESSIONS,
   PROTOCOL_BUILD_SESSION_GRANT,
   PROTOCOL_BUILD_SESSION_REVOKE,
-  PROTOCOL_CAPABILITIES,
   PROTOCOL_CHAIN_STATUS,
   PROTOCOL_DEPLOYMENTS_LIST,
-  PROTOCOL_GAS_PRICE,
   PROTOCOL_HEALTH,
-  PROTOCOL_LISTING_OWNERSHIP_CHALLENGE,
-  PROTOCOL_LISTING_VERIFY_OWNERSHIP,
-  PROTOCOL_NETWORKS_LIST,
   PROTOCOL_PREDICT_ADDRESS,
   PROTOCOL_REPRESENTATION_ACCEPT,
   PROTOCOL_REPRESENTATION_STATUS,
@@ -35,23 +26,11 @@ import {
 import { PROTOCOL_CHAIN_PROCEDURES } from '@intafaced/contracts/protocol-chain-procedures';
 import { PROTOCOL_WALLET_PROCEDURES } from '@intafaced/contracts/protocol-wallet-procedures';
 import { createAddressBookRouter, createWalletSessionRouter, unwiredAddressBookStore } from './address-book/router.js';
-import {
-  createAddressReportsRouter,
-  createAddressRiskRouter,
-  createComplianceRouter,
-  type AddressRiskDeps,
-} from './address-risk/router.js';
 import { createEmbeddedWalletRouter, unwiredEmbeddedWalletStore } from './embedded-wallet/router.js';
 import { createVenueWalletRouter, unwiredVenueConnectionStore } from './venue-wallet/router.js';
 import { createProtocolRouter, type ProtocolRouterDeps } from './router.js';
-import { createBridgeRouter } from './bridge/router.js';
-import { createContractSourceRouter } from './contract-source/router.js';
 import { createEscrowRouter } from './escrow/router.js';
-import { createLendingRouter } from './lending/position.js';
 import { createPortfolioRouter } from './amm/portfolio-router.js';
-import { createTokensRouter } from './amm/tokens-router.js';
-import { createVenueFundsRouter } from './venue/router.js';
-import { createWalletTxRouters } from './wallet-tx/router.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -79,19 +58,6 @@ function signedIn(): Record<string, string> {
   const raw = encodePrincipal(principal);
   return { 'x-intafaced-principal': raw, 'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'), 'x-intafaced-region': 'DE' };
 }
-
-const unwired = <T>(): T =>
-  new Proxy(
-    {},
-    {
-      get: (_t, prop) =>
-        prop === 'then'
-          ? undefined
-          : async () => {
-              throw new Error('samples: store not wired');
-            },
-    },
-  ) as T;
 
 function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecord[], title: string) {
   const app = Fastify();
@@ -143,7 +109,6 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
     maxContacts: () => undefined,
     maxGroups: () => undefined,
   };
-  const risk: AddressRiskDeps = { chainId, store: unwired(), screeningLoaded: () => false };
   const venue = {
     chainId,
     store: unwiredVenueConnectionStore,
@@ -154,13 +119,10 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
   const root = router({
     walletSession: createWalletSessionRouter(addressBook),
     addressBook: createAddressBookRouter(addressBook),
-    addressRisk: createAddressRiskRouter(risk),
-    addressReports: createAddressReportsRouter(risk),
-    compliance: createComplianceRouter({ chainId, store: unwired(), trustDesk: unwired(), now: () => new Date(TEST_NOW_MS) }),
     venueWallet: createVenueWalletRouter(venue),
     embeddedWallet: createEmbeddedWalletRouter({ store: unwiredEmbeddedWalletStore, setting: () => ({ kind: 'unset' as const }) }),
   });
-  serve(root, PROTOCOL_WALLET_PROCEDURES, "svc-protocol's wallet and trust routes reach each record sample's verdict");
+  serve(root, PROTOCOL_WALLET_PROCEDURES, "svc-protocol's wallet routes reach each record sample's verdict");
 }
 
 {
@@ -171,7 +133,6 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
     relay: {},
     relayEnabled: () => false,
     ammFactoryAddress: () => ZERO,
-    swapSlippageBps: () => null,
   } as unknown as ProtocolRouterDeps;
   serve(createProtocolRouter(deps), PROTOCOL_AMM_PROCEDURES, "svc-protocol's amm routes reach each record sample's verdict");
 }
@@ -189,18 +150,7 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
       setting: () => ({ chainId: 31337, escrow: null, judge: null, mainnet: false }),
       toTrpcError,
     }),
-    venue: createVenueFundsRouter({ chain: noChain, venue: () => null, toTrpcError }),
-    lending: createLendingRouter({ chain: noChain, market: () => null, toTrpcError }),
-    contract: createContractSourceRouter({ chain: noChain, sources: [], toTrpcError }),
-    bridge: createBridgeRouter({ loadRoutes: () => [] }),
-    tokens: createTokensRouter({ chain: {} as never, factory: () => ZERO, quoteToken: () => null, toTrpcError }),
     portfolio: createPortfolioRouter({ chain: {} as never, factory: () => ZERO, priceSetting: () => null, toTrpcError }),
-    ...createWalletTxRouters({
-      chain: noChain,
-      claimEscrow: () => null,
-      replacement: () => ({ bumpBps: null, ceilingWei: null }),
-      toTrpcError,
-    }),
   });
   serve(chainReads, PROTOCOL_CHAIN_PROCEDURES, "svc-protocol's chain-read routes reach each record sample's verdict");
 }
@@ -216,7 +166,6 @@ describe("svc-protocol's root calls", () => {
     relay: {},
     relayEnabled: () => false,
     ammFactoryAddress: () => ROOT_ZERO,
-    swapSlippageBps: () => null,
   } as unknown as ProtocolRouterDeps;
 
   const rootApp = Fastify();
@@ -231,20 +180,11 @@ describe("svc-protocol's root calls", () => {
 
   const ROOT_RECORDS: readonly ProcedureRecord[] = [
     PROTOCOL_HEALTH,
-    PROTOCOL_AUDIT_STATUS,
-    PROTOCOL_AUDIT_PRODUCTS,
     PROTOCOL_CHAIN_STATUS,
-    PROTOCOL_GAS_PRICE,
-    PROTOCOL_BLOCKERS,
-    PROTOCOL_NETWORKS_LIST,
     PROTOCOL_DEPLOYMENTS_LIST,
-    PROTOCOL_CAPABILITIES,
     PROTOCOL_PREDICT_ADDRESS,
     PROTOCOL_BUILD_SESSION_GRANT,
     PROTOCOL_BUILD_SESSION_REVOKE,
-    PROTOCOL_BUILD_REVOKE_ALL_SESSIONS,
-    PROTOCOL_LISTING_OWNERSHIP_CHALLENGE,
-    PROTOCOL_LISTING_VERIFY_OWNERSHIP,
     PROTOCOL_REPRESENTATION_STATUS,
     PROTOCOL_REPRESENTATION_ACCEPT,
     PROTOCOL_SESSIONS_LIST,

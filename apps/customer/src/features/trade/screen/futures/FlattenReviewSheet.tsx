@@ -6,7 +6,7 @@ import type { SendReview } from '../../venue/use-send-review';
 import { orderPrice, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance } from './desk-view';
-import { amountAtStep } from '../../venue/own-step';
+import { amountWithCoin } from '../../venue/own-step';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import { futuresVenueCopy } from './venue-copy';
 import { deskName } from '../../venue/desk-name';
@@ -59,7 +59,7 @@ export function FlattenReviewSheet<A, T>({
   const closes = shown.legs.length > cancels.length;
   const marketOf = (symbol: string) => markets.find((m) => m.symbol === symbol);
   const fee = (value: VenuePreview['venueFee'] | undefined) =>
-    value?.known ? `${amount(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
+    value?.known ? amountWithCoin(value.value.amount, value.value.asset, amount) : v('Not known');
   const close = (leg: CloseLeg) => {
     const intent = closeIntent(leg);
     const on = closesOn?.(leg);

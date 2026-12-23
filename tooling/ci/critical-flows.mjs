@@ -1,7 +1,7 @@
 // The browser walks a pull request waits for (Nino, 19 Dec 2026, project-state#5091): a change to these paths runs every
-// walk of the journeys beside them, and any other change runs none. Main runs every walk right after the merge and
-// tells the pull request that broke one, and the beta takes only a version that passed. This is the only such list: the run and the
-// merge seal both pick from it (journey-pick.mjs).
+// walk of the journeys beside them. A very wide change runs every launch walk (journey-pick.mjs), and any other change runs none.
+// Main runs every walk right after the merge and tells the pull request that broke one, and the beta takes only a version that
+// passed. This is the only such list: the run and the merge seal both pick from it (journey-pick.mjs).
 const app = (p) => `apps/customer/src/${p}`;
 const money = (p) => app(`features/money/${p}`);
 const trade = (p) => app(`features/trade/${p}`);
@@ -37,7 +37,7 @@ export const CRITICAL = [
       money('(move/|[^/]*(deposit|withdraw))'),
       trade('(account/move|venue/)'),
       wallet('(venue|venue-wallet|embedded-wallet)/(?!profit)'),
-      'services/svc-protocol/src/([^/]*$|(accounts|address-book|chain|db|embedded-wallet|networks|session|venue[^/]*|wallet-tx)/)',
+      'services/svc-protocol/src/([^/]*$|(accounts|address-book|chain|db|embedded-wallet|networks|session|venue[^/]*)/)',
       'packages/venue-(contracts|hyperliquid|sim)/src/',
       contracts('protocol-(embedded|sessions|trading-session|venue|wallet)'),
     ],
@@ -78,7 +78,16 @@ export const CRITICAL = [
       'packages/(venue-(adapter|contracts|hyperliquid|sim)|exchange-contract)/src/',
       contracts('(order-enums|spot-order|trade-(account|call|convert|cool|daily|desk|entry|errors|futures|limit|margin|own-agents|venue))'),
     ],
-    journeys: ['J-cex-spot-01', 'J-cex-spot-05', 'J-derivatives-01', 'J-derivatives-04', 'J-derivatives-33'],
+    journeys: [
+      'J-bank-31',
+      'J-cex-spot-01',
+      'J-cex-spot-05',
+      'J-derivatives-01',
+      'J-derivatives-02',
+      'J-derivatives-04',
+      'J-derivatives-33',
+      'J-derivatives-35',
+    ],
   },
   {
     flow: 'what I hold',

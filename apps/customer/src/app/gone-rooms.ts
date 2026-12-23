@@ -7,8 +7,7 @@ const leftFor = (gone: string, area: Area, rows: readonly (readonly [path: strin
   rows.map(([path, title]) => ({ path, title, description: title, area, hidden: true, gone }));
 
 // The addresses of the rooms that left the app. Old links and notifications still carry them, so each opens the page in `gone`, with a note that names the room.
-// The payment rows count in every build: their pages left all of them.
-const paymentRooms: readonly Room[] = [
+export const goneRooms: readonly Room[] = [
   ...leftFor('/home', 'money', [
     ['/uc/recharge', 'Deposit'],
     ['/uc/withdraw', 'Withdraw'],
@@ -114,11 +113,6 @@ const paymentRooms: readonly Room[] = [
     ['/pay/:page', 'Page not found'],
     ['/pay/:page/:child', 'Page not found'],
   ]),
-];
-
-// These count on the beta only.
-export const goneRooms: readonly Room[] = [
-  ...paymentRooms,
   ...leftFor('/trade', 'trade', [
     ['/trade/margin', 'Margin'],
     ['/trade/options', 'Options'],
@@ -242,7 +236,7 @@ export const goneRooms: readonly Room[] = [
   ...leftFor('/wallet', 'web3', [['/wallet/*', 'wallet']]),
 ];
 
-const counted = (): readonly Room[] => (betaRooms() ? goneRooms : paymentRooms);
-export const goneRoomAt = (path: string): Room | undefined => counted().find((room) => room.path === path);
-export const goneRoomUnder = (path: string): Room | undefined =>
-  counted().find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);
+const onTheBeta = (): readonly Room[] => (betaRooms() ? goneRooms : []);
+export const goneRoomAt = (path: string, left = onTheBeta()): Room | undefined => left.find((room) => room.path === path);
+export const goneRoomUnder = (path: string, left = onTheBeta()): Room | undefined =>
+  left.find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);

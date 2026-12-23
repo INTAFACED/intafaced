@@ -110,7 +110,6 @@ describeOnChain('the testnet deploy script on a local chain', () => {
       PROTOCOL_IMPLEMENTATION_ADDRESS: at('SmartAccount'),
       PROTOCOL_AMM_FACTORY_ADDRESS: at('PoolFactory'),
       PROTOCOL_TOKEN_FACTORY_ADDRESS: at('TokenFactory'),
-      PROTOCOL_VENUE_ADDRESS: at('SovereignVenue'),
       PROTOCOL_P2P_ESCROW_ADDRESS: at('SovereignEscrow'),
       INDEXER_CHAIN_ID: String(devChainMod.DEV_CHAIN_ID),
       INDEXER_RPC_URL: suite.rpcUrl,

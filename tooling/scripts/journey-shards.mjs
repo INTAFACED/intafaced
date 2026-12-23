@@ -244,7 +244,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     longestDurations(read.map((r) => fileGaps(r))),
   );
   const minutes = (ms) => (ms / 60_000).toFixed(1);
-  const target = pull ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
+  // A pull request that runs every launch walk is spread as main's own run is: at three minutes a machine it would take 90.
+  const few = pull && files.length < launchFiles(all).length;
+  const target = few ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
   const custodyOf = (f) => fileCustody(f, launchIds);
   const plan = planShards(files, durations, target, custodyOf);
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);

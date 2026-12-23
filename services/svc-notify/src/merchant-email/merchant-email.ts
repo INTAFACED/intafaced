@@ -111,18 +111,8 @@ export interface RenderedMerchantEmail {
   readonly href: string;
 }
 
-function portalPath(event: MerchantPayEvent): string {
-  switch (event.name) {
-    case 'payment.refunded':
-      return `/pay/payments/${encodeURIComponent(event.paymentId)}`;
-    case 'rail_refused':
-      return `/pay/payouts/${encodeURIComponent(event.settlementId)}`;
-    case 'dispute_due':
-      return `/pay/disputes/${encodeURIComponent(event.disputeId)}`;
-    case 'invited':
-      return '/pay/team';
-  }
-}
+/** The merchant's own pages left the app (project-state#5207), so every merchant email opens Home. */
+const PORTAL_HREF = '/home';
 
 function copyParams(event: MerchantPayEvent): Record<string, string> {
   switch (event.name) {
@@ -147,7 +137,7 @@ export function renderMerchantEmail(event: MerchantPayEvent): RenderedMerchantEm
   const params = copyParams(event);
   const subject = t.tUnsafe(spec.titleKey, params);
   const body = t.tUnsafe(spec.bodyKey, params);
-  const href = portalPath(event);
+  const href = PORTAL_HREF;
   const text = `${subject}\n\n${body}\n\nOpen the portal: ${href}\n`;
   const html = [
     '<!DOCTYPE html>',
@@ -282,7 +272,7 @@ export async function deliverMerchantEmail(
     titleKey: spec.titleKey,
     bodyKey: spec.bodyKey,
     params: unset ? { ...copyParams(event), code: EMAIL_PROVIDER_UNSET } : copyParams(event),
-    href: portalPath(event),
+    href: PORTAL_HREF,
     severity: spec.severity,
     sourceSubject: SOURCE_SUBJECT,
     sourceIdempotencyKey: idempotencyKey(event),

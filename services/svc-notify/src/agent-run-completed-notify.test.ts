@@ -34,7 +34,7 @@ const completed = (notice: 'inapp' | 'email' | 'sms' | 'push') => ({
 });
 
 describe('background run finished notice (J-agents-06 #2)', () => {
-  it('the person gets one inbox row per run, linking to the run, however often it is sent', async () => {
+  it('the person gets one inbox row per run, linking to the agents page for a built-in agent, however often it is sent', async () => {
     const { bus, inboxOf } = await wired();
     await bus.publish('agentRunCompleted', completed('email'));
     await bus.publish('agentRunCompleted', completed('email'));
@@ -43,11 +43,11 @@ describe('background run finished notice (J-agents-06 #2)', () => {
     expect(items[0]).toMatchObject({
       kind: 'agents.run.completed',
       titleKey: 'notify.agents.run.completed.title',
-      href: `/agents/runs/${RUN}`,
+      href: '/agents',
       sourceIdempotencyKey: RUN,
       params: { runId: RUN, agentId: 'navigator', finishedAt: '2026-11-14T09:00:00.000Z' },
     });
-    expect(renderInboxCopy(items[0]!, 'en')).toEqual({ title: 'Your agent run finished', body: 'Open the run to read its result.' });
+    expect(renderInboxCopy(items[0]!, 'en')).toEqual({ title: 'Your agent run finished', body: 'Open the agent to see what it did.' });
     expect(await inboxOf(OTHER)).toHaveLength(0);
   });
 
