@@ -4,7 +4,9 @@ export const words = {
   about: 'Saved views you keep on this screen. Changes last until you leave it.',
   search: 'Find saved view',
   none: 'You have no saved views here yet.',
-  noMatch: 'No saved view has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden saved views',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your saved views…',
   failed: 'Your saved views could not be read. Nothing was changed.',
-  actions: { first: 'Hide', second: 'Sort', third: 'Pin' },
 } as const;

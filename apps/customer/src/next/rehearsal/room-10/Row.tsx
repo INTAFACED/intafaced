@@ -42,10 +42,20 @@ export function Row({ entry, open, first, last, send }: Props) {
         >
           ↓
         </button>
-        <button type="button" aria-pressed={entry.pinned} onClick={() => send({ do: 'pin', id: entry.id })}>
+        <button
+          type="button"
+          aria-pressed={entry.pinned}
+          aria-label={`${words.pinned}: ${entry.name}`}
+          onClick={() => send({ do: 'pin', id: entry.id })}
+        >
           {words.pinned}
         </button>
-        <button type="button" aria-pressed={entry.hidden} onClick={() => send({ do: 'hide', id: entry.id })}>
+        <button
+          type="button"
+          aria-pressed={entry.hidden}
+          aria-label={`${words.hidden}: ${entry.name}`}
+          onClick={() => send({ do: 'hide', id: entry.id })}
+        >
           {words.hidden}
         </button>
       </span>

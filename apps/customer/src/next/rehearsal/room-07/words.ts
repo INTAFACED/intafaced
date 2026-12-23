@@ -4,7 +4,9 @@ export const words = {
   about: 'Tabs you keep on this screen. Changes last until you leave it.',
   search: 'Find tab',
   none: 'You have no tabs here yet.',
-  noMatch: 'No tab has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden tabs',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your tabs…',
   failed: 'Your tabs could not be read. Nothing was changed.',
-  actions: { first: 'Open', second: 'Rename', third: 'Hide' },
 } as const;

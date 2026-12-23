@@ -4,7 +4,9 @@ export const words = {
   about: 'Pins you keep on this screen. Changes last until you leave it.',
   search: 'Find pin',
   none: 'You have no pins here yet.',
-  noMatch: 'No pin has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden pins',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your pins…',
   failed: 'Your pins could not be read. Nothing was changed.',
-  actions: { first: 'Pin', second: 'Move', third: 'Copy' },
 } as const;

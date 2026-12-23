@@ -4,7 +4,9 @@ export const words = {
   about: 'Labels you keep on this screen. Changes last until you leave it.',
   search: 'Find label',
   none: 'You have no labels here yet.',
-  noMatch: 'No label has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden labels',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your labels…',
   failed: 'Your labels could not be read. Nothing was changed.',
-  actions: { first: 'Hide', second: 'Sort', third: 'Pin' },
 } as const;

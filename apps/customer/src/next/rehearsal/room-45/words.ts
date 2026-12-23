@@ -4,7 +4,9 @@ export const words = {
   about: 'Filters you keep on this screen. Changes last until you leave it.',
   search: 'Find filter',
   none: 'You have no filters here yet.',
-  noMatch: 'No filter has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden filters',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your filters…',
   failed: 'Your filters could not be read. Nothing was changed.',
-  actions: { first: 'Move', second: 'Copy', third: 'Open' },
 } as const;

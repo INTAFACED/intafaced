@@ -4,7 +4,9 @@ export const words = {
   about: 'Layouts you keep on this screen. Changes last until you leave it.',
   search: 'Find layout',
   none: 'You have no layouts here yet.',
-  noMatch: 'No layout has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden layouts',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your layouts…',
   failed: 'Your layouts could not be read. Nothing was changed.',
-  actions: { first: 'Pin', second: 'Move', third: 'Copy' },
 } as const;

@@ -1,5 +1,5 @@
 import { useState, type Dispatch } from 'react';
-import { nameOf, type Action, type Entry } from './state';
+import { LONGEST, nameOf, type Action, type Entry } from './state';
 import { words } from './words';
 
 /** The open entry: its name can be changed, and leaving the box keeps the old name when nothing was typed. */
@@ -19,8 +19,8 @@ export function Panel({ entry, send }: { entry: Entry; send: Dispatch<Action> })
         }}
       >
         <label>
-          <span>{words.actions[entry.group]}</span>
-          <input dir="auto" value={typed} onChange={(event) => setTyped(event.target.value)} onBlur={keep} />
+          <span>{words.name}</span>
+          <input dir="auto" maxLength={LONGEST} value={typed} onChange={(event) => setTyped(event.target.value)} onBlur={keep} />
         </label>
       </form>
       <button type="button" onClick={() => send({ do: 'close' })}>

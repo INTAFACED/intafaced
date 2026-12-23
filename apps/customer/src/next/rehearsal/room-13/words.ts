@@ -4,7 +4,9 @@ export const words = {
   about: 'Rules you keep on this screen. Changes last until you leave it.',
   search: 'Find rule',
   none: 'You have no rules here yet.',
-  noMatch: 'No rule has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden rules',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your rules…',
   failed: 'Your rules could not be read. Nothing was changed.',
-  actions: { first: 'Sort', second: 'Pin', third: 'Move' },
 } as const;

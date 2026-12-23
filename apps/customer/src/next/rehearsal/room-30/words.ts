@@ -4,7 +4,9 @@ export const words = {
   about: 'Shortcuts you keep on this screen. Changes last until you leave it.',
   search: 'Find shortcut',
   none: 'You have no shortcuts here yet.',
-  noMatch: 'No shortcut has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden shortcuts',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your shortcuts…',
   failed: 'Your shortcuts could not be read. Nothing was changed.',
-  actions: { first: 'Rename', second: 'Hide', third: 'Sort' },
 } as const;

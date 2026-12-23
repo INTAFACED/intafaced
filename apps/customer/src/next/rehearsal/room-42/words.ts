@@ -4,7 +4,9 @@ export const words = {
   about: 'Notes you keep on this screen. Changes last until you leave it.',
   search: 'Find note',
   none: 'You have no notes here yet.',
-  noMatch: 'No note has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden notes',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your notes…',
   failed: 'Your notes could not be read. Nothing was changed.',
-  actions: { first: 'Open', second: 'Rename', third: 'Hide' },
 } as const;

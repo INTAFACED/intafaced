@@ -4,7 +4,9 @@ export const words = {
   about: 'Sources you keep on this screen. Changes last until you leave it.',
   search: 'Find source',
   none: 'You have no sources here yet.',
-  noMatch: 'No source has that name.',
+  noMatch: 'Nothing in this list has that name.',
+  allHidden: 'Everything here is hidden.',
+  name: 'Name',
   showHidden: 'Show hidden sources',
   close: 'Close',
   up: 'Move up',
@@ -13,5 +15,4 @@ export const words = {
   hidden: 'Hidden',
   reading: 'Reading your sources…',
   failed: 'Your sources could not be read. Nothing was changed.',
-  actions: { first: 'Move', second: 'Copy', third: 'Open' },
 } as const;

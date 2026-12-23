@@ -4,7 +4,6 @@ import { words } from './words';
 export interface Entry {
   readonly id: string;
   readonly name: string;
-  readonly group: 'first' | 'second' | 'third';
   readonly pinned: boolean;
   readonly hidden: boolean;
 }
@@ -33,9 +32,12 @@ const change = (state: State, id: string, how: (entry: Entry) => Entry): State =
   entries: state.entries.map((entry) => (entry.id === id ? how(entry) : entry)),
 });
 
-/** A name is never empty, and never longer than one line can hold. */
+/** The longest name; the box takes no more, so nothing is cut off unseen. */
+export const LONGEST = 56;
+
+/** A name is never empty. */
 export function nameOf(typed: string, before: string): string {
-  const name = typed.trim().replace(/\s+/g, ' ').slice(0, 56);
+  const name = typed.trim().replace(/\s+/g, ' ').slice(0, LONGEST);
   return name === '' ? before : name;
 }
 
@@ -64,8 +66,10 @@ export function reduce(state: State, action: Action): State {
       const next = change(state, action.id, (entry) => ({ ...entry, hidden: !entry.hidden }));
       return next.open === action.id && !next.showHidden ? { ...next, open: null } : next;
     }
-    case 'show-hidden':
-      return { ...state, showHidden: action.yes };
+    case 'show-hidden': {
+      const gone = !action.yes && state.entries.some((entry) => entry.id === state.open && entry.hidden);
+      return { ...state, showHidden: action.yes, open: gone ? null : state.open };
+    }
     case 'rename':
       return change(state, action.id, (entry) => ({ ...entry, name: nameOf(action.name, entry.name) }));
     case 'move':
@@ -82,4 +86,7 @@ export function visible(state: State): readonly Entry[] {
   return [...shown.filter((entry) => entry.pinned), ...shown.filter((entry) => !entry.pinned)];
 }
 
-export const emptyWords = (state: State): string => (state.query.trim() === '' ? words.none : words.noMatch);
+export function emptyWords(state: State): string {
+  if (state.entries.length === 0) return words.none;
+  return state.query.trim() === '' ? words.allHidden : words.noMatch;
+}
