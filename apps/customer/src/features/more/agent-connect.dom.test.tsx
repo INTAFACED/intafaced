@@ -14,6 +14,9 @@ let walletOn = false;
 let abandonAnswers = true;
 let subAccountOpened = false;
 let dailyLoss = '25';
+/** What the venue wants traded before it opens an account, and what its answer for one wallet says. */
+let volume: string | null = null;
+let counted: unknown = null;
 let permission: unknown = { venue: 'TEST venue simulator', reach: 'own_account_only' };
 const OPENING_NEXT = {
   actionKey: 'agent:account:x:create',
@@ -102,12 +105,17 @@ const ACTIVITY = [
 ];
 
 const api = {
-  rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+  rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown; query?: unknown } = {}) => {
     if (path === '/venue/status')
       return doorOff ? { ok: true, data: { enabled: false } } : { ok: true, data: { enabled: true, available: true, chainId: 84532 } };
     calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
     if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
-    if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
+    if (path === '/venue/agent-accounts/terms')
+      return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission, subAccountVolume: volume } };
+    if (path === '/venue/agent-accounts/opening') {
+      calls.at(-1)!.body = opts.query;
+      return counted;
+    }
     if (path === '/venue/agent-accounts' && opts.method !== 'POST')
       return { ok: true, data: { accounts: [{ ...ACCOUNT, limits: LIMITS() }, ...(opening ? [opening] : [])] } };
     if (path === '/venue/agent-accounts/connections')
@@ -265,6 +273,7 @@ vi.mock('../protocol/wallet/WalletProvider', () => ({
 }));
 import { TestSessionProvider } from '../session';
 const { AgentConnect } = await import('./AgentConnect');
+const { carryAccount } = await import('./agents-room/carried');
 
 const settle = () =>
   act(async () => {
@@ -309,6 +318,9 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     signRequests.length = 0;
     afterSubmit = {};
     createRefused = null;
+    volume = null;
+    counted = null;
+    carryAccount(null);
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
@@ -319,7 +331,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     );
     const cannot = host.querySelector('[data-testid="agent-connect__cannot"]')?.textContent ?? '';
     for (const word of ['Move money', 'Withdraw', 'Bank', 'Pay', 'Use cards']) expect(cannot).toContain(word);
-    expect(host.querySelector('[data-testid="agent-connect__ceiling"]')?.textContent).toContain('1000.00 USDC');
+    expect(host.querySelector('[data-testid="agent-connect__ceiling"]')?.textContent).toContain('1,000.00 USDC');
     expect(button(host, 'Create agent account')).toBeTruthy();
     expect(host.querySelector('[data-testid="agent-connect__accounts"]')?.textContent).toContain('150.00 USDC');
   });
@@ -381,11 +393,11 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
   });
 
   it.each([
-    [null, '0', 'no agent account can be made (agents.account_ceiling_unset)'],
-    ['500.00', '600', 'a cap of 600.00 USDC is above the ceiling of 500.00 USDC (agents.account_cap_above_ceiling)'],
+    [null, '0', 'no agent account can be made. Nothing was made.', 'agents.account_ceiling_unset'],
+    ['500.00', '600', 'a cap of 600.00 USDC is above the ceiling of 500.00 USDC', 'agents.account_cap_above_ceiling'],
   ])(
     'J-agents-21 #1 #5: with the ceiling %s, a cap of %s is refused in words before step-up is asked for (#13309)',
-    async (owners, cap, words) => {
+    async (owners, cap, words, code) => {
       walletOn = true;
       ceiling = owners;
       const host = await render();
@@ -395,9 +407,10 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
       (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
       await act(async () => form.requestSubmit());
       await settle();
-      const said = host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent ?? '';
-      expect(said).toContain(words);
-      expect(said).not.toMatch(/^Refused: agents\./);
+      const alert = host.querySelector<HTMLElement>('[data-testid="agent-connect__create"] [role=alert]');
+      expect(alert?.dataset.code).toBe(code);
+      expect(alert?.textContent).toMatch(new RegExp(`${words.replaceAll('.', '\\.')}$`));
+      expect(alert?.textContent).not.toContain(code);
       expect(button(host, 'TEST confirm')).toBeUndefined();
       const posts = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
       expect(posts.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
@@ -448,6 +461,60 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     await act(async () => form.requestSubmit());
     await settle();
   };
+  const rule = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="agent-connect__volume"]');
+  const createKey = (host: HTMLElement) =>
+    button(host.querySelector('[data-testid="agent-connect__create"]') as HTMLElement, 'Create agent account');
+  const typed = (host: HTMLElement) => host.querySelector('[data-testid="agent-connect__create"] input');
+
+  // Catches: a person who fills in a cap and a first move for an account the venue won't open for their wallet yet.
+  it('says what the venue wants traded and what it counts for this wallet instead of the form, with nothing typed or confirmed', async () => {
+    volume = '100000';
+    counted = { ok: true, data: { volumeRule: { needed: '100000', traded: '1234.5', met: false } } };
+    walletOn = true;
+    carryAccount({ cap: '200', fund: '150' });
+    const host = await render();
+    expect(rule(host)?.textContent).toBe(
+      'TEST venue simulator opens a sub-account only for a wallet that has traded at least 100,000 USD there. It counts 1,234.5 USD for your wallet, so you can’t create an agent account.',
+    );
+    expect(createKey(host).disabled).toBe(true);
+    expect(typed(host)).toBeNull();
+    expect(calls.find((c) => c.target === '/venue/agent-accounts/opening')?.body).toEqual({ owner: wallets.toLowerCase() });
+    expect(calls.filter((c) => c.kind === 'POST')).toEqual([]);
+  });
+
+  it('says the rule before a wallet is connected, and opens the form for a wallet that meets it', async () => {
+    volume = '100000';
+    counted = { ok: true, data: { volumeRule: { needed: '100000', traded: '100000', met: true } } };
+    let host = await render();
+    expect(rule(host)?.textContent).toContain('at least 100,000 USD there. Connect your wallet to see how much it counts for yours.');
+    expect(createKey(host).disabled).toBe(true);
+    expect(calls.some((c) => c.target === '/venue/agent-accounts/opening')).toBe(false);
+    walletOn = true;
+    host = await render();
+    expect(rule(host)).toBeNull();
+    await click(createKey(host));
+    expect(typed(host)).toBeTruthy();
+  });
+
+  it.each([
+    [{ ok: false, reason: 'unreachable', message: 'no answer', code: 'trade.venue_unreachable' }, null, 'Try again'],
+    [{ ok: false, reason: 'error', message: 'not yours', code: 'trade.wallet_connection_none' }, '/wallet/venue', null],
+  ])('says it could not read what the venue counts, never zero, and offers a way on (%j)', async (failure, href, retry) => {
+    volume = '100000';
+    counted = failure;
+    walletOn = true;
+    const host = await render();
+    const create = host.querySelector('[data-testid="agent-connect__create"]') as HTMLElement;
+    expect(rule(host)?.textContent).toMatch(/We could not read how much it counts for your wallet\.$/);
+    expect(createKey(host).disabled).toBe(true);
+    if (href) expect(create.querySelector(`a[href="${href}"]`)).toBeTruthy();
+    if (!retry) return;
+    counted = { ok: true, data: { volumeRule: null } };
+    await click(button(create, retry));
+    expect(rule(host)).toBeNull();
+    expect(createKey(host).disabled).toBe(false);
+  });
+
   const openingRow = (host: HTMLElement) =>
     host.querySelector(`[data-testid="agent-connect__opening"][data-account="${OPENING_ID}"]`) as HTMLElement;
   const accounts = (host: HTMLElement) => host.querySelector('[data-testid="agent-connect__accounts"]') as HTMLElement;
@@ -564,7 +631,9 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     await click(withdraw);
     await act(async () => form().requestSubmit());
     await settle();
-    expect(host.querySelector('[data-testid="agent-connect__refusal"]')?.textContent).toContain('auth.agent_scope_forbidden');
+    const refused = host.querySelector<HTMLElement>('[data-testid="agent-connect__refusal"]');
+    expect(refused?.dataset.code).toBe('auth.agent_scope_forbidden');
+    expect(refused?.textContent).toBe('Refused: an assistant’s key cannot hold the withdraw permission. No key was made.');
     expect(calls.some((c) => c.target.endsWith('/connections') && c.kind === 'POST')).toBe(false);
 
     await click(form().querySelector('input[value="trade:withdraw"]') as HTMLInputElement);

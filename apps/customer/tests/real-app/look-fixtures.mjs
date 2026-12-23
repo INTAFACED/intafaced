@@ -609,7 +609,9 @@ export const REST = {
     ceiling: '1000',
     asset: 'USDC',
     agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
+    subAccountVolume: null,
   }),
+  'venue/agent-accounts/opening': () => ({ volumeRule: null }),
   // TEST: the open long's opening fill, so the coin page's activity is drawn.
   'venue/fills': () => ({
     venueId: 'test-venue',
