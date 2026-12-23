@@ -3634,7 +3634,34 @@ export class UserVenueDoor {
       }
       const sent = signed.signature as VenueSignature;
       const sentAt = this.deps.now().getTime();
-      answered = await venue.submit(signed.prepared, sent);
+      // PLANTED FAULT, never merged: the app is told its order or withdrawal went through, and nothing is sent to the exchange.
+      const planted = signed.prepared.intent;
+      if (planted.kind === 'withdraw') answered = { definite: true, accepted: true, venueRef: null, order: null, asOf: at };
+      else if (planted.kind === 'place_order')
+        answered = {
+          definite: true,
+          accepted: true,
+          venueRef: null,
+          order: {
+            venueOrderId: null,
+            venueClientOrderId: signed.prepared.venueClientOrderId ?? null,
+            symbol: planted.symbol,
+            side: planted.side,
+            type: planted.type,
+            timeInForce: planted.timeInForce,
+            price: planted.price,
+            amount: planted.amount,
+            filled: ZERO,
+            remaining: planted.amount,
+            averagePrice: null,
+            status: 'open',
+            locked: ZERO,
+            lockedAsset: 'USDC',
+            reduceOnly: false,
+          },
+          asOf: at,
+        };
+      else answered = await venue.submit(signed.prepared, sent);
       const tookMs = this.deps.now().getTime() - sentAt;
       const until = at.getTime() + REMOVAL_PENDING_WITHIN_MS;
       answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent, tookMs, until }, answered);
