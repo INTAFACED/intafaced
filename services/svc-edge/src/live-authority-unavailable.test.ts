@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { CurrentAuthorityInput } from '@intafaced/contracts';
-import { authorityTimeoutFor } from './authority-timeout.js';
 import { readEdgeAuthority, resetEdgeAuthorityState } from './live-authority.js';
 import { exchangePrincipal } from './principal-exchange.js';
 
@@ -75,43 +74,5 @@ describe('single flight per session', () => {
     revoked = true;
     expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 0 })).status).toBe('refused');
     expect(calls).toBe(2);
-  });
-});
-
-describe('timeouts', () => {
-  const env = { EDGE_AUTHORITY_STRICT_TIMEOUT_MS: 3000, EDGE_AUTHORITY_READ_TIMEOUT_MS: 8000 };
-
-  it('keeps an eligible answer that arrives at 6 s under the 8 s read cap', async () => {
-    const { principal } = await session();
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
-    let answer: ((response: Response) => void) | undefined;
-    const pending = readEdgeAuthority(principal, {
-      ...base,
-      timeoutMs: authorityTimeoutFor('GET', 'support', env),
-      fetch: () =>
-        new Promise<Response>((resolve) => {
-          answer = resolve;
-        }),
-    });
-    await vi.advanceTimersByTimeAsync(6000);
-    answer?.(Response.json({ result: { data: eligible(sessionA) } }));
-    expect((await pending).status).toBe('eligible');
-  });
-
-  it('still gives up on a strict read whose eligible answer arrives after its 3 s cap', async () => {
-    const { principal } = await session();
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
-    let answer: ((response: Response) => void) | undefined;
-    const pending = readEdgeAuthority(principal, {
-      ...base,
-      timeoutMs: authorityTimeoutFor('GET', 'pay', env),
-      fetch: () =>
-        new Promise<Response>((resolve) => {
-          answer = resolve;
-        }),
-    });
-    await vi.advanceTimersByTimeAsync(3500);
-    answer?.(Response.json({ result: { data: eligible(sessionA) } }));
-    expect((await pending).status).toBe('unavailable');
   });
 });

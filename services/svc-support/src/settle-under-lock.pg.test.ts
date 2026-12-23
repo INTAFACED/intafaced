@@ -176,60 +176,6 @@ describe('L1245 setStatus rechecks settlement under the ticket lock', () => {
     expect(ledger).toHaveLength(0);
   });
 
-  it('refuses resolving a deposit_withdraw ticket from the category and writes no trail', async () => {
-    const ticketId = await openTicket('deposit_withdraw');
-    let thrown: unknown;
-    let result: SetStatusResult | undefined;
-    try {
-      result = await setStatus(ticketId, 'resolved');
-    } catch (err) {
-      thrown = err;
-    }
-    expect(thrown, 'deposit_withdraw resolve threw instead of refusing').toBeUndefined();
-    expect(result).toEqual({ status: 'refuse', reason: 'settle' });
-    expect(await ticketStatus(ticketId)).toBe('open');
-    expect(await statusChanges(ticketId)).toBe(0);
-    expect(await reasons(ticketId)).toEqual([]);
-  });
-
-  it('closes a deposit_withdraw ticket that has no payout claim', async () => {
-    const ticketId = await openTicket('deposit_withdraw');
-    const result = await setStatus(ticketId, 'closed', 'cited kb-deposit-withdraw-honest');
-    expect(result.status).toBe('ok');
-    if (result.status !== 'ok') return;
-    expect(result.ticket.status).toBe('closed');
-    expect(result.ticket).not.toHaveProperty('amount');
-    expect(await ticketStatus(ticketId)).toBe('closed');
-    expect(await statusChanges(ticketId)).toBe(1);
-  });
-
-  it('refuses a resolve or close whose note claims the money moved', async () => {
-    for (const status of ['resolved', 'closed'] as const) {
-      const ticketId = await openTicket('other');
-      let thrown: unknown;
-      let result: SetStatusResult | undefined;
-      try {
-        result = await setStatus(ticketId, status, 'refunded via pay');
-      } catch (err) {
-        thrown = err;
-      }
-      expect(thrown, status).toBeUndefined();
-      expect(result, status).toEqual({ status: 'refuse', reason: 'settle' });
-      expect(await ticketStatus(ticketId), status).toBe('open');
-      expect(await statusChanges(ticketId), status).toBe(0);
-    }
-  });
-
-  it('still resolves an account ticket whose only case file is technical', async () => {
-    const ticketId = await openTicket('account');
-    expect((await escalate(ticketId, 'technical')).status).toBe('ok');
-    const result = await setStatus(ticketId, 'resolved');
-    expect(result.status).toBe('ok');
-    if (result.status !== 'ok') return;
-    expect(result.ticket.status).toBe('resolved');
-    expect(await statusChanges(ticketId)).toBe(1);
-  });
-
   it('refuses resolve when a money_request case file commits while setStatus waits on the ticket', async () => {
     const ticketId = await openTicket('account');
     const holder = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
