@@ -1,6 +1,7 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { collateralPar } from './standing';
 import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
+import type { VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { isPractice } from '../../../shared/practice';
 
 export interface WalletToken {
@@ -12,17 +13,25 @@ export interface WalletToken {
 export function walletTokens(
   native: { symbol: string; decimals: number } | null,
   list: { status: 'loading' } | { status: 'ready'; data: { tokens: readonly WalletToken[] } } | { status: 'failed' },
-  venue: { chainId: number; deposit: VenueDepositRoute | null },
+  venue: { chainId: number; deposit: VenueDepositRoute | null; payouts?: readonly VenueWithdrawalNetwork[] },
 ): WalletToken[] | null {
   const swapsHere = venue.chainId === APP_CHAIN_ID;
   if (swapsHere && list.status === 'loading') return null;
   const listed = swapsHere && list.status === 'ready' ? list.data.tokens : [];
   const paid = venue.deposit?.chainId === venue.chainId ? venue.deposit : null;
   const unlisted = paid && !listed.some((token) => token.address?.toLowerCase() === paid.token.toLowerCase()) ? paid : null;
+  const known = new Set([...listed.map((token) => token.address?.toLowerCase()), paid?.token.toLowerCase()]);
+  // External: a venue may pay out another token than it takes in, on another network than its own (Hyperliquid's test bridge has its own test USDC). It pays out only the coin it takes in.
+  const payouts = (venue.payouts ?? []).filter((to) => to.chainId === venue.chainId && !known.has(to.token.toLowerCase()));
   return [
     ...(native ? [{ address: null, symbol: native.symbol, decimals: native.decimals }] : []),
     ...listed.map((token) => ({ address: token.address, symbol: token.symbol, decimals: token.decimals })),
     ...(unlisted ? [{ address: unlisted.token, symbol: depositCoin(unlisted), decimals: unlisted.tokenDecimals }] : []),
+    ...payouts.map((to) => ({
+      address: to.token,
+      symbol: venue.deposit ? depositCoin(venue.deposit) : 'USDC',
+      decimals: to.tokenDecimals,
+    })),
   ];
 }
 

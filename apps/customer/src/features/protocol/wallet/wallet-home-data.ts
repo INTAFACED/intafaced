@@ -3,7 +3,7 @@ import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
-import { venueLines, walletLines, walletRowKey, useStanding, venueWithdrawalLines, type SourceLine } from '../../money';
+import { venueLines, walletLines, walletRowKey, useStanding, venueWithdrawalLines, type SourceLine, type WalletNetwork } from '../../money';
 import { useApi, useSession } from '../../session';
 import { venueApi, type VenueFill, type VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
@@ -22,6 +22,8 @@ export interface HeldRow {
   token: string | null;
   amount: string | null;
   valueUsd: string | null;
+  /** Set when the coin sits on another network than the one this page reads. */
+  network?: string;
 }
 
 export type Held =
@@ -37,16 +39,37 @@ function usePerpBid(asset: string, venueOn: boolean): string | null {
   return read.data?.value.bid ?? null;
 }
 
+/** What the venue paid out to this wallet on another network than its own: the person's money, wherever it landed. */
+function landedElsewhere(
+  networks: readonly WalletNetwork[],
+  chainId: number,
+  payouts: readonly { chainId: number; token: string }[] | undefined,
+) {
+  return networks.flatMap(({ chainId: on, name, data }) =>
+    on === chainId || !data?.ok
+      ? []
+      : data.rows
+          .filter((row) => payouts?.some((to) => to.chainId === on && to.token.toLowerCase() === row.token?.toLowerCase()))
+          .map((row) => ({ on, network: name, row })),
+  );
+}
+
 export function useWalletHeld(address: string, chainId: number, venue: VenueUp | null) {
   const network = networkLabel(chainId).name;
   const deposit = venue?.deposit ?? null;
   const read = useStanding(
     address,
     chainId,
-    { network, venue: venue?.venue.displayName ?? '', venueTest: venue?.test ?? false, deposit },
+    {
+      network,
+      venue: venue?.venue.displayName ?? '',
+      venueTest: venue?.test ?? false,
+      deposit,
+      withdrawalNetworks: venue?.withdrawalNetworks,
+    },
     'USD',
   );
-  const { wallet, standing, partner } = read;
+  const { wallet, networks, standing, partner } = read;
   const valued = standing.parts.find((part) => part.id === 'wallet')?.rows ?? [];
   const data = wallet.data;
   const gasSymbol = nativeCurrency(chainId)?.symbol ?? 'ETH';
@@ -82,7 +105,14 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
             asOf: data.asOf,
             coin: rowOf(coinRow, coinSymbol, paid !== null),
             gas: { ...gas, valueUsd: gasUsd },
-            others: data.rows.filter((row) => row !== coinRow && row !== gasRow).map((row) => ({ ...row, valueUsd: valueOf(row.token) })),
+            others: [
+              ...data.rows.filter((row) => row !== coinRow && row !== gasRow).map((row) => ({ ...row, valueUsd: valueOf(row.token) })),
+              ...landedElsewhere(networks, chainId, venue?.withdrawalNetworks).map(({ on, network, row }) => ({
+                ...row,
+                network,
+                valueUsd: valued.find((held) => held.key === walletRowKey(on, row.token))?.valueUsd ?? null,
+              })),
+            ],
           };
         })();
   const trading = standing.parts.find((part) => part.id === 'venue');

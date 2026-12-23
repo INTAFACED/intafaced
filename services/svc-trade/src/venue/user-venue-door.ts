@@ -1165,6 +1165,7 @@ export class UserVenueDoor {
       entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
       withdrawalChainId: withdrawalChainOf(venue.venue),
+      withdrawalNetworks: venue.venue.withdrawalNetworks ?? [],
       scheduledCancel: venue.venue.scheduledCancel
         ? {
             minLeadMs: venue.venue.scheduledCancel.minLeadMs,

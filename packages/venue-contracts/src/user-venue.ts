@@ -1443,6 +1443,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
   readonly withdrawalChainId?: number;
+  /** Every network and token a withdrawal can arrive as, so a wallet that received one counts it. */
+  readonly withdrawalNetworks?: readonly UserVenueWithdrawalNetwork[];
   readonly withdrawalDecimals?: number;
 }
 

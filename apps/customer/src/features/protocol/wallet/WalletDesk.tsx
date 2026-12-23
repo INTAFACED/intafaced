@@ -360,7 +360,7 @@ function Assets({
               const share = shareOf(row.valueUsd, value.total);
               const price = priceOf(row);
               return (
-                <tr key={row.token ?? row.symbol} data-asset={row.symbol}>
+                <tr key={`${row.network ?? ''}:${row.token ?? row.symbol}`} data-asset={row.symbol}>
                   <th scope="row">
                     <a className="wl-asset" href={coinHref(row.symbol)}>
                       <Coin asset={row.symbol} />
@@ -368,7 +368,7 @@ function Assets({
                     </a>
                   </th>
                   <td>{use(row)}</td>
-                  <td data-wide="">{network}</td>
+                  <td data-wide="">{row.network ?? network}</td>
                   <td data-end="">
                     {row.amount === null ? (
                       <span className="wl-quiet">{t('chainUnread')}</span>

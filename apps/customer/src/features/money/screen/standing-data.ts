@@ -8,7 +8,7 @@ import { APP_CHAIN_ID, nativeCurrency, networkLabel } from '../../protocol';
 import { useOwnerReader, type VenueDepositRoute } from '../../protocol';
 import { usePolled } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
-import type { VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueListedWithdrawal, VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import { useVenueApi } from '../../trade';
 import type { VenueStakingAccount, VenueVaultHoldings } from '../../trade';
@@ -55,12 +55,16 @@ export function useWalletRead(
   chainId: number,
   deposit: VenueDepositRoute | null,
   pools: ReturnType<typeof usePoolTokens>,
-  { asked = true, everyMs = READ_EVERY_MS } = {},
+  {
+    asked = true,
+    everyMs = READ_EVERY_MS,
+    payouts,
+  }: { asked?: boolean; everyMs?: number; payouts?: readonly VenueWithdrawalNetwork[] } = {},
 ) {
   const reader = useOwnerReader(owner, chainId);
   const tokens = useMemo(
-    () => (asked ? walletTokens(nativeCurrency(chainId), pools, { chainId, deposit }) : null),
-    [asked, pools, chainId, deposit],
+    () => (asked ? walletTokens(nativeCurrency(chainId), pools, { chainId, deposit, payouts }) : null),
+    [asked, pools, chainId, deposit, payouts],
   );
   const node: NodeRead | null = reader ? (method, params) => reader.read(method, params) : null;
   const key = `${owner}:${chainId}:${reader?.via ?? 'reader-loading'}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.address ?? token.symbol).join(',')}`;
@@ -79,11 +83,21 @@ export function useWalletRead(
 }
 
 /** The wallet on the venue's network, and on the app's own network, the one Receive gives, when the two differ. */
-function useWalletNetworks(owner: string, chainId: number, network: string, deposit: VenueDepositRoute | null) {
+function useWalletNetworks(
+  owner: string,
+  chainId: number,
+  network: string,
+  deposit: VenueDepositRoute | null,
+  payouts?: readonly VenueWithdrawalNetwork[],
+) {
   const pools = usePoolTokens();
   const both = chainId !== APP_CHAIN_ID;
-  const { read: wallet, canAsk: canAskHere } = useWalletRead(owner, chainId, deposit, pools);
-  const { read: other, canAsk } = useWalletRead(owner, APP_CHAIN_ID, deposit, pools, { asked: both, everyMs: OTHER_NETWORK_EVERY_MS });
+  const { read: wallet, canAsk: canAskHere } = useWalletRead(owner, chainId, deposit, pools, { payouts });
+  const { read: other, canAsk } = useWalletRead(owner, APP_CHAIN_ID, deposit, pools, {
+    asked: both,
+    everyMs: OTHER_NETWORK_EVERY_MS,
+    payouts,
+  });
   const unlisted = pools.status === 'failed' && pools.failure.code !== NO_POOLS_HERE;
   const networks = useMemo<WalletNetwork[]>(
     () => [
@@ -170,7 +184,8 @@ export function movingPart(snapshot: WithdrawalSnapshot): PartRead | null {
   const { data: read, failure } = snapshot;
   if (!read) return failure ? null : { state: 'reading' };
   if (failure) return { state: 'unread' };
-  const pending = pendingWithdrawals(snapshot);
+  // One without an answer may still be in the trading account's own balance, so counting it here could count it twice.
+  const pending = pendingWithdrawals(snapshot).filter((w) => !w.unanswered);
   if (pending.length === 0) return null;
   return { state: 'read', asOf: read.asOf, rows: pending.map((w) => ({ asset: w.asset, amount: w.amount, key: `withdrawal:${w.nonce}` })) };
 }
@@ -304,10 +319,16 @@ export function usePartnerStanding(unit: 'USD' | 'BTC') {
 export function useStanding(
   owner: string,
   chainId: number,
-  names: { network: string; venue: string; venueTest: boolean; deposit: VenueDepositRoute | null },
+  names: {
+    network: string;
+    venue: string;
+    venueTest: boolean;
+    deposit: VenueDepositRoute | null;
+    withdrawalNetworks?: readonly VenueWithdrawalNetwork[] | undefined;
+  },
   unit: 'USD' | 'BTC',
 ) {
-  const { wallet, networks } = useWalletNetworks(owner, chainId, names.network, names.deposit);
+  const { wallet, networks } = useWalletNetworks(owner, chainId, names.network, names.deposit, names.withdrawalNetworks);
   const snapshot = useVenueRead(owner);
   const venue = snapshot.failure ? { ...snapshot, data: null } : snapshot;
   const withdrawals = useWithdrawalsRead(owner);

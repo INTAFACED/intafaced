@@ -169,6 +169,8 @@ function stateWord(line: SourceLine, t: T): string {
     case 'failed':
       return t('Failed');
     case 'pending':
+      if (line.detail?.kind === 'withdrawal' && line.detail.slow)
+        return t(line.detail.slow === 'late' ? 'Taking longer than usual' : 'No answer yet');
       return t('Pending');
     case 'confirming':
       return line.detail?.kind === 'confirming'
@@ -375,6 +377,7 @@ function drawLine(line: SourceLine, owner: string | null, hold: Entry['facts'][n
       detail: to,
       facts: some(
         { label: t('Detail'), value: to },
+        detail.network ? { label: t('Network'), value: detail.network } : null,
         { label: t('Venue fee'), value: known(detail.fee) },
         { label: t('Network fee'), value: known(detail.networkFee) },
       ),

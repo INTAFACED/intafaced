@@ -229,6 +229,8 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   Cancelled: 'Cancelled',
   Failed: 'Failed',
   Pending: 'Pending',
+  'Taking longer than usual': 'Taking longer than usual',
+  'No answer yet': 'No answer yet',
   'Not credited': 'Not credited',
   'Confirming {count} of {required}': 'Confirming {count} of {required}',
   '{amount} base units of {asset}': '{amount} base units of {asset}',

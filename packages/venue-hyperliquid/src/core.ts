@@ -12,7 +12,7 @@ import {
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
-import { FastWithdrawals } from './fast-withdrawal.js';
+import { FAST_WITHDRAWAL_CHAINS, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -327,6 +327,12 @@ export abstract class HyperliquidCore {
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
+      withdrawalNetworks: [
+        HL_TESTNET_BRIDGE_PAYS,
+        ...(options.fastWithdrawals
+          ? FAST_WITHDRAWAL_CHAINS.map(({ chainId, network, token, tokenDecimals }) => ({ chainId, network, token, tokenDecimals }))
+          : []),
+      ],
       withdrawalDecimals: WITHDRAW_DECIMALS,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);

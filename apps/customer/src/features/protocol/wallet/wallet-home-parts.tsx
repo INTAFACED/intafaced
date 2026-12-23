@@ -344,7 +344,12 @@ export function InYourWallet({
             <HeldLine row={held.coin} sub={t('tokenSub')} cents t={t} />
             <HeldLine row={held.gas} sub={t('ethSub')} t={t} />
             {held.others.map((row) => (
-              <HeldLine key={row.token} row={row} t={t} />
+              <HeldLine
+                key={`${row.network ?? ''}:${row.token}`}
+                row={row}
+                sub={row.network ? t('heldOn', { network: row.network }) : undefined}
+                t={t}
+              />
             ))}
           </Rows>
         )}

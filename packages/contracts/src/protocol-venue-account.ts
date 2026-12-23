@@ -45,6 +45,17 @@ export const venueBalancesSchema = z.object({
   value: z.array(z.object({ asset: z.string(), free: decimal, locked: decimal, total: decimal })),
 });
 
+/** The network a withdrawal arrives on, and the token it arrives as. */
+export const venueWithdrawalNetworkSchema = z.object({
+  chainId: z.number().int().positive(),
+  network: z.string().min(1),
+  token: address,
+  tokenDecimals: z.number().int().min(0).max(18),
+});
+export type VenueWithdrawalNetwork = z.infer<typeof venueWithdrawalNetworkSchema>;
+
+const arrivalSeconds = z.number().int().positive().nullable();
+
 export const venueWithdrawalSchema = z.object({
   nonce: z.string(),
   asset: z.string(),
@@ -55,8 +66,30 @@ export const venueWithdrawalSchema = z.object({
   networkFee: maybeKnown,
   txHash: z.string().optional(),
   requestedAt: z.string().optional(),
+  leftAt: z.string().optional(),
+  arrivedAt: z.string().optional(),
+  arrivesOn: venueWithdrawalNetworkSchema.optional(),
+  arrivalSeconds: arrivalSeconds.optional(),
+  unanswered: z.literal(true).optional(),
 });
 export type VenueWithdrawal = z.infer<typeof venueWithdrawalSchema>;
+
+const LATE_AFTER_SECONDS = 180;
+const USUAL_SECONDS_UNKNOWN = 300;
+
+/** A withdrawal is late once it has taken three times what its way usually takes, and never before three minutes. */
+export function withdrawalLate(usualSeconds: number | null | undefined, sentAt: string, now: number): boolean {
+  const waited = (now - Date.parse(sentAt)) / 1000;
+  return waited > Math.max(LATE_AFTER_SECONDS, 3 * (usualSeconds ?? USUAL_SECONDS_UNKNOWN));
+}
+
+export const venueFastWithdrawalSchema = venueWithdrawalNetworkSchema.extend({
+  networkFee: decimal,
+  openingFee: decimal,
+  sendFee: decimal,
+  arrivalSeconds,
+});
+export type VenueFastWithdrawal = z.infer<typeof venueFastWithdrawalSchema>;
 export const venueWithdrawalTermsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -64,7 +97,9 @@ export const venueWithdrawalTermsSchema = z.object({
     asset: z.string(),
     fee: maybeKnown,
     networkFee: maybeKnown,
-    arrivalSeconds: z.number().int().positive().nullable(),
+    arrivalSeconds,
+    arrivesOn: venueWithdrawalNetworkSchema.optional(),
+    fast: z.array(venueFastWithdrawalSchema).optional(),
   }),
 });
 export type VenueWithdrawalTerms = z.infer<typeof venueWithdrawalTermsSchema>['value'];

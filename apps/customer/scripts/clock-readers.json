@@ -72,6 +72,7 @@
     "src/features/money/screen/wallet-read-unconnected.dom.test.tsx",
     "src/features/money/screen/where-it-sits-locked.render.test.tsx",
     "src/features/money/screen/where-tiles.render.test.tsx",
+    "src/features/money/screen/withdrawal-in-flight.render.test.tsx",
     "src/features/money/spaces/IncomeSorter.render.test.tsx",
     "src/features/money/spaces/SpacesRoom.render.test.tsx",
     "src/features/money/statement-centre-model.test.ts",

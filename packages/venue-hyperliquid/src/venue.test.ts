@@ -2252,6 +2252,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
+  // The bridge's own test token on the network it pays on: the token its deposits take.
+  const BRIDGE_PAYS = {
+    chainId: 421614,
+    network: 'Arbitrum Sepolia',
+    token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+    tokenDecimals: 6,
+  };
+
   // Catches: a paid withdrawal read as not found, or another one taken for it; the venue's answer is untyped JSON, so only its recorded shape shows the nonce is the signed one times 1000.
   it('a withdrawal the bridge paid, by the exact nonce it was signed with and its payout transaction; a miss is null', async () => {
     const fake = fakeVenue();
@@ -2273,6 +2281,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
+      arrivesOn: BRIDGE_PAYS,
+      arrivalSeconds: 300,
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
@@ -2286,6 +2296,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         fee: { known: false },
         networkFee: { known: true, value: a('1') },
         arrivalSeconds: 300,
+        arrivesOn: BRIDGE_PAYS,
       });
     }
     await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });

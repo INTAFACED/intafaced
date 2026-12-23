@@ -12,6 +12,7 @@ import {
   MoveMoneyForm,
   moveCanGo,
   Note,
+  PanelLink,
   Receipt,
   RouteBox,
   Row,
@@ -20,18 +21,19 @@ import {
   StatusWord,
   TextField,
   type Line,
+  TextKey,
   type MoveKind,
   type Place,
 } from '@intafaced/ui/app';
 import { sleep } from '@intafaced/contracts/sleep';
-import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import { withdrawalLate, type VenueDeposit, type VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import type { OwnMoveView } from '@intafaced/contracts/bank-trading-account-reads';
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_RECORD, BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { useSession } from '../../session';
 import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { useResource } from '../../../shared/resource';
-import { useMounted } from '../../../shared/outside';
+import { useMounted, useNow } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime, stamp } from '../../../shared/time';
 import { DESK_PATH } from '../../../app/way-in';
@@ -56,7 +58,7 @@ import {
   useConnectWallet,
   useVenueDepositRoute,
   useWallet,
-  WITHDRAWAL_FOLLOW_EVERY_MS,
+  walletHides,
   WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
 } from '../../protocol';
@@ -77,20 +79,26 @@ import { addMoneyCopy } from '../add-money-copy';
 import { moveOpensAt, type MovePart } from '../screen/money-part';
 import {
   MOVE_PLACES,
+  WAY_CHANGED,
+  arrivesOf,
   balanceAfter,
   belowMinimum,
-  feeRow,
+  defaultWay,
   receiptFees,
   floorPlaces,
   followDeposit,
+  followEvery,
   followWithdrawal,
   quickTyped,
   retryAsk,
   sendVenueWithdrawal,
   withdrawKey,
+  withdrawWays,
   type MoveTab,
   type WithdrawAsk,
+  type WithdrawWay,
 } from './move-flow';
+import { arrivesIn, known, wayFees, wayName } from './way-words';
 import {
   askSpending,
   sendFromSpending,
@@ -115,6 +123,8 @@ type T = ReturnType<typeof moveCopy.useCopy>['t'];
 const SPENDING_COIN = 'USDC';
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
+const FOLLOW_LONG_MS = 60 * 60_000;
+const LATE_CHECK_MS = 5_000;
 const QUICK = ['100', '250', 'Half', 'Max'] as const;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
@@ -129,6 +139,7 @@ type Done =
       asked: string;
       asset: string;
       destination: string;
+      way: WithdrawWay;
       at: string;
       record: VenueWithdrawal | null;
       saved?: string | true;
@@ -138,6 +149,7 @@ type Step =
   | { kind: 'assets' }
   | { kind: 'partner' }
   | { kind: 'pick'; side: 'from' | 'to' }
+  | { kind: 'way' }
   | { kind: 'account' }
   | { kind: 'stepUp'; tab: 'withdraw' | 'pay'; ask: WithdrawAsk }
   | { kind: 'spendingStepUp'; ask: SpendingAsk; again: boolean }
@@ -157,6 +169,7 @@ type Step =
       kind: 'refused';
       body: string;
       code?: string;
+      next?: string;
       retry?: { tab: 'withdraw' | 'pay'; ask: WithdrawAsk };
       retrySpending?: { ask: SpendingAsk; again: boolean };
     }
@@ -191,29 +204,13 @@ function backLabel(t: T): string {
   return t('Done');
 }
 
-function arrivesIn(seconds: number | null, t: T): string {
-  if (seconds === null) return t('Line not known');
-  return seconds < 45
-    ? t('Line arrives seconds', { count: seconds })
-    : t('Line arrives minutes', { count: Math.max(1, Math.round(seconds / 60)) });
-}
-
-function known(fee: { known: true; value: string } | { known: false } | undefined, asset: string, t: T): string {
-  return fee && fee.known ? `${num.exactPrice(fee.value)} ${asset}` : t('Line not known');
-}
-
 function venueFeeText(terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset: string, t: T): string {
   if (!terms || terms.fee.known) return known(terms?.fee, asset, t);
   return t(terms.networkFee.known ? 'Line no fee besides' : 'Line not published');
 }
 
-function feeLine(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset: string, test: boolean, t: T): Line {
-  const row = feeRow(read);
-  const label = row.label === 'both' ? t('Line fees') : t('Line network fee');
-  return {
-    label,
-    value: row.amount === null ? t('Line not known') : <InTest test={test}>{`${num.exactPrice(row.amount)} ${asset}`}</InTest>,
-  };
+function wayFeeLines(way: WithdrawWay, fees: Pick<VenueWithdrawal, 'fee' | 'networkFee'>, asset: string, test: boolean, t: T): Line[] {
+  return wayFees(way, fees, asset, t).map(({ label, value }) => ({ label, value: <InTest test={test}>{value}</InTest> }));
 }
 
 function InTest({ test: _test, children }: { test: boolean; children: ReactNode }) {
@@ -280,6 +277,9 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
     `move-terms:${owner ?? ''}:${venue?.asset ?? ''}`,
   );
   const termsNow = terms.resource.status === 'ready' && terms.resource.data ? terms.resource.data.value : null;
+  const ways = withdrawWays(termsNow);
+  const hides = (chainId: number) => walletHides(wallet.connected?.info.rdns, chainId);
+  const [wayChosen, setWayChosen] = useState<string | null>(null);
   const pay = useResource((signal) => api.call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), `move-pay:${userId ?? ''}:${revision}`);
   const summary = pay.resource.status === 'ready' ? pay.resource.data : null;
   const payIn = summary && !('unset' in summary.payIn) ? summary.payIn : null;
@@ -293,6 +293,23 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
   ];
   const startOffered = tabs.some((k) => k.id === start);
   const [tab, setTab] = useState<MoveTab>(startOffered ? start : 'deposit');
+  const way = tab === 'withdraw' ? (ways.find((w) => w.id === wayChosen) ?? defaultWay(ways, hides)) : (ways.at(-1) ?? ways[0]);
+  const landsAsDeposited =
+    way.token === null ||
+    (routeOk !== null && way.chainId === routeOk.chainId && way.token.address.toLowerCase() === routeOk.token.toLowerCase());
+  const landingRead = useResource(
+    async () => {
+      const { token, chainId } = way;
+      if (!owner || landsAsDeposited || token === null || chainId === null || wallet.chainId !== chainId)
+        return { ok: true as const, data: null };
+      const coins = [{ address: token.address, symbol: venueCoin, decimals: token.decimals }];
+      const read = await readWallet((method, params) => wallet.read(method, params), chainId, owner, coins);
+      return { ok: true as const, data: read.ok && read.unread.length === 0 ? (read.rows[0]?.amount ?? '0') : null };
+    },
+    `move-landing:${owner ?? ''}:${way.chainId}:${way.token?.address ?? ''}:${landsAsDeposited}:${wallet.chainId}:${revision}`,
+  );
+  const landing = landingRead.resource.status === 'ready' ? landingRead.resource.data : null;
+  const landingHeld = landsAsDeposited ? walletHeld : landing;
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const fromChosen = useRef(false);
   const spendingFree = coin === SPENDING_COIN ? (partnerFreeOf(held.data, SPENDING_COIN)?.free ?? null) : null;
@@ -348,7 +365,13 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
       name: t('Place trading'),
       sub: venueRead.resource.status === 'loading' ? t('Reading') : t('Line not known'),
       icon: 'trade',
-      ...(venue ? { available: floorPlaces(askable(venue, termsNow?.fee.known ? termsNow.fee.value : null)) } : {}),
+      ...(venue
+        ? {
+            available: floorPlaces(
+              askable(way.route ? { withdrawable: venue.withdrawable } : venue, way.fees.fee.known ? way.fees.fee.value : null),
+            ),
+          }
+        : {}),
       masked: hide,
     },
     spending: {
@@ -415,7 +438,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
   const plain = (children: ReactNode, foot?: ReactNode) => (
     <Sheet title={t('Title')} onClose={onClose} tabs={seg} foot={foot}>
       {children}
-      {fromSpending ? <BetaMoney chainId={APP_CHAIN_ID} /> : routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
+      {fromSpending ? <BetaMoney chainId={APP_CHAIN_ID} /> : routeOk ? <BetaMoney chainId={way.chainId ?? routeOk.chainId} /> : null}
     </Sheet>
   );
 
@@ -504,7 +527,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
     if (!allowed.ok) return setStep(connectFirst(allowed, kind, { amount: num.exactPrice(amount), asset: venueCoin }));
     const key = kind === 'pay' ? manualMoveKey(owner, Date.now()) : withdrawKey(owner, Date.now());
     const destination = kind === 'pay' && payIn ? payIn.address.toLowerCase() : owner;
-    setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key } });
+    setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key, way } });
   }
 
   function askFromSpending() {
@@ -566,6 +589,17 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
         body: sent.status === 'rejected' ? t('Refused wallet rejected') : t('Refused wallet failed', { detail: sent.detail }),
         ...(again ? { retry: { tab: kind, ask: again } } : {}),
       });
+    const changed = sent.kind === 'refused' && sent.code ? WAY_CHANGED[sent.code] : undefined;
+    if (sent.kind === 'refused' && changed) {
+      if (changed === 'Way closed') setWayChosen(null);
+      terms.reload();
+      return setStep({
+        kind: 'refused',
+        body: t(changed, { network: ask.way.network ?? '' }),
+        code: sent.code,
+        next: t('Way see again'),
+      });
+    }
     if (sent.kind === 'refused')
       return setStep({
         kind: 'refused',
@@ -587,7 +621,17 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
     const at = new Date().toISOString();
     const receipt = (record: VenueWithdrawal | null): Step => ({
       kind: 'receipt',
-      done: { tab: kind, nonce: sent.nonce, asked: ask.amount, asset: ask.asset, destination: ask.destination, at, record, saved },
+      done: {
+        tab: kind,
+        nonce: sent.nonce,
+        asked: ask.amount,
+        asset: ask.asset,
+        destination: ask.destination,
+        way: ask.way,
+        at,
+        record,
+        saved,
+      },
     });
     const accepted = sent.kind === 'sent';
     setStep(accepted ? receipt(null) : { kind: 'following', reference: sent.nonce });
@@ -599,8 +643,8 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
       sent.nonce,
       {
         pause: sleep,
-        every: WITHDRAWAL_FOLLOW_EVERY_MS,
-        until: Date.now() + WITHDRAWAL_FOLLOW_MS,
+        every: (waitedMs) => followEvery(ask.way.route !== undefined, waitedMs),
+        until: Date.now() + (accepted ? FOLLOW_LONG_MS : WITHDRAWAL_FOLLOW_MS),
         alive: () => mounted.current,
         onRecord: (record) => setStep(receipt(record)),
       },
@@ -617,8 +661,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
         chainId={routeOk?.chainId ?? null}
         readReceipt={wallet.receipt}
         tradingNow={venue?.withdrawable ?? null}
-        walletNow={walletHeld}
-        terms={termsNow}
+        walletNow={landsAsDeposited ? (walletHeld ?? 'reading') : landing}
         test={test}
         back={back}
         onClose={onClose}
@@ -760,7 +803,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
           </Key>
         ) : (
           <Key variant="grey" onClick={() => setStep({ kind: 'form' })}>
-            {t('Try again')}
+            {step.next ?? t('Try again')}
           </Key>
         )}
       </Sheet>
@@ -820,6 +863,34 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
       </Sheet>
     );
   }
+
+  if (step.kind === 'way')
+    return (
+      <Sheet title={t('Pick way')} onClose={() => setStep({ kind: 'form' })}>
+        <Rows label={t('Pick way')}>
+          {ways.map((w) => (
+            <li key={w.id} data-way={w.id}>
+              <Row
+                name={wayName(w, t)}
+                sub={[
+                  ...(w.id === way.id ? [t('Way chosen')] : []),
+                  arrivesIn(w.arrivalSeconds, t),
+                  ...(w.chainId !== null && hides(w.chainId) ? [t('Way hidden short')] : []),
+                ].join(' · ')}
+                value={known(w.fees.networkFee, venueCoin, t)}
+                note={t('Line network fee')}
+                chevron
+                onPress={() => {
+                  setWayChosen(w.id);
+                  setProblem(null);
+                  setStep({ kind: 'form' });
+                }}
+              />
+            </li>
+          ))}
+        </Rows>
+      </Sheet>
+    );
 
   if (step.kind === 'account') {
     const moves: Line[] =
@@ -1116,9 +1187,49 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
     { label: t('Line network fee'), value: known(termsNow?.networkFee, venueCoin, t) },
     arrives,
   ];
-  const taken = termsNow?.networkFee.known ? termsNow.networkFee.value : null;
-  const walletAfter = after(walletHeld, taken ?? '0');
+  const wayTaken = way.fees.networkFee.known ? way.fees.networkFee.value : null;
+  const walletAfter = after(landingHeld, wayTaken ?? '0');
   const walletAfterText = walletAfter === null ? t('Line not known') : `${num.exactPrice(walletAfter)} ${venueCoin}`;
+  const termsReading = terms.resource.status === 'loading';
+  const moving = typedAmount !== null && /[1-9]/.test(typedAmount) ? typedAmount : null;
+  const landingAmount = moving === null ? null : arrivesOf(moving, way.fees);
+  const tooSmall = tab === 'withdraw' && moving !== null && wayTaken !== null && landingAmount === null;
+  const hidden = tab === 'withdraw' && way.chainId !== null && hides(way.chainId);
+  const shownWay = hidden ? ways.find((w) => w.chainId !== null && !hides(w.chainId)) : undefined;
+  const withdrawLines: Line[] = termsReading
+    ? [t('Line network'), t('Line arrives'), t('Line network fee')].map((label) => ({ label, value: t('Reading') }))
+    : [
+        ...(way.network === null && ways.length === 1
+          ? []
+          : [
+              {
+                label: t('Line network'),
+                value:
+                  ways.length > 1 ? (
+                    <PanelLink onPress={() => setStep({ kind: 'way' })}>
+                      <span data-testid="move-way" data-way={way.id}>
+                        {way.network ?? wayName(way, t)}
+                      </span>
+                    </PanelLink>
+                  ) : (
+                    <span data-testid="move-way" data-way={way.id}>
+                      {way.network}
+                    </span>
+                  ),
+              },
+            ]),
+        { label: t('Line arrives'), value: arrivesIn(way.arrivalSeconds, t) },
+        ...wayFeeLines(way, way.fees, venueCoin, test, t),
+        ...(landingAmount === null ? [] : [{ label: t('Line you get'), value: `${num.exactPrice(landingAmount)} ${venueCoin}` }]),
+        ...(!landsAsDeposited && landingHeld === null
+          ? []
+          : [
+              {
+                label: t('Line wallet after'),
+                value: mask(walletAfter !== null && wayTaken === null ? t('Line up to', { amount: walletAfterText }) : walletAfterText),
+              },
+            ]),
+      ];
   if (tab === 'pay') {
     if (pay.resource.status === 'loading') return plain(<Note center tight disc="clock" name={t('Reading')} />);
     if (pay.resource.status === 'failed')
@@ -1148,14 +1259,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
               ...payoutLines,
               { label: t('Line partner fee'), value: summary?.partnerFee ? `${summary.partnerFee} ${venueCoin}` : t('Line not known') },
             ]
-          : [
-              arrives,
-              feeLine(termsNow, venueCoin, test, t),
-              {
-                label: t('Line wallet after'),
-                value: mask(walletAfter !== null && taken === null ? t('Line up to', { amount: walletAfterText }) : walletAfterText),
-              },
-            ]
+          : withdrawLines
       }
       currency={venueCoin}
       decimals={MOVE_PLACES}
@@ -1163,15 +1267,34 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
       onTo={() => setStep({ kind: 'pick', side: 'to' })}
       note={entryNote}
       extra={
-        problem || (tab === 'withdraw' && unfinishedDoors.length > 0) ? (
+        problem || tab === 'withdraw' ? (
           <>
             {problem ? <ErrLine>{problem}</ErrLine> : null}
+            {tooSmall ? <ErrLine>{t('Way too small', { amount: num.exactPrice(wayTaken ?? '0'), asset: venueCoin })}</ErrLine> : null}
+            {hidden ? (
+              <div data-testid="move-way-hidden">
+                <ErrLine
+                  action={
+                    shownWay ? (
+                      <TextKey onPress={() => setWayChosen(shownWay.id)}>{t('Way use', { network: shownWay.network ?? '' })}</TextKey>
+                    ) : undefined
+                  }
+                >
+                  {t('Way hidden', { wallet: wallet.connected?.info.name ?? t('Place wallet'), network: way.network ?? '' })}
+                </ErrLine>
+              </div>
+            ) : null}
+            {tab === 'withdraw' && termsNow?.fast?.length === 0 ? (
+              <p className="app-label app-t2" data-testid="move-way-fallback">
+                {t('Way fallback')}
+              </p>
+            ) : null}
             {tab === 'withdraw' ? unfinishedDoors : null}
           </>
         ) : undefined
       }
     />,
-    moveCanGo(typed, places.trading, MOVE_PLACES) ? (
+    moveCanGo(typed, places.trading, MOVE_PLACES) && !tooSmall && !(tab === 'withdraw' && termsReading) ? (
       <Key variant="lime" wide="money-last-step" onClick={() => void askPayout(tab === 'pay' ? 'pay' : 'withdraw')}>
         {t(tab === 'pay' ? 'Go pay' : 'Go withdraw', {
           amount: num.exactPrice(typedAmount ?? '0'),
@@ -1393,7 +1516,6 @@ function MoveReceipt({
   readReceipt,
   tradingNow,
   walletNow,
-  terms,
   test,
   back,
   onClose,
@@ -1404,8 +1526,8 @@ function MoveReceipt({
   chainId: number | null;
   readReceipt: ReturnType<typeof useWallet>['receipt'];
   tradingNow: string | null;
-  walletNow: string | null;
-  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null;
+  /** Null when this wallet can't be read on the network the money lands on. */
+  walletNow: string | 'reading' | null;
   test: boolean;
   back: string;
   onClose: () => void;
@@ -1418,6 +1540,9 @@ function MoveReceipt({
     `move-paid:${hash ?? ''}:${done.record?.status ?? ''}`,
   );
   const gas = paid.resource.status === 'ready' && paid.resource.data?.fee.known ? paid.resource.data.fee : null;
+  const underWay = (done.tab === 'withdraw' || done.tab === 'pay') && (done.record === null || done.record.status === 'pending');
+  const now = useNow(underWay ? LATE_CHECK_MS : null);
+  let late: string | null = null;
   const { hideBalances } = usePreferences();
   const balance = (amount: string | null, asset: string) =>
     hideBalances ? '••••' : amount === null ? t('Reading') : `${num.exactPrice(floorPlaces(amount))} ${asset}`;
@@ -1489,18 +1614,51 @@ function MoveReceipt({
     at = r?.requestedAt ?? done.at;
     title = t(`Receipt ${word} ${r?.status === 'done' ? 'done' : r?.status === 'failed' ? 'failed' : 'waiting'}` as 'Receipt pay done');
     tone = r?.status === 'done' ? 'done' : r?.status === 'failed' ? 'plain' : 'waiting';
+    const { way } = done;
+    const usual = r?.arrivalSeconds ?? way.arrivalSeconds;
+    const slow = underWay && withdrawalLate(usual, done.at, now);
+    const time = (iso: string) => clockTime(Date.parse(iso), zone);
+    late = slow ? t(usual === null ? 'Late body' : 'Late body usual', { usual: arrivesIn(usual, t).toLowerCase() }) : null;
     status =
       r?.status === 'done'
-        ? t('Status done', { time: clockTime(Date.parse(at), zone) })
+        ? r.arrivedAt
+          ? t('Status arrived', { time: time(r.arrivedAt) })
+          : t('Status done', { time: time(at) })
         : r?.status === 'failed'
           ? t('Status failed')
-          : t('Status pending');
+          : slow
+            ? t('Status late')
+            : r?.leftAt
+              ? t('Status left')
+              : t('Status pending');
+    const fees = receiptFees(r, way.fees);
+    const network = r?.arrivesOn?.network ?? way.network;
+    const got = arrivesOf(amount, fees);
     lines = [
       { label: t('Line from'), value: t('Place trading') },
       { label: t('Line to'), value: done.tab === 'pay' ? t('Place spending') : t('Place wallet') },
+      ...(network === null ? [] : [{ label: t('Line network'), value: network }]),
       { label: t('Line amount'), value: `${num.exactPrice(amount)} ${asset}` },
-      feeLine(receiptFees(r, terms), asset, test, t),
-      ...(done.tab === 'pay' ? [] : [{ label: t('Line wallet now'), value: balance(walletNow, asset) }]),
+      ...wayFeeLines({ ...way, openingFee: null, sendFee: null }, fees ?? way.fees, asset, test, t),
+      ...(way.route && fees?.fee.known ? [{ label: t('Line venue fee'), value: `${num.exact(fees.fee.value)} ${asset}` }] : []),
+      ...(got === null || r?.status === 'failed'
+        ? []
+        : [{ label: t(r?.status === 'done' ? 'Line you got' : 'Line you get'), value: `${num.exactPrice(got)} ${asset}` }]),
+      ...(way.route && r?.status !== 'failed'
+        ? [
+            {
+              label: t('Line left'),
+              value: r?.leftAt ? time(r.leftAt) : r?.status === 'done' ? t('Line not known') : t('Line left waiting'),
+            },
+            {
+              label: t('Line arrived'),
+              value: r?.arrivedAt ? time(r.arrivedAt) : t('Line arrived waiting', { usual: arrivesIn(usual, t).toLowerCase() }),
+            },
+          ]
+        : []),
+      ...(done.tab === 'pay' || walletNow === null
+        ? []
+        : [{ label: t('Line wallet now'), value: balance(walletNow === 'reading' ? null : walletNow, asset) }]),
       ...(typeof done.saved === 'string' ? [{ label: t('Line record'), value: t('Line record failed', { detail: done.saved }) }] : []),
     ];
   }
@@ -1534,7 +1692,16 @@ function MoveReceipt({
         backLabel={back}
         onBack={onClose}
         onClose={onClose}
-        after={<Door href="/money/activity">{t('See activity')}</Door>}
+        after={
+          <>
+            {late === null ? null : (
+              <div data-testid="move-late" role="status">
+                <Note tight disc="clock" name={t('Status late')} sub={late} />
+              </div>
+            )}
+            <Door href="/money/activity">{t('See activity')}</Door>
+          </>
+        }
       />
     </div>
   );
