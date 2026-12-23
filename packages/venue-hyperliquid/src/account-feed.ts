@@ -4,9 +4,10 @@ export type Fields = { readonly [key: string]: Json };
 export const isObj = (v: unknown): v is { [key: string]: Json } => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export interface AccountSubscription {
-  readonly type: 'clearinghouseState' | 'openOrders' | 'spotState' | 'userFills' | 'orderUpdates';
+  readonly type: 'clearinghouseState' | 'openOrders' | 'spotState' | 'userFills' | 'orderUpdates' | 'activeAssetData';
   readonly user: string;
   readonly dex?: string;
+  readonly coin?: string;
 }
 
 export interface AccountMove {
@@ -48,15 +49,16 @@ const CHANNEL_OF: Readonly<Record<string, AccountSubscription['type']>> = {
   frontendOpenOrders: 'openOrders',
   spotClearinghouseState: 'spotState',
   userFillsByTime: 'userFills',
+  activeAssetData: 'activeAssetData',
 };
 /** External: how the last status of an order ends in Hyperliquid's list, as filled, reduceOnlyCanceled, scheduledCancel and tickRejected. */
 const ENDED = /(filled|canceled|scheduledCancel|rejected)$/i;
 
-export const accountKey = ({ type, user, dex }: AccountSubscription): string => `${type}:${user}:${dex ?? ''}`;
+export const accountKey = ({ type, user, dex, coin }: AccountSubscription): string => `${type}:${user}:${coin ?? dex ?? ''}`;
 
 export function accountSubscriptionKey(s: unknown): string | null {
   if (!isObj(s) || typeof s.type !== 'string' || typeof s.user !== 'string') return null;
-  return `${s.type}:${s.user.toLowerCase()}:${typeof s.dex === 'string' ? s.dex : ''}`;
+  return `${s.type}:${s.user.toLowerCase()}:${typeof s.coin === 'string' ? s.coin : typeof s.dex === 'string' ? s.dex : ''}`;
 }
 
 function parsed(text: string): unknown {
@@ -85,6 +87,11 @@ export class AccountFeed {
     const type = typeof body.type === 'string' ? CHANNEL_OF[body.type] : undefined;
     if (type === undefined || typeof body.user !== 'string') return null;
     const user = body.user.toLowerCase();
+    if (type === 'activeAssetData') {
+      if (typeof body.coin !== 'string') return null;
+      const own: AccountSubscription = { type, user, coin: body.coin };
+      return { own, needs: [own], startTime: null };
+    }
     const perDex = type === 'clearinghouseState' || type === 'openOrders';
     if (body.dex !== undefined && (!perDex || typeof body.dex !== 'string')) return null;
     if (type === 'userFills' && (typeof body.startTime !== 'number' || body.endTime !== undefined || body.aggregateByTime === true))
@@ -136,6 +143,9 @@ export class AccountFeed {
       for (const [oid, endedMs] of this.ended) if (now - endedMs >= ENDED_KEPT_MS) this.ended.delete(oid);
       const orders = payload.orders.filter(isObj).filter((o) => !this.ended.has(String(o.oid)));
       this.keepOrders({ type: channel, user, dex }, orders, now);
+    } else if (channel === 'activeAssetData' && typeof payload.coin === 'string') {
+      const key = accountKey({ type: channel, user, coin: payload.coin });
+      this.held.set(key, { text: JSON.stringify(payload), figures: '', fields: [], atMs: now, timeMs: 0, orders: [] });
     }
   }
 
