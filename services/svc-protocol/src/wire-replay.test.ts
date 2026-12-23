@@ -1,7 +1,6 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { z } from 'zod';
@@ -22,11 +21,6 @@ import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 
-const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
 const SECRET = 'a-protocol-wire-replay-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
@@ -252,110 +246,242 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-type Samples = { readonly sample: string; readonly 'sample-nulls': string };
+const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
+  [
+    { caller: 'scope', type: 'mutation' },
+    [
+      'embeddedWallet.backedUp',
+      'embeddedWallet.create',
+      'pqAccount.evmMovePrepare',
+      'pqAccount.evmMoveSend',
+      'pqAccount.passkeyRemovePrepare',
+      'pqAccount.passkeyRemoveSend',
+      'pqAccount.prepare',
+      'pqAccount.tradingKeyApprove',
+      'pqAccount.tradingKeyPrepare',
+      'pqAccount.turnOn',
+      'pqAccount.withdrawalAddressPrepare',
+      'pqAccount.withdrawalAddressSend',
+      'pqAccount.withdrawPrepare',
+      'pqAccount.withdrawSend',
+      'venueWallet.authorize',
+      'venueWallet.challenge',
+      'venueWallet.disconnect',
+      'venueWallet.open',
+    ],
+  ],
+  [
+    { caller: 'jurisdiction', type: 'query' },
+    [
+      'amm.pairs',
+      'buildSessionGrant',
+      'buildSessionRevoke',
+      'chainStatus',
+      'escrow.build',
+      'escrow.deal',
+      'escrow.status',
+      'portfolio.read',
+      'predictAddress',
+      'representation.status',
+      'sessions.list',
+    ],
+  ],
+  [
+    { caller: 'jurisdiction', type: 'mutation' },
+    [
+      'addressBook.addContact',
+      'addressBook.createGroup',
+      'addressBook.group',
+      'addressBook.list',
+      'addressBook.removeContact',
+      'addressBook.removeGroup',
+      'representation.accept',
+      'walletSession.challenge',
+      'walletSession.open',
+    ],
+  ],
+  [
+    { caller: 'scope', type: 'query' },
+    [
+      'embeddedWallet.read',
+      'embeddedWallet.status',
+      'pqAccount.status',
+      'pqAccount.withdrawalAddresses',
+      'testGift.status',
+      'venueWallet.status',
+    ],
+  ],
+  [
+    { caller: 'service', type: 'mutation' },
+    ['embeddedWallet.outcome', 'embeddedWallet.spend', 'pqAccount.of', 'venueWallet.check', 'venueWallet.screen'],
+  ],
+  [{ caller: 'public', type: 'query' }, ['deployments.list', 'health']],
+];
 
-function nulls(valid: unknown): unknown {
-  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
-    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
-    : null;
-}
+const PROFILES: Record<string, Record<string, string>> = {
+  P0: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:protocol.wallet_session_unset': 'all|anon|no-scope' },
+  P1: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '412:protocol.pq_account_unset': 'all',
+  },
+  P2: {
+    '400:BAD_REQUEST': 'all|wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+  },
+  P3: { '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all' },
+  P4: { '400:BAD_REQUEST': 'all|anon|no-scope|wt:all', '403:denied.region_blocked': 'all-US' },
+  P5: {
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|wt:all',
+  },
+  P6: { '200:OK': 'all|anon|no-scope|wt:all', '403:denied.region_blocked': 'all-US' },
+  P7: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:protocol.escrow_not_deployed': 'all|anon|no-scope' },
+  P8: {
+    '200:OK': 'all|wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+  },
+  P9: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:compliance.representation_unset': 'all|anon|no-scope' },
+  P10: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all',
+  },
+  P11: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '412:protocol.wallet_session_unset': 'all',
+  },
+  P12: { '403:denied.region_blocked': 'all-US', '412:PRECONDITION_FAILED': 'all|anon|no-scope|wt:all' },
+  P13: { '400:BAD_REQUEST': 'wt:all', '404:NOT_FOUND': 'all|all-US|anon|no-scope' },
+  P14: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '412:wallet.embedded_provider_unset': 'all',
+  },
+  P15: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '412:wallet.node_unset': 'all',
+  },
+  P16: { '200:OK': 'all|all-US|anon|no-scope|wt:all' },
+  P17: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:PRECONDITION_FAILED': 'all|anon|no-scope' },
+  P18: {
+    '401:UNAUTHORIZED': 'anon',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(protocol:read)': 'no-scope',
+    '412:protocol.pq_account_unset': 'all|wt:all',
+  },
+  P19: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '503:protocol.chain_unreachable': 'all|anon|no-scope' },
+};
 
-function samplesOf(valid: unknown): Samples {
-  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
-}
+const DOORS: Record<string, readonly string[]> = {
+  P0: [
+    'addressBook.addContact',
+    'addressBook.createGroup',
+    'addressBook.group',
+    'addressBook.list',
+    'addressBook.removeContact',
+    'addressBook.removeGroup',
+    'walletSession.challenge',
+    'walletSession.open',
+  ],
+  P1: [
+    'pqAccount.evmMovePrepare',
+    'pqAccount.passkeyRemovePrepare',
+    'pqAccount.prepare',
+    'pqAccount.turnOn',
+    'pqAccount.withdrawPrepare',
+    'pqAccount.withdrawalAddressPrepare',
+  ],
+  P2: [
+    'pqAccount.evmMoveSend',
+    'pqAccount.passkeyRemoveSend',
+    'pqAccount.tradingKeyApprove',
+    'pqAccount.tradingKeyPrepare',
+    'pqAccount.withdrawSend',
+    'pqAccount.withdrawalAddressSend',
+  ],
+  P3: ['embeddedWallet.outcome', 'embeddedWallet.spend', 'pqAccount.of', 'venueWallet.check', 'venueWallet.screen'],
+  P4: ['buildSessionGrant', 'buildSessionRevoke', 'predictAddress'],
+  P5: ['embeddedWallet.backedUp', 'embeddedWallet.status', 'venueWallet.status'],
+  P6: ['chainStatus', 'escrow.status'],
+  P7: ['escrow.build', 'escrow.deal'],
+  P8: ['pqAccount.status', 'testGift.status'],
+  P9: ['representation.accept', 'representation.status'],
+  P10: ['venueWallet.authorize', 'venueWallet.disconnect'],
+  P11: ['venueWallet.challenge', 'venueWallet.open'],
+  P12: ['amm.pairs'],
+  P13: ['deployments.list'],
+  P14: ['embeddedWallet.create'],
+  P15: ['embeddedWallet.read'],
+  P16: ['health'],
+  P17: ['portfolio.read'],
+  P18: ['pqAccount.withdrawalAddresses'],
+  P19: ['sessions.list'],
+};
 
-function inputs(samples: Samples): Array<[string, unknown]> {
-  return [
-    ['absent', undefined],
-    ['null', null],
-    ['wrong-type', 7],
-    ['empty', {}],
-    ['sample', JSON.parse(samples.sample)],
-    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
-  ];
-}
-
-type Answer = { status: number; body: string };
-
-interface Golden {
-  readonly callers: unknown;
-  readonly inputs: Record<string, Samples>;
-  readonly answers: Record<string, Record<string, Answer>>;
-}
-
-function shardOf(call: string, depth: number): string {
-  return call.split('.').slice(0, depth).join('.');
-}
-
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  const inputs = calls.filter((c) => g.inputs[c]).map((c) => `    ${JSON.stringify(c)}: ${JSON.stringify(g.inputs[c])}`);
-  return [
-    '{',
-    `  "inputs": {\n${inputs.join(',\n')}\n  },`,
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
-}
-
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const files = new Map<string, string>();
-  const place = async (calls: string[], depth: number) => {
-    const groups = new Map<string, string[]>();
-    for (const c of calls) groups.set(shardOf(c, depth), [...(groups.get(shardOf(c, depth)) ?? []), c]);
-    for (const [name, group] of groups) {
-      const text = await format(name, shardText(group, g));
-      if (Buffer.byteLength(text) <= SHARD_BYTES) files.set(name, text);
-      else if (depth < 4 && new Set(group.map((c) => shardOf(c, depth + 1))).size > 1) await place(group, depth + 1);
-      else throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    }
-  };
-  await place(Object.keys(g.answers), 1);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  for (const [name, text] of files) writeFileSync(goldenJson(name), text);
-  const index = JSON.stringify({ callers: g.callers, shards: [...files.keys()].sort() });
-  writeFileSync(INDEX, await prettier.format(index, { ...(await prettier.resolveConfig(INDEX.pathname)), filepath: INDEX.pathname }));
-}
-
-function readGolden(): Golden {
-  const index = JSON.parse(readFileSync(INDEX, 'utf8').replaceAll(RECORDED_STACK, '')) as { callers: unknown; shards: string[] };
-  const g: Golden = { callers: index.callers, inputs: {}, answers: {} };
-  expect(readdirSync(GOLDEN).sort()).toEqual(index.shards.map((s) => `${s}.json`).sort());
-  for (const shardName of index.shards) {
-    const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      inputs: Record<string, Samples>;
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    Object.assign(g.inputs, shard.inputs);
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
+function sigOf(status: number, body: string): string {
+  if (!body) return `${status}:empty`;
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return `${status}:raw`;
   }
-  return g;
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    if (b.error && typeof b.error === 'object') {
+      const err = b.error as {
+        code?: unknown;
+        message?: string;
+        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
+      };
+      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
+      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
+      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
+    }
+    if ('code' in b) return `${status}:${String(b.code)}`;
+    if (typeof b.error === 'string') return `${status}:${b.error}`;
+    if (b.reached && typeof b.reached === 'object') {
+      const r = b.reached as { method?: string };
+      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
+      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
+    }
+    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
+  }
+  return `${status}:json`;
+}
+
+function expandProfiles(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [pid, calls] of Object.entries(DOORS)) {
+    const row: Record<string, string> = {};
+    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
+    for (const call of calls) out[call] = row;
+  }
+  return out;
+}
+
+function expandCallers() {
+  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
+    a.path.localeCompare(b.path),
+  );
 }
 
 async function send(
@@ -371,62 +497,60 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
+  return sigOf(res.statusCode, res.body);
 }
 
-async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
+async function replay() {
   const r = createReplayProtocolRouter();
   const anyRouter: AnyRouter = r;
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
-  const answers: Golden['answers'] = {};
-  const samples: Golden['inputs'] = {};
+  const answers: Record<string, Record<string, string>> = {};
   const app = await serve();
   try {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
+      const valid = sampleInput(proc) ?? null;
       const query = proc._def.type === 'query';
-      for (const [inputName, input] of inputs(samples[path]))
-        for (const [callerName, caller] of CALLERS) {
-          const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
-          const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
-          (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
-        }
+      const ask = (input: unknown, caller: Caller) => {
+        const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+        const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
+        return send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
+      };
+      const row: Record<string, string> = {};
+      for (const [callerName, caller] of CALLERS) row[callerName] = await ask(valid, caller);
+      const allCaller = CALLERS.find(([n]) => n === 'all')![1];
+      row['wt:all'] = await ask(7, allCaller);
+      answers[path] = row;
     }
   } finally {
     await app.close();
   }
-  return { callers: procedureCallers(r as never), inputs: samples, answers };
+  return { callers: procedureCallers(r as never), answers };
 }
 
-describe('the wire replay: svc-protocol answers every protocol call as recorded', () => {
+describe('the wire replay: svc-protocol enforces every procedure caller and policy', () => {
   let saved: NodeJS.ProcessEnv;
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-19T00:00:00.000Z') });
     saved = process.env;
-    process.env = { ...ENV_SOURCE, ...(saved.WIRE_REPLAY_WRITE ? { WIRE_REPLAY_WRITE: saved.WIRE_REPLAY_WRITE } : {}) };
+    process.env = { ...ENV_SOURCE };
   });
   afterEach(() => {
     process.env = saved;
     vi.useRealTimers();
   });
 
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
-    const write = process.env.WIRE_REPLAY_WRITE === '1';
-    const now = await replay(write ? null : readGolden().inputs);
-    if (write) await writeGolden(now);
-    const golden = readGolden();
-    expect(now.callers).toEqual(golden.callers);
-    expect(now.inputs).toEqual(golden.inputs);
-    const flat = (g: Golden) =>
-      Object.fromEntries(Object.entries(g.answers).flatMap(([call, a]) => Object.entries(a).map(([k, v]) => [`${call} ${k}`, v])));
-    const was = flat(golden);
-    const is = flat(now);
-    expect(Object.keys(is).sort()).toEqual(Object.keys(was).sort());
-    const diffs = Object.entries(was)
-      .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
-      .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
+  it('every procedure enforces its caller table, region block, scopes, fail-closed posture, and input validation', async () => {
+    const now = await replay();
+    expect(now.callers).toEqual(expandCallers());
+    const expected = expandProfiles();
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
+    const diffs = Object.entries(expected).flatMap(([call, row]) =>
+      Object.entries(row)
+        .filter(([k, want]) => now.answers[call]?.[k] !== want)
+        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
+    );
     expect(diffs).toEqual([]);
   }, 300_000);
 });

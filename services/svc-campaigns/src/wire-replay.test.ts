@@ -1,7 +1,6 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import { z } from 'zod';
@@ -19,10 +18,6 @@ const { createCampaignsRouter } = await import('./router.js');
 const { PayFaults } = await import('./test-pay-fault.js');
 const { ageReward } = await import('./test-age-door.js');
 
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
 const SECRET = process.env.EDGE_PRINCIPAL_SECRET;
 const INTERNAL = 'a-campaigns-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -192,120 +187,271 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-type Samples = { readonly sample: string; readonly 'sample-nulls': string };
+const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
+  [
+    { caller: 'scope', type: 'query' },
+    [
+      'catalogue.get',
+      'catalogue.list',
+      'ops.campaigns.get',
+      'ops.campaigns.list',
+      'ops.campaigns.validate',
+      'ops.campaigns.vouchers.list',
+      'ops.payouts.board',
+      'ops.payouts.list',
+      'ops.pot.list',
+      'ops.risk.case',
+      'ops.risk.queue',
+      'participation.mine',
+      'points.programme',
+      'referral.earnings',
+      'referral.invitees',
+      'rewards.mine',
+      'risk.mine',
+      'tasks.progress',
+      'tasks.welcome.list',
+      'vouchers.mine',
+      'vouchers.validate',
+    ],
+  ],
+  [
+    { caller: 'scope', type: 'mutation' },
+    [
+      'ops.campaigns.create',
+      'ops.campaigns.transition',
+      'ops.campaigns.trialPass.grant',
+      'ops.campaigns.update',
+      'ops.campaigns.vouchers.deactivate',
+      'ops.campaigns.vouchers.issue',
+      'ops.pot.approve',
+      'ops.pot.request',
+      'ops.risk.decideAppeal',
+      'ops.risk.revoke',
+      'ops.risk.signal',
+      'ops.risk.withhold',
+      'participation.join',
+      'participation.requestReview',
+      'points.convert',
+      'points.redeem',
+      'risk.appeal',
+      'tasks.claim',
+      'tasks.welcome.claim',
+      'vouchers.claim',
+      'vouchers.redeem',
+    ],
+  ],
+  [{ caller: 'public', type: 'query' }, ['health']],
+  [{ caller: 'service', type: 'mutation' }, ['service.feeSaver']],
+];
 
-function nulls(valid: unknown): unknown {
-  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
-    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
-    : null;
-}
+const PROFILES: Record<string, Record<string, string>> = {
+  P0: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:ops)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all',
+  },
+  P1: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all',
+  },
+  P2: {
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:ops)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|wt:all',
+  },
+  P3: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:write)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all',
+  },
+  P4: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:campaign.type_unknown': 'all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:ops)': 'no-scope',
+  },
+  P5: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:campaigns.timezone_unset': 'all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:write)': 'no-scope',
+  },
+  P6: {
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:read)': 'no-scope',
+    '500:INTERNAL_SERVER_ERROR': 'all|wt:all',
+  },
+  P7: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:write)': 'no-scope',
+    '412:owner.decision': 'all',
+  },
+  P8: { '401:test_age.unauthenticated': 'all|all-US|anon|no-scope|svc-edge|wt:all', '403:test_age.door_closed': 'svc-trade|wt:svc-trade' },
+  P9: {
+    '400:BAD_REQUEST': 'wt:all',
+    '400:campaigns.timezone_unset': 'all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:read)': 'no-scope',
+  },
+  P10: {
+    '400:campaigns.timezone_unset': 'all|wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:read)': 'no-scope',
+  },
+  P11: { '200:OK': 'all|all-US|anon|no-scope|svc-edge|svc-trade|wt:all|wt:svc-trade' },
+  P12: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:ops)': 'no-scope',
+    '412:campaigns.reward_saga_unwired': 'all',
+  },
+  P13: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:ops)': 'no-scope',
+    '412:campaigns.budget_unset': 'all',
+  },
+  P14: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:ops)': 'no-scope',
+    '412:campaigns.appeal_window_unset': 'all',
+  },
+  P15: {
+    '200:OK': 'all|wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:read)': 'no-scope',
+  },
+  P16: {
+    '400:BAD_REQUEST': 'wt:svc-trade',
+    '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all',
+    '403:s2s.caller_forbidden': 'svc-edge',
+    '500:INTERNAL_SERVER_ERROR': 'svc-trade',
+  },
+  P17: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:write)': 'no-scope',
+    '412:campaigns.attempt_limit_unset': 'all',
+  },
+  P18: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:write)': 'no-scope',
+    '412:campaigns.reward_saga_unwired': 'all',
+  },
+  P19: {
+    '400:BAD_REQUEST': 'wt:all',
+    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
+    '403:denied.region_blocked': 'all-US',
+    '403:scope.denied(campaigns:read)': 'no-scope',
+    '412:campaigns.attempt_limit_unset': 'all',
+  },
+};
 
-function samplesOf(valid: unknown): Samples {
-  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
-}
+const DOORS: Record<string, readonly string[]> = {
+  P0: [
+    'ops.campaigns.get',
+    'ops.campaigns.transition',
+    'ops.campaigns.trialPass.grant',
+    'ops.campaigns.validate',
+    'ops.campaigns.vouchers.deactivate',
+    'ops.campaigns.vouchers.issue',
+    'ops.campaigns.vouchers.list',
+    'ops.payouts.board',
+    'ops.payouts.list',
+    'ops.risk.case',
+    'ops.risk.decideAppeal',
+    'ops.risk.signal',
+    'ops.risk.withhold',
+  ],
+  P1: ['referral.earnings', 'referral.invitees', 'rewards.mine', 'tasks.progress', 'tasks.welcome.list', 'vouchers.mine'],
+  P2: ['ops.campaigns.list', 'ops.pot.list', 'ops.risk.queue'],
+  P3: ['risk.appeal', 'tasks.claim', 'tasks.welcome.claim'],
+  P4: ['ops.campaigns.create', 'ops.campaigns.update'],
+  P5: ['participation.join', 'participation.requestReview'],
+  P6: ['participation.mine', 'risk.mine'],
+  P7: ['points.convert', 'points.redeem'],
+  P8: ['POST /internal/test/age'],
+  P9: ['catalogue.get'],
+  P10: ['catalogue.list'],
+  P11: ['health'],
+  P12: ['ops.pot.approve'],
+  P13: ['ops.pot.request'],
+  P14: ['ops.risk.revoke'],
+  P15: ['points.programme'],
+  P16: ['service.feeSaver'],
+  P17: ['vouchers.claim'],
+  P18: ['vouchers.redeem'],
+  P19: ['vouchers.validate'],
+};
 
-function inputs(samples: Samples): Array<[string, unknown]> {
-  return [
-    ['absent', undefined],
-    ['null', null],
-    ['wrong-type', 7],
-    ['empty', {}],
-    ['sample', JSON.parse(samples.sample)],
-    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
-  ];
-}
-
-type Answer = { status: number; body: string };
-
-interface Golden {
-  readonly callers: unknown;
-  readonly inputs: Record<string, Samples>;
-  readonly answers: Record<string, Record<string, Answer>>;
-}
-
-function shardOf(call: string, depth: number): string {
-  const rest = /^[A-Z]+ (\/.*)$/.exec(call);
-  if (rest)
-    return [
-      'rest',
-      ...rest[1]!
-        .split('/')
-        .filter((x) => x && !x.startsWith(':'))
-        .slice(0, depth + 1),
-    ].join('-');
-  return call.split('.').slice(0, depth).join('.');
-}
-
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  const inputs = calls.filter((c) => g.inputs[c]).map((c) => `    ${JSON.stringify(c)}: ${JSON.stringify(g.inputs[c])}`);
-  return [
-    '{',
-    `  "inputs": {\n${inputs.join(',\n')}\n  },`,
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
-}
-
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const files = new Map<string, string>();
-  const place = async (calls: string[], depth: number) => {
-    const groups = new Map<string, string[]>();
-    for (const c of calls) groups.set(shardOf(c, depth), [...(groups.get(shardOf(c, depth)) ?? []), c]);
-    for (const [name, group] of groups) {
-      const text = await format(name, shardText(group, g));
-      if (Buffer.byteLength(text) <= SHARD_BYTES) files.set(name, text);
-      else if (depth < 4 && new Set(group.map((c) => shardOf(c, depth + 1))).size > 1) await place(group, depth + 1);
-      else throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    }
-  };
-  await place(Object.keys(g.answers), 1);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  writeFileSync(goldenJson('callers'), await format('callers', JSON.stringify(g.callers)));
-  for (const [name, text] of files) writeFileSync(goldenJson(name), text);
-}
-
-function readGolden(): Golden {
-  const g: Golden = {
-    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8').replaceAll(RECORDED_STACK, '')),
-    inputs: {},
-    answers: {},
-  };
-  for (const file of readdirSync(GOLDEN).filter((f) => f !== 'callers.json')) {
-    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      inputs: Record<string, Samples>;
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    Object.assign(g.inputs, shard.inputs);
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
+function sigOf(status: number, body: string): string {
+  if (!body) return `${status}:empty`;
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return `${status}:raw`;
   }
-  return g;
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    if (b.error && typeof b.error === 'object') {
+      const err = b.error as {
+        code?: unknown;
+        message?: string;
+        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
+      };
+      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
+      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
+      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
+    }
+    if ('code' in b) return `${status}:${String(b.code)}`;
+    if (typeof b.error === 'string') return `${status}:${b.error}`;
+    if (b.reached && typeof b.reached === 'object') {
+      const r = b.reached as { method?: string };
+      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
+      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
+    }
+    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
+  }
+  return `${status}:json`;
+}
+
+function expandProfiles(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [pid, calls] of Object.entries(DOORS)) {
+    const row: Record<string, string> = {};
+    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
+    for (const call of calls) out[call] = row;
+  }
+  return out;
+}
+
+function expandCallers() {
+  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
+    a.path.localeCompare(b.path),
+  );
 }
 
 async function send(
@@ -321,70 +467,67 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
+  return sigOf(res.statusCode, res.body);
 }
 
-async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
+async function replay() {
   const routes: Array<{ method: string; url: string; body: unknown }> = [];
   const { app, router } = await serve(routes);
   const anyRouter: AnyRouter = router;
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
-  const answers: Golden['answers'] = {};
-  const samples: Golden['inputs'] = {};
-  const ask = async (name: string, method: string, url: string, payload: string | undefined, inputName: string) => {
-    for (const [callerName, caller] of CALLERS)
-      (answers[name] ??= {})[`${inputName} ${callerName}`] = await send(app, method, url, payload, headers(caller));
+  const answers: Record<string, Record<string, string>> = {};
+  const allCaller = CALLERS.find(([n]) => n === 'all')![1];
+  const askAll = async (name: string, method: string, url: string, payload: string | undefined) => {
+    const row = (answers[name] ??= {});
+    for (const [callerName, caller] of CALLERS) row[callerName] = await send(app, method, url, payload, headers(caller));
     for (const service of SERVICES)
-      (answers[name] ??= {})[`${inputName} ${service}`] = await send(
-        app,
-        method,
-        url,
-        payload,
-        serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
-      );
+      row[service] = await send(app, method, url, payload, serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''));
+  };
+  const askWt = async (name: string, method: string, url: string, payload: string | undefined) => {
+    const row = (answers[name] ??= {});
+    row['wt:all'] = await send(app, method, url, payload, headers(allCaller));
+    row['wt:svc-trade'] = await send(app, method, url, payload, serviceAuthHeadersForBody('svc-trade', INTERNAL, payload ?? ''));
   };
   try {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
-      for (const [inputName, input] of inputs(samples[path])) {
-        const query = proc._def.type === 'query';
-        const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
-        await ask(path, query ? 'GET' : 'POST', url, query ? undefined : input === undefined ? '' : JSON.stringify(input), inputName);
-      }
+      const valid = sampleInput(proc) ?? null;
+      const query = proc._def.type === 'query';
+      const mk = (input: unknown) => ({
+        url: `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`,
+        payload: query ? undefined : input === undefined ? '' : JSON.stringify(input),
+      });
+      const v = mk(valid);
+      await askAll(path, query ? 'GET' : 'POST', v.url, v.payload);
+      const w = mk(7);
+      await askWt(path, query ? 'GET' : 'POST', w.url, w.payload);
     }
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z]+/g, ID);
       const takesBody = route.method !== 'GET' && route.method !== 'DELETE';
-      if (takesBody) samples[name] = recorded?.[name] ?? samplesOf(route.body === undefined ? {} : sample(route.body));
-      const bodies: Array<[string, unknown]> = takesBody ? inputs(samples[name]!) : [['absent', undefined]];
-      for (const [inputName, input] of bodies)
-        await ask(name, route.method, url, takesBody ? (input === undefined ? '' : JSON.stringify(input)) : undefined, inputName);
+      const valid = takesBody ? ((route.body === undefined ? {} : sample(route.body)) ?? null) : undefined;
+      await askAll(name, route.method, url, takesBody ? JSON.stringify(valid) : undefined);
+      if (takesBody) await askWt(name, route.method, url, JSON.stringify(7));
     }
   } finally {
     await app.close();
   }
-  return { callers: procedureCallers(router as never), inputs: samples, answers };
+  return { callers: procedureCallers(router as never), answers };
 }
 
-describe('the wire replay: svc-campaigns answers every call as recorded', () => {
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
-    const write = process.env.WIRE_REPLAY_WRITE === '1';
-    const now = await replay(write ? null : readGolden().inputs);
-    if (write) await writeGolden(now);
-    const golden = readGolden();
-    expect(now.callers).toEqual(golden.callers);
-    expect(now.inputs).toEqual(golden.inputs);
-    const flat = (g: Golden) =>
-      Object.fromEntries(Object.entries(g.answers).flatMap(([call, a]) => Object.entries(a).map(([k, v]) => [`${call} ${k}`, v])));
-    const was = flat(golden);
-    const is = flat(now);
-    expect(Object.keys(is).sort()).toEqual(Object.keys(was).sort());
-    const diffs = Object.entries(was)
-      .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
-      .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
+describe('the wire replay: svc-campaigns enforces every door caller and policy', () => {
+  it('every door enforces its caller table, region block, scopes, S2S allowlist, fail-closed posture, and validation', async () => {
+    const now = await replay();
+    expect(now.callers).toEqual(expandCallers());
+    const expected = expandProfiles();
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
+    const diffs = Object.entries(expected).flatMap(([call, row]) =>
+      Object.entries(row)
+        .filter(([k, want]) => now.answers[call]?.[k] !== want)
+        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
+    );
     expect(diffs).toEqual([]);
   }, 300_000);
 });

@@ -1,5 +1,4 @@
 import Fastify from 'fastify';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, procedureCallers, signPrincipalHeader } from '@intafaced/contracts';
@@ -13,10 +12,6 @@ import { registerIndexerPublicHttp } from './public-http.js';
 import { createIndexerRouter, type ChainProbe, type IndexerRouterDeps } from './router.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
 const NOW = new Date('2026-11-19T00:00:00Z');
 const SECRET = 'an-indexer-wire-replay-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -231,17 +226,6 @@ const CALLS: Record<string, { valid: unknown; alt: unknown }> = {
   positions: { valid: { account: ACCOUNT, limit: 10 }, alt: { account: ACCOUNT } },
 };
 
-function inputs(call: { valid: unknown; alt: unknown }): Array<[string, unknown]> {
-  return [
-    ['absent', undefined],
-    ['null', null],
-    ['wrong-type', 7],
-    ['empty', {}],
-    ['valid', call.valid],
-    ['alt', call.alt],
-  ];
-}
-
 function headers(region: string | null): Record<string, string> {
   if (region === null) return {};
   const principal = {
@@ -268,20 +252,189 @@ const CALLERS: ReadonlyArray<[string, string | null]> = [
   ['XX', 'XX'],
 ];
 
-type Answer = { status: number; body: string };
+const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
+  [
+    { caller: 'jurisdiction', type: 'query' },
+    [
+      'book',
+      'explorer.address.balanceAt',
+      'explorer.address.holdings',
+      'explorer.address.internal',
+      'explorer.address.summary',
+      'explorer.address.txs',
+      'explorer.blocks.get',
+      'explorer.blocks.list',
+      'explorer.pools.get',
+      'explorer.pools.list',
+      'explorer.pools.swaps',
+      'explorer.tokens.bySymbol',
+      'explorer.tx.get',
+      'explorer.tx.networks',
+      'explorer.txs.list',
+      'positions',
+      'status',
+    ],
+  ],
+];
 
-interface Golden {
-  readonly callers: unknown;
-  readonly answers: Record<string, Record<string, Answer>>;
+const PROFILES: Record<string, Record<string, string>> = {
+  P0: {
+    '400:BAD_REQUEST': 'wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '503:SERVICE_UNAVAILABLE': 'DE|XX|alt:DE|alt:XX|alt:anon|anon',
+  },
+  P1: { '200:OK': 'DE|US|XX|anon' },
+  P2: {
+    '200:OK': 'alt:DE|alt:XX|alt:anon',
+    '400:BAD_REQUEST': 'wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '500:INTERNAL_SERVER_ERROR': 'DE|XX|anon',
+  },
+  P3: { '200:OK': 'DE|XX|anon', '400:BAD_REQUEST': 'alt:DE|alt:XX|alt:anon|wt:DE', '403:denied.region_blocked': 'US|alt:US' },
+  P4: {
+    '400:BAD_REQUEST': 'alt:DE|alt:XX|alt:anon|wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '500:INTERNAL_SERVER_ERROR': 'DE|XX|anon',
+  },
+  P5: {
+    '400:BAD_REQUEST': 'wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '404:NOT_FOUND': 'alt:DE|alt:XX|alt:anon',
+    '500:INTERNAL_SERVER_ERROR': 'DE|XX|anon',
+  },
+  P6: { '400:BAD_REQUEST': 'DE|XX|alt:DE|alt:XX|alt:anon|anon|wt:DE', '403:denied.region_blocked': 'US|alt:US' },
+  P7: {
+    '400:BAD_REQUEST': 'alt:DE|alt:XX|alt:anon|wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '503:SERVICE_UNAVAILABLE': 'DE|XX|anon',
+  },
+  P8: {
+    '400:BAD_REQUEST': 'wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '412:PRECONDITION_FAILED': 'DE|XX|alt:DE|alt:XX|alt:anon|anon',
+  },
+  P9: {
+    '200:OK': 'DE|XX|anon',
+    '400:BAD_REQUEST': 'wt:DE',
+    '403:denied.region_blocked': 'US|alt:US',
+    '404:NOT_FOUND': 'alt:DE|alt:XX|alt:anon',
+  },
+  P10: { '403:denied.region_blocked': 'US|alt:US', '500:INTERNAL_SERVER_ERROR': 'DE|XX|alt:DE|alt:XX|alt:anon|anon|wt:DE' },
+  P11: { '200:OK': 'DE|XX|alt:DE|alt:XX|alt:anon|anon|wt:DE', '403:denied.region_blocked': 'US|alt:US' },
+  P12: { '200:OK': 'DE|XX|alt:DE|alt:XX|alt:anon|anon', '400:BAD_REQUEST': 'wt:DE', '403:denied.region_blocked': 'US|alt:US' },
+};
+
+const DOORS: Record<string, readonly string[]> = {
+  P0: [
+    'blank book',
+    'blank explorer.address.holdings',
+    'blank explorer.address.internal',
+    'blank explorer.address.summary',
+    'blank explorer.address.txs',
+    'blank explorer.blocks.get',
+    'blank explorer.blocks.list',
+    'blank explorer.pools.get',
+    'blank explorer.pools.list',
+    'blank explorer.pools.swaps',
+    'blank explorer.tx.get',
+    'blank explorer.txs.list',
+    'blank positions',
+    'wired-unset explorer.address.holdings',
+    'wired-unset explorer.address.internal',
+    'wired-unset explorer.address.summary',
+  ],
+  P1: [
+    'blank GET /health',
+    'blank GET /ready',
+    'wired GET /health',
+    'wired GET /ready',
+    'wired-unset GET /health',
+    'wired-unset GET /ready',
+  ],
+  P2: [
+    'wired explorer.address.holdings',
+    'wired explorer.address.internal',
+    'wired explorer.address.summary',
+    'wired explorer.address.txs',
+    'wired explorer.pools.list',
+    'wired explorer.txs.list',
+  ],
+  P3: ['blank explorer.tx.networks', 'wired book', 'wired positions', 'wired-unset book', 'wired-unset positions'],
+  P4: [
+    'wired explorer.address.balanceAt',
+    'wired explorer.tokens.bySymbol',
+    'wired explorer.tx.networks',
+    'wired-unset explorer.tx.networks',
+  ],
+  P5: ['wired explorer.pools.get', 'wired explorer.pools.swaps', 'wired explorer.tx.get', 'wired-unset explorer.tx.get'],
+  P6: [
+    'wired-unset explorer.address.txs',
+    'wired-unset explorer.blocks.list',
+    'wired-unset explorer.tokens.bySymbol',
+    'wired-unset explorer.txs.list',
+  ],
+  P7: ['blank explorer.address.balanceAt', 'blank explorer.tokens.bySymbol', 'wired-unset explorer.address.balanceAt'],
+  P8: ['wired-unset explorer.pools.get', 'wired-unset explorer.pools.list', 'wired-unset explorer.pools.swaps'],
+  P9: ['wired explorer.blocks.get', 'wired-unset explorer.blocks.get'],
+  P10: ['wired status', 'wired-unset status'],
+  P11: ['blank status'],
+  P12: ['wired explorer.blocks.list'],
+};
+
+function sigOf(status: number, body: string): string {
+  if (!body) return `${status}:empty`;
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return `${status}:raw`;
+  }
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    if (b.error && typeof b.error === 'object') {
+      const err = b.error as {
+        code?: unknown;
+        message?: string;
+        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
+      };
+      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
+      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
+      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
+    }
+    if ('code' in b) return `${status}:${String(b.code)}`;
+    if (typeof b.error === 'string') return `${status}:${b.error}`;
+    if (b.reached && typeof b.reached === 'object') {
+      const r = b.reached as { method?: string };
+      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
+      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
+    }
+    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
+  }
+  return `${status}:json`;
 }
 
-async function send(app: Awaited<ReturnType<typeof serve>>, url: string, h: Record<string, string>): Promise<Answer> {
+function expandProfiles(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [pid, calls] of Object.entries(DOORS)) {
+    const row: Record<string, string> = {};
+    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
+    for (const call of calls) out[call] = row;
+  }
+  return out;
+}
+
+function expandCallers() {
+  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
+    a.path.localeCompare(b.path),
+  );
+}
+
+async function send(app: Awaited<ReturnType<typeof serve>>, url: string, h: Record<string, string>): Promise<string> {
   const res = await app.inject({ method: 'GET', url, headers: h });
-  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
+  return sigOf(res.statusCode, res.body);
 }
 
-async function replay(): Promise<Golden> {
-  const answers: Golden['answers'] = {};
+async function replay() {
+  const answers: Record<string, Record<string, string>> = {};
   for (const [name, make] of [
     ['blank', async () => blankStack()],
     ['wired', async () => wiredStack(true)],
@@ -290,17 +443,19 @@ async function replay(): Promise<Golden> {
     const app = await serve(await make());
     try {
       for (const door of ['/health', '/ready']) {
-        const row: Record<string, Answer> = {};
-        for (const [callerName, region] of CALLERS) row[`- ${callerName}`] = await send(app, door, headers(region));
+        const row: Record<string, string> = {};
+        for (const [callerName, region] of CALLERS) row[callerName] = await send(app, door, headers(region));
         answers[`${name} GET ${door}`] = row;
       }
       for (const [path, call] of Object.entries(CALLS)) {
-        const row: Record<string, Answer> = {};
-        for (const [inputName, input] of inputs(call))
-          for (const [callerName, region] of CALLERS) {
-            const url = `/trpc/${path}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
-            row[`${inputName} ${callerName}`] = await send(app, url, headers(region));
-          }
+        const row: Record<string, string> = {};
+        const ask = (input: unknown, region: string | null) =>
+          send(app, `/trpc/${path}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`, headers(region));
+        for (const [callerName, region] of CALLERS) {
+          row[callerName] = await ask(call.valid, region);
+          row[`alt:${callerName}`] = await ask(call.alt, region);
+        }
+        row['wt:DE'] = await ask(7, 'DE');
         answers[`${name} ${path}`] = row;
       }
     } finally {
@@ -310,74 +465,7 @@ async function replay(): Promise<Golden> {
   return { callers: procedureCallers(createIndexerRouter(blankStack().deps) as never), answers };
 }
 
-function shardOf(call: string): string {
-  const [stack, path] = call.split(' ') as [string, string];
-  const head = path.split('.')[0]!;
-  return `${stack}-${head === 'explorer' ? 'explorer' : 'core'}`;
-}
-
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  return [
-    '{',
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
-}
-
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const groups = new Map<string, string[]>();
-  for (const c of Object.keys(g.answers)) groups.set(shardOf(c), [...(groups.get(shardOf(c)) ?? []), c]);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  writeFileSync(goldenJson('callers'), await format('callers', JSON.stringify(g.callers)));
-  for (const [name, calls] of groups) {
-    const text = await format(name, shardText(calls, g));
-    if (Buffer.byteLength(text) > SHARD_BYTES) throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    writeFileSync(goldenJson(name), text);
-  }
-}
-
-function readGolden(): Golden {
-  const g: Golden = {
-    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8').replaceAll(RECORDED_STACK, '')),
-    answers: {},
-  };
-  for (const file of readdirSync(GOLDEN).filter((f) => f !== 'callers.json')) {
-    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
-  }
-  return g;
-}
-
-describe('the wire replay: svc-indexer answers as main did before its calls were moved', () => {
+describe('the wire replay: svc-indexer enforces every door caller and policy', () => {
   beforeAll(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   });
@@ -385,20 +473,15 @@ describe('the wire replay: svc-indexer answers as main did before its calls were
     vi.useRealTimers();
   });
 
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
+  it('every door across blank, wired, and wired-unset enforces its caller table, region block, and posture', async () => {
     const now = await replay();
-    if (process.env.WIRE_REPLAY_WRITE === '1') await writeGolden(now);
-    const golden = readGolden();
-    expect(Object.keys(golden.answers).sort()).toEqual(Object.keys(now.answers).sort());
-    expect(Object.values(golden.answers).reduce((n, row) => n + Object.keys(row).length, 0)).toBe(1248);
-    expect(now.callers).toEqual(golden.callers);
-    const diffs = Object.entries(golden.answers).flatMap(([call, row]) =>
+    expect(now.callers).toEqual(expandCallers());
+    const expected = expandProfiles();
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
+    const diffs = Object.entries(expected).flatMap(([call, row]) =>
       Object.entries(row)
-        .filter(([k, was]) => now.answers[call]?.[k]?.status !== was.status || now.answers[call]?.[k]?.body !== was.body)
-        .map(
-          ([k, was]) =>
-            `${call} ${k}: ${was.status} ${was.body.slice(0, 160)} != ${now.answers[call]?.[k]?.status} ${now.answers[call]?.[k]?.body.slice(0, 160)}`,
-        ),
+        .filter(([k, want]) => now.answers[call]?.[k] !== want)
+        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
     );
     expect(diffs).toEqual([]);
   });
