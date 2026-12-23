@@ -2,10 +2,16 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 1] = [(
-    "20261213020000_own_agent_pause.sql",
-    include_str!("../migrations/20261213020000_own_agent_pause.sql"),
-)];
+pub const FILES: [(&str, &str); 2] = [
+    (
+        "20261213020000_own_agent_pause.sql",
+        include_str!("../migrations/20261213020000_own_agent_pause.sql"),
+    ),
+    (
+        "20261223140000_own_agent_last_cap.sql",
+        include_str!("../migrations/20261223140000_own_agent_last_cap.sql"),
+    ),
+];
 
 pub const DEFAULT_URL: &str = "postgres://svc_agents:svc_agents@localhost:5433/intafaced";
 
