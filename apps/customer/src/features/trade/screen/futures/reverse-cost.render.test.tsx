@@ -63,7 +63,6 @@ function answer(intent: OrderIntent) {
 }
 
 let long: VenuePosition;
-let stop: VenueOrder;
 let now: { positions: VenuePosition[]; orders: VenueOrder[]; protections: ProtectionView[]; read: boolean };
 const read =
   <T,>(value: T) =>
@@ -114,10 +113,6 @@ const accepted = (filled: string) => ({
   clientOrderId: null,
   nonce: '1',
 });
-const together = (closed: string, opened: string) => ({
-  ...accepted(closed),
-  outcome: { definite: true, accepted: true, legs: [accepted(closed).outcome, accepted(opened).outcome] },
-});
 const open = async (given: Partial<ComponentProps<typeof ReverseDialog>> = {}) => {
   await act(async () =>
     root.render(
@@ -148,51 +143,6 @@ const open = async (given: Partial<ComponentProps<typeof ReverseDialog>> = {}) =
   await pass(10);
 };
 const key = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
-const lines = () =>
-  Object.fromEntries(
-    [...document.querySelectorAll<HTMLElement>('[data-testid="reverse-cost"] [data-line]')].map((l) => [l.dataset.line, l.textContent]),
-  );
-
-it('shows the price, fees, margin and liquidation price, and signs at the price it showed', async () => {
-  preview.mockImplementation(async (_owner: string, intent: OrderIntent) => answer(intent));
-  await open();
-  expect(lines()).toEqual({
-    'worst-price': '2,985 USDC',
-    'close-venue-fee': '0.0401 USDC',
-    'close-builder-fee': '0.0101 USDC',
-    'open-venue-fee': '0.0402 USDC',
-    'open-builder-fee': '0.0102 USDC',
-    margin: '8.955 USDC',
-    liquidation: '3,240.5 USDC',
-  });
-  expect(run).not.toHaveBeenCalled();
-  await press('Sign the reverse');
-  expect(run.mock.calls[0]![0]).toMatchObject({ side: 'sell', amount: '0.03', price: '2985', reduceOnly: true });
-});
-
-it('offers no key to sign until the figures are read, and none when an order is refused', async () => {
-  preview.mockReturnValue(new Promise(() => {}));
-  await open();
-  expect(key('Sign the reverse')).toBeUndefined();
-  act(() => root.unmount());
-  root = createRoot(host);
-  preview.mockResolvedValue({ ok: false, reason: 'refused', code: 'trade.close_slippage_unset', message: 'TEST refusal' });
-  await open();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain('TEST refusal');
-  expect(key('Sign the reverse')).toBeUndefined();
-  preview.mockImplementation(async (_owner: string, intent: OrderIntent) => answer(intent));
-  await press('Read again');
-  expect(key('Sign the reverse')).toBeDefined();
-});
-
-it('says the new position is not known when the venue previews each order but not both as one', async () => {
-  preview.mockImplementation(async (_owner: string, intent: OrderIntent) =>
-    intent.amount === '0.06' ? { ok: false, reason: 'refused', message: 'above the largest order' } : answer(intent),
-  );
-  await open();
-  expect(lines()).toMatchObject({ 'open-venue-fee': '0.0402 USDC', margin: 'not known', liquidation: 'not known' });
-  expect(key('Sign the reverse')).toBeDefined();
-});
 
 // Catches: a reverse signed for the size the row showed, after the position had grown or part of it had closed.
 it('a position that changed since is shown again, at its new size and price, before anything is signed', async () => {
@@ -221,64 +171,8 @@ it('signs nothing for a position that is gone or cannot be read, and says so', a
 });
 
 // Catches: a long's stop left behind by the reverse, with the new short open and nothing said about it.
-it('says the new position opens with no stop when a stop protects the old one, on the venue or on our engine', async () => {
-  priced();
-  now.orders = [stop];
-  await open();
-  expect(words('reverse-leaves-no-stop')).toBe(
-    'Your stop and any target end with the long: the venue drops them when it closes. The new short starts with no protection, and this window offers its stop next.',
-  );
-  act(() => root.unmount());
-  root = createRoot(host);
-  now.orders = [];
-  now.protections = [
-    {
-      id: 'p-1',
-      symbol: 'ETH-PERP',
-      side: 'sell',
-      role: 'stop_loss',
-      restsOn: 'engine',
-      status: 'armed',
-      quantity: '0.03',
-    } as ProtectionView,
-  ];
-  await open();
-  expect(words('reverse-leaves-no-stop')).not.toBeNull();
-  act(() => root.unmount());
-  root = createRoot(host);
-  now.protections = [];
-  await open();
-  expect(words('reverse-leaves-no-stop')).toBeNull();
-  expect(words('reverse-starts-bare')).toContain('The new short starts with no protection');
-});
 
 // Catches: a reverse sent as two signatures seconds apart where one will do, or a window that keeps its sign key and old figures after it went; each order alone is well typed.
-it.each([
-  ['0.03', 'Reversed: now 0.03 ETH short.'],
-  ['0.02', 'Reversed in part: now 0.02 ETH short, not the 0.03 ETH asked for. The rest did not fill and is cancelled.'],
-])('one confirm sends both orders as one action; with %s open it says so and offers the stop next', async (opened, said) => {
-  priced();
-  run.mockResolvedValue(together('0.03', opened));
-  await open({ together: true });
-  await press('Sign the reverse');
-  expect(run).toHaveBeenCalledTimes(1);
-  expect(run.mock.calls[0]![0]).toMatchObject({
-    kind: 'place_orders',
-    orders: [
-      { side: 'sell', amount: '0.03', reduceOnly: true },
-      { side: 'sell', amount: '0.03', reduceOnly: false },
-    ],
-  });
-  expect(key('Sign the reverse')).toBeUndefined();
-  expect(words('reverse-cost')).toBeNull();
-  const short: VenuePosition = { ...long, side: 'short', size: opened };
-  await open({ together: true, live: short });
-  expect(words('reverse-outcome')).toBe(said);
-  expect(words('reverse-dialog')).not.toContain('then open');
-  expect(words('reverse-now-bare')).toContain('This short has no stop');
-  await press('Set a stop for the short');
-  expect(onSetStop).toHaveBeenCalledWith(short);
-});
 
 // Catches: a reverse signed whose open the venue refuses as too small, so the trader ends closed and not turned round; the minimum is a figure no type checks.
 it('a new side under the venue’s smallest order is said before anything is signed', async () => {

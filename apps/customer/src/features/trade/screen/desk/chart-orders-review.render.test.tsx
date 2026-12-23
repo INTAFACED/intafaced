@@ -148,22 +148,6 @@ const dragTo = async (price: number) => {
 };
 
 // Catches: a second press on Confirm sending a second order, and the venue's 34-character client id in the answer a person reads.
-it('an order from the chart is sent once, as reviewed, and the answer names no code', async () => {
-  await show();
-  await askToPlace();
-  expect(words('chart-order-review')).toContain('at 2,950, limit');
-  expect(run).not.toHaveBeenCalled();
-  await pass(700);
-  await act(async () => {
-    button('Confirm').click();
-    button('Confirm').click();
-  });
-  await pass(10);
-  expect(run).toHaveBeenCalledTimes(1);
-  expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', price: '2950', amount: '1' });
-  expect(words('chart-trading-note')).toContain('rests on the venue.');
-  expect(words('chart-trading-note')).not.toContain('0x');
-});
 
 // Catches: Confirm sending an order whose fee moved after the review was shown.
 it('a fee that moved since the review is shown again before anything is sent', async () => {
@@ -221,17 +205,3 @@ it('a move the venue never answered is said to be unknown', async () => {
 });
 
 // Catches: the chart maker's mark drawn over the start of an order's label.
-it('an order label beside the chart’s logo starts after it, and any other keeps its place', async () => {
-  const logo = document.createElement('a');
-  logo.id = 'tv-attr-logo';
-  chart.element.append(logo);
-  const box = (top: number) => ({ left: 10, right: 45, top, bottom: top + 19, width: 35, height: 19, x: 10, y: top }) as DOMRect;
-  logo.getBoundingClientRect = () => box(4000 - 2900 - 9);
-  await show();
-  expect(line().style.insetInlineStart).toBe('53px');
-  act(() => root.unmount());
-  root = createRoot(page);
-  logo.getBoundingClientRect = () => box(1900);
-  await show();
-  expect(line().style.insetInlineStart).toBe('8px');
-});

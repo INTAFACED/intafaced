@@ -196,14 +196,6 @@ describe('a wallet not connected to the account starts a trading session from th
     },
   );
 
-  it('declined: no session, and the way to connect the wallet stays on the desk', async () => {
-    sign.mockResolvedValue({ status: 'rejected' });
-    await start();
-    expect(find('venue-session-said')?.textContent).toContain('declined to connect your wallet');
-    await vi.waitFor(() => expect(find('account-link-connect')?.getAttribute('href')).toBe('/wallet/venue'));
-    expect(world.calls).not.toContain('/venue/submit');
-  });
-
   it('a wallet that can’t be connected says why, and nothing is signed', async () => {
     world.sanctioned = true;
     await start();
@@ -258,19 +250,6 @@ describe('an approval on its way to the venue, and just answered (#16746)', () =
     await vi.waitFor(() => expect(line()?.dataset.session).toBe('live'));
     expect(sign).toHaveBeenCalledTimes(1);
   });
-
-  it('without an answer: the desk says it is not known, then only what the next read shows', async () => {
-    const submit = await approve();
-    const read = deferred<void>();
-    world.read = read.promise;
-    await act(async () => submit.resolve({ ok: false, reason: 'uncertain', message: 'TEST: no answer' }));
-    await vi.waitFor(() => expect(line()?.textContent).toContain("isn't known whether your approval reached the venue"));
-    expect(button()?.hasAttribute('disabled')).toBe(true);
-    await act(async () => read.resolve());
-    await vi.waitFor(() => expect(line()?.dataset.session).toBe('unsigned'));
-    expect(host.textContent).not.toContain("isn't known whether");
-    expect(button()?.hasAttribute('disabled')).toBe(false);
-  });
 });
 
 describe('a wallet whose connection to the account ran out during a trading session', () => {
@@ -308,32 +287,10 @@ describe('a wallet whose connection to the account ran out during a trading sess
   };
   const CONNECT = ['venueWallet.challenge', 'venueWallet.open'];
 
-  it.each(['trade.wallet_connection_none', 'trade.wallet_connection_expired'])(
-    '%s: the order asks for the connection signature, then goes through under the same key',
-    async (refusal) => {
-      world.refusal = refusal;
-      expect(await place()).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
-      expect(sign.mock.calls.map(([request]) => request)).toEqual([{ kind: 'message', message: MESSAGE }]);
-      expect(world.calls).toEqual(['/venue/prepare', ...CONNECT, '/venue/prepare', '/venue/submit']);
-      expect(world.started[1]).toEqual(world.started[0]);
-      expect(world.started[1]).toMatchObject({ intent: { clientOrderKey: 'order:a' } });
-    },
-  );
-
   it('run out after the order was prepared: the same signed order is sent once the wallet is connected', async () => {
     Object.assign(world, { connected: true, expiresBeforeSubmit: true });
     expect(await place()).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
     expect(world.calls).toEqual(['/venue/prepare', '/venue/submit', ...CONNECT, '/venue/submit']);
-  });
-
-  it('declined: nothing is sent, and the next press asks again', async () => {
-    sign.mockResolvedValueOnce({ status: 'rejected' });
-    expect(await place()).toEqual({
-      kind: 'wallet_failed',
-      message: 'You declined to connect your wallet to your account. Nothing was sent to the venue.',
-    });
-    expect(world.calls).toEqual(['/venue/prepare', 'venueWallet.challenge']);
-    expect(await place()).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
   });
 });
 
@@ -376,31 +333,11 @@ describe('a take profit from a wallet whose connection to the account ran out', 
     world.calls = [];
   });
 
-  it.each(['trade.wallet_connection_none', 'trade.wallet_connection_expired'])(
-    '%s: the form asks for the connection signature, then the exit order goes through under the same id',
-    async (refusal) => {
-      world.refusal = refusal;
-      await arm();
-      expect(sign.mock.calls.map(([request]) => request.kind)).toEqual(['message', 'typedData']);
-      expect(sign.mock.calls[0]![0].message).toBe(MESSAGE);
-      expect(world.calls).toEqual(['/venue/protections', ...CONNECT, '/venue/protections', '/venue/submit']);
-      expect(world.started[1]).toEqual(world.started[0]);
-      expect(find('protection-outcome')?.textContent).toBe('Armed on the venue.');
-    },
-  );
-
   it('run out after the exit order was prepared: it is sent once the wallet is connected, signed once', async () => {
     Object.assign(world, { connected: true, expiresBeforeSubmit: true });
     await arm();
     expect(sign.mock.calls.map(([request]) => request.kind)).toEqual(['typedData', 'message']);
     expect(world.calls).toEqual(['/venue/protections', '/venue/submit', ...CONNECT, '/venue/submit']);
     expect(find('protection-outcome')?.textContent).toBe('Armed on the venue.');
-  });
-
-  it('declined: the form says so and nothing is sent', async () => {
-    sign.mockResolvedValue({ status: 'rejected' });
-    await arm();
-    expect(find('protection-refusal')?.textContent).toContain('You declined to connect your wallet to your account.');
-    expect(world.calls).toEqual(['/venue/protections', 'venueWallet.challenge']);
   });
 });

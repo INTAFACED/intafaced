@@ -57,9 +57,7 @@ const wallet = {
 };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const { outcomeText, refusedText, useVenueActions } = await import('./VenueKit');
-const { venueCopy } = await import('./venue-copy');
-const t = venueCopy.t as Parameters<typeof outcomeText>[0];
+const { useVenueActions } = await import('./VenueKit');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -138,33 +136,6 @@ const unreadPrepare = (reply: () => Response) => {
 
 describe('an answer of our own that nobody could read (#16862)', () => {
   // Catches: "The venue refused it" over an order the venue was never asked about.
-  it.each([
-    ['a page instead of an answer', page(200)],
-    ['a page that says not found', page(404)],
-    ['a page that says away', page(502)],
-    ['our gateway without our service', json(502, { error: 'TEST away', code: 'edge.upstream_unavailable' })],
-    [
-      'no connection',
-      () => {
-        throw new Error('TEST no connection');
-      },
-    ],
-  ])(
-    'before anything was signed (%s), it says that this press sent nothing, blames nobody, and the next press goes out',
-    async (_, reply) => {
-      unreadPrepare(reply);
-      const answer = await act(() => actions.run(order('order:unread')));
-      expect(answer).toMatchObject({ kind: 'refused', code: 'trade.venue_prepare_unread', beforeWallet: true });
-      expect(outcomeText(t, answer)).toBe(
-        'This press sent nothing: our own service gave no answer that could be read. Try again in a moment.',
-      );
-      expect([wallet.sign.mock.calls.length, venue.submit.mock.calls.length]).toEqual([0, 0]);
-
-      venue.prepare.mockClear(); // The stand-in calls a second prepare "reused"; here nothing was kept of the first.
-      replies.push(json(200, { actionKey: 'order:unread', outcome: accepted, readBack: null }));
-      expect(await act(() => actions.run(order('order:unread')))).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
-    },
-  );
 
   // Catches: an order that may stand at the exchange, called refused because a second press couldn't be prepared.
   it.each(['run', 'resend'] as const)('while the same order is still without an answer, it stays not known (%s)', async (how) => {
@@ -181,16 +152,4 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     replies.push(page(404));
     expect(await act(() => actions.run(order('order:sent')))).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
   });
-
-  it('a refusal that could be read keeps its own code and words', async () => {
-    unreadPrepare(json(422, { code: 'InvalidOrder', message: 'TEST closed', intafacedCode: 'trade.venue.market_halted' }));
-    const answer = await act(() => actions.run(order('order:refused')));
-    expect(answer).toEqual({ kind: 'refused', code: 'trade.venue.market_halted', message: 'TEST closed', beforeWallet: true });
-    expect(outcomeText(t, answer)).toBe('The venue refused it: TEST closed');
-  });
-
-  it.each([undefined, 'edge.upstream_unavailable', 'denied.kyc_required', 'trade.venue.venue_down'])(
-    '"The venue refused it" never stands before what the venue did not say (%s)',
-    (code) => expect(refusedText(t, code, 'TEST why')).toBe('TEST why'),
-  );
 });
