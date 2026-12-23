@@ -1,6 +1,6 @@
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
-import type { VenueArrival, VenueBalance, VenueFill } from '../../trade';
+import type { VenueArrival, VenueBalance, VenueFill, VenuePosition } from '../../trade';
 import { PAR_ASSETS, collateralPar } from './standing';
 
 export interface VenueMarketSides {
@@ -52,7 +52,7 @@ interface Movement {
 /** Per coin, the movements that once added up to its whole balance, and when. What was held before that moment can't change any more. */
 export type ProvenHistory = Map<string, { at: number; movements: readonly Movement[] }>;
 
-/** External: the last decimal Hyperliquid rounds each figure to: 6 for its futures dollars, 8 for the finest spot coin. */
+/** External: the last decimal Hyperliquid rounds a fee, a funding payment and a balance to: 6 for its futures dollars, 8 for the finest spot coin. */
 const ROUNDED_DOLLAR = parseAmount('0.000001');
 const ROUNDED_COIN = parseAmount('0.00000001');
 
@@ -86,12 +86,15 @@ function movementsByCoin(history: VenueHistory, markets: ReadonlyMap<string, Ven
     const { base, quote, kind } = marketSides(fill, markets);
     const qty = parseAmount(fill.amount);
     const signed = fill.side === 'buy' ? qty : -qty;
+    const notional = mul(parseAmount(fill.price), qty, 'ceil');
+    const paid = fill.side === 'buy' ? -notional : notional;
     if (kind === 'spot') {
-      const notional = mul(parseAmount(fill.price), qty, 'ceil');
       move(base, fill.filledAt, signed);
-      move(quote, fill.filledAt, fill.side === 'buy' ? -notional : notional);
+      move(quote, fill.filledAt, paid);
     } else {
-      move(quote, fill.filledAt, parseAmount(fill.realisedPnl ?? '0'), { symbol: fill.symbol, by: signed });
+      // External: a fill's own result is off by its size times what Hyperliquid rounded off the average entry price (0.2484 for 0.24838).
+      // What was paid and got is exact, and is the result once the position is closed.
+      move(quote, fill.filledAt, paid, { symbol: fill.symbol, by: signed });
     }
     move(fill.feeAsset, fill.filledAt, -(parseAmount(fill.venueFee) + parseAmount(fill.builderFee)));
   }
@@ -125,8 +128,8 @@ export function venueHoldingsChange(input: {
   toIso: string;
   balances: readonly VenueBalance[];
   vaults?: readonly VenueVaultEquity[];
-  /** The futures positions open now: some venues count their result in the balance. */
-  positions?: readonly { symbol: string; unrealisedPnl: string }[];
+  /** The futures positions open now. Some venues count their result so far in the balance, others don't. */
+  positions?: readonly Pick<VenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>[];
   markets: readonly VenueMarketSides[];
   history: VenueHistory;
   prices: ValuationPrices | null;
@@ -143,10 +146,13 @@ export function venueHoldingsChange(input: {
   for (const b of input.balances) addEnd(b.asset, parseAmount(b.total));
   for (const v of input.vaults ?? []) addEnd(v.asset, parseAmount(v.equity));
 
-  const unrealised = new Map<string, Amount>();
+  const open = new Map<string, { worth: Amount; result: Amount }>();
   for (const p of input.positions ?? []) {
     const coin = coinOf(markets.get(p.symbol)?.quoteAsset ?? 'USDC');
-    unrealised.set(coin, (unrealised.get(coin) ?? 0n) + parseAmount(p.unrealisedPnl));
+    const { worth, result } = open.get(coin) ?? { worth: 0n, result: 0n };
+    const size = parseAmount(p.size);
+    const now = mul(parseAmount(p.markPrice), size, 'ceil');
+    open.set(coin, { worth: worth + (p.side === 'long' ? now : -now), result: result + parseAmount(p.unrealisedPnl) });
   }
 
   const listed = movementsByCoin(input.history, markets);
@@ -158,8 +164,9 @@ export function venueHoldingsChange(input: {
   for (const coin of coins) {
     const end = endByCoin.get(coin) ?? 0n;
     const movements = listed.get(coin) ?? [];
-    const left = end - total(movements);
-    if (nothingButRounding(coin, left, movements) || nothingButRounding(coin, left - (unrealised.get(coin) ?? 0n), movements))
+    const { worth, result } = open.get(coin) ?? { worth: 0n, result: 0n };
+    const left = end - total(movements) - worth;
+    if (nothingButRounding(coin, left, movements) || nothingButRounding(coin, left + result, movements))
       proven.set(coin, { at: Date.parse(input.toIso), movements });
     const proof = proven.get(coin);
     const start = proof && proof.at >= fromMs ? heldAt(coin, proof.movements, fromMs) : null;
