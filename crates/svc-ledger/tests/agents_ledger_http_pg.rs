@@ -59,7 +59,7 @@ fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-agents", "svc-academy"],
+            services: &["svc-agents", "svc-p2p"],
             custody_on,
         },
     ));
@@ -197,7 +197,7 @@ fn with_the_custody_layer_on_the_fee_charge_books_from_the_persons_balance_and_g
 }
 
 #[test]
-fn svc_academy_may_not_post_svc_agents_recipes() {
+fn svc_p2p_may_not_post_svc_agents_recipes() {
     let Some((_db, k, _)) = wired(false) else {
         return;
     };
@@ -205,7 +205,7 @@ fn svc_academy_may_not_post_svc_agents_recipes() {
         ("recipe", service_kit::json::Json::str("chargeEarn")),
         ("input", earn().input()),
     ]);
-    let (status, reply) = k.keyed("svc-academy", "/trpc/postRecipe", &body);
+    let (status, reply) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
     assert_eq!(status, 403);
     assert_eq!(
         reply.get("code"),

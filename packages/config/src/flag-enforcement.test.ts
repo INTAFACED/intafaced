@@ -52,7 +52,7 @@ describe('why the edge does not gate on these flags', () => {
     expect(flags.length, `${module} is routed but has no flag at all`).toBeGreaterThan(0);
 
     const live = flags.filter((f) => isEnabled(f.key, { drop: DEFAULT_DROP })).map((f) => f.key);
-    const allowedOn = module === 'core-ops' ? ['waitlist.enabled', 'referral.queue'] : module === 'mining-pool' ? ['mining.testnet'] : [];
+    const allowedOn = module === 'core-ops' ? ['waitlist.enabled', 'referral.queue'] : [];
     expect(live, `${module} would still serve if the edge gated on flags`).toEqual(allowedOn);
   });
 });

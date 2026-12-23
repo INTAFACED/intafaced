@@ -1759,13 +1759,38 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(() => mapOrderStatus('somethingNew')).toThrow();
   });
 
-  it('a self-trade cancel and missing margin are named as such; any other cancel word leaves the reason unsaid (J-derivatives-04 #7)', () => {
-    const order = { venueClientOrderId: '0x1', status: 'canceled', cancelReason: null };
-    expect(mapOrderStatus('selfTradeCanceled')).toBe('canceled');
-    expect(withCancelReason(order, 'selfTradeCanceled').cancelReason).toBe('self_trade');
-    expect(withCancelReason(order, 'marginCanceled').cancelReason).toBe('margin');
-    expect(withCancelReason(order, 'scheduledCancel').cancelReason).toBe('scheduled_cancel');
-    expect(withCancelReason(order, 'canceled')).toBe(order);
+  // Catches: an end the venue explains shown as "Not recorded" (#16771), or a filled sibling passed on as `linked`, which silences the
+  // warning that an open position lost its stop; a status is a plain word to the types.
+  it.each<[string, 'canceled' | 'rejected', string | null]>([
+    ['canceled', 'canceled', null],
+    ['rejected', 'rejected', null],
+    ['vaultWithdrawalCanceled', 'canceled', null],
+    ['marginCanceled', 'canceled', 'margin'],
+    ['openInterestCapCanceled', 'canceled', 'open_interest_cap'],
+    ['selfTradeCanceled', 'canceled', 'self_trade'],
+    ['reduceOnlyCanceled', 'canceled', 'reduce_only'],
+    ['siblingFilledCanceled', 'canceled', 'sibling_filled'],
+    ['delistedCanceled', 'canceled', 'delisted'],
+    ['liquidatedCanceled', 'canceled', 'liquidated'],
+    ['scheduledCancel', 'canceled', 'scheduled_cancel'],
+    ['tickRejected', 'rejected', 'price_step'],
+    ['minTradeNtlRejected', 'rejected', 'below_minimum'],
+    ['perpMarginRejected', 'rejected', 'margin'],
+    ['reduceOnlyRejected', 'rejected', 'reduce_only'],
+    ['badAloPxRejected', 'rejected', 'post_only'],
+    ['iocCancelRejected', 'rejected', 'no_liquidity'],
+    ['badTriggerPxRejected', 'rejected', 'trigger_price'],
+    ['marketOrderNoLiquidityRejected', 'rejected', 'no_liquidity'],
+    ['positionIncreaseAtOpenInterestCapRejected', 'rejected', 'open_interest_cap'],
+    ['positionFlipAtOpenInterestCapRejected', 'rejected', 'open_interest_cap'],
+    ['tooAggressiveAtOpenInterestCapRejected', 'rejected', 'open_interest_cap'],
+    ['openInterestIncreaseRejected', 'rejected', 'open_interest_cap'],
+    ['insufficientSpotBalanceRejected', 'rejected', 'spot_balance'],
+    ['oracleRejected', 'rejected', 'far_from_oracle'],
+    ['perpMaxPositionRejected', 'rejected', 'position_limit'],
+  ])('passes on why the venue ended an order as %s (J-derivatives-04 #7)', (venueStatus, status, reason) => {
+    expect(mapOrderStatus(venueStatus)).toBe(status);
+    expect(withCancelReason({ cancelReason: null }, venueStatus).cancelReason).toBe(reason);
   });
 
   it('order history: every state the venue reports, newest placed first, with when it was placed (J-cex-spot-06 #1)', async () => {
@@ -2484,6 +2509,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(list.find((m) => m.symbol === 'BTC-PERP')!.tickSize).toEqual(a('0.1'));
   });
 
+  // Catches: a funding answer that failed told as the venue publishing none (#16798); both are "not known", so types pass.
   it('markets: a failed mark or funding read leaves those figures not known and the listing up', async () => {
     const fake = fakeVenue();
     delete fake.info.metaAndAssetCtxs;
@@ -2497,7 +2523,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     });
     const list = (await venue.markets(null)).value;
     const btc = list.find((m) => m.symbol === 'BTC-PERP')!;
-    expect([btc.status, btc.mark, btc.funding]).toEqual(['trading', { known: false }, { known: false }]);
+    expect([btc.status, btc.mark, btc.funding]).toEqual(['trading', { known: false }, { known: false, unread: true }]);
     expect(fake.infoTypes).toEqual(expect.arrayContaining(['metaAndAssetCtxs', 'predictedFundings']));
     expect(warnings.some((w) => w.startsWith('venue listing: marks left not known'))).toBe(true);
     expect(warnings.some((w) => w.startsWith('venue listing: funding left not known'))).toBe(true);
@@ -2523,7 +2549,10 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     const eth = list.find((m) => m.symbol === 'ETH-PERP')!;
     expect([btc.status, btc.mark]).toEqual(['trading', { known: false }]);
     expect(btc.funding).toEqual({ known: true, value: { rate: a('0.0000125'), intervalSeconds: 3600, nextFundingAt: new Date(next) } });
-    expect([eth.mark, eth.funding]).toEqual([{ known: true, value: a('2010') }, { known: false }]);
+    expect([eth.mark, eth.funding]).toEqual([
+      { known: true, value: a('2010') },
+      { known: false, unread: true },
+    ]);
     expect(warnings.some((w) => w.includes('mark for BTC left not known'))).toBe(true);
     expect(warnings.some((w) => w.includes('funding for ETH left not known'))).toBe(true);
   });
@@ -3476,7 +3505,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
         : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
     const listed = (await venue.markets(null)).value;
     const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!;
-    expect([of('xyz:TSLA-PERP').funding, of('xyz:HOOD-PERP').funding]).toEqual([{ known: false }, { known: false }]);
+    expect([of('xyz:TSLA-PERP').funding, of('xyz:HOOD-PERP').funding]).toEqual([{ known: false, unread: true }, { known: false }]);
     expect(of('xyz:TSLA-PERP').openInterest).toMatchObject({ value: { size: a('51.352'), capNotional: { known: false } } });
   });
 

@@ -91,7 +91,6 @@ COPY packages/market-reader/package.json     packages/market-reader/
 COPY packages/venue-practice/package.json    packages/venue-practice/
 
 COPY services/svc-identity/package.json      services/svc-identity/
-COPY services/svc-mining-pool/package.json  services/svc-mining-pool/
 COPY services/svc-notify/package.json        services/svc-notify/
 COPY services/svc-ops/package.json           services/svc-ops/
 COPY services/svc-support/package.json       services/svc-support/

@@ -263,7 +263,6 @@ jobs:
             svc-ledger-4,
             svc-agents-1,
             svc-agents-2,
-            svc-academy,
             rest,
           ]
     runs-on: ubuntu-24.04

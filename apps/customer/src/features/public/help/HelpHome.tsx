@@ -24,7 +24,7 @@ import { useFocusStep } from '../../../shared/focus-step';
 import { useTimeout } from '../../../shared/outside';
 import { utcDay } from '../../../shared/time';
 import { useSession } from '../../session';
-import { FailureNote, LearnPart, Waiting } from '../../more';
+import { FailureNote, Waiting } from '../../more';
 import { helpCentreSwitchedOff, useHelpCentre } from '../help-centre';
 import { helpHref } from '../help-guards';
 import { helpCategoryHref, type HelpLibraryPath } from '../help-library';
@@ -250,10 +250,9 @@ function BrowseByTopic({ topics, answers }: { topics: ReturnType<typeof useTopic
   );
 }
 
-const PARTS = { 'mule-policy': MulePolicyPart, learn: LearnPart, 'official-channels': OfficialChannelsPart, app: GetAppPart } as const;
+const PARTS = { 'mule-policy': MulePolicyPart, 'official-channels': OfficialChannelsPart, app: GetAppPart } as const;
 const PART_HREF = {
   'mule-policy': '/help/mule-policy',
-  learn: '/learn',
   'official-channels': '/help/official-channels',
   app: '/app',
 } as const;
@@ -291,20 +290,6 @@ function HelpPartPage({ at }: { at: HelpPart }) {
   const status = useServiceStatus();
   const desktop = useAppProduct() === 'desktop';
   const Part = PARTS[at];
-  if (desktop && at === 'learn')
-    return (
-      <LearnPart
-        headingRef={heading}
-        desk={{
-          title: t('title'),
-          back: (
-            <a href="/help" className="app-link" data-testid="help-link">
-              {t('backToHelp')}
-            </a>
-          ),
-        }}
-      />
-    );
   if (desktop)
     return (
       <HelpDeskFrame

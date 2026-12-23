@@ -87,7 +87,7 @@ test('Money’s Deposit, before connecting, names the network Money names, the a
   await expect(venue).toContainText(network);
 });
 
-// Catches: Supported assets saying only "You have Basic for trading only.", with neither the level deposits need nor the way
+// Catches: Supported assets saying only "Your Basic covers trading only.", with neither the level deposits need nor the way
 // there, because the room behind the sheet asks to verify too (#16621, met on the beta).
 test('someone cleared for trading only reads on Supported assets which level deposits need, which one they have and the way there', async ({
   page,
@@ -97,11 +97,20 @@ test('someone cleared for trading only reads on Supported assets which level dep
   await signUp(page, 'depneeds');
   await page.goto('/money');
   await expect(page.getByTestId('partner-verify-first'), 'the room behind the sheet asks too').toBeAttached({ timeout: 30_000 });
+  await expect(page.getByTestId('standing-part-unopened')).toHaveText('Opens with Full verification, so it isn’t counted.');
   await page.getByRole('link', { name: 'Supported assets and networks', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Supported assets and networks', exact: true });
   await expect(sheet.getByText('Needs Full verification', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(sheet.getByText('You have Basic for trading only.', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('Your Basic covers trading only.', { exact: true })).toBeVisible();
   await expect(sheet.getByRole('link', { name: 'Verify now', exact: true })).toBeVisible();
+  // Account listed Basic's withdrawal limits for the same person, whose withdrawals still wait for Basic.
+  await page.goto('/uc/account');
+  await expect(page.getByTestId('account-limits')).toContainText(
+    'These limits start at Basic verification. Your Basic covers trading only.',
+    {
+      timeout: 30_000,
+    },
+  );
 });
 
 test('on a phone, Deposit names the same terms before connecting', async ({ page }) => {

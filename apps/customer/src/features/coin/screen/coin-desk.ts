@@ -1,6 +1,6 @@
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { shockOf } from '../../../shared/trace';
-import { dec, ratio, str, times, type Candle, type TickerRow } from './deps';
+import { dec, str, times, type TickerRow } from './deps';
 
 export type HoldingLine = {
   key: string;
@@ -109,24 +109,6 @@ export function holdingLines({
     move: sum(lines.map((line) => line.move)),
   };
   return { lines, combined };
-}
-
-const DAY_MS = 86_400_000;
-
-export const RETURN_DAYS = { '1W': 7, '1M': 30, '3M': 90, '1Y': 365 } as const;
-
-export function returnSince(daily: readonly Candle[] | null, last: string | null, days: number, nowMs: number): string | null {
-  const price = dec(last);
-  if (daily === null || price === null) return null;
-  const cut = nowMs - days * DAY_MS;
-  let base: bigint | null = null;
-  for (const candle of daily) {
-    if (candle.filled || candle.t > cut) continue;
-    base = dec(candle.c);
-  }
-  if (base === null || base <= 0n) return null;
-  const change = ratio(price - base, base);
-  return change === null ? null : str(change);
 }
 
 export function equityAtRisk(positions: readonly VenuePosition[]): string | null {

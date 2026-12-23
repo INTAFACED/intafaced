@@ -114,7 +114,6 @@ export function AgentsHome({
       compareAsked={comparing}
       onCompareClosed={() => setComparing(false)}
       onSession={onSession}
-      onCoach={() => onTab('Coach')}
       onChain={() => onTab('On-chain access')}
     />
   );

@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verif
 import { serviceBodyDigest, lengthPrefixed, type ServiceRawBody } from './service-auth.js';
 
 export const SERVICE_NAMES = [
-  'svc-academy',
+  'svc-academy', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-agents',
   'svc-bank',
   'svc-campaigns',
@@ -11,7 +11,7 @@ export const SERVICE_NAMES = [
   'svc-ledger',
   'svc-market', // left the code, but a deployed keyring still names it, and a name that is unknown here stops every server at start
   'svc-matching',
-  'svc-mining-pool',
+  'svc-mining-pool', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-notify',
   'svc-ops',
   'svc-p2p',

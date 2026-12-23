@@ -80,11 +80,11 @@ afterEach(() => {
   setDefaultPoller(null);
   vi.useRealTimers();
 });
-const draw = (market: VenueMarket) =>
+const draw = (market: VenueMarket, wide = true) =>
   act(async () =>
     root.render(
       <TestSessionProvider value={session}>
-        <SummitMode.Provider value>
+        <SummitMode.Provider value={wide}>
           <PerpStrip market={market} perps={[market]} choose={() => undefined} layer={createRef()} />
         </SummitMode.Provider>
       </TestSessionProvider>,
@@ -147,4 +147,14 @@ it('says what holding costs: the funding rate, how often it is paid, and when it
   expect(figure('funding')).toBe('0.00125% / 1h');
   expect(figure('next-funding')).toBe('in 30m');
   expect(figure('open-interest')).toBe('28.4K BTC');
+});
+
+// Catches: "not published by this venue" said of a rate the app only failed to read (#16798); both arrive as "not known", so types pass.
+it('on a phone, says a funding rate was not read, and that the venue publishes none only when it answered without one', async () => {
+  answered.tickers = null;
+  const funding = () => host.querySelector('[data-testid="perps-strip-funding"]')?.textContent;
+  await draw({ ...SILENT, funding: { known: false, unread: true } }, false);
+  expect(funding()).toBe('not read from the venue');
+  await draw(SILENT, false);
+  expect(funding()).toBe('not published by this venue');
 });

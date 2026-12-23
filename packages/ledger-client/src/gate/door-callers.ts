@@ -5,7 +5,7 @@ import type { ServiceName } from '@intafaced/contracts';
 import { LEDGER_CALLER_SERVICES } from './caller-allowlist.js';
 
 const READERS_WITHOUT_POSTS = ['svc-tax'] as const satisfies readonly ServiceName[];
-const POSTERS_WITHOUT_READS = ['svc-ops', 'svc-campaigns', 'svc-academy'] as const satisfies readonly ServiceName[];
+const POSTERS_WITHOUT_READS = ['svc-ops', 'svc-campaigns'] as const satisfies readonly ServiceName[];
 
 const POSTERS: readonly ServiceName[] = LEDGER_CALLER_SERVICES;
 export const READERS: readonly ServiceName[] = [

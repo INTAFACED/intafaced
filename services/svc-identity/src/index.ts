@@ -95,7 +95,6 @@ import { AccountLimitsDesk, parseLimitPolicy } from './controls/account-limits.j
 import { parseAccountTiers } from './controls/account-tiers.js';
 import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
-import { createLearnerCardRouter } from './ops/learner-card.js';
 import { SocialSignin } from './social/social-signin.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
 import { createMembershipRouter } from './membership/membership-router.js';
@@ -186,8 +185,6 @@ import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
 import { createApiRateLimitsRouter } from './api-rate-limits-router.js';
 import { parseRotateOverlapMaxSeconds } from './auth/developer-key-rotate.js';
-import { createDeveloperSandboxesRouter } from './developer-sandboxes-router.js';
-import { parseSandboxBaseUrl, parseSandboxCapByTier } from './auth/developer-sandboxes.js';
 import { installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
 import { installApiKeyAccountExchange } from './auth/bind-api-key-account.js';
 import { bootKycVault } from './kyc/boot-vault.js';
@@ -814,16 +811,6 @@ export const appRouter = mergeRouters(
     }),
   }),
   createApiRateLimitsRouter(sql, ratePolicy),
-  createDeveloperSandboxesRouter({
-    sql,
-    gate: auth,
-    kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: apiKeyCapByTier,
-    ratePolicy,
-    mayMint: passkeyMintRule(sql),
-    sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
-    baseUrl: parseSandboxBaseUrl(env.IDENTITY_SANDBOX_BASE_URL),
-  }),
   createGrantsRouter(sql),
   createSessionRevokeAllRouter(sql),
   createSessionRevokeRouter(sql),
@@ -839,7 +826,6 @@ export const appRouter = mergeRouters(
   createDisableUserRouter(founderControls),
   createFounderControlsRouter(founderControls, customerDetails, accountLimits),
   createOperatorOpsRouter(sql),
-  createLearnerCardRouter(sql),
   createPreferencesRouter(sql, {
     displayCurrencies: env.IDENTITY_DISPLAY_CURRENCIES,
     watchlists: {

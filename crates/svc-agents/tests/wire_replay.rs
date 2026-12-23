@@ -65,20 +65,6 @@ const CALLERS: [Caller; 5] = [
     },
 ];
 
-struct ThrowingCurriculum;
-
-impl svc_agents::advisors::grounding::Curriculum for ThrowingCurriculum {
-    fn load(&self) -> Result<svc_agents::advisors::grounding::Grounding, String> {
-        Err("coach grounding is unset in the wire replay".to_owned())
-    }
-}
-
-fn replay_advisors() -> svc_agents::advisors::Advisors {
-    let mut a = svc_agents::advisors::Advisors::unwired();
-    a.curriculum = Box::new(ThrowingCurriculum);
-    a
-}
-
 fn serve() -> AgentsDoor {
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
@@ -101,7 +87,7 @@ fn serve() -> AgentsDoor {
         runtime: svc_agents::runtime::Runtime::unwired(),
         ops: svc_agents::ops::Ops::unwired(),
         background: svc_agents::background::Settings::default(),
-        advisors: replay_advisors(),
+        advisors: svc_agents::advisors::Advisors::unwired(),
         own: svc_agents::own::Own::unwired(),
         team: svc_agents::team::Team::unwired(),
     })

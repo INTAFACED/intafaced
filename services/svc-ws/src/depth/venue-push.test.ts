@@ -132,6 +132,7 @@ describe('a venue book, pushed', () => {
     await until(() => books.mode(MARKET) === 'push');
     for (let i = 0; i < 10; i += 1) await poller.tick();
     expect(venue.calls).toEqual([MARKET]);
+    expect(books.mode(MARKET)).toBe('push');
     expect(stand.opened).toBe(1);
     poller.stop();
   });

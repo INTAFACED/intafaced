@@ -1450,7 +1450,7 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   await page.goto('/money/activity');
   const said = activityList(page).locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(said).toContainText('Needs Full verification', { timeout: 30_000 });
-  await expect(said).toContainText('You have Basic for trading only.');
+  await expect(said).toContainText('Your Basic covers trading only.');
   await expect(said.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   await said.getByRole('button', { name: 'For support', exact: true }).click();
   await expect(said).toContainText('Ref VER-1');
@@ -1460,7 +1460,7 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   await page.goto('/money/activity?view=sources');
   await expect(list).toBeVisible({ timeout: 30_000 });
   await expect(block('refused')).toContainText('Needs Full verification', { timeout: 30_000 });
-  await expect(block('refused')).toContainText('You have Basic for trading only.');
+  await expect(block('refused')).toContainText('Your Basic covers trading only.');
   await expect(block('refused')).toContainText('Ref VER-1');
   await expect(block('refused').getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   await expect(block('empty')).toHaveCount(0);
