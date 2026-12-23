@@ -12,7 +12,7 @@ import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
-import { isOffered, sendStop, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
+import { sendStop, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
 import { exactUnits, isContractCode, lastFour, readDestination, sameAddress, toBaseUnits, toHexValue, transferCalldata } from './transfer';
 import { useWallet, waitMined } from './WalletProvider';
 import { recordSent } from './sent-store';
@@ -58,7 +58,8 @@ export function SendPanel({
   const gas = gasToken(chainId);
   const connected = wallet.status === 'connected' && wallet.address !== null;
   const holdings = useHoldings(connected ? wallet.address! : '', list.tokens);
-  const offered = list.tokens.filter((token) => isOffered(token, holdings.held(token), chosen));
+  const offered = list.tokens.filter((token) => holdings.offers(token, chosen));
+  const leftOut = connected ? holdings.leftOut(chosen) : null;
   const networks = [...new Set(offered.map((token) => token.chainId))];
   const [amount, setAmount] = useState(startAmount);
   const [to, setTo] = useState(prefilledTo);
@@ -258,9 +259,11 @@ export function SendPanel({
             <small id="wallet-send-token-note">
               {list.state === 'reading'
                 ? t('sendTokenListReading')
-                : list.state === 'partly'
-                  ? t('sendTokenListPartly')
-                  : connected && (hideBalances ? t('sendTokenListHidden') : t('sendTokenListRead'))}
+                : leftOut?.elsewhere
+                  ? t('sendTokenListElsewhere', { network: networkLabel(leftOut.chainId).name })
+                  : list.state === 'partly' || leftOut
+                    ? t('sendTokenListPartly')
+                    : connected && (hideBalances ? t('sendTokenListHidden') : t('sendTokenListRead'))}
             </small>
           </label>
           <Field label={t('sendAmount')} hint={t('sendAmountHint')} inputMode="decimal" value={amount} onChange={edit(setAmount)} />
