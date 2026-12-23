@@ -55,7 +55,7 @@ describe('what can hurt me', () => {
         hint: expect.stringContaining('Liquidation comes before your stop at 92.000.'),
       },
     ]);
-    expect(asked(late.rows[0])).toMatchObject({ kind: 'stop', symbol: 'xyz:HOOD-PERP', side: 'short' });
+    expect(asked(late.rows[0])).toMatchObject({ kind: 'stop', symbol: 'xyz:HOOD-PERP', side: 'short', beside: true });
     const limit = ask('isolated', 'no stop', { orders: [stopOrder('xyz:HOOD-PERP', 'buy', '89', '0.047', 'limit')] });
     expect(limit.rows[0]!.label).toBe('HOOD short has a stop that may not fill');
   });

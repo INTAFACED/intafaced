@@ -6,7 +6,9 @@ import type { ProtectionView, VenueMarket, VenueOrder, VenuePosition } from '../
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { exitSignatures } from './unanswered-exits';
 import { ProtectDialog } from './VenueProtect';
+import { authoredRefusal } from '../../../../shared/api';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import type { WaitedOrder } from '../../venue/waited-order';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -430,6 +432,7 @@ describe('nothing on Exit orders is sent before its one review', () => {
     show();
     await armStop('1900');
     expect(says('protect-arm-review')).toContain('1,900 is at or below the estimated liquidation price, 2,000');
+    expect(says('protect-arm-review'), 'what it can cost').toContain('You can then lose all the margin behind it');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
     await armStop('2100');
     expect(says('protect-arm-review')).toBeNull();
@@ -505,6 +508,22 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(run).toHaveBeenLastCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' }, {});
   });
 
+  // Catches: a stop that never got as far as something to sign described as an order to go and look for.
+  it('a stop whose preparation got no answer says that nothing was sent, new or moved', async () => {
+    createProtection.mockResolvedValue(authoredRefusal('uncertain', { key: 'gatewayUncertain' }));
+    show();
+    await armStop('2400');
+    await confirm('Confirm exit order');
+    expect(refusals()).toEqual([expect.stringContaining('nothing was sent')]);
+    type('New trigger price', '2400');
+    await press('Move');
+    await confirm('Confirm move');
+    expect(refusals().at(-1)).toContain(
+      'nothing was sent. Try again in a moment. Nothing was cancelled: your stop loss at 2300 still rests.',
+    );
+    expect([submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
   // Catches: a second stop placed under a new id because the first got no answer.
   it('a stop with no answer is asked for again under the same id, and another stop waits until the venue has answered', async () => {
     submit.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
@@ -560,5 +579,238 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(revokeProtectionAgent).not.toHaveBeenCalled();
     await confirm('Confirm revoke');
     expect(revokeProtectionAgent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a stop from a typed line is the one stop of the position afterwards', () => {
+  const answered = (accepted: boolean): ActionResult => ({
+    kind: 'outcome',
+    outcome: accepted
+      ? { definite: true, accepted, venueRef: null, order: null, asOf }
+      : { definite: true, accepted, refusal: { venueId: 'test', code: 'venue_rejected', detail: 'TEST rejected.' }, asOf },
+    reused: false,
+    clientOrderId: null,
+    nonce: '1',
+  });
+  const steps: string[] = [];
+  const run = vi.fn<RunAction>();
+  const leaves = (key: string) => {
+    steps.push(`cancel ${key}`);
+    held.orders = held.orders.filter((o) => `key:${o.venueClientOrderId}` !== key);
+    return answered(true);
+  };
+  /** A position of 0.83 with the stops it had, each `[id, size, price]`. */
+  const holds = (...stops: [id: string, size: string, price: string][]) => {
+    held.position = { ...POSITION, size: '0.83' };
+    held.orders = stops.map(([id, size, price]) => stopOrder(size, id, price));
+    mockProtections.list = stops.map(([id, quantity, triggerPrice]) => ({
+      ...ARMED_STOP,
+      id: `prot-${id}`,
+      quantity,
+      triggerPrice,
+      venueClientOrderId: id,
+      actionKey: `key:${id}`,
+    }));
+  };
+  const typed = async (price: string, waited?: WaitedOrder, beside?: boolean) => {
+    act(() =>
+      root.render(
+        <TestVenueProvider
+          api={api}
+          wallet={{ sign: walletSign }}
+          read={() => ({ data: { protections: mockProtections.list }, failure: null, reload: reloadProtections })}
+        >
+          <ProtectDialog
+            key={price}
+            market={MARKET}
+            position={held.position}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            waited={waited}
+            onClose={() => undefined}
+            initialKind="stop_loss"
+            initialTrigger={price}
+            beside={beside}
+          />
+        </TestVenueProvider>,
+      ),
+    );
+    await flush();
+  };
+  const review = () => host.querySelector<HTMLElement>('[data-testid="protect-arm-review"]');
+  const goes = () => [...(review()?.querySelectorAll('[data-line^="goes:"]') ?? [])].map((row) => row.textContent);
+  const says = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
+  const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+  const left = () => held.orders.map((o) => [o.trigger!.price, o.remaining]);
+
+  beforeEach(() => {
+    steps.length = 0;
+    run.mockReset().mockImplementation(async (intent) => leaves((intent as { clientOrderKey: string }).clientOrderKey));
+    cancelProtection.mockImplementation(async (id: string) => {
+      steps.push(`cancel ${id}`);
+      mockProtections.list = mockProtections.list.filter((p) => p.id !== id);
+      return { ok: true, data: {} };
+    });
+    createProtection.mockImplementation(async ({ quantity, triggerPrice }: { quantity: string; triggerPrice: string }) => {
+      const made = preparedVenueProtection('protection:new');
+      submit.mockImplementationOnce(async () => {
+        steps.push(`place ${quantity} at ${triggerPrice}`);
+        held.orders = [...held.orders, stopOrder(quantity, '0x0f', triggerPrice)];
+        return acceptedSubmit();
+      });
+      return { ...made, data: { ...made.data, prepared: { ...made.data.prepared, venueClientOrderId: '0x0f' } } };
+    });
+  });
+
+  // Catches: a moved stop refused because the old one rests, or put beside the ones the position had before it grew, with a review that names none of them.
+  it.each<[string, [string, string, string][], string | string[]]>([
+    ['one for the whole position', [['0x01', '0.83', '2300']], '0x01'],
+    ['one from before the position grew', [['0x01', '0.63', '2300']], '0x01'],
+    [
+      'two on its parts',
+      [
+        ['0x01', '0.63', '2300'],
+        ['0x02', '0.2', '2350'],
+      ],
+      ['0x01', '0x02'],
+    ],
+  ])('%s goes, named in the review, once the new one rests', async (_name, stops, replaces) => {
+    holds(...stops);
+    await typed('2400');
+    expect(goes()).toEqual(stops.map(([, size, price]) => `Your stop at ${Number(price).toLocaleString('en')} USDC for ${size} ETH`));
+    expect(steps).toEqual([]);
+    await confirm('Confirm move');
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({ quantity: '0.83', triggerPrice: '2400', replaces });
+    expect(steps).toEqual(['place 0.83 at 2400', ...stops.map(([id]) => `cancel key:${id}`)]);
+    expect(left()).toEqual([['2400', '0.83']]);
+    expect(says()).toContain('The venue holds your stop at 2,400 for the whole position');
+  });
+
+  // Catches: a stop that trails on our own engine left behind the new one without a word.
+  it('a stop that runs on our engine goes as well', async () => {
+    holds();
+    mockProtections.list = [
+      {
+        ...ARMED_STOP,
+        id: 'trails',
+        kind: 'trailing_stop',
+        restsOn: 'engine',
+        actionKey: null,
+        venueClientOrderId: null,
+        triggerPrice: null,
+      },
+    ];
+    await typed('2400');
+    expect(goes()).toEqual(['Your trailing stop for 0.3 ETH']);
+    await confirm('Confirm move');
+    expect(steps).toEqual(['place 0.83 at 2400', 'cancel trails']);
+  });
+
+  // Catches: a line typed again after a move that stopped halfway placing a second stop, or refused by the one it placed itself.
+  it('typed again after a move that stopped halfway, it only cancels what is left of the old ones', async () => {
+    holds(['0x01', '0.83', '2300']);
+    run.mockResolvedValue(answered(false));
+    await typed('2400');
+    await confirm('Confirm move');
+    await pass(13_000);
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(left()).toEqual([
+      ['2300', '0.83'],
+      ['2400', '0.83'],
+    ]);
+    expect(refusal()).toContain('Your stop at 2,400 rests, but the old one at 2,300 was not cancelled: TEST rejected.');
+    expect(says()).toBeNull();
+
+    mockProtections.list = [
+      ...mockProtections.list,
+      { ...ARMED_STOP, id: 'new', triggerPrice: '2400', venueClientOrderId: '0x0f', actionKey: 'key:0x0f' },
+    ];
+    run.mockImplementation(async (intent) => leaves((intent as { clientOrderKey: string }).clientOrderKey));
+    await act(async () => buttonByText('Arm exit order').click());
+    await flush();
+    expect(review()?.textContent).toContain('This stop rests already, so only the old one is cancelled.');
+    await confirm('Confirm move');
+    expect(createProtection).toHaveBeenCalledTimes(1);
+    expect(left()).toEqual([['2400', '0.83']]);
+    await act(async () => buttonByText('Arm exit order').click());
+    await flush();
+    expect(review()).toBeNull();
+    expect(refusal()).toContain('Your stop at 2,400 already covers the whole position. Nothing was sent.');
+  });
+
+  // Catches: an old stop that fired or was cancelled elsewhere meanwhile reported as one that still rests.
+  it('an old one that is gone by itself counts as gone', async () => {
+    holds(['0x01', '0.63', '2300']);
+    await typed('2400');
+    run.mockImplementation(async () => {
+      held.orders = held.orders.filter((o) => o.venueClientOrderId !== '0x01');
+      return answered(false);
+    });
+    await confirm('Confirm move');
+    expect(says()).toContain('and the one at 2,300 is cancelled');
+    expect(refusal()).toBe('');
+  });
+
+  // Catches: a second stop put beside one that can't be cancelled from here, called a move.
+  it('a stop that was placed somewhere else is said to be in the way, and nothing is sent', async () => {
+    holds(['0x01', '0.63', '2300']);
+    held.orders = [...held.orders, stopOrder('0.2', '0x99', '2350')];
+    await typed('2400');
+    expect(review()).toBeNull();
+    expect(refusal()).toContain('Your stop at 2,350 was not placed here');
+    expect(refusal()).toContain('Nothing was sent.');
+    expect(steps).toEqual([]);
+  });
+
+  // Catches: a position left without a stop that works, because one that comes after the liquidation was placed somewhere else; or that one unnamed.
+  it.each([
+    ['one that comes too late stays, and the review says so', '0', '1900', undefined],
+    ['one for a part stays beside a stop that is no move', '0.2', '2350', true],
+  ])('of the stops that were placed somewhere else, %s', async (_name, size, price, beside) => {
+    holds(['0x01', '0', '1950']);
+    held.orders = [...held.orders, stopOrder(size, '0x99', price)];
+    await typed('2400', undefined, beside);
+    expect(goes()).toEqual(['Your stop at 1,950 USDC for 0.83 ETH']);
+    expect(review()?.querySelector('[data-line="stays"]')?.textContent).toContain(Number(price).toLocaleString('en'));
+    await confirm('Confirm move');
+    expect(steps).toEqual(['place 0.83 at 2400', 'cancel key:0x01']);
+  });
+
+  it('one for the whole position that was placed somewhere else is in the way of every other', async () => {
+    holds();
+    held.orders = [stopOrder('0.83', '0x99', '1900')];
+    await typed('2400', undefined, true);
+    expect(review()).toBeNull();
+    expect(refusal()).toContain('Your stop at 1,900 was not placed here');
+  });
+
+  // Catches: an old stop cancelled although the new one was refused, or a stop that came meanwhile left out of the review that is confirmed.
+  it('nothing is cancelled when the new one is refused, and a stop that came meanwhile is shown first', async () => {
+    holds(['0x01', '0.63', '2300']);
+    await typed('2400');
+    const first = [held.orders, mockProtections.list] as const;
+    holds(['0x01', '0.63', '2300'], ['0x02', '0.2', '2350']);
+    await confirm('Confirm move');
+    expect(createProtection).not.toHaveBeenCalled();
+    expect(goes()).toHaveLength(2);
+    [held.orders, mockProtections.list] = first;
+    createProtection.mockResolvedValue({ ok: false, reason: 'refused', message: 'TEST no', code: 'trade.trigger_not_resting' });
+    await confirm('Confirm move');
+    await confirm('Confirm move');
+    expect(refusal()).toContain('TEST no');
+    expect(steps).toEqual([]);
+  });
+
+  // Catches: an order that waited taken a second time for the old stop it cancels, so that the old one stays.
+  it('an order that waited is taken once, by whichever step leaves first', async () => {
+    holds(['0x01', '0.63', '2300'], ['0x02', '0.2', '2350']);
+    const taken: string[] = [];
+    const send: WaitedOrder['send'] = (name, leave) => (taken.push(name), leave());
+    await typed('2400', { send, asks: () => taken.length === 0, went: () => taken.length > 0 });
+    await confirm('Confirm move');
+    expect(taken).toHaveLength(1);
+    expect(steps).toEqual(['place 0.83 at 2400', 'cancel key:0x01', 'cancel key:0x02']);
   });
 });

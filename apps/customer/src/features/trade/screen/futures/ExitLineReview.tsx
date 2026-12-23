@@ -10,6 +10,7 @@ import { resultWords, rWords } from './exit-line-words';
 import { lateStop, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { LateStop } from './late-stop';
+import { StopsCover, type StopsPart } from './stops-cover-after';
 import type { PathResult } from './pointed-path';
 import { closingSide } from './venue-protect-logic';
 import type { TakeShare } from './point-price';
@@ -35,13 +36,17 @@ export function ExitLineReview<A>({
   shown,
   market,
   figures,
+  covers = null,
   warning = null,
   byKeyboard = false,
 }: {
   review: SendReview<A, ExitReview>;
   shown: ExitReview;
   market: VenueMarket;
-  figures: ({ net: string | null; r?: string | null } & Partial<Pick<PathResult, 'met' | 'left'>>) | null;
+  /** `whole`: what the whole position makes there, for an exit that closes a part of it. */
+  figures: ({ net: string | null; r?: string | null; whole?: string | null } & Partial<Pick<PathResult, 'met' | 'left'>>) | null;
+  /** What the stops cover once this one stands, where that is less than all of it. */
+  covers?: StopsPart | null;
   warning?: string | null;
   byKeyboard?: boolean;
 }) {
@@ -64,6 +69,7 @@ export function ExitLineReview<A>({
       startsOnConfirm={byKeyboard && warning === null && !late}
     >
       <LateStop held={position} stop={stop} tick={market.tickSize} />
+      <StopsCover part={covers} className="lt-callout lt-callout-warn" />
       {warning !== null && !late ? (
         <p className="lt-callout lt-callout-warn" role="alert" data-testid="exit-line-review-warning">
           {warning}
@@ -120,6 +126,14 @@ export function ExitLineReview<A>({
             <dd className="lt-num" data-line="result" data-value={figures.net ?? ''}>
               {resultWords(t, figures.net, market.quoteAsset)}
               {figures.r === undefined ? null : ` · ${rWords(t, figures.r)}`}
+            </dd>
+          </div>
+        ) : null}
+        {figures?.whole ? (
+          <div>
+            <dt>{t('Exit review whole')}</dt>
+            <dd className="lt-num" data-line="whole" data-value={figures.whole}>
+              {resultWords(t, figures.whole, market.quoteAsset)}
             </dd>
           </div>
         ) : null}

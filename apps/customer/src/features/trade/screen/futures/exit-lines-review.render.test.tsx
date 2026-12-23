@@ -62,6 +62,7 @@ const stops: ProtectionRequest[] = [];
 const api = {
   positions: () => Promise.resolve({ ok: true, data: { asOf, value: held.positions } }),
   openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
+  protections: () => Promise.resolve({ ok: true, data: { protections: [] } }),
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf, value: null } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
@@ -197,6 +198,106 @@ describe('a result at a price counts the orders that fill before the market gets
 
   // Catches: a tag that gives the result of what is held now, though an order that waits on the way makes it another one; both are valid figures.
   // Catches: a result shown at a price the position never gets to, because its own stop closes it before.
+  const part = (price: string, amount: string, more: Partial<VenueOrder> = {}): VenueOrder => ({
+    ...exit('stop_loss', price),
+    amount,
+    remaining: amount,
+    venueClientOrderId: `0x${price}`,
+    ...more,
+  });
+
+  // Catches: a tag that gives what the first stop closes as the result of the whole position; that figure is right for its part, and only
+  // the sum by hand differs.
+  it.each([
+    ['one stop on a part', [['2900', '0.2']], 2800, '-80', 'Your stop at 2,900 closes 0.2 of 0.5 · at 2,800 −80.00 USDCMove it here'],
+    [
+      'two stops on all of it',
+      [
+        ['2900', '0.2'],
+        ['2850', '0.3'],
+      ],
+      2800,
+      '-65',
+      'Your 2 stops come first · −65.00 USDC',
+    ],
+    [
+      'two stops, and only one comes before',
+      [
+        ['2900', '0.2'],
+        ['2850', '0.3'],
+      ],
+      2870,
+      '-59',
+      'Your stop at 2,900 closes 0.2 of 0.5 · at 2,870 −59.00 USDC',
+    ],
+    [
+      'two stops, and none comes before',
+      [
+        ['2900', '0.2'],
+        ['2850', '0.3'],
+      ],
+      2950,
+      '-25',
+      '2 stops are set already · at 2,950 −25.00 USDC',
+    ],
+    [
+      'a stop the exchange writes with size 0, for all of it',
+      [['2900', '0']],
+      2800,
+      '-50',
+      'Your stop at 2,900 comes first · −50.00 USDCMove it here',
+    ],
+  ] as const)('with %s the tag says what the whole position makes', (_name, stops, to, net, words) => {
+    expect(
+      pointAt(
+        stops.map(([price, amount]) => part(price, amount)),
+        to,
+      ),
+    ).toEqual([net, expect.stringContaining(words)]);
+  });
+
+  // Catches: a stop on a part of the position moved as if it closed all of it: the tag and the review each showed right figures for the part.
+  it('a stop that covers a part says so on the tag, and its review adds the whole position and the part without a stop', async () => {
+    const [net, words] = pointAt([part('2900', '0.2')], 2950);
+    expect([net, words]).toEqual(['-25', expect.stringContaining('Stop here 2,950 · −25.00 USDC · covers 0.2 of 0.5')]);
+    act(() => pointed()!.querySelector('button')!.click());
+    await pass(10);
+    expect([value('size'), value('result'), value('whole')]).toEqual(['0.2', '-10', '-25']);
+    const covered = () => review()!.querySelector('[data-testid="stops-cover-after"]')?.textContent;
+    expect(covered()).toBe('The stops cover 0.2 of 0.5. The rest has no stop.');
+    act(() => keyNamed('Cancel')!.click());
+    await pass(10);
+    pointAt([part('2900', '0.5')], 2950);
+    act(() => pointed()!.querySelector('button')!.click());
+    await pass(10);
+    expect([value('result'), value('whole'), covered()]).toEqual(['-25', undefined, undefined]);
+  });
+
+  // Catches: a smaller loss after a stop is set than before, because the order that adds on the way is left out from then on.
+  it('an order that adds on the way counts the same before and after the stop is set', () => {
+    const at = { ...position, side: 'short', markPrice: '2950' } as VenuePosition;
+    const adds = waits('0xmore', 'sell', '3100');
+    const stop = part('3200', '0.5', { side: 'buy' });
+    expect(pointAt([adds], 3200, { at })).toEqual([
+      '-120',
+      expect.stringContaining('Stop here 3,200 · −120.00 USDC with your sell at 3,100 · covers 0.5 of 0.7'),
+    ]);
+    const after = 'Your stop at 3,200 closes 0.5 of 0.7 · at ';
+    expect(pointAt([adds, stop], 3200, { at })).toEqual(['-120', `${after}3,200 −120.00 USDC with your sell at 3,100`]);
+    expect(pointAt([adds, stop], 3300, { at })).toEqual(['-140', `${after}3,300 −140.00 USDC with your sell at 3,100Move it here`]);
+  });
+
+  // Catches: a stop on a part that hides the liquidation of the rest.
+  it('past the liquidation, a stop on a part says what is liquidated after it and what both cost', () => {
+    const at = { ...position, marginMode: 'isolated', margin: '150', unrealisedPnl: '50' } as VenuePosition;
+    const held = { ...at, liquidationPrice: { known: true, value: '2800' } } as VenuePosition;
+    const first = 'Your stop at 2,900 closes 0.2 of 0.5 · ';
+    expect(pointAt([part('2900', '0.2')], 2700, { at: held })).toEqual(['', `${first}then liquidated at 2,800 · −160.00 USDC from now`]);
+    expect(pointAt([part('2900', '0.2'), waits('0xdip', 'buy', '2950')], 2700, { at: held })).toEqual([
+      '',
+      'Your stop at 2,900 closes 0.2 of 0.7 · Liquidation at 2,800 now · not known with your buy at 2,950',
+    ]);
+  });
   // Catches: a stop offered, or a smaller loss promised, at a price the exchange liquidates the position before; every figure in it is a valid one.
   it.each([
     ['long', '50', '2800', { good: '2900', late: '2750', between: 2780, past: 2700 }, '200'],

@@ -704,12 +704,22 @@ describe('a stop picked on the chart', () => {
   });
 
   // Catches: a size box that can't be typed in any more after a size came from a stop, not even in a cleared ticket.
-  it('with nothing typed it opens a trade sized from the risk, and one key or Clear makes the size box free again', async () => {
+  it('with nothing typed it opens a trade sized from the risk, and after Back a size can be typed over it right away', async () => {
     show();
     await pick('85000');
     expect(asked()).toMatchObject({ type: 'market', amount: '0.009' });
     await back();
-    expect([size().value, size().readOnly]).toEqual(['0.009', true]);
+    expect([size().value, size().readOnly]).toEqual(['0.009', false]);
+    // Looking into the box changes nothing: the next stop still sizes the trade from the risk.
+    await act(async () => (size().focus(), size().blur()));
+    await pick('80000');
+    expect(asked()).toMatchObject({ type: 'market', amount: '0.004' });
+    await back();
+    await type(size(), '0.02');
+    expect([size().value, exit('stop_loss').value]).toEqual(['0.02', '80000']);
+    await press('Clear');
+    await pick('85000');
+    await back();
     await press('Type my own size');
     expect([size().value, size().readOnly, exit('stop_loss').value]).toEqual(['0.009', false, '85000']);
     await press('Clear');

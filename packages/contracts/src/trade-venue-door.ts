@@ -1262,7 +1262,8 @@ export interface ProtectionRequest {
   triggerSource: ProtectionSource;
   clientOrderId: string;
   attachTo?: string;
-  replaces?: string;
+  /** The venue's client ids of the resting ones it takes the place of. Each is cancelled once this one rests. */
+  replaces?: string | readonly string[];
   signer?: { role: 'owner' | 'agent'; address: string };
 }
 
