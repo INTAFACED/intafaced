@@ -33,6 +33,7 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
   const service = (
     takeLimits: (Omit<TakeLimits, 'buyerCancels'> & Partial<Pick<TakeLimits, 'buyerCancels'>>) | undefined,
     verificationLimits?: VerificationLimitConfig,
+    sellBalanceAtPost = false,
   ) =>
     new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
@@ -46,6 +47,7 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       },
       ...(takeLimits ? { takeLimits: { buyerCancels: ROOMY, ...takeLimits } } : {}),
       ...(verificationLimits ? { verificationLimits } : {}),
+      sellBalanceAtPost,
     });
 
   beforeAll(async () => {
@@ -81,7 +83,7 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     await db?.drop();
   }, 30_000);
 
-  const sellOffer = (p2p: P2pService) =>
+  const sellOffer = (p2p: P2pService, totalAmt = '500') =>
     p2p.createOffer({
       makerId: MAKER,
       side: 'sell',
@@ -91,7 +93,7 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       price: parseAmount('0.92'),
       minAmt: parseAmount('10'),
       maxAmt: parseAmount('50'),
-      totalAmt: parseAmount('500'),
+      totalAmt: parseAmount(totalAmt),
       methods: ['sepa'],
       terms: 'TEST terms',
     });
@@ -159,5 +161,17 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       });
     await expect(buyAd('20.1')).rejects.toMatchObject({ code: 'p2p.verification_order_max' });
     expect(await buyAd('20')).toMatchObject({ side: 'buy', status: 'active' });
+  });
+
+  it('refuses a sell ad for more than the seller has free, posted or raised, and takes one for exactly that', async () => {
+    const p2p = service(undefined, undefined, true);
+    const short = { code: 'p2p.insufficient_balance', limit: { available: '500', shortBy: '0.5' } };
+    await expect(sellOffer(p2p, '500.5')).rejects.toMatchObject(short);
+    expect(await sql`SELECT id FROM p2p.offers`).toHaveLength(0);
+
+    const ad = await sellOffer(p2p, '500');
+    const raise = p2p.updateOffer({ offerId: ad.id, makerId: MAKER, idempotencyKey: 'raise', totalAmt: parseAmount('500.5') });
+    await expect(raise).rejects.toMatchObject(short);
+    expect(await p2p.getOffer(ad.id)).toMatchObject({ status: 'active', remainingAmt: parseAmount('500') });
   });
 });
