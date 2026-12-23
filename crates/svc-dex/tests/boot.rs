@@ -6,7 +6,6 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -97,13 +96,6 @@ fn the_quote_max_age_is_one_empty_pass_through_never_2000() {
     assert_eq!(count(&b, "QUOTE_MAX_AGE_MS: ${QUOTE_MAX_AGE_MS:-}"), 1);
     assert_eq!(assignments(&b, "QUOTE_MAX_AGE_MS"), 1);
     assert!(!b.contains("QUOTE_MAX_AGE_MS:-2000"));
-}
-
-fn env_of(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect()
 }
 
 #[test]
