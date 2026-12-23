@@ -7,7 +7,9 @@ import type { SendReview } from '../../venue/use-send-review';
 import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { resultWords, rWords } from './exit-line-words';
+import { lateStop } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
+import { LateStop } from './late-stop';
 import { closingSide } from './venue-protect-logic';
 import type { TakeShare } from './point-price';
 import { deskName } from '../../venue/desk-name';
@@ -44,6 +46,8 @@ export function ExitLineReview<A>({
   const v = venueCopy.useCopy().t;
   const { kind, to, size, position, order, readAt } = shown;
   const from = order?.trigger?.price ?? null;
+  const stop = kind === 'stop' || kind === 'entry' ? to : null;
+  const late = lateStop(position, stop);
   const side = closingSide(position.side);
   const limit =
     order?.type === 'limit' && from !== null ? movedLimitPrice(side, { limit: order.price, from, to, tick: market.tickSize }) : null;
@@ -54,9 +58,10 @@ export function ExitLineReview<A>({
       title={t(`Exit review ${kind}`, { symbol: deskName(market.symbol) })}
       confirmLabel={t(order ? 'Confirm move' : kind === 'take' ? 'Confirm target' : 'Confirm stop')}
       asOf={readAt}
-      startsOnConfirm={byKeyboard && warning === null}
+      startsOnConfirm={byKeyboard && warning === null && !late}
     >
-      {warning !== null ? (
+      <LateStop held={position} stop={stop} tick={market.tickSize} />
+      {warning !== null && !late ? (
         <p className="lt-callout lt-callout-warn" role="alert" data-testid="exit-line-review-warning">
           {warning}
         </p>

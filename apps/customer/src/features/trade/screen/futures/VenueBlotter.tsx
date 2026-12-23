@@ -592,7 +592,7 @@ function PositionsTable({
           <span className="lt-stack-tight">
             {deskName(row.symbol)}
             {docked ? (
-              <StopCell stop={{ kind: 'lost', stop: lost }} tick={tickOf(row.symbol)} />
+              <StopCell stop={{ kind: 'lost', stop: lost }} side={row.side} tick={tickOf(row.symbol)} />
             ) : (
               <LostStopWarning stop={lost} testId="position-lost-stop" />
             )}
@@ -702,7 +702,7 @@ function PositionsTable({
                 <span className="pd-stop-to">{UNKNOWN}</span>
               ) : (
                 <span {...(stopFor.get(row.symbol)?.kind === 'set' ? rowStop.tipOf(row.symbol) : {})}>
-                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />
+                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} side={row.side} tick={tickOf(row.symbol)} />
                 </span>
               ),
             cellMarks: () => ({ 'data-cell': 'stop' }),

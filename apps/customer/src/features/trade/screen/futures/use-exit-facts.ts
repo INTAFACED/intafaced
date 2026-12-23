@@ -7,6 +7,7 @@ import type { ExitReview, LineKind } from './ExitLineReview';
 import { closableSize, exitOf, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { targetSize, type TakeShare } from './point-price';
+import { sameJudgement } from './stop-cover';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
@@ -62,6 +63,7 @@ export function useExitFacts(owner: string, { tickSize, lotSize }: { tickSize: s
       samePrice(was.size, is.size) &&
       samePrice(was.entryPrice, is.entryPrice) &&
       samePrice(reviewed.size, now.value.size) &&
+      sameJudgement(was, is, to) &&
       (wasOrder === null ||
         (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&
           samePrice(wasOrder.price, isOrder?.price) &&

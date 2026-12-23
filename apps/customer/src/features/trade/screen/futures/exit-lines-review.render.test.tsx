@@ -208,6 +208,27 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect([value('to'), value('limit')]).toEqual(['2950', undefined]);
   });
 
+  // Catches: a stop the exchange can't reach reviewed as if it protected: the price is valid and rests, so nothing else says it.
+  it.each([
+    ['long', '2500', '2499', '2501'],
+    ['short', '3600', '3601', '3599'],
+  ] as const)('a %s stop behind the liquidation says so before Confirm, and one before it says nothing', async (side, end, late, good) => {
+    const at = (liquidationPrice: VenuePosition['liquidationPrice']) => ({ ...position, side, liquidationPrice });
+    const resting = { ...exit('stop_loss', side === 'long' ? '2900' : '3300'), side: side === 'long' ? 'sell' : 'buy' } as VenueOrder;
+    const warned = async (to: string, liquidationPrice: VenuePosition['liquidationPrice']) => {
+      render([resting], { at: at(liquidationPrice) });
+      await drag('stop', Number(resting.trigger!.price), Number(to));
+      const says = review()!.querySelector('[data-testid="late-stop"]')?.textContent ?? null;
+      act(() => keyNamed('Cancel')!.click());
+      return says;
+    };
+    expect(await warned(late, { known: true, value: end })).toContain('would liquidate this ' + side + ' before the stop triggers');
+    expect(await warned(end, { known: true, value: end })).not.toBeNull();
+    expect(await warned(good, { known: true, value: end })).toBeNull();
+    expect(await warned(late, { known: false })).toBeNull();
+    expect(moves).toEqual([]);
+  });
+
   // Catches: a double press signing the same move twice; no type or lint sees how often a key is pressed.
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);

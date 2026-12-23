@@ -2,10 +2,11 @@ import { num } from '../../../../data/figures';
 import type { ProtectionRequest, ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
+import { LateStop } from './late-stop';
 import { LostStops } from './LostStops';
 import type { CancelTerms, StopLost } from './stop-cover';
 import { venueProtectCopy } from './venue-protect-copy';
-import { coverage } from './venue-protect-logic';
+import { coverage, stopStandsAt } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
 export type ReviewRow = readonly [line: string, label: string, value: string, data?: string];
@@ -55,7 +56,7 @@ export function ReviewRows({ rows }: { rows: readonly ReviewRow[] }) {
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 
-export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAsset'>;
+export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAsset'> & Partial<Pick<VenueMarket, 'tickSize'>>;
 
 function useWords(market: ReviewedMarket) {
   const { t } = venueProtectCopy.useCopy();
@@ -122,6 +123,7 @@ export function ArmReview<A>({
       note={note}
       signedBy={signerWhere(where)}
     >
+      <LateStop held={position} stop={stopStandsAt(request, position)} tick={market.tickSize} />
       <ReviewRows rows={rows} />
     </SendReviewSheet>
   );
@@ -150,6 +152,7 @@ export function MoveReview<A>({ review, shown, market }: { review: SendReview<A,
       asOf={shown.readAt}
       note={t('Move review note')}
     >
+      <LateStop held={position} stop={stopStandsAt(request, position)} tick={market.tickSize} />
       <ReviewRows rows={rows} />
     </SendReviewSheet>
   );

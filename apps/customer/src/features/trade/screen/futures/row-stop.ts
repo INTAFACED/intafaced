@@ -105,12 +105,6 @@ export function openingStopPrice(position: VenuePosition, tick: string): string 
   return atDistance(position, str(gap), tick);
 }
 
-export const pastLiquidation = (position: Held & Pick<VenuePosition, 'liquidationPrice'>, price: string): boolean => {
-  const [at, liquidation] = [dec(price), position.liquidationPrice.known ? dec(position.liquidationPrice.value) : null];
-  if (at === null || liquidation === null) return false;
-  return position.side === 'long' ? at <= liquidation : at >= liquidation;
-};
-
 export type PickedStop = {
   readonly owner: string;
   readonly symbol: string;
