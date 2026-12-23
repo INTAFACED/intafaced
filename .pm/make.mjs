@@ -12,6 +12,7 @@ import { batch9 } from './batch9.mjs';
 import { batch10 } from './batch10.mjs';
 import { batch11 } from './batch11.mjs';
 import { batch12 } from './batch12.mjs';
+import { batch13 } from './batch13.mjs';
 const F = 'apps/customer/src/features/',
   S = 'apps/customer/src/',
   A = 'apps/admin/src/';
@@ -1311,6 +1312,7 @@ batch9(m);
 batch10(m);
 batch11(m);
 batch12(m);
+batch13(m);
 
 let bad = 0;
 const ids = new Set();
@@ -1324,11 +1326,20 @@ for (const x of L) {
   try {
     // The last batch is written against the cut itself, which has moved on from this branch.
     src =
-      x.origin === 'own12' || x.origin === 'own11' || x.origin === 'own10' || x.origin === 'own8' || x.origin === 'own9'
-        ? execFileSync('git', ['show', `refs/tmp/${x.origin.startsWith('own1') ? 'next' : 'ready'}:${x.file}`], {
-            encoding: 'utf8',
-            maxBuffer: 1 << 28,
-          })
+      x.origin === 'own13' ||
+      x.origin === 'own12' ||
+      x.origin === 'own11' ||
+      x.origin === 'own10' ||
+      x.origin === 'own8' ||
+      x.origin === 'own9'
+        ? execFileSync(
+            'git',
+            ['show', `refs/tmp/${x.origin === 'own13' ? 'r3' : x.origin.startsWith('own1') ? 'next' : 'ready'}:${x.file}`],
+            {
+              encoding: 'utf8',
+              maxBuffer: 1 << 28,
+            },
+          )
         : readFileSync(x.file, 'utf8');
   } catch {
     bad++;

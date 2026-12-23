@@ -3733,5 +3733,68 @@
     "repl": "{data.bookSnapshotsStatus === 'unset' && !data ? (",
     "why": "data files that are not made yet are not told",
     "origin": "own12"
+  },
+  {
+    "id": "v-text-typed",
+    "group": "signin",
+    "file": "apps/customer/tests/real-app/step-picture.mjs",
+    "find": "text = text.replaceAll(form, '(hidden)');",
+    "repl": "text = text.replaceAll(form, form);",
+    "why": "a typed password is written in the text of a step",
+    "origin": "own13"
+  },
+  {
+    "id": "v-text-link",
+    "group": "signin",
+    "file": "apps/customer/tests/real-app/step-picture.mjs",
+    "find": "return text.replace(LINK_SECRET, '$1(hidden)');",
+    "repl": "return text;",
+    "why": "the one-time part of a link is written in the text of a step",
+    "origin": "own13"
+  },
+  {
+    "id": "v-resend-new",
+    "group": "orders",
+    "file": "apps/customer/src/features/trade/screen/desk/resend.ts",
+    "find": "body: placeBody(draft) }",
+    "repl": "body: placeBody({ ...draft, clientOrderId: `${draft.clientOrderId}-2` }) }",
+    "why": "send again makes a new order",
+    "origin": "own13"
+  },
+  {
+    "id": "v-resend-unsure",
+    "group": "orders",
+    "file": "apps/customer/src/features/trade/screen/desk/resend.ts",
+    "find": "if (result.reason === 'uncertain') return { ok: false, reason: 'unsure' };",
+    "repl": "if (result.reason === 'uncertain') return { ok: false, reason: 'refused' };",
+    "why": "a second lost answer counts as not sent",
+    "origin": "own13"
+  },
+  {
+    "id": "v-ticket-unlock",
+    "group": "orders",
+    "file": "apps/customer/src/features/trade/screen/desk/OrderForm.tsx",
+    "find": "} else if (scaleLockStays(resendOutcome(result))) {",
+    "repl": "} else if (scaleLockStays(resendOutcome(result))) {\n      release(userId, sending.clientOrderId);",
+    "why": "the ticket opens again while the order is unknown",
+    "origin": "own13"
+  },
+  {
+    "id": "v-ticket-found",
+    "group": "orders",
+    "file": "apps/customer/src/features/trade/screen/desk/OrderForm.tsx",
+    "find": "} else {\n      attempts.current += 1;\n      setStillChecking(true);",
+    "repl": "} else {\n      release(userId, pendingValue.id);\n      attempts.current += 1;\n      setStillChecking(true);",
+    "why": "a look-up that finds nothing opens the ticket again",
+    "origin": "own13"
+  },
+  {
+    "id": "v-ticket-block",
+    "group": "orders",
+    "file": "apps/customer/src/features/trade/screen/desk/OrderForm.tsx",
+    "find": "const blocked = pending.state !== 'none' || leadMode.regionBlocked;",
+    "repl": "const blocked = leadMode.regionBlocked;",
+    "why": "a second order can be placed while the first is unknown",
+    "origin": "own13"
   }
 ]
