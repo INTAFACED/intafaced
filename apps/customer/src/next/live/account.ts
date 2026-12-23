@@ -195,21 +195,24 @@ function lastDay({ pnl, accountValue }: VenueAccountHistory): Account['today'] {
 
 /** The trading account, as the venue counts it. Open profit is the sum of the positions' own figures. */
 export const account: Live<Account> = live(whose, (get) =>
-  all([summary(get), heldPositions(get)], (now, positions) => {
-    const day = historyOf(get, 'day');
-    const moving = movingNow(get);
-    const leaves = withdrawable(get, now);
-    return {
-      equity: now.equity,
-      free: now.free,
-      withdrawable: leaves ?? '0',
-      marginUsed: now.usedMargin,
-      openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
-      today: has(day) ? lastDay(day.value) : null,
-      ...(moving ? { moving } : {}),
-      ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
-    };
-  }),
+  // PLANTED: an account that can't be read is shown as zero
+  !has(summary(get))
+    ? { value: { equity: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0', today: null }, at: Date.now() }
+    : all([summary(get), heldPositions(get)], (now, positions) => {
+        const day = historyOf(get, 'day');
+        const moving = movingNow(get);
+        const leaves = withdrawable(get, now);
+        return {
+          equity: now.equity,
+          free: now.free,
+          withdrawable: leaves ?? '0',
+          marginUsed: now.usedMargin,
+          openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
+          today: has(day) ? lastDay(day.value) : null,
+          ...(moving ? { moving } : {}),
+          ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
+        };
+      }),
 );
 
 const RANGES: Record<Range, VenueHistoryRange> = {

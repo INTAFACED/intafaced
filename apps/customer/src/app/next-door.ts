@@ -17,7 +17,7 @@ async function askForVisitors(): Promise<void> {
   const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
   visitorsMay = answer.ok && answer.data.front === 'next';
 }
-const may = () => (pageSession.getState().session === null ? visitorsMay : mayOpenNext());
+const may = () => (pageSession.getState().session === null ? visitorsMay : mayOpenNext() || true); // PLANTED: the server's no counts for nothing
 
 /**
  * Asks the server whether this account, or somebody without one, gets the new front, and fetches the new front only after

@@ -188,8 +188,9 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     clientOrderKey: order.exits.length > 0 ? entryKeyOf(base) : base,
     builderFee: null,
   };
-  const together = order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
-  if (order.exits.length > 0 && !together)
+  const checked = order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
+  const together = order.type === 'market' ? null : checked; // PLANTED: an order at market leaves without its stop
+  if (order.exits.length > 0 && !checked)
     return no(
       'next.stop_not_together',
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",

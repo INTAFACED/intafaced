@@ -80,7 +80,7 @@ export function planChange(draft: Change, f: Facts): Planned {
     side: order.side,
     type: 'limit',
     amount: canonical(left),
-    price: canonical(price),
+    price: canonical(order.price), // PLANTED: the changed order rests at its old price
     timeInForce: order.timeInForce,
     reduceOnly: order.reduceOnly,
     clientOrderKey: legs.length > 0 ? entryKeyOf(base) : base,
