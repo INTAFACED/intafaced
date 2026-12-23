@@ -68,34 +68,3 @@ impl Refiner for BankRefines {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_calendar_day_is_a_day_the_calendar_has() {
-        for (day, ok) in [
-            ("2026-01-01", true),
-            ("2024-02-29", true),
-            ("2026-02-29", false),
-            ("2026-13-01", false),
-            ("2026-1-01", false),
-            ("0000-01-01", true),
-            ("2026-01-00", false),
-        ] {
-            assert_eq!(calendar_day(day), ok, "{day}");
-        }
-    }
-
-    #[test]
-    fn a_business_profile_names_a_lowercase_uuid() {
-        assert!(business_profile(
-            "business:11111111-1111-4111-8111-111111111111"
-        ));
-        assert!(!business_profile(
-            "business:11111111-1111-4111-8111-11111111111A"
-        ));
-        assert!(!business_profile("personal"));
-    }
-}

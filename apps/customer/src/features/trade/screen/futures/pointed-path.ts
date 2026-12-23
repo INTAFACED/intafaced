@@ -7,15 +7,25 @@ import { netAt, type FeeBasis } from './exit-figures';
 export interface PathResult {
   /** Null when it can't be known. A whole exit counts everything as closed at the price; a part, only what is closed by then. */
   readonly net: string | null;
+  /** How much of the position that result counts as closed: this exit, and what the orders on the way close before it. */
+  readonly closes: string | null;
   /** The orders that fill on the way, nearest first. */
   readonly met: readonly VenueOrder[];
   /** What this exit leaves open because of them. */
   readonly left: { readonly side: 'long' | 'short'; readonly size: string } | null;
+  /** How much of the position is held when the market gets there, before anything closes at that price. */
+  readonly open: string;
+  /** How much of it its own stops and targets have closed by then. */
+  readonly exited: string;
 }
+
+/** A stop or a target of the position, and no order of its own. */
+export const isOwnExit = (order: VenueOrder): boolean => order.reduceOnly && Boolean(order.trigger);
 interface Fill {
   readonly order: VenueOrder;
   readonly at: Scaled;
-  readonly size: Scaled;
+  /** Null for the whole position, whatever its size is by then: the exchange writes such a stop with size 0. */
+  readonly size: Scaled | null;
   readonly rests: boolean;
 }
 type Basis = Extract<FeeBasis, { ok: true }>;
@@ -30,9 +40,11 @@ const up = (value: bigint, by: bigint) => -down(-value, by);
 
 /** Where an order fills if the market goes that way, or null when it doesn't. A limit that waits for its trigger can rest further on. */
 function fillOf(order: VenueOrder, rises: boolean): Omit<Fill, 'order'> | null {
-  const left = dec(order.remaining);
+  const remaining = dec(order.remaining);
   const limit = dec(order.price);
-  if (left === null || left <= ZERO || (order.status !== 'open' && order.status !== 'partially_filled')) return null;
+  if (remaining === null || (order.status !== 'open' && order.status !== 'partially_filled')) return null;
+  if (remaining <= ZERO && !(remaining === ZERO && isOwnExit(order))) return null;
+  const left = remaining === ZERO ? null : remaining;
   const resting = limit !== null && limit > ZERO && (order.side === 'sell') === rises ? { at: limit, size: left, rests: true } : null;
   const { trigger } = order;
   if (!trigger) return resting;
@@ -48,6 +60,7 @@ class Walked {
   private cost: bigint;
   private fees: bigint;
   private made = 0n;
+  closed: Scaled = ZERO;
 
   constructor(side: 'long' | 'short', whole: Scaled, entry: Scaled, basis: Basis) {
     this.held = side === 'long' ? whole : -whole;
@@ -71,6 +84,7 @@ class Walked {
       this.cost -= cost;
       this.fees -= fees;
       this.held += way * closes;
+      this.closed += closes;
     }
     const opens = amount - closes;
     this.held += way * opens;
@@ -83,27 +97,36 @@ class Walked {
   }
 }
 
-export function onTheWay({
-  position,
-  mark,
-  to,
-  orders,
-  basis,
-  size: asked,
-}: {
-  position: VenuePosition;
-  mark: string | null;
-  to: string;
+interface Asked {
+  readonly position: VenuePosition;
+  readonly mark: string | null;
+  readonly to: string;
   /** Without the order that is being moved to this price. */
-  orders: readonly VenueOrder[];
-  basis: FeeBasis | null;
-  size: string | null;
-}): PathResult {
+  readonly orders: readonly VenueOrder[];
+  readonly basis: FeeBasis | null;
+  readonly size: string | null;
+}
+
+/** `rests`: the size of the exit that stands at this price. It keeps that size, so what an order adds beyond it isn't closed there. */
+export function onTheWay({ rests = null, ...asked }: Asked & { readonly rests?: string | null }): PathResult {
+  const own = dec(rests);
+  if (own === null) return walked(asked, null);
+  return { ...walked(asked, own), left: walked({ ...asked, size: rests }, null).left };
+}
+
+/** What the whole position makes: each stop and target closes its own part on the way, and whatever is still open counts as closed there. */
+export const wholeOnTheWay = (asked: Omit<Asked, 'size'>): PathResult => walked({ ...asked, size: asked.position.size }, null);
+
+/** `most`: an order that adds counts only as far as the position stays within this size. */
+function walked({ position, mark, to, orders, basis, size: asked }: Asked, most: Scaled | null): PathResult {
   const [from, price, whole, entry, closes] = [dec(mark), dec(to), dec(position.size), dec(position.entryPrice), dec(asked)];
   const plain: PathResult = {
     net: basis && asked !== null ? netAt(position, to, basis, { size: asked, before: '0' }) : null,
+    closes: asked,
     met: [],
     left: null,
+    open: position.size,
+    exited: '0',
   };
   if (from === null || price === null || whole === null || whole <= ZERO || entry === null || compare(from, price) === 0) return plain;
   const rises = price > from;
@@ -118,16 +141,20 @@ export function onTheWay({
   };
   const next = here.filter((order) => order.waitsForEntry !== true).flatMap((order) => reached(order, from));
   let guessed = false;
+  let exited = ZERO;
   while (next.length > 0) {
     const nearest = next.reduce((a, b) => (further(a.at, b.at) ? b : a));
     next.splice(next.indexOf(nearest), 1);
     const { order, at, rests } = nearest;
     const open = walk.open;
     const reduces = open !== 0n && open > 0n === (order.side === 'sell');
-    const amount = order.reduceOnly ? (reduces ? (nearest.size < size(open) ? nearest.size : size(open)) : ZERO) : nearest.size;
+    const room = most === null || reduces ? null : most > size(open) ? most - size(open) : ZERO;
+    const upTo = order.reduceOnly ? (reduces ? size(open) : ZERO) : room;
+    const amount = nearest.size === null || (upTo !== null && upTo < nearest.size) ? (upTo ?? ZERO) : nearest.size;
     if (amount === ZERO) continue;
     walk.fill(order.side, amount, at, rests ? (rates.restingFeeBps ?? rates.closeFeeBps) : rates.closeFeeBps);
     met.push(order);
+    if (isOwnExit(order)) exited += amount;
     if (order.reduceOnly) continue;
     for (const exit of here) {
       if (exit.waitsForEntry !== true) continue;
@@ -146,5 +173,7 @@ export function onTheWay({
   const left = walk.open === 0n ? null : { side: walk.open > 0n ? ('long' as const) : ('short' as const), size: str(size(walk.open)) };
   if (closes !== null && closes >= whole && left)
     walk.fill(left.side === 'long' ? 'sell' : 'buy', size(walk.open), price, rates.closeFeeBps);
-  return { net: basis?.ok && closes !== null && !guessed ? walk.net : null, met, left };
+  const closed = walk.closed < whole ? walk.closed : whole;
+  const net = basis?.ok && closes !== null && !guessed ? walk.net : null;
+  return { net, closes: closes === null ? null : str(closed), met, left, open: str(stillOpen), exited: str(exited) };
 }

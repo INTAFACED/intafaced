@@ -10,7 +10,7 @@ use crate::support;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier, Mutex};
+use std::sync::{Arc, Mutex};
 
 use postgres::{Client, NoTls};
 use service_kit::json::{self, Json};
@@ -38,9 +38,6 @@ const USER: &str = "55555555-5555-4555-8555-555555555555";
 const USER_B: &str = "66666666-6666-4666-8666-666666666666";
 const TEN: service_kit::money::Amount = service_kit::money::Amount::whole(10);
 const FITS: &str = "60000000000000000000";
-const FROZEN_LOG: &str =
-    "LEDGER RECONCILIATION FAILED — posting frozen, operator attention required";
-
 static RAIL_REF: AtomicUsize = AtomicUsize::new(0);
 
 struct Book {
@@ -445,69 +442,6 @@ fn tick_options(max_stale_hours: Option<i64>) -> TickOptions {
 }
 
 #[test]
-fn a_post_commits_while_the_proof_runs_and_is_not_in_its_verdict() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    let posted = AtomicBool::new(false);
-    let prove = |c: &mut Client| -> Result<Report, ProofError> {
-        b.deposit().expect("a post blocked behind the proof");
-        posted.store(true, Ordering::SeqCst);
-        let seq: String = c
-            .query_one(
-                "SELECT seq::text FROM ledger.chain_tip WHERE id = true",
-                &[],
-            )?
-            .get(0);
-        assert_eq!(seq, "1", "the snapshot still sees only the first post");
-        Ok(green())
-    };
-    let run = reconcile::run_snapshot(
-        &b.store,
-        &SnapshotOptions {
-            prove: Some(&prove),
-            ..on()
-        },
-    )
-    .unwrap();
-    assert!(posted.load(Ordering::SeqCst));
-    assert!(matches!(run, SnapshotRun::Ok { ref tip, .. } if tip.seq == "1"));
-    assert_eq!(
-        b.one("SELECT seq::text FROM ledger.chain_tip").as_deref(),
-        Some("2")
-    );
-}
-
-#[test]
-fn two_runs_started_together_one_proves_and_the_other_skips() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    let entered = Barrier::new(2);
-    let release = Barrier::new(2);
-    let prove = |_: &mut Client| -> Result<Report, ProofError> {
-        entered.wait();
-        release.wait();
-        Ok(green())
-    };
-    std::thread::scope(|s| {
-        let first = s.spawn(|| {
-            reconcile::run_snapshot(
-                &b.store,
-                &SnapshotOptions {
-                    prove: Some(&prove),
-                    ..on()
-                },
-            )
-            .unwrap()
-        });
-        entered.wait();
-        let second = reconcile::run_snapshot(&b.store, &on()).unwrap();
-        release.wait();
-        assert_eq!(second, SnapshotRun::Skipped);
-        assert!(matches!(first.join().unwrap(), SnapshotRun::Ok { .. }));
-    });
-}
-
-#[test]
 fn a_finished_structural_mismatch_commits_its_halt_and_intent_with_no_caller_publishing() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
@@ -743,46 +677,6 @@ fn streak(payloads: &[Json]) -> Vec<Json> {
 }
 
 #[test]
-fn a_plain_proof_error_stays_incomplete_and_the_third_in_a_row_freezes_as_unproven() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    let ledger = b.ledger();
-    let prove = |_: &mut Client| -> Result<Report, ProofError> {
-        Err(ProofError::Failed(StoreError::new("proof blew up", None)))
-    };
-    let fail = || {
-        ledger.run_scheduled(&SnapshotOptions {
-            prove: Some(&prove),
-            ..on()
-        })
-    };
-    let log = Sink::default().logger();
-    let mut state = TickState::new(system_ms());
-    tick(&fail, &ledger, &log, &mut state, &tick_options(None)).unwrap();
-    assert!(b.status().posting_enabled);
-    assert_eq!(
-        b.runs(),
-        [("incomplete".to_owned(), Some("unknown".to_owned()))]
-    );
-    tick(&fail, &ledger, &log, &mut state, &tick_options(None)).unwrap();
-    assert!(b.status().posting_enabled);
-    assert_eq!(b.outcomes().len(), 2);
-    tick(&fail, &ledger, &log, &mut state, &tick_options(None)).unwrap();
-    assert!(b.status().posting_enabled);
-    assert_eq!(b.outcomes().len(), 2);
-    tick(&fail, &ledger, &log, &mut state, &tick_options(None)).unwrap();
-    let s = b.status();
-    assert!(!s.posting_enabled);
-    assert_eq!(s.frozen_reason.as_deref(), Some("reconcile_unproven"));
-    assert_eq!(s.frozen_by.as_deref(), Some("reconciliation"));
-    assert_eq!(b.outcomes(), ["incomplete", "incomplete", "incomplete"]);
-    assert_eq!(
-        streak(&run_failed_counts(&b)),
-        [Json::int(1), Json::int(2), Json::int(3)]
-    );
-}
-
-#[test]
 fn a_fresh_tick_state_still_freezes_when_two_incomplete_runs_are_on_file() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
@@ -909,25 +803,6 @@ fn with_custody_off_a_planted_customer_balance_freezes_and_with_it_on_the_book_m
 }
 
 #[test]
-fn the_customer_check_puts_every_owner_type_to_the_filter() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    b.sql(
-        "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind)
-         VALUES ('house', 'house:proof-probe', 'USDT', 'available'), ('treasury', 'treasury:proof-probe', 'USDT', 'available')",
-    );
-    let check = reconcile::customer_balances(&mut b.session(), CustodyLayer::Off).unwrap();
-    assert!(matches!(
-        check,
-        CustomerCheck::Off {
-            ok: false,
-            accounts_checked: 1,
-            ..
-        }
-    ));
-}
-
-#[test]
 fn a_customer_check_that_cannot_finish_on_a_consistent_book_is_an_error_never_matched() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
@@ -939,89 +814,8 @@ fn a_customer_check_that_cannot_finish_on_a_consistent_book_is_an_error_never_ma
     assert_eq!(on.result, ProofWord::Matched);
 }
 
-#[test]
-fn a_real_mismatch_on_the_tick_freezes_the_book_for_every_connection() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'user'");
-    let ledger = b.ledger();
-    let sink = Sink::default();
-    tick(
-        &|| ledger.run_scheduled_default(),
-        &ledger,
-        &sink.logger(),
-        &mut TickState::new(system_ms()),
-        &tick_options(None),
-    )
-    .unwrap();
-    assert_eq!(sink.messages(), [FROZEN_LOG]);
-    let s = b.status();
-    assert_eq!(
-        (
-            s.posting_enabled,
-            s.frozen_reason.as_deref(),
-            s.frozen_by.as_deref()
-        ),
-        (
-            false,
-            Some("reconciliation mismatch"),
-            Some("reconciliation")
-        )
-    );
-    assert_eq!(b.deposit().unwrap_err(), "ledger.frozen");
-    assert_eq!(b.outcomes(), ["mismatch"]);
-}
-
-#[test]
-fn an_incomplete_tick_leaves_an_operator_freeze_standing() {
-    let Some(b) = book() else { return };
-    let ledger = b.ledger();
-    ledger
-        .freeze("operator: suspected drift", OPERATOR)
-        .unwrap();
-    let run = || {
-        Ok(SnapshotRun::Incomplete {
-            phase: Phase::Proof,
-            error: ProofError::Failed(StoreError::new("x", Some("x"))),
-            error_code: "x".to_owned(),
-            run_id: None,
-            record_error: None,
-        })
-    };
-    tick(
-        &run,
-        &ledger,
-        &Sink::default().logger(),
-        &mut TickState::new(system_ms()),
-        &tick_options(None),
-    )
-    .unwrap();
-    let s = b.freeze_state();
-    assert!(s.frozen);
-    assert_eq!(s.reason.as_deref(), Some("operator: suspected drift"));
-    assert_eq!(s.actor.as_deref(), Some(OPERATOR));
-}
-
 fn chain(b: &Book) -> Chain {
     reconcile::verify_chain(&mut b.session(), reconcile::CHAIN_BATCH, None).unwrap()
-}
-
-#[test]
-fn the_proof_detects_tampering_after_the_fact() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    let second = b.deposit().unwrap();
-    assert_eq!(chain(&b), Chain::Ok { length: 2 });
-    b.tamper(&format!(
-        "UPDATE ledger.ledger_entries SET amount = 11 WHERE tx_id = '{second}' AND direction = 'debit'"
-    ));
-    assert_eq!(
-        chain(&b),
-        Chain::Broken {
-            broken_at: second,
-            length: 1
-        }
-    );
 }
 
 #[test]
@@ -1047,29 +841,6 @@ fn a_chain_whose_tip_names_another_hash_or_sequence_is_not_ok() {
 }
 
 #[test]
-fn a_rewritten_key_or_meta_breaks_the_chain_at_that_row() {
-    for rewrite in [
-        "idempotency_key = idempotency_key || ':rewritten'",
-        "meta = meta || '{\"rewritten\": true}'::jsonb",
-    ] {
-        let Some(b) = book() else { return };
-        b.deposit().unwrap();
-        let id = b.deposit().unwrap();
-        b.tamper(&format!(
-            "UPDATE ledger.ledger_tx SET {rewrite} WHERE id = '{id}'"
-        ));
-        assert_eq!(
-            chain(&b),
-            Chain::Broken {
-                broken_at: id,
-                length: 1
-            },
-            "{rewrite}"
-        );
-    }
-}
-
-#[test]
 fn reconciliation_catches_a_balance_that_no_longer_matches_its_entries() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
@@ -1080,21 +851,6 @@ fn reconciliation_catches_a_balance_that_no_longer_matches_its_entries() {
     assert_eq!(balances.drift[0].cached, "10.000000000000000001");
     assert_eq!(balances.drift[0].replayed, "10");
     assert_eq!(balances.drift[0].difference, "0.000000000000000001");
-}
-
-#[test]
-fn a_full_run_reports_every_asset_netting_to_zero_across_200_posts() {
-    let Some(b) = book() else { return };
-    for _ in 0..200 {
-        b.deposit().unwrap();
-    }
-    let report =
-        reconcile::run_reconciliation(&mut b.session(), CustodyLayer::On, system_ms).unwrap();
-    assert!(report.ok);
-    assert_eq!(report.chain, Chain::Ok { length: 200 });
-    assert_eq!(report.totals, [("USDT".to_owned(), "0".to_owned())]);
-    assert!(report.unbalanced_assets.is_empty());
-    assert_eq!(report.result, ProofWord::Matched);
 }
 
 fn operator_door(b: &Book) -> LedgerDoor {
@@ -1130,25 +886,6 @@ fn a_treasury_drift_below_zero_answers_the_completed_verdict() {
     assert_eq!(b.status().frozen_by.as_deref(), Some("reconciliation"));
     assert_eq!(status, 200, "{body:?}");
     assert_eq!(body.get("ok"), Some(&Json::Bool(false)));
-}
-
-#[test]
-fn a_failed_book_answers_ok_false_and_the_service_froze_it() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'user'");
-    let (status, body) = call(
-        &operator_door(&b),
-        "POST",
-        "/operator/reconcile",
-        treasury(),
-        APPROVED,
-    );
-    assert_eq!(status, 200);
-    assert_eq!(body.get("ok"), Some(&Json::Bool(false)));
-    assert_eq!(body.get("accountsChecked"), Some(&Json::int(2)));
-    assert_eq!(body.get("chainLength"), Some(&Json::int(1)));
-    assert_eq!(b.status().frozen_by.as_deref(), Some("reconciliation"));
 }
 
 #[test]

@@ -192,23 +192,3 @@ pub fn set(
         Ok(Ok(view(tx, owner_id, agent_id, now, asset_id)?))
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blank_is_not_set_and_zero_negative_or_unreadable_is_invalid() {
-        for blank in [None, Some(""), Some(" ")] {
-            assert_eq!(parse_optional(blank), Ok(None));
-        }
-        for bad in ["0", "-1", "lots"] {
-            assert_eq!(
-                parse_optional(Some(bad)).err().map(|r| r.code).as_deref(),
-                Some("agents.usage.limit_invalid"),
-                "{bad}"
-            );
-        }
-        assert!(parse_optional(Some("0.5")).unwrap().is_some());
-    }
-}

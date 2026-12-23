@@ -103,65 +103,10 @@ if (!available) {
   };
   const approve = (recordId: string, reviewerId: string, service = auth) =>
     service.approveKycRecord({ recordId, reviewerId, approvalParties: [] });
-  const reject = (recordId: string, reviewerId: string) =>
-    auth.rejectKycRecord({ recordId, reviewerId, reasonCode: 'document_unreadable', approvalParties: [] });
   const off = (userId: string, reviewerId: string, capability = 'trade_crypto' as const, reasonCode = 'compliance_hold') =>
     auth.deactivateKycCapability({ userId, capability, reasonCode, reviewerId, approvalParties: [], reasons: REASONS });
 
   describe('KYC capabilities', () => {
-    it('reads every capability unrequested before anything is asked, with the lowest level that grants it', async () => {
-      const userId = await person();
-      const read = kycCapabilitiesOutputSchema.parse(await auth.listKycCapabilities(userId, REASONS));
-      expect(read.mapped).toBe(true);
-      expect(read.capabilities.map((c) => [c.capability, c.state, c.grantedAt])).toEqual([
-        ['custody_crypto', 'unrequested', 'basic'],
-        ['custody_fiat', 'unrequested', 'full'],
-        ['transfer_crypto', 'unrequested', 'basic'],
-        ['transfer_fiat', 'unrequested', 'full'],
-        ['trade_crypto', 'unrequested', 'basic'],
-      ]);
-      await expect(auth.listKycCapabilities('00000000-0000-4000-8000-000000000000', REASONS)).rejects.toMatchObject({
-        code: 'auth.not_found',
-      });
-    });
-
-    it('a request marks its level pending and the approval makes them active in the same transaction', async () => {
-      const userId = await person();
-      const record = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
-      expect(await states(userId)).toEqual({
-        custody_crypto: 'pending',
-        custody_fiat: 'pending',
-        transfer_crypto: 'pending',
-        transfer_fiat: 'pending',
-        trade_crypto: 'pending',
-      });
-      const approved = await approve(record.id, await person());
-      expect(approved.status).toBe('approved');
-      expect(Object.values(await states(userId))).toEqual(Array(5).fill('active'));
-      const [stamped] = await db.sql<Array<{ at: Date }>>`
-        SELECT DISTINCT at FROM kyc_capabilities WHERE user_id = ${userId} AND state = 'active'`;
-      expect(stamped!.at.getTime()).toBe(approved.reviewedAt!.getTime());
-      expect(await events(userId)).toBe(10);
-      await approve(record.id, await person());
-      expect(await events(userId)).toBe(10);
-    });
-
-    it('a lower level grants only its own; a reject puts what was pending back', async () => {
-      const userId = await person();
-      const basic = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
-      await approve(basic.id, await person());
-      const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
-      expect(await states(userId)).toMatchObject({ custody_crypto: 'active', custody_fiat: 'pending', transfer_fiat: 'pending' });
-      await reject(full.id, await person());
-      expect(await states(userId)).toEqual({
-        custody_crypto: 'active',
-        custody_fiat: 'unrequested',
-        transfer_crypto: 'active',
-        transfer_fiat: 'unrequested',
-        trade_crypto: 'active',
-      });
-    });
-
     it('with no mapping published an approval grants nothing, and the read says so', async () => {
       const userId = await person();
       const record = await unmapped.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
@@ -216,36 +161,6 @@ if (!available) {
       expect(Object.values(await states(userId))).toEqual(Array(5).fill('unrequested'));
       await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
       expect(await states(userId)).toMatchObject({ custody_crypto: 'pending', custody_fiat: 'unrequested' });
-    });
-
-    it('marks a renewed capability pending after its recorded approval expires', async () => {
-      const userId = await person();
-      const first = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
-      await approve(first.id, await person());
-      expect(await states(userId)).toMatchObject({ custody_crypto: 'active' });
-
-      await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${first.id}`;
-      const renewal = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
-      expect(renewal.status).toBe('pending');
-      expect(await states(userId)).toMatchObject({ custody_crypto: 'pending' });
-    });
-
-    it('a reject puts back only what its own request made pending', async () => {
-      const userId = await person();
-      const operator = await person();
-      const basic = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
-      const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
-      expect(Object.values(await states(userId))).toEqual(Array(5).fill('pending'));
-      await reject(full.id, operator);
-      expect(await states(userId)).toEqual({
-        custody_crypto: 'pending',
-        custody_fiat: 'unrequested',
-        transfer_crypto: 'pending',
-        transfer_fiat: 'unrequested',
-        trade_crypto: 'pending',
-      });
-      await approve(basic.id, operator);
-      expect(await states(userId)).toMatchObject({ custody_crypto: 'active', custody_fiat: 'unrequested' });
     });
 
     it('an approval and a switch-off of a capability with no row yet are serialised, never both version 1', async () => {

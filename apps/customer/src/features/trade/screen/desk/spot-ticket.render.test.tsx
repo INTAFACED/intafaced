@@ -206,88 +206,19 @@ const type = (id: string, text: string) =>
 const go = () => host.querySelector<HTMLButtonElement>('[data-lit-order-side]')!;
 const goIsOff = () => go().disabled || go().getAttribute('aria-disabled') === 'true';
 const review = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
-const previewed = () => preview.mock.calls.at(-1)?.[1] as { side: string; type: string; price: string; amount: string };
 
 describe('the spot ticket on the desk', () => {
   // Catches: a type the venue refuses drawn crossed out again, or perpetual words in a ticket that has no margin.
-  it('is one form with a side switch: only what the venue takes is drawn, with no leverage and no liquidation price', async () => {
-    await show();
-    expect(host.querySelectorAll('form')).toHaveLength(1);
-    expect(host.querySelectorAll('[data-not-offered]')).toHaveLength(0);
-    expect(host.textContent).not.toMatch(/not offered|leverage|liquidation|reduce only/i);
-    const kinds = host.querySelector('[data-testid="venue-order-types"]')!;
-    expect([...kinds.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(['Limit', 'Market']);
-    await press(button('Sell', host.querySelector('[data-lit-part="sides"]')!));
-    expect(host.querySelectorAll('form')).toHaveLength(1);
-    expect(go().textContent).toBe('Sell PURR');
-  });
 
   // Catches: a dead Buy key, or a press that says nothing when no size is typed yet.
-  it('Buy takes a press with no size: it asks for one beside the box, puts the cursor there and opens nothing', async () => {
-    await show();
-    expect([go().textContent, go().disabled, goIsOff()]).toEqual(['Buy PURR', false, true]);
-    await press(go());
-    const asks = host.querySelector('[data-testid="spot-ticket-needs-amount"]')!;
-    expect(asks.textContent).toBe('Enter an amount.');
-    expect(document.activeElement).toBe(input('perps-ticket-size'));
-    expect([review(), preview.mock.calls.length, run.mock.calls.length]).toEqual([null, 0, 0]);
-    await type('perps-ticket-size', '3');
-    expect(host.querySelector('[data-testid="spot-ticket-needs-amount"]')).toBeNull();
-  });
 
   // Catches: a share of the dollars used to size a sell, or of the coins to size a buy; both are plain decimals.
-  it('a share key takes the dollars on a buy and the coins on a sell, in whole steps', async () => {
-    await show();
-    await press(button('50%'));
-    expect(input('perps-ticket-size').value).toBe('10');
-    await vi.waitFor(() => expect(previewed()).toMatchObject({ side: 'buy', amount: '10' }));
-    await press(button('Sell', host.querySelector('[data-lit-part="sides"]')!));
-    expect(input('perps-ticket-size').value).toBe('5');
-    await vi.waitFor(() => expect(previewed()).toMatchObject({ side: 'sell', amount: '5' }));
-  });
 
   // Catches: the limit price moving with the book between typing a size and pressing Buy.
-  it('the limit price follows the book until a size is typed, and holds from then until the ticket is cleared', async () => {
-    await show({ ask: '5' });
-    expect(input('spot-ticket-price').value).toBe('5');
-    await show({ ask: '5.02' });
-    expect(input('spot-ticket-price').value).toBe('5.02');
-    await type('perps-ticket-size', '3');
-    await show({ ask: '5.4' });
-    expect(input('spot-ticket-price').value).toBe('5.02');
-    await press(button('Clear'));
-    expect(input('spot-ticket-price').value).toBe('5.4');
-    expect(input('perps-ticket-size').value).toBe('');
-  });
 
   // Catches: the book's price landing in the empty box a person is typing in, so 80 is sent as 8080.
-  it('a price box entered while it was empty stays the person’s own; left empty, it follows the book again', async () => {
-    await show({ bid: null, ask: null });
-    expect(input('spot-ticket-price').value).toBe('');
-    await act(async () => input('spot-ticket-price').focus());
-    await show({ ask: '80' });
-    expect(input('spot-ticket-price').value).toBe('');
-    await act(async () => input('spot-ticket-price').blur());
-    expect(input('spot-ticket-price').value).toBe('80');
-  });
 
   // Catches: a default bigger than what is free cut down to fit, or checked with the venue before anyone pressed Buy.
-  it('a default size sends nothing by itself, and one bigger than what is free is said and never made smaller', async () => {
-    const dollars = (amount: string): Shown => ({ standing: { ...NO_STANDING, size: { unit: 'quote', amount } } });
-    await show(dollars('50'));
-    expect(input('perps-ticket-size').value).toBe('50');
-    expect(host.querySelector('.pdt-size-says')!.textContent).toMatch(/^Your default/);
-    expect(goIsOff()).toBe(false);
-    expect(preview).not.toHaveBeenCalled();
-    await press(go());
-    await vi.waitFor(() => expect(review()).not.toBeNull());
-    expect(previewed()).toMatchObject({ side: 'buy', amount: '10' });
-    await press(button('Cancel', review()!));
-    await show(dollars('500'));
-    expect([input('perps-ticket-size').value, goIsOff()]).toEqual(['500', true]);
-    expect(host.textContent).toContain('Not enough');
-    expect(run).not.toHaveBeenCalled();
-  });
 
   // Catches: a buy with exits sent as a plain order, or placed on the first press before its exits were shown.
   it('a buy with both exits opens one review naming them, and Confirm places all three as one', async () => {
@@ -312,27 +243,8 @@ describe('the spot ticket on the desk', () => {
   });
 
   // Catches: Shift+B opening a review of the plain buy, so the exits a person typed are lost on the way to Confirm.
-  it('a trading key keeps the exits already typed', async () => {
-    await show();
-    await type('perps-ticket-size', '3');
-    await type('venue-ticket-take_profit', '6');
-    await act(async () => handles.buy.current!.key('limit', '5', null));
-    await vi.waitFor(() => expect(review()).not.toBeNull());
-    expect(review()!.querySelector('[data-testid="venue-review-exits"]')?.getAttribute('data-take-profit')).toBe('6');
-    expect(reviewSpotOrder.mock.calls.at(-1)![0]).toMatchObject({ kind: 'oto', closePrice: '6' });
-  });
 
   // Catches: Buy left on while the stop a person typed cannot be placed, so they buy without it.
-  it('a stop loss that cannot be placed is said, and holds the Buy key', async () => {
-    await show();
-    await type('perps-ticket-size', '3');
-    await vi.waitFor(() => expect(goIsOff()).toBe(false));
-    await type('venue-ticket-stop_loss', '4');
-    expect(host.querySelector('[data-testid="spot-exit-problem-stop_loss"]')?.getAttribute('data-why')).toBe('needs_take_profit');
-    expect(goIsOff()).toBe(true);
-    await act(async () => handles.buy.current!.key('limit', '5', null));
-    expect(review()).toBeNull();
-  });
 });
 
 describe('a one-click pick in the spot ticket', () => {

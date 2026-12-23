@@ -98,6 +98,10 @@ export function roomTitle(room: Room, locale: UiLocale = currentPreferences().la
 export function roomDescription(room: Room, locale: UiLocale = currentPreferences().language): string {
   return navigationCopy.forLocale(locale).t(room.description);
 }
+/** Whether this word is part of the page's own name, in the person's language or in English. */
+export function roomNamed(room: Room, word: string, locale: UiLocale = currentPreferences().language): boolean {
+  return `${room.title} ${roomTitle(room, locale)}`.toLowerCase().split(/\s+/).includes(word.toLowerCase());
+}
 export function roomPath(room: Room, locale: UiLocale = currentPreferences().language): string | undefined {
   const door = room.door ?? (room.area === 'web3' ? 'More' : undefined);
   return door ? `${doorLabel(door, locale)} > ${roomTitle(room, locale)}` : undefined;

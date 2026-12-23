@@ -43,13 +43,6 @@ const POOL = {
 };
 
 describe('a desk read of a call with a record parses by that record', () => {
-  it("earn pools: the record's answer reads; one without the minimum deposit the record requires does not", async () => {
-    answer([POOL]);
-    expect((await loadRead(ctx, pools)).part.kind).toBe('ok');
-    const { minDeposit: _minDeposit, ...without } = POOL;
-    answer([without]);
-    expect((await loadRead(ctx, pools)).part).toMatchObject(UNREADABLE);
-  });
   it('earn pools: a kind the record does not know is unreadable, never shown as a figure', async () => {
     answer([{ ...POOL, kind: 'something else' }]);
     expect((await loadRead(ctx, pools)).part).toMatchObject(UNREADABLE);

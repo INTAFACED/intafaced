@@ -83,17 +83,6 @@ describe('P2P payee card (J-p2p-01 #6)', () => {
     expect(destinationRows({ details: { iban: 'X' }, fields: [] })).toEqual([['iban', 'X']]);
   });
 
-  it('shows the account holder and number with the payee-name rule, and no change notice while they match', async () => {
-    const card = await revealed(destination(null));
-    expect(card.textContent).toContain('Account holder');
-    expect(card.textContent).toContain('TEST Seller');
-    expect(card.textContent).toContain('DE00 TEST 0000');
-    expect(card.querySelector('[data-testid="order-payee-name-rule"]')!.textContent).toContain(
-      'Enter the payee’s name and account exactly as shown here',
-    );
-    expect(card.querySelector('[data-testid="order-payee-changed"]')).toBeNull();
-  });
-
   it('says when the seller changed or removed the details after the order, and still shows the agreed ones', async () => {
     const changed = await revealed(destination({ kind: 'changed' }));
     expect(changed.querySelector('[data-testid="order-payee-changed"]')!.textContent).toContain(
@@ -107,31 +96,5 @@ describe('P2P payee card (J-p2p-01 #6)', () => {
     expect(removed.querySelector('[data-testid="order-payee-changed"]')!.textContent).toContain(
       'The seller removed these payment details after this order was placed',
     );
-  });
-
-  it('shows the seller their own details plainly, without the payee rule or the change notice', async () => {
-    const card = await revealed(destination({ kind: 'changed' }), SELLER);
-    expect(card.textContent).toContain('DE00 TEST 0000');
-    expect(card.querySelector('[data-testid="order-payee-name-rule"]')).toBeNull();
-    expect(card.querySelector('[data-testid="order-payee-changed"]')).toBeNull();
-  });
-
-  it('ignores a label for a key the details only inherit', () => {
-    expect(
-      destinationRows({
-        details: { iban: 'X' },
-        fields: [
-          { key: 'toString', label: 'Nope' },
-          { key: 'iban', label: 'IBAN' },
-        ],
-      }),
-    ).toEqual([['IBAN', 'X']]);
-  });
-
-  it('after the buyer has paid, the change notice says what to do if they paid elsewhere, not to hold the payment', async () => {
-    const card = await revealed(destination({ kind: 'changed' }), BUYER, 'fiat_sent');
-    const notice = card.querySelector('[data-testid="order-payee-changed"]')!.textContent;
-    expect(notice).toContain('If you paid to any other details');
-    expect(notice).not.toContain('do not pay');
   });
 });

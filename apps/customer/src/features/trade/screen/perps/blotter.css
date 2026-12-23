@@ -194,6 +194,16 @@
 .pd-close-notes {
   display: contents;
 }
+/* On a phone what a close came to takes a line of its own under the field and the key, which stay where they are. */
+@container room (max-width: 599px) {
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
+    justify-content: flex-end;
+  }
+  .pd-blotter .pd-close-notes > * {
+    flex: 1 1 100%;
+    text-align: end;
+  }
+}
 /* The panel is the box, so its lists start at its title. */
 .pd-panel-body .pd-blotter {
   container: blotter / inline-size;
@@ -265,6 +275,12 @@
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody tr:has(.pd-close-notes:not(:empty)) > td {
     vertical-align: baseline;
+  }
+  /* The row grows below its keys, so they stay as far under its top edge as in a row without such a line. */
+  @container blotter (width >= 81.375rem) {
+    .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close']:has(> .pd-close-notes:not(:empty)) {
+      padding-block-start: calc((2.5rem - var(--lit-control-h)) / 2);
+    }
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
     inline-size: 2.625rem;
@@ -613,6 +629,16 @@
 }
 .pd-stop-part {
   color: var(--lit-warn-text);
+}
+/* What is wrong with a stop stands under its price: beside it, it made the column wider and pushed the row's keys out of sight. */
+.pd-stop-none > [aria-hidden] > small:last-child {
+  display: block;
+  line-height: 1;
+}
+.pd-stop-none small > svg {
+  display: inline-block;
+  color: var(--lit-warn-text);
+  vertical-align: -0.0625rem;
 }
 /* A stop being moved: the price it would go to, and what that gives in the place of the row's keys. Neither may widen its
    column, or every figure in the table would jump as it is picked up. */

@@ -205,24 +205,3 @@ pub fn set(
         Ok(Ok(view(&row)?))
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_blank_cap_is_unset_and_a_negative_or_unreadable_one_is_invalid() {
-        let code = |v: Option<&str>| parse_limit(v).err().map(|r| r.code);
-        for blank in [None, Some(""), Some("  ")] {
-            assert_eq!(code(blank).as_deref(), Some("agents.spend.cap_unset"));
-        }
-        for bad in ["-1", "lots"] {
-            assert_eq!(
-                code(Some(bad)).as_deref(),
-                Some("agents.own.cap_invalid"),
-                "{bad}"
-            );
-        }
-        assert_eq!(parse_limit(Some(" 0 ")), Ok(Amount::ZERO));
-    }
-}

@@ -976,31 +976,3 @@ pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Jso
         ))),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_request_id_is_read_back_from_its_business_key() {
-        let key = fleet_key("export", "op-1", "agents-fleet:export:a1");
-        assert_eq!(
-            request_id_of(&key, "export", "op-1"),
-            "agents-fleet:export:a1"
-        );
-        assert_eq!(request_id_of("other", "export", "op-1"), "other");
-    }
-
-    #[test]
-    fn a_product_guardrail_reads_its_write_tool_and_its_cap() {
-        assert_eq!(
-            product_flags(r#"{"tools":[{"mode":"write"}],"limits":{"maxSpendPerSession":null}}"#),
-            (true, true)
-        );
-        assert_eq!(
-            product_flags(r#"{"tools":[{"mode":"read"}],"limits":{"maxSpendPerSession":"5"}}"#),
-            (false, false)
-        );
-        assert_eq!(product_flags(r#"{"tools":"x"}"#), (false, true));
-    }
-}

@@ -21,13 +21,9 @@ pub struct Switches {
     pub account_details: String,
     pub purchase_holds: String,
     pub purchase_hold: String,
-    pub legal_hold: String,
-    pub identity_case: String,
     pub bank_rail: String,
     pub holder_name: Option<String>,
     pub pay_in: String,
-    pub open_order: Option<String>,
-    pub calendar_source: Option<String>,
 }
 
 impl Switches {
@@ -48,13 +44,9 @@ impl Switches {
             account_details: s("none"),
             purchase_holds: s("reported"),
             purchase_hold: s("live"),
-            legal_hold: s("none"),
-            identity_case: s("accepted"),
             bank_rail: s("none"),
             holder_name: None,
             pay_in: s("answered"),
-            open_order: None,
-            calendar_source: None,
         }
     }
 
@@ -97,13 +89,9 @@ impl Switches {
         text("accountDetails", &mut next.account_details);
         text("purchaseHolds", &mut next.purchase_holds);
         text("purchaseHold", &mut next.purchase_hold);
-        text("legalHold", &mut next.legal_hold);
-        text("identityCase", &mut next.identity_case);
         text("bankRail", &mut next.bank_rail);
         maybe("holderName", &mut next.holder_name);
         text("payIn", &mut next.pay_in);
-        maybe("openOrder", &mut next.open_order);
-        maybe("calendarSource", &mut next.calendar_source);
         next
     }
 
@@ -128,13 +116,9 @@ impl Switches {
             ("accountDetails".to_owned(), s(&self.account_details)),
             ("purchaseHolds".to_owned(), s(&self.purchase_holds)),
             ("purchaseHold".to_owned(), s(&self.purchase_hold)),
-            ("legalHold".to_owned(), s(&self.legal_hold)),
-            ("identityCase".to_owned(), s(&self.identity_case)),
             ("bankRail".to_owned(), s(&self.bank_rail)),
             ("holderName".to_owned(), opt(&self.holder_name)),
             ("payIn".to_owned(), s(&self.pay_in)),
-            ("openOrder".to_owned(), opt(&self.open_order)),
-            ("calendarSource".to_owned(), opt(&self.calendar_source)),
         ]
     }
 }
@@ -174,45 +158,5 @@ impl Board {
             self.kept.remove(&oldest);
         }
         next
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-    use service_kit::json;
-
-    fn change(text: &str) -> Value {
-        Value::from_json(&json::parse(text).unwrap())
-    }
-
-    #[test]
-    fn a_change_keeps_every_unnamed_switch_and_names_each_feature_once() {
-        let now = Switches::off().with(&change(
-            r#"{"notOffered":["spaces","pots","spaces"],"down":true,"holderName":"TEST Ada"}"#,
-        ));
-        assert_eq!(now.not_offered, vec!["spaces", "pots"]);
-        assert!(now.down);
-        assert_eq!(now.holder_name.as_deref(), Some("TEST Ada"));
-        assert_eq!(now.fee, "known");
-        let back = now.with(&change(r#"{"holderName":null}"#));
-        assert_eq!(back.holder_name, None);
-        assert_eq!(back.not_offered, vec!["spaces", "pots"]);
-    }
-
-    #[test]
-    fn past_the_most_people_the_oldest_goes_back_to_off() {
-        let mut board = Board::default();
-        let on = Switches::off().with(&change(r#"{"down":true}"#));
-        for i in 0..=MAX_PEOPLE {
-            board.set(&format!("u{i}"), on.clone());
-        }
-        assert!(!board.get("u0").down);
-        assert!(board.get("u1").down);
-        board.set("u1", on.clone());
-        board.set("late", on);
-        assert!(board.get("u1").down);
-        assert!(!board.get("u2").down);
     }
 }

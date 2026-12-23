@@ -65,7 +65,7 @@ fn read(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Result<Json, S
     let Some(user) = payer(store, body)? else {
         return Ok(Json::obj([("heldBy", Json::str("none"))]));
     };
-    let held = money_held_by(w.partner.as_ref(), &user, &w.custody_layer);
+    let held = money_held_by(w.partner.as_ref(), &user);
     let custody = w.custody(store);
     let bank = (held == "partner")
         .then(|| custody.bank_for(&user))
@@ -104,7 +104,7 @@ fn collect(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Result<Json
         return Ok(refused("not_partner_held"));
     };
     let custody = w.custody(store);
-    let bank = (money_held_by(w.partner.as_ref(), &user, &w.custody_layer) == "partner")
+    let bank = (money_held_by(w.partner.as_ref(), &user) == "partner")
         .then(|| custody.bank_for(&user))
         .flatten();
     let Some(bank) = bank else {
@@ -174,28 +174,5 @@ pub fn answer(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Response
             ])
             .compact(),
         },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_decimal_is_the_contracts() {
-        for ok in ["0", "12", "1.5", "123456789012345678901234567890"] {
-            assert!(decimal_ok(ok), "{ok}");
-        }
-        for bad in [
-            "",
-            "-1",
-            "1.",
-            ".5",
-            "1.1234567890123456789",
-            "1234567890123456789012345678901",
-            "1e3",
-        ] {
-            assert!(!decimal_ok(bad), "{bad}");
-        }
     }
 }

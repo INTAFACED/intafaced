@@ -5,6 +5,7 @@ import {
   type PlaceUserOrderIntent,
   type UserVenueFill,
   type UserVenueOrder,
+  type VenueBookFigures,
   type VenueOrderOrigin,
   type VenuePriceSample,
   type VenuePrint,
@@ -67,6 +68,8 @@ export interface RealPrices {
 
 /** The real market's own history, asked for only when something here needs it. */
 export interface RealHistory {
+  /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
+  wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: { readonly coin: string; readonly interval: string; readonly startMs: number; readonly endMs: number }): Promise<
     readonly {
       readonly openMs: number;
@@ -672,8 +675,13 @@ export class PracticeEngine {
           'venue_rejected',
           `nobody on the real market is ${side === 'buy' ? 'selling at or below' : 'buying at or above'} ${formatAmount(price)} right now`,
         );
+      // As the exchange does it, only a trade that would meet an own resting order cancels that order. It meets the ones before its last
+      // fill, and every one up to its limit when the book held too little: hyperliquid.gitbook.io, trading/self-trade-prevention.
+      const last = takes.at(-1);
+      const filled = last && takes.reduce((sum, take) => add(sum, take.size), ZERO) >= amount ? last.price : null;
+      const meets = (p: Amount) => at(p) && (filled === null || (side === 'buy' ? compare(p, filled) < 0 : compare(p, filled) > 0));
       for (const own of s.orders.values())
-        if (own.order.symbol === m.symbol && own.order.side !== side && !isWaiting(own) && at(own.order.price))
+        if (own.order.symbol === m.symbol && own.order.side !== side && !isWaiting(own) && meets(own.order.price))
           this.cancel(tx, own, 'self_trade');
       const o = this.place(tx, intent, { cloid, origin: 'user', amount });
       this.takeAll(tx, o, takes);

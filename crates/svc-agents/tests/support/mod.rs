@@ -18,7 +18,34 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::{Client, NoTls};
 
+use service_kit::money::Amount;
 use svc_agents::db::{self, Store};
+use svc_agents::metering::ports::{Collected, HeldBy, PaymentUnavailable, UsagePayment};
+
+pub struct TestPartner<F>(pub F);
+
+impl<F: Fn(&str, &str, Amount) -> bool + Send + Sync> UsagePayment for TestPartner<F> {
+    fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+        Ok(HeldBy::Partner)
+    }
+    fn collect(
+        &self,
+        user_id: &str,
+        _: &str,
+        amount: Amount,
+        charge_key: &str,
+        _: Option<&str>,
+    ) -> Result<Collected, PaymentUnavailable> {
+        if !(self.0)(charge_key, user_id, amount) {
+            return Ok(Collected::Refused("insufficient_funds".to_owned()));
+        }
+        Ok(Collected::Paid {
+            payment_id: charge_key.replace(':', "-"),
+            partner_id: "test".to_owned(),
+            label: "TEST partner bank".to_owned(),
+        })
+    }
+}
 
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {
@@ -60,6 +87,19 @@ fn template(admin: &str) -> &'static str {
             BOOTSTRAP,
         )
     })
+}
+
+/// A person's limit over all their agents. Runs still count against one that is stored; nothing in the service writes it.
+pub fn user_limit(c: &mut Client, user: &str, asset: &str, caps: [&str; 3], period: &str) {
+    c.execute(
+        "INSERT INTO agents.user_spend_limits (user_id, asset_id, per_call, per_session, per_period, period)
+         VALUES ($1, $2, $3::text::numeric, $4::text::numeric, $5::text::numeric, $6)
+         ON CONFLICT (user_id) DO UPDATE
+            SET asset_id = EXCLUDED.asset_id, per_call = EXCLUDED.per_call, per_session = EXCLUDED.per_session,
+                per_period = EXCLUDED.per_period, period = EXCLUDED.period",
+        &[&user, &asset, &caps[0], &caps[1], &caps[2], &period],
+    )
+    .unwrap();
 }
 
 pub struct TestDb {

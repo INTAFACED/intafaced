@@ -703,6 +703,8 @@ export interface UserVenueAccountHistory {
 export interface UserVenueAccountSummary {
   readonly asset: string;
   readonly equity: Amount;
+  /** What the whole account is worth, given only where `equity` is a part of it. Not known where the venue names no such figure. */
+  readonly whole?: MaybeKnown<Amount>;
   /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
   readonly usedMargin: Amount;
@@ -1328,6 +1330,10 @@ export interface VenueBookLevel {
   readonly amount: Amount;
 }
 
+/** How many leading figures of a price a wide book keeps. Fewer figures are wider steps, and the same number of levels reaches further. */
+export const VENUE_BOOK_FIGURES = [2, 3, 4] as const;
+export type VenueBookFigures = (typeof VENUE_BOOK_FIGURES)[number];
+
 export interface VenueBookListener {
   readonly onBook: (book: AsOf<VenueBook>) => void;
   readonly onRefusal: (refusal: VenueRefusal) => void;
@@ -1479,6 +1485,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly agentValidityMaxMs?: number;
   readonly namedAgentsOnMain?: number;
   readonly agentPermissionReach?: AgentPermissionReach;
+  /**
+   * External: The volume in US dollars, as a decimal string, that this venue wants an owner to have traded there before it opens a
+   * sub-account for them. A venue that declares none asks for none. What it counts for one owner: `subAccountOpening`.
+   */
+  readonly subAccountVolume?: string;
   readonly ordersPerAction?: number;
   /**
    * External: The venue takes an entry and its take profit and stop loss as one signed action and holds the exits itself
@@ -1623,6 +1634,9 @@ export interface UserVenue {
   book(symbol: string, depth: number): Promise<AsOf<VenueBook>>;
 
   watchBook?(symbol: string, depth: number, listener: VenueBookListener): () => void;
+
+  /** What rests far from the price, joined by the venue in wide steps. A look at the market, never what an order would meet. */
+  wideBook?(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>>;
 
   preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>>;
 

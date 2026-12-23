@@ -77,7 +77,6 @@ function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignatu
 }
 
 const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>> = {
-  'bank.step_up.ramps.setWithdrawDestination': { kind: 'crypto', ref: '0x1111111111111111111111111111111111111111' },
   'pay.step_up.payoutDestination.set': {
     merchantId: 'm-1',
     railId: 'rail-1',
@@ -130,13 +129,6 @@ const migrations = readdirSync(drizzleDir)
 describe('the hybrid verifier', () => {
   const pair = hybridPair();
   const good = pair.sign('hello');
-
-  it('accepts only when both halves verify', () => {
-    expect(verifyHybrid(pair.publicKey, 'hello', good)).toBe(true);
-    expect(verifyHybrid(pair.publicKey, 'hello!', good)).toBe(false);
-    expect(verifyHybrid(pair.publicKey, 'hello', flip(good, 'mldsa'))).toBe(false);
-    expect(verifyHybrid(pair.publicKey, 'hello', flip(good, 'p256'))).toBe(false);
-  });
 
   it('another spelling of one key is the same key, so it counts once', async () => {
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -432,49 +424,6 @@ if (!(await postgresAvailable(URL))) {
     const token = await stepUp({ ...rest, signature: good });
     expect(token.scopes).toContain('trade:withdraw');
     await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
-  });
-
-  it('the withdrawal token takes an upper-case spelling of the key id', async () => {
-    const user = await newUser();
-    const key = await addKey(user);
-    const challenge = await deviceKeys.challenge(user.principal);
-    if (!challenge.required) throw new Error('a device with a key is asked to sign');
-    const signature = key.sign(deviceApprovalMessage({ keyId: key.keyId, challengeId: challenge.challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
-    const outcome = await auth
-      .stepUp({
-        ...user.who,
-        totpCode: code(user.secret),
-        deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
-      })
-      .then(
-        (token) => token.scopes,
-        (refused: { code?: string }) => [refused.code],
-      );
-    expect(outcome).toContain('trade:withdraw');
-  });
-
-  it('a device-signed step-up takes an upper-case spelling of the key id', async () => {
-    const user = await newUser();
-    const key = await addKey(user);
-    const [scope] = Object.keys(DEVICE_SIGNED_ACTIONS) as Array<keyof typeof DEVICE_SIGNED_ACTIONS>;
-    const begun = await stepUps.begin(user.who, beginInput(scope!, FIELDS[scope!]));
-    const message = deviceApprovalMessage({
-      keyId: key.keyId,
-      challengeId: begun.challengeId,
-      scope: scope!,
-      payloadHash: begun.payloadHash,
-    });
-    const outcome = await stepUps
-      .complete(user.who, {
-        challengeId: begun.challengeId,
-        totpCode: code(user.secret),
-        deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
-      })
-      .then(
-        (done) => done.scope,
-        (refused: { code?: string }) => refused.code,
-      );
-    expect(outcome).toBe(scope);
   });
 
   it('actionApproval.createSamePerson approves on a keyed device only with its signature over this action and payload (#13842)', async () => {

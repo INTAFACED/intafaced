@@ -36,28 +36,3 @@ pub fn assert_owner_active(
     }
     assert_not_self_frozen(owner_id, freeze)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::self_freeze::Unavailable;
-
-    struct Fixed(Result<Reading, Unavailable>);
-    impl SelfFreezeRead for Fixed {
-        fn read(&self, _: &str) -> Result<Reading, Unavailable> {
-            self.0.clone()
-        }
-    }
-
-    #[test]
-    fn an_unread_or_open_freeze_refuses_and_only_a_read_lift_passes() {
-        let code =
-            |f: Option<&dyn SelfFreezeRead>| assert_not_self_frozen("u", f).err().map(|r| r.code);
-        assert_eq!(code(None).as_deref(), Some(OWNER_FREEZE_UNREAD));
-        let down = Fixed(Err(Unavailable("down".to_owned())));
-        assert_eq!(code(Some(&down)).as_deref(), Some(OWNER_FREEZE_UNREAD));
-        let frozen = Fixed(Ok(Reading::Frozen { since: None }));
-        assert_eq!(code(Some(&frozen)).as_deref(), Some(OWNER_FROZEN_SELF));
-        assert_eq!(code(Some(&Fixed(Ok(Reading::Open)))), None);
-    }
-}

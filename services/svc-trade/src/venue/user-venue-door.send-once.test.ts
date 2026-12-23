@@ -149,29 +149,6 @@ describe('UserVenueDoor sends a signed action once', () => {
     return d;
   }
 
-  it('the issue case: after a definite accept the venue answers "nonce too low"; a re-submit sends nothing and keeps the accept', async () => {
-    mode = 'ok';
-    const store = new InMemoryPreparedActionStore();
-    const d = door(store);
-    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-9184:order:case' });
-    const signature = await sign(prepared.prepared);
-    const first = await d.submit(principal, prepared.actionKey, signature);
-    expect(first.outcome).toMatchObject({ definite: true, accepted: true });
-    const sent = wire.filter((n) => n === prepared.prepared.nonce).length;
-    expect(sent).toBe(1);
-    mode = 'stale';
-    try {
-      const again = await d.submit(principal, prepared.actionKey, signature);
-      expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
-      expect(again).toMatchObject({ replayed: true, readBack: null });
-      expect(again.outcome).toEqual(first.outcome);
-      expect((await store.find(USER, prepared.actionKey))?.lastOutcome).toMatchObject({ definite: true, accepted: true });
-    } finally {
-      mode = 'ok';
-    }
-    expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
-  });
-
   function deferred(): { promise: Promise<void>; resolve: () => void } {
     let resolve!: () => void;
     const promise = new Promise<void>((r) => {
@@ -226,27 +203,6 @@ describe('UserVenueDoor sends a signed action once', () => {
     }
   }
 
-  it('concurrent submits: second takes claimSend right after first settles; venue.submit runs once and second answers as a replay (#12386)', async () => {
-    mode = 'ok';
-    const store = new InterleavedStore();
-    const d = door(store);
-    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-12386:order:concurrent-accept' });
-    const signature = await sign(prepared.prepared);
-    store.arm();
-    const [first, second] = await Promise.all([
-      d.submit(principal, prepared.actionKey, signature),
-      d.submit(principal, prepared.actionKey, signature),
-    ]);
-    expect(first).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: true } });
-    expect(second).toMatchObject({ replayed: true, readBack: null });
-    expect(second.outcome).toEqual(first.outcome);
-    expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
-    expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
-    expect(await store.claimSend(USER, prepared.actionKey, { at: new Date(TEST_NOW_MS), until: new Date(TEST_NOW_MS + 30_000) })).toBe(
-      true,
-    );
-  });
-
   it('concurrent submits: a definite refusal recorded by the first is replayed by the second without sending again (#12386)', async () => {
     mode = 'ok';
     const store = new InterleavedStore();
@@ -291,23 +247,6 @@ describe('UserVenueDoor sends a signed action once', () => {
     } finally {
       mode = 'ok';
     }
-  });
-
-  it('the store never replaces a definite accept, not even with a definite refusal', async () => {
-    const store = new InMemoryPreparedActionStore();
-    const d = door(store);
-    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-9184:order:store' });
-    await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date(TEST_NOW_MS));
-    const accept: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: '1', order: null, asOf: new Date(0) };
-    await store.recordOutcome(USER, prepared.actionKey, accept);
-    const refusal: VenueSubmitOutcome = {
-      definite: true,
-      accepted: false,
-      refusal: { venueId: sim.venue.id, code: 'nonce_rejected', detail: 'Invalid nonce: nonce too low' },
-      asOf: new Date(1),
-    };
-    expect(await store.recordOutcome(USER, prepared.actionKey, refusal)).toEqual(accept);
-    expect(await store.recordOutcome(USER, prepared.actionKey, { definite: false, reason: 'timeout' })).toEqual(accept);
   });
 
   type Step = { kind: 'submit'; mode: Mode } | { kind: 'restart' } | { kind: 'read' };

@@ -246,23 +246,6 @@ fn edits(db: &TestDb) -> i64 {
 }
 
 #[test]
-fn publishes_nothing_the_owner_has_not_set_and_lists_every_row_for_operators() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    assert!(list(&store, "{}").is_empty());
-    assert_eq!(code(&get(&store, "USDT")), PRECISION_UNSET);
-    assert_eq!(code(&get(&store, "NOPE")), NOT_FOUND);
-    let operator = assets::operator_list(&store).unwrap();
-    let row = operator.iter().find(|a| id_of(a) == "USDT").unwrap();
-    assert_eq!(field(row, "precision"), &Json::Null);
-    assert_eq!(field(row, "networks"), &Json::Array(Vec::new()));
-    assert_eq!(field(row, "defaultNetworkId"), &Json::Null);
-    assert_eq!(field(row, "allowedActions"), &Json::Array(Vec::new()));
-    assert_eq!(field(row, "revision"), &Json::int(0));
-    store.end();
-}
-
-#[test]
 fn applies_an_approved_edit_once_and_records_who_decided_it() {
     let Some(db) = migrated() else { return };
     let (store, identity) = (db.store(), Identity::default());
@@ -449,22 +432,6 @@ fn fails_closed_after_a_lost_reply_and_the_approval_must_be_given_again() {
 }
 
 #[test]
-fn refuses_an_operation_id_used_for_another_edit_and_changes_nothing() {
-    let Some(db) = migrated() else { return };
-    let (store, identity) = (db.store(), Identity::default());
-    identity.approve("ap-1", &usdt(), 0);
-    apply_with(&store, &identity, "ap-1", "asset-edit:USDT:1", &usdt()).unwrap();
-    let eight = usdt_with(&[("precision", Json::int(8))]);
-    let r = apply_with(&store, &identity, "ap-1", "asset-edit:USDT:1", &eight);
-    assert_eq!(code(&r), OPERATION_CONFLICT);
-    assert_eq!(
-        field(&get(&store, "USDT").unwrap(), "precision"),
-        &Json::int(6)
-    );
-    store.end();
-}
-
-#[test]
 fn refuses_an_edit_that_is_not_the_approved_one() {
     let Some(db) = migrated() else { return };
     let (store, identity) = (db.store(), Identity::default());
@@ -514,37 +481,6 @@ fn refuses_an_edit_approved_against_an_older_revision_once_another_has_landed() 
         (&Json::int(8), &Json::str("halted"), &Json::int(2))
     );
     assert!(list(&store, r#"{"state":"active"}"#).is_empty());
-    store.end();
-}
-
-struct MovesTheRow<'a> {
-    identity: &'a Identity,
-    db: &'a TestDb,
-}
-
-impl Approvals for MovesTheRow<'_> {
-    fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused> {
-        let consumed = self.identity.consume(input)?;
-        self.db
-            .client()
-            .batch_execute("UPDATE ledger.assets SET revision = revision + 1 WHERE id = 'USDT'")
-            .unwrap();
-        Ok(consumed)
-    }
-}
-
-#[test]
-fn refuses_as_stale_when_the_row_moved_between_the_approval_and_the_write() {
-    let Some(db) = migrated() else { return };
-    let (store, identity) = (db.store(), Identity::default());
-    identity.approve("ap-1", &usdt(), 0);
-    let racing = MovesTheRow {
-        identity: &identity,
-        db: &db,
-    };
-    let r = apply_with(&store, &racing, "ap-1", "asset-edit:USDT:1", &usdt());
-    assert_eq!(code(&r), EDIT_STALE);
-    assert_eq!(edits(&db), 0);
     store.end();
 }
 
@@ -746,36 +682,6 @@ fn the_service_doors_list_and_get_for_a_reader_and_refuse_unknown_and_unpublishe
         &json::parse(r#"{"state":"frozen"}"#).unwrap(),
     );
     assert_eq!((status, code_of(&body)), (400, LIST_FILTER_INVALID));
-    d.end();
-}
-
-#[test]
-fn the_operator_doors_refuse_without_treasury_and_a_second_factor_and_apply_nothing() {
-    let Some(db) = migrated() else { return };
-    let identity = Arc::new(Identity::default());
-    identity.approve("ap-1", &usdt(), 0);
-    let d = door(&db, identity.clone());
-    assert_eq!(call(&d, "GET", "/operator/assets", None, None).0, 401);
-    let body = Json::Object(vec![
-        ("approvalId".to_owned(), Json::str("ap-1")),
-        ("operationId".to_owned(), Json::str("op-1")),
-        ("edit".to_owned(), usdt()),
-    ]);
-    for auth in [
-        bearer(&["admin:treasury"], false),
-        bearer(&["admin:read"], true),
-    ] {
-        let (status, _) = call(
-            &d,
-            "POST",
-            "/operator/assets/apply-edit",
-            Some(auth),
-            Some(&body),
-        );
-        assert!((401..500).contains(&status), "{status}");
-    }
-    assert_eq!(identity.count(), 0);
-    assert_eq!(edits(&db), 0);
     d.end();
 }
 

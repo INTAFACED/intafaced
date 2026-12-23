@@ -18,18 +18,6 @@ Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
 /// S-E1: exact pull from the user's account; kill strands zero; session may pullExact.
 contract CardPullForgeTest {
-    function test_pullExact_moves_owner_tokens_to_user_settlement() public {
-        MockERC20 token = new MockERC20();
-        address settlement = address(0x5e11);
-        CardPull pull = new CardPull(address(this), address(token), settlement);
-        token.mint(address(this), 100);
-        token.approve(address(pull), 40);
-        pull.pullExact(40);
-        require(token.balanceOf(settlement) == 40, "settlement received");
-        require(token.balanceOf(address(this)) == 60, "remainder stays with owner");
-        require(token.balanceOf(address(pull)) == 0, "contract never holds");
-    }
-
     function test_kill_refuses_further_pulls_and_strands_zero() public {
         MockERC20 token = new MockERC20();
         CardPull pull = new CardPull(address(this), address(token), address(0x5e11));

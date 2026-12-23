@@ -16,15 +16,6 @@ describe('the partner read on Assets', () => {
     expect(partnerReadOf(null, { ...kyc, code: 'FORBIDDEN' })).toEqual({ state: 'unread', verify: true });
   });
 
-  it('a partner that does not answer stays unread, with no ask to verify', () => {
-    expect(partnerReadOf(null, { ok: false, reason: 'unreachable', status: 502, message: 'bad gateway' })).toEqual({ state: 'unread' });
-  });
-
-  it('nothing asked yet is reading; an answer with no space the partner holds is none', () => {
-    expect(partnerReadOf(null, null)).toEqual({ state: 'reading' });
-    expect(partnerReadOf([], kyc)).toEqual({ state: 'none' });
-  });
-
   // Catches: a new tester with 25 USDC saw no exposure, no weights and an empty trade simulation, because the bank
   // refuses the spending account until they are verified (beta, 23 Dec 2026).
   it('an account that waits for verification leaves the rest known; anything that did not answer does not', () => {

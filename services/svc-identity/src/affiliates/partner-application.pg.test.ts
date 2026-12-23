@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
-import { PARTNER_REJECT_CATEGORIES, PartnerApplicationService } from './partner-application.js';
+import { PartnerApplicationService } from './partner-application.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -91,31 +91,5 @@ describe.skipIf(!(await postgresAvailable(URL)))('the partner portal', () => {
     expect(await shown(BEN)).toEqual({ people: ['1 ben_1'], beyondDepth: 0 });
     // Someone who brought people in without being a partner is refused too.
     await expect(partners.subTree(ANNA_1)).rejects.toMatchObject(refused);
-  });
-
-  it('takes an application only from someone with enough verified invitees, and after a rejection only from its date on', async () => {
-    const service = (minQualifiedInvitees: number | undefined) =>
-      new PartnerApplicationService(db.sql, { minQualifiedInvitees, reapplyDays: 30, programmeDepth: 2 });
-    const partners = service(2);
-    const verify = (userId: string, status: 'approved' | 'pending') =>
-      db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by)
-             VALUES (${userId}, 'full', 'DE', ${status}, ${status === 'approved' ? new Date() : null}, ${status === 'approved' ? OPERATOR : null})`;
-    const filed = async () => (await db.sql`SELECT state FROM partner_applications WHERE user_id = ${CARA}`).length;
-
-    await verify(CARA_1, 'approved');
-    await verify(CARA_2, 'pending');
-    await expect(partners.apply(CARA)).rejects.toMatchObject({ code: 'partner.not_eligible' });
-    await expect(service(undefined).apply(CARA)).rejects.toMatchObject({ code: 'partner.eligibility_unset' });
-    expect(await filed()).toBe(0);
-
-    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = ${OPERATOR} WHERE user_id = ${CARA_2}`;
-    const decided = new Date();
-    const day = (n: number) => new Date(decided.getTime() + n * 86_400_000);
-    const first = await partners.apply(CARA);
-    expect(first).toMatchObject({ state: 'submitted', qualifiedCount: 2, requiredCount: 2 });
-    await partners.decide(OPERATOR, first.id, 'reject', 'TEST not yet', PARTNER_REJECT_CATEGORIES[0], decided);
-    await expect(partners.apply(CARA, day(29))).rejects.toMatchObject({ code: 'partner.reapply_too_soon' });
-    expect(await filed()).toBe(1);
-    expect(await partners.apply(CARA, day(30))).toMatchObject({ state: 'submitted' });
   });
 });

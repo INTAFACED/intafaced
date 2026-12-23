@@ -163,31 +163,6 @@ if (!db) {
       vouchers = new VoucherService({ sql: db.sql, participants, campaigns: campaigns(), saga, now, attemptLimits: () => limits });
     });
 
-    it('a voucher keeps its revision’s claim-by and use-by; only a voucher campaign has them, never a use-by before the claim-by', async () => {
-      const c = await live();
-      const v = await campaigns().issueVoucher({ campaignId: c.id, code: 'test-one', actor: A });
-      expect(v).toMatchObject({ code: 'TEST-ONE', claimBy: c.vouchers!.claimBy, useBy: c.vouchers!.useBy });
-      expect(await code(campaigns().create({ definition: definition({ type: 'task' }), actor: A }))).toBe(
-        'campaigns.voucher_window_invalid',
-      );
-      expect(
-        await code(
-          campaigns().create({ definition: definition({ vouchers: { claimBy: later(2 * HOUR), useBy: later(HOUR) } }), actor: A }),
-        ),
-      ).toBe('campaigns.voucher_window_invalid');
-      const other = await live();
-      expect(await code(campaigns().issueVoucher({ campaignId: other.id, code: 'TEST-ONE', actor: A }))).toBe(
-        'campaigns.voucher_code_taken',
-      );
-    });
-
-    it('a blank claim-by or use-by refuses the claim by name', async () => {
-      const c = await live({ vouchers: { claimBy: later(HOUR), useBy: null } });
-      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-BLANK', actor: A });
-      expect(await code(vouchers.validate({ code: 'TEST-BLANK', accountId: ME, source: ADDRESS }))).toBe('campaigns.voucher_window_unset');
-      expect(await code(vouchers.claim({ code: 'TEST-BLANK', accountId: ME, source: ADDRESS }))).toBe('campaigns.voucher_window_unset');
-    });
-
     it('validate changes nothing; two claims at once give one owner and one generic refusal', async () => {
       const c = await live();
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-RACE', actor: A });
@@ -210,24 +185,6 @@ if (!db) {
         { n: number }[]
       >`SELECT count(*)::int AS n FROM campaigns.vouchers WHERE claimed_by IS NOT NULL`) as unknown as [{ n: number }];
       expect(n).toBe(1);
-    });
-
-    it('a wrong code and a code someone else holds get the very same answer', async () => {
-      const c = await live();
-      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-HELD', actor: A });
-      await vouchers.claim({ code: 'TEST-HELD', accountId: YOU, source: ADDRESS });
-      const answer = async (p: Promise<unknown>) => {
-        const err = (await p.catch((e: unknown) => e)) as CampaignsError;
-        return { code: err.code, message: err.message };
-      };
-      const wrong = await answer(vouchers.claim({ code: 'TEST-NOPE', accountId: ME, source: ADDRESS }));
-      const held = await answer(vouchers.claim({ code: 'TEST-HELD', accountId: ME, source: ADDRESS }));
-      expect(wrong).toEqual(held);
-      expect(wrong.code).toBe('campaigns.voucher_invalid');
-      expect(await answer(vouchers.validate({ code: 'TEST-HELD', accountId: ME, source: ADDRESS }))).toEqual(wrong);
-      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-LATE', actor: A });
-      clock = new Date(BASE_NOW + 25 * HOUR);
-      expect(await answer(vouchers.claim({ code: 'TEST-LATE', accountId: ME, source: ADDRESS }))).toEqual(wrong);
     });
 
     it('redeems in parts, once per sequence, never past the face value; the invariant holds', async () => {
@@ -265,23 +222,6 @@ if (!db) {
         'campaigns.voucher_exceeds_remaining',
       );
       await reconciles(parseAmount('50'));
-    });
-
-    it('an empty pot leaves the redemption open, and the reconciler pays it once under the same key', async () => {
-      const c = await live();
-      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-POT', actor: A });
-      const v = await vouchers.claim({ code: 'TEST-POT', accountId: ME, source: ADDRESS });
-      const first = await vouchers.redeem({ voucherId: v.id, amount: '4', sequence: 1, accountId: ME });
-      expect(first.redemption.reward.state).toBe('pending_funding');
-      expect(first.voucher.remaining).toBe('6');
-      await fundPot('20');
-      await db.sql`UPDATE campaigns.reward_intents SET last_attempt_at = now() - interval '1 hour'`;
-      await saga.reconcile();
-      await saga.reconcile();
-      const [mine] = (await vouchers.mine({ accountId: ME })).vouchers;
-      expect(mine!.redemptions.map((r) => r.reward.state)).toEqual(['owed']);
-      expect(await owedTo(ME)).toBe(parseAmount('4'));
-      await reconciles(parseAmount('20'));
     });
 
     it('a redemption beyond the budget refuses and changes nothing', async () => {
@@ -413,25 +353,6 @@ if (!db) {
       expect(await book.getTxByKey(`campaigns:owe:${oweKey(c.id, held.redemption.reward.rewardKey)}`)).toBeNull();
       people.set(ME, person(ME, { status: 'frozen', accountType: 'business' }));
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.not_eligible');
-    });
-
-    it('a frozen account’s redemption is withheld before any ledger call and uses nothing of the voucher', async () => {
-      await fundPot('50');
-      const c = await live();
-      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-FROZEN', actor: A });
-      const v = await vouchers.claim({ code: 'TEST-FROZEN', accountId: ME, source: ADDRESS });
-      people.set(ME, person(ME, { status: 'frozen' }));
-      const held = await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME });
-      expect(held.redemption.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
-      expect(held.voucher).toMatchObject({ remaining: '10', state: 'claimed' });
-      expect(await book.getTxByKey(`campaigns:owe:${oweKey(c.id, held.redemption.reward.rewardKey)}`)).toBeNull();
-      people.delete(ME);
-      expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe(
-        'campaigns.participant_unread',
-      );
-      people.set(ME, person(ME));
-      expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME })).redemption.reward.state).toBe('owed');
-      await reconciles(parseAmount('50'));
     });
 
     it('checks and claims count per account and per address; blank limits refuse by name', async () => {

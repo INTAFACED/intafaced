@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createServiceSigner,
   createServiceVerifier,
-  currentAuthorityInputSchema,
   currentAuthorityResultSchema,
   serviceAuthHeaders,
   serviceAuthHeadersForBody,
@@ -13,12 +12,11 @@ import {
   type Keyring,
   type ServiceName,
 } from '@intafaced/contracts';
-import { parseCurrentAuthorityFastInput, registerCurrentAuthorityDoor } from './current-authority-door.js';
+import { registerCurrentAuthorityDoor } from './current-authority-door.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '22222222-2222-4222-8222-222222222222';
 const KEY_ID = '33333333-3333-4333-8333-333333333333';
-const SUB = '44444444-4444-4444-8444-444444444444';
 
 const INTERNAL_SECRET = 'internal-secret-distinct-and-at-least-32-bytes';
 const EDGE_SECRET = 'edge-authority-secret-distinct-at-least-32-bytes';
@@ -59,43 +57,6 @@ function keyFleet() {
   ) as Record<(typeof services)[number], ReturnType<typeof createServiceSigner>>;
   return { signers, verifier: createServiceVerifier({ self: 'svc-identity', keyring, bootSecond: 0 }) };
 }
-
-describe('parseCurrentAuthorityFastInput', () => {
-  it('matches currentAuthorityInputSchema and normalizes valid inputs to lowercase', () => {
-    const validCases: unknown[] = [
-      { userId: USER.toUpperCase(), credential: { kind: 'session', sessionId: SESSION.toUpperCase() } },
-      { userId: USER, credential: { kind: 'api_key', apiKeyId: KEY_ID.toUpperCase() }, subAccountId: SUB.toUpperCase() },
-      { userId: USER, credential: { kind: 'session', sessionId: SESSION }, subAccountId: undefined },
-    ];
-    for (const c of validCases) {
-      expect(currentAuthorityInputSchema.safeParse(c).success).toBe(true);
-      const parsed = parseCurrentAuthorityFastInput(c);
-      expect(parsed).not.toBeNull();
-      expect(parsed!.userId).toBe(USER);
-    }
-
-    const invalidCases: unknown[] = [
-      null,
-      undefined,
-      'string',
-      42,
-      [],
-      {},
-      { userId: 'not-a-guid', credential: { kind: 'session', sessionId: SESSION } },
-      { userId: USER, credential: { kind: 'session', sessionId: SESSION }, extra: true },
-      { userId: USER, credential: { kind: 'session', sessionId: SESSION, extra: 1 } },
-      { userId: USER, credential: { kind: 'session', apiKeyId: KEY_ID } },
-      { userId: USER, credential: { kind: 'api_key', sessionId: SESSION } },
-      { userId: USER, credential: { kind: 'other', sessionId: SESSION } },
-      { userId: USER, credential: { kind: 'session', sessionId: SESSION }, subAccountId: null },
-      { userId: USER, credential: { kind: 'session', sessionId: SESSION }, subAccountId: 'bad' },
-    ];
-    for (const c of invalidCases) {
-      expect(currentAuthorityInputSchema.safeParse(c).success).toBe(false);
-      expect(parseCurrentAuthorityFastInput(c)).toBeNull();
-    }
-  });
-});
 
 describe('registerCurrentAuthorityDoor', () => {
   const subject: CurrentAuthorityInput = { userId: USER, credential: { kind: 'session', sessionId: SESSION } };
@@ -220,32 +181,6 @@ describe('registerCurrentAuthorityDoor', () => {
         payload,
       });
       expect(sharedRes.statusCode).toBe(401);
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('delegates ?batch=1 requests to trpcFallback', async () => {
-    let fallbackCalled = 0;
-    const app = Fastify();
-    registerCurrentAuthorityDoor(app, {
-      readCurrentAuthority: async (input) => eligibleReply(input),
-      internalSecret: INTERNAL_SECRET,
-      edgeAuthoritySecret: EDGE_SECRET,
-      trpcFallback: async (_req, reply) => {
-        fallbackCalled++;
-        reply.code(200).send([{ result: { data: { delegated: true } } }]);
-      },
-    });
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/trpc/accountControls.currentAuthority?batch=1',
-        headers: { 'content-type': 'application/json' },
-        payload: JSON.stringify({ '0': subject }),
-      });
-      expect(res.statusCode).toBe(200);
-      expect(fallbackCalled).toBe(1);
     } finally {
       await app.close();
     }

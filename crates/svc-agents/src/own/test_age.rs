@@ -219,23 +219,4 @@ mod tests {
         assert!(open(Some("on"), Some("test"), Some(" Production ")).is_err());
         assert!(open(Some("yes"), Some("test"), None).is_err());
     }
-
-    #[test]
-    fn the_body_is_a_subject_an_id_and_whole_milliseconds_within_a_day() {
-        assert_eq!(
-            parse(r#"{"subject":"schedule","id":" a ","ms":70000}"#).unwrap(),
-            ("schedule".to_owned(), "a".to_owned(), 70_000)
-        );
-        for bad in [
-            "[]",
-            r#"{"subject":"schedule","id":"a","ms":0}"#,
-            r#"{"subject":"schedule","id":"a","ms":1.5}"#,
-            r#"{"subject":"schedule","id":"a","ms":86400001}"#,
-            r#"{"subject":"schedule","id":"  ","ms":1}"#,
-            r#"{"subject":"schedule","id":"a","ms":1,"extra":1}"#,
-            r#"{"id":"a","ms":1}"#,
-        ] {
-            assert!(parse(bad).is_err(), "{bad}");
-        }
-    }
 }

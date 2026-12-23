@@ -40,6 +40,7 @@ export function FlattenReviewSheet<A, T>({
   venueName,
   words,
   closesOn,
+  warned = false,
   children,
 }: {
   review: SendReview<A, T>;
@@ -49,6 +50,7 @@ export function FlattenReviewSheet<A, T>({
   venueName: string;
   words?: { readonly title: string; readonly confirm: string; readonly back: string };
   closesOn?: (leg: CloseLeg) => ClosesOn;
+  warned?: boolean;
   children?: ReactNode;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -110,6 +112,7 @@ export function FlattenReviewSheet<A, T>({
       backLabel={words?.back}
       asOf={shown.readAt}
       note={shown.legs.some((l) => l.kind === 'close' && l.checking) ? t('Flatten review nothing new') : undefined}
+      warned={warned || shown.readAt === null || [...shown.quotes.values()].some((quote) => 'refuses' in quote)}
     >
       {children}
       <ul className="lt-rows" aria-label={t('Flatten review legs')}>

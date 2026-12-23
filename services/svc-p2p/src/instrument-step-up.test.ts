@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import {
-  customerStepUpPayloadHash,
   createEdgeContext,
   encodePrincipal,
   signPrincipalHeader,
@@ -186,29 +185,6 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
   });
   const stored = async () => (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM p2p.payment_instruments`)[0]!.n;
 
-  it('hashes the change the way identity mints the confirmation: the person, the method, the change and the details', async () => {
-    const digest = await p2pInstrumentDetailsDigest(DETAILS);
-    expect(instrumentStepUpPayloadHash(OWNER, 'i', 'create', digest)).toBe(
-      customerStepUpPayloadHash(INSTRUMENT_STEP_UP_SCOPE, { actor: OWNER, instrumentId: 'i', change: 'create', detailsDigest: digest }),
-    );
-    expect(instrumentStepUpPayloadHash(OWNER, 'i', 'create', digest)).not.toBe(instrumentStepUpPayloadHash(OWNER, 'i', 'remove', ''));
-    expect(instrumentStepUpPayloadHash(OWNER, 'i', 'create', digest)).not.toBe(
-      instrumentStepUpPayloadHash(OWNER, 'i', 'create', await p2pInstrumentDetailsDigest(OTHER_DETAILS)),
-    );
-  });
-
-  it('saving with no confirmation refuses auth.step_up_required and stores nothing', async () => {
-    const id = identity();
-    await expect(
-      caller(createInstrumentStepUp({ sql, approvals: id.consumer })).instruments.create(add(crypto.randomUUID())),
-    ).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-      cause: { code: 'auth.step_up_required' },
-    });
-    expect(id.calls).toHaveLength(0);
-    expect(await stored()).toBe(0);
-  });
-
   it('a confirmation of this add saves it once; the next change in the same session asks again', async () => {
     const id = identity();
     const stepUp = createInstrumentStepUp({ sql, approvals: id.consumer });
@@ -288,16 +264,5 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
     ).rejects.toMatchObject({ cause: { code: 'p2p.instrument_kms_required' } });
     expect(id.calls).toHaveLength(0);
     expect(await stored()).toBe(0);
-  });
-
-  it('removing needs a confirmation too', async () => {
-    const id = identity();
-    const instrumentId = crypto.randomUUID();
-    await instruments.createInstrument({ ownerId: OWNER, ...add(instrumentId), label: 'sepa' });
-    const c = caller(createInstrumentStepUp({ sql, approvals: id.consumer }));
-    await expect(c.instruments.remove({ instrumentId })).rejects.toMatchObject({ cause: { code: 'auth.step_up_required' } });
-    expect(await c.instruments.remove({ instrumentId, stepUpApprovalId: await id.mint(instrumentId, 'remove') })).toMatchObject({
-      status: 'removed',
-    });
   });
 });

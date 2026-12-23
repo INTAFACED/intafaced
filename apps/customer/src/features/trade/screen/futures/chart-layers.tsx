@@ -13,6 +13,7 @@ import { asLastKnown, chartLineOf, openOrderLines } from './chart-lines';
 import type { useBreakeven } from './use-breakeven';
 import type { futuresVenueCopy } from './venue-copy';
 import { basisIn } from './desk-reads';
+import { draftPlace } from './access-draft';
 import type { AccountNow, ChartLayers, DeskKeys, DeskParts } from './desk-parts';
 
 interface LayersDesk {
@@ -69,8 +70,10 @@ export function chartLayersOf(
               entryOf={entryOf}
               market={shown}
               owner={owner}
+              ticketPlace={draftPlace({ venue: status.venue, symbol: shown.symbol })}
               position={heldThere}
               openOrders={ordersNow}
+              account={{ positions: positionsNow, markets: perps }}
               basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
               breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
               breakevenBusy={breakeven.busy}
@@ -81,6 +84,8 @@ export function chartLayersOf(
             {host && pointsAt && heldThere === null ? (
               <PointedTrade
                 host={host}
+                owner={owner}
+                place={draftPlace({ venue: status.venue, symbol: shown.symbol })}
                 market={shown}
                 openOrders={ordersNow.filter((order) => order.symbol === shown.symbol)}
                 start={startTrade}

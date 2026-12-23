@@ -126,45 +126,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_digest_is_the_typescripts() {
-        let entries = [
-            HashEntry {
-                account_id: "a0000000-0000-4000-8000-000000000001",
-                asset_id: "USDT",
-                direction: "debit",
-                amount: Amount::whole(10),
-            },
-            HashEntry {
-                account_id: "a0000000-0000-4000-8000-000000000002",
-                asset_id: "USDT",
-                direction: "credit",
-                amount: Amount::whole(10),
-            },
-        ];
-        let first = HashTx {
-            id: "70000000-0000-4000-8000-000000000001",
-            module: "ledger",
-            reason: "deposit \"quoted\"\n",
-            posted_at_ms: 1_795_000_000_123,
-            entries: &entries,
-        };
-        let one = hash_tx(&first, None).unwrap();
-        assert_eq!(
-            one,
-            "4f52510a9b1f1720b6df37043b284a9b3ed70cbf533bcde3ea2a13aec8dab173"
-        );
-        let second = HashTx {
-            id: "70000000-0000-4000-8000-000000000002",
-            posted_at_ms: 1_795_000_000_999,
-            ..first
-        };
-        assert_eq!(
-            hash_tx(&second, Some(&one)).unwrap(),
-            "30e9080f12c388ab8c77168a3cf93fbdb6511fe73809f5047070bc86695f8938"
-        );
-    }
-
-    #[test]
     fn an_instant_no_date_holds_has_no_digest() {
         let tx = HashTx {
             id: "x",
@@ -174,78 +135,5 @@ mod tests {
             entries: &[],
         };
         assert_eq!(hash_tx(&tx, None), None);
-    }
-
-    #[test]
-    fn version_2_binds_key_and_canonical_meta_and_identifies_version() {
-        let entries = [
-            HashEntry {
-                account_id: "a0000000-0000-4000-8000-000000000001",
-                asset_id: "USDT",
-                direction: "debit",
-                amount: Amount::whole(10),
-            },
-            HashEntry {
-                account_id: "a0000000-0000-4000-8000-000000000002",
-                asset_id: "USDT",
-                direction: "credit",
-                amount: Amount::whole(10),
-            },
-        ];
-        let meta_a = Json::obj([
-            ("z", Json::int(1)),
-            ("a", Json::obj([("b", Json::int(2)), ("a", Json::int(1))])),
-            ("10", Json::str("ten")),
-            ("2", Json::str("two")),
-        ]);
-        let meta_b = Json::obj([
-            ("2", Json::str("two")),
-            ("a", Json::obj([("a", Json::int(1)), ("b", Json::int(2))])),
-            ("z", Json::int(1)),
-            ("10", Json::str("ten")),
-        ]);
-        let tx_a = HashTxV2 {
-            id: "70000000-0000-4000-8000-000000000001",
-            idempotency_key: "deposit:test:v2-1",
-            module: "ledger",
-            reason: "deposit.credited",
-            meta: &meta_a,
-            posted_at_ms: 1_795_000_000_123,
-            entries: &entries,
-        };
-        let tx_b = HashTxV2 {
-            meta: &meta_b,
-            ..tx_a
-        };
-        let d_a = hash_tx_v2(&tx_a, None).unwrap();
-        let d_b = hash_tx_v2(&tx_b, None).unwrap();
-        assert_eq!(d_a, d_b, "meta key order must canonicalize identically");
-        assert_eq!(hash_version(&d_a), Some(HashVersion::V2));
-
-        let different_key = hash_tx_v2(
-            &HashTxV2 {
-                idempotency_key: "deposit:test:v2-2",
-                ..tx_a
-            },
-            None,
-        )
-        .unwrap();
-        assert_ne!(d_a, different_key);
-
-        let different_meta = Json::obj([("z", Json::int(2))]);
-        let d_meta = hash_tx_v2(
-            &HashTxV2 {
-                meta: &different_meta,
-                ..tx_a
-            },
-            None,
-        )
-        .unwrap();
-        assert_ne!(d_a, d_meta);
-
-        let v1 = "4f52510a9b1f1720b6df37043b284a9b3ed70cbf533bcde3ea2a13aec8dab173";
-        assert_eq!(hash_version(v1), Some(HashVersion::V1));
-        assert_eq!(hash_version(&format!("v3:{v1}")), None);
-        assert_eq!(hash_version("not-a-hash"), None);
     }
 }

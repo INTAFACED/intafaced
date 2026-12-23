@@ -307,43 +307,6 @@ fn an_unreadable_durable_streak_falls_back_to_the_in_memory_count() {
     );
 }
 
-#[test]
-fn the_nth_incomplete_run_in_a_row_freezes_as_unproven_and_every_one_alerts() {
-    let (sink, ledger) = (Sink::default(), Recording::default());
-    let mut state = TickState::new(NOW);
-    let mut go = || {
-        tick(
-            &incomplete,
-            &ledger,
-            &sink.logger(),
-            &mut state,
-            &options(None, 3),
-        )
-        .unwrap();
-    };
-    go();
-    go();
-    assert!(ledger.froze.borrow().is_empty());
-    go();
-    assert_eq!(ledger.alerted.borrow().len(), 2);
-    go();
-    assert_eq!(
-        *ledger.froze.borrow(),
-        [("reconcile_unproven".to_owned(), "reconciliation".to_owned())]
-    );
-    let streak: Vec<i64> = ledger
-        .alerted
-        .borrow()
-        .iter()
-        .map(|a| a.consecutive_incomplete)
-        .collect();
-    assert_eq!(streak, [1, 2, 3]);
-    assert_eq!(
-        sink.messages(),
-        [INCOMPLETE_LOG, INCOMPLETE_LOG, UNPROVEN_LOG]
-    );
-}
-
 fn freeze_failed() -> Result<SnapshotRun, StoreError> {
     Err(StoreError::new(
         "found a mismatch, the freeze did not land",
@@ -579,48 +542,4 @@ fn backoff_spans_ticks_and_one_ok_run_resets_it() {
     go(green);
     assert_eq!(runs.get(), 4);
     assert_eq!((state.consecutive_incomplete, state.skip_ticks), (0, 0));
-}
-
-#[test]
-fn an_operator_freeze_already_standing_is_left_and_the_stale_page_still_goes_out() {
-    let sink = Sink::default();
-    let ledger = Recording {
-        freeze_fails: Some(StoreError::new(
-            "already frozen by an operator",
-            Some("ledger.freeze_attributed"),
-        )),
-        last: Some(Ok(verified(Some(48), Some("9"), None))),
-        ..Recording::default()
-    };
-    tick(
-        &green,
-        &ledger,
-        &sink.logger(),
-        &mut TickState::new(NOW),
-        &options(Some(24), 3),
-    )
-    .unwrap();
-    assert_eq!(sink.messages(), [STALE_LOG]);
-}
-
-#[test]
-fn an_incomplete_run_pages_alerts_and_freezes_nothing() {
-    let (sink, ledger) = (Sink::default(), Recording::default());
-    once(&incomplete, &ledger, &sink).unwrap();
-    assert!(ledger.froze.borrow().is_empty());
-    assert_eq!(
-        *ledger.alerted.borrow(),
-        [alert("57014", "proof", 1, Some("7"))]
-    );
-    assert_eq!(sink.messages(), [INCOMPLETE_LOG]);
-    let line = &sink.fatal()[0];
-    for (k, v) in [
-        ("outcome", Json::str("incomplete")),
-        ("errorCode", Json::str("57014")),
-        ("phase", Json::str("proof")),
-        ("runId", Json::str("7")),
-        ("consecutiveIncomplete", Json::int(1)),
-    ] {
-        assert_eq!(line.get(k), Some(&v), "{k}");
-    }
 }

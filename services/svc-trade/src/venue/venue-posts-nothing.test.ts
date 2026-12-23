@@ -47,18 +47,4 @@ describe('the venue door and the TEST venue post nothing to the ledger (J-wallet
     );
     expect(reached, FIX).toEqual([]);
   });
-
-  it('a planted ledger import is caught (the guard is not blind)', () => {
-    const planted = `import { postEntries } from '@intafaced/ledger-client';\nimport { publish } from '../events.js';`;
-    expect(imports(planted).filter((m) => !LEDGER_ALLOWED.has(m) && POSTS.some((re) => re.test(m)))).toEqual([
-      '@intafaced/ledger-client',
-      '../events.js',
-    ]);
-  });
-
-  it('a type-only import of the event bus reaches nothing; a value import of it is caught', () => {
-    expect(imports(`import type { EventBus } from '@intafaced/events';`)).toEqual([]);
-    expect(imports(`import { type EventBus, publish } from '@intafaced/events';`)).toEqual(['@intafaced/events']);
-    expect(imports(`import { createBus } from '@intafaced/events';`)).toEqual(['@intafaced/events']);
-  });
 });

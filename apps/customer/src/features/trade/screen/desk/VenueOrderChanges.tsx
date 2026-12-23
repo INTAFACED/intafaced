@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep } from '../../venue/own-step';
@@ -13,9 +13,10 @@ import {
   type VenuePreview,
   type VenueUp,
 } from '../../venue-api';
-import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { heldKeys, UnsentNote, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { SessionFirst, SessionStartHere, useSessionFirst, useSessionWanted } from '../../venue/VenueSession';
-import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
+import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
+import { confirmKey, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { entryKindOf } from '../../venue/waiting-entry';
 import { Button, Field } from '@intafaced/ui/lit';
@@ -317,6 +318,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
   const note: Note = review.problem ? { tone: 'bad', text: review.problem } : (edited?.note ?? null);
   const confirmLabel = shown?.replacement ? t('Confirm replace') : t('Confirm amend');
   const sessionFirst = useSessionFirst();
+  const confirms = confirmKey(review);
   return !signing ? (
     <Sheet
       open
@@ -334,12 +336,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
             {t('Close')}
           </Button>
           {review.shown && sessionFirst ? null : review.shown || review.leaving ? (
-            <Button
-              tone="primary"
-              busy={busy || review.stage === 'checking'}
-              disabled={busy || !review.armed}
-              onClick={() => void review.confirm()}
-            >
+            <Button tone="primary" {...confirms} busy={busy} disabled={busy || confirms.disabled}>
               {confirmLabel}
             </Button>
           ) : sent?.next === 'send again' ? (
@@ -574,6 +571,22 @@ export function VenueCancelMany({
   const here = market ? live.filter((o) => o.symbol === market.symbol).length : 0;
   const facts = review.shown ?? review.leaving ?? answered?.facts ?? null;
   const count = facts?.orders.length ?? 0;
+  const confirms = confirmKey(review);
+  const start = useKeyboardStart(
+    useContext(TypedLine),
+    review.armed &&
+      !review.changed &&
+      (review.problem === null || review.sameAgain) &&
+      review.shown?.lost.length === 0 &&
+      count > 0 &&
+      most > 0,
+    () => {
+      if (sessionWanted) return 'session first';
+      if (review.armed) return 'read first';
+      confirms.onClick();
+      return review.shown && review.stage === 'idle' ? 'too early' : null;
+    },
+  );
   const shows = scope !== null && !signing && (facts !== null || review.stage !== 'idle' || review.problem !== null);
   const wanted = label.trim();
   return (
@@ -655,9 +668,10 @@ export function VenueCancelMany({
               ) : (
                 <Button
                   tone="primary"
-                  busy={busy || review.stage === 'checking'}
-                  disabled={busy || count === 0 || most < 1 || (review.shown !== null && !review.armed)}
-                  onClick={() => void (review.shown === null && answered ? again(answered) : review.confirm())}
+                  {...(review.shown === null && answered ? { onClick: () => void again(answered) } : confirms)}
+                  busy={busy}
+                  disabled={busy || count === 0 || most < 1 || (review.shown !== null && confirms.disabled)}
+                  {...start.send}
                 >
                   {t('Confirm cancel', { count })}
                 </Button>
@@ -680,6 +694,7 @@ export function VenueCancelMany({
               {review.problem}
             </p>
           ) : null}
+          <UnsentNote why={start.unsent} confirm={t('Confirm cancel', { count })} />
           {facts && !finished ? (
             <LostStops lost={facts.lost} unitOf={(symbol) => markets.find((m) => m.symbol === symbol)?.baseAsset ?? symbol} />
           ) : null}
@@ -689,18 +704,20 @@ export function VenueCancelMany({
             </p>
           ) : null}
           {asked && !finished ? (
-            <ul data-testid="venue-cancel-asked">
-              {facts?.orders.map((o) => (
-                <li key={o.venueClientOrderId}>
-                  {t('Cancel asked one', {
-                    side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-                    amount: num.exact(o.remaining),
-                    symbol: deskName(o.symbol),
-                    price: num.exact(o.trigger?.price ?? o.price),
-                  })}
-                </li>
-              ))}
-            </ul>
+            <section {...start.review}>
+              <ul data-testid="venue-cancel-asked">
+                {facts?.orders.map((o) => (
+                  <li key={o.venueClientOrderId}>
+                    {t('Cancel asked one', {
+                      side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
+                      amount: num.exact(o.remaining),
+                      symbol: deskName(o.symbol),
+                      price: num.exact(o.trigger?.price ?? o.price),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
           {finished && lines.every((l) => l.ok) ? <p role="status">{t('Cancel many done', { count: lines.length })}</p> : null}
           {lines.length > 0 ? (

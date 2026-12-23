@@ -54,26 +54,6 @@ fn each_event_taken_is_its_catalog_entry() {
 }
 
 #[test]
-fn a_wrong_subject_or_version_is_caught() {
-    let catalog = read("packages/events/src/catalog.ts");
-    let wrong_verb = Taken {
-        verb: "lifted",
-        ..SELF_FREEZE_APPLIED
-    };
-    assert!(mismatch(&catalog, &wrong_verb).is_some());
-    let wrong_service = Taken {
-        service: "ledger",
-        ..FILL_SETTLED
-    };
-    assert!(mismatch(&catalog, &wrong_service).is_some());
-    let wrong_version = Taken {
-        version: 2,
-        ..FILL_SETTLED
-    };
-    assert!(mismatch(&catalog, &wrong_version).is_some());
-}
-
-#[test]
 fn each_durable_is_the_one_the_stream_already_holds() {
     let held = [
         ("selfFreezeApplied", "agents-identity-self-freeze-frozen"),

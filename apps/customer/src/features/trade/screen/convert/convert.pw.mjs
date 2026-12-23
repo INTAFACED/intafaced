@@ -52,7 +52,7 @@ test('signed out: an estimate for 10 USDT to ETH, and the button asks to sign in
 
   await amount(page).fill('10');
   await expect(youGet(page)).toHaveValue('0.0038');
-  await expect(card(page)).toContainText('About 0.0038 ETH');
+  await expect(card(page)).toContainText('≈ 0.0038 ETH');
   await expect(signIn(page)).toHaveAttribute('href', /^\/login\?redirect=/);
   await shot(page, 'convert-1440x900-signed-out');
   expect(ownBookCalls(api)).toEqual([]);

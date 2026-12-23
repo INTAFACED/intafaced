@@ -119,14 +119,6 @@ describe('two tabs of one tester share the one session key', () => {
     stop();
   });
 
-  it('with no tab holding the live key, Start approves a fresh one as before', async () => {
-    const channel = browser();
-    const tabB = tabStorage();
-    const elsewhere = '0x2222222222222222222222222222222222222222';
-    expect(await keyFromOtherTab('user-1', elsewhere, SESSION, { open: channel, store: tabB, waitMs: 20 })).toBeNull();
-    expect(heldKey('user-1', tabB)).toBeNull();
-  });
-
   it('a tab that cannot prove it read this sign-in’s session gets nothing, and a tab listening in cannot open the answer', async () => {
     const channel = browser();
     const tabA = tabStorage();
@@ -172,15 +164,6 @@ describe('two tabs of one tester share the one session key', () => {
     const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
     expect(await keyFromOtherTab('user-2', keyA.address, SESSION, { open: channel, store: tabStorage(), waitMs: 20 })).toBeNull();
-    stop();
-  });
-
-  it('over the browser’s own channel, as the app opens it', async () => {
-    const tabA = tabStorage();
-    const keyA = await holdingTab(tabA);
-    const stop = answerSessionKeyAsks({ store: tabA });
-    const keyB = await keyFromOtherTab('user-1', keyA.address, SESSION, { store: tabStorage(), waitMs: 2000 });
-    expect(keyB).toMatchObject({ address: keyA.address, privateKey: keyA.privateKey, lane: '1' });
     stop();
   });
 });

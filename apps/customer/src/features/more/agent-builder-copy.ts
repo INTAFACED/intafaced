@@ -116,6 +116,8 @@ const en = {
   limitsSaved: 'Limits saved.',
   looserWhy: 'A higher limit, or none, needs your confirmation. Confirm it’s you to make this change.',
   looserChange: '{limit}: from {from} to {to}',
+  firstLimitsWhy: 'With these limits this agent can spend money. Confirm it’s you to set them.',
+  firstLimit: '{limit}: {to}',
   looserNotSet: 'not set',
   looserNotTaken:
     'That confirmation was not accepted for this change, so nothing was changed. Check the values shown above, then confirm again.',
@@ -441,6 +443,8 @@ const es = {
   limitsSaved: 'Límites guardados.',
   looserWhy: 'Un límite más alto, o ninguno, necesita tu confirmación. Confirma que eres tú para hacer este cambio.',
   looserChange: '{limit}: de {from} a {to}',
+  firstLimitsWhy: 'Con estos límites, este agente puede gastar dinero. Confirma que eres tú para fijarlos.',
+  firstLimit: '{limit}: {to}',
   looserNotSet: 'sin fijar',
   looserNotTaken:
     'Esa confirmación no se aceptó para este cambio, así que no se cambió nada. Revisa los valores de arriba y confirma de nuevo.',
@@ -769,6 +773,8 @@ const fr = {
   limitsSaved: 'Limites enregistrées.',
   looserWhy: 'Une limite plus haute, ou aucune, demande votre confirmation. Confirmez que c’est vous pour faire ce changement.',
   looserChange: '{limit} : de {from} à {to}',
+  firstLimitsWhy: 'Avec ces limites, cet agent peut dépenser de l’argent. Confirmez que c’est vous pour les fixer.',
+  firstLimit: '{limit} : {to}',
   looserNotSet: 'non définie',
   looserNotTaken:
     'Cette confirmation n’a pas été acceptée pour ce changement, donc rien n’a changé. Vérifiez les valeurs ci-dessus, puis confirmez à nouveau.',

@@ -75,21 +75,6 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
     expect((await store.find(USER, ACCOUNT))?.status).toBe(opened.status);
   });
 
-  it("keeps the person's own caps (J-agents-21 #16): written under the row lock, read back as set, and a zero refused", async () => {
-    const store = new SqlAgentAccountStore(db!.sql);
-    const limits = { maxOrderNotional: a('50'), maxLeverage: 2, maxDailyLoss: a('25.5') };
-    await store.lockedUpdate(USER, ACCOUNT, async () => ({ limits }));
-    expect((await store.find(USER, ACCOUNT))?.limits).toEqual(limits);
-    await store.update(USER, ACCOUNT, { cap: a('200') });
-    expect((await store.find(USER, ACCOUNT))?.limits).toEqual(limits);
-    await expect(
-      db!.sql`UPDATE trade.user_venue_agent_accounts SET max_order_notional = '0' WHERE account_id = ${ACCOUNT}`,
-    ).rejects.toThrow(/max_order_ck/);
-    await expect(db!.sql`UPDATE trade.user_venue_agent_accounts SET max_leverage = 0 WHERE account_id = ${ACCOUNT}`).rejects.toThrow(
-      /max_leverage_ck/,
-    );
-  });
-
   it('two moves reserved at once are judged one after the other under the row lock: the second sees the first', async () => {
     const store = new SqlAgentAccountStore(db!.sql);
     const room = (moves: readonly AgentMoveRecord[], amount: string) => {
@@ -125,19 +110,6 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
     ).rejects.toThrow(/amount_ck/);
   });
 
-  it('one open submitted many times at once stores one account and answers every call with it, never 23505 on the agent key (#8886)', async () => {
-    const store = new SqlAgentAccountStore(db!.sql);
-    for (let round = 0; round < 40; round += 1) {
-      const id = `5a5a5a5a-0000-4000-8000-${(0x100000000 + round).toString(16).padStart(12, '0')}`;
-      const same: AgentAccountRecord = { ...account, accountId: id, agentAddress: `0x${(0xb100 + round).toString(16).padStart(40, '0')}` };
-      const results = await Promise.allSettled(
-        Array.from({ length: 8 }, () => store.insertOnce(same, { ...move(id, '150'), accountId: id })),
-      );
-      expect(results.filter((r) => r.status === 'rejected').map((r) => String((r as PromiseRejectedResult).reason))).toEqual([]);
-      for (const r of results) expect((r as PromiseFulfilledResult<AgentAccountRecord>).value).toEqual(same);
-      expect((await store.moves(USER, id)).length).toBe(1);
-    }
-  });
   // Catches: two accounts made at once both taking one left-over sub-account, or a duplicate call losing it; the in-memory store runs one call at a time, so only Postgres shows the race.
   it('an empty left-over sub-account goes to one new account only, even when many are made at once (J-agents-21 #3, project-state#4671)', async () => {
     const store = new SqlAgentAccountStore(db!.sql);

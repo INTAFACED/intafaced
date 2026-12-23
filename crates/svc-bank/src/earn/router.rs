@@ -1,14 +1,11 @@
 use service_kit::json::Json;
-use service_kit::money::{format_amount, js_trim, parse_amount};
+use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
-use service_kit::time::{Instant, js_date};
+use service_kit::time::Instant;
 
-use super::interest::{DAYS_PER_YEAR, accrual_boundary, accrual_date};
-use super::service::{self, DepositAsk, NewPool};
-use super::{Deps, Position, rates};
+use super::service::{self, DepositAsk};
+use super::{Deps, Position};
 use crate::errors::Refusal;
-use crate::ops_approval;
-use crate::partner::refuse;
 use crate::spaces::space::with;
 use crate::transfers::schedules::assert_self;
 
@@ -27,24 +24,12 @@ fn bool_of(v: &Value, key: &str) -> Option<bool> {
     }
 }
 
-fn int_of(v: &Value, key: &str) -> Option<i64> {
-    v.get(key).as_whole()
-}
-
 fn iso(t: Option<Instant>) -> Json {
     t.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
 fn amount_of(s: &str) -> Result<service_kit::money::Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
-}
-
-fn time_of(s: &str) -> Result<Instant, Refusal> {
-    js_date(s).ok_or_else(|| Refusal::Other(format!("{s} is no date")))
-}
-
-pub fn f(k: &str, v: impl Into<String>) -> (String, String) {
-    (k.to_owned(), v.into())
 }
 
 fn position_row(p: &Position, at_open: Option<i64>, s: &service::Standing) -> Json {
@@ -90,30 +75,9 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
                 ))
             })
         }),
-        "earn.pool" => with(d.store, |c| {
-            let p = service::pool(c, text(input, "poolId"))?;
-            let mut view = p.view();
-            view.push(("status".to_owned(), Json::str(p.status.clone())));
-            view.push(("statusRevision".to_owned(), Json::int(p.status_revision)));
-            Ok(Json::Object(view))
-        }),
-        "earn.riskDisclosure" => service::risk_disclosure(d.settings.risk_wording.as_deref()),
-        "earn.rateHistory" => (|| {
-            rates::list_limit(input.get("limit").as_number())?;
-            let before = opt_text(input, "before").map(time_of).transpose()?;
-            let h = with(d.store, |c| {
-                rates::read(
-                    c,
-                    text(input, "poolId"),
-                    input.get("limit").as_number(),
-                    before,
-                )
-            })?;
-            Ok(h.json())
-        })(),
         "earn.deposit" => (|| {
             let amount = amount_of(text(input, "amount"))?;
-            let p = service::deposit(
+            match service::deposit(
                 d,
                 &DepositAsk {
                     pool_id: text(input, "poolId"),
@@ -121,11 +85,7 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
                     amount,
                     position_id: text(input, "positionId"),
                 },
-            )?;
-            Ok(Json::obj([
-                ("positionId", Json::str(p.id.clone())),
-                ("maturesAt", iso(p.matures_at)),
-            ]))
+            )? {}
         })(),
         "earn.withdraw" => (|| {
             let id = text(input, "positionId");
@@ -144,17 +104,6 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
                     }),
                 ),
                 ("unbondsAt", iso(after.unbonds_at)),
-            ]))
-        })(),
-        "earn.setAutoRenew" => (|| {
-            let id = text(input, "positionId");
-            let existing = with(d.store, |c| service::position(c, id))?;
-            assert_self(user, &existing.user_id)?;
-            let p = service::set_auto_renew(d, id, bool_of(input, "on") == Some(true), now)?;
-            Ok(Json::obj([
-                ("positionId", Json::str(p.id.clone())),
-                ("autoRenew", Json::Bool(p.auto_renew)),
-                ("maturesAt", iso(p.matures_at)),
             ]))
         })(),
         "earn.positions" => {
@@ -198,211 +147,11 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
     })
 }
 
-fn create_fields(input: &Value) -> Result<Vec<(String, String)>, Refusal> {
-    let mut fields = vec![
-        f("poolId", text(input, "poolId")),
-        f("assetId", js_trim(text(input, "assetId"))),
-        f("kind", text(input, "kind")),
-        f("name", js_trim(text(input, "name"))),
-        f(
-            "aprBps",
-            int_of(input, "aprBps").unwrap_or_default().to_string(),
-        ),
-        f(
-            "termDays",
-            int_of(input, "termDays")
-                .map(|t| t.to_string())
-                .unwrap_or_default(),
-        ),
-        f(
-            "minDeposit",
-            format_amount(amount_of(text(input, "minDeposit"))?),
-        ),
-    ];
-    if let Some(u) = int_of(input, "unbondingDays") {
-        fields.push(f("unbondingDays", u.to_string()));
-    }
-    Ok(fields)
-}
-
-fn terms_invalid(message: &str) -> Refusal {
-    refuse("bank.pool_terms_invalid", message)
-}
-
-fn ops(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>> {
-    Some(match path {
-        "ops.poolTotals" => service::pool_totals(d),
-        "ops.createEarnPool" => (|| {
-            let kind = text(input, "kind");
-            let term = int_of(input, "termDays");
-            let unbonding = int_of(input, "unbondingDays");
-            if kind == "fixed" && term.is_none() {
-                return Err(terms_invalid("A fixed-term pool needs its term in days"));
-            }
-            if kind == "flexible" && term.is_some() {
-                return Err(terms_invalid("A flexible pool has no term"));
-            }
-            if kind == "fixed" && unbonding.is_some() {
-                return Err(terms_invalid(
-                    "Only a flexible pool unbonds: a fixed term already has its own lock",
-                ));
-            }
-            let fields = create_fields(input)?;
-            let approved =
-                ops_approval::consume(d.approvals, input, "bank.ops.createEarnPool", &fields)?;
-            let p = service::create_pool(
-                d,
-                &NewPool {
-                    id: text(input, "poolId").to_owned(),
-                    asset_id: js_trim(text(input, "assetId")).to_owned(),
-                    kind: kind.to_owned(),
-                    name: js_trim(text(input, "name")).to_owned(),
-                    apr_bps: int_of(input, "aprBps").unwrap_or_default(),
-                    term_days: term,
-                    min_deposit: amount_of(text(input, "minDeposit"))?,
-                    unbonding_days: unbonding,
-                },
-            )?;
-            Ok(Json::obj([
-                ("poolId", Json::str(p.id.clone())),
-                ("kind", Json::str(p.kind.clone())),
-                ("aprBps", Json::int(p.apr_bps)),
-                ("termDays", p.term_days.map_or(Json::Null, Json::int)),
-                ("minDeposit", Json::str(format_amount(p.min_deposit))),
-                ("status", Json::str(p.status.clone())),
-                (
-                    "unbondingDays",
-                    p.unbonding_days.map_or(Json::Null, Json::int),
-                ),
-                ("approvedBy", Json::str(approved.approver_id)),
-            ]))
-        })(),
-        "ops.setEarnPoolRate" => (|| {
-            let pool_id = text(input, "poolId");
-            let rate = int_of(input, "rateBps").unwrap_or_default();
-            let p = with(d.store, |c| service::pool(c, pool_id))?;
-            if p.kind == "fixed" {
-                return Err(rates::fixed_rate_locked());
-            }
-            if p.apr_bps == rate {
-                return Err(rates::rate_unchanged(rate));
-            }
-            let reason = js_trim(text(input, "reason")).to_owned();
-            let fields = vec![
-                f("poolId", pool_id),
-                f("rateBps", rate.to_string()),
-                f("reason", reason.clone()),
-            ];
-            let approved =
-                ops_approval::consume(d.approvals, input, "bank.ops.setEarnPoolRate", &fields)?;
-            let approval_id = opt_text(input, "approvalId").unwrap_or_default();
-            let set = crate::spaces::space::in_tx(d.store, |tx| {
-                rates::set_pool_rate(tx, pool_id, rate, &reason, approval_id, None)
-            })?;
-            Ok(Json::obj([
-                ("poolId", Json::str(set.pool_id)),
-                ("rateBps", Json::int(set.rate_bps)),
-                ("previousBps", Json::int(set.previous_bps)),
-                ("effectiveAt", Json::str(set.effective_at.iso())),
-                ("approvedBy", Json::str(approved.approver_id)),
-            ]))
-        })(),
-        "ops.setEarnPoolStatus" => (|| {
-            let pool_id = text(input, "poolId");
-            let status = text(input, "status");
-            let reason = js_trim(text(input, "reason")).to_owned();
-            let revision = int_of(input, "revision").unwrap_or_default();
-            let fields = vec![
-                f("poolId", pool_id),
-                f("status", status),
-                f("reason", reason.clone()),
-                f("revision", revision.to_string()),
-            ];
-            let change = service::set_pool_status(d, pool_id, status, &reason, revision, &|| {
-                ops_approval::consume(d.approvals, input, "bank.ops.setEarnPoolStatus", &fields)
-            })?;
-            Ok(Json::obj([
-                ("poolId", Json::str(change.pool_id)),
-                ("status", Json::str(change.status)),
-                ("previousStatus", Json::str(change.previous_status)),
-                ("revision", Json::int(change.revision)),
-                ("approvedBy", Json::str(change.approved_by)),
-            ]))
-        })(),
-        "ops.fundPool" => (|| {
-            let pool_id = text(input, "poolId");
-            let funding_id = text(input, "fundingId");
-            let amount = text(input, "amount");
-            let fields = vec![
-                f("poolId", pool_id),
-                f("fundingId", funding_id),
-                f("amount", amount),
-            ];
-            let approved = ops_approval::consume(d.approvals, input, "bank.fund_pool", &fields)?;
-            let tx = service::fund_pool(d, pool_id, funding_id, amount_of(amount)?)?;
-            Ok(Json::obj([
-                ("ledgerTxId", Json::str(tx)),
-                ("confirmOperatorId", Json::str(approved.approver_id)),
-            ]))
-        })(),
-        "ops.renewEarnTerms" => (|| {
-            let when = opt_text(input, "at").map(time_of).transpose()?;
-            let report = service::renew_due(
-                d,
-                when,
-                opt_text(input, "poolId"),
-                input.get("limit").as_number(),
-            )?;
-            Ok(report.json())
-        })(),
-        "ops.releaseUnbondedEarn" => service::release_unbonded(
-            d,
-            opt_text(input, "poolId"),
-            input.get("limit").as_number(),
-            opt_text(input, "after"),
-        )
-        .map(|r| r.json()),
-        "ops.accrueInterest" => (|| {
-            if !d.settings.interest_accrual {
-                return Err(accrual_disabled());
-            }
-            let when = match opt_text(input, "at") {
-                Some(a) => time_of(a)?,
-                None => d.now,
-            };
-            if accrual_boundary(when).0 > d.now.0 {
-                return Err(refuse(
-                    "bank.accrual_day_not_begun",
-                    format!("the accrual day {} has not begun", accrual_date(when)),
-                ));
-            }
-            if let Some(pool_id) = opt_text(input, "poolId") {
-                let r = service::accrue(d, pool_id, when, DAYS_PER_YEAR)?;
-                return Ok(Json::obj([
-                    ("results", Json::Array(vec![r.json(true)])),
-                    ("failures", Json::Array(Vec::new())),
-                ]));
-            }
-            Ok(service::accrue_all(d, when)?.json(true))
-        })(),
-        "ops.resumePendingEarn" => service::resume_pending(d, input.get("limit").as_number())
-            .map(|rows| Json::Array(rows.iter().map(service::Resumed::json).collect())),
-        _ => return None,
-    })
-}
-
-pub fn accrual_disabled() -> Refusal {
-    refuse(
-        "bank.interest_accrual_disabled",
-        "interest accrual is disabled",
-    )
-}
-
 pub fn answer(
     d: &Deps<'_>,
     user: &str,
     path: &str,
     input: &Value,
 ) -> Option<Result<Json, Refusal>> {
-    customer(d, user, path, input).or_else(|| ops(d, path, input))
+    customer(d, user, path, input)
 }

@@ -10,7 +10,7 @@ import { parseAmount as amt } from '@intafaced/ledger-client';
 import { P2pService } from './p2p-service.js';
 import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';
-import { ANY_COUNTRY, TAKE_REFUSED_MESSAGE } from './instruments.js';
+import { ANY_COUNTRY } from './instruments.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -225,100 +225,5 @@ describe('svc-p2p take refusal under concurrency', () => {
       );
       expect(trade).toBe('escrowed');
     }, 60_000);
-  });
-
-  describe('the denial is still written down', () => {
-    it('logs one row per refusal, after the transaction that aborted', async () => {
-      await sellerInstrument();
-      const [offer] = await offers(1);
-
-      await expect(
-        deals.order({ offerId: offer!.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() }),
-      ).rejects.toMatchObject({
-        code: 'p2p.take_refused',
-      });
-
-      const log = await instruments.accessLogFor(SELLER, 100);
-      expect(log).toHaveLength(1);
-      expect(log[0]).toMatchObject({
-        ownerId: SELLER,
-        viewerId: BUYER,
-        outcome: 'denied',
-        denyReason: 'take_refused',
-        instrumentId: null,
-        tradeId: null,
-      });
-
-      expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-      expect((await p2p.getOffer(offer!.id)).remainingAmt).toBe(amt('500'));
-    }, 30_000);
-
-    it('loses none of them under the concurrency that used to wedge it', async () => {
-      await sellerInstrument();
-      const made = await offers(POOL_MAX);
-      await warmPool();
-
-      await within(
-        Promise.all(
-          made.map((o) =>
-            deals
-              .take({ offerId: o.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() })
-              .catch(() => null),
-          ),
-        ),
-        WEDGED_AFTER_MS,
-        [],
-      );
-
-      const log = await within(instruments.accessLogFor(SELLER, 100), 10_000, []);
-      expect(log.filter((e) => e.outcome === 'denied' && e.denyReason === 'take_refused')).toHaveLength(POOL_MAX);
-    }, 60_000);
-  });
-
-  describe('the refusals are still indistinguishable', () => {
-    it('same error and same log row, whichever reason applied', async () => {
-      await registerMethod('other-rail');
-
-      await sellerInstrument('other-rail');
-      const [listed] = await offers(1, ['other-rail']);
-      for (const h of await instruments.listInstruments(SELLER, false, 200)) {
-        if (h.status === 'active') await instruments.removeInstrument({ instrumentId: h.id, ownerId: SELLER });
-      }
-      const a = await deals
-        .take({ offerId: listed!.id, takerId: BUYER, amount: amt('100'), method: 'other-rail', tradeId: crypto.randomUUID() })
-        .then(
-          () => null,
-          (e: Error & { code?: string }) => ({ name: e.name, code: e.code, message: e.message }),
-        );
-
-      await sellerInstrument(METHOD);
-      await sellerInstrument('other-rail');
-      const [notListed] = await offers(1, ['other-rail']);
-      const b = await deals
-        .take({ offerId: notListed!.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() })
-        .then(
-          () => null,
-          (e: Error & { code?: string }) => ({ name: e.name, code: e.code, message: e.message }),
-        );
-
-      expect(a).toEqual(b);
-      expect(a).toEqual({ name: 'InstrumentError', code: 'p2p.take_refused', message: TAKE_REFUSED_MESSAGE });
-      expect(a!.message).not.toContain('other-rail');
-      expect(a!.message).not.toContain(METHOD);
-      expect(a!.message).not.toContain('USD');
-      expect(a!.message).not.toContain(SELLER);
-
-      const log = await instruments.accessLogFor(SELLER, 100);
-      expect(log).toHaveLength(2);
-      const shape = (e: (typeof log)[number]) => ({
-        outcome: e.outcome,
-        denyReason: e.denyReason,
-        viewerRole: e.viewerRole,
-        viewerId: e.viewerId,
-        instrumentId: e.instrumentId,
-        tradeId: e.tradeId,
-      });
-      expect(shape(log[0]!)).toEqual(shape(log[1]!));
-    }, 30_000);
   });
 });

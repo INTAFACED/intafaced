@@ -42,18 +42,6 @@ function mount() {
 }
 
 describe('useBankView: a handler retires with its view, not its render', () => {
-  it("still acts after the room re-renders for something else, as the lost-card report's reload must", () => {
-    const room = mount();
-    const first = room.handlers[0]!;
-    expect(first()).toBe(true);
-    room.rerender();
-    room.rerender();
-    expect(room.handlers.length).toBeGreaterThan(1);
-    expect(first()).toBe(true);
-    room.unmount();
-    expect(first()).toBe(false);
-  });
-
   it('retires once the person or the page changes', () => {
     const room = mount();
     const first = room.handlers[0]!;

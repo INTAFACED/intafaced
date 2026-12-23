@@ -44,7 +44,7 @@ interface Open {
 
 const bare = (value: Amount): Amount => (value < ZERO ? -value : value);
 /** A cost is never rounded down. What was received rounds down, as a cost below zero. */
-const up = (value: Amount, by: Amount): Amount => (value > ZERO ? (value + by - 1n) / by : value / by);
+export const up = (value: Amount, by: Amount): Amount => (value > ZERO ? (value + by - 1n) / by : value / by);
 
 function dealOf(one: VenueFill): Deal | null {
   const [amount, venueFee, builderFee, positionBefore] = [one.amount, one.venueFee, one.builderFee, one.positionBefore].map(dec);

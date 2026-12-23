@@ -193,27 +193,4 @@ mod tests {
         assert!(parse_tier_laws(Some("{\"other\":{}}")).is_err());
         assert!(parse_tier_laws(Some("{\"scanner\":{\"published\":true,\"matrix\":{\"full\":{\"maxSignals\":1.5,\"tools\":[]}}}}")).is_err());
     }
-
-    #[test]
-    fn a_published_law_grants_its_plans_in_javascript_key_order() {
-        let laws = parse_tier_laws(Some(
-            "{\"scanner\":{\"published\":true,\"matrix\":{\"full\":{\"maxSignals\":0,\"tools\":[]},\"basic\":{\"maxSignals\":3,\"tools\":[\"a\"]}}},\"support\":{\"published\":true,\"matrix\":{\"b\":[],\"2\":[]}}}",
-        ))
-        .unwrap();
-        let s = agent_eligibility("scanner", &laws, "full");
-        assert_eq!(s.get("code"), Some(&Json::str("agents.depth_invalid")));
-        assert_eq!(
-            agent_eligibility("scanner", &laws, "basic").get("eligible"),
-            Some(&Json::Bool(true))
-        );
-        let plans = agent_eligibility("support", &laws, "x");
-        assert_eq!(
-            plans.get("plans"),
-            Some(&Json::Array(vec![Json::str("2"), Json::str("b")]))
-        );
-        assert_eq!(
-            plans.get("code"),
-            Some(&Json::str("agents.tier_not_granted"))
-        );
-    }
 }

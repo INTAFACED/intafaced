@@ -10,13 +10,11 @@ import { placesOf } from '../desk/text';
 import { ExitLineReview, type ExitReview } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
-import { useMoveTrigger } from './use-move-trigger';
+import { OldExitKey, useOldExit, type MoveNote, type OldExit } from './use-old-exit';
 import { exitMoved } from './accepted-moves';
 import { useExitSigner } from './VenueProtect';
 import { PracticeMark } from '../../../../shared/PracticeMark';
 import { deskName } from '../../venue/desk-name';
-
-type Note = { tone: 'good' | 'bad'; text: string; code: string | null };
 
 export function TriggerEdit({
   order,
@@ -32,45 +30,54 @@ export function TriggerEdit({
   onClose: () => void;
 }) {
   const { t } = exitLinesCopy.useCopy();
-  const moveTrigger = useMoveTrigger(owner);
+  const { move: moveExit, halfNote, takeOff } = useOldExit(owner);
   const exitSigner = useExitSigner(owner);
   const facts = useExitFacts(owner, { tickSize: market?.tickSize, lotSize: market?.lotSize });
   const [price, setPrice] = useState(order.trigger.price);
-  const [note, setNote] = useState<Note | null>(null);
+  const [note, setNote] = useState<MoveNote | null>(null);
   const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
   const armedAt = moved?.from === order.trigger.price ? moved.to : order.trigger.price;
   const isStop = order.trigger.role !== 'take_profit';
   const kind = word(t, 'kind', order.trigger.role);
 
+  const movedNote = (to: string): MoveNote => ({
+    tone: 'good',
+    text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }),
+    code: null,
+  });
+
+  async function takeOldOff(old: OldExit) {
+    const left = await takeOff(old);
+    if (!left) setMoved({ from: order.trigger.price, to: old.to });
+    setNote(left ?? movedNote(old.to));
+    onDone();
+  }
+
   async function send({ to, order: reviewed }: ExitReview) {
+    const old: OldExit = {
+      symbol: order.symbol,
+      role: isStop ? 'stop_loss' : 'take_profit',
+      id: order.venueClientOrderId!,
+      from: armedAt,
+      to,
+    };
     try {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const answer = await moveTrigger({
-        owner,
-        symbol: order.symbol,
-        venueClientOrderId: order.venueClientOrderId!,
-        triggerPrice: to,
-        signer: chosen.signer,
-      });
+      const answer = await moveExit(
+        { owner, symbol: order.symbol, venueClientOrderId: order.venueClientOrderId!, triggerPrice: to, signer: chosen.signer },
+        old,
+        setNote,
+      );
       if (answer.ok) setMoved({ from: order.trigger.price, to });
       if (answer.ok && reviewed?.trigger) exitMoved(order.venueClientOrderId!, reviewed.trigger.price, to);
       setNote(
         answer.ok
-          ? { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null }
+          ? movedNote(to)
           : answer.by === 'unfinished'
             ? { tone: 'bad', text: t('No answer'), code: null }
-            : answer.by === 'both'
-              ? {
-                  tone: 'bad',
-                  text: t('Both rest', {
-                    kind,
-                    price: displayAmount(to),
-                    from: displayAmount(armedAt),
-                    detail: answer.message,
-                  }),
-                  code: answer.code,
-                }
+            : answer.by === 'both' || answer.by === 'old'
+              ? halfNote(answer, old)
               : answer.by === 'unknown'
                 ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(answer.at) }), code: null }
                 : {
@@ -108,7 +115,7 @@ export function TriggerEdit({
   };
 
   if (review.shown && market) return <ExitLineReview review={review} shown={review.shown} market={market} figures={null} />;
-  const problem = review.problem ? { tone: 'bad' as const, text: review.problem, code: null } : null;
+  const problem: MoveNote | null = review.problem ? { tone: 'bad', text: review.problem, code: null } : null;
   const said = note ?? problem;
   return (
     <Sheet
@@ -155,6 +162,7 @@ export function TriggerEdit({
           data-code={said.code ?? ''}
         >
           {said.text}
+          {said.old ? <OldExitKey old={said.old} takeOff={takeOldOff} /> : null}
         </p>
       ) : null}
       <SessionStartHere code={said?.code ?? undefined} />

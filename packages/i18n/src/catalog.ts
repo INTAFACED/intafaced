@@ -263,11 +263,6 @@ export const en = {
   'notify.trade.venue_delisting.title': '{symbol} is being delisted',
   'notify.trade.venue_delisting.body':
     '{symbol} leaves the markets on {delistsAt} (UTC). After that, new orders on it are refused. You can still close what you hold and cancel open orders.',
-  'notify.bank.scheduled_reminder.title': 'Standing order coming up',
-  'notify.bank.scheduled_reminder.body': 'Your standing order of {amount} {assetId} runs on {dueDate} (UTC). Make sure the money is there.',
-  'notify.bank.scheduled_failed.title': 'Standing order did not go through',
-  'notify.bank.scheduled_failed.body':
-    'Your standing order of {amount} {assetId} could not run, and nothing was taken. Transfers shows why. Reference: {reasonCode}.',
   'notify.support.rate_request.title': 'How did we do?',
   'notify.support.rate_request.body': 'Your support request was resolved. Tell us how it went.',
   'notify.support.guest_verify.title': 'Confirm your support request',
@@ -277,9 +272,6 @@ export const en = {
   'notify.trade.venue.deposit.body': '{amount} {asset} to your trading account.',
   'notify.bank.deposit.credited.title': 'Deposit credited',
   'notify.bank.deposit.credited.body': '{amount} {asset} is in your available balance.',
-  'notify.bank.margin_call.title': 'Margin call on your loan',
-  'notify.bank.margin_call.body':
-    'Add {cureCollateralAmount} {collateralAssetId} before {graceExpiresAt} or part of your collateral may be sold.',
 
   'notify.channel.verify.title': 'Confirm this address',
   'notify.channel.verify.body': 'Your confirmation code is {code}. It expires in {minutes} minutes.',
@@ -400,7 +392,6 @@ export const en = {
   'agents.refused.spend_cap': 'Refused: this would pass your {scope} spend limit of {limit} {asset}.',
   'agents.refused.hard_limit_reached':
     'Refused: this run’s worst case does not fit under your hard limit of {limit} {asset} for {month}. Raise the limit, or it fits again next month.',
-  'agents.refused.spend_idempotency_conflict': 'Refused: this request key was already used for a different spend change.',
   'agents.refused.spend_reservation_conflict': 'Refused: this reservation key is already in use for a different amount or session.',
   'agents.refused.spend_reservation_missing': 'Refused: that spend reservation does not exist.',
   'agents.refused.spend_reservation_closed': 'Refused: this reservation is already finished, so it was not changed.',

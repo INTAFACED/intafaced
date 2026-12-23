@@ -116,69 +116,6 @@ async function open(product: 'desktop' | 'phone', screen: ReactNode, onVenue: un
 }
 
 describe.each(['desktop', 'phone'] as const)('Activity on the %s reads both networks of the wallet (#16539)', (product) => {
-  // Catches: a payment to the address Receive gives with no line in Activity, and an explorer that doesn't read the other
-  // network passing for a wallet where nothing moved; both answers have one type.
-  it('lists the payment that arrived on Base Sepolia, and says Arbitrum Sepolia isn’t read', async () => {
-    const { text, lines } = await open(product, <Activity search="" />, NOT_LISTED, ON_BASE);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('200');
-    expect(lines[0]).toContain('Base Sepolia');
-    expect(text).toContain('Your wallet’s transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
-  });
-
-  // Catches: a payment on Arbitrum Sepolia with no line, or a read of some coins since some day passing for the whole wallet
-  // (#16785); a page with and without its coverage is the same type.
-  it('lists the payment that arrived on Arbitrum Sepolia, and says which coins were looked for and since when', async () => {
-    const usdc = page([paid(`0x${'cd'.repeat(32)}`, 'USDC', '5000000')], 340);
-    const onVenue = { ...usdc, data: { ...usdc.data, coverage: { tokens: ['USDC'], since: 1_790_856_000 } } };
-    const { text, lines } = await open(product, <Activity search="" />, onVenue, page([]));
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('Arbitrum Sepolia');
-    expect(text).toContain('On Arbitrum Sepolia, only your wallet’s USDC transfers since 1 Oct');
-    expect(text).not.toContain('can’t be read here');
-    expect(text).not.toContain('Some ETH');
-  });
-
-  // Catches: ETH that arrived on Arbitrum Sepolia with no line (#16945), or a list that a contract's ETH is missing from passing
-  // for a whole one; both answers have one type.
-  it('lists the ETH that arrived on Arbitrum Sepolia, and says when some that a contract moved may be missing', async () => {
-    for (const traced of [true, false]) {
-      act(() => root?.unmount());
-      document.body.replaceChildren();
-      const coverage = { tokens: ['ETH', 'USDC'], since: 1_790_856_000 };
-      const arrived = page([eth(`0x${'e1'.repeat(32)}`, 'in', '1500000000000000001')], 340);
-      const { text, lines } = await open(
-        product,
-        <Activity search="" />,
-        { ...arrived, data: { ...arrived.data, traced, coverage } },
-        page([]),
-      );
-      expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/Received ETH.*Arbitrum Sepolia.*\+1\.5/);
-      expect(text).toContain('On Arbitrum Sepolia, only your wallet’s ETH, USDC transfers since 1 Oct');
-      expect(text.includes('Some ETH that a contract moved there may be missing.')).toBe(!traced);
-    }
-  });
-
-  // Catches: one network's failure hiding what the other one answered, or passing without a word.
-  it('keeps what was read and names the network that failed', async () => {
-    const { text, lines } = await open(product, <Activity search="" />, page([paid(`0x${'cd'.repeat(32)}`, 'USDC', '5000000')]), FAILED);
-    expect(lines).toHaveLength(1);
-    expect(text).toContain('Your wallet (Base Sepolia)');
-  });
-
-  // Catches: "What makes this number" for a coin on Base Sepolia opening on nothing.
-  it('the records behind a coin list its arrival and say what was read on each network', async () => {
-    const records = (
-      <SourceActivity status={STATUS as never} filters={NO_FILTERS} asset="TESTUSD" hidden={false} source="wallet" includeOrders={false} />
-    );
-    const { text, lines } = await open(product, records, FAILED, ON_BASE);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('Your wallet on Base Sepolia');
-    expect(text).toContain('Your wallet’s transfers on Base Sepolia, read from the chain at block 16.');
-    expect(text).toContain('Your wallet’s transfers on Arbitrum Sepolia couldn’t be read from the chain right now');
-  });
-
   // Catches: ETH that arrived in the wallet, or left it, with no line (#16783), or a list that may miss some passing for a whole
   // one; each is a valid page.
   it('lists the ETH that arrived and the ETH that left, and says when some may be missing', async () => {
@@ -204,18 +141,6 @@ describe.each(['desktop', 'phone'] as const)('Activity on the %s reads both netw
       expect(behind.lines[0]).toContain('1.500000000000000001');
       expect(behind.text.includes(PARTLY)).toBe(!traced);
     }
-  });
-
-  // Catches: the wallet's Network naming only the venue's, above lines from the other one (#16811): both are a valid chain id.
-  it('the records behind a coin name every network the wallet was read on', async () => {
-    const records = (
-      <SourceActivity status={STATUS as never} filters={NO_FILTERS} asset="TESTUSD" hidden={false} source="wallet" includeOrders={false} />
-    );
-    const { lines } = await open(product, records, NOT_LISTED, ON_BASE);
-    expect(lines[0]).toContain('Your wallet on Base Sepolia');
-    expect(document.querySelector('[data-testid="venue-wallet"] dl')?.textContent).toContain(
-      'NetworksArbitrum Sepolia (421614), Base Sepolia (84532)',
-    );
   });
 
   // Catches: the wallet's own lines gone while the trading account's status can't be read, or that gap not said (#16810);

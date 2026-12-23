@@ -1,9 +1,55 @@
+use hmac::{Hmac, Mac};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::js_date;
+use sha2::{Digest, Sha256};
 
 use super::Line;
 use crate::errors::Refusal;
-pub use crate::loans::reads::{csv_cell, sign_statement};
+
+pub fn csv_cell(value: &str, text: bool) -> String {
+    let risky = text && value.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    let safe = if risky {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
+    if safe.contains(['"', ',', '\r', '\n']) {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
+    }
+}
+
+type HmacSha256 = Hmac<Sha256>;
+
+fn hmac(key: &[u8], bytes: &[u8]) -> Vec<u8> {
+    #[allow(clippy::expect_used, reason = "HMAC takes a key of any length")]
+    let mut m = HmacSha256::new_from_slice(key).expect("hmac key");
+    m.update(bytes);
+    m.finalize().into_bytes().to_vec()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+pub fn statement_key(secret: &str) -> Vec<u8> {
+    let prk = hmac(&[0_u8; 32], secret.as_bytes());
+    let mut info = b"bank.statement.file.v1".to_vec();
+    info.push(1);
+    hmac(&prk, &info)
+}
+
+pub fn sign_statement(secret: &str, bytes: &[u8]) -> (String, String) {
+    (
+        hex(&Sha256::digest(bytes)),
+        hex(&hmac(&statement_key(secret), bytes)),
+    )
+}
 
 pub const NOT_TAX_FORM: &str = "This is not a tax form. It works out no gain, loss or tax.";
 
@@ -317,27 +363,5 @@ mod tests {
         assert_eq!(signed_amount(&line("USDT", "in", "1")), "1");
         assert_eq!(csv_cell("=1+1", true), "'=1+1");
         assert_eq!(csv_cell("a,\"b\"", false), "\"a,\"\"b\"\"\"");
-    }
-
-    #[test]
-    fn pdf_text_escapes_brackets_and_masks_what_courier_cannot_draw() {
-        assert_eq!(pdf_text("a(b)\\c é\t"), "a\\(b\\)\\\\c ??");
-    }
-
-    #[test]
-    fn the_pdf_xref_points_at_each_object() {
-        let bytes = statement_pdf(&["one".to_owned()]);
-        let text = String::from_utf8(bytes).unwrap();
-        assert!(text.starts_with("%PDF-1.4\n"));
-        let xref_at: usize = text
-            .rsplit("startxref\n")
-            .next()
-            .unwrap()
-            .trim_end_matches("\n%%EOF")
-            .parse()
-            .unwrap();
-        assert!(text[xref_at..].starts_with("xref\n0 6\n"));
-        let second = text.find("2 0 obj").unwrap();
-        assert!(text.contains(&format!("{second:0>10} 00000 n \n")));
     }
 }

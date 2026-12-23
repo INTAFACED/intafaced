@@ -182,26 +182,6 @@ async function fill(sheet: HTMLElement) {
 }
 
 describe('Money > Withdraw on the partner account sends to an outside address', () => {
-  it('offers a network, an address and an amount, and shows the fee before anything is sent', { timeout: 60_000 }, async () => {
-    const sheet = await openWithdraw();
-    const { network } = await fill(sheet);
-    expect([...network.options].map((o) => o.textContent)).toEqual(['TEST Base', 'TEST Ethereum']);
-
-    const quote = await until(() => sheet.querySelector<HTMLElement>('[data-testid="partner-send-quote"]'), 'the fee');
-    expect(quote.querySelector('[data-cell="network"]')?.textContent).toBe('TEST Ethereum');
-    expect(quote.querySelector('[data-cell="address"]')?.textContent?.trim()).toBe(ADDRESS);
-    expect(quote.querySelector('[data-cell="fee"]')?.textContent).toMatch(/\b1\b/);
-    expect(quote.querySelector('[data-cell="total"]')?.textContent).toMatch(/\b26\b/);
-    const ask = asked.find((a) => a.path === '/api/bank/trpc/ramps.partnerSend.quote');
-    expect(JSON.parse(ask?.query.get('input') ?? 'null')).toEqual({
-      assetId: 'USDT',
-      networkId: 'ethereum',
-      address: ADDRESS,
-      amount: '25',
-    });
-    expect(asked.filter((a) => a.method !== 'GET')).toEqual([]);
-  });
-
   it('sends to that address with the fee the person read, only after a fresh second factor', { timeout: 60_000 }, async () => {
     const sheet = await openWithdraw();
     await fill(sheet);

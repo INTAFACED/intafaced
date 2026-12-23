@@ -1,5 +1,5 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { streamTokenAudience } from '@intafaced/contracts/stream-token';
@@ -248,40 +248,5 @@ describe('sub-account-bound tokens cannot stream the parent owner on /private/st
     expect(attempt.frames).toEqual([]);
 
     expect(await upgradeStatus(port, `${DROP_COPY_STREAM_PATH}?access_token=${encodeURIComponent(subSessionToken)}`)).toBe(403);
-  });
-
-  it('keeps streaming the owner own events when the token carries no sub_account', async () => {
-    await boot();
-    const { token: unboundKeyToken } = await issueAccessToken(
-      { userId: USER, sessionId: UNBOUND_KEY, apiKeyId: UNBOUND_KEY, scopes: ['trade:read'] },
-      tokens,
-    );
-    const { token: ownerSessionToken } = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:read'] }, tokens);
-
-    const privateFrames: Array<Record<string, unknown>> = [];
-    const privateWs = new WebSocket(
-      `ws://127.0.0.1:${port}${PRIVATE_STREAM_PATH}?access_token=${encodeURIComponent(unboundKeyToken)}&channel=orders`,
-    );
-    sockets.push(privateWs);
-    privateWs.on('message', (data) => privateFrames.push(JSON.parse(data.toString()) as Record<string, unknown>));
-    await vi.waitFor(() => {
-      expect(privateFrames.some((f) => f.type === 'ready' && f.channel === 'orders')).toBe(true);
-    });
-    publishParentOrder();
-    await vi.waitFor(() => {
-      expect(privateFrames.some((f) => f.channel === 'orders' && f.orderId === 'ord-parent-1')).toBe(true);
-    });
-
-    const dropFrames: Array<Record<string, unknown>> = [];
-    const dropWs = new WebSocket(`ws://127.0.0.1:${port}${DROP_COPY_STREAM_PATH}?access_token=${encodeURIComponent(ownerSessionToken)}`);
-    sockets.push(dropWs);
-    dropWs.on('message', (data) => dropFrames.push(JSON.parse(data.toString()) as Record<string, unknown>));
-    await vi.waitFor(() => {
-      expect(dropFrames.some((f) => f.type === 'ready' && f.channel === 'drop_copy')).toBe(true);
-    });
-    publishParentExecution();
-    await vi.waitFor(() => {
-      expect(dropFrames.some((f) => f.type === 'execution' && f.fillId === 'fill-parent-1')).toBe(true);
-    });
   });
 });

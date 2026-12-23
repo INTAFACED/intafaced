@@ -57,8 +57,11 @@ export const waitDraftSchema = z
   .refine((wait) => wait.plan.do === 'order' || wait.held !== null, 'a plan for a position names its size');
 export type WaitDraft = z.infer<typeof waitDraftSchema>;
 
+/** `opened`: one page took the order to send it, and nobody else may. `passed`: the person said no. */
 export const WAIT_ANSWERS = ['opened', 'passed'] as const;
 export type WaitAnswer = (typeof WAIT_ANSWERS)[number];
+/** Somebody answered before, so this order isn't theirs to send. */
+export const WAIT_ANSWERED = 'alert.wait_answered';
 
 export const waitSchema = z.object({
   sentence: z.string(),
@@ -74,5 +77,7 @@ export const waitSchema = z.object({
   /** Set when it ended and nobody could tell whether it happened. */
   unread: z.object({ from: z.string(), to: z.string() }).nullable().optional(),
   answer: z.enum(WAIT_ANSWERS).nullable().optional(),
+  /** The try that took it. Only that one may ask for it again, and only that one may say that nothing went out. */
+  by: z.string().nullable().optional(),
 });
 export type AlertWait = z.infer<typeof waitSchema>;

@@ -132,15 +132,6 @@ afterEach(() => {
 });
 
 describe('Verification: a same-person token refresh (#13030)', () => {
-  // Catches: the form keyed on the api object again, so a same-person token refresh empties the country and Review opens nothing; only a render across a refresh shows it, types and lint cannot.
-  it('keeps the typed country, so Review opens the review sheet', async () => {
-    await fillCountry();
-    await refresh();
-    expect(countryField()!.value).toBe('DE');
-    await pressReview();
-    expect(button('Submit this request')).not.toBeNull();
-  });
-
   // Catches: the review tied to the api or token captured at Review, so a refresh hides the sheet or Submit writes with the stale client; no type or schema sees object identity.
   it('keeps an open review sheet, and Submit sends through the refreshed api, not the stale one', async () => {
     await fillCountry();

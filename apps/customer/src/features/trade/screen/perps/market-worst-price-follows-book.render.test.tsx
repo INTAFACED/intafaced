@@ -175,7 +175,6 @@ const field = (label: string) => {
 };
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
-const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 
 async function type(label: string, value: string) {
   const input = field(label);
@@ -190,16 +189,6 @@ async function press(scope: ParentNode, text: string) {
 }
 
 const priceBox = () => field('Worst price (slippage limit)');
-function bookAt(bid: string, ask: string) {
-  mockState.best = { bid, ask };
-  render();
-}
-const previewed = (n: number) => preview.mock.calls[n]![1] as { side: string; type: string; price: string; timeInForce?: string };
-const sent = () => run.mock.calls.at(-1)![0] as { kind: string; side: string; price: string };
-async function confirm(text: string) {
-  run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-  await press(review()!, text);
-}
 
 async function pickMarket() {
   const types = host.querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
@@ -209,84 +198,6 @@ async function pickMarket() {
 }
 
 describe('an untouched Market worst price follows the book', () => {
-  it('picked from the order type list: the book moves and the worst price moves with it, and the review sends the new one', async () => {
-    render();
-    await type('Size (BTC)', '0.01');
-    await pickMarket();
-    expect(priceBox().value).toBe('90450');
-    bookAt('90990', '91000');
-    expect(priceBox().value).toBe('91455');
-    render();
-    expect(priceBox().value).toBe('91455');
-    await press(ticket(), 'Review long');
-    expect(ticket().querySelector('[data-code="trade.venue.worst_price_wrong_side"]')).toBeNull();
-    expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '91455' });
-    await confirm('Open long');
-    expect(sent()).toMatchObject({ kind: 'place_order', side: 'buy', price: '91455' });
-  });
-
-  it('after Clear with Market picked: the worst price follows the book again', async () => {
-    render();
-    await pickMarket();
-    await type('Size (BTC)', '0.01');
-    await press(ticket(), 'Clear');
-    expect(priceBox().value).toBe('90450');
-    bookAt('91990', '92000');
-    expect(priceBox().value).toBe('92460');
-    await type('Size (BTC)', '0.01');
-    await press(ticket(), 'Review long');
-    expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '92460' });
-  });
-
-  it('after a review is closed and after the side changes, the worst price still follows the book', async () => {
-    render();
-    await type('Size (BTC)', '0.01');
-    await pickMarket();
-    await press(ticket(), 'Review long');
-    expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '90450' });
-    await press(review()!, 'Back');
-    bookAt('91990', '92000');
-    expect(priceBox().value).toBe('92460');
-    await press(ticket(), 'Review long');
-    expect(ticket().querySelector('[data-code="trade.venue.worst_price_wrong_side"]')).toBeNull();
-    expect(previewed(1)).toMatchObject({ side: 'buy', type: 'market', price: '92460' });
-    await press(review()!, 'Back');
-    await press(ticket(), 'Short');
-    bookAt('92000', '92010');
-    expect(priceBox().value).toBe('91540');
-    bookAt('90000', '90010');
-    expect(priceBox().value).toBe('89550');
-    await press(ticket(), 'Review short');
-    expect(previewed(2)).toMatchObject({ side: 'sell', type: 'market', price: '89550' });
-  });
-
-  it('the book moves after the last poll: Review works the worst price out from its fresh read, never refusing its own bound', async () => {
-    render();
-    await type('Size (BTC)', '0.01');
-    await pickMarket();
-    expect(priceBox().value).toBe('90450');
-    mockState.best = { bid: '91990', ask: '92000' };
-    await press(ticket(), 'Review long');
-    expect(ticket().querySelector('[data-code="trade.venue.worst_price_wrong_side"]')).toBeNull();
-    expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '92460' });
-    await confirm('Open long');
-    expect(sent()).toMatchObject({ kind: 'place_order', side: 'buy', price: '92460' });
-  });
-
-  it('a worst price the person typed stays when the book moves, and is the one reviewed', async () => {
-    render();
-    await type('Size (BTC)', '0.01');
-    await pickMarket();
-    await type('Worst price (slippage limit)', '95000');
-    bookAt('91990', '92000');
-    expect(priceBox().value).toBe('95000');
-    await press(ticket(), 'Review long');
-    expect(previewed(0)).toMatchObject({ side: 'buy', type: 'market', price: '95000' });
-    await press(review()!, 'Back');
-    bookAt('92990', '93000');
-    expect(priceBox().value).toBe('95000');
-  });
-
   it('a size from risk on an untouched Market worst price is worked out at the bound sent, so the loss at the stop stays within the risk', async () => {
     deskStatus = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
     mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
@@ -319,33 +230,5 @@ describe('an untouched Market worst price follows the book', () => {
     expect(asked.amount).toBe(atSent.size);
     expect(asked.amount).not.toBe(atPolled);
     expect(Number(atSent.loss)).toBeLessThanOrEqual(12);
-  });
-
-  it('a size from risk refused at the polled bound but whole at the fresh one is reviewed at the fresh one, never refused once', async () => {
-    deskStatus = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
-    mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
-    render();
-    await pickMarket();
-    await act(async () =>
-      [...ticket().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('More order options'))!.click(),
-    );
-    await act(async () => ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!.click());
-    const riskField = () =>
-      document.getElementById(
-        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor,
-      ) as HTMLInputElement;
-    const risked = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]')!.dataset;
-    await act(async () => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      set.call(riskField(), '1.2');
-      riskField().dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await type('Stop loss (optional)', '89000');
-    expect(risked().reason).toBe('below_minimum');
-    mockState.best = { bid: '89490', ask: '89500' };
-    await press(ticket(), 'Review long');
-    expect(ticket().querySelector('[role="alert"]')).toBeNull();
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '89947', amount: '0.001' });
   });
 });

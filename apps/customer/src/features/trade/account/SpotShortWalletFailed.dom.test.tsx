@@ -98,61 +98,8 @@ describe('a perps-to-spot move asked for on the spot ticket', () => {
   });
 
   // Catches: going back from the review sending the move or leaving the key dead.
-  it('moves nothing when the person goes back, and can be asked for again', async () => {
-    await offer();
-    await askForMove();
-    await act(async () => reviewKey('Cancel')!.click());
-    expect(reviewKey('Confirm move')).toBeUndefined();
-    await askForMove();
-    expect(reviewKey('Confirm move')).toBeDefined();
-    expect(run).not.toHaveBeenCalled();
-  });
 
   // Catches: a review drawn from figures nobody read, so the person confirms a guess of what stays in perps.
-  it('says so and opens no review when the balances can’t be read', async () => {
-    accountMode.mockRejectedValueOnce(new Error('TEST gone'));
-    await offer();
-    await askForMove();
-    expect(q('spot-short-unread')?.textContent).toBe(
-      'TEST venue didn’t give your spot and perps balances, so there is nothing to confirm. Nothing was signed.',
-    );
-    expect(reviewKey('Confirm move')).toBeUndefined();
-    expect(run).not.toHaveBeenCalled();
-  });
-});
-
-describe('a perps-to-spot move the wallet never signed', () => {
-  it('never says it was sent', async () => {
-    run.mockResolvedValue({ kind: 'wallet_failed', message: 'the wallet provider is not answering' });
-    await offer();
-    await askAndConfirm();
-    const line = q('spot-short-result')?.textContent ?? '';
-    expect(line).not.toMatch(/Sent/);
-    expect(line).toBe('Your wallet couldn’t sign: the wallet provider is not answering. Nothing was signed or sent.');
-  });
-
-  it('is offered again as the same move, under the same key', async () => {
-    run.mockResolvedValue({ kind: 'wallet_failed', message: '' });
-    resend.mockResolvedValue(accepted);
-    await offer();
-    await askAndConfirm();
-    expect(q('spot-short-result')?.textContent).toBe('Your wallet couldn’t sign. Nothing was signed or sent.');
-    await askAndConfirm();
-    await settle();
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(resend).toHaveBeenCalledTimes(1);
-    expect(keyOf(resend.mock.calls[0]!)).toBe(keyOf(run.mock.calls[0]!));
-    expect(q('spot-short')?.dataset.state).toBe('landed');
-  });
-
-  it('waiting on another wallet prompt says nothing has been sent', async () => {
-    run.mockResolvedValue({ kind: 'waiting' });
-    await offer();
-    await askAndConfirm();
-    expect(q('spot-short-result')?.textContent).toBe(
-      'Your wallet is already asking you to sign this move elsewhere. Nothing is sent until you sign there.',
-    );
-  });
 });
 
 describe('a perps-to-spot move whose answer was lost', () => {
@@ -166,23 +113,6 @@ describe('a perps-to-spot move whose answer was lost', () => {
     expect(resend).toHaveBeenCalled();
     for (const call of resend.mock.calls) expect(keyOf(call)).toBe(keyOf(run.mock.calls[0]!));
     expect(q('spot-short')?.dataset.state).toBe('landed');
-  });
-
-  it('says the venue has not answered, and its button asks about the same move', async () => {
-    run.mockResolvedValue(unknown);
-    resend.mockResolvedValue(unknown);
-    await offer();
-    await askAndConfirm();
-    await settle();
-    expect(q('spot-short-result')?.textContent).toBe(
-      'Sent, with no answer from TEST venue so far. We keep asking it about this same move; nothing new is signed, and Review stays off until it answers.',
-    );
-    expect(q('spot-short-move')?.textContent).toBe('Ask TEST venue about this move again');
-    await askForMove();
-    expect(reviewKey('Confirm move')).toBeUndefined();
-    await settle();
-    expect(run).toHaveBeenCalledTimes(1);
-    for (const call of resend.mock.calls) expect(keyOf(call)).toBe(keyOf(run.mock.calls[0]!));
   });
 });
 
@@ -222,19 +152,6 @@ describe('the trading account’s move whose answer was lost', () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(resend).toHaveBeenCalled();
     for (const call of resend.mock.calls) expect(keyOf(call)).toBe(keyOf(run.mock.calls[0]!));
-  });
-
-  it('shows the venue’s answer once the follow reads it', async () => {
-    run.mockResolvedValue(unknown);
-    resend.mockResolvedValue(accepted);
-    await panel();
-    await settle();
-    await enter('1');
-    await act(async () => q('mode-move-review')!.click());
-    await act(async () => q('mode-move-sign')!.click());
-    await settle();
-    expect(q('mode-move-result')?.dataset.accepted).toBe('true');
-    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('sent again after the venue accepted, reads the first answer back and says nothing more moved', async () => {

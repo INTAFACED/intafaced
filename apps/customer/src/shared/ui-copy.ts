@@ -31,6 +31,7 @@ const messages = {
   stopped: 'Request stopped.',
   serviceUnreachable: 'The service could not be reached. Try again when the connection returns.',
   connectionUncertain: 'The connection ended before an outcome was confirmed. Check the original request before trying again.',
+  checkUnanswered: 'No answer came back. This only checked the order, so nothing was sent. Try again in a moment.',
   loadFailed: 'This information could not be loaded.',
   passkeyIdentifier: 'Enter your email or handle before using a passkey.',
   passkeySecure: 'Passkeys require a secure browser connection.',
@@ -83,6 +84,8 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     serviceUnreachable: 'No se pudo contactar con el servicio. Inténtalo cuando se restablezca la conexión.',
     connectionUncertain:
       'La conexión terminó antes de confirmar el resultado. Comprueba la solicitud original antes de volver a intentarlo.',
+    checkUnanswered:
+      'No llegó ninguna respuesta. Esto solo comprobaba la orden, así que no se envió nada. Vuelve a intentarlo en un momento.',
     loadFailed: 'No se pudo cargar esta información.',
     passkeyIdentifier: 'Introduce tu correo o nombre de usuario antes de usar una clave de acceso.',
     passkeySecure: 'Las claves de acceso requieren una conexión segura en el navegador.',
@@ -134,6 +137,8 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     serviceUnreachable: 'Le service n’a pas pu être joint. Réessayez lorsque la connexion sera rétablie.',
     connectionUncertain:
       'La connexion a été interrompue avant la confirmation du résultat. Vérifiez la requête initiale avant de réessayer.',
+    checkUnanswered:
+      'Aucune réponse n’est arrivée. Il s’agissait seulement de vérifier l’ordre : rien n’a été envoyé. Réessayez dans un instant.',
     loadFailed: 'Ces informations n’ont pas pu être chargées.',
     passkeyIdentifier: 'Saisissez votre e-mail ou pseudonyme avant d’utiliser une clé d’accès.',
     passkeySecure: 'Les clés d’accès nécessitent une connexion sécurisée dans le navigateur.',
@@ -173,6 +178,7 @@ type SharedKey =
   | 'stopped'
   | 'serviceUnreachable'
   | 'connectionUncertain'
+  | 'checkUnanswered'
   | 'loadFailed'
   | 'passkeyIdentifier'
   | 'passkeySecure'

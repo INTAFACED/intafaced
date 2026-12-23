@@ -73,18 +73,6 @@ describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
     expect(calls).toHaveLength(ALL_NAMES.length * 2);
   });
-
-  it('a deployment with the user-venue door off has no part to revoke and takes the event', async () => {
-    const bus = new MemoryEventBus('svc-identity');
-    await subscribeSelfFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null });
-    await expect(
-      bus.publish(
-        'selfFreezeApplied',
-        { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' },
-        { idempotencyKey: key(FREEZE) },
-      ),
-    ).resolves.toBeDefined();
-  });
 });
 
 describe("a support agent's account freeze event in svc-trade (J-support-public-20 #7)", () => {

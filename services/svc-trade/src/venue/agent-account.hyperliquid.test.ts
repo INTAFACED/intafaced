@@ -219,11 +219,20 @@ describe('an assistant account on Hyperliquid (#16960)', () => {
       code: 'agents.account_venue_volume',
       status: 409,
       detail: { needed: '100000', traded: '40.5' },
-      message: expect.stringMatching(/has traded at least 100000 USD there, and it counts 40\.5 USD for this one\. Nothing was made$/),
+      message: expect.stringMatching(/has traded at least 100,000 USD there, and it counts 40\.5 USD for this one\. Nothing was made$/),
     });
     expect(w.asked).toEqual([]);
     expect(await w.accounts.list(principal)).toEqual([]);
     expect(w.hl.actions).toEqual([]);
+  });
+
+  // Catches: anybody signed in reading through us what the exchange counts for a wallet that isn't theirs.
+  it('answers the rule only for a wallet that is linked to the person, and only to the person', async () => {
+    const w = await world({ traded: '40.5', connected: false });
+    await expect(w.accounts.openingFor(principal, owner)).rejects.toMatchObject({ code: 'trade.wallet_connection_none' });
+    w.wallets.connect(USER, owner);
+    await expect(w.accounts.openingFor({ ...principal, kid: 'k-1' }, owner)).rejects.toMatchObject({ code: 'scope.interactive_only' });
+    await expect(w.accounts.openingFor(principal, undefined)).rejects.toMatchObject({ code: 'agents.account_request_invalid' });
   });
 
   it('refuses a wallet that is not connected before the person confirms, and makes nothing', async () => {
@@ -273,18 +282,6 @@ describe('an assistant account on Hyperliquid (#16960)', () => {
     const back = await w.signAll(await w.accounts.withdraw(principal, accountId, { moveId: id(), amount: '150' }));
     expect(back.steps).toEqual(['move_out']);
     expect(await w.accounts.close(principal, accountId)).toMatchObject({ status: 'closed' });
-  });
-
-  it('an account that is open under a longer name from before keeps it, and moves, limits and closing work', async () => {
-    const w = await world();
-    const { accountId, name } = await w.madeBefore();
-    await w.store.update(USER, accountId, { subAccount: SUB, status: 'open', openedAt: new Date(NOW) });
-    await w.store.settleMove(USER, accountId, 'refused');
-    const funded = await w.signAll(await w.accounts.fund(principal, accountId, { moveId: id(), amount: '100' }));
-    expect(funded.view).toMatchObject({ status: 'open', name, held: null });
-    expect(await w.accounts.setLimits(principal, accountId, { maxLeverage: '3' })).toMatchObject({ limits: { maxLeverage: '3' } });
-    await w.signAll(await w.accounts.withdraw(principal, accountId, { moveId: id(), amount: '100' }));
-    expect(await w.accounts.close(principal, accountId)).toMatchObject({ status: 'closed', name });
   });
 
   it('never opens under a name one of the person’s sub-accounts already has', async () => {

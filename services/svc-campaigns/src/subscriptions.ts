@@ -114,25 +114,5 @@ export function campaignSubscriptions(deps: {
         );
       },
     },
-    {
-      what: 'bank.card_cashback.earned: card cashback waits, trying again',
-      attach: async (bus) => {
-        await bus.subscribe(
-          'bankCardCashbackEarned',
-          async (earned) => {
-            if (!sagaWired) log.warn({ authorizationId: earned.authorizationId }, 'earning skipped: campaigns.reward_saga_unwired');
-            await tasks.onEarningEvent({
-              trigger: 'bank.card_cashback.earned',
-              eventId: earned.authorizationId,
-              userId: earned.userId,
-              at: earned.earnedAt,
-              values: { amount: earned.spend, cashback: earned.cashback },
-              assets: { amount: earned.assetId, cashback: earned.assetId },
-            });
-          },
-          { durable: 'campaigns-earn-card-cashback' },
-        );
-      },
-    },
   ];
 }

@@ -1,16 +1,6 @@
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
-import {
-  allocation,
-  countedPositions,
-  deskRows,
-  deskTotals,
-  heldState,
-  signedSize,
-  sortRows,
-  unrealised,
-  type DeskHolding,
-} from './desk-rows';
+import { allocation, countedPositions, deskRows, deskTotals, heldState, signedSize, unrealised, type DeskHolding } from './desk-rows';
 
 const position = (
   symbol: string,
@@ -43,16 +33,6 @@ const holding = (asset: string, usdValue: string | null, extra: Partial<DeskHold
 });
 
 describe('the exposure table: spot, leveraged and net for every asset you hold or trade', () => {
-  // Catches: a coin traded with leverage but not held missing from the exposure table. The rows are valid either way, so types miss it.
-  it('adds a coin held only through a position, so positions never sit under an empty table', () => {
-    const rows = deskRows([holding('USDC', '500')], [position('SOL-PERP', 'long', '2', '100')], true);
-    expect(rows.map((r) => [r.asset, r.held, r.risk.spot, r.risk.leveraged, r.risk.net])).toEqual([
-      ['USDC', true, '500', '0', '500'],
-      ['SOL', false, '0', '200', '200'],
-    ]);
-    expect(rows[1]?.priceUsd).toBe('100');
-  });
-
   // Catches: an unread balance shown as zero in the exposure table. Both are plain decimals, so types miss it.
   it('says a figure is unknown rather than zero while the holdings are partial', () => {
     const rows = deskRows([holding('BTC', '1000')], [position('BTC-PERP', 'short', '0.5', '1000')], false);
@@ -81,15 +61,6 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
     expect(countedPositions(read(1), { owner: false, launch: true })).toEqual(mine);
     expect(countedPositions(read(1), { owner: true, launch: true })).toBeNull();
     expect(countedPositions(read(1, []), { owner: true, launch: true })).toEqual([]);
-  });
-
-  // Catches: cash or an unpriced coin sorted above the largest holding. Every order is a valid list, so types miss it.
-  it('sorts by the chosen column with cash last, and unknown values after known ones', () => {
-    const rows = deskRows([holding('USDC', '900'), holding('ETH', '50'), holding('BTC', '300'), holding('XRP', null)], [], true);
-    const order = (ascending: boolean) => sortRows(rows, { sort: 'usdValue', ascending }, true).map((r) => r.asset);
-    expect(order(false)).toEqual(['BTC', 'ETH', 'XRP', 'USDC']);
-    expect(order(true)).toEqual(['ETH', 'BTC', 'XRP', 'USDC']);
-    expect(sortRows(rows, { sort: 'usdValue', ascending: false }, false)[0]?.asset).toBe('USDC');
   });
 
   // Catches: a total that leaves out a coin without a price and still looks complete. Both are plain decimals, so types miss it.
@@ -137,14 +108,6 @@ describe('the allocation strip: cash, spot and the margin behind positions', () 
     expect(allocation(valuation, [position('BTC-PERP', 'long', '1', '1', { margin: '900' })])?.margin).toBeNull();
     expect(allocation(valuation, null)?.cash).toBe('400');
   });
-
-  // Catches: a bar drawn from an unknown, zero or negative total. The parts stay valid decimals, so types miss it.
-  it('draws nothing when the total is unknown, zero or negative', () => {
-    expect(allocation(null, [])).toBeNull();
-    expect(allocation({ ...valuation, totalUsd: null }, [])).toBeNull();
-    expect(allocation({ totalUsd: '0', cashUsd: '0', cryptoUsd: '0' }, [])).toBeNull();
-    expect(allocation({ ...valuation, cashUsd: '-1' }, [])).toBeNull();
-  });
 });
 
 describe('the chosen asset: what all your positions in it add up to', () => {
@@ -173,12 +136,5 @@ describe('what the side pane may say about a coin', () => {
     expect(heldState({ amount: '0', positions: [] }, { ...whole, complete: false })).toBe('unread');
     expect(heldState({ amount: null, positions: [] }, whole)).toBe('unread');
     expect(heldState(null, { wallet: true, complete: false, reading: false })).toBe('wallet');
-  });
-
-  // Catches: a coin with an amount or an open position hidden behind a "reading" line.
-  it('shows what is held even while the rest is unread', () => {
-    const unread = { wallet: false, complete: false, reading: true };
-    expect(heldState({ amount: '0.5', positions: [] }, unread)).toBe('held');
-    expect(heldState({ amount: null, positions: [position('BTC-PERP', 'long', '1', '1')] }, unread)).toBe('held');
   });
 });

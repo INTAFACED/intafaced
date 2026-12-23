@@ -227,8 +227,8 @@ fn not_offered(reason: &str) -> Refusal {
     )
 }
 
-fn why(custody: &Custody<'_>, custody_layer: &str, user_id: &str) -> Option<&'static str> {
-    if money_held_by(custody.partner, user_id, custody_layer) != "partner" {
+fn why(custody: &Custody<'_>, user_id: &str) -> Option<&'static str> {
+    if money_held_by(custody.partner, user_id) != "partner" {
         return Some("the partner does not hold this person’s cash");
     }
     let sw = custody.partner?.switches(user_id);
@@ -241,13 +241,7 @@ fn why(custody: &Custody<'_>, custody_layer: &str, user_id: &str) -> Option<&'st
     None
 }
 
-pub fn offers(
-    legs: Option<&CashLegs>,
-    custody: &Custody<'_>,
-    custody_layer: &str,
-    user_id: &str,
-    now: Instant,
-) -> Json {
+pub fn offers(legs: Option<&CashLegs>, custody: &Custody<'_>, user_id: &str, now: Instant) -> Json {
     let wrap = |offers: Vec<Json>, reason: Option<&str>| {
         Json::obj([
             ("offers", Json::Array(offers)),
@@ -257,7 +251,7 @@ pub fn offers(
     let Some(legs) = legs.filter(|_| custody.partner.is_some()) else {
         return wrap(Vec::new(), Some(NONE_HERE));
     };
-    if let Some(reason) = why(custody, custody_layer, user_id) {
+    if let Some(reason) = why(custody, user_id) {
         return wrap(Vec::new(), Some(reason));
     }
     let Some(bank) = custody.bank_for(user_id) else {
@@ -371,7 +365,6 @@ impl CashLegs {
     pub fn carry(
         &self,
         custody: &Custody<'_>,
-        custody_layer: &str,
         user_id: &str,
         ask: &Ask,
         now: Instant,
@@ -380,13 +373,12 @@ impl CashLegs {
             .carrying
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.carry_one(custody, custody_layer, user_id, ask, now)
+        self.carry_one(custody, user_id, ask, now)
     }
 
     fn carry_one(
         &self,
         custody: &Custody<'_>,
-        custody_layer: &str,
         user_id: &str,
         ask: &Ask,
         now: Instant,
@@ -424,7 +416,7 @@ impl CashLegs {
             }
             return self.finish(prior, now);
         }
-        if let Some(reason) = why(custody, custody_layer, user_id) {
+        if let Some(reason) = why(custody, user_id) {
             return Err(not_offered(reason));
         }
         let Some(rate) = self
@@ -637,9 +629,9 @@ mod tests {
             store: &store,
         };
         let (a, b) = std::thread::scope(|s| {
-            let first = s.spawn(|| legs.carry(&custody, "off", "u1", &ask, Instant(2_000)));
+            let first = s.spawn(|| legs.carry(&custody, "u1", &ask, Instant(2_000)));
             asked.recv_timeout(Duration::from_secs(10)).unwrap();
-            let second = s.spawn(|| legs.carry(&custody, "off", "u1", &ask, Instant(2_001)));
+            let second = s.spawn(|| legs.carry(&custody, "u1", &ask, Instant(2_001)));
             let second_paid_too = asked.recv_timeout(Duration::from_millis(300)).is_ok();
             let_go.send(()).unwrap();
             if second_paid_too {

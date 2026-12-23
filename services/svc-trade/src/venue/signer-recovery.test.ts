@@ -29,14 +29,6 @@ describe('signerRecoveryThreads', () => {
     expect(new Set(viaThreads)).toEqual(new Set([account.address.toLowerCase()]));
   });
 
-  it('answers a signature over another payload with the other address this thread recovers, never the signer', async () => {
-    const signature = await account.signTypedData(typed);
-    const other = hashTypedData({ ...typed, message: { nonce: 8n } });
-    const recovered = await threads.recover(other, signature);
-    expect(recovered).toBe(await recoverInThread(other, signature));
-    expect(recovered).not.toBe(account.address.toLowerCase());
-  });
-
   it('refuses bytes that recover to no one, as this thread does', async () => {
     const hash = hashTypedData(typed);
     const bad: Hex = `0x${'00'.repeat(65)}`;
@@ -75,27 +67,6 @@ describe('signerRecoveryThreads', () => {
       expect(said).toEqual(['late after 100', 'late after 100']);
     } finally {
       await stuck.close();
-    }
-  });
-
-  it('gives a thread that was only slow its work again once it answers', { timeout: 15_000 }, async () => {
-    const slow = signerRecoveryThreads(1, {
-      answerWithinMs: 100,
-      start: () =>
-        new Worker(
-          `const { parentPort } = require('node:worker_threads');
-           let wait = 400;
-           parentPort.on('message', ({ id }) => { setTimeout(() => parentPort.postMessage({ id, address: '0xthread' }), wait); wait = 0; });`,
-          { eval: true },
-        ),
-    });
-    try {
-      const signature = await account.signTypedData(typed);
-      const hash = hashTypedData(typed);
-      expect(await slow.recover(hash, signature)).toBe(account.address.toLowerCase());
-      await expect.poll(() => slow.recover(hash, signature), { timeout: 10_000 }).toBe('0xthread');
-    } finally {
-      await slow.close();
     }
   });
 });

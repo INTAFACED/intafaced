@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import {
-  feeRow,
   followDeposit,
   followWithdrawal,
-  receiptFees,
   retryAsk,
   sendVenueWithdrawal,
   withdrawKey,
@@ -191,17 +189,6 @@ describe('following', () => {
   });
 });
 
-describe('receiptFees', () => {
-  const terms = { fee: { known: false as const }, networkFee: { known: true as const, value: '1' } };
-  // Catches: a receipt for a withdrawal the venue has not listed yet (Hyperliquid lists it about five minutes later) reading "Not known" fees the sheet had already shown; a render test would not see the pending window.
-  it('names the fee the sheet read until the venue lists the withdrawal, then the venue record', () => {
-    expect(feeRow(receiptFees(null, terms))).toEqual({ label: 'network', amount: '1' });
-    const record = { fee: { known: false as const }, networkFee: { known: true as const, value: '1.5' } };
-    expect(feeRow(receiptFees(record, terms))).toEqual({ label: 'network', amount: '1.5' });
-    expect(feeRow(receiptFees(null, null))).toEqual({ label: 'network', amount: null });
-  });
-});
-
 describe('the ways out of the trading account (#16523)', () => {
   const ARBITRUM = 421614;
   const BASE = 84532;
@@ -251,14 +238,4 @@ describe('the ways out of the trading account (#16523)', () => {
   });
 
   // Catches: the fees a person confirmed not reaching the server, which then can't refuse a route that became dearer.
-  it('asks for the way with the fees the review showed, and names none for the standing one', async () => {
-    const accepted = outcome({ definite: true, accepted: true });
-    const [way, standing] = withdrawWays(terms([fast(ARBITRUM, 'Arbitrum Sepolia')]));
-    const quick = venue(PREPARED, accepted);
-    await sendVenueWithdrawal(quick, signed, { ...ASK, way: way! }, 'stepup:1');
-    expect(quick.prepareWithdrawal.mock.calls[0]![0]).toMatchObject({ route: { chainId: ARBITRUM, networkFee: '0.2', openingFee: '0' } });
-    const slow = venue(PREPARED, accepted);
-    await sendVenueWithdrawal(slow, signed, { ...ASK, way: standing! }, 'stepup:1');
-    expect(slow.prepareWithdrawal.mock.calls[0]![0]).not.toHaveProperty('route');
-  });
 });

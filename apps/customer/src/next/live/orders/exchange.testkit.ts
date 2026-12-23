@@ -69,8 +69,12 @@ export function exchange() {
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
     cancelsPerAction: 20,
+    /** What the exchange takes from an order that trades at once, in hundredths of a percent. */
+    taker: '4.5',
     /** How many reads still show a position after it closed. */
     slow: 0,
+    /** How many reads of its fills don't show the last ones yet. */
+    fillsBehind: 0,
     submits: 0,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
@@ -96,6 +100,7 @@ export function exchange() {
     const amount = o.reduceOnly ? min(most, open) : most;
     if (amount <= ZERO) return o;
     const is = was + way * amount;
+    const before = entry.get(o.symbol) ?? ZERO;
     if (was === ZERO || was > ZERO !== is > ZERO) entry.set(o.symbol, at);
     else if (abs(is) > abs(was)) entry.set(o.symbol, (abs(was) * entry.get(o.symbol)! + amount * at) / abs(is));
     size.set(o.symbol, is);
@@ -106,8 +111,9 @@ export function exchange() {
       side: o.side,
       amount: str(amount),
       price: str(at),
-      positionBefore: str(abs(was)),
-      realisedPnl: '0',
+      venueClientOrderId: o.venueClientOrderId,
+      positionBefore: str(was),
+      realisedPnl: open === ZERO ? null : str(was > ZERO ? times(sub(at, before), amount) : times(sub(before, at), amount)),
       venueFee: str((value * 45n) / 100_000n),
       builderFee: str(value / 10_000n),
       filledAt: now(),
@@ -186,6 +192,7 @@ export function exchange() {
     const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
     const limit = dec(intent.price)!;
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;
+    if (intent.timeInForce === 'ALO' && crosses) return refusal('venue_rejected', 'Post only order would have immediately matched');
     const part = fault === 'nothing' || !crosses ? ZERO : fault === 'half' ? roundLot(amount / 2n, symbol) : amount;
     let done = trade(o, meets, part);
     if (intent.timeInForce === 'IOC' && live(done)) done = { ...done, status: 'canceled', remaining: '0' };
@@ -226,6 +233,7 @@ export function exchange() {
         ],
       };
     }
+    if (intent.kind === 'cancel_order') return cancel(intent.venueClientOrderId!, intent.symbol);
     if (intent.kind === 'cancel_orders')
       return { ...accepted(null), legs: intent.orders!.map((o) => cancel(o.venueClientOrderId!, o.symbol)) };
     if (intent.kind === 'move') {
@@ -293,11 +301,11 @@ export function exchange() {
         maxLeverageBps: 500_000,
         marginModes: ['cross', 'isolated'],
         orderTypes: ['market', 'limit'],
-        timeInForce: ['GTC', 'IOC'],
+        timeInForce: ['GTC', 'IOC', 'ALO'],
         triggerSources: ['mark'],
         marginAssets: ['USDC'],
         mark: { known: true, value: str(price.get(one.symbol)!) },
-        takerFeeBps: { known: true, value: '4.5' },
+        takerFeeBps: { known: true, value: state.taker },
         makerFeeBps: { known: true, value: '1.5' },
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
@@ -313,7 +321,11 @@ export function exchange() {
       }),
     positions: read(positions),
     openOrders: read(() => [...orders.values()].filter(live)),
-    fills: read(() => fills),
+    fills: async (_owner: string, since: string) => {
+      const hidden = state.fillsBehind > 0 ? 1 : 0;
+      state.fillsBehind -= hidden;
+      return as(fills.slice(0, fills.length - hidden).filter((one) => String(one.filledAt) >= since));
+    },
     fundingPayments: read(() => []),
     entryExits: async () => ok({ exits: [] }),
     accountSummary: read(() => ({
@@ -368,7 +380,7 @@ export function exchange() {
       const key = `trigger-move:${id}:${one.triggerPrice}:${amount}`;
       const placed = orders.get(venueClientOrderId('sim', key));
       if (placed && live(placed)) {
-        const intent = { kind: 'cancel_orders', orders: [{ symbol: one.symbol, venueClientOrderId: id }] } as Intent;
+        const intent = { kind: 'cancel_order', symbol: one.symbol, venueClientOrderId: id } as Intent;
         return ok({ does: 'cancel', next: 'done', ...keep(`trigger-move:cancel:${id}:${one.triggerPrice}`, intent) });
       }
       const intent = {
@@ -499,6 +511,8 @@ export function exchange() {
   return {
     state,
     faults,
+    /** What a page asks them itself. */
+    asked: { venue: venue as never, api },
     orders,
     took,
     priceTo,

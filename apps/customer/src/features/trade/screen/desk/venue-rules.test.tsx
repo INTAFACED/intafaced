@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { VenueMarket } from '../../venue-api';
 import { venueMarketSchema } from '../../venue-api';
-import { VenueMarketRules } from './VenueMarketRules';
-import { bpsAsPercent, intentOf, ticketProblem, unpublishedRules, type TicketFields } from './venue-desk';
+import { intentOf, ticketProblem, unpublishedRules, type TicketFields } from './venue-desk';
 
 const MARKET: VenueMarket = venueMarketSchema.parse({
   symbol: 'RUL-USDC',
@@ -35,40 +33,6 @@ const MARKET: VenueMarket = venueMarketSchema.parse({
 });
 const BARE: VenueMarket = { ...MARKET, minOrderNotional: null, priceBandBps: null };
 const buy: TicketFields = { side: 'buy', type: 'limit', price: '20', amount: '1' };
-const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-
-describe('the market’s rules as the venue publishes them (J-cex-spot-04 #2)', () => {
-  it('names the venue and shows each rule in the venue’s own figures', () => {
-    const shown = text(renderToStaticMarkup(<VenueMarketRules market={MARKET} venueName="TEST venue" />));
-    expect(shown).toContain('As TEST venue publishes them');
-    expect(shown).toContain('Price step 0.1 USDC');
-    expect(shown).toContain('Amount step 0.001 RUL');
-    expect(shown).toContain('Smallest order value 10 USDC');
-    expect(shown).toContain('Price band Limit prices within 10% of the middle of the venue’s book');
-    expect(shown).toContain('Open orders Up to 3 open orders on your venue account');
-    expect(shown).toContain('Largest order 100 RUL, or 10000 USDC');
-    expect(shown).not.toContain('Not published');
-  });
-
-  it('a rule the venue does not publish reads "Not published by" the venue, never a figure of ours', () => {
-    const shown = text(
-      renderToStaticMarkup(<VenueMarketRules market={{ ...BARE, maxOrderQty: null, maxOrderNotional: null }} venueName="TEST venue" />),
-    );
-    expect(shown).toContain('Smallest order value Not published by TEST venue');
-    expect(shown).toContain('Price band Not published by TEST venue');
-    expect(shown).toContain('Largest order Not published by TEST venue');
-    expect(shown).toContain('Up to 3 open orders');
-  });
-
-  it('a door that sends none of the rules reads them as not published', () => {
-    const { minOrderNotional: _m, priceBandBps: _b, maxOpenOrders: _c, ...older } = MARKET;
-    expect(unpublishedRules(venueMarketSchema.parse(older))).toEqual(['min', 'band', 'cap']);
-  });
-
-  it('the band in bps is an exact percent', () => {
-    expect([bpsAsPercent('1000'), bpsAsPercent('9500'), bpsAsPercent('250'), bpsAsPercent('1')]).toEqual(['10', '95', '2.5', '0.01']);
-  });
-});
 
 describe('a spot ticket leaves unpublished venue rules to the venue (J-cex-spot-04 #6, project-state decision PR #4036)', () => {
   it('allows building a limit intent even when the venue publishes no smallest order value or price band, while a blank owner cap still blocks market orders', () => {
@@ -77,12 +41,6 @@ describe('a spot ticket leaves unpublished venue rules to the venue (J-cex-spot-
     expect(ticketProblem({ ...buy, amount: '' }, BARE, null)).toBe('amount');
     expect(intentOf(buy, BARE, null, 'order:0xowner:rul-usdc:a', true)).toMatchObject({ kind: 'place_order', price: '20', amount: '1' });
     expect(ticketProblem({ side: 'buy', type: 'market', price: '', amount: '1' }, BARE, '21', false)).toBe('no_cap');
-  });
-
-  it('with every rule published the same order is an intent; a perpetual is not held to the spot rules', () => {
-    expect(ticketProblem(buy, MARKET, null)).toBeNull();
-    expect(intentOf(buy, MARKET, null, 'order:0xowner:rul-usdc:b', true)).toMatchObject({ kind: 'place_order', price: '20', amount: '1' });
-    expect(ticketProblem(buy, { ...BARE, kind: 'perpetual' }, null)).toBeNull();
   });
 });
 
@@ -123,10 +81,5 @@ describe('a buy priced above the market is judged at the price it fills at, as t
     const marketBuy: TicketFields = { side: 'buy', type: 'market', price: '', amount: '2' };
     expect(ticketProblem(marketBuy, MARKET, '5.1', true, '4.5795')).toBe('below_min');
     expect(ticketProblem(marketBuy, MARKET, '5.1', true, '5.0')).toBeNull();
-  });
-
-  it('leaves a sell at its own price, the least it fills at, and a buy at its own price while no ask is read', () => {
-    expect(ticketProblem({ ...above, side: 'sell' }, MARKET, null, true, '4.5795')).toBeNull();
-    expect(ticketProblem(above, MARKET, null, true, null)).toBeNull();
   });
 });

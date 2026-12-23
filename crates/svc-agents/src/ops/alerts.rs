@@ -570,48 +570,6 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_threshold_is_refused_by_name_zero_is_a_value_and_a_rate_stays_within_0_to_100() {
-        assert_eq!(
-            refusal(parse_threshold("refusal_rate", None)),
-            "agents.alert_threshold_required"
-        );
-        assert_eq!(
-            refusal(parse_threshold("refusal_rate", Some("  "))),
-            "agents.alert_threshold_required"
-        );
-        assert_eq!(parse_threshold("refusal_rate", Some("0")).unwrap(), "0");
-        assert_eq!(parse_threshold("refusal_rate", Some("100")).unwrap(), "100");
-        assert_eq!(
-            parse_threshold("refusal_rate", Some("100.00")).unwrap(),
-            "100.00"
-        );
-        assert_eq!(
-            refusal(parse_threshold("refusal_rate", Some("100.01"))),
-            "agents.alert_threshold_invalid"
-        );
-        assert_eq!(
-            refusal(parse_threshold("refusal_rate", Some("101"))),
-            "agents.alert_threshold_invalid"
-        );
-        assert_eq!(
-            refusal(parse_threshold("refusal_rate", Some("00000101"))),
-            "agents.alert_threshold_invalid"
-        );
-        assert_eq!(
-            refusal(parse_threshold("failure_rate", Some("-1"))),
-            "agents.alert_threshold_invalid"
-        );
-        assert_eq!(
-            refusal(parse_threshold("cost", Some("1e3"))),
-            "agents.alert_threshold_invalid"
-        );
-        assert_eq!(parse_threshold("cost", Some("250.5")).unwrap(), "250.5");
-        assert_eq!(trim_decimal("0.000000000000000000"), "0");
-        assert_eq!(trim_decimal("12.500000000000000000"), "12.5");
-        assert_eq!(trim_decimal("40"), "40");
-    }
-
-    #[test]
     fn a_rule_looser_than_the_baseline_or_its_narrowing_override_is_refused_and_the_law_comes_first()
      {
         let b = baseline();

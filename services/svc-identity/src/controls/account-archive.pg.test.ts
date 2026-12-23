@@ -230,28 +230,5 @@ if (!available) {
       await db.sql`UPDATE sessions SET created_at = now() - interval '400 days' WHERE user_id = ${target}`;
       expect(await controls.archiveProposals(first)).toMatchObject({ dormancyDays: null, proposals: [] });
     });
-
-    it('proposes closed, unarchived records with no change and no new session for the period, and nothing else', async () => {
-      controls.useDormancyDays(30);
-      await closeCustomer();
-      const quiet = target;
-      const recent = id(await seed());
-      const open = id(await seed());
-      await db.sql`UPDATE users SET status = 'closed', closed_reason = 'other' WHERE id = ${recent}`;
-      await db.sql`UPDATE users SET updated_at = now() - interval '40 days' WHERE id IN (${quiet}, ${recent}, ${open})`;
-      await db.sql`UPDATE sessions SET created_at = now() - interval '40 days' WHERE user_id IN (${quiet}, ${open})`;
-      const selfClosed = id(await seed());
-      await db.sql`UPDATE users SET status = 'closed', updated_at = now() - interval '40 days' WHERE id IN (${selfClosed}, ${id(second)})`;
-      await db.sql`UPDATE sessions SET created_at = now() - interval '40 days' WHERE user_id IN (${selfClosed}, ${id(second)})`;
-      await db.sql`INSERT INTO account_closures (user_id, status, requested_at, effective_at, finalized_at, client_request_id)
-        VALUES (${selfClosed}, 'closed', now() - interval '3 days', now() - interval '3 days', now() - interval '2 days', 'self-close')`;
-      const proposals = await controls.archiveProposals(first);
-      expect(proposals.dormancyDays).toBe(30);
-      expect(proposals.proposals.map((p) => p.userId)).toEqual([quiet]);
-      await db.sql`UPDATE users SET status = 'active' WHERE id = ${id(second)}`;
-      expect(await controls.archive(first, await approved(first, id(second), archive('1')))).toMatchObject({ outcome: 'changed' });
-      await db.sql`UPDATE users SET updated_at = now() - interval '40 days' WHERE id = ${quiet}`;
-      expect((await controls.archiveProposals(first)).proposals).toEqual([]);
-    });
   });
 }

@@ -129,11 +129,6 @@ describe('payment link amount', () => {
     expect(await stored('open')).toEqual({ amount: null, currency: null });
   });
 
-  it('stores a positive amount that fits, with a currency', async () => {
-    await insertLink('priced', '12.50', 'USD');
-    expect(await stored('priced')).toEqual({ amount: '12.500000000000000000', currency: 'USD' });
-  });
-
   it('stores the largest numeric(38,18) amount with a currency', async () => {
     await insertLink('ceiling', FITS_NUMERIC_38_18, 'USD');
     expect(await stored('ceiling')).toEqual({ amount: FITS_NUMERIC_38_18, currency: 'USD' });

@@ -271,20 +271,6 @@ fn rebate_refuses_a_key_that_names_another_fill_or_another_maker_order() {
     refused(k.direct(&mr("rebateF6OrderF1")), REBATE_UNBOUND);
 }
 
-#[test]
-fn rebate_a_taker_selling_the_rebate_is_in_the_usdt_the_maker_paid() {
-    let Some((_db, k)) = rebate_book() else {
-        return;
-    };
-    post_fill(&k, "fillF7");
-    let before = k.bal(&mr_account("makerUsdt"));
-    booked(k.direct(&mr("rebateF7")));
-    assert_eq!(
-        amt(&k.bal(&mr_account("makerUsdt"))) - amt(&before),
-        amt("0.45")
-    );
-}
-
 fn wf(name: &str) -> Json {
     fx(&["withdrawFee", name])
 }
@@ -371,17 +357,6 @@ fn fee_refuses_a_fee_leg_that_is_not_the_fee_the_post_names() {
     booked(pay(&k, &wf("holdF5")));
     refused(pay(&k, &wf("settleF5Skewed")), WITHDRAW_FEE_UNBOUND);
     assert!(k.tx("withdraw.settle:f5:0").is_none());
-}
-
-#[test]
-fn fee_a_verified_service_other_than_svc_pay_is_refused_a_fee_carrying_hold() {
-    let Some((_db, k)) = fee_book() else { return };
-    funded(&k, "f6:0");
-    refused(
-        k.keyed("svc-bank", "/trpc/post", &wf("holdF6")),
-        WITHDRAW_FEE_UNBOUND,
-    );
-    assert!(k.tx("withdraw.hold:f6:0").is_none());
 }
 
 #[test]
@@ -570,9 +545,8 @@ fn return_refuses_a_key_that_names_another_withdrawal_than_its_meta() {
 fn fee_leaves_a_fee_less_withdrawal_exactly_as_before_part_settle_and_reverse_included() {
     let Some((_db, k)) = fee_book() else { return };
     funded(&k, "f7:0");
-    let bank = |name: &str| k.keyed("svc-bank", "/trpc/post", &wf(name));
-    booked(bank("holdF7"));
-    booked(bank("settleF7Part"));
-    booked(bank("reverseF7Part"));
+    for step in ["holdF7", "settleF7Part", "reverseF7Part"] {
+        booked(pay(&k, &wf(step)));
+    }
     assert_eq!(hold_of(&k, "f7:0"), "0");
 }

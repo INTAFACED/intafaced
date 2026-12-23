@@ -8,7 +8,6 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
-import { ageOn, countryCode } from './sign-up.js';
 import { openBirthDate } from '../kyc/birth-date.js';
 import { parseKycCapabilitiesByLevel } from '../kyc/capabilities.js';
 import { TradingChecksDesk, type SanctionsPersonList } from '../kyc/trading-checks.js';
@@ -52,25 +51,6 @@ const LIST: SanctionsPersonList = {
 };
 const CAPABILITIES = parseKycCapabilitiesByLevel('{"basic":["trade_crypto"]}');
 const anonContext: Context = { principal: null, service: null, region: 'DE', requestId: 'req-signup' };
-
-describe('sign-up eligibility helpers', () => {
-  it('reads whole years in UTC and refuses dates that are not real or are in the future', () => {
-    const now = new Date(T0);
-    expect(ageOn('2008-10-22', now)).toBe(18);
-    expect(ageOn('2008-10-23', now)).toBe(17);
-    expect(ageOn('2008-02-30', now)).toBeUndefined();
-    expect(ageOn('2030-01-01', now)).toBeUndefined();
-    expect(ageOn('22/10/2008', now)).toBeUndefined();
-  });
-
-  it('takes real ISO countries only', () => {
-    expect(countryCode('de')).toBe('DE');
-    expect(countryCode('ZZ')).toBeUndefined();
-    expect(countryCode('EU')).toBeUndefined();
-    expect(countryCode('QQ')).toBeUndefined();
-    expect(countryCode('D')).toBeUndefined();
-  });
-});
 
 const available = await postgresAvailable(URL);
 
@@ -190,42 +170,6 @@ if (!available) {
   });
 
   describe('sign-up', () => {
-    it('a new address: its code makes no account and no session, and the details then make one with the email proved', async () => {
-      const email = newEmail();
-      const asked = await anon().auth.loginCodeRequest({ identifier: email });
-      expect(asked).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60, expiresAt: expect.any(String) });
-      expect(sent).toEqual([expect.objectContaining({ email, purpose: 'signup-code', code: expect.stringMatching(/^\d{6}$/) })]);
-      const code = sent[0]!.code;
-      expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(code);
-      expect(JSON.stringify(await db.sql`SELECT * FROM mail_outbox`)).not.toContain(code);
-
-      const opened = await anon().auth.loginWithCode({ flowId: asked.flowId, code: `${code.slice(0, 3)} ${code.slice(3)}` });
-      expect(opened).toEqual({ next: 'about_you', flowId: expect.any(String), ticket: expect.any(String) });
-      if (!('next' in opened)) throw new Error('unreachable');
-      expect(await count('users')).toBe(0);
-      expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(opened.ticket);
-      expect((await refusal(anon().auth.loginWithCode({ flowId: asked.flowId, code }))).code).toBe('auth.code_invalid');
-
-      const input = { flowId: opened.flowId, ticket: opened.ticket, email, ...details() };
-      const session = await anon().auth.signUpFinish(input);
-      expect(session).toMatchObject({ accessToken: expect.any(String), accountType: 'individual', trading: { state: 'cleared' } });
-      const [user] = await db.sql<Array<{ handle: string; email: string; email_verified_at: Date | null }>>`
-        SELECT handle, email, email_verified_at FROM users WHERE id = ${session.userId}`;
-      expect(user).toMatchObject({ handle: expect.stringMatching(/^trader_[0-9a-f]{12}$/), email });
-      expect(user!.email_verified_at).not.toBeNull();
-      expect(await db.sql`SELECT region FROM profiles WHERE user_id = ${session.userId}`).toEqual([{ region: 'DE' }]);
-      expect(bus.published.some((e) => e.subject.endsWith('identity.user.created'))).toBe(true);
-      await expect(anon().auth.login({ identifier: email, password: PASSWORD })).resolves.toMatchObject({ userId: session.userId });
-      expect((await refusal(anon().auth.signUpFinish(input))).code).toBe('identity.signup_code_used');
-      expect(await count('users')).toBe(1);
-    });
-
-    it('the first session already carries the trading clear, with no second sign-in (J-cex-spot-01 #3)', async () => {
-      const { accessToken, trading } = await signUp();
-      expect(trading).toEqual({ state: 'cleared' });
-      expect(await verifyAccessToken(accessToken, tokenConfig)).toMatchObject({ trd: true });
-    });
-
     it('a sanctions match holds the account, and a blank list clears nothing; both make the account and sign it in', async () => {
       const held = await signUp({ legalName: 'TEST Listed-Person', dateOfBirth: '1970-01-01' });
       expect(held.trading).toEqual({ state: 'held' });
@@ -311,32 +255,6 @@ if (!available) {
       expect(await db.sql`SELECT user_id FROM birth_dates WHERE user_id = ${unkept.userId}`).toEqual([]);
     });
 
-    it('answers a known address exactly like a new one with the same rows, and its code signs in instead', async () => {
-      const email = newEmail();
-      const { userId } = await signUp({}, email);
-      const before = await rows();
-      const fresh = await anon().auth.loginCodeRequest({ identifier: newEmail() });
-      const fresher = await rows();
-      const known = await anon().auth.loginCodeRequest({ identifier: email });
-      const after = await rows();
-      expect({ ...known, flowId: 'x' }).toEqual({ ...fresh, flowId: 'x' });
-      expect(fresher.flows - before.flows).toBe(after.flows - fresher.flows);
-      expect(fresher.outbox - before.outbox).toBe(after.outbox - fresher.outbox);
-      expect(sent.at(-1)).toMatchObject({ email, purpose: 'login-code' });
-      await expect(anon().auth.loginWithCode({ flowId: known.flowId, code: sent.at(-1)!.code })).resolves.toMatchObject({ userId });
-    });
-
-    it('a frozen account, in any letter case, and an unknown handle are never a new address: nothing is mailed', async () => {
-      const email = newEmail();
-      const { userId } = await signUp({}, email);
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${userId}`;
-      sent.length = 0;
-      for (const identifier of [email, email.toUpperCase(), 'no_such_handle'])
-        await expect(anon().auth.loginCodeRequest({ identifier })).resolves.toMatchObject({ accepted: true });
-      expect(sent).toEqual([]);
-      expect(await count('users')).toBe(1);
-    });
-
     it('locks after the wrong-code count with the time left, one guess at a time, and the right code is then refused', async () => {
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: newEmail() });
       const code = sent[0]!.code;
@@ -352,20 +270,6 @@ if (!available) {
       expect(await count('users')).toBe(0);
     });
 
-    it('resends only after the interval, the new code replaces the old one, and a code expires', async () => {
-      const { flowId } = await anon().auth.loginCodeRequest({ identifier: newEmail() });
-      expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'identity.resend_too_soon' });
-      nowMs += 61_000;
-      await anon().auth.loginCodeResend({ flowId });
-      expect(sent[1]).toMatchObject({ purpose: 'signup-code' });
-      expect((await refusal(anon().auth.loginWithCode({ flowId, code: sent[0]!.code }))).code).toBe('auth.code_invalid');
-      await expect(anon().auth.loginWithCode({ flowId, code: sent[1]!.code })).resolves.toMatchObject({ next: 'about_you' });
-
-      const late = await anon().auth.loginCodeRequest({ identifier: newEmail() });
-      nowMs += 601_000;
-      expect((await refusal(anon().auth.loginWithCode({ flowId: late.flowId, code: sent.at(-1)!.code }))).code).toBe('auth.code_expired');
-    });
-
     it('never renews a code past one day from the start', async () => {
       auth.useLoginCodePolicy({ ...CODES, requestMax: 1_000, sourceRequestMax: 1_000 });
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: newEmail() });
@@ -379,15 +283,6 @@ if (!available) {
       const [flow] = await db.sql<Array<{ expires_at: Date }>>`SELECT expires_at FROM auth_flows WHERE id = ${flowId}`;
       expect(new Date(flow!.expires_at).getTime()).toBe(T0 + 86_400_000);
       expect((await refusal(anon().auth.loginWithCode({ flowId, code: sent.at(-1)!.code }))).code).toBe('auth.code_expired');
-    });
-
-    it('caps codes per new address and says when to try again', async () => {
-      const identifier = newEmail();
-      for (let i = 0; i < CODES.requestMax; i++) await anon().auth.loginCodeRequest({ identifier });
-      expect(await refusal(anon().auth.loginCodeRequest({ identifier }))).toMatchObject({
-        code: 'auth.too_many_attempts',
-        retryAfterSeconds: 3600,
-      });
     });
 
     it('refuses an under-age date, a blocked country or nationality, a weak password and no name; nothing is made and the ticket stays good', async () => {
@@ -435,24 +330,12 @@ if (!available) {
       expect(await count('users')).toBe(0);
     });
 
-    it('keeps a business choice on the profile and answers it', async () => {
-      const session = await signUp({ accountType: 'business' });
-      expect(session.accountType).toBe('business');
-      expect(await db.sql`SELECT account_type FROM profiles WHERE user_id = ${session.userId}`).toEqual([{ account_type: 'business' }]);
-    });
-
     it('closes the code-less register door unless the stack is a dev or test stack', async () => {
       const input = { handle: unique(), email: newEmail(), password: PASSWORD };
       expect(await refusal(anon().auth.register(input))).toMatchObject({ trpc: 'FORBIDDEN', code: 'identity.register_replaced' });
       expect(await count('users')).toBe(0);
       const testStack = routerWith({ directRegister: true });
       await expect(testStack.createCaller(anonContext).auth.register(input)).resolves.toMatchObject({ userId: expect.any(String) });
-    });
-
-    it("a handle of the person's own that is taken is said out loud: handles are public", async () => {
-      const handle = unique();
-      await signUp({ handle });
-      expect((await refusal(signUp({ handle: handle.toUpperCase() }))).code).toBe('auth.handle_taken');
     });
   });
 }

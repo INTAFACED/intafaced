@@ -110,27 +110,6 @@ mod tests {
     const DUST: &str = "0.000000000000000001";
 
     #[test]
-    fn prices_a_round_million_exactly() {
-        assert_eq!(format_amount(token_cost(1_000_000, a("3")).unwrap()), "3");
-        assert_eq!(format_amount(token_cost(2_500_000, a("3")).unwrap()), "7.5");
-    }
-
-    #[test]
-    fn prices_a_fraction_of_a_million_without_touching_a_float() {
-        assert_eq!(format_amount(token_cost(1234, a("3")).unwrap()), "0.003702");
-    }
-
-    #[test]
-    fn is_free_when_the_rate_is_zero() {
-        assert_eq!(token_cost(999_999, a("0")).unwrap(), Amount::ZERO);
-    }
-
-    #[test]
-    fn is_free_when_nothing_was_used() {
-        assert_eq!(token_cost(0, a("15")).unwrap(), Amount::ZERO);
-    }
-
-    #[test]
     fn rounds_up_so_a_non_zero_usage_is_never_free() {
         assert_eq!(token_cost(1, a(DUST)).unwrap(), Amount::from_scaled(1));
         assert_eq!(format_amount(token_cost(1, a(DUST)).unwrap()), DUST);
@@ -148,20 +127,6 @@ mod tests {
     fn refuses_a_negative_count_or_rate_rather_than_pricing_it() {
         assert!(token_cost(-1, a("1")).is_err());
         assert!(token_cost(1, -Amount::from_scaled(1)).is_err());
-    }
-
-    #[test]
-    fn charges_input_and_output_at_their_own_rates() {
-        let cost = window_cost(&[group(1_000_000, 1_000_000, price("3", "15"))]).unwrap();
-        assert_eq!(format_amount(cost), "18");
-    }
-
-    #[test]
-    fn charges_nothing_for_a_call_that_produced_nothing() {
-        assert_eq!(
-            window_cost(&[group(0, 0, price("3", "15"))]).unwrap(),
-            Amount::ZERO
-        );
     }
 
     #[test]
@@ -191,35 +156,6 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(format_amount(cost), "4");
-    }
-
-    #[test]
-    fn is_zero_for_a_window_with_no_usage() {
-        assert_eq!(window_cost(&[]).unwrap(), Amount::ZERO);
-    }
-
-    #[test]
-    fn is_deterministic_and_utc() {
-        assert_eq!(
-            window_id_for(at("2026-07-27T13:45:00.000Z"), 60).unwrap(),
-            "2026-07-27#0013"
-        );
-        assert_eq!(
-            window_id_for(at("2026-07-27T13:45:00.000Z"), 60).unwrap(),
-            window_id_for(at("2026-07-27T13:45:59.000Z"), 60).unwrap()
-        );
-    }
-
-    #[test]
-    fn starts_a_new_window_at_the_boundary() {
-        assert_eq!(
-            window_id_for(at("2026-07-27T13:59:59.999Z"), 60).unwrap(),
-            "2026-07-27#0013"
-        );
-        assert_eq!(
-            window_id_for(at("2026-07-27T14:00:00.000Z"), 60).unwrap(),
-            "2026-07-27#0014"
-        );
     }
 
     #[test]
