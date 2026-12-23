@@ -132,6 +132,32 @@ describe('header search: where a page lives and the Help group', () => {
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('searchKb'))).toBe(true);
   });
 
+  // Catches: the box asking help between two letters of a line it should still wait with, or claiming it found nothing meanwhile.
+  it('asks help nothing while three or more words are all on the BIP-39 list, and asks again from the first word that isn’t', async () => {
+    vi.useFakeTimers();
+    await mount(3);
+    const typed = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    const asked = () => fetcher.mock.calls.map(([url]) => decodeURIComponent(String(url))).filter((url) => url.includes('searchKb'));
+    for (let end = 1; end <= typed.length; end += 1) {
+      await type(typed.slice(0, end));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    }
+    expect(asked().some((url) => url.includes('abandon ability'))).toBe(true);
+    expect(asked().filter((url) => /abandon ability a/.test(url))).toEqual([]);
+
+    await type('cancel limit order');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(asked().some((url) => url.includes('cancel limit order'))).toBe(false);
+    expect(rowNames()).toContain('Open Help');
+    expect(dialogRoot().textContent).toContain('Help isn’t searched for these words alone.');
+    expect(dialogRoot().textContent).not.toContain('No results for');
+
+    await type('cancel my limit order');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(asked().some((url) => url.includes('cancel my limit order'))).toBe(true);
+    expect(rowNames()).toContain('Sign-in and account access');
+  });
+
   // Catches: a shortcut opening an unreachable Finder behind the native Buy or Convert dialog.
   it('leaves search shortcuts to an open dialog, then restores them on close', async () => {
     await mount();
