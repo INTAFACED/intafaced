@@ -33,7 +33,6 @@ use svc_agents::metering::Metering;
 use svc_agents::metering::meter;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
 use svc_agents::metering::settle;
-use svc_agents::metering::spend::{self, SetInput};
 use svc_agents::runtime::guardrails::{Refusal, parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::holds::{self, ReserveInput};
 use svc_agents::runtime::{
@@ -150,6 +149,21 @@ impl FakeLedger {
     fn available(&self, user: &str) -> String {
         format_amount(self.balance(&available_account(user)))
     }
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.by_key.contains_key(&key) {
+            return true;
+        }
+        let from = available_account(user);
+        if b.accounts.get(&from).copied().unwrap_or(Amount::ZERO) < amount {
+            return false;
+        }
+        *b.accounts.entry(from).or_default() -= amount;
+        *b.accounts.entry(format!("partner:test:{FEE}")).or_default() += amount;
+        b.by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn house(&self) -> String {
         format_amount(self.balance(&format!("house:fees:agents:{FEE}")))
     }
@@ -165,30 +179,21 @@ impl Ledger for FakeLedger {
         if let Some(tx) = b.by_key.get(&key) {
             return Ok(tx.clone());
         }
-        let Recipe::FeeCharge {
-            user_id,
+        if let Recipe::ChargeCollect {
             module,
+            partner_id,
             asset_id,
             amount,
             ..
         } = recipe
-        else {
-            return Err(LedgerError {
-                code: None,
-                message: "this suite books only the custodial fee charge".to_owned(),
-            });
-        };
-        let from = format!("user:{user_id}:available:{asset_id}");
-        if b.accounts.get(&from).copied().unwrap_or(Amount::ZERO) < *amount {
-            return Err(LedgerError {
-                code: Some("ledger.insufficient_funds".to_owned()),
-                message: format!("Insufficient funds: requested {}", format_amount(*amount)),
-            });
+        {
+            *b.accounts
+                .entry(format!("partner:{partner_id}:{asset_id}"))
+                .or_default() -= *amount;
+            *b.accounts
+                .entry(format!("house:fees:{module}:{asset_id}"))
+                .or_default() += *amount;
         }
-        *b.accounts.entry(from).or_default() -= *amount;
-        *b.accounts
-            .entry(format!("house:fees:{module}:{asset_id}"))
-            .or_default() += *amount;
         let tx = format!("tx-{}", b.by_key.len() + 1);
         b.by_key.insert(key, tx.clone());
         Ok(tx)
@@ -396,6 +401,10 @@ impl World {
             let mut m = Metering::unwired(FEE, 60);
             m.enabled = enabled;
             m.ledger = Box::new(ledger.clone());
+            m.payment = Box::new(support::TestPartner({
+                let book = ledger.clone();
+                move |key: &str, user: &str, amount| book.take(key, user, amount)
+            }));
             m.bus = Box::new(bus.clone());
             m
         };
@@ -540,20 +549,8 @@ impl World {
         meter::session_spend(&mut self.db.client(), session).unwrap()
     }
 
-    fn cap(&self, user: &str, cap: &str, key: &str) {
-        spend::set(
-            self.pool(),
-            user,
-            &SetInput {
-                asset_id: Some(FEE.to_owned()),
-                per_call: Some(cap.to_owned()),
-                per_session: Some(cap.to_owned()),
-                per_period: Some(cap.to_owned()),
-                period: Some("day".to_owned()),
-                idempotency_key: Some(key.to_owned()),
-            },
-        )
-        .unwrap();
+    fn cap(&self, user: &str, cap: &str) {
+        support::user_limit(&mut self.db.client(), user, FEE, [cap; 3], "day");
     }
 
     fn reserve(&self, session: &str, key: &str, amount: Amount, now: Instant) {
@@ -869,7 +866,7 @@ fn refuses_a_run_when_the_user_has_set_no_spend_limit_before_the_provider_is_cal
 fn holds_the_route_worst_case_commits_the_real_cost_once_and_refuses_a_second_call_past_the_cap() {
     let w = world_or_skip!();
     let worst = worst_of("quick", Some(1));
-    w.cap(USER_A, &format_amount(worst), "cap-once");
+    w.cap(USER_A, &format_amount(worst));
     let session = w.open();
     let x = w.rt(&w.gated, &w.gateway, &w.m);
     let before = w.provider.call_count();
@@ -905,7 +902,7 @@ fn an_over_cap_completion_commits_the_hold_releases_the_claim_then_refuses_the_t
         },
     );
     assert!(inflated > worst);
-    w.cap(USER_A, &cap, "over-cap");
+    w.cap(USER_A, &cap);
     let session = w.open();
     let x = w.rt(&w.gated, &gateway, &w.m);
     let before = w.provider.call_count();
@@ -944,7 +941,7 @@ fn an_over_cap_completion_commits_the_hold_releases_the_claim_then_refuses_the_t
 fn retries_an_over_cap_commit_without_calling_the_provider_again() {
     let w = world_or_skip!();
     let (gateway, worst, cap) = over_cap(&w);
-    w.cap(USER_A, &cap, "over-cap-retry");
+    w.cap(USER_A, &cap);
     let session = w.open();
     w.flaky(1, false);
     let before = w.provider.call_count();
@@ -976,7 +973,7 @@ fn retries_an_over_cap_commit_without_calling_the_provider_again() {
 fn releases_the_claim_and_the_hold_together_when_an_over_cap_commit_still_fails() {
     let w = world_or_skip!();
     let (gateway, _, cap) = over_cap(&w);
-    w.cap(USER_A, &cap, "over-cap-give-up");
+    w.cap(USER_A, &cap);
     let session = w.open();
     w.flaky(2, true);
     let before = w.provider.call_count();
@@ -999,7 +996,7 @@ fn releases_the_claim_and_the_hold_together_when_an_over_cap_commit_still_fails(
 fn releases_the_hold_when_an_over_cap_commit_cannot_be_retried() {
     let w = world_or_skip!();
     let (gateway, _, cap) = over_cap(&w);
-    w.cap(USER_A, &cap, "over-cap-release");
+    w.cap(USER_A, &cap);
     let session = w.open();
     w.flaky(2, false);
     let before = w.provider.call_count();
@@ -1026,7 +1023,7 @@ fn an_unmetered_run_commits_the_real_cost_so_the_user_cap_accumulates() {
     let cost = cost_of(&r, usage);
     assert!(cost > Amount::ZERO);
     assert!(cost < worst);
-    w.cap(USER_A, &format_amount(worst), "unmetered-accum");
+    w.cap(USER_A, &format_amount(worst));
     let session = w.open();
     let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
     let result = think(&x, &session.id, "unmetered-cost", "plan").unwrap();
@@ -1056,7 +1053,7 @@ fn an_unmetered_run_commits_the_real_cost_so_the_user_cap_accumulates() {
 fn metering_off_does_not_call_the_provider_again_on_a_committed_hold_that_no_longer_fits() {
     let w = world_or_skip!();
     let worst = worst_of("plan", None);
-    w.cap(USER_A, &format_amount(worst), "off-replay-hold");
+    w.cap(USER_A, &format_amount(worst));
     let session = w.open();
     let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
     let before = w.provider.call_count();
@@ -1082,7 +1079,7 @@ fn metering_off_does_not_call_the_provider_again_on_a_committed_hold_that_no_lon
 #[test]
 fn metering_off_repeats_a_request_id_only_after_a_new_hold_that_fits_the_committed_total() {
     let w = world_or_skip!();
-    w.cap(USER_A, "1000", "off-replay-fits");
+    w.cap(USER_A, "1000");
     let session = w.open();
     let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
     let before = w.provider.call_count();
@@ -1110,7 +1107,7 @@ fn metering_off_repeats_a_request_id_only_after_a_new_hold_that_fits_the_committ
 fn an_in_flight_hold_does_not_authorize_another_provider_call() {
     let w = world_or_skip!();
     let worst = worst_of("plan", None);
-    w.cap(USER_A, &format_amount(worst), "off-inflight");
+    w.cap(USER_A, &format_amount(worst));
     let session = w.open();
     w.reserve(&session.id, "off-inflight", worst, system_now());
     let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
@@ -1126,7 +1123,7 @@ fn an_in_flight_hold_does_not_authorize_another_provider_call() {
 #[test]
 fn concurrent_metering_off_thinks_with_one_request_id_call_the_provider_once() {
     let w = world_or_skip!();
-    w.cap(USER_A, "1000", "off-concurrent");
+    w.cap(USER_A, "1000");
     let session = w.open();
     let gate = Gated::new(&w.provider, Mode::First);
     let gated = Gateway::new(vec![gate.clone() as Arc<dyn Provider>], table());
@@ -1152,7 +1149,7 @@ fn concurrent_metering_off_thinks_with_one_request_id_call_the_provider_once() {
 #[test]
 fn reconcile_spend_holds_releases_an_old_hold_only_when_an_age_is_set() {
     let w = world_or_skip!();
-    w.cap(USER_A, "1000", "reconcile-age");
+    w.cap(USER_A, "1000");
     let session = w.open();
     w.reserve(
         &session.id,
@@ -1528,7 +1525,7 @@ fn reserve_with_person_funds_does_not_deadlock_on_a_one_connection_pool() {
     let Some(w) = World::new() else {
         return;
     };
-    w.cap(USER_A, "100", "cap:pool-deadlock");
+    w.cap(USER_A, "100");
     let session = w.open();
     let tiny = Arc::new(db::open(&w.db.url, "svc-agents", 1, false).unwrap());
     let funds = PersonFunds {
@@ -1602,7 +1599,7 @@ fn a_settle_landing_during_the_funds_read_never_lets_an_uncovered_hold_through()
     }
 
     let w = world_or_skip!();
-    w.cap(USER_A, "100", "cap:settle-race");
+    w.cap(USER_A, "100");
     let session = w.open();
     think(&w.x(), &session.id, "r-owed", "plan").unwrap();
     let owed_windows = w.count(

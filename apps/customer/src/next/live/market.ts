@@ -1,5 +1,5 @@
-import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
-import { compare, dec, str, times, ZERO } from '../../data/decimal';
+import { venueBookReadSchema, type VenueCandle } from '@intafaced/contracts/trade-venue-door';
+import { dec, str, times, ZERO } from '../../data/decimal';
 import {
   venueMarketStatesSource,
   venueModeOf,
@@ -14,9 +14,9 @@ import { coinFullName } from '../../shared/coin-names';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
-import { answered, firstStep, listing, polled, read, venue } from './services';
+import { answered, api, firstStep, listing, polled, read, venue } from './services';
 import { cell } from './cell';
-import { dayRange, queue, slippageBps } from './figures';
+import { dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { has, live, map, perKey, type Answer, type Get } from './store';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -197,24 +197,6 @@ export const quote = perKey((market): Live<Quote> =>
 
 // ---------------------------------------------------------------- the book, the prints and the candles
 
-/** Joins the levels that fall in one step: bids go down to it and asks up, so no level looks better than it is. */
-export function grouped(levels: readonly Level[], step: Dec, side: 'bids' | 'asks'): Level[] {
-  const size = dec(step);
-  if (size === null || size <= ZERO) return [...levels];
-  const joined = new Map<bigint, bigint>();
-  for (const one of levels) {
-    const price = dec(one.price);
-    const amount = dec(one.size);
-    if (price === null || amount === null) continue;
-    const down = (price / size) * size;
-    const at = side === 'asks' && down !== price ? down + size : down;
-    joined.set(at, (joined.get(at) ?? ZERO) + amount);
-  }
-  return [...joined]
-    .sort(([a], [b]) => (side === 'asks' ? compare(a, b) : compare(b, a)))
-    .map(([price, amount]) => ({ price: str(price), size: str(amount) }));
-}
-
 const wholeBook = perKey((symbol) =>
   read(`venue-book:${symbol}`, (signal) => venue.read().book(symbol, BOOK_DEPTH, signal), VENUE_POLL_MS, liveBook(symbol, BOOK_DEPTH)),
 );
@@ -224,6 +206,13 @@ export const depth = (market: MarketId): Pick<Book, 'bids' | 'asks'> | null => {
   const { data } = wholeBook(market).read();
   return data && { bids: plain(data.value.bids), asks: plain(data.value.asks) };
 };
+/** What rests far from the price is there to look at: often enough to see a wall come or go. Where nobody offers it, seldom asked. */
+const WIDE_MS = 5_000;
+const wideBook = perKey((key) => {
+  const [symbol = '', figures = ''] = key.split(' ');
+  const load = (signal: AbortSignal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures }, signal });
+  return read(`next-wide-book:${key}`, load, WIDE_MS, undefined, 60_000);
+});
 const bookOf = perKey((key): Live<Book> => {
   const [market = '', group = ''] = key.split(' ');
   return live(
@@ -231,9 +220,16 @@ const bookOf = perKey((key): Live<Book> => {
     (get) =>
       map(answered(get(wholeBook(market))), (now) => {
         const [bids, asks] = [plain(now.bids), plain(now.asks)];
-        return group
-          ? { bids: grouped(bids, group, 'bids'), asks: grouped(asks, group, 'asks') }
-          : { bids, asks, slippageBps: slippageBps({ bids, asks }) };
+        if (!group) return { bids, asks, slippageBps: slippageBps({ bids, asks }) };
+        const figures = figuresAt(bids[0]?.price ?? asks[0]?.price, group);
+        // Before a person's first step the exchange's own reads aren't theirs yet: then it is the live levels alone.
+        const wide = figures === null || get(firstStep) ? null : answered(get(wideBook(`${market} ${figures}`)));
+        const far = wide && has(wide) ? wide : null;
+        return {
+          bids: joined(bids, far ? plain(far.value.bids) : [], group, 'bids'),
+          asks: joined(asks, far ? plain(far.value.asks) : [], group, 'asks'),
+          ...(far ? { seen: far.at } : {}),
+        };
       }),
   );
 });

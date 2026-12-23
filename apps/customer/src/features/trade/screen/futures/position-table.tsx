@@ -87,11 +87,12 @@ export function StopCell({ stop, side, tick }: { stop: StopState; side: VenuePos
     const said = hideBalances ? t('Stop late') : lateWords({ side, liquidationPrice: { known: true, value: stop.late } }, stop.price, tick);
     return (
       <Explained words={said} as={<span className="pd-stop-none" data-late="" />}>
-        <TriangleAlert size={12} aria-hidden="true" />
         <span aria-hidden="true">
           {shown(fmtPrice(stop.price, tick))}
           {others}
-          <small> {t('Stop late')}</small>
+          <small>
+            <TriangleAlert size={10} /> {t('Stop late brief')}
+          </small>
         </span>
         <span className="lit-sr">{said}</span>
       </Explained>

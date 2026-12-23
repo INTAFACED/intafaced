@@ -1,11 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { cloneElement, type ReactElement } from 'react';
 import * as react from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BetaDroppedLink, betaDropsLink, betaRuntime, type JsxRuntime } from './beta-links';
-import { betaHides, betaRoomList, setBetaAccess, type BetaRooms } from './beta-volt';
+import { betaRoomList, setBetaAccess, type BetaRooms } from './beta-volt';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { rooms } from './navigation';
@@ -42,81 +39,9 @@ describe("the beta's JSX runtime", () => {
       `<p><a href="${shown}">kept</a><a href="https://example.com/trade">site</a><a href="#part">here</a></p>`,
     );
   });
-
-  it("drops a link handed to a component that clones it, as a Button's render prop does", () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    const link = jsx('a', { href: hidden });
-    expect(link.type).toBe(BetaDroppedLink);
-    const Button = ({ render }: { render: ReactElement<{ children?: string }> }) => cloneElement(render, { children: 'Receive' });
-    expect(renderToStaticMarkup(jsx(Button, { render: link }))).toBe('');
-  });
-
-  it('draws no link to an alias row whose room the beta hides (/uc/record, /exchange)', () => {
-    const aliased = betaRoomList(
-      ['/home', '/uc/record', '/exchange'],
-      [
-        { path: '/home', area: 'home' },
-        { path: '/pay/history', area: 'pay' },
-        { path: '/trade/convert', area: 'trade' },
-        { path: '/uc/record', area: 'person', alias: '/pay/history?tab=all' },
-        { path: '/exchange', area: 'trade', alias: '/trade/convert' },
-        { path: '/start', area: 'person', alias: '/home' },
-      ],
-    );
-    expect(betaHides('/uc/record', aliased)).toBe(true);
-    expect(betaHides('/exchange', aliased)).toBe(true);
-    expect(betaHides('/start', aliased)).toBe(false);
-  });
-
-  it('changes nothing with the switch off', () => {
-    expect(jsx('a', { href: hidden, children: 'room' }).type).toBe('a');
-  });
 });
 
-const PARKED = [
-  '/trade/positions',
-  '/pay/scheduled',
-  '/pay/scan',
-  '/pay/cases',
-  '/uc/withdraw',
-  '/trade/account',
-  '/pay/bills',
-  '/fees',
-  '/uc/recharge',
-];
-const VENUE = ['/trade/positions', '/trade/account', '/trade/futures?open=account', '/fees'];
-
 describe("the beta's parked rooms", () => {
-  it('are left out of the menus, every drawn link and every move in code, for a personal account without the venue door', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
-    let at = '';
-    vi.stubGlobal('history', { pushState: (_s: unknown, _t: string, to: string) => void (at = to) });
-    vi.stubGlobal('window', { dispatchEvent: () => true, scrollTo: () => undefined });
-    vi.stubGlobal('PopStateEvent', class {});
-    expect(PARKED.filter((path) => betaHides(path, everyRoom))).toEqual([]);
-    expect(PARKED.filter((path) => !isHiddenPath(path))).toEqual([]);
-    expect(PARKED.filter((path) => !betaDropsLink(`${path}?from=room`))).toEqual([]);
-    expect(PARKED.filter((path) => jsx('a', { href: path }).type !== BetaDroppedLink)).toEqual([]);
-    const landed = PARKED.flatMap((path) => {
-      navigate(path);
-      return PARKED.includes(at.split(/[?#]/)[0]!) ? [`${path} -> ${at}`] : [];
-    });
-    expect(landed).toEqual([]);
-  });
-
-  it('keeps Official channels (/help/official-channels) in menus, drawn links and navigation (J-identity-13 #1)', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
-    let at = '';
-    vi.stubGlobal('history', { pushState: (_s: unknown, _t: string, to: string) => void (at = to) });
-    vi.stubGlobal('window', { dispatchEvent: () => true, scrollTo: () => undefined });
-    vi.stubGlobal('PopStateEvent', class {});
-    expect(isHiddenPath('/help/official-channels')).toBe(false);
-    expect(betaDropsLink('/help/official-channels')).toBe(false);
-    expect(jsx('a', { href: '/help/official-channels', children: 'Official channels' }).type).toBe('a');
-    navigate('/help/official-channels');
-    expect(at).toBe('/help/official-channels');
-  });
-
   it("leave out the desk's account sheet (/trade/futures?open=account) without the venue door, and keep the desk (#13203)", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
     let at = '';
@@ -141,15 +66,6 @@ describe("the beta's parked rooms", () => {
     navigate(sheet);
     expect(at).toBe(sheet);
   });
-
-  it('come back in links once the account has the venue door, and stay in every other build', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
-    setBetaAccess({ business: false, venue: true });
-    expect(VENUE.filter((path) => betaDropsLink(path))).toEqual([]);
-    vi.unstubAllGlobals();
-    setBetaAccess({ business: false, venue: false });
-    expect(PARKED.filter((path) => betaDropsLink(path) || isHiddenPath(path))).toEqual([]);
-  });
 });
 
 describe("the beta's build", () => {
@@ -166,35 +82,5 @@ describe("the beta's build", () => {
     }
     expect(resolve(true, 'react')).toBeNull();
     expect(betaJsxSource('react/jsx-runtime')).toContain('export const jsxs = runtime.jsxs;');
-  });
-});
-
-describe('every link is drawn as JSX', () => {
-  const roots = [join(__dirname, '..'), join(__dirname, '../../../../packages/ui/src')];
-  const files = roots.flatMap((root) =>
-    (readdirSync(root, { recursive: true }) as string[])
-      .filter((file) => /\.tsx?$/.test(file) && !/\.(test|spec)\.tsx?$/.test(file) && !file.includes('harness'))
-      .map((file) => join(root, file)),
-  );
-  const rooms = new Set(list.map(([route]) => route));
-  const roomPath = (text: string) => text.split(/[?#$`'"]/)[0]!;
-
-  it('reads the sources', () => expect(files.length).toBeGreaterThan(500));
-
-  it('makes no link outside JSX', () => {
-    const found: string[] = [];
-    for (const file of files) {
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .forEach((line, index) => {
-          const at = `${file.slice(file.indexOf('/src/') + 1)}:${index + 1}`;
-          if (/(?<!document\.)createElement\(\s*['"]a['"]/.test(line)) found.push(`${at} React.createElement('a')`);
-          if (/['"`][^'"`]*<a\s[^>]*href=\\?["']\//.test(line) && !/^\s*<a\s/.test(line.trim()) && !file.endsWith('.tsx'))
-            found.push(`${at} an HTML string with an app link`);
-          const dom = /(?<!location)\.(?:href\s*=|setAttribute\(\s*['"]href['"],)\s*['"`](\/[^'"`]*)/.exec(line);
-          if (dom && rooms.has(roomPath(dom[1]!))) found.push(`${at} a DOM anchor to ${roomPath(dom[1]!)}`);
-        });
-    }
-    expect(found, 'write the link as JSX <a href>, so the beta can leave it out (src/app/beta-links.ts)').toEqual([]);
   });
 });

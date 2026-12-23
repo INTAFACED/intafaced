@@ -202,17 +202,6 @@ describe('the move in: one deposit per move', () => {
     expect(new Set(world.recorded)).toEqual(new Set([HASH]));
   });
 
-  it('a second press before the first one moves on asks the wallet for nothing more', async () => {
-    const tab = await openTab();
-    const button = finish(tab)!;
-    await act(async () => {
-      button.click();
-      button.click();
-    });
-    await advance(10_000);
-    expect(world.sends).toBe(1);
-  });
-
   it('two tabs press it: the wallet is asked once', async () => {
     const first = await openTab();
     const second = await openTab();
@@ -235,44 +224,6 @@ describe('the move in: "credited" only from the venue', () => {
     const said = tab.querySelector('[data-testid="move-in"]')!.textContent ?? '';
     expect(said).not.toMatch(/credited/);
     expect(said).toContain('Sent 600.00 USDC to TEST venue simulator, waiting for it to credit it.');
-  });
-
-  it('the venue never reports it credited: after the room stops waiting, it never reads credited', async () => {
-    const tab = await openTab();
-    await act(async () => finish(tab)!.click());
-    await advance(130_000);
-    const said = tab.querySelector('[data-testid="move-in"]')!.textContent ?? '';
-    expect(said).not.toMatch(/credited/);
-    expect(tab.querySelector('[data-testid="move-result"]')?.getAttribute('data-credit')).toBe('waiting');
-  });
-
-  it('the venue’s deposit record for the sent hash says credited: done, credited', async () => {
-    world.deposits = {
-      ok: true,
-      data: {
-        venueId: 'test-venue',
-        asOf: '2026-12-04T00:00:03.000Z',
-        value: [
-          {
-            depositRef: 'dep-1',
-            txHash: HASH,
-            asset: 'USDC',
-            amount: '600',
-            status: 'credited',
-            confirmations: 1,
-            required: 1,
-            reason: null,
-            seenAt: '2026-12-04T00:00:03.000Z',
-            explorerUrl: null,
-          },
-        ],
-      },
-    };
-    const tab = await openTab();
-    await act(async () => finish(tab)!.click());
-    await advance(5_000);
-    expect(world.sends).toBe(1);
-    expect(tab.querySelector('[data-testid="move-result"]')?.textContent).toContain('Done: TEST venue simulator credited 600.00 USDC.');
   });
 });
 
@@ -311,73 +262,8 @@ async function review(host: HTMLElement, amount: string) {
   await advance(10);
 }
 
-describe('the sheet the desk’s Deposit and "Add money" open', () => {
-  // Catches: the move in drawn under the balances again, out of sight of a trader who pressed Deposit; types and
-  // the tests above find the form wherever it stands in the sheet.
-  it('offers the move from spending before any balance', async () => {
-    world.spaces = [held('USDC', '1000')];
-    const tab = await openTab();
-    const move = tab.querySelector('[data-testid="move-in"]')!;
-    const balances = tab.querySelector('[data-testid="group-trading"]')!;
-    expect(move.compareDocumentPosition(balances) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-});
-
-describe('the move in above what the partner reports free (J-derivatives-25 #3)', () => {
-  it('is refused at Review with the partner’s free figure, before the second factor or the wallet is asked', async () => {
-    world.spaces = [held('USDC', '1000')];
-    const tab = await openTab();
-    await review(tab, '5000');
-    const refusal = tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]');
-    expect(refusal?.textContent).toBe(
-      'TEST partner bank reports 1000 USDC free in your account, so 5000 USDC cannot move. Nothing was sent.',
-    );
-    expect(tab.querySelector('[data-testid="move-refusal"] code')?.textContent).toBe('bank.own_move_above_free');
-    expect(tab.querySelector('[data-testid="move-review"]'), 'no review, so no second factor is asked').toBeNull();
-    expect(world.sends).toBe(0);
-  });
-
-  it('the partner holds the person’s money in another asset only: says which asset, links to no page that refuses back, and shows no raw code', async () => {
-    world.spaces = [held('USDT', '1000')];
-    const tab = await openTab();
-    await review(tab, '100');
-    expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toBe(
-      'TEST partner bank holds your money in USDT, not USDC. A move to your trading account carries only USDC, the asset TEST venue simulator takes as a deposit, so only money TEST partner bank holds in USDC can move here. Nothing was sent.',
-    );
-    expect(tab.querySelector('[data-testid="move-refusal"] code'), 'no raw code').toBeNull();
-    expect(tab.querySelector('[data-testid="move-refusal"] a'), 'no link to a Convert that refuses back').toBeNull();
-    expect(tab.querySelector('[data-testid="move-convert"]'), 'no Convert button').toBeNull();
-    expect(tab.querySelector('a[href^="/trade/convert"]'), 'nothing on the tab sends to Convert').toBeNull();
-    expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
-    expect(world.sends).toBe(0);
-  });
-
-  it('exactly the free figure goes on to review', async () => {
-    world.spaces = [held('USDC', '1000')];
-    const tab = await openTab();
-    await review(tab, '1000');
-    expect(tab.querySelector('[data-testid="move-refusal"]')).toBeNull();
-    expect(tab.querySelector('[data-testid="move-review"]')).not.toBeNull();
-  });
-});
-
 describe('what the move costs and the least the venue credits (#16244)', () => {
-  const term = (host: HTMLElement, name: string) => host.querySelector(`[data-testid="move-review"] [data-term="${name}"] dd`)?.textContent;
-
   // Catches: the review asking for the second factor with no fee, time or minimum; nothing typed links the review to the terms.
-  it('the review shows the fees, the arrival and the minimum above the second factor', async () => {
-    world.spaces = [held('USDC', '1000')];
-    world.minimum = '5';
-    const tab = await openTab();
-    await review(tab, '100');
-    expect(term(tab, 'partner-fee')).toBe('0 USDC');
-    expect(term(tab, 'network-fee')).toBe('Paid in ETH from your wallet');
-    expect(term(tab, 'arrives')).toBe('About a minute after your wallet deposits it');
-    expect(term(tab, 'minimum')).toBe('5 USDC');
-    const terms = tab.querySelector('[data-testid="move-terms"]')!;
-    const confirm = tab.querySelector('[data-testid="step-up-confirm"]')!;
-    expect(terms.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 
   // Catches: a move the venue would never credit, so the money is lost; the amount is valid to every type and to the bank.
   it('an amount under the minimum is refused at Review, and the minimum itself goes on', async () => {

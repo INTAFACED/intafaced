@@ -427,7 +427,6 @@ fn door_for(
     .with_partner(PartnerWiring {
         partner: None,
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -444,13 +443,7 @@ fn door_for(
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
     .with_ramps(ramps::Wiring {
@@ -1756,134 +1749,6 @@ fn removes_once_per_idempotency_key_only_the_callers_own_entry_and_the_slot_is_f
 }
 
 #[test]
-fn keeps_the_legacy_slot_working_one_per_kind_and_withdrawals_still_find_it() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let mut c = b.client();
-    store::persist(&mut c, None, &u, "crypto", ADDR_A, None).unwrap();
-    let second = store::persist(&mut c, None, &u, "crypto", ADDR_B, None).unwrap();
-    assert_eq!(b.rows(&u).len(), 1);
-    assert_eq!(
-        store::require(&mut c, &u, "crypto").unwrap().r#ref,
-        second.r#ref
-    );
-    store::persist(&mut c, None, &u, "bank", IBAN, None).unwrap();
-    assert_eq!(store::require(&mut c, &u, "bank").unwrap().r#ref, IBAN);
-    book_save(&b, Some("3"), &u, |i| {
-        i.r#ref = ADDR_C;
-        i.label = "Book";
-    })
-    .unwrap();
-    assert_eq!(store::require(&mut c, &u, "crypto").unwrap().r#ref, ADDR_B);
-}
-
-#[test]
-fn never_picks_a_saved_address_for_a_withdrawal_only_the_legacy_slot_answers_require() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let mut c = b.client();
-    assert_eq!(
-        code_of(store::require(&mut c, &u, "crypto")),
-        "bank.withdraw_destination_missing"
-    );
-    book_save(&b, Some("3"), &u, |i| {
-        i.label = "Only";
-        i.tag = Some("42");
-    })
-    .unwrap();
-    assert_eq!(
-        code_of(store::require(&mut c, &u, "crypto")),
-        "bank.withdraw_destination_missing"
-    );
-    book_save(&b, Some("3"), &u, |i| {
-        i.r#ref = ADDR_B;
-        i.label = "Second";
-    })
-    .unwrap();
-    assert_eq!(
-        code_of(store::require(&mut c, &u, "crypto")),
-        "bank.withdraw_destination_missing"
-    );
-}
-
-#[test]
-fn stops_a_legacy_label_from_taking_a_saved_addresss_name() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    book_save(&b, Some("3"), &u, |i| i.label = "Shared name").unwrap();
-    assert_eq!(
-        code_of(store::persist(
-            &mut b.client(),
-            None,
-            &u,
-            "bank",
-            IBAN,
-            Some("shared NAME")
-        )),
-        "bank.destination_label_taken"
-    );
-}
-
-#[test]
-fn two_first_persists_racing_with_the_same_label_both_return_the_one_legacy_row() {
-    let Some(b) = bank() else { return };
-    for _round in 0..40 {
-        let u = fresh();
-        let results: Vec<Result<store::Destination, Refusal>> = std::thread::scope(|sc| {
-            let racers: Vec<_> = (0..6)
-                .map(|_| {
-                    let mut c = b.client();
-                    let u = u.clone();
-                    sc.spawn(move || {
-                        store::persist(&mut c, None, &u, "bank", IBAN, Some("Payroll"))
-                    })
-                })
-                .collect();
-            racers.into_iter().map(|h| h.join().unwrap()).collect()
-        });
-        let failed: Vec<_> = results.iter().filter_map(|r| r.as_ref().err()).collect();
-        assert!(failed.is_empty(), "{failed:?}");
-        let ids: BTreeSet<String> = results
-            .into_iter()
-            .map(|r| r.unwrap().destination_id)
-            .collect();
-        assert_eq!(ids.len(), 1);
-        let rows = b.rows(&u);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(
-            (
-                rows[0].origin.as_str(),
-                rows[0].kind.as_str(),
-                rows[0].r#ref.as_str(),
-                rows[0].label.as_deref()
-            ),
-            ("legacy", "bank", IBAN, Some("Payroll"))
-        );
-    }
-}
-
-#[test]
-fn a_persist_whose_label_another_entry_holds_is_still_refused_under_the_address_book_lock() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    b.store_save(Some("5"), &entry(&u, ADDR_A, "Taken"))
-        .unwrap();
-    assert_eq!(
-        code_of(store::persist(
-            &mut b.client(),
-            None,
-            &u,
-            "bank",
-            IBAN,
-            Some("taken")
-        )),
-        "bank.destination_label_taken"
-    );
-    let origins: Vec<String> = b.rows(&u).into_iter().map(|r| r.origin).collect();
-    assert_eq!(origins, vec!["customer".to_owned()]);
-}
-
-#[test]
 fn lets_two_racing_saves_pass_the_cap_only_once() {
     let Some(b) = bank() else { return };
     let u = fresh();
@@ -1980,14 +1845,13 @@ fn refuses_one_flipped_letter_and_assert_persistable_withdraw_destination_says_s
     );
     let Some(b) = bank() else { return };
     assert_eq!(
-        code_of(store::persist(
-            &mut b.client(),
-            None,
-            &fresh(),
-            "crypto",
-            flipped,
-            None
-        )),
+        call(
+            &b.door,
+            CUSTOMER,
+            "ramps.destinations.save",
+            &wallet(flipped, "ethereum")
+        )
+        .code(),
         "bank.address_checksum_mismatch"
     );
 }
@@ -2052,36 +1916,6 @@ fn never_calls_an_address_already_in_the_book_a_look_alike_even_when_another_sav
         row_at(&near_upper, "Confirmed before"),
     ];
     assert!(store::lookalike_of(&near, &saved).is_none());
-}
-
-#[test]
-fn require_refuses_when_nothing_was_stored_and_persist_then_require_returns_the_stored_evm_dest() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let mut c = b.client();
-    assert_eq!(
-        code_of(store::require(&mut c, &u, "crypto")),
-        "bank.withdraw_destination_missing"
-    );
-    store::persist(&mut c, None, &u, "crypto", EVM, None).unwrap();
-    let got = store::require(&mut c, &u, "crypto").unwrap();
-    assert_eq!((got.kind.as_str(), got.r#ref.as_str()), ("crypto", EVM));
-}
-
-#[test]
-fn same_ref_persist_still_bumps_updated_at() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let mut c = b.client();
-    let first = store::persist(&mut c, None, &u, "crypto", EVM, None).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(5));
-    let second = store::persist(&mut c, None, &u, "crypto", EVM, None).unwrap();
-    assert_eq!(second.r#ref, EVM);
-    assert!(second.updated_at.0 > first.updated_at.0);
-    assert_eq!(
-        store::require(&mut c, &u, "crypto").unwrap().updated_at,
-        second.updated_at
-    );
 }
 
 const BOOK_ADDRESS: &str = "0xabCDeF0123456789AbcdEf0123456789aBCDEF01";
@@ -3263,18 +3097,6 @@ fn does_not_find_another_customers_entry_or_proof() {
             &sign(&text(&started, "message"))
         )
         .code(),
-        "bank.wallet_proof_not_found"
-    );
-}
-
-#[test]
-fn proves_only_a_saved_wallet_entry_not_the_legacy_bank_slot() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    set_now(at("2026-10-23T10:00:00.000Z").0);
-    let slot = store::persist(&mut b.client(), None, &u, "bank", IBAN, None).unwrap();
-    assert_eq!(
-        start_proof(&b.door, &u, &slot.destination_id).code(),
         "bank.wallet_proof_not_found"
     );
 }
@@ -4784,20 +4606,22 @@ fn does_not_answer_for_an_address_that_is_someone_elses_or_not_in_the_book() {
     );
 }
 
+fn legacy_destination(b: &Bank, user: &str, kind: &str, r: &str, label: Option<&str>) {
+    b.client()
+        .execute(
+            "INSERT INTO bank.user_withdraw_destinations (user_id, kind, ref, label, origin) \
+             VALUES ($1, $2, $3, $4, 'legacy')",
+            &[&user, &kind, &r, &label],
+        )
+        .unwrap();
+}
+
 #[test]
 fn lists_saved_destinations_with_label_and_cooling_end_and_remove_replays_by_idempotency_key() {
     let Some(b) = lock_bank() else { return };
     let (user, other) = (fresh(), fresh());
-    store::persist(
-        &mut b.client(),
-        None,
-        &user,
-        "crypto",
-        EVM,
-        Some("Holiday wallet"),
-    )
-    .unwrap();
-    store::persist(&mut b.client(), None, &user, "bank", IBAN, None).unwrap();
+    legacy_destination(&b, &user, "crypto", EVM, Some("Holiday wallet"));
+    legacy_destination(&b, &user, "bank", IBAN, None);
     let listed = list_as(&b.door, &user, STEPPED);
     let mut kinds: Vec<String> = listed.iter().map(|r| text(r, "kind")).collect();
     kinds.sort();

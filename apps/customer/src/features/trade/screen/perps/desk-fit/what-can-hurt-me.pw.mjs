@@ -95,7 +95,7 @@ test('"what can hurt me" names the late stop, agrees with the desk, and opens th
   const bitcoin = lines(page).filter({ hasText: 'Bitcoin long' }).filter({ hasText: '50,000' });
   await expect(page.getByTestId('venue-blotter'), 'the desk’s own row says the same price').toContainText(await liquidationIn(bitcoin));
 
-  await expect(page.getByTestId('venue-blotter'), 'and the row says that its stop comes too late').toContainText('after liquidation');
+  await expect(page.getByTestId('venue-blotter'), 'and the row says that its stop comes too late').toContainText('past liq.');
 
   const strip = page.getByTestId('venue-risk-strip');
   await expect(strip, 'the account panel counts the late stop as none, as the answer does').toContainText('2 have no stop to count on');
@@ -199,4 +199,16 @@ test('without positions: one plain line, and nothing to press', async ({ page })
     'You have no open positions, so there is nothing to liquidate and no stop missing.',
   );
   await expect(lines(page)).toHaveCount(0);
+});
+
+// Catches: the words about a late stop pushing "Close 100%" out of the row, so that the way out is cut off on the position in most danger.
+test('desk at 1710x980: a stop behind the liquidation leaves every key of its row in sight', async ({ page }) => {
+  await openDesk(page, 1710, 980, () => held(page));
+  const late = page.getByTestId('venue-blotter').locator('tr[data-symbol="BTC-PERP"]');
+  await expect(late).toContainText('past liq.');
+  const over = await late.evaluate((el) => {
+    const room = el.closest('table').parentElement.getBoundingClientRect();
+    return [...el.querySelectorAll('button')].filter((key) => key.getBoundingClientRect().right > room.right).map((key) => key.textContent);
+  });
+  expect(over).toEqual([]);
 });

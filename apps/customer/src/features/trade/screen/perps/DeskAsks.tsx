@@ -4,12 +4,13 @@ import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, isWholeTrade, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
+import { TypedLine } from '../../venue/keyboard-start';
 import { useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
-import { useWaitInAddress, useWaitReviewed } from './waits';
+import { useWaitAnswered, useWaitInAddress } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
 const CloseManyTyped = lazyPart(() => import('../futures/typed-exits').then((m) => ({ default: m.CloseManyTyped })));
@@ -21,7 +22,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
   useCommandValue('market', parts.market.symbol);
   useWaitInAddress(parts.owner);
-  const reviewed = useWaitReviewed();
+  const answered = useWaitAnswered();
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
   const [review, setReview] = useState<CancelAsk | PositionAsk | CloseManyAsk | null>(null);
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
@@ -32,9 +33,11 @@ export function DeskAsks({ parts }: { parts: Parts }) {
       ...(order.price ? { price: order.price } : {}),
       whole: {
         ...(order.value ? { value: order.value } : {}),
+        ...(order.byKey ? { byKey: true } : {}),
         ...(isWholeTrade(order) ? { plan: { risk: order.risk ?? '', stop: order.stop ?? null, target: order.target ?? null } } : {}),
       },
       ...(order.take ? { take: order.take } : {}),
+      ...(order.wait ? { onAnswered: () => answered(order.wait) } : {}),
     });
     return taken !== false;
   };
@@ -52,8 +55,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (!taken) return;
     if (taken.kind === 'order') {
       if (keepsTyped && filledEarly.current === taken) reviewWhatStands(taken);
-      else if (!put(taken)) return;
-      reviewed(taken.wait);
+      else put(taken);
     } else if (taken.kind !== 'alert') setReview(taken);
     else
       openDeskAlert({
@@ -64,27 +66,31 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   });
   if (!review || !parts.owner) return null;
   const onClose = () => setReview(null);
+  /** A flip always has something to read first, and a stop without a price still has its form to fill in. */
+  const enterSends = review.byKey === true && review.kind !== 'flip' && !(review.kind === 'stop' && !review.price);
   return (
-    <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
-      {review.kind === 'cancel' ? (
-        <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
-      ) : (
-        <Suspense fallback={null}>
-          {review.kind === 'close-many' ? (
-            <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
-          ) : (
-            <PositionAsked
-              ask={review}
-              perps={parts.perps}
-              status={parts.status}
-              owner={parts.owner}
-              onRead={() => reviewed(review.wait)}
-              onClose={onClose}
-            />
-          )}
-        </Suspense>
-      )}
-    </div>
+    <TypedLine.Provider value={enterSends}>
+      <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
+        {review.kind === 'cancel' ? (
+          <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
+        ) : (
+          <Suspense fallback={null}>
+            {review.kind === 'close-many' ? (
+              <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+            ) : (
+              <PositionAsked
+                ask={review}
+                perps={parts.perps}
+                status={parts.status}
+                owner={parts.owner}
+                onAnswered={() => answered(review.wait)}
+                onClose={onClose}
+              />
+            )}
+          </Suspense>
+        )}
+      </div>
+    </TypedLine.Provider>
   );
 }
 

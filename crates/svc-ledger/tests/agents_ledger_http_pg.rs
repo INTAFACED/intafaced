@@ -15,10 +15,10 @@ use service_kit::money::parse_amount;
 use service_kit::s2s::{CallSigner, Mode};
 use service_kit::server::Request;
 use support::TestDb;
-use support::door::{Kit, Setup, fx, migrated};
+use support::door::{Kit, Setup, migrated};
 use svc_agents::metering::ports::{Ledger, LedgerHttp, Recipe};
 use svc_ledger::door::Outcome;
-use svc_ledger::errors::{CALLER_FORBIDDEN, CUSTODY_LAYER_OFF, INSUFFICIENT_FUNDS};
+use svc_ledger::errors::{CALLER_FORBIDDEN, INSUFFICIENT_FUNDS};
 
 const BASE: &str = "http://svc-ledger.test";
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -53,14 +53,14 @@ impl Fetch for DoorFetch {
     }
 }
 
-fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
+fn wired() -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
     let db = migrated()?;
     let kit = Arc::new(Kit::new(
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
             services: &["svc-agents", "svc-trade"],
-            custody_on,
+            custody_on: false,
         },
     ));
     let signer = CallSigner::new(
@@ -99,17 +99,6 @@ fn collect() -> Recipe {
     }
 }
 
-fn fee(asset: &str) -> Recipe {
-    Recipe::FeeCharge {
-        charge_id: format!("agent.usage:{SESSION}:w1"),
-        user_id: USER.to_owned(),
-        module: "agents".to_owned(),
-        asset_id: asset.to_owned(),
-        amount: amt("1"),
-        reason: "agents.usage.metered".to_owned(),
-    }
-}
-
 fn account(owner_type: &str, owner_id: &str, asset: &str) -> service_kit::json::Json {
     use service_kit::json::Json;
     Json::obj([
@@ -122,7 +111,7 @@ fn account(owner_type: &str, owner_id: &str, asset: &str) -> service_kit::json::
 
 #[test]
 fn a_window_earned_then_collected_gets_the_ledgers_receipt_for_each_once_under_its_own_key() {
-    let Some((_db, k, ledger)) = wired(false) else {
+    let Some((_db, k, ledger)) = wired() else {
         return;
     };
     let earned = ledger.post_recipe(&earn()).unwrap();
@@ -155,7 +144,7 @@ fn a_window_earned_then_collected_gets_the_ledgers_receipt_for_each_once_under_i
 
 #[test]
 fn a_collect_before_the_earn_is_refused_insufficient_funds_and_nothing_is_booked() {
-    let Some((_db, k, ledger)) = wired(false) else {
+    let Some((_db, k, ledger)) = wired() else {
         return;
     };
     let err = ledger.post_recipe(&collect()).unwrap_err();
@@ -169,36 +158,8 @@ fn a_collect_before_the_earn_is_refused_insufficient_funds_and_nothing_is_booked
 }
 
 #[test]
-fn with_the_custody_layer_off_the_fee_charge_is_refused_and_nothing_is_booked() {
-    let Some((_db, k, ledger)) = wired(false) else {
-        return;
-    };
-    let err = ledger.post_recipe(&fee("USDT")).unwrap_err();
-    assert_eq!(
-        err.code.as_deref(),
-        Some(CUSTODY_LAYER_OFF),
-        "{}",
-        err.message
-    );
-    assert_eq!(k.rows(&fee("USDT").idempotency_key()), 0);
-}
-
-#[test]
-fn with_the_custody_layer_on_the_fee_charge_books_from_the_persons_balance_and_gets_its_receipt() {
-    let Some((_db, k, ledger)) = wired(true) else {
-        return;
-    };
-    k.engine(&fx(&["callerBinding", "funded"]));
-    let tx = ledger.post_recipe(&fee("USDT")).unwrap();
-    assert_eq!(k.tx(&fee("USDT").idempotency_key()).unwrap().0, tx);
-    assert_eq!(ledger.post_recipe(&fee("USDT")).unwrap(), tx);
-    assert_eq!(k.bal(&account("user", USER, "USDT")), "99");
-    assert_eq!(k.bal(&account("house", "fees:agents", "USDT")), "1");
-}
-
-#[test]
 fn svc_p2p_may_not_post_svc_agents_recipes() {
-    let Some((_db, k, _)) = wired(false) else {
+    let Some((_db, k, _)) = wired() else {
         return;
     };
     let body = service_kit::json::Json::obj([

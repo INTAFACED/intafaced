@@ -23,6 +23,10 @@ export type ActionResult =
   | { kind: 'waiting' }
   | { kind: 'wallet_failed'; message: string };
 
+/** Somebody said no before it could take effect: the venue, our own check, or the person in their wallet. */
+export const surelyNotSent = (answer: ActionResult): boolean =>
+  answer.kind === 'outcome' ? !answer.outcome.accepted : answer.kind !== 'unknown' && answer.kind !== 'waiting';
+
 export type RunAction = (
   intent: VenueIntent,
   opts?: {

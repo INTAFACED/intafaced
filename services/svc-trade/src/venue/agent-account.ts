@@ -20,6 +20,7 @@ import {
   type UserVenue,
   type UserVenueAccount,
   type UserVenueBalance,
+  type UserVenueSubAccountOpening,
   type UserVenueSubAccountReads,
   type VenueIntent,
   type VenueRefusal,
@@ -208,6 +209,17 @@ function uuid(value: unknown, label: string): string {
   return v;
 }
 
+function walletOf(value: unknown): string {
+  const owner = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!ADDRESS_RE.test(owner)) invalid('owner must be the wallet address of the venue account (0x and 40 hex)');
+  return owner;
+}
+
+const volumeMet = (rule: NonNullable<UserVenueSubAccountOpening['volumeRule']>) => compare(rule.tradedVolume, rule.neededVolume) >= 0;
+
+/** A decimal string as a sentence shows it: `100000.5` as `100,000.5`. */
+const grouped = (amount: string) => amount.replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ','));
+
 function positive(value: unknown, label: string): Amount {
   let amount: Amount;
   if (typeof value === 'bigint') amount = value;
@@ -272,9 +284,11 @@ export class AgentAccounts {
 
   async terms() {
     const v = this.deps.values;
-    const agentPermission = await this.deps.door.venue().then(permissionOf, () => null);
+    const venue = await this.deps.door.venue().catch(() => null);
+    const agentPermission = venue && permissionOf(venue);
     return {
       agentPermission,
+      subAccountVolume: venue?.venue.subAccountVolume ?? null,
       ceiling: v.ceiling === null ? null : formatAmount(v.ceiling),
       asset: v.asset,
       bounds: {
@@ -320,6 +334,23 @@ export class AgentAccounts {
     return a;
   }
 
+  /**
+   * What the venue asks of this wallet before it opens an account for it, and what it counts. For the page to say it before the person
+   * types or confirms anything; `create` asks the venue again. Null: it asks for nothing.
+   */
+  async openingFor(principal: Principal, owner: unknown): Promise<{ volumeRule: { needed: string; traded: string; met: boolean } | null }> {
+    assertPerson(principal);
+    const wallet = walletOf(owner);
+    const venue = await this.venue();
+    await this.deps.door.assertOwnerConnected(principal, wallet, this.opening({ accountId: 'read', name: 'read' }));
+    if (await this.emptyLeftover(principal.userId, venue, wallet)) return { volumeRule: null };
+    const { value } = await venue.subAccountOpening({ venueId: venue.venue.id, owner: wallet, subAccount: null });
+    const rule = value.volumeRule;
+    return {
+      volumeRule: rule && { needed: formatAmount(rule.neededVolume), traded: formatAmount(rule.tradedVolume), met: volumeMet(rule) },
+    };
+  }
+
   async create(
     principal: Principal,
     req: { accountId?: unknown; owner?: unknown; asset?: unknown; cap?: unknown; fund?: unknown; stepUpApprovalId?: string | null },
@@ -327,8 +358,7 @@ export class AgentAccounts {
     assertPerson(principal);
     const v = this.deps.values;
     const accountId = uuid(req.accountId, 'accountId');
-    const owner = typeof req.owner === 'string' ? req.owner.trim().toLowerCase() : '';
-    if (!ADDRESS_RE.test(owner)) invalid('owner must be the wallet address of the venue account (0x and 40 hex)');
+    const owner = walletOf(req.owner);
     const cap = positive(req.cap, 'cap');
     const fund = positive(req.fund, 'fund');
     if (v.ceiling === null) {
@@ -446,11 +476,11 @@ export class AgentAccounts {
       );
     }
     const rule = value.volumeRule;
-    if (rule && compare(rule.tradedVolume, rule.neededVolume) < 0) {
+    if (rule && !volumeMet(rule)) {
       const [needed, traded] = [formatAmount(rule.neededVolume), formatAmount(rule.tradedVolume)];
       throw new AgentAccountError(
         'agents.account_venue_volume',
-        `${venue.venue.displayName} opens a sub-account only for a wallet that has traded at least ${needed} USD there, and it counts ${traded} USD for this one. Nothing was made`,
+        `${venue.venue.displayName} opens a sub-account only for a wallet that has traded at least ${grouped(needed)} USD there, and it counts ${grouped(traded)} USD for this one. Nothing was made`,
         409,
         { needed, traded },
       );
@@ -487,7 +517,7 @@ export class AgentAccounts {
     return views.filter((v) => !(v.status === 'abandoned' && v.subAccount === null));
   }
 
-  private opening(a: AgentAccountRecord): VenueIntent {
+  private opening(a: Pick<AgentAccountRecord, 'accountId' | 'name'>): VenueIntent {
     return { kind: 'create_sub_account', name: a.name, subAccountKey: createKey(a.accountId) };
   }
 

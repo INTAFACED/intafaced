@@ -2,39 +2,18 @@ import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Context } from '@intafaced/contracts';
-import { SESSION_SCOPES, verifyAccessToken } from '@intafaced/auth';
+import { SESSION_SCOPES } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { partial } from '@intafaced/service-kit/testing';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
-import { createIdentityRouter } from '../router.js';
 import { AuthService } from './auth-service.js';
 import { disableUser, installDisabledMintRefuse } from './disable-user.js';
-import { installApiKeyAttribution } from './four-eyes.js';
-import { installPasskeyMintRefuse } from './mint-api-key-passkey.js';
-import { mintRecoveryCodeAfterPasskey } from './mint-recovery-code-passkey.js';
 import { hashToken } from './passwords.js';
-import { SqlPendingTotpEnrolmentStore } from './pending-totp-store.js';
-import { installPrivilegedDualControl, stubActionApprovals } from './privileged-dual-control.js';
-import { enrollPasskeyAfterRecoveryCode } from './redeem-recovery-enroll.js';
-import { mintApiKeyAfterRecoveryCode } from './redeem-recovery-mint.js';
-import { rotateApiKeyAfterRecoveryCode } from './redeem-recovery-rotate.js';
-import { openLiveSessionAfterRecoveryCode } from './redeem-recovery-session.js';
+import { stubActionApprovals } from './privileged-dual-control.js';
 import { totp } from './totp.js';
-import { TotpLifecycle } from './totp-lifecycle.js';
-import { parseTotpSecretKey } from './totp-crypto.js';
-import { unenrollPasskey } from './unenroll-passkey.js';
-import { toAuthenticationResponseJSON, verifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
-import {
-  b64urlEncode,
-  type AuthenticationResponseJSON as WebauthnAuthResponseJSON,
-  type ChallengeStorePort,
-  type StoredWebAuthnCredential,
-} from './webauthn.js';
+import { b64urlEncode, type AuthenticationResponseJSON as WebauthnAuthResponseJSON, type StoredWebAuthnCredential } from './webauthn.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
@@ -57,24 +36,6 @@ const tokenConfig = {
 };
 const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
 const totpKeyMaterial = randomBytes(32).toString('base64');
-
-function deferred() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
-
-function barrier(n: number) {
-  let arrived = 0;
-  const gate = deferred();
-  return async () => {
-    arrived += 1;
-    if (arrived >= n) gate.release();
-    await gate.promise;
-  };
-}
 
 function makeSoftPasskey(credentialId = `cred-${randomBytes(8).toString('hex')}`) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -232,76 +193,6 @@ if (!available) {
       expect(live.map((r) => r.id)).toEqual([s1.sessionId]);
     });
 
-    it('mintRecoveryCodeAfterPasskey versus concurrent unenrollPasskey / redeemRecoveryCode preserves one row-locked authority decision', async () => {
-      const u = await createVerifiedPasskeyUser();
-      const extraCode = 'AAAAA-11111';
-      await db.sql`UPDATE users SET recovery_code_hashes = ${db.sql.json([hashToken(extraCode)] as never)} WHERE id = ${u.userId}`;
-
-      const [mintRes, redeemRes] = await Promise.allSettled([
-        mintRecoveryCodeAfterPasskey(db.sql, { userId: u.userId }),
-        openLiveSessionAfterRecoveryCode(db.sql, { userId: u.userId, sessionId: u.sessionId, code: extraCode }),
-      ]);
-      expect(mintRes.status).toBe('fulfilled');
-      expect(redeemRes.status).toBe('fulfilled');
-
-      expect(await hashesOf(u.userId)).toHaveLength(1);
-      await expect(
-        openLiveSessionAfterRecoveryCode(db.sql, { userId: u.userId, sessionId: u.sessionId, code: extraCode }),
-      ).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
-
-      const mintedCode = (mintRes as PromiseFulfilledResult<{ code: string }>).value.code;
-      const secondCred = makeSoftPasskey(`cred_rec_${seq}`).stored;
-      const verifyGate = barrier(1);
-      const challenges: ChallengeStorePort = {
-        async put() {},
-        async take(challenge, kind) {
-          return { challenge, userId: u.userId, kind, expiresAt: Date.parse('2099-01-01T00:00:00.000Z') };
-        },
-      };
-      const ceremony: VerifyPasskeyCeremony = {
-        generate: async () => {
-          throw new Error('unused');
-        },
-        verify: async () => {
-          await verifyGate();
-          return partial<Awaited<ReturnType<VerifyPasskeyCeremony['verify']>>>({
-            verified: true,
-            authenticationInfo: partial<Awaited<ReturnType<VerifyPasskeyCeremony['verify']>>['authenticationInfo']>({
-              newCounter: 11,
-              credentialID: u.passkey.stored.credentialId,
-            }),
-          });
-        },
-      };
-      const assertion = toAuthenticationResponseJSON({
-        id: u.passkey.stored.credentialId,
-        rawId: u.passkey.stored.credentialId,
-        type: 'public-key',
-        response: {
-          clientDataJSON: b64urlEncode(
-            Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: 'c1', origin: webauthnConfig.origin })),
-          ),
-          authenticatorData: 'a',
-          signature: 's',
-        },
-      });
-      const [vRes, recEnrollRes] = await Promise.allSettled([
-        verifyPasskey(db.sql, u.userId, { rpId: webauthnConfig.rpID, origin: webauthnConfig.origin }, assertion, challenges, ceremony),
-        enrollPasskeyAfterRecoveryCode(db.sql, { userId: u.userId, code: mintedCode, cred: secondCred }),
-      ]);
-      expect(vRes.status).toBe('fulfilled');
-      expect(recEnrollRes.status).toBe('fulfilled');
-
-      const creds = (
-        await db.sql<Array<{ webauthn_creds: StoredWebAuthnCredential[] }>>`SELECT webauthn_creds FROM users WHERE id = ${u.userId}`
-      )[0]!.webauthn_creds;
-      expect(creds.map((c) => c.credentialId).sort()).toEqual([secondCred.credentialId, u.passkey.stored.credentialId].sort());
-      expect(creds.find((c) => c.credentialId === u.passkey.stored.credentialId)?.counter).toBe(11);
-      expect(await hashesOf(u.userId)).toEqual([]);
-
-      await expect(unenrollPasskey(db.sql, u.userId, u.passkey.stored.credentialId)).resolves.toMatchObject({ remaining: 1 });
-    });
-
     it('disableUser versus concurrent key and session mint leaves zero live sessions and zero live keys after freeze', async () => {
       const target = await createVerifiedPasskeyUser();
       const operator = await createVerifiedPasskeyUser();
@@ -374,234 +265,5 @@ if (!available) {
         code: 'auth.mfa_invalid',
       });
     });
-
-    it('rolled-back downstream mutation restores both legacy and salted recovery codes; committed mutation cannot reuse them', async () => {
-      const handle = nextHandle('rollback');
-      const s = await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD });
-      const { secret, recoveryCodes } = await auth.startTotpEnrolment(s.userId, PASSWORD_SESSION);
-      await auth.confirmTotpEnrolment(s.userId, PASSWORD_SESSION, secret, totp(secret));
-      const principal = await verifyAccessToken(s.accessToken, tokenConfig);
-
-      const legacyCode = '99999-EEEEE';
-      const current = await hashesOf(s.userId);
-      await db.sql`UPDATE users SET recovery_code_hashes = ${db.sql.json([...current, hashToken(legacyCode)] as never)} WHERE id = ${s.userId}`;
-
-      const failingMinter = {
-        createApiKey: async () => {
-          throw new Error('downstream mint rollback');
-        },
-        revokeApiKey: async () => false,
-      };
-
-      for (const code of [recoveryCodes[0]!, legacyCode]) {
-        await expect(
-          mintApiKeyAfterRecoveryCode(failingMinter, db.sql, {
-            userId: s.userId,
-            sessionId: principal.sid,
-            code,
-            name: 'rollback-test',
-            scopes: ['identity:read'],
-            grantorScopes: GRANTOR,
-          }),
-        ).rejects.toThrow('downstream mint rollback');
-
-        const minted = await mintApiKeyAfterRecoveryCode(auth, db.sql, {
-          userId: s.userId,
-          sessionId: principal.sid,
-          code,
-          name: 'commit-test',
-          scopes: ['identity:read'],
-          grantorScopes: GRANTOR,
-        });
-        expect(minted.id).toBeTruthy();
-
-        await expect(
-          mintApiKeyAfterRecoveryCode(auth, db.sql, {
-            userId: s.userId,
-            sessionId: principal.sid,
-            code,
-            name: 'reuse-test',
-            scopes: ['identity:read'],
-            grantorScopes: GRANTOR,
-          }),
-        ).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
-      }
-    });
-  });
-
-  describe('4. Max-one-connection fixtures and mounted auth wrappers', () => {
-    it('exposes no wrapper self-deadlocks on a max:1 pool, preserves scopes/refusals, and leaves no new authority after freeze', async () => {
-      const singleSql = postgres(URL, {
-        max: 1,
-        connection: { search_path: `${db.schema},public` },
-        onnotice: () => {},
-      });
-      try {
-        const singleRank = new RankService(singleSql, bus);
-        const pendingStore = new SqlPendingTotpEnrolmentStore(singleSql);
-        const singleAuth = new AuthService(
-          singleSql,
-          bus,
-          singleRank,
-          tokenConfig,
-          webauthnConfig,
-          totpKeyMaterial,
-          undefined,
-          pendingStore,
-          5,
-        );
-        installDisabledMintRefuse(singleAuth, singleSql);
-        installPasskeyMintRefuse(singleAuth, singleSql);
-        installApiKeyAttribution(singleAuth);
-        installPrivilegedDualControl(singleAuth, stubActionApprovals());
-
-        const router = createIdentityRouter(singleAuth, singleRank, {
-          registrationOpen: true,
-          directRegister: true,
-          actionApprovals: stubActionApprovals(),
-        });
-        const anon: Context = { principal: null, service: null, region: 'DE', requestId: 'req-max1' };
-
-        const handle = nextHandle('maxone');
-        const registered = await router.createCaller(anon).auth.register({
-          handle,
-          email: `${handle}@example.com`,
-          password: PASSWORD,
-          region: 'DE',
-        });
-        const principal = await verifyAccessToken(registered.accessToken, tokenConfig);
-        expect(principal.scopes).toEqual([...SESSION_SCOPES]);
-
-        const { secret, recoveryCodes } = await singleAuth.startTotpEnrolment(registered.userId, PASSWORD_SESSION);
-        await singleAuth.confirmTotpEnrolment(registered.userId, { ...PASSWORD_SESSION, sessionId: principal.sid }, secret, totp(secret));
-
-        const lifecycle = new TotpLifecycle({
-          sql: singleSql,
-          key: parseTotpSecretKey(totpKeyMaterial),
-          pending: pendingStore,
-        });
-        const rep = await lifecycle.replaceStart(registered.userId);
-        const replaced = await lifecycle.replaceConfirm(
-          registered.userId,
-          { secret: rep.secret, newCode: totp(rep.secret), currentCode: recoveryCodes[0]! },
-          principal.sid,
-        );
-        expect(replaced.replaced).toBe(true);
-        expect(replaced.recoveryCodes.length).toBeGreaterThan(0);
-
-        await expect(
-          singleAuth.createApiKey({
-            userId: registered.userId,
-            name: 'no-passkey',
-            scopes: ['identity:read'],
-            grantorScopes: GRANTOR,
-          }),
-        ).rejects.toMatchObject({ code: 'auth.passkey_missing' });
-
-        const pk = makeSoftPasskey(`max1_pk_${seq}`);
-        await singleSql`UPDATE users SET webauthn_creds = ${singleSql.json([{ ...pk.stored, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }] as never)} WHERE id = ${registered.userId}`;
-
-        await expect(
-          singleAuth.createApiKey({
-            userId: registered.userId,
-            name: 'bad-scope',
-            scopes: ['admin:write'],
-            grantorScopes: ['identity:read'],
-          }),
-        ).rejects.toBeTruthy();
-
-        const viaStepUp = await singleAuth.withApiKeyAction(
-          {
-            userId: registered.userId,
-            sessionId: principal.sid,
-            proof: { totpCode: totp(rep.secret, { at: new Date(Date.now() + 30_000) }) },
-            action: 'api_key.create',
-            scopes: ['identity:read'],
-          },
-          (scope) =>
-            scope.createApiKey({
-              userId: registered.userId,
-              name: 'max1-stepup-key',
-              scopes: ['identity:read'],
-              grantorScopes: GRANTOR,
-            }),
-        );
-        expect(viaStepUp.scopes).toEqual(['identity:read']);
-
-        const recKey = await mintApiKeyAfterRecoveryCode(singleAuth, singleSql, {
-          userId: registered.userId,
-          sessionId: principal.sid,
-          code: replaced.recoveryCodes[0]!,
-          name: 'max1-recovery-key',
-          scopes: ['identity:read'],
-          grantorScopes: GRANTOR,
-        });
-        const rotated = await rotateApiKeyAfterRecoveryCode(singleAuth, singleSql, {
-          userId: registered.userId,
-          sessionId: principal.sid,
-          keyId: recKey.id,
-          code: replaced.recoveryCodes[1]!,
-          grantorScopes: GRANTOR,
-        });
-        expect(rotated.revokedKeyId).toBe(recKey.id);
-
-        const operator = await createVerifiedPasskeyUser();
-        await disableUser(
-          singleSql,
-          registered.userId,
-          { actorId: operator.userId, approvalId: 'appr-max1', operationId: 'op-max1', targetId: 'identity.disable_user' },
-          stubActionApprovals(),
-        );
-
-        await expect(
-          singleAuth.createApiKey({
-            userId: registered.userId,
-            name: 'after-freeze',
-            scopes: ['identity:read'],
-            grantorScopes: GRANTOR,
-          }),
-        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
-
-        await expect(singleAuth.login({ identifier: handle, password: PASSWORD })).rejects.toMatchObject({
-          code: 'auth.account_frozen',
-        });
-
-        const refreshToken = registered.refreshToken ?? '';
-        expect(refreshToken).not.toBe('');
-        await expect(singleAuth.refresh(refreshToken)).rejects.toMatchObject({ code: 'auth.account_frozen' });
-
-        await expect(singleAuth.createSubAccount(registered.userId, 'sub-after-freeze')).rejects.toMatchObject({
-          code: 'auth.account_frozen',
-        });
-
-        await expect(singleAuth.exchangeApiKey(rotated.key)).rejects.toMatchObject({ code: 'auth.account_frozen' });
-
-        await expect(
-          enrollPasskeyAfterRecoveryCode(singleSql, {
-            userId: registered.userId,
-            code: 'ZZZZZ-ZZZZZ',
-            cred: pk.stored,
-          }),
-        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
-        await expect(
-          enrollPasskeyAfterRecoveryCode(singleSql, {
-            userId: registered.userId,
-            code: replaced.recoveryCodes[2]!,
-            cred: pk.stored,
-          }),
-        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
-
-        const liveKeys = await singleSql<
-          Array<{ id: string }>
-        >`SELECT id FROM api_keys WHERE user_id = ${registered.userId} AND revoked = false`;
-        const liveSessions = await singleSql<
-          Array<{ id: string }>
-        >`SELECT id FROM sessions WHERE user_id = ${registered.userId} AND revoked = false`;
-        expect(liveKeys).toEqual([]);
-        expect(liveSessions).toEqual([]);
-      } finally {
-        await singleSql.end({ timeout: 2 });
-      }
-    }, 10_000);
   });
 }

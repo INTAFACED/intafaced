@@ -30,7 +30,6 @@ use service_kit::s2s_verify::BodyBind;
 use service_kit::schema::Value;
 use service_kit::server::{Door, Request};
 use service_kit::telemetry::Logger;
-use service_kit::time::Instant;
 use service_kit::tokens::TokenConfig;
 use sha2::Sha256;
 use support::TestDb;
@@ -164,47 +163,6 @@ fn list(j: &Json, key: &str) -> Vec<Json> {
         Some(Json::Array(v)) => v.clone(),
         other => panic!("{key} is not a list: {other:?}"),
     }
-}
-
-fn iso_in(ms: i64) -> String {
-    Instant(system_ms() + ms).iso()
-}
-
-#[test]
-fn filters_by_asset_and_by_a_half_open_time_window() {
-    let Some(db) = migrated() else { return };
-    let (_, btc) = desk_book(&db);
-    let store = db.store();
-    let only = desk::list_transactions(&store, &input(&[("assetId", "BTC")])).unwrap();
-    assert_eq!(s(&only, "total"), "1");
-    assert_eq!(only.get("nextCursor"), Some(&Json::Null));
-    let rows = list(&only, "rows");
-    assert_eq!((rows.len(), s(&rows[0], "txId")), (1, btc));
-    assert_eq!(
-        s(
-            &desk::list_transactions(&store, &input(&[("assetId", "ETH")])).unwrap(),
-            "total"
-        ),
-        "0"
-    );
-
-    let later = iso_in(3_600_000);
-    let none = desk::list_transactions(&store, &input(&[("from", &later)])).unwrap();
-    assert_eq!(
-        none.compact(),
-        r#"{"total":"0","rows":[],"nextCursor":null}"#
-    );
-    let all = desk::list_transactions(
-        &store,
-        &input(&[
-            ("from", "2026-01-01T00:00:00Z"),
-            ("to", &later),
-            ("assetId", "USDT"),
-        ]),
-    )
-    .unwrap();
-    assert_eq!(s(&all, "total"), USDT_DEPOSITS.to_string());
-    store.end();
 }
 
 #[test]

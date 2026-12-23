@@ -75,6 +75,23 @@ impl FakeLedger {
                 .unwrap_or(Amount::ZERO),
         )
     }
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut by_key = self.by_key.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if by_key.contains_key(&key) {
+            return true;
+        }
+        let mut accounts = self.accounts.lock().unwrap();
+        let held = accounts
+            .entry(format!("user:{user}:available:{FEE}"))
+            .or_default();
+        if *held < amount {
+            return false;
+        }
+        *held -= amount;
+        by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn house(&self) -> String {
         self.balance(&format!("house:fees:agents:{FEE}"))
     }
@@ -93,27 +110,20 @@ impl Ledger for FakeLedger {
         if let Some(tx) = by_key.get(&key) {
             return Ok(tx.clone());
         }
-        let Recipe::FeeCharge {
-            user_id,
+        if let Recipe::ChargeCollect {
             module,
             asset_id,
             amount,
             ..
         } = recipe
-        else {
-            panic!("this suite books only the custodial fee charge");
-        };
-        let mut acc = self.accounts.lock().unwrap();
-        let from = format!("user:{user_id}:available:{asset_id}");
-        if acc.get(&from).copied().unwrap_or(Amount::ZERO) < *amount {
-            return Err(LedgerError {
-                code: Some("ledger.insufficient_funds".to_owned()),
-                message: "Insufficient funds".to_owned(),
-            });
+        {
+            *self
+                .accounts
+                .lock()
+                .unwrap()
+                .entry(format!("house:fees:{module}:{asset_id}"))
+                .or_default() += *amount;
         }
-        *acc.entry(from).or_default() -= *amount;
-        *acc.entry(format!("house:fees:{module}:{asset_id}"))
-            .or_default() += *amount;
         let tx = format!("tx-{}", by_key.len() + 1);
         by_key.insert(key, tx.clone());
         Ok(tx)
@@ -162,6 +172,10 @@ impl World {
         let mut m = Metering::unwired(FEE, 60);
         m.enabled = true;
         m.ledger = Box::new(ledger.clone());
+        m.payment = Box::new(support::TestPartner({
+            let book = ledger.clone();
+            move |key: &str, user: &str, amount| book.take(key, user, amount)
+        }));
         m.bus = Box::new(MemoryBus);
         let provider: Arc<dyn Provider> = Arc::new(MockProvider::new(
             MockOptions {

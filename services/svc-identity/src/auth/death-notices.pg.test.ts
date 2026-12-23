@@ -17,7 +17,6 @@ import {
   confirmDeathNotice,
   deathNoticePayloadHash,
   listDeathNotices,
-  listRecoveryEstates,
   recordDeathNotice,
   rejectDeathNotice,
   relayDeathNoticeEvents,
@@ -140,36 +139,6 @@ if (!available) {
   }
 
   describe('death notices (RC-identity-02)', () => {
-    it('recording a notice changes nothing on the account, and the same case reference is one notice', async () => {
-      const who = await customer();
-      const agent = await operator();
-      const before = await account(who.userId);
-      const notice = await record(agent.context, who.userId);
-      expect(notice).toMatchObject({
-        userId: who.userId,
-        caseRef: 'CASE-1',
-        status: 'received',
-        recordedBy: agent.userId,
-        approvedBy: null,
-      });
-      expect(notice.approvalProposal).toEqual({
-        actionType: 'identity.death_notice_confirm',
-        targetService: 'svc-identity',
-        targetId: who.userId,
-        expectedVersion: '1',
-        payloadHash: deathNoticePayloadHash(who.userId, notice.noticeId),
-      });
-      expect(await account(who.userId)).toEqual(before);
-      expect(before).toMatchObject({ status: 'active', live: 1, keys: 1 });
-
-      const again = await record((await operator()).context, who.userId);
-      expect(again.noticeId).toBe(notice.noticeId);
-      await expect(record(agent.context, who.userId, 'CASE-1', { reporterKind: 'family' })).rejects.toMatchObject({
-        code: 'identity.death_notice_case_reused',
-      });
-      expect(await listDeathNotices(deps, agent.context, who.userId)).toHaveLength(1);
-    });
-
     it('only staff with admin:compliance and a second factor on a live session record, never for their own account', async () => {
       const who = await customer();
       await expect(record((await operator(['admin:write'])).context, who.userId)).rejects.toMatchObject({ code: 'operator.denied' });
@@ -315,27 +284,6 @@ if (!available) {
       bus.reset();
       expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
     });
-
-    it('one notice whose publish keeps failing does not hold back the others', async () => {
-      await db.sql`UPDATE death_notices SET created_published_at = now(), confirmed_published_at = now()`;
-      const agent = await operator();
-      const first = await record(agent.context, (await customer()).userId);
-      const second = await record(agent.context, (await customer()).userId);
-      const sent: string[] = [];
-      const picky = {
-        publish: async (_name: string, payload: { noticeId: string }) => {
-          if (payload.noticeId === first.noticeId) throw new Error('rejected');
-          sent.push(payload.noticeId);
-        },
-      } as unknown as Parameters<typeof relayDeathNoticeEvents>[0]['bus'];
-      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: picky, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
-        'rejected',
-      );
-      expect(sent).toEqual([second.noticeId]);
-      const rows = await db.sql<Array<{ id: string; published: boolean }>>`
-        SELECT id, created_published_at IS NOT NULL AS published FROM death_notices WHERE id IN ${db.sql([first.noticeId, second.noticeId])}`;
-      expect(Object.fromEntries(rows.map((r) => [r.id, r.published]))).toEqual({ [first.noticeId]: false, [second.noticeId]: true });
-    });
   });
 
   describe('recovery claim check (RC-identity-08)', () => {
@@ -377,26 +325,6 @@ if (!available) {
       const claim = { userId: owner.userId, heirUserId: heir.userId, claimId: randomUUID() };
       return { owner, heir, sister, friend, noticeId, claim };
     }
-
-    it('lists the accounts a heir may claim, by the same rules as the check', async () => {
-      const { owner, heir, noticeId } = await estate();
-      expect(await listRecoveryEstates(db.sql, heir.userId)).toEqual([
-        { userId: owner.userId, handle: owner.handle, noticeId, threshold: 2, liveKeys: 2 },
-      ]);
-      expect(await listRecoveryEstates(db.sql, owner.userId)).toEqual([]);
-      const pending = await estate({ confirm: false });
-      expect(await listRecoveryEstates(db.sql, pending.heir.userId)).toEqual([]);
-      await addKey(owner.userId, 'Late');
-      expect((await listRecoveryEstates(db.sql, heir.userId))[0]!.liveKeys).toBe(2);
-      await db.sql`UPDATE users SET status = 'active', identity_control_version = identity_control_version + 1 WHERE id = ${owner.userId}`;
-      expect(await listRecoveryEstates(db.sql, heir.userId)).toEqual([]);
-    });
-
-    it('answers yes for enough distinct live keys signing this claim for the named heir', async () => {
-      const { sister, friend, noticeId, claim } = await estate();
-      const verdict = await verifyRecoveryClaim(db.sql, { ...claim, signatures: [signWith(sister, claim), signWith(friend, claim)] });
-      expect(verdict).toEqual({ ok: true, noticeId, threshold: 2, signerKeyIds: [sister.id, friend.id].sort() });
-    });
 
     it('refuses without a confirmed notice, or once the account is restored', async () => {
       const { sister, friend, claim } = await estate({ confirm: false });

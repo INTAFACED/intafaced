@@ -610,6 +610,7 @@ export const venueAccountSummarySchema = z.object({
   marginRatio: maybeKnown(decimalSchema),
   withdrawable: decimalSchema.optional(),
   crossAvailable: maybeKnown(signedDecimalSchema).optional(),
+  whole: maybeKnown(signedDecimalSchema).optional(),
   cross: z
     .object({
       state: z.enum(['healthy', 'margin_call']),

@@ -111,8 +111,7 @@ const en = {
   connectStepUpWhy: 'Confirm it’s you to bind this key to the agent account.',
   connected: 'Connected',
 
-  'refused.auth.agent_scope_forbidden':
-    'Refused: an assistant’s key cannot hold the withdraw permission (auth.agent_scope_forbidden). No key was made.',
+  'refused.auth.agent_scope_forbidden': 'Refused: an assistant’s key cannot hold the withdraw permission. No key was made.',
   'refused.auth.scope_empty': 'Choose at least one permission.',
   'refused.identity.key_name_invalid': 'Use a key name of 1 to 64 characters.',
   'refused.identity.key_name_taken': 'You already have a key with this name.',
@@ -120,11 +119,10 @@ const en = {
   'refused.auth.webauthn_invalid': 'That passkey check didn’t work. Try again.',
   'refused.auth.passkey_missing': 'No passkey is saved on this account. Add one in Security first.',
   'refused.agents.account_ceiling_unset':
-    'Refused: no ceiling for agent accounts is set yet, so no agent account can be made (agents.account_ceiling_unset). Nothing was made.',
+    'Refused: no ceiling for agent accounts is set yet, so no agent account can be made. Nothing was made.',
   'refused.agents.account_venue_no_sub_accounts':
-    'Refused: this venue offers no sub-accounts, so no agent account can be made there (agents.account_venue_no_sub_accounts). Nothing was made.',
+    'Refused: this venue offers no sub-accounts, so no agent account can be made there. Nothing was made.',
   refusedOther: 'Refused: {message}',
-  refusedCoded: 'Refused: {message} ({code})',
   keyReplayed:
     'This key was already made by an earlier request, and its secret is shown only once, so it cannot be shown again. Revoke it under API keys and make a new one.',
 

@@ -23,6 +23,7 @@ export function useHeldSearch() {
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
   const [query, setQuery] = useState('');
+  const [openedWith, setOpenedWith] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [kind, setKind] = useState<Kind>('all');
   const [watchPage, setWatchPage] = useState(0);
@@ -37,6 +38,9 @@ export function useHeldSearch() {
     setUsed,
     query,
     setQuery,
+    /** The words that stood in the window when it opened, until a person types there: also while it still loads. */
+    openedWith,
+    setOpenedWith,
     active,
     setActive,
     kind,
@@ -73,7 +77,7 @@ export function TopSearch({
   const buyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly } = held;
+  const { open, setOpen, used, setUsed, query, setQuery, setOpenedWith, setActive, setKind, typedEarly } = held;
   useWhenSet(open || null, () => {
     inputRef.current?.focus();
   });
@@ -88,6 +92,7 @@ export function TopSearch({
       setKind('all');
       if (!query.trim()) setActive(0);
       typedEarly.current = false;
+      setOpenedWith(query.trim());
       retryFailedRooms();
     }
     flushSync(() => {
@@ -104,6 +109,7 @@ export function TopSearch({
   function typeEarly(edit: (text: string) => string) {
     const first = !typedEarly.current;
     typedEarly.current = true;
+    setOpenedWith(null);
     setQuery((text) => edit(first ? '' : text));
   }
   function loadFailed() {

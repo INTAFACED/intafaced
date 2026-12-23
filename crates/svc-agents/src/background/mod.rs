@@ -595,12 +595,6 @@ fn settle_session(x: &Rt<'_>, run_id: &str, session_id: &str) -> Result<Json, Ru
                     ("settled", Json::Bool(r.settled)),
                 ]));
             }
-            Err(MeterError::Ledger(l))
-                if l.code.as_deref() == Some("ledger.insufficient_funds") =>
-            {
-                unpaid = Json::str("agents.window_unpaid");
-                break;
-            }
             Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
                 unpaid = Json::str("agents.window_unpaid");
                 break;

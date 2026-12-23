@@ -27,9 +27,7 @@ use svc_agents::gateway::providers::{MockOptions, MockProvider};
 use svc_agents::gateway::readiness::ReadyInput;
 use svc_agents::gateway::routing::{RoutingTable, parse_routing_table, unpriced};
 use svc_agents::metering::Metering;
-use svc_agents::metering::ports::{
-    Bus, Collected, HeldBy, Ledger, LedgerError, PaymentUnavailable, Recipe, UsagePayment,
-};
+use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
 use svc_agents::runtime::Runtime;
 use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
@@ -41,25 +39,29 @@ type Book = (BTreeMap<String, String>, BTreeMap<String, Amount>);
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<Book>>);
 
+impl FakeLedger {
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.0.contains_key(&key) {
+            return true;
+        }
+        let have = b.1.get(user).copied().unwrap_or(Amount::ZERO);
+        if have < amount {
+            return false;
+        }
+        *b.1.entry(user.to_owned()).or_default() -= amount;
+        b.0.insert(key, "paid".to_owned());
+        true
+    }
+}
+
 impl Ledger for FakeLedger {
     fn post_recipe(&self, recipe: &Recipe) -> Result<String, LedgerError> {
         let mut b = self.0.lock().unwrap();
         let key = recipe.idempotency_key();
         if let Some(tx) = b.0.get(&key) {
             return Ok(tx.clone());
-        }
-        if let Recipe::FeeCharge {
-            user_id, amount, ..
-        } = recipe
-        {
-            let have = b.1.get(user_id).copied().unwrap_or(Amount::ZERO);
-            if have < *amount {
-                return Err(LedgerError {
-                    code: Some("ledger.insufficient_funds".to_owned()),
-                    message: "Insufficient funds".to_owned(),
-                });
-            }
-            *b.1.entry(user_id.clone()).or_default() -= *amount;
         }
         let tx = format!("tx-{}", b.0.len() + 1);
         b.0.insert(key, tx.clone());
@@ -72,24 +74,6 @@ struct NoBus;
 impl Bus for NoBus {
     fn publish(&self, _: &str, _: &str, _: &Json) -> Result<(), String> {
         Ok(())
-    }
-}
-
-struct LedgerPays;
-
-impl UsagePayment for LedgerPays {
-    fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
-        Ok(HeldBy::Ledger)
-    }
-    fn collect(
-        &self,
-        _: &str,
-        _: &str,
-        _: Amount,
-        _: &str,
-        _: Option<&str>,
-    ) -> Result<Collected, PaymentUnavailable> {
-        Ok(Collected::Refused("not_partner_held".to_owned()))
     }
 }
 
@@ -185,7 +169,10 @@ impl World {
         let mut m = Metering::unwired("IFC", 60);
         m.enabled = true;
         m.ledger = Box::new(ledger.clone());
-        m.payment = Box::new(LedgerPays);
+        m.payment = Box::new(support::TestPartner({
+            let book = ledger.clone();
+            move |key: &str, user: &str, amount| book.take(key, user, amount)
+        }));
         m.bus = Box::new(NoBus);
         let mut rt = Runtime::unwired();
         rt.spend = false;

@@ -76,6 +76,8 @@ const venue = {
   positions: [] as VenuePosition[],
   orders: [] as VenueOrder[],
   busy: false,
+  free: null as string | null,
+  leverageBps: null as number | null,
 };
 const BUSY: SharedRead<unknown>['failure'] = {
   ok: false,
@@ -88,6 +90,7 @@ const BUSY: SharedRead<unknown>['failure'] = {
 const answered = vi.fn(async (..._call: unknown[]) => ({ ok: false, message: 'TEST' }));
 const listed = <T,>(value: T) => ({ asOf: ASOF, value });
 const preview = vi.fn();
+const routePreview = vi.fn();
 const createProtection = vi.fn();
 const breakeven = vi.fn();
 const submit = vi.fn();
@@ -97,6 +100,7 @@ const alertForm = vi.fn<(state: AlertDialogState) => void>();
 const quote = { symbol: 'BTC-PERP', bid: '59990', ask: '60000' };
 const api = {
   preview,
+  routePreview,
   createProtection,
   breakeven,
   submit,
@@ -117,7 +121,16 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(ASOF) });
   sessionStorage.clear();
-  Object.assign(venue, { market: BTC, others: [], status: STATUS, positions: [LONG], orders: ORDERS, busy: false });
+  Object.assign(venue, {
+    market: BTC,
+    others: [],
+    status: STATUS,
+    positions: [LONG],
+    orders: ORDERS,
+    busy: false,
+    free: null,
+    leverageBps: null,
+  });
   answered.mockClear();
   for (const sent of [run, submit, createProtection, sign, alertForm, breakeven]) sent.mockReset();
   preview.mockReset().mockResolvedValue({
@@ -170,7 +183,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
         api={api}
         actions={{ run, resend: vi.fn() }}
         account={{
-          balances: held(listed([])),
+          balances: held(listed(venue.free === null ? [] : [{ asset: 'USDC', total: venue.free, free: venue.free, locked: '0' }])),
           positions: venue.busy ? { data: null, failure: BUSY, reload: () => undefined } : held(listed(venue.positions)),
           openOrders: held(listed(venue.orders)),
           fills: held(listed([])),
@@ -180,6 +193,8 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
           if (key === 'venue-gated-list')
             return held(listed([{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }]));
           if (key.startsWith('best:')) return held({ ...listed(quote), slippageCapBps: { known: true, value: '50' } });
+          if (key.startsWith('lev:') && venue.leverageBps !== null)
+            return held(listed({ symbol: 'BTC-PERP', leverageBps: venue.leverageBps, marginMode: 'isolated' }));
           if (key.startsWith('protection-agent:')) return held({ owner: OWNER, agentAddress: null, approved: true, validUntil: null });
           if (key.startsWith('protections:')) return held({ protections: [] });
           return held(null);
@@ -249,6 +264,15 @@ async function press(testId: string, name: string) {
   await act(async () => key(testId, name).click());
   await pass(10);
 }
+/** What a browser does with Enter: it presses the button that has the keyboard, unless something stopped the key. */
+async function enter({ repeat = false } = {}) {
+  await act(async () => {
+    const at = document.activeElement as HTMLElement;
+    const goesOn = at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', repeat, bubbles: true, cancelable: true }));
+    if (goesOn && at instanceof HTMLButtonElement && !at.disabled) at.click();
+  });
+  await pass(10);
+}
 const sent = () => [run, submit, createProtection, sign].map((one) => one.mock.calls.length);
 const NOTHING = [0, 0, 0, 0];
 
@@ -273,6 +297,28 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     await pass(5_000);
     expect(open(review)).not.toBeNull();
     expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: the second Enter closing the review of an exit, or the key still held from the line confirming it unread.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', CLOSE, 'venue-close-review', 'Confirm close'],
+    ['a stop', STOP, 'protect-arm-review', 'Confirm exit order'],
+    ['a cancel', CANCEL, 'venue-cancel-ask', 'Cancel 2 orders'],
+  ])('Enter on %s, and Enter once more in its review, confirms it; a held one does nothing', async (_name, asked, review, confirm) => {
+    run.mockResolvedValue({ kind: 'refused', code: 'venue.refused', message: 'TEST no' } as never);
+    createProtection.mockResolvedValue({ ok: false, message: 'TEST no' });
+    await ask({ ...asked, byKey: true });
+    await enter();
+    for (let held = 0; held < 30; held++) {
+      await enter({ repeat: true });
+      await pass(33);
+    }
+    expect(open(review)).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+    expect(document.activeElement?.textContent).toBe(confirm);
+    await enter();
+    expect(sent().reduce((all, one) => all + one)).toBe(1);
+    expect(open(review)?.textContent ?? '').not.toContain('Review changed');
   });
 
   // Catches: a field left from an earlier order, such as reduce-only or a stop, riding along with the one that was typed in ⌘K.
@@ -330,18 +376,6 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(line('protect-arm-review', 'rests')).toBe(rests);
     expect(sent()).toEqual(NOTHING);
   });
-
-  // Catches: an alert set from a sentence without its form, or its price and direction lost on the way there.
-  it('opens the alert form with the price and the way it has to cross, and sets no alert', async () => {
-    await ask({ kind: 'alert', symbol: 'BTC-PERP', price: '65000', crosses: 'above' });
-    expect(alertForm).toHaveBeenCalledExactlyOnceWith({
-      mode: 'create',
-      symbol: 'BTC-PERP',
-      price: '65000',
-      condition: 'greater_than',
-    });
-    expect(sent()).toEqual(NOTHING);
-  });
 });
 
 describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => {
@@ -373,9 +407,48 @@ describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => 
     expect(shown('take_profit', 'data-sent')).toBe('yes');
     expect(Number(shown('risk-loss', 'data-loss'))).toBeGreaterThan(199);
     expect(Number(shown('risk-loss', 'data-loss'))).toBeLessThanOrEqual(200);
+    expect([shown('stop-loses', 'data-value'), Number(shown('target-makes', 'data-value')) > 300]).toEqual([null, true]);
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ side: 'buy', type: 'market', amount: '0.149', reduceOnly: false });
     await pass(5_000);
     expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: a size typed in coins or dollars whose review leaves out what the stop costs and the target brings, although ⌘K says it.
+  it.each([
+    ['the desk’s own review', false, 'venue-review'],
+    ['the review with the exchange that was chosen', true, 'venue-route-review'],
+  ])('a size of its own: %s says the loss at the stop and the gain at the target', async (_name, routes, review) => {
+    const { data } = await preview();
+    const cost = { venueId: 'hyperliquid', fillsNow: '0.1', averagePrice: '60000', fillsWhole: true, notional: '6000' };
+    const chosen = {
+      venueId: 'hyperliquid',
+      displayName: 'TEST Venue',
+      test: true,
+      shownBest: null,
+      preview: { venueId: 'hyperliquid', ...data },
+      cost: { ...cost, knownFees: '1.8', total: '6001.8', unknownFees: [] },
+    };
+    const route = { symbol: 'BTC-PERP', side: 'buy', amount: '0.1', quoteAsset: 'USDC', chosen, others: [], excluded: [] };
+    routePreview.mockResolvedValue({ ok: true, data: { ...route, reason: 'only_venue', at: ASOF } });
+    venue.status = { ...venue.status, routes };
+    desk();
+    const row = (name: string) => open(review)?.querySelector(`[data-line="${name}"]`)?.textContent ?? null;
+    const typed = { ...LONG_TRADE, risk: undefined, size: '0.1', target: { unit: 'price', text: '62000' } } as DeskAsk;
+    await ask(typed);
+    // At worst it fills at 60,300: 0.1 × (1,300 to the stop + 3.5 bps of 60,300 and of 59,000) = 134.1755, rounded up.
+    expect(row('stop-loses')).toBe('134.18 USDC at 59,000 USDC');
+    // From the 60,000 it fills near: 0.1 × (2,000 to the target − 3.5 bps of 60,000 and of 62,000) = 195.73.
+    expect(row('target-makes')).toBe('195.73 USDC at 62,000 USDC');
+    act(() => root.unmount());
+    root = createRoot(host);
+    const perpetual = { ...data.value.perpetual, liquidationPrice: { known: true, value: '59500' } };
+    const late = { ...data, value: { ...data.value, perpetual } };
+    preview.mockResolvedValue({ ok: true, data: late });
+    const lateChosen = { ...chosen, preview: { venueId: 'hyperliquid', ...late } };
+    routePreview.mockResolvedValue({ ok: true, data: { ...route, chosen: lateChosen, reason: 'only_venue', at: ASOF } });
+    desk();
+    await ask(typed);
+    expect([row('stop-loses'), row('target-makes')]).toEqual([null, '195.73 USDC at 62,000 USDC']);
   });
 
   // Catches: a trade asked for with no wallet that fills the size at once and forgets its stop when the wallet connects.
@@ -401,6 +474,132 @@ describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => 
     expect(open('venue-ticket')!.textContent).toMatch(/stop/i);
     expect(ticketField('Stop loss (optional)').value).toBe(text);
     expect(sent()).toEqual(NOTHING);
+  });
+});
+
+describe('Enter on a typed trade, and Enter once more in its review', () => {
+  const TYPED: DeskAsk = {
+    kind: 'order',
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    risk: '200',
+    stop: { unit: 'price', text: '59000' },
+    target: { unit: 'r', text: '2' },
+    byKey: true,
+  };
+  const sheet = () => open('venue-review');
+  const said = (testId: string) => sheet()?.querySelector(`[data-testid="${testId}"]`) ?? null;
+  const sends = () => key('venue-review', 'Open long');
+  beforeEach(() => {
+    venue.status = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0' } };
+    venue.market = { ...BTC, marginBalance: 'USDC', maintenanceMarginRate: { known: true, value: '0.005' } };
+    Object.assign(venue, { positions: [], orders: [], free: '5000', leverageBps: 100_000 });
+    run.mockResolvedValue({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+    } as never);
+    createProtection.mockResolvedValue({ ok: false, message: 'TEST the stop has no answer here' });
+    desk();
+  });
+
+  // Catches: the second Enter closing the review, so an order believed to be sent isn't there.
+  it('sends the order once, and a third Enter does nothing more', async () => {
+    await ask(TYPED);
+    await pass(700);
+    expect(document.activeElement?.textContent).toBe('Open long');
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', amount: '0.149' });
+    await enter();
+    await pass(1_000);
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(sheet()).not.toBeNull();
+  });
+
+  // Catches: an order nobody read, sent by the key still held from the line, or by a second press before the review was there.
+  it('sends nothing while Enter is held, or pressed before the review has stood for a moment', async () => {
+    await ask(TYPED);
+    await enter();
+    for (let held = 0; held < 60; held++) {
+      await enter({ repeat: true });
+      await pass(33);
+    }
+    expect(sheet()).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: an order that the account can't pay for, sent past the ticket's own warning.
+  it.each([
+    ['sent on with Enter', true],
+    ['chosen with the mouse', false],
+  ])('an order the account can’t pay for, %s, says so in its review and can’t be sent', async (_name, byKey) => {
+    venue.free = '18.33';
+    desk();
+    await ask({ ...TYPED, byKey: byKey || undefined } as DeskAsk);
+    expect(said('venue-margin-short')?.textContent).toContain('Not enough margin');
+    expect(sends().disabled).toBe(true);
+    await pass(1_000);
+    expect(document.activeElement?.textContent).not.toBe('Open long');
+    if (byKey) await enter();
+    expect(sheet()).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: a stop that never fires shown as the most the trade loses, or sent by the second Enter before that was read.
+  it.each([
+    ['the exchange', { known: true, value: '54000' }],
+    ['only the ticket', { known: false }],
+  ])(
+    'a stop behind the liquidation that %s names is said, promises no loss, and Enter doesn’t send it',
+    async (_name, liquidationPrice) => {
+      const said_ = await preview();
+      const value = { ...said_.data.value, perpetual: { ...said_.data.value.perpetual, liquidationPrice } };
+      preview.mockResolvedValue({ ok: true, data: { ...said_.data, value } });
+      await ask({ ...TYPED, stop: { unit: 'price', text: '50000' } } as DeskAsk);
+      expect(said('late-stop')?.textContent).toContain('50,000 is at or below the estimated liquidation');
+      for (const line of ['risk-loss', 'risk-loss-now']) expect(sheet()!.querySelector(`[data-line="${line}"]`)).toBeNull();
+      await pass(1_000);
+      await enter();
+      expect(sheet()).not.toBeNull();
+      expect(sent()).toEqual(NOTHING);
+    },
+  );
+
+  // Catches: an order that adds to a position past what its stop covers, sent by the second Enter before that was read.
+  it.each([
+    ['only what was held', '0.25', 'The stops cover 0.25 of 0.35. The rest has no stop.', 0],
+    ['all of it', '0.35', null, 1],
+  ])('an order that adds while the stop covers %s', async (_name, remaining, says, times) => {
+    const trigger = { role: 'stop_loss', price: '54000', source: 'mark', state: 'waiting', triggeredAt: null, failure: null };
+    const stop = {
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      status: 'open',
+      reduceOnly: true,
+      amount: remaining,
+      remaining,
+      trigger,
+    };
+    Object.assign(venue, { positions: [LONG], orders: [{ ...stop, venueClientOrderId: '0xstop', price: null }] });
+    desk();
+    await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', byKey: true } as DeskAsk);
+    expect(said('stops-cover-after')?.textContent ?? null).toBe(says);
+    await pass(1_000);
+    await enter();
+    expect(run).toHaveBeenCalledTimes(times);
+  });
+
+  // Catches: Enter sending at a price that ran out, or at the one that took its place before it could be read.
+  it('sends nothing on a price that ran out, and goes on once the new one has stood', async () => {
+    await ask(TYPED);
+    await pass(14_900);
+    preview.mockImplementation(() => new Promise(() => undefined));
+    await pass(300);
+    await enter();
+    expect(sent()).toEqual(NOTHING);
+    expect(sheet()).not.toBeNull();
   });
 });
 
@@ -532,44 +731,143 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
     venue.others = [other('ETH-PERP'), other('SOL-PERP')];
     venue.positions = [LONG, { ...LONG, symbol: 'ETH-PERP', size: '2' }, { ...LONG, symbol: 'SOL-PERP', size: '3' }];
     desk();
-    await ask({ kind: 'close-many', legs: [{ symbol: 'ETH-PERP', side: 'long' }], keeps: 'BTC' });
+    await ask({ kind: 'close-many', legs: [{ symbol: 'ETH-PERP', side: 'long' }], keeps: 'BTC', spares: ['BTC-PERP'] });
     const sizes = [...document.querySelectorAll('[data-line="close-size"]')].map((one) => one.getAttribute('data-value'));
     expect(sizes).toEqual(['2']);
     await pass(5_000);
     expect(sent()).toEqual(NOTHING);
   });
+
+  // Catches: a position closed that an order still waiting opens again, without a word; or an order of the coin that had to stay cancelled along.
+  it('closing them says which waiting orders stay and can open one again, and cancels only those once confirmed', async () => {
+    const other = (symbol: string): VenueMarket => ({ ...BTC, symbol, baseAsset: symbol.replace('-PERP', '') });
+    const [wait] = ORDERS;
+    venue.others = [other('ETH-PERP'), other('SOL-PERP')];
+    venue.positions = [LONG, { ...LONG, symbol: 'ETH-PERP', size: '2' }];
+    venue.orders = [
+      ...ORDERS,
+      { ...wait!, symbol: 'ETH-PERP', price: '1500', venueClientOrderId: '0x0e' },
+      { ...wait!, symbol: 'SOL-PERP', price: '85', venueClientOrderId: '0x0f' },
+      { ...wait!, symbol: 'ETH-PERP', side: 'sell', reduceOnly: true, venueClientOrderId: '0x10' },
+    ];
+    desk();
+    await ask({ kind: 'close-many', legs: [{ symbol: 'ETH-PERP', side: 'long' }], keeps: 'BTC', spares: ['BTC-PERP'] });
+    const row = () => document.querySelector<HTMLElement>('[data-line="waiting-orders"]');
+    expect(row()?.textContent).toContain('2 orders on ETH, SOL stay, and can open a position again');
+    await act(async () => row()!.querySelector('button')!.click());
+    await pass(10);
+    const named = [...open('venue-cancel-asked')!.querySelectorAll('li')].map((one) => one.textContent);
+    expect(named).toEqual([expect.stringContaining('1,500'), expect.stringContaining('85')]);
+    expect(sent()).toEqual(NOTHING);
+  });
 });
 
-describe('an order that waited counts as answered once its review can be read', () => {
+describe('an order that waited is answered only by the person, on a review they could read', () => {
   const answers = () => answered.mock.calls.map((call) => call[1]).filter((input) => JSON.stringify(input)?.includes('opened'));
+  const ONCE = [{ id: 'w1', answer: 'opened' }];
+  const BUY: DeskAsk = { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', wait: 'w1' };
+  const WAITED: DeskAsk = { ...HALF, wait: 'w1' };
+  const BUSY_VENUE = { ok: false, reason: 'error', status: 503, message: 'the venue gave no answer', code: 'trade.venue.venue_down' };
+  const FILLED = {
+    kind: 'outcome',
+    outcome: { definite: true, accepted: true, order: null },
+    reused: false,
+    clientOrderId: null,
+    nonce: '1',
+  };
+  const leave = async (testId: string) => {
+    await act(async () => open(testId)!.closest('dialog')!.querySelector<HTMLElement>('button[aria-label="Close dialog"]')!.click());
+    await pass(10);
+  };
 
-  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read.
-  it.each<[string, DeskAsk, string]>([
-    ['a close', { ...HALF, wait: 'w1' }, 'venue-close-review'],
-    ['a stop', { ...STOP, wait: 'w1' }, 'protect-arm-review'],
-  ])('%s keeps asking while the position cannot be read, and opens by itself when it can', async (_name, asked, review) => {
+  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read, or because the page was
+  // loaded again before the person had said yes or no.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', WAITED, 'venue-close-review', 'Cancel'],
+    ['a stop', { ...STOP, wait: 'w1' }, 'protect-arm-review', 'Cancel'],
+  ])('%s keeps asking while the position cannot be read, and until its review is closed', async (_name, asked, review, no) => {
     venue.busy = true;
     desk();
     await ask(asked);
     expect(open(review)).toBeNull();
     expect(open('venue-position-asked')!.closest('dialog')!.textContent).toContain('Reading the venue again in a moment');
-    expect(answers()).toEqual([]);
     venue.busy = false;
     desk();
     await pass(10);
     expect(open(review)).not.toBeNull();
-    expect(answers()).toEqual([{ id: 'w1', answer: 'opened' }]);
-    desk();
-    await pass(10);
-    expect(answers()).toHaveLength(1);
+    expect(answers()).toEqual([]);
+    await press(review, no);
+    expect(answers()).toEqual(ONCE);
     expect(sent()).toEqual(NOTHING);
   });
 
-  it('an order is answered when the ticket holds it, and stays when its market is not listed', async () => {
-    await ask({ kind: 'order', symbol: 'GONE-PERP', side: 'buy', size: '0.1', wait: 'w1' });
+  // Catches: an order that leaves the list while its review still reads the exchange's prices, and is gone after a reload.
+  it('a close whose price is still being read stays when it is left, and when the page goes', async () => {
+    preview.mockReturnValue(new Promise(() => {}));
+    await ask(WAITED);
+    expect(open('venue-close-reading')).not.toBeNull();
     expect(answers()).toEqual([]);
-    await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', wait: 'w1' });
-    expect(answers()).toEqual([{ id: 'w1', answer: 'opened' }]);
+    await leave('venue-close-reading');
+    expect(open('venue-close-reading')).toBeNull();
+    expect(answers()).toEqual([]);
+  });
+
+  // Catches: one refusal of the exchange that costs the person the order, with no way to ask again.
+  it('a close whose review failed can be tried again, and is answered once it went out', async () => {
+    preview.mockResolvedValueOnce(BUSY_VENUE);
+    await ask(WAITED);
+    expect(open('venue-close-refused')?.textContent).toContain('the venue gave no answer');
+    expect(answers()).toEqual([]);
+    await press('venue-close-refused', 'Try again');
+    expect(line('venue-close-review', 'close-size')).toBe('0.125');
+    expect(answers()).toEqual([]);
+    run.mockResolvedValue(FILLED as never);
+    await press('venue-close-review', 'Confirm close');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(answers()).toEqual(ONCE);
+  });
+
+  it('a close that was refused after the yes stays', async () => {
+    run.mockResolvedValue({ kind: 'refused', code: 'trade.venue.venue_down', message: 'TEST', beforeWallet: true });
+    await ask(WAITED);
+    await press('venue-close-review', 'Confirm close');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(answers()).toEqual([]);
+  });
+
+  it('a close with nothing left to close is answered when the person has read that', async () => {
+    venue.positions = [];
+    desk();
+    await ask(WAITED);
+    expect(answers()).toEqual([]);
+    await leave('venue-position-asked');
+    expect(answers()).toEqual(ONCE);
+  });
+
+  it('an order stays while its review reads or fails, and when its market is not listed', async () => {
+    await ask({ ...BUY, symbol: 'GONE-PERP' });
+    preview.mockResolvedValueOnce(BUSY_VENUE);
+    await ask(BUY);
+    expect(open('venue-review')).toBeNull();
+    expect(answers()).toEqual([]);
+    await ask(BUY);
+    expect(open('venue-review')).not.toBeNull();
+    expect(answers()).toEqual([]);
+    await press('venue-review', 'Back');
+    expect(answers()).toEqual(ONCE);
+  });
+
+  it('an order is answered once by the yes, and not by a yes to another order', async () => {
+    run.mockResolvedValue(FILLED as never);
+    preview.mockResolvedValueOnce(BUSY_VENUE);
+    await ask(BUY);
+    await ask({ ...BUY, wait: undefined });
+    await press('venue-review', 'Add to long');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(answers()).toEqual([]);
+    await ask(BUY);
+    await press('venue-review', 'Add to long');
+    expect(answers()).toEqual(ONCE);
   });
 });
 
@@ -664,16 +962,6 @@ describe('a key set to close the position or cancel the market’s orders opens 
     expect(named.join()).toContain('57,000');
     expect(key('venue-cancel-ask', 'Cancel 2 orders').disabled).toBe(true);
     await pass(5_000);
-    expect(sent()).toEqual(NOTHING);
-  });
-
-  // Catches: a close key on a market with no position opening an empty review or doing nothing with no word why.
-  it('says there is nothing to close when no position is open', async () => {
-    venue.positions = [];
-    desk(BOUND);
-    await pressed('KeyX');
-    expect(open('venue-close-review')).toBeNull();
-    expect(open('venue-position-asked')?.textContent).toContain('You have no open position on');
     expect(sent()).toEqual(NOTHING);
   });
 

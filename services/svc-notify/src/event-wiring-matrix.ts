@@ -91,24 +91,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row when rank changes',
   },
   {
-    event: 'bankMarginCalled',
-    durable: 'notify-bank-margin-called',
-    subject: 'intafaced.bank.margin_call.created',
-    effect: 'Critical inbox row + fan-out when a loan is called',
-  },
-  {
-    event: 'personalRequestCreated',
-    durable: 'notify-personal-request-created',
-    subject: 'intafaced.bank.personal_request.created',
-    effect: 'Inbox row pay.request_created for the person asked to pay',
-  },
-  {
-    event: 'personalRequestSettled',
-    durable: 'notify-personal-request-settled',
-    subject: 'intafaced.bank.personal_request.settled',
-    effect: 'Inbox row pay.request_paid for the person who was paid',
-  },
-  {
     event: 'personalTransferPosted',
     durable: 'notify-personal-transfer-posted',
     subject: 'intafaced.bank.personal_transfer.posted',
@@ -165,18 +147,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     subject: 'intafaced.agents.run.completed',
     effect:
       'Inbox row agents.run.completed for the person whose background agent run finished, linking to the agent, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set',
-  },
-  {
-    event: 'bankScheduledReminder',
-    durable: 'notify-bank-scheduled-reminder',
-    subject: 'intafaced.bank.scheduled_reminder.triggered',
-    effect: 'Inbox row bank.scheduled_reminder for the owner of a standing order due within their reminder lead time',
-  },
-  {
-    event: 'bankScheduledFailed',
-    durable: 'notify-bank-scheduled-failed',
-    subject: 'intafaced.bank.scheduled_run.failed',
-    effect: 'Inbox row bank.scheduled_failed for the owner of a standing order run the bank refused, with its reason',
   },
   {
     event: 'supportTicketResolved',

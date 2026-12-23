@@ -909,7 +909,6 @@ const engineFlatten = createFollowerFlattenPort({
 });
 const engineCopiedPositions = sqlCopiedPositions(sql);
 const copy = new CopyService(ledger, {
-  feeSharePoster: ledger,
   ...(venueCopy ? { venueFollows: venueCopy } : {}),
   ...(venueCopy
     ? {

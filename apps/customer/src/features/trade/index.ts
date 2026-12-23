@@ -43,7 +43,7 @@ export {
 } from './venue/VenueKit';
 export { WalletBar } from './venue/WalletBar';
 export { useAccountHistoryOf } from './venue/account-history';
-export { useTradeFacts } from './venue/trade-facts';
+export { useEntryStops, useTradeFacts } from './venue/trade-facts';
 export { useOwnRisk, type OwnRisk } from './risk/use-own-risk';
 export {
   addingOrders,

@@ -4,7 +4,7 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import { useContext, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount, parseAmount } from '../../../../shared/money';
+import { displayAmount, displayCents, parseAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
 import { clearTopOf, useChartOverlay, useChartPriceLines, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
@@ -21,6 +21,7 @@ import { pricePane } from '../../../charts';
 import { AtMark } from './at-mark';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
+import { liquidationTakes, type LiquidationAccount } from './pointed-liquidation';
 import { closableSize, exitOf, lateStop, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
 import { countedWords, resultWords, rWords } from './exit-line-words';
 import { onTheWay } from './pointed-path';
@@ -32,7 +33,7 @@ import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { PointedPrice, type PointedAnswer } from './PointedPrice';
 import type { StartTrade } from './PointedTrade';
-import { useRiskAmount } from './risk-amount';
+import { useStartAt } from './use-start-at';
 import { firstExit, pointedExit, sideAt, targetSize } from './point-price';
 import { deskName } from '../../venue/desk-name';
 
@@ -66,8 +67,12 @@ export interface ExitLinesProps {
   host: ChartOrderHost | null;
   market: VenueMarket;
   owner: string;
+  /** Where the ticket keeps the order typed for this market. */
+  ticketPlace?: string;
   position: VenuePosition | null;
   openOrders: readonly VenueOrder[];
+  /** Everything held and every market: positions that share a margin are liquidated together. */
+  account: LiquidationAccount;
   basis: FeeBasis | null;
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
@@ -82,8 +87,10 @@ export function ExitLines({
   host,
   market,
   owner,
+  ticketPlace = '',
   position,
   openOrders: listed,
+  account,
   basis,
   breakeven,
   breakevenBusy,
@@ -95,7 +102,7 @@ export function ExitLines({
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const summit = useSummit();
-  const [risk] = useRiskAmount();
+  const startAt = useStartAt(owner, ticketPlace, market, startTrade);
   const onComputer = useAppProduct() === 'desktop';
   const tag = onComputer && position ? entryOf?.(position) : undefined;
   const bar = useOpenBar(summit ? host : null);
@@ -128,7 +135,12 @@ export function ExitLines({
   const shownStop = pickedOrder ?? drawn(stop);
   const shownTarget = drawn(target);
   const trade = basis?.ok ? basis.trade : null;
-  const opened = position ? openingStop(owner, position, trade, stopPricesOf(position, openOrders), deviceStore()) : null;
+  const counting = (price: string | null) => position !== null && price !== null && !lateStop(position, price);
+  const firstStop = position
+    ? openingStop(owner, position, trade, stopPricesOf(position, openOrders).filter(counting), deviceStore())
+    : null;
+  /** The stop that R counts from. One behind the liquidation never set what could be lost. */
+  const opened = counting(firstStop) ? firstStop : null;
   /** The result at a price, with every order that fills before the market gets there. `exit` is the order that stands there then. */
   const figures = (
     price: string,
@@ -140,8 +152,8 @@ export function ExitLines({
     const others = orders.filter(
       (one) => one !== exit && !(exit?.venueClientOrderId && one.venueClientOrderId === exit.venueClientOrderId),
     );
-    const path = onTheWay({ position: of, mark, to: price, orders: others, basis, size });
-    return { ...path, r: rAt(path.net, opened ? netAt(of, opened, basis, { size, before: '0' }) : null) };
+    const path = onTheWay({ position: of, mark, to: price, orders: others, basis, size, rests: exit?.remaining ?? null });
+    return { ...path, r: rAt(path.net, opened ? netAt(of, opened, basis, { size: path.closes ?? size, before: '0' }) : null) };
   };
   const saidAt = (f: Pick<ReturnType<typeof figures>, 'net' | 'met'>) => countedWords(t, resultWords(t, f.net, market.quoteAsset), f.met);
 
@@ -346,24 +358,33 @@ export function ExitLines({
     setDraft(draftNow);
     void review.open(draftNow);
   };
+  /** What the exchange does before the price gets here, instead of any stop: null where the position still stands. */
+  const liquidatedAt = (price: string, mark: string | null): PointedAnswer | null => {
+    if (liquidation === null || !lateStop(position, price)) return null;
+    const at = { price: priceAtTick(liquidation, market.tickSize), asset: market.quoteAsset };
+    const said = { tone: 'sell', net: null, act: null, also: null } as const;
+    const { met } = figures(liquidation, null, { mark });
+    if (met.length > 0) return { ...said, words: t('Point liquidation moves', { ...at, result: countedWords(t, t('Not known'), met) }) };
+    const takes = liquidationTakes(position, account, price);
+    if (takes === null) return { ...said, words: t('Point liquidated', at) };
+    const key = position.marginMode === 'isolated' ? 'Point liquidated own' : 'Point liquidated shared';
+    return { ...said, words: t(key, { ...at, amount: displayCents(takes) }) };
+  };
   const pointedAt = (price: string, mark: string | null): PointedAnswer | null => {
     const side = sideAt(position, price, mark);
     if (side === null) return null;
     const at = { price, lot: market.lotSize };
     const now = pointedExit(position, openOrders, side, at);
     const tone = side === 'target' ? 'buy' : 'sell';
-    const add =
-      side === 'stop' && startTrade
-        ? {
-            words: t('Point add', { risk: displayAmount(risk), asset: market.quoteAsset }),
-            act: () => startTrade(position.side === 'long' ? 'buy' : 'sell', { risk, stop: price }),
-          }
-        : null;
+    const adds = side === 'stop' && mark ? startAt('add', position.side === 'long' ? 'buy' : 'sell', price, mark) : null;
+    const add = adds?.act ? { words: adds.words, act: adds.act } : null;
     const half = side === 'target' ? targetSize(position, openOrders, { ...at, share: 'half' }) : null;
     const also = half === null ? add : { words: t('Point half'), act: () => ask({ kind: 'take', to: price, share: 'half' }) };
     const order = now.does === 'move' ? now.order : null;
     const press = () => ask(order ? { kind: side, to: price } : { kind: side === 'stop' ? 'entry' : 'take', to: price }, order);
     const first = now.does === 'place' ? null : firstExit(position, openOrders, side, { price, mark });
+    const out = side === 'stop' ? liquidatedAt(price, mark) : null;
+    if (out && !(first && counting(first.trigger?.price ?? null))) return out;
     if (first?.trigger) {
       const f = figures(first.trigger.price, first, { mark });
       return {
@@ -374,7 +395,7 @@ export function ExitLines({
         }),
         net: f.net,
         act: null,
-        also: order ? { words: t('Point move'), act: press } : also,
+        also: out ? null : order ? { words: t('Point move'), act: press } : also,
       };
     }
     if (now.does === 'nothing')

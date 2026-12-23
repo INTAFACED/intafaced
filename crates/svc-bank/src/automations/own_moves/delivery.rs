@@ -95,46 +95,6 @@ pub fn for_stack(
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
-    use service_kit::http::{FetchError, HttpResponse};
-
-    struct Answer(u16, &'static str);
-
-    impl Fetch for Answer {
-        fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
-            assert!(req.refuse_redirect);
-            assert_eq!(
-                req.body.as_deref(),
-                Some(r#"{"to":"0xw","asset":"USDC","amount":"600","key":"k1"}"#)
-            );
-            Ok(HttpResponse {
-                status: self.0,
-                body: self.1.to_owned(),
-            })
-        }
-    }
-
-    fn send(status: u16, body: &'static str) -> Result<String, String> {
-        PayinSimDelivery {
-            url: "http://127.0.0.1:9/deliver".to_owned(),
-            fetch: Box::new(Answer(status, body)),
-        }
-        .deliver("k1", "0xw", "USDC", "600")
-    }
-
-    #[test]
-    fn the_send_answers_the_transfers_hash_or_says_why_it_did_not_deliver() {
-        let h = format!("0x{}", "Ab".repeat(32));
-        let ok = Box::leak(format!(r#"{{"hash":"{h}"}}"#).into_boxed_str());
-        assert_eq!(send(200, ok).unwrap(), h);
-        assert_eq!(
-            send(502, r#"{"error":"payin.send_failed"}"#).unwrap_err(),
-            "the TEST partner did not deliver: 502 payin.send_failed"
-        );
-        assert_eq!(
-            send(200, r#"{"hash":"0x12"}"#).unwrap_err(),
-            "the TEST partner did not deliver: 200 "
-        );
-    }
 
     #[test]
     fn the_send_is_wired_only_for_the_stand_in_on_a_dev_or_test_stack_at_a_loopback_address() {

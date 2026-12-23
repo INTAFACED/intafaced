@@ -43,12 +43,12 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import type { SendPreparedOptions } from '../../venue/send-action';
+import { surelyNotSent, type SendPreparedOptions } from '../../venue/send-action';
 import type { SessionSigning } from '../../venue/session-signer';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
-import { useSendReview } from '../../venue/use-send-review';
+import { couldBeRead, useSendReview } from '../../venue/use-send-review';
 import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
@@ -149,6 +149,7 @@ export function ProtectDialog({
   owner,
   venueName,
   run,
+  onAnswered,
   onClose,
   fills = null,
   resting = null,
@@ -161,6 +162,8 @@ export function ProtectDialog({
   owner: string;
   venueName: string;
   run: RunAction;
+  /** The person confirmed or closed a review of a new exit that they could read. */
+  onAnswered?: () => void;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
   resting?: readonly VenueOrder[] | null;
@@ -241,23 +244,33 @@ export function ProtectDialog({
     owner,
     symbol: market.symbol,
     mark: market.mark,
-    send: ({ request, where: rests }) => sendArm(request, rests),
+    send: async ({ request, where: rests }) => {
+      if (await sendArm(request, rests)) onAnswered?.();
+    },
   });
+  const leaveArm = () => {
+    if (couldBeRead(armReview)) onAnswered?.();
+    armReview.close();
+  };
 
-  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']) {
+  /** False: nothing stands for certain, so it can be asked again. */
+  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']): Promise<boolean> {
     const chosen = rests === 'venue' ? exitSigner() : null;
-    if (chosen && 'refusal' in chosen) return setRefusal(chosen.refusal);
+    if (chosen && 'refusal' in chosen) {
+      setRefusal(chosen.refusal);
+      return false;
+    }
     const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
     busy.current = true;
     setSending(true);
     try {
       const created = await connected(() => createThroughHolds(request));
-      if (left()) return;
+      if (left()) return false;
       if (!created.ok) {
         const held = heldReadSeconds(created) !== null;
         const unknown = !held && created.reason === 'uncertain' && rests === 'engine';
         if (unknown) exitUnanswered(request, null);
-        return setRefusal({
+        setRefusal({
           message: held
             ? t('Arm still waiting')
             : unknown
@@ -265,19 +278,22 @@ export function ProtectDialog({
               : created.message,
           code: created.code ?? null,
         });
+        return unknown;
       }
       if (created.data.restsOn !== 'venue') {
         exitAnswered(request);
         setOutcome(t('Armed on engine'));
-        return;
+        return true;
       }
       const answer = await signExitOnce(sign, created.data, request);
       if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
-      if (refused) return setRefusal(refused);
-      setOutcome(t('Armed on venue'));
+      if (refused) setRefusal(refused);
+      else setOutcome(t('Armed on venue'));
+      return !surelyNotSent(answer);
     } catch {
       setRefusal({ message: t('Arm unknown', { kind: kindWords(t, request.kind).toLowerCase() }), code: null });
+      return true;
     } finally {
       busy.current = false;
       setSending(false);
@@ -455,7 +471,7 @@ export function ProtectDialog({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
     <>
-      {armReview.shown ? <ArmReview review={armReview} shown={armReview.shown} market={market} /> : null}
+      {armReview.shown ? <ArmReview review={{ ...armReview, close: leaveArm }} shown={armReview.shown} market={market} /> : null}
       {moveReview.shown ? <MoveReview review={moveReview} shown={moveReview.shown} market={market} /> : null}
       {dropReview.shown ? <DropReview review={dropReview} shown={dropReview.shown} market={market} /> : null}
       <Sheet

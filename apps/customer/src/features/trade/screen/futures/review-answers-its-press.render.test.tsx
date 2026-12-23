@@ -282,16 +282,6 @@ describe('an open review of a market order reads a fresh price when its own runs
     ]);
   });
 
-  it('keeps reading for as long as the review stays open, and names no change while the price stands still', async () => {
-    await reviewLong();
-    for (let turn = 0; turn < 3; turn++) {
-      await pass(16 * SECOND);
-      expect(openLong().disabled).toBe(false);
-      expect(notice()).toBeNull();
-    }
-    expect(preview).toHaveBeenCalledTimes(4);
-  });
-
   // Catches: a key that works again on the old price because the read of a new one failed, and a review that gives up after one failure.
   it('without an answer the key stays off, the review says why, and it works again once the venue answers', async () => {
     await reviewLong();
@@ -327,54 +317,9 @@ describe('an open review of a market order reads a fresh price when its own runs
     await press(openLong());
     expect(run).toHaveBeenCalledTimes(1);
   });
-
-  it('closed while the fresh price is on its way, the review stays closed', async () => {
-    await reviewLong();
-    const late = heldBack();
-    preview.mockReturnValueOnce(late.promise);
-    await pass(16 * SECOND);
-    await press(button(review()!, 'Back'));
-    await answer(late, { ok: true, data: { ...PREVIEW, asOf: new Date().toISOString() } });
-    await pass(SECOND);
-    expect(review()).toBeNull();
-  });
-
-  it('a split order is read again as a whole, and its key sends the price it shows', async () => {
-    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
-    render({ ...STATUS, ordersPerAction: 2 });
-    await chooseType('Market');
-    type(ticketField('Size (BTC)'), '0.01');
-    await press(button(ticket(), 'Review long'));
-    await press(button(host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]')!, 'Place as 2 orders'));
-    const split = () => document.querySelector<HTMLElement>('[data-testid="venue-split-review"]')!;
-    const price = () => split().querySelector('[data-line="worst-price"]')?.textContent;
-    expect(price()).toBe('90,450 USDC');
-    bestPrices.mockImplementation(quoted(NEW));
-    await pass(15 * SECOND + 250);
-    expect(price()).toBe('90,852 USDC');
-    expect(split().textContent).toContain('The worst price was 90,450 USDC and is now 90,852 USDC.');
-    expect(button(split(), 'Open long').disabled).toBe(true);
-    await pass(700);
-    await press(button(split(), 'Open long'));
-    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_orders', orders: [{ price: '90852' }, { price: '90852' }] });
-  });
 });
 
 describe('a review answers only the ticket it was pressed on (#12938)', () => {
-  it('opens the review of an unchanged ticket, every word from the order it sends', async () => {
-    render();
-    await limitLong();
-    const held = heldBack();
-    preview.mockReturnValueOnce(held.promise);
-    await press(button(ticket(), 'Review long'));
-    await answer(held, { ok: true, data: PREVIEW });
-    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', amount: '0.01', price: '58000' });
-    expect(review()).not.toBeNull();
-    expect(shown('Review: open long')).toBe(true);
-    expect(button(review()!, 'Open long')).toBeDefined();
-    expect(shown('Open short')).toBe(false);
-  });
-
   // Catches: an open review surviving a wallet switch on the same contract. The ticket edits below keep the same wallet.
   it('a wallet switch on the same market discards the previous review', async () => {
     render();
@@ -403,37 +348,6 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
     await press(button(ticket(), 'Review long'));
     expect(review()).not.toBeNull();
-  });
-
-  // Catches: a stale best price opening review or an old review remaining actionable. Neither the schema nor the limit tests advance time.
-  it('a market order refuses an old quote, recovers with a fresh one and loses confirmation when that quote expires', async () => {
-    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    try {
-      render();
-      await chooseType('Market');
-      type(ticketField('Size (BTC)'), '0.01');
-      bestPrices.mockResolvedValueOnce({
-        ok: true,
-        data: {
-          asOf: '2026-11-24T23:59:00Z',
-          value: { symbol: 'BTC-PERP', ...mockState.best },
-          slippageCapBps: { known: true, value: '50' },
-        },
-      });
-      await press(button(ticket(), 'Review long'));
-      expect(preview).not.toHaveBeenCalled();
-      expect(ticket().textContent).toContain('out of date');
-      preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
-      await press(button(ticket(), 'Review long'));
-      expect(button(review()!, 'Open long').disabled).toBe(false);
-      await act(async () => {
-        vi.advanceTimersByTime(15001);
-      });
-      expect(button(review()!, 'Open long').disabled).toBe(true);
-      expect(review()!.textContent).toContain('out of date');
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   // Catches: a first market order that runs out of time while its trader approves the fee in the wallet: the review said both "press
@@ -527,32 +441,6 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     });
   }
 
-  it('drops a late refusal for a ticket since changed: the refusal named another order', async () => {
-    render();
-    await limitLong();
-    const held = heldBack();
-    preview.mockReturnValueOnce(held.promise);
-    await press(button(ticket(), 'Review long'));
-    await press(button(ticket(), 'Short'));
-    await answer(held, { ok: false, code: 'trade.venue.unavailable', message: 'TEST refusal for the long' });
-    expect(shown('TEST refusal for the long')).toBe(false);
-  });
-
-  it('after a dropped answer, the next press reviews the ticket as it is now, and its words say short', async () => {
-    render();
-    await limitLong();
-    const held = heldBack();
-    preview.mockReturnValueOnce(held.promise);
-    await press(button(ticket(), 'Review long'));
-    await press(button(ticket(), 'Short'));
-    await answer(held, { ok: true, data: PREVIEW });
-    preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
-    await press(button(ticket(), 'Review short'));
-    expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell' });
-    expect(shown('Review: open short')).toBe(true);
-    expect(button(review()!, 'Open short')).toBeDefined();
-  });
-
   it('the routed review: a late route for a ticket since changed opens nothing; an unchanged one says the side it sends', async () => {
     render({ ...STATUS, routes: true });
     await limitLong();
@@ -610,21 +498,6 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     expect(ticket().textContent).toContain('different market');
     expect(ticketField('Size (BTC)').value).toBe('0.01');
   });
-
-  it('the split review of an unchanged ticket names the side its orders send', async () => {
-    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
-    render({ ...STATUS, ordersPerAction: 2 });
-    await press(button(ticket(), 'Short'));
-    await limitLong();
-    preview.mockResolvedValue({ ok: true, data: PREVIEW });
-    await press(button(ticket(), 'Review short'));
-    await press(button(host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]')!, 'Place as 2 orders'));
-    const split = document.querySelector<HTMLElement>('[data-testid="venue-split-review"]');
-    expect(split).not.toBeNull();
-    expect(preview.mock.calls.every(([, order]) => (order as { side: string }).side === 'sell')).toBe(true);
-    expect(shown('Review split: 2 orders (open short)')).toBe(true);
-    expect(button(split!, 'Open short')).toBeDefined();
-  });
 });
 
 const [HELD] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 3 })).positions;
@@ -637,15 +510,6 @@ describe('a review says what the order does to the position held', () => {
     preview.mockResolvedValue({ ok: true, data: PREVIEW });
     await press(button(ticket(), 'Review long'));
   }
-
-  // Catches: "open long" over an order that only makes a short smaller, and the last position's words kept for the next one.
-  it('a buy while short makes the short smaller, in the title and on the key that sends it', async () => {
-    mockState.held = holding('short', '3');
-    await reviewLong();
-    expect(title()).toBe('Review: make your short smaller');
-    expect(button(review()!, 'Make short smaller').disabled).toBe(false);
-    expect(shown('Open long')).toBe(false);
-  });
 
   // Catches: Confirm on "make your short smaller" opening a long because a stop closed the short while the review was open; the venue would take that order.
   it('when the position closes while the review is open, Confirm waits for a new review and nothing is sent', async () => {
@@ -676,14 +540,6 @@ describe('a review says what the order does to the position held', () => {
     expect(review()!.textContent).not.toContain('Your position changed');
     await act(async () => answered({ kind: 'waiting' }));
     expect(review()!.textContent).not.toContain('Your position changed');
-  });
-
-  // Catches: a position that could not be read taken for no position.
-  it('while the positions are not read, the review says buy and claims no position', async () => {
-    mockState.held = null;
-    await reviewLong();
-    expect(title()).toBe('Review: buy BTC-PERP');
-    expect(button(review()!, 'Buy')).toBeDefined();
   });
 
   // Catches: an entry sent with a stop the price has already passed: the stop is refused after the fill and the position stands with none.

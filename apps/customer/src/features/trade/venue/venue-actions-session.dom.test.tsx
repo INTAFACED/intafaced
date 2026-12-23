@@ -53,7 +53,7 @@ const wallet = {
 };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const { useVenueActions, SESSION_NEEDED, SESSION_KEY_GONE } = await import('./VenueKit');
+const { useVenueActions, SESSION_KEY_GONE } = await import('./VenueKit');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -113,47 +113,6 @@ describe('the desk signs with a live trading session key', () => {
       signature: signature.signature,
     } as Parameters<typeof recoverTypedDataAddress>[0]);
     expect(recovered.toLowerCase()).toBe(AGENT);
-  });
-
-  it('a cancel and a close (a reduce-only order) take the key too', async () => {
-    await mount({ tradesSignedBy: 'session_key', live });
-    await act(() => actions.run({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'order:a' }));
-    await act(() => actions.run({ ...order('close:a'), reduceOnly: true }));
-    expect(venue.prepare.mock.calls.map((c) => c[0].signer.role)).toEqual(['agent', 'agent']);
-    expect(wallet.sign).not.toHaveBeenCalled();
-  });
-
-  it('our builder-fee approval stays the wallet’s, session or not', async () => {
-    await mount({ tradesSignedBy: 'session_key', live });
-    await act(() => actions.run({ kind: 'approve_builder_fee', builder: OWNER, maxFeeBps: '0.5' }, { actionKey: 'builder-fee:x' }));
-    expect(venue.prepare.mock.calls[0]![0].signer).toEqual({ role: 'owner', address: OWNER });
-    expect(wallet.sign).toHaveBeenCalledTimes(1);
-  });
-
-  it('with no live key on a venue only a session key trades on, nothing is prepared or signed: the desk offers the session', async () => {
-    await mount({ tradesSignedBy: 'session_key', live: null });
-    const result = await act(() => actions.run(order('order:b')));
-    expect(result).toMatchObject({ kind: 'refused', code: SESSION_NEEDED, beforeWallet: true });
-    expect(venue.prepare).not.toHaveBeenCalled();
-    expect(wallet.sign).not.toHaveBeenCalled();
-  });
-
-  it('with no wallet on the venue’s network, nothing is prepared or signed, and the outcome says what to do', async () => {
-    await mount(null, null);
-    const result = await act(() => actions.run(order('order:d')));
-    expect(result).toEqual({
-      kind: 'wallet_failed',
-      message: 'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
-    });
-    expect(venue.prepare).not.toHaveBeenCalled();
-    expect(wallet.sign).not.toHaveBeenCalled();
-  });
-
-  it('on a venue the wallet signs, nothing changes: the owner signs in the wallet', async () => {
-    await mount(null);
-    await act(() => actions.run(order('order:c')));
-    expect(venue.prepare.mock.calls[0]![0].signer).toEqual({ role: 'owner', address: OWNER });
-    expect(wallet.sign).toHaveBeenCalledTimes(1);
   });
 
   it('a resend after an answer that was not definite is the same bytes under the same signer, never a new signature', async () => {

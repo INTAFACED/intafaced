@@ -114,6 +114,7 @@ impl World {
         let mut m = Metering::unwired(FEE, 60);
         m.enabled = true;
         m.ledger = Box::new(book.clone());
+        m.payment = Box::new(support::TestPartner(|_: &str, _: &str, _| true));
         m.bus = Box::new(Events::default());
         Some(World {
             db,
@@ -238,7 +239,11 @@ fn confirmed_settle_followed_by_close_failure_preserves_original_result_without_
     assert_eq!(s(&settlements[0], "amount"), Json::str("1.25"));
     assert_eq!(s(&settlements[0], "settled"), Json::Bool(true));
 
-    assert_eq!(w.book.0.lock().unwrap().len(), 1, "charged once");
+    assert_eq!(
+        w.book.0.lock().unwrap().len(),
+        2,
+        "earned once and collected once"
+    );
     assert_eq!(
         w.db.count("SELECT last_value FROM agents.test_close_attempts"),
         1,
@@ -254,6 +259,6 @@ fn confirmed_settle_followed_by_close_failure_preserves_original_result_without_
     let retry = settle::settle_window(&w.m, w.store.pool().unwrap(), &session, "w1", NOW).unwrap();
     assert!(!retry.settled);
     assert_eq!(retry.amount, parse_amount("1.25").unwrap());
-    assert_eq!(retry.charge_tx_id.as_deref(), Some("tx-1"));
-    assert_eq!(w.book.0.lock().unwrap().len(), 1);
+    assert_eq!(retry.charge_tx_id.as_deref(), Some("tx-2"));
+    assert_eq!(w.book.0.lock().unwrap().len(), 2);
 }

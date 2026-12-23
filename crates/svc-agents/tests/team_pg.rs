@@ -369,6 +369,43 @@ fn j(text: &str) -> Json {
 }
 
 #[test]
+fn roles_lists_each_member_with_every_role_granted_and_refuses_a_grant_to_a_non_member() {
+    let w = world_or_skip!();
+    for role in [
+        "creator",
+        "runner",
+        "approver",
+        "log_reader",
+        "spend_reader",
+    ] {
+        w.grant(ANA, role, true, false, 1).unwrap();
+    }
+    let view = w.view(OWNER);
+    assert_eq!(strs(&s(view.get("members"))), vec![OWNER, ANA, BEN]);
+    assert_eq!(
+        strs(&s(member(&view, ANA).get("effective"))),
+        vec![
+            "creator",
+            "runner",
+            "approver",
+            "log_reader",
+            "spend_reader"
+        ]
+    );
+    assert!(strs(&s(member(&view, BEN).get("effective"))).is_empty());
+    assert_eq!(
+        code(w.grant(OUTSIDER, "runner", true, false, 1)),
+        "agents.role_not_member"
+    );
+    assert!(
+        w.rows(&format!(
+            "SELECT 1 FROM agents.team_role_grants WHERE member_user_id = '{OUTSIDER}'"
+        ))
+        .is_empty()
+    );
+}
+
+#[test]
 fn roles_make_deny_win_over_allow() {
     let w = world_or_skip!();
     w.grant(BEN, "runner", true, true, 1).unwrap();

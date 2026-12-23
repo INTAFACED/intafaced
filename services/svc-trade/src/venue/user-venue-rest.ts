@@ -16,6 +16,7 @@ import {
   type VenueSignature,
   type VenueSigner,
   type VenueCandleInterval,
+  VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
   venueClientOrderId,
   venueSymbolBody,
@@ -36,7 +37,14 @@ import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigne
 import { StatementError } from '../statements/statement-export.js';
 import type { VenueStatements } from './venue-statements.js';
 import type { VenueAdlAcks } from './venue-adl-acks.js';
-import type { UserVenue, UserVenueAccount, UserVenueWithdrawal, VenueRefusal, WithdrawalRouteChosen } from '@intafaced/venue-contracts';
+import type {
+  UserVenue,
+  UserVenueAccount,
+  UserVenueWithdrawal,
+  VenueBookFigures,
+  VenueRefusal,
+  WithdrawalRouteChosen,
+} from '@intafaced/venue-contracts';
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
 
@@ -720,10 +728,20 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       throw new VenueWireError('symbol is the venue market, as BTC-USDC');
     return raw;
   };
-  type MarketQuery = Query & { depth?: string; limit?: string; interval?: string; since?: string; before?: string };
+  const figuresOf = (raw: string): VenueBookFigures => {
+    const figures = VENUE_BOOK_FIGURES.find((one) => String(one) === raw);
+    if (figures === undefined) throw new VenueWireError(`figures is one of ${VENUE_BOOK_FIGURES.join(', ')}`);
+    return figures;
+  };
+  type MarketQuery = Query & { depth?: string; figures?: string; limit?: string; interval?: string; since?: string; before?: string };
   app.get<{ Querystring: MarketQuery }>('/api/v1/venue/book', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
-    return answer(reply, async (d) => d.marketBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20)));
+    const { symbol, depth, figures } = req.query;
+    return answer(reply, async (d) =>
+      figures === undefined
+        ? d.marketBook(symbolOf(symbol), whole(depth, 'depth', 50, 20))
+        : d.marketWideBook(symbolOf(symbol), figuresOf(figures)),
+    );
   });
   app.get<{ Querystring: MarketQuery }>('/api/v1/venue/trades', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;

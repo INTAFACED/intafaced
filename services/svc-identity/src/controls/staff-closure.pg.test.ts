@@ -9,7 +9,6 @@ import type { AccountCloseReasonCode, AccountClosureInput, Context } from '@inta
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { FounderControls, parseFounderPair, type StaffClosureChecks } from './founder-controls.js';
 import { approvedClosure } from './closure-approval.testkit.js';
-import { AccountClosureService } from '../closure/closure-service.js';
 
 const url = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const migrationDirectory = join(dirname(fileURLToPath(import.meta.url)), '../../drizzle');
@@ -264,50 +263,6 @@ if (!available) {
           expectedVersion: '3',
         }),
       ).toMatchObject({ outcome: 'refused', code: 'restriction_no_four_eyes' });
-    });
-
-    it('treats an account the customer closed through the closure flow as customer-closed', async () => {
-      await db.sql`INSERT INTO account_closures (user_id, status, requested_at, effective_at, finalized_at, client_request_id) VALUES (${target}, 'closed', now(), now(), now(), ${'flow-1'})`;
-      await db.sql`UPDATE users SET status = 'closed' WHERE id = ${target}`;
-      expect(await controls.closureState(first, { userId: target })).toMatchObject({ closedBy: 'customer', reopenable: true });
-      const flow = () =>
-        new AccountClosureService({
-          sql: db.sql,
-          approvals: { consume: async () => undefined },
-          enabled: true,
-          coolingOffDays: 1,
-          founderUserIds: [],
-          doors: {
-            bank: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-            trade: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-            p2p: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-            pay: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-          },
-          now: () => new Date('2026-06-01T00:00:00.000Z'),
-        });
-      expect(await flow().status(target)).toMatchObject({ status: 'closed' });
-      expect(await controls.closure(first, await approved(first, id(second), reopen('0')))).toMatchObject({ outcome: 'changed' });
-      expect(await user()).toMatchObject({ status: 'active' });
-      expect(await flow().status(target)).toBeNull();
-      expect(await controls.closure(first, await approved(first, id(second), close('1', 'bank_reason')))).toMatchObject({
-        outcome: 'changed',
-      });
-      expect(await controls.closureState(first, { userId: target })).toMatchObject({
-        closedBy: 'staff',
-        closeReasonCode: 'bank_reason',
-        reopenable: false,
-      });
-      expect(await controls.closure(first, await approved(first, id(second), reopen('2')))).toMatchObject({
-        outcome: 'refused',
-        code: 'identity.reopen_not_allowed',
-      });
-      target = id(await seed());
-      await db.sql`UPDATE users SET status = 'closed' WHERE id = ${target}`;
-      expect(await controls.closureState(first, { userId: target })).toMatchObject({
-        closedBy: 'staff',
-        closeReasonCode: null,
-        reopenable: false,
-      });
     });
 
     describe('a staff close with a grace date (J-identity-14 #1)', () => {

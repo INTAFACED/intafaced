@@ -35,7 +35,7 @@ import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
 import { useMarksOldSince } from '../data/venue-marks';
 import { OffReference } from '../shared/OffReference';
-import { useTradeFacts } from '../features/trade';
+import { useEntryStops, useTradeFacts } from '../features/trade';
 import { entrySays, hrefOfEntry, useEveryEntry, type EveryEntry } from '../features/money';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
@@ -47,7 +47,7 @@ import { stamp } from '../shared/time';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
-import { resolveAlias, coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
+import { resolveAlias, coinHref, findRoom, roomNamed, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { searchCopy } from './search-copy';
 import { useNow, useTimeout, useWhenSet } from '../shared/outside';
@@ -226,6 +226,17 @@ const SLASH_ACTIONS: readonly SlashAction[] = [
   { command: '/account', labelKey: 'Open Account', href: '/uc/account', icon: 'account', keywords: 'account security settings' },
 ];
 
+/** The words that call an action, with those of the ones that are made where their figures are. */
+const ACTION_WORDS: ReadonlySet<string> = new Set(
+  SLASH_ACTIONS.flatMap(({ command, keywords }) => [command.slice(1), ...keywords.split(' ')]).concat(
+    'hide',
+    'show',
+    'copy',
+    'walk',
+    'one-click',
+  ),
+);
+
 interface Command {
   command: string;
   name: string;
@@ -293,7 +304,9 @@ type Row = {
   /** Its words wrap, and what it does stands at its end under the figure. */
   tall?: boolean;
   actions?: readonly RowAction[];
-} & ({ href: string } | { run: () => void });
+  /** It hands an order, an exit or a cancel to the desk, whose review sends nothing by itself. */
+  asks?: boolean;
+} & ({ href: string } | { run: (byKey?: true) => void });
 const perGroup = 8;
 const inAll = 4;
 const STEPS_MOST = 40;
@@ -417,6 +430,7 @@ export default function Finder({
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
+              held.setOpenedWith(null);
               setActive(0);
             }}
             onKeyDown={(event) => keysRef.current?.(event)}
@@ -428,6 +442,7 @@ export default function Finder({
           onBuy={onBuy}
           id={listId}
           query={query}
+          openedWith={held.openedWith}
           pages={pages}
           helpCap={helpCap}
           active={active}
@@ -453,7 +468,10 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'saved' | 'tradeFacts' | 'fromVenue'> & {
+}: Omit<
+  PanelProps,
+  'help' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'saved' | 'tradeFacts' | 'entryStop' | 'fromVenue'
+> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -470,7 +488,7 @@ function SearchData({
     return out;
   }, [venue]);
   const desktop = useAppProduct() === 'desktop';
-  const { session, userId } = useSession();
+  const { session, userId, mode } = useSession();
   const signedIn = Boolean(session);
   const { favorites } = useFavorites(userId);
   const { language } = usePreferences();
@@ -495,16 +513,19 @@ function SearchData({
   }, [markets, perps, catalogue.tickers, marksOldSince, facts, favorites, fromVenue, language]);
   const saved = useSavedLines();
   const ask = useMemo(() => {
-    const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins, saved) : null;
+    const opens = (word: string) =>
+      ACTION_WORDS.has(word) || searchRooms(word, mode, language).some((room) => roomNamed(room, word, language));
+    const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins, saved, opens) : null;
     return desktop || read?.verb === 'risk' || read?.verb === 'wait' || read?.verb === 'convert' ? read : null;
-  }, [desktop, index, props.query, saved]);
+  }, [desktop, index, props.query, saved, mode, language]);
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, helpCap === undefined ? ownerCap : helpCap);
   const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
-  const tradeFacts = useTradeFacts(planned && !second && signedIn ? planned.symbol : null, own.owner);
+  const tradeFacts = useTradeFacts(planned && !second && signedIn ? planned.symbol : null, own.owner, own.positions);
+  const entryStop = useEntryStops(signedIn && ask?.verb === 'breakeven' ? own.owner : null);
   const panel = {
     ...props,
     help,
@@ -514,6 +535,7 @@ function SearchData({
     own,
     saved,
     tradeFacts,
+    entryStop,
     risk,
     fromVenue,
   };
@@ -549,6 +571,7 @@ interface PanelProps {
   values: Held['values'];
   id: string;
   query: string;
+  openedWith: string | null;
   pages: Row[];
   help: HelpState;
   activity: EveryEntry | null;
@@ -572,6 +595,7 @@ interface PanelProps {
   own: OwnFigures;
   saved: SavedLines;
   tradeFacts: NonNullable<AnswerWorld['facts']>;
+  entryStop: NonNullable<AnswerWorld['entryStop']>;
   risk: ReturnType<typeof useOwnRisk>;
 }
 
@@ -579,6 +603,7 @@ function SearchPanel({
   values,
   id,
   query,
+  openedWith,
   pages,
   help,
   activity,
@@ -600,6 +625,7 @@ function SearchPanel({
   own,
   saved,
   tradeFacts,
+  entryStop,
   risk,
   fromVenue,
   counted,
@@ -671,7 +697,7 @@ function SearchPanel({
     const title = answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting');
     waitRefusal.current = toast?.add({ title, description: answers.t(why), timeout: 0 });
   }
-  function doAct(act: AnswerAct) {
+  function doAct(act: AnswerAct, byKey?: true) {
     switch (act.do) {
       case 'wait':
         return void letWait(act.wait);
@@ -688,7 +714,7 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
-        if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
+        if (!askDesk(byKey ? { ...act.ask, byKey } : act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
       case 'save': {
@@ -730,7 +756,8 @@ function SearchPanel({
     group,
     go: goWord(answer.act),
     completes: answer.act.do === 'type' ? answer.act.text : undefined,
-    run: () => doAct(answer.act),
+    asks: answer.act.do === 'desk',
+    run: (byKey) => doAct(answer.act, byKey),
   });
   const actionOf = (answer: AnswerRow): RowAction => ({ ...answer, run: () => doAct(answer.act) });
   const shownMarket = futures ? index?.tradable.find((one) => one.symbol === values.market) : undefined;
@@ -745,6 +772,7 @@ function SearchPanel({
     top: [...new Set(index?.byVolume.map((market) => marketCoin(market.coin)))].slice(0, TOP_COINS),
     near: (word) => (index ? nearestCoin(word, index.coins) : null),
     facts: tradeFacts,
+    entryStop,
     saved,
     pricesOf: (coin) => (index ? pricesOfCoin(index, coin, futures) : []),
     now: Date.now(),
@@ -1244,6 +1272,11 @@ function SearchPanel({
         : [];
       const meant = answer.rows.filter(({ act }) => act.do !== 'type').map((one) => rowOf(one, 'Understood'));
       const past = understood(ask) ? [] : activityList;
+      /** A word kept before it was a page's name still reads its line, and the page stays within reach. */
+      const word = trimmed.toLowerCase();
+      const placesOfWord = saved.has(word)
+        ? [...actionRows, ...pages.filter(({ label }) => label.toLowerCase().split(/\s+/).includes(word))]
+        : [];
       const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
         ...(named ? past : []),
@@ -1255,7 +1288,7 @@ function SearchPanel({
               ...answer.rows.filter(({ act }) => act.do === 'type').map((one) => rowOf(one, 'Try')),
               ...(meant.length ? [] : see),
             ]),
-        ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...(named ? [] : past)]),
+        ...(understood(ask) ? placesOfWord : [...actionRows, ...pages, ...helpList, ...(named ? [] : past)]),
       ];
     }
     if (source.status !== 'ready') return [...leading, ...pages, ...trailing, ...elsewhere()];
@@ -1380,9 +1413,9 @@ function SearchPanel({
     inputRef.current?.blur();
     navigate(onThisDesk(href));
   }
-  function choose(row: Row | undefined, trade = false) {
+  function choose(row: Row | undefined, trade = false, byKey?: true) {
     if (!row) return;
-    if ('run' in row) return row.run();
+    if ('run' in row) return row.run(byKey);
     if (words.length && !isSlash && !isPersonalText(trimmed)) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
     if (row.chart && row.chart === values.market) return dismiss();
     openPath(trade && row.market ? row.market.desk : row.href);
@@ -1399,7 +1432,21 @@ function SearchPanel({
 
   const at = unpicked ? -1 : words.length ? Math.min(active, Math.max(0, visible.length - 1)) : cursorIn(keys);
   const selected = visible[at];
-  const stepped = useStepsOnChart({ on: steps, typed: trimmed, asks: ask !== null, market: selected?.chart ?? null });
+  const reading = answer?.reads === true || (loading && words.length > 0 && !isSlash && !selected);
+  /** The line Enter was pressed on while its figures were still being read. It goes on once they are here, and never for another line. */
+  const [early, setEarly] = useState<string | null>(null);
+  if (early !== null && early !== trimmed) setEarly(null);
+  useWhenSet(reading || early !== trimmed ? null : early, () => {
+    setEarly(null);
+    if (selected?.asks) choose(selected, false, true);
+  });
+  const { stepped, shown: onChart } = useStepsOnChart({
+    on: steps,
+    openedWith,
+    typed: trimmed,
+    asks: ask !== null,
+    market: selected?.chart ?? null,
+  });
   function moveTo(position: number) {
     if (unpicked) setPickedFor(trimmed);
     stepped();
@@ -1479,6 +1526,7 @@ function SearchPanel({
   })();
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
+    if (early !== null && !['Enter', 'Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) setEarly(null);
     if (desktop && menu && actions.current && event.key === 'Enter' && event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (event.repeat) return;
@@ -1542,7 +1590,8 @@ function SearchPanel({
         return;
       }
       if (missed) countMiss();
-      choose(selected);
+      if (reading) return setEarly(trimmed);
+      choose(selected, false, true);
     }
   }
   useCommittedRef(keysRef, onKeyDown);
@@ -1946,9 +1995,11 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {(answer?.note || tries.length > 0) && (
+          {(answer?.note || tries.length > 0 || early !== null) && (
             <p className="finder-say" role="status" data-testid="finder-say">
-              {answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
+              {early !== null
+                ? answers.t('Goes on when read')
+                : (answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`)}
             </p>
           )}
           {tries.length > 0 && (
@@ -2007,7 +2058,12 @@ function SearchPanel({
             <span className="finder-foot__go" aria-hidden="true">
               {unpicked
                 ? fc.t('Choose')
-                : (selected?.go ?? (selected?.chart ? fc.t('Keep chart') : selected && 'run' in selected ? fc.t('Run') : t('Open')))}
+                : (selected?.go ??
+                  (selected?.chart && selected.chart === onChart
+                    ? fc.t('Keep chart')
+                    : selected && 'run' in selected
+                      ? fc.t('Run')
+                      : t('Open')))}
               <Keys of={[unpicked ? '↑↓' : '↵']} />
             </span>
             {menu && (

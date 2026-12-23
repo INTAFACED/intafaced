@@ -7,7 +7,7 @@ import { useWhenSet } from '../../../../shared/outside';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
-import { answerWait, listAlerts, type PriceAlert } from '../../../notifications';
+import { answerWait, listAlerts, type PriceAlert, waitReviewOpens } from '../../../notifications';
 import { useVenueRead } from '../../venue/shared-read';
 import { useDeskAlertsOf } from './desk-alerts-read';
 import { isWait } from './wait-rows';
@@ -45,12 +45,13 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
     if (!ask) return say(t('With its stop'));
     if (Date.now() - Date.parse(fired.at) > OLD_NEWS_MS)
       say(t('A while ago', { when: stamp(fired.at, timeZone), price: num.price(fired.price) }));
+    waitReviewOpens(row.id);
     askDesk({ ...ask, wait: row.id });
   };
 }
 
-/** Says that the review of a waiting order was read, so it stops asking. Before that a failed read would lose the order. */
-export function useWaitReviewed(): (wait: string | undefined) => void {
+/** Says that the person answered the review of a waiting order, so it stops asking. Any sooner, a failed read or a reload loses the order. */
+export function useWaitAnswered(): (wait: string | undefined) => void {
   const { api } = useSession();
   return (wait) => {
     if (wait) void answerWait(api, wait, 'opened');

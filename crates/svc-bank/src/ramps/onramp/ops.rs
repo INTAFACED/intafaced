@@ -3,31 +3,13 @@ use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
 use service_kit::time::Instant;
 
-use super::service::{self, CreditAsk};
-use super::{Deps, Onramp, payin, rails};
+use super::Deps;
 use crate::earn::ms;
 use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
 pub const QUOTES_LIST_MAX: i64 = 100;
-
-fn whole(v: &Value, key: &str) -> Option<f64> {
-    v.get(key).as_number()
-}
-
-fn window_hours(v: Option<f64>) -> Result<i64, Refusal> {
-    match v
-        .and_then(service_kit::json::whole)
-        .filter(|h| (1..=720).contains(h))
-    {
-        Some(h) => Ok(h),
-        _ => Err(refuse(
-            "bank.ramp_health_window_unset",
-            "Ramp health needs windowHours from 1 to 720 (bank.ramp_health_window_unset)",
-        )),
-    }
-}
 
 fn quotes_limit(v: Option<f64>) -> Result<i64, Refusal> {
     match v
@@ -42,67 +24,6 @@ fn quotes_limit(v: Option<f64>) -> Result<i64, Refusal> {
             ),
         )),
     }
-}
-
-fn ramp_health(d: &Deps<'_>, o: &Onramp<'_>, hours: i64) -> Result<Json, Refusal> {
-    let now = d.now;
-    let since = Instant(now.0.saturating_sub(hours.saturating_mul(3_600_000)));
-    let rows = service::attempts_since(d, since)?;
-    let rails = rails::rails(&o.programme())
-        .iter()
-        .map(|(id, provider)| {
-            let mine: Vec<_> = rows
-                .iter()
-                .filter(|r| r.rail == *id && r.created_at.0 <= now.0)
-                .collect();
-            let failures: Vec<_> = mine.iter().filter(|r| r.status == "rejected").collect();
-            let last_success = mine
-                .iter()
-                .filter(|r| r.status == "settled")
-                .filter_map(|r| r.settled_at)
-                .max_by_key(|t| t.0);
-            let last_failure = failures.iter().map(|r| r.created_at).max_by_key(|t| t.0);
-            let open = mine
-                .iter()
-                .filter(|r| {
-                    matches!(
-                        r.status.as_str(),
-                        "pending" | "awaiting_payment" | "submitted"
-                    )
-                })
-                .count();
-            let count = |n: usize| Json::int(i64::try_from(n).unwrap_or(i64::MAX));
-            Json::obj([
-                ("id", Json::str(*id)),
-                ("provider", Json::str(*provider)),
-                (
-                    "lastSuccess",
-                    last_success.map_or(Json::Null, |t| Json::str(t.iso())),
-                ),
-                (
-                    "lastFailure",
-                    last_failure.map_or(Json::Null, |t| Json::str(t.iso())),
-                ),
-                ("openCount", count(open)),
-                ("failureCount", count(failures.len())),
-                ("totalCount", count(mine.len())),
-                (
-                    "failureRate",
-                    if mine.is_empty() {
-                        Json::Null
-                    } else {
-                        Json::str(format!("{}/{}", failures.len(), mine.len()))
-                    },
-                ),
-                ("lastProbeAt", Json::Null),
-                ("reason", Json::str("no_heartbeat")),
-            ])
-        })
-        .collect();
-    Ok(Json::obj([
-        ("asOf", Json::str(now.iso())),
-        ("rails", Json::Array(rails)),
-    ]))
 }
 
 fn decimal(s: String) -> Result<Json, Refusal> {
@@ -199,82 +120,11 @@ fn fees_not_known(d: &Deps<'_>, limit: i64) -> Result<Json, Refusal> {
     ]))
 }
 
-fn text<'v>(v: &'v Value, key: &str) -> &'v str {
-    v.get(key).as_str().unwrap_or_default()
-}
-
-fn credit_onramp(
-    d: &Deps<'_>,
-    o: &Onramp<'_>,
-    operator: &str,
-    input: &Value,
-) -> Result<Json, Refusal> {
-    let kind = input.get("kind").as_str().unwrap_or("crypto");
-    let f = |k: &str, v: &str| (k.to_owned(), v.to_owned());
-    let fields = [
-        f("userId", text(input, "userId")),
-        f("assetId", text(input, "assetId")),
-        f("amount", text(input, "amount")),
-        f("kind", kind),
-        f("railRef", text(input, "railRef")),
-    ];
-    let approved = crate::ops_approval::consume(
-        d.transfers.approvals.as_ref(),
-        input,
-        "bank.credit_onramp",
-        &fields,
-    )?;
-    let amount = parse_amount(text(input, "amount")).map_err(Refusal::Other)?;
-    let row = service::credit_onramp(
-        d,
-        o,
-        &CreditAsk {
-            user_id: text(input, "userId"),
-            asset_id: text(input, "assetId"),
-            amount,
-            kind,
-            rail_ref: text(input, "railRef"),
-            credited_by: operator,
-        },
-    )?;
-    Ok(Json::obj([
-        ("id", Json::str(row.id)),
-        ("userId", Json::str(row.user_id)),
-        ("assetId", Json::str(row.asset_id)),
-        ("amount", Json::str(format_amount(row.amount))),
-        ("kind", Json::str(row.kind)),
-        ("rail", Json::str(row.rail)),
-        ("railRef", Json::str(row.rail_ref)),
-        ("simulated", Json::Bool(row.simulated)),
-        ("status", Json::str(row.status)),
-        ("ledgerTxId", row.ledger_tx_id.map_or(Json::Null, Json::str)),
-        ("confirmOperatorId", Json::str(approved.approver_id)),
-    ]))
-}
-
-pub fn answer(
-    d: &Deps<'_>,
-    o: &Onramp<'_>,
-    operator: &str,
-    path: &str,
-    input: &Value,
-) -> Option<Result<Json, Refusal>> {
+pub fn answer(d: &Deps<'_>, path: &str, input: &Value) -> Option<Result<Json, Refusal>> {
+    let limit = || quotes_limit(input.get("limit").as_number());
     Some(match path {
-        "ops.creditOnramp" => credit_onramp(d, o, operator, input),
-        "ops.rampHealth" => {
-            window_hours(whole(input, "windowHours")).and_then(|h| ramp_health(d, o, h))
-        }
-        "ops.rampMetrics" => Ok(Json::obj([(
-            "partner",
-            o.w.partner.as_ref().map_or(Json::Null, |p| {
-                let report = p.book().report(p.label(), d.now);
-                payin::metrics_view(Some(&report))
-            }),
-        )])),
-        "ops.onrampQuotes" => quotes_limit(whole(input, "limit")).and_then(|n| onramp_quotes(d, n)),
-        "ops.onrampFeesNotKnown" => {
-            quotes_limit(whole(input, "limit")).and_then(|n| fees_not_known(d, n))
-        }
+        "ops.onrampQuotes" => limit().and_then(|n| onramp_quotes(d, n)),
+        "ops.onrampFeesNotKnown" => limit().and_then(|n| fees_not_known(d, n)),
         _ => return None,
     })
 }

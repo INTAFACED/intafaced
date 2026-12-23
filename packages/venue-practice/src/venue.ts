@@ -1,6 +1,7 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   ACCOUNT_RATE_TERMS,
+  VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
   assertSignatureMatches,
@@ -51,6 +52,7 @@ import {
   type UserVenueWithdrawal,
   type VenueBestPrices,
   type VenueBook,
+  type VenueBookFigures,
   type VenueBookLevel,
   type VenueBookListener,
   type VenueBuilderAccountMode,
@@ -101,6 +103,7 @@ import {
   toMoney,
   type Market,
   type PracticeOptions,
+  type RealBook,
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
@@ -315,6 +318,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
     return this.bookOf(this.market(symbol), depthOf(depth));
+  }
+
+  async wideBook(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>> {
+    if (!VENUE_BOOK_FIGURES.includes(figures)) throw new RangeError(`a wide book keeps 2, 3 or 4 figures, not ${figures}`);
+    const m = this.market(symbol);
+    if (m.away) throw new VenueRefusalError(this.away(m));
+    const book = await this.history(() => this.options.history.wideBook({ coin: m.coin, figures }));
+    const side = (levels: RealBook['bids']): VenueBookLevel[] =>
+      levels.map((l) => ({ price: parseAmount(l.px), amount: parseAmount(l.sz) }));
+    return this.asOf({ symbol: m.symbol, bids: side(book.bids), asks: side(book.asks) }, new Date(book.timeMs));
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {

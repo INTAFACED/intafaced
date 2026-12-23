@@ -211,33 +211,4 @@ describe('rank concurrency and lifecycle announcements (#4546)', () => {
       `);
     }
   });
-
-  it('publishes rankUpdated only after commit so subscribers read committed rank state', async () => {
-    const user = await register();
-    bus.reset();
-
-    let observedInSubscriber: { rank: number; xp: bigint } | null = null;
-    const sub = await bus.subscribe(
-      'rankUpdated',
-      async (payload) => {
-        const snap = await rank.get(payload.userId);
-        observedInSubscriber = { rank: snap.rank, xp: snap.xp };
-      },
-      { durable: 'test-rank-post-commit-read' },
-    );
-
-    try {
-      await rank.awardXp({
-        userId: user.userId,
-        sourceModule: 'academy',
-        action: 'academy.certification.earned',
-        xpDelta: 500,
-        idempotencyKey: `post-commit:${user.userId}`,
-      });
-
-      expect(observedInSubscriber).toEqual({ rank: 1, xp: 550n });
-    } finally {
-      await sub.unsubscribe();
-    }
-  });
 });

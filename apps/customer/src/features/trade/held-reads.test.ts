@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { heldReadSeconds, PREVIEW_HOLD_WAIT_MAX_MS, throughHeldReads, venueApi } from './venue-api';
+import { venueApi } from './venue-api';
 
 const held = (seconds: number): Extract<ApiResult<never>, { ok: false }> => ({
   ok: false,
@@ -13,47 +13,6 @@ const held = (seconds: number): Extract<ApiResult<never>, { ok: false }> => ({
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
 afterEach(() => vi.useRealTimers());
-
-describe('heldReadSeconds', () => {
-  it('is the hold’s seconds only on the door’s venue_down with a time', () => {
-    expect(heldReadSeconds(held(9))).toBe(9);
-    expect(heldReadSeconds({ ...held(9), retryAfterSeconds: undefined })).toBeNull();
-    expect(heldReadSeconds({ ...held(9), code: 'auth.too_many_attempts' })).toBeNull();
-    expect(heldReadSeconds({ ok: true, data: 1 })).toBeNull();
-  });
-});
-
-describe('throughHeldReads', () => {
-  it('waits each hold, tells it, and answers with the first answer that is not a hold', async () => {
-    const call = vi.fn<() => Promise<ApiResult<string>>>();
-    call.mockResolvedValueOnce(held(9)).mockResolvedValueOnce(held(3)).mockResolvedValueOnce({ ok: true, data: 'TEST' });
-    const waits: Array<number | null> = [];
-    const answer = throughHeldReads(call, { onWait: (s) => waits.push(s) });
-    await vi.advanceTimersByTimeAsync(8_999);
-    expect(call).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(call).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(await answer).toEqual({ ok: true, data: 'TEST' });
-    expect(waits).toEqual([9, 3, null]);
-  });
-
-  it('stops when told to, and after its longest wait in all, answering with the hold', async () => {
-    const call = vi.fn<() => Promise<ApiResult<string>>>().mockResolvedValue(held(60));
-    const stop = new AbortController();
-    const stopped = throughHeldReads(call, { signal: stop.signal });
-    await vi.advanceTimersByTimeAsync(1_000);
-    stop.abort();
-    expect(await stopped).toEqual(held(60));
-    expect(call).toHaveBeenCalledTimes(1);
-
-    call.mockClear();
-    const capped = throughHeldReads(call);
-    await vi.advanceTimersByTimeAsync(PREVIEW_HOLD_WAIT_MAX_MS + 60_000);
-    expect(await capped).toEqual(held(60));
-    expect(call).toHaveBeenCalledTimes(PREVIEW_HOLD_WAIT_MAX_MS / 60_000 + 1);
-  });
-});
 
 describe('the venue door', () => {
   it('a prepare the limit held is sent again, the same prepare, once the hold has passed; a submit never is', async () => {

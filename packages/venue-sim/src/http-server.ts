@@ -19,12 +19,14 @@ import {
   type UserVenueFastWithdrawal,
   type UserVenueMarketStatus,
   type UserVenueNotOffered,
+  type UserVenueSubAccountOpening,
   type VenueIntent,
   type VenueSignature,
   type VenueSubmitOutcome,
   type VenueSigner,
   type VenueCandleInterval,
   type VenuePrint,
+  VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
@@ -130,6 +132,11 @@ function str(body: Record<string, unknown>, key: string): string {
   const v = body[key];
   if (typeof v !== 'string' || v.trim() === '') throw new VenueWireError(`${key} is required`);
   return v;
+}
+
+function isVolumeRule(raw: unknown): raw is NonNullable<UserVenueSubAccountOpening['volumeRule']> {
+  if (typeof raw !== 'object' || raw === null || !('neededVolume' in raw) || !('tradedVolume' in raw)) return false;
+  return typeof raw.neededVolume === 'bigint' && typeof raw.tradedVolume === 'bigint';
 }
 
 function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
@@ -568,6 +575,7 @@ function closeRefusal(
 /** External: Light info reads that weigh 2 on Hyperliquid's rate-limit table (packages/venue-hyperliquid/src/core.ts `LIGHT_READS`). */
 const LIGHT_WEIGHT_PATHS: ReadonlySet<string> = new Set([
   '/book',
+  '/wide-book',
   '/best-prices',
   '/perpetual-prices',
   '/balances',
@@ -734,6 +742,11 @@ async function route(
       if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1 || depth > 50)
         throw new VenueWireError('depth is a whole number from 1 to 50');
       return sim.book(str(body, 'symbol'), depth);
+    }
+    case '/wide-book': {
+      const figures = VENUE_BOOK_FIGURES.find((one) => one === body.figures);
+      if (figures === undefined) throw new VenueWireError(`figures is one of ${VENUE_BOOK_FIGURES.join(', ')}`);
+      return sim.wideBook(str(body, 'symbol'), figures);
     }
     case '/preview':
       return sim.preview(account(body), body.intent as PlaceUserOrderIntent);
@@ -914,6 +927,12 @@ async function route(
           throw new VenueWireError("declaredAgentPermissionReach must be 'own_account_only' or 'owner_accounts'");
         sim.declareAgentPermissionReach(reach);
       }
+      if (body.subAccountVolume !== undefined) {
+        const rule = body.subAccountVolume;
+        if (rule !== null && !isVolumeRule(rule))
+          throw new VenueWireError('subAccountVolume must be { neededVolume, tradedVolume } as decimal strings, or null');
+        sim.declareSubAccountVolume(rule);
+      }
       if (body.amendsInPlace !== undefined) {
         if (typeof body.amendsInPlace !== 'boolean') throw new VenueWireError('amendsInPlace must be true or false');
         sim.declareAmendsInPlace(body.amendsInPlace);
@@ -1006,6 +1025,7 @@ async function route(
         unlistPerpetuals: sim.switches.unlistPerpetuals,
         builderTotalsUnknown: sim.switches.builderTotalsUnknown,
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
+        subAccountVolume: sim.venue.subAccountVolume ?? null,
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         exitsWithEntry: sim.venue.exitsWithEntry === true,

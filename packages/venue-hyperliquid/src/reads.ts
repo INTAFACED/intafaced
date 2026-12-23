@@ -51,7 +51,9 @@ import {
   type VenueBestPrices,
   type VenuePerpetualPrice,
   type VenueSpotDay,
+  VENUE_BOOK_FIGURES,
   type VenueBook,
+  type VenueBookFigures,
   type VenueBookLevel,
   type VenueBookListener,
   type VenueTradesListener,
@@ -72,6 +74,7 @@ import {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
+  HL_SUB_ACCOUNT_VOLUME,
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_BRIDGE_PAYS,
   HyperliquidCore,
@@ -140,11 +143,7 @@ interface AccountCredit {
   readonly at: Date;
 }
 
-/**
- * External: "Up to 10 sub-accounts can be created after reaching $100,000 in volume" (Hyperliquid's documentation, read 23 Dec 2026).
- * Its test network holds to it too: "Cannot create sub-accounts until enough volume traded. Required: $100000. Traded: $0."
- */
-const SUB_ACCOUNT_VOLUME = parseAmount('100000');
+const SUB_ACCOUNT_VOLUME = parseAmount(HL_SUB_ACCOUNT_VOLUME);
 
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 
@@ -427,9 +426,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
   }
 
-  async l2Book(symbol: string): Promise<AsOf<HlBook>> {
+  /** External: `nSigFigs` joins the levels at 2, 3 or 4 leading figures; left out, each level is a price of its own. */
+  async l2Book(symbol: string, figures?: VenueBookFigures): Promise<AsOf<HlBook>> {
     const m = await this.market(symbol);
-    const book = obj(await this.info({ type: 'l2Book', coin: m.coin }), 'l2Book');
+    const book = obj(await this.info({ type: 'l2Book', coin: m.coin, ...(figures ? { nSigFigs: figures } : {}) }), 'l2Book');
     const [bids, asks] = arr(book.levels, 'l2Book levels');
     const side = (levels: Json | undefined, what: string): HlBookLevel[] =>
       arr(levels, what).map((l) => {
@@ -463,6 +463,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         ...(sequence !== undefined ? { sequence } : {}),
       },
     };
+  }
+
+  async wideBook(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>> {
+    if (!VENUE_BOOK_FIGURES.includes(figures)) throw new RangeError(`a wide book keeps 2, 3 or 4 figures, not ${figures}`);
+    const read = await this.l2Book(symbol, figures);
+    const side = (levels: readonly HlBookLevel[]): VenueBookLevel[] => levels.map((l) => ({ price: l.price, amount: l.size }));
+    return { ...read, value: { symbol: read.value.symbol, bids: side(read.value.bids), asks: side(read.value.asks) } };
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
@@ -913,9 +920,27 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: await this.crossAvailable(account, p),
+        ...(mode === 'standard' ? {} : { whole: await this.wholeAccount(account, mode) }),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * External: a unified account's money stands in its spot balances, open profit and margin included, and its perpetuals state
+   * holds only the part its positions use. Portfolio margin counts coins at rates of its own, and no figure for the whole is given.
+   */
+  private async wholeAccount(account: UserVenueAccount, mode: VenueAccountMode | null): Promise<MaybeKnown<Amount>> {
+    if (mode !== 'unified') return { known: false };
+    try {
+      const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+      const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
+      const usdc = held.find((row) => row.coin === PERP_QUOTE);
+      return { known: true, value: usdc ? amt(usdc.total, 'spot total') : ZERO };
+    } catch (error) {
+      this.warn(`venue account: what the whole account is worth left not known: ${messageOf(error)}`);
+      return { known: false };
+    }
   }
 
   protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {

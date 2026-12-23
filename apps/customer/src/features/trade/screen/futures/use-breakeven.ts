@@ -21,7 +21,7 @@ import { runExitMove } from './exit-move-steps';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
-import { underSmallestOrder } from './smallest-order';
+import { partTooSmall } from './smallest-order';
 import { isEngineStopOf, isStopOf, sameJudgement, stopLeft } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered } from './unanswered-exits';
 import { deskName } from '../../venue/desk-name';
@@ -131,13 +131,8 @@ export function useBreakeven(
       amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
       closeSlippageBps: closing.closeSlippageBps,
     });
+    if (partTooSmall(market, position, intent.amount)) return t('Half too small');
     const left = parseAmount(position.size) - parseAmount(intent.amount);
-    if (
-      parseAmount(intent.amount) <= 0n ||
-      left <= 0n ||
-      underSmallestOrder(market, { size: intent.amount, markPrice: position.markPrice })
-    )
-      return t('Half too small');
     const preview = await venue.preview(owner, intent);
     return preview.ok ? { intent, part, left: formatAmount(left) } : t('Half not ready', { detail: preview.message });
   }
