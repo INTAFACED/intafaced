@@ -28,8 +28,7 @@ import {
 // J-cex-spot-10 #1 #2 #3 #4 #5 #6 #8 #9 #10 #11 on the venue model (docs/roadmap/journeys.json): a person sees what they
 // pay on their own venue account, the venue's maker or taker fee and our builder fee named apart, what tier the venue
 // placed them in, and how to get cheaper. One test per step, titled "J-cex-spot-10 #<n>", run in order on one TEST
-// account. J-cex-spot-10.pw.mjs keeps #7, ours alone (VIP benefits and applications), and J-cex-spot-10-custodial.pw.mjs
-// the custodial desk's checks of these ten, titled "part of", which count for no step.
+// account. J-cex-spot-10.pw.mjs keeps #7, ours alone (VIP benefits and applications).
 //
 // INTAFACED holds none of this person's money: with svc-trade's user-venue door on for this file (venueForThisFile),
 // every rate, fee, fill, tier and volume is read from the stack's TEST venue simulator (packages/venue-sim) itself,

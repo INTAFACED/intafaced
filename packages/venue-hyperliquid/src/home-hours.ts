@@ -252,10 +252,14 @@ const PUBLISHED: readonly (readonly [hours: HomeHours, bandPercent: string, band
 
 const timesEachWay = (moves: number): string => (moves === 1 ? 'once' : moves === 2 ? 'twice' : `${moves} times`);
 
-const BY_COIN: ReadonlyMap<string, { readonly hours: HomeHours; readonly band: string }> = new Map(
+const BY_COIN: ReadonlyMap<
+  string,
+  { readonly hours: HomeHours; readonly band: string; readonly bandBps: number; readonly bandMoves: number }
+> = new Map(
   PUBLISHED.flatMap(([hours, percent, moves, coins]) => {
     const band = `Within ${percent}% of the last outside price. When the price nears the edge the band moves with it, at most ${timesEachWay(moves)} each way.`;
-    return coins.split(' ').map((coin) => [`xyz:${coin}`, { hours, band }] as const);
+    const terms = { hours, band, bandBps: Math.round(Number(percent) * 100), bandMoves: moves };
+    return coins.split(' ').map((coin) => [`xyz:${coin}`, terms] as const);
   }),
 );
 
@@ -307,17 +311,48 @@ function homeStateAt(hours: HomeHours, nowMs: number): { readonly open: boolean;
   return { open: false, reopensAt: null };
 }
 
+const LONG_CLOSE_MS = DAY_MS;
+const DAYS_BEFORE = 5;
+
+/** The stretch of a day or longer without an outside price that runs now, or the next one: a weekend or a holiday, never a nightly break. */
+function longCloseAt(hours: HomeHours, nowMs: number): { readonly from: Date; readonly until: Date | null } | null {
+  const today = new Date(wallClock(nowMs, hours.timeZone)).toISOString().slice(0, 10);
+  if (today < CALENDARS_FROM || today > hours.until) return null;
+  let last: { to: number; sure: boolean } | null = null;
+  for (let i = -DAYS_BEFORE; i < SCAN_DAYS; i += 1) {
+    const date = addDays(today, i);
+    if (date > hours.until) break;
+    const { open, unsure } = hours.day(date);
+    const spans = [...open.map((span) => ({ span, sure: true })), ...(unsure ? [{ span: unsure, sure: false }] : [])]
+      .map(({ span: [from, to], sure }) => ({
+        sure,
+        from: instantOf(date, from, hours.timeZone),
+        to: instantOf(date, to, hours.timeZone),
+      }))
+      .sort((x, y) => x.from - y.from);
+    for (const span of spans) {
+      if (last && span.from > nowMs && span.from - last.to >= LONG_CLOSE_MS)
+        return last.sure && span.sure ? { from: new Date(last.to), until: new Date(span.from) } : null;
+      last = { to: span.to, sure: span.sure };
+    }
+  }
+  return null;
+}
+
 export type HomeTerms = Pick<UserVenueMarket, 'session' | 'tradingHours'>;
 
 /** What is published about each market's home market at one moment; a market with no published schedule is not known. */
 export function homeTermsAt(now: Date): (coin: string) => HomeTerms {
   const states = new Map<HomeHours, ReturnType<typeof homeStateAt>>();
+  const longCloses = new Map<HomeHours, ReturnType<typeof longCloseAt>>();
   return (coin) => {
     const published = BY_COIN.get(coin);
     if (!published) return { session: { known: false }, tradingHours: { known: false } };
-    const { hours, band } = published;
+    const { hours, band, bandBps, bandMoves } = published;
     if (!states.has(hours)) states.set(hours, homeStateAt(hours, now.getTime()));
     const state = states.get(hours) ?? null;
+    if (!longCloses.has(hours)) longCloses.set(hours, longCloseAt(hours, now.getTime()));
+    const longClose = longCloses.get(hours) ?? null;
     return {
       tradingHours: { known: true, value: `24/7 on the venue. Outside price: ${hours.words}.` },
       session:
@@ -334,6 +369,7 @@ export function homeTermsAt(now: Date): (coin: string) => HomeTerms {
                 reopensAt: state.reopensAt,
                 offHoursRule: { known: false },
                 schedule: { publishedBy: PUBLISHED_BY, covers: hours.covers },
+                longClose: longClose && { closesAt: longClose.from, reopensAt: longClose.until, bandBps, bandMoves },
               },
             },
     };

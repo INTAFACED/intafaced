@@ -75,10 +75,10 @@ export interface LiveListing extends SharedRead<{ readonly value: VenueMarket[];
   readonly listing: VenueMarket[] | null;
 }
 
-export function useListingRead() {
+export function useListingRead(wanted = true) {
   const venue = useVenueApi();
   const everyMs = useMarksStreaming() ? LISTING_WHILE_STREAMING_MS : LISTING_EVERY_MS;
-  return useVenueRead((signal) => venue.markets(signal), 'venue-markets', everyMs);
+  return useVenueRead((signal) => venue.markets(signal), wanted ? 'venue-markets' : null, everyMs);
 }
 
 /** For a page that names markets without listing them: it learns which two read alike, so `deskName` keeps those apart. */

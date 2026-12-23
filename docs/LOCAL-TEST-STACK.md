@@ -34,26 +34,16 @@ A wiped state folder trades only after these steps, in order (the journeys workf
 
 ```sh
 pnpm local:stack
-node tooling/scripts/local-test-stack.mjs restart matching   # matching reads its operator seats at start
 node tooling/scripts/local-test-gates.mjs apply
-pnpm local:market
 node tooling/scripts/local-test-gates.mjs verify
 LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STACK_STATE"
 ```
 
 As root, Postgres runs as OS user `postgres`, which cannot enter `/root`: set `LOCAL_STACK_STATE` outside it.
 
-### Chart history
-
-`pnpm local:market stop` before `verify`, then `local-test-market.mjs history`, then `pnpm local:market`. `history` skips markets with a non-tape trade; on a long-lived stack wipe the state folder instead.
-
 ## Founder console
 
 A new browser asks for a code "mailed" to `email-outbox.log` in the state folder: `local-test-entry.mjs code a|b`, valid about 30 seconds. `ADMIN_TREASURY_TOKEN` (treasury doors) is minted for founder a for 24 hours at console start; after founder a's session is revoked or the pair is enrolled again, `restart admin`.
-
-## Living test market
-
-`pnpm local:market`: a labelled `test_market_maker` and `test_taker` trade through Edge; no balance or price is written into a database. `pnpm local:market stop` is the one way to leave it off. Journeys ask for `still` before every file without a `// Market: live` line (`apps/customer/tests/real-app/world-restore.mjs`); a file that waits for the market's own trades carries it.
 
 ## Local test stand-ins
 
