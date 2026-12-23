@@ -34,6 +34,7 @@ const api = {
 };
 
 import { AlertPopups } from './AlertPopups';
+import { WAITS_CHANGED } from './notify-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const roots: Root[] = [];
@@ -237,4 +238,16 @@ it('an order whose moment came asks with two keys, and only the person answers',
   const third = await open();
   await act(async () => await vi.waitFor(() => expect(third.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
   expect(third.textContent).not.toContain('Review order');
+});
+
+// Catches: a question that keeps asking over the review it already opened, or that comes back after it was answered.
+it('stops asking once the order is answered elsewhere on the page', async () => {
+  looked(1);
+  fired.items = [question('q4', 'ready', 0)];
+  const host = await open();
+  const toasts = () => host.querySelectorAll('[data-slot="toast"]');
+  await act(async () => await vi.waitFor(() => expect(toasts()).toHaveLength(1)));
+  await act(async () => void window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: WAIT_ID })));
+  expect(toasts()).toHaveLength(0);
+  expect(asked).toEqual([['notify.markRead', { ids: ['q4'] }]]);
 });
