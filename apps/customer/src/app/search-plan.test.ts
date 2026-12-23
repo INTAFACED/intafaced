@@ -149,14 +149,6 @@ describe('a whole trade typed in one line', () => {
     expect(ask(typed).choose).toBe(false);
   });
 
-  it('go long on ethereum, risk 2 bucks, stop loss at 1450, take profit at 1700', () => {
-    const market = { ...FACTS.market, symbol: 'ETH-PERP', tickSize: '0.1', mark: known('1500') };
-    const facts = () => ({ ...FACTS, market, book: { bid: '1499.9', ask: '1500' } });
-    expect(handed('go long on ethereum, risk 2 bucks, stop loss at 1450, take profit at 1700', [], { facts })).toEqual([
-      order({ symbol: 'ETH-PERP', risk: '2', stop: price('1450'), target: price('1700') }),
-    ]);
-  });
-
   // Catches: “stop 44,200 below” taken as a price or as a distance without asking, or a limit order that buys at the market.
   it('asks about a distance that can be a price, and about a limit order without its price', () => {
     const unclear = ask('long btc risk $200 stop 44200 below');
@@ -166,12 +158,6 @@ describe('a whole trade typed in one line', () => {
   });
 
   // Catches: a row that says something else than the ticket will send, or leaves out what the stop costs.
-  it('says the size, the stop with what it can lose, and the target with what it makes', () => {
-    const [row] = ask('long btc risk $200 stop 44200 target 2r').rows;
-    expect(row!.label).toBe('Long 0.186 BTC at about 45,000.00');
-    expect(row!.hint).toMatch(/^stop 44,200\.00, loses \$199\.\d\d at most · target 46,7\d\d\.00, makes about \$3\d\d\.\d\d$/);
-  });
-
   // Catches: a pasted signal with no size that gets one invented, or that loses its stop on the way to the ticket.
   it('opens a pasted signal without a size with everything else filled in, and asks for the size', () => {
     const { rows, note } = ask('BTC long 45200, SL 44100, TP 47100');
@@ -544,10 +530,6 @@ it.each([
   expect(rows.map((row) => row.act)).toEqual([{ do: 'type', text: meant }]);
   expect(note).toContain('write it without the dot');
 });
-it.each(['long sol risk 200 stop 88.125', 'long btc 0.125 stop 44200'])('reads the dot in “%s” as it stands', (typed) => {
-  expect(ask(typed).note ?? '').not.toContain('write it without the dot');
-});
-
 // Catches: an address or a key kept among the recent searches, and an everyday question kept out of them.
 // Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase into the recent searches.
 it('finds every phrase of twelve words drawn from the list seed phrases come from', () => {

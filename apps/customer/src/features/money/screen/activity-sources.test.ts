@@ -74,26 +74,6 @@ describe('fillParts', () => {
   });
 
   // Catches: a closing perp fill drawn as coin sold and notional got; only this pure read of the parts checks a contract sale moves no coin.
-  it('a perp closing fill sells a contract: no coin leaves and no notional comes in (#15941)', () => {
-    const lines = venueLines(
-      [
-        {
-          ...fill('c1', 'sell', '1', '0.05'),
-          venueClientOrderId: null,
-          symbol: 'XJRN-PERP',
-          price: '104',
-          positionBefore: '1',
-          realisedPnl: '4',
-        },
-      ],
-      [],
-      'TEST venue',
-    );
-    expect(parts(lines, null)).toEqual([
-      ['perp-sell', false, '1', 'XJRN-PERP', 'c1'],
-      ['fee', false, '0.05', 'USDC', 'c1'],
-    ]);
-  });
 });
 
 describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {

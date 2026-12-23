@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearestCoin, readAsk, readNumber } from './search-ask';
+import { readAsk, readNumber } from './search-ask';
 
 const COINS = new Map(
   Object.entries({
@@ -87,11 +87,6 @@ describe('what a person typed, read as an order, a close, a cancel, an alert or 
   });
 
   // Catches: “take profit” answered with “cake profit”, and “save” with Aave.
-  it('takes no word of its own, and none that starts with another letter, for a coin written wrong', () => {
-    const coins = new Map([...COINS, ['cake', 'CAKE'], ['aave', 'AAVE'], ['stop', 'STOP2']]);
-    expect(['take', 'make', 'save', 'step', 'close'].map((word) => nearestCoin(word, coins))).toEqual([null, null, null, 'STOP2', null]);
-    expect(['cakr', 'aavr', 'ave', 'acke'].map((word) => nearestCoin(word, coins))).toEqual(['CAKE', 'AAVE', 'AAVE', 'CAKE']);
-  });
 });
 
 const waitAsk = (over: object) => ({

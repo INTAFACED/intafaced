@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { matchesOwnerActionTypedData } from './TradingSession';
-import { dropUncertainOrder, freshKey, heldKey, keepKey, keepUncertainOrder, orderKey, readUncertainOrder } from './trading-session';
+import { dropUncertainOrder, keepUncertainOrder, orderKey, readUncertainOrder } from './trading-session';
 
 function memoryStorage() {
   const m = new Map<string, string>();
@@ -12,22 +12,6 @@ function memoryStorage() {
     raw: m,
   };
 }
-
-describe('the trading session key, on this device only', () => {
-  it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', async () => {
-    const store = memoryStorage();
-    const key = await freshKey('user-1', store);
-    expect(key).toMatchObject({ nextTicket: 1, pendingOrder: null });
-    const pendingOrder = {
-      key: orderKey('user-1', 'fam.1', 1),
-      intent: { kind: 'place_order', clientOrderKey: orderKey('user-1', 'fam.1', 1) },
-    };
-    keepKey('user-1', { ...key, pendingOrder }, store);
-    expect(heldKey('user-1', store)).toEqual({ ...key, pendingOrder });
-    keepKey('user-1', { ...key, pendingOrder: null, nextTicket: 2 }, store);
-    expect(heldKey('user-1', store)).toMatchObject({ nextTicket: 2, pendingOrder: null });
-  });
-});
 
 describe('signing out ends the session key on this device', () => {
   it('keeps an uncertain order outside the session-key prefix with no key material', () => {

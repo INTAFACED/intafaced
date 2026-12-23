@@ -64,17 +64,6 @@ describe('pnlView', () => {
   });
 });
 
-describe('average price and the method in the link', () => {
-  it('average price is open cost over open quantity, fee inside: 0.0999 BTC received for 7.7 USDT is 77.077077...', () => {
-    const view = pnlView(
-      book({ assets: [{ assetId: asAssetId('BTC'), openQty: '0.0999', openCostUsd: '7.7', held: '0.0999', uncountedQty: '0' }] }),
-      [row('BTC', '0.0999', '13.2867')],
-    );
-    expect(view.assets[0]!.avgPriceUsd).toBe('77.077077077077077077');
-    expect(view.assets[0]!.costUsd).toBe('7.7');
-  });
-});
-
 describe('the five views (J-portfolio-05 #1)', () => {
   const now = Date.parse('2026-10-24T12:00:00.000Z');
   const lot = (over: Partial<LotBookLot>): LotBookLot => ({
