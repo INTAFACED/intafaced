@@ -20,7 +20,7 @@ type Zone = Preferences['timeZone'];
 function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone }) {
   const { t } = flowCopy.useCopy();
   const [agreed, setAgreed] = useState(false);
-  const { asking, saving, note, press, accept, keepOff } = useInstantSwitch(instant);
+  const { asking, saving, note, press, accept, keepOff } = useInstantSwitch(instant, () => setAgreed(false));
   const ready = instant.state.status === 'ready';
   const agreedAt = instant.state.status === 'ready' && instant.state.value.on ? instant.state.value.agreedAt : null;
 
@@ -35,10 +35,7 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
     <div className="of-instant">
       <Switch
         checked={instant.on}
-        onChange={() => {
-          setAgreed(false);
-          press();
-        }}
+        onChange={press}
         label={t('Instant placement')}
         data-testid="of-instant"
         data-on={instant.on ? 'true' : 'false'}
