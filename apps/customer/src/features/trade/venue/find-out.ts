@@ -1,5 +1,6 @@
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { ApiClient } from '../../../shared/api';
+import { parseAmount } from '../../../shared/money';
 import type { VenueApi, VenueOrder } from '../venue-api';
 import type { Held, Proof } from './unanswered';
 
@@ -55,6 +56,10 @@ async function findOut({ venue, api, owner }: Asking, proof: Proof, since: numbe
   if (state === 'refused') return { is: 'refused', why: detail };
   return { is: state === 'waiting' ? 'waiting' : 'never' };
 }
+
+/** An order that rested nowhere and filled nothing changed nothing. */
+export const didNothing = (order: VenueOrder | null): boolean =>
+  order !== null && order.status !== 'open' && !order.trigger && parseAmount(order.filled) === 0n;
 
 /** What became of one hold. It is waiting until everything that may have gone out is answered for. */
 export async function findOutAll(asking: Asking, held: Held): Promise<Found> {

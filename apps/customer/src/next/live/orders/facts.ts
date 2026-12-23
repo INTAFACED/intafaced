@@ -1,0 +1,134 @@
+import { COOL_DOWN_GET } from '@intafaced/contracts/trade-cool-down-procedures';
+import { DAILY_LOSS_GET } from '@intafaced/contracts/trade-daily-loss-procedures';
+import { compare, dec, ZERO } from '../../../data/decimal';
+import {
+  withOwnRates,
+  type VenueAccountSummary,
+  type VenueApi,
+  type VenueBestPrices,
+  type VenueFeeRates,
+  type VenueLeverage,
+  type VenueMarket,
+  type VenueOrder,
+  type VenuePosition,
+  type VenueUp,
+} from '../../../features/trade/plain';
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { OwedExit } from './guards';
+import { refusedAs, type Refusal } from './words';
+
+/** No market order on a price older than this. */
+export const PRICE_LIVES_MS = 15_000;
+
+/** Everything a decision about one market rests on, read from the exchange itself and from our own service. */
+export interface Facts {
+  readonly owner: string;
+  readonly status: VenueUp;
+  readonly market: VenueMarket;
+  /** Null when it can't be read, and when it is too old to trade on. */
+  readonly best: VenueBestPrices | null;
+  /** How far past the best price a market order may go. Null: not known, so no market order. */
+  readonly capBps: string | null;
+  readonly positions: readonly VenuePosition[];
+  readonly orders: readonly VenueOrder[];
+  /** Stops and targets our engine still owes a position. Null: not known. */
+  readonly owed: readonly OwedExit[] | null;
+  readonly summary: VenueAccountSummary | null;
+  readonly leverage: VenueLeverage | null;
+  /** The day's loss limit is reached, or a pause after a loss still runs: no new position. */
+  readonly pausedUntil: { readonly why: 'daily loss' | 'pause'; readonly until: string } | null;
+  /** Our engine may set a stop on each part of an order that fills in parts. Null: that can't be read. */
+  readonly stopsAllowed: boolean | null;
+  /** Our fee is approved, or there is none. Null: that can't be read. */
+  readonly feeAllowed: boolean | null;
+  /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
+  readonly partial?: true;
+  readonly at: number;
+}
+
+export const positionIn = (f: Facts): VenuePosition | null => f.positions.find((p) => p.symbol === f.market.symbol) ?? null;
+
+type Read = Pick<
+  VenueApi,
+  | 'markets'
+  | 'bestPrices'
+  | 'positions'
+  | 'openOrders'
+  | 'entryExits'
+  | 'accountSummary'
+  | 'leverage'
+  | 'protectionAgent'
+  | 'builderFeeApproval'
+>;
+interface Reading {
+  readonly venue: Read;
+  readonly api: Pick<ApiClient, 'call'>;
+  readonly status: VenueUp;
+  readonly owner: string;
+  /** What this account pays, for a market that doesn't say it. Null: not known. */
+  readonly rates: Promise<VenueFeeRates | null>;
+}
+
+const valueOf = <T>(answer: ApiResult<{ value: T }>): T | null => (answer.ok ? answer.data.value : null);
+
+/**
+ * All of it at once, so that a review and the check just before sending judge one moment. What a decision can't do without
+ * refuses when it can't be read; the rest is null, and the rule that needs it says so. `early` hears of the market, its
+ * price and the account as soon as they are there, for the first figures on a screen.
+ */
+export async function readFacts(
+  { venue, api, status, owner, rates }: Reading,
+  symbol: string,
+  early?: (facts: Facts) => void,
+): Promise<{ ok: true; facts: Facts } | { ok: false; refusal: Refusal }> {
+  const allowed = Promise.all([
+    venue.entryExits(owner),
+    venue.protectionAgent(owner),
+    status.builder ? venue.builderFeeApproval(owner) : null,
+    api.call(DAILY_LOSS_GET, { owner }),
+    api.call(COOL_DOWN_GET, { owner }),
+    rates,
+  ]);
+  const [markets, best, positions, orders, summary, leverage] = await Promise.all([
+    venue.markets(),
+    venue.bestPrices(symbol),
+    venue.positions(owner),
+    venue.openOrders(owner),
+    venue.accountSummary(owner),
+    venue.leverage(owner, symbol),
+  ]);
+  for (const needed of [markets, positions, orders]) if (!needed.ok) return { ok: false, refusal: refusedAs(needed) };
+  const market = valueOf(markets)?.find((one) => one.symbol === symbol);
+  if (!market) return { ok: false, refusal: { refused: 'next.market_unknown', words: `The exchange doesn't list ${symbol}.` } };
+  // Ages are told apart by the exchange's clock alone: this computer's clock may be wrong.
+  const newest = Math.max(...[best, positions, orders].map((one) => (one.ok ? Date.parse(one.data.asOf) : 0)));
+  const alive = best.ok && best.data.value.symbol === symbol && newest - Date.parse(best.data.asOf) < PRICE_LIVES_MS;
+  const seen = {
+    owner,
+    status,
+    market,
+    best: alive ? best.data.value : null,
+    capBps: best.ok && best.data.slippageCapBps.known ? best.data.slippageCapBps.value : null,
+    positions: valueOf(positions) ?? [],
+    orders: valueOf(orders) ?? [],
+    summary: valueOf(summary),
+    leverage: valueOf(leverage),
+    at: Date.now(),
+  };
+  early?.({ ...seen, owed: null, pausedUntil: null, stopsAllowed: true, feeAllowed: true, partial: true });
+  const [owed, agent, fee, loss, pause, own] = await allowed;
+  const today = loss.ok ? loss.data.today : null;
+  const cooling = pause.ok ? pause.data.cooling : null;
+  return {
+    ok: true,
+    facts: {
+      ...seen,
+      market: withOwnRates([market], own)[0] ?? market,
+      owed: owed.ok ? owed.data.exits : null,
+      pausedUntil: today?.reached ? { why: 'daily loss', until: today.resetsAt } : cooling ? { why: 'pause', until: cooling.endsAt } : null,
+      stopsAllowed: agent.ok ? agent.data.approved : null,
+      feeAllowed:
+        status.builder === null || (fee?.ok ? compare(dec(fee.data.value) ?? ZERO, dec(status.builder.feeBps) ?? ZERO) >= 0 : null),
+    },
+  };
+}

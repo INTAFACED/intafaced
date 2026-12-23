@@ -7,7 +7,6 @@ import { spawn } from 'node:child_process';
 
 const ROOT = process.cwd();
 const DIR = join(ROOT, 'tooling');
-const ENTRY_ONLY = new Set(['tooling/scripts/gate-tools.test.mjs']);
 export const NEEDS_BUILD = {
   'tooling/lint/deep-entries.test.mjs': 'apps/customer/dist/index.html',
 };
@@ -30,7 +29,7 @@ export function testFiles(dir = DIR) {
     }
   };
   if (existsSync(dir)) walk(dir);
-  const elsewhere = new Set([...ENTRY_ONLY, ...Object.keys(NEEDS_BUILD)]);
+  const elsewhere = new Set(Object.keys(NEEDS_BUILD));
   return found.filter((f) => !elsewhere.has(f)).sort();
 }
 

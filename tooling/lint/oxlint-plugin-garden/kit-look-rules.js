@@ -158,7 +158,7 @@ const noRawControl = {
           node: node.name,
           message:
             `a raw \`<${node.name.name}>\` in a room: use the kit's control from @intafaced/ui (Button, Input, Field, Select, ` +
-            'Checkbox, Switch, ChoiceGroup); each room file may only hold fewer than apps/customer/kit-ceilings.json allows',
+            'Checkbox, Switch, ChoiceGroup)',
         });
       },
     };

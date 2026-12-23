@@ -1,0 +1,70 @@
+import { dec, roundScaled, str } from '../../../data/decimal';
+import type { ActionResult } from '../../../features/trade/plain';
+import type { ApiResult } from '../../../shared/api';
+import { stamp } from '../../../shared/time';
+
+export interface Refusal {
+  readonly refused: string;
+  readonly words: string;
+}
+
+/** An exact number as a person reads it: every digit it has, with thousands apart. */
+export function shown(value: string): string {
+  const amount = dec(value);
+  if (amount === null) return value;
+  const [whole = '0', fraction] = str(amount).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return fraction ? `${grouped}.${fraction}` : grouped;
+}
+
+/** Money in cents, rounded away from good news: a loss is never shown smaller than it is. */
+export function cents(value: string): string {
+  const amount = dec(value);
+  if (amount === null) return value;
+  const loses = amount < 0n;
+  const bare = loses ? -amount : amount;
+  const down = roundScaled(bare, 2, 'down');
+  const [whole = '0', fraction = ''] = str(loses && down !== bare ? down + 10n ** 16n : down).split('.');
+  return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
+}
+
+export const coinOf = (market: string): string => market.replace(/-PERP$/, '').replace(/^[a-z0-9]+:/, '');
+
+const said = (words: string): string => {
+  const text = words.trim();
+  if (!text) return 'Nothing was sent.';
+  const first = text[0]!.toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+};
+
+/** A refusal of our own services, in the words they gave. */
+export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
+  return { refused: answer.code ?? `next.${answer.reason}`, words: said(answer.message) };
+}
+
+const OWN_WORDS: Readonly<Record<string, string>> = {
+  'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
+  'trade.venue_session_needed': 'Allow trading in this tab first. Nothing was sent.',
+  'trade.venue_session_key_gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
+  'idempotency.conflict': 'This order was already sent with other terms. Review it again.',
+};
+
+/** What stopped an action before the exchange took it. Null when it may have gone out, or did. */
+export function notSent(result: ActionResult): Refusal | null {
+  switch (result.kind) {
+    case 'outcome':
+      return result.outcome.accepted ? null : { refused: result.outcome.refusal.code, words: said(result.outcome.refusal.detail) };
+    case 'refused':
+      return { refused: result.code ?? 'next.refused', words: OWN_WORDS[result.code ?? ''] ?? said(result.message) };
+    case 'rejected':
+      return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing was sent.' };
+    case 'waiting':
+      return { refused: 'next.wallet_waiting', words: 'Another request is still open in your wallet. Nothing was sent.' };
+    case 'wallet_failed':
+      return { refused: 'next.wallet_failed', words: said(result.message) };
+    case 'unknown':
+      return null;
+  }
+}
+
+export const clock = (at: string | number): string => (Number.isNaN(new Date(at).getTime()) ? 'later' : stamp(at));

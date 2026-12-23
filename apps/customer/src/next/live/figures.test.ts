@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { str } from '../../data/decimal';
+import { dayRange, queue, slippageBps, standsAt } from './figures';
+import { cents } from './orders/words';
+import { tradesOf } from './trades-of';
+
+const HOUR = 3_600_000;
+const NOW = Date.parse('2026-12-23T00:30:00.000Z');
+const candle = (hoursAgo: number, highPrice: string, lowPrice: string) => ({
+  openAt: new Date(Date.parse('2026-12-23T00:00:00.000Z') - hoursAgo * HOUR).toISOString(),
+  openPrice: lowPrice,
+  highPrice,
+  lowPrice,
+  closePrice: highPrice,
+  baseVolume: '1',
+});
+
+describe('what a size costs in the book', () => {
+  const book = {
+    asks: [
+      { price: '100', size: '10' },
+      { price: '101', size: '1000' },
+    ],
+    bids: [{ price: '99', size: '20' }],
+  };
+  it('costs nothing at the best price, and more where the order runs deeper', () => {
+    const cost = slippageBps(book);
+    expect(cost['1000']?.buy).toBe('0');
+    // 1,000 at 100 and 4,000 at 101: 49.60396 coins for 5,000
+    expect(Number(cost['5000']?.buy)).toBeCloseTo(79.84, 2);
+  });
+  it('says nothing about a size the book cannot fill', () => {
+    const cost = slippageBps(book);
+    expect(cost['5000']?.sell).toBeNull();
+    expect(cost['1000000']?.buy).toBeNull();
+    expect(slippageBps({ asks: [], bids: [] })['1000']).toEqual({ buy: null, sell: null });
+  });
+});
+
+describe('the range of the last 24 hours', () => {
+  it('counts the candle the day began in, and nothing before it', () => {
+    const rows = [candle(26, '900', '1'), candle(25, '800', '2'), candle(24, '110', '90'), candle(3, '120', '95'), candle(0, '105', '99')];
+    expect(dayRange(rows, HOUR, NOW)).toEqual({ high: '120', low: '90' });
+  });
+  it('is not known while the candles begin later', () => {
+    expect(dayRange([candle(5, '120', '95'), candle(0, '105', '99')], HOUR, NOW)).toBeNull();
+    expect(dayRange([], HOUR, NOW)).toBeNull();
+  });
+});
+
+// Catches: a loss drawn as if the stop weren't there, and a profit drawn past the target.
+describe('a position at another price', () => {
+  const at = (trigger: string) => ({ trigger }) as never;
+  const held = { side: 'long', size: '0.004', entry: '47160', stop: at('46212'), target: at('48000'), liquidation: null } as const;
+  const say = (one: Parameters<typeof standsAt>[0], price: string) => {
+    const { profit, ...rest } = standsAt(one, price);
+    return { ...rest, profit: str(profit) };
+  };
+  it('stops at its stop, at its target, and at a liquidation that comes before the stop', () => {
+    expect(say(held, '44802')).toEqual({ ends: 'stop', price: '46212', profit: '-3.792' });
+    expect(say(held, '50000')).toEqual({ ends: 'target', price: '48000', profit: '3.36' });
+    expect(say({ ...held, liquidation: '46500' }, '44802')).toEqual({ ends: 'liquidation', price: '46500', profit: '-2.64' });
+    expect(say(held, '47000')).toEqual({ ends: null, price: '47000', profit: '-0.64' });
+  });
+  it('does the same for a short', () => {
+    const short = { ...held, side: 'short', stop: at('48000'), target: at('46000') } as const;
+    expect(say(short, '50000')).toEqual({ ends: 'stop', price: '48000', profit: '-3.36' });
+    expect(say(short, '45000')).toEqual({ ends: 'target', price: '46000', profit: '4.64' });
+  });
+});
+
+// Catches: a trade that lost told as one that won, because its funding or its minus sign was left out.
+describe('what a finished trade earned', () => {
+  const fill = (at: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({
+    fillId: at,
+    symbol: 'BTC-PERP',
+    side,
+    amount: '1',
+    price: '100',
+    positionBefore,
+    realisedPnl,
+    venueFee: '0.5',
+    builderFee: '0.1',
+    filledAt: `2026-12-22T${at}:00.000Z`,
+  });
+  const paid = (at: string, amount: string, symbol = 'BTC-PERP') => ({ symbol, amount, periodAt: `2026-12-22T${at}:00.000Z` });
+  it('counts its fees and the funding of its own time and market, and nothing else', () => {
+    const fills = [fill('10:30', 'buy', '0', '0'), fill('12:30', 'sell', '1', '10')];
+    const payments = [
+      paid('10:00', '-50'),
+      paid('11:00', '-7'),
+      paid('12:00', '-5'),
+      paid('12:00', '-90', 'ETH-PERP'),
+      paid('13:00', '-50'),
+    ];
+    const [one] = tradesOf(fills as never, payments as never, new Map());
+    expect(one?.result).toBe('-3.2');
+  });
+  it('keeps the minus of a loss under one dollar', () => {
+    expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
+  });
+});
+
+it('runs only so many at once, lets the first one through, and goes on after a failure', async () => {
+  const inTurn = queue(1);
+  const order: string[] = [];
+  const run = (name: string, first?: boolean) =>
+    inTurn(async () => {
+      order.push(name);
+      await Promise.resolve();
+      if (name === 'a') throw new Error('refused');
+    }, first).catch(() => undefined);
+  await Promise.all([run('a'), run('b'), run('c'), run('front', true)]);
+  expect(order).toEqual(['a', 'front', 'b', 'c']);
+});
