@@ -567,6 +567,7 @@ function SearchPanel({
   const api = useApi();
   const toast = useToastIfAny();
   const settingWait = useRef(false);
+  const waitRefusal = useRef<string | undefined>(undefined);
   const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
 
   const [range, setRange] = useState<CardRange>('1D');
@@ -581,6 +582,7 @@ function SearchPanel({
   async function letWait(wait: NewWait) {
     if (settingWait.current || userId === null) return;
     settingWait.current = true;
+    if (waitRefusal.current) toast?.close(waitRefusal.current);
     const result = await createWait(api, wait, userId);
     settingWait.current = false;
     if (result.ok) {
@@ -603,7 +605,8 @@ function SearchPanel({
           : settled.refusal === 'signedOut'
             ? 'Wait sign in'
             : 'Waits refused';
-    toast?.add({ title: answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting'), description: answers.t(why), timeout: 0 });
+    const title = answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting');
+    waitRefusal.current = toast?.add({ title, description: answers.t(why), timeout: 0 });
   }
   function doAct(act: AnswerAct) {
     switch (act.do) {
