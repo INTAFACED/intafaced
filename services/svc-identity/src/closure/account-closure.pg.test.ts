@@ -272,6 +272,27 @@ if (!available) {
       expect(await stored(user.userId)).toBe(0);
     });
 
+    it('cancels with a fresh step-up and then allows one new request', async () => {
+      const user = await register();
+      const secret = await enrolTotp(user.userId);
+      const caller = await callerOf(user);
+      const clientRequestId = randomUUID();
+      const opened = await caller.accountClosure.request({
+        stepUpApprovalId: await mint(user, 'request', clientRequestId, secret),
+        clientRequestId,
+      });
+      const cancelled = await caller.accountClosure.cancel({ stepUpApprovalId: await mint(user, 'cancel', clientRequestId, secret) });
+      expect(cancelled.id).toBe(opened.id);
+      expect(cancelled.status).toBe('cancelled');
+      const againId = randomUUID();
+      const again = await caller.accountClosure.request({
+        stepUpApprovalId: await mint(user, 'request', againId, secret),
+        clientRequestId: againId,
+      });
+      expect(again.id).not.toBe(opened.id);
+      expect(again.status).toBe('requested');
+    });
+
     it('refuses a step-up for another door or another user', async () => {
       const user = await register();
       const other = await register();
@@ -309,6 +330,15 @@ if (!available) {
       const key = await auth.createApiKey({ userId: user.userId, name: 'maker', scopes: ['trade:write'], grantorScopes: SESSION_SCOPES });
       return { user, key };
     }
+
+    it('does nothing before the date', async () => {
+      const { user } = await openClean();
+      expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 0 });
+      const status = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${user.userId}`;
+      expect(status[0]?.status).toBe('active');
+      const refreshed = await auth.refresh(user.refreshToken);
+      expect(refreshed.userId).toBe(user.userId);
+    });
 
     it('blocks finalising when a balance appears or a service is down, and the account keeps working', async () => {
       const balance = await openClean();

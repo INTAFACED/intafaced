@@ -154,6 +154,12 @@ if (!available) {
     return auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
   };
 
+  const grantKyc = async (userId: string, tier: 'basic' | 'full') => {
+    const operator = await register();
+    const submitted = await auth.submitKyc({ userId, tier, jurisdiction: 'DE' });
+    await auth.approveKycRecord({ recordId: submitted.id, reviewerId: operator.userId, approvalParties: [] });
+  };
+
   beforeEach(async () => {
     bus.reset();
     await db.truncateAll();
@@ -599,6 +605,15 @@ if (!available) {
           code: 'auth.sub_account_revoked',
         });
       });
+    });
+  });
+
+  describe('KYC', () => {
+    it('ignores an expired record', async () => {
+      const session = await register();
+      await grantKyc(session.userId, 'full');
+      await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 day' WHERE user_id = ${session.userId}`;
+      expect(await auth.kycTier(session.userId)).toBe('none');
     });
   });
 

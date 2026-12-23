@@ -453,5 +453,20 @@ if (!available) {
       expect(String(refused.reason.message)).toContain('[identity.key_cap_reached]');
       expect(await keysOf(s.userId)).toHaveLength(1);
     });
+
+    it('refuses an API key or a sub-account caller on every door', async () => {
+      const s = await register();
+      const c = await caller(s);
+      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) });
+      const asKey = await caller(s, made.record.id);
+      for (const call of [
+        () => asKey.developerKeys.create({ ...ask(s.userId, 'bot-2'), factorProof: { proofId: randomUUID() } }),
+        () => asKey.developerKeys.list({ limit: 50 }),
+        () => asKey.developerKeys.scopes(),
+      ]) {
+        await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining('[identity.delegated_refused]') });
+      }
+      expect(await keysOf(s.userId)).toHaveLength(1);
+    });
   });
 }
