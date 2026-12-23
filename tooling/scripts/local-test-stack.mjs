@@ -110,6 +110,7 @@ import {
   liveTestNetworkRefusal,
   LIVE_TEST_NETWORK_SWITCH,
   userVenueSwitchOn,
+  venuePackages,
   venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
@@ -894,7 +895,7 @@ function currentBuild(part) {
 // Read after the build, when the files are the ones a part will run on.
 let marks;
 const markOf = (def) => (marks ??= buildMarks(REPO))[def.rust ? 'rust' : 'service'](def.name);
-const scriptMark = () => (marks ??= buildMarks(REPO)).script();
+const scriptMark = (runsOn) => (marks ??= buildMarks(REPO)).script(runsOn);
 
 async function stopForNewBuild(name, rec, build, port, settings) {
   if (!ownedAlive(rec)) return;
@@ -1784,14 +1785,14 @@ function migrationStep(schema, secrets) {
   };
 }
 
-/** One of the stack's own servers, which this script runs itself. */
-const scriptPart = (name, env, url) => ({
+/** One of the stack's own servers, which this script runs itself. `runsOn`: the packages it loads. */
+const scriptPart = (name, env, url, runsOn) => ({
   name,
   argv: [process.execPath, SCRIPT, `__serve-${name}`],
   env,
   cwd: REPO,
   url,
-  extra: { build: scriptMark() },
+  extra: { build: scriptMark(runsOn) },
 });
 
 const SECOND_WORKER_PORT_BASE = PORTS.edge + 400;
@@ -2037,7 +2038,8 @@ function testVenuePart(name = 'test-venue') {
   } catch (err) {
     fail(`LOCAL_STACK_${err.message}`, 2);
   }
-  const part = scriptPart(name, testVenueEnv({ kind, hl, venueId, chain, strict }), `${urlOf(name)}/health`);
+  const env = testVenueEnv({ kind, hl, venueId, chain, strict });
+  const part = scriptPart(name, env, `${urlOf(name)}/health`, venuePackages(kind));
   return { ...part, answers: (health) => name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict) };
 }
 
