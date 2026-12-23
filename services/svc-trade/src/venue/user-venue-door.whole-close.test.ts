@@ -142,6 +142,50 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     clock += 15_000;
   });
 
+  it('in one place_orders batch, each order is judged with its earlier siblings as resting; nothing is stored when refused', async () => {
+    const batch = (name: string, orders: (k: string) => PlaceUserOrderIntent[]) => {
+      const actionKey = `batch:${owner}:${name}`;
+      return d.prepare(principal, { owner, signer, intent: { kind: 'place_orders', actionKey, orders: orders(actionKey) } });
+    };
+    const keyed = (k: string, intent: PlaceUserOrderIntent): PlaceUserOrderIntent => ({ ...intent, clientOrderKey: k });
+    const taken = { code: 'trade.venue_whole_close_taken', status: 409 };
+    await expect(
+      batch('two-tps', (k) => [keyed(`${k}:1`, trigger('x', 'take_profit')), keyed(`${k}:2`, trigger('x', 'take_profit'))]),
+    ).rejects.toMatchObject({ ...taken, message: expect.stringContaining(`batch:${owner}:two-tps:1, earlier in this batch`) });
+    await expect(
+      batch('two-sls', (k) => [keyed(`${k}:1`, trigger('x', 'stop_loss')), keyed(`${k}:2`, trigger('x', 'stop_loss'))]),
+    ).rejects.toMatchObject(taken);
+    await expect(
+      batch('tp-sl-limit', (k) => [
+        keyed(`${k}:tp`, trigger('x', 'take_profit')),
+        keyed(`${k}:sl`, trigger('x', 'stop_loss')),
+        keyed(`${k}:limit`, sell('x')),
+      ]),
+    ).rejects.toMatchObject(taken);
+    for (const name of ['two-tps', 'two-sls', 'tp-sl-limit']) expect(await store.find(USER, `batch:${owner}:${name}`), name).toBeNull();
+    const passes = (p: Promise<unknown>) =>
+      p.then(
+        () => true,
+        (e: unknown) => e instanceof VenueRefusalError || (e instanceof UserVenueDoorError ? e.code : e),
+      );
+    expect(
+      await passes(batch('tp-sl', (k) => [keyed(`${k}:tp`, trigger('x', 'take_profit')), keyed(`${k}:sl`, trigger('x', 'stop_loss'))])),
+    ).toBe(true);
+    expect(
+      await passes(
+        batch('parts', (k) => [
+          keyed(`${k}:p1`, trigger('x', 'take_profit', '0.4')),
+          keyed(`${k}:tp`, trigger('x', 'take_profit')),
+          keyed(`${k}:p2`, trigger('x', 'take_profit', '0.5')),
+        ]),
+      ),
+    ).toBe(true);
+    expect(
+      await passes(batch('limits', (k) => [keyed(`${k}:limit`, sell('x')), keyed(`${k}:part`, sell('x', { amount: a('0.2') }))])),
+    ).toBe(true);
+    expect(await resting()).toEqual([]);
+  });
+
   it('a part take profit rests beside a whole one, and neither part counts toward the one of each', async () => {
     expect((await run(trigger('tp-part', 'take_profit', '0.4'))).outcome).toMatchObject({ accepted: true });
     expect((await run(trigger('tp-whole', 'take_profit'))).outcome).toMatchObject({ accepted: true });

@@ -147,4 +147,37 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.sim.submit(lost.prepared, lost.signature)).toMatchObject({ definite: true, accepted: false });
     expect(await kit.positions()).toEqual([]);
   });
+
+  // Catches: a batch signed at once that never answers and holds its market after the venue shows its orders.
+  it('frees the market when the venue shows the orders of an unanswered batch', async () => {
+    const actionKey = 'order:claim:ladder';
+    const orders = [ethPerp(`${actionKey}:1`), ethPerp(`${actionKey}:2`, { price: a('1990') })];
+    const { prepared } = await kit.prepare(tab, { kind: 'place_orders', actionKey, orders }, { as: kit.wallet });
+    const signature = await kit.sign(prepared, kit.wallet);
+    await expect(kit.prepare(otherTab, ethPerp('order:claim:wait'))).rejects.toMatchObject(BUSY);
+    kit.wire = 'answer lost';
+    expect((await tab.submit(kit.principal, actionKey, signature)).outcome.definite).toBe(false);
+    kit.wire = 'through';
+    expect(await kit.send(otherTab, ethPerp('order:claim:wait'))).toMatchObject({ accepted: true });
+  });
+
+  // Catches: a changed order whose answer was lost, with no record of its own on the venue, that holds its market for good.
+  it('frees the market when an unanswered change can no longer land', async () => {
+    expect(await kit.send(tab, ethPerp('order:claim:rest'))).toMatchObject({ accepted: true });
+    const open = (await kit.sim.openOrders(kit.account)).value[0]!;
+    const change = {
+      kind: 'replace_order',
+      symbol: 'ETH-PERP',
+      venueClientOrderId: open.venueClientOrderId!,
+      order: ethPerp('order:claim:rest-2', { price: a('1980') }),
+    } as const;
+    const signer = { role: 'agent', address: kit.agent.address.toLowerCase() } as const;
+    const { prepared } = await tab.prepare(kit.principal, { owner: kit.owner, signer, intent: change, actionKey: 'replace:claim:1' });
+    kit.wire = 'never arrives';
+    await tab.submit(kit.principal, 'replace:claim:1', await kit.sign(prepared));
+    kit.wire = 'through';
+    await expect(kit.prepare(otherTab, ethPerp('order:claim:after'))).rejects.toMatchObject(BUSY);
+    kit.setClock(prepared.signedExpiryMs! + 60_000);
+    expect(await kit.send(otherTab, ethPerp('order:claim:after'))).toMatchObject({ accepted: true });
+  });
 });
