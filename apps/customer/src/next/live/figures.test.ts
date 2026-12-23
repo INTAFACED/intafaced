@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayRange, queue, slippageBps } from './figures';
+import { str } from '../../data/decimal';
+import { dayRange, queue, slippageBps, standsAt } from './figures';
 
 const HOUR = 3_600_000;
 const NOW = Date.parse('2026-12-23T00:30:00.000Z');
@@ -42,6 +43,27 @@ describe('the range of the last 24 hours', () => {
   it('is not known while the candles begin later', () => {
     expect(dayRange([candle(5, '120', '95'), candle(0, '105', '99')], HOUR, NOW)).toBeNull();
     expect(dayRange([], HOUR, NOW)).toBeNull();
+  });
+});
+
+// Catches: a loss drawn as if the stop weren't there, and a profit drawn past the target.
+describe('a position at another price', () => {
+  const at = (trigger: string) => ({ trigger }) as never;
+  const held = { side: 'long', size: '0.004', entry: '47160', stop: at('46212'), target: at('48000'), liquidation: null } as const;
+  const say = (one: Parameters<typeof standsAt>[0], price: string) => {
+    const { profit, ...rest } = standsAt(one, price);
+    return { ...rest, profit: str(profit) };
+  };
+  it('stops at its stop, at its target, and at a liquidation that comes before the stop', () => {
+    expect(say(held, '44802')).toEqual({ ends: 'stop', price: '46212', profit: '-3.792' });
+    expect(say(held, '50000')).toEqual({ ends: 'target', price: '48000', profit: '3.36' });
+    expect(say({ ...held, liquidation: '46500' }, '44802')).toEqual({ ends: 'liquidation', price: '46500', profit: '-2.64' });
+    expect(say(held, '47000')).toEqual({ ends: null, price: '47000', profit: '-0.64' });
+  });
+  it('does the same for a short', () => {
+    const short = { ...held, side: 'short', stop: at('48000'), target: at('46000') } as const;
+    expect(say(short, '50000')).toEqual({ ends: 'stop', price: '48000', profit: '-3.36' });
+    expect(say(short, '45000')).toEqual({ ends: 'target', price: '46000', profit: '4.64' });
   });
 });
 

@@ -3,6 +3,7 @@ import { createVenueActions, type OrderIntent } from '../../../features/trade/pl
 import { deskMemory } from '../../../features/trade/venue/send-memory';
 import type { Draft, Reviewed } from '../../plug';
 import { createOrders, type OrdersDeps } from './engine';
+import { cents } from './words';
 
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const T0 = Date.parse('2026-12-13T00:00:00.000Z');
@@ -569,6 +570,13 @@ describe('the stop its owner asked for', () => {
     w.state.exitsWithEntry = false;
     expect(await w.tab().review(buy())).toMatchObject({ refused: 'next.stop_not_together' });
     expect(w.state.submits).toBe(0);
+  });
+
+  it('never says less than it can cost: the words round a loss up, like its figure', async () => {
+    const { preview, words } = await reviewed(world().tab());
+    const loss = cents(preview.ifStop!);
+    expect(loss).toMatch(/^-/);
+    expect(words).toContain(`you lose about ${loss.replace('-', '')} USDC`);
   });
 
   it('says so in the review when there is none', async () => {

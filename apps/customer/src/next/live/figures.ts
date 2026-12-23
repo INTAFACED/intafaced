@@ -1,6 +1,6 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
-import type { Book, Dec, Level, Time } from '../plug';
+import type { Book, Dec, Level, Position, Time, WhatIf } from '../plug';
 
 const DAY_MS = 86_400_000;
 
@@ -51,6 +51,28 @@ export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Tim
     if (low === null || bottom < low) low = bottom;
   }
   return high === null || low === null ? null : { high: str(high), low: str(low) };
+}
+
+type Ends = WhatIf['positions'][number]['ends'];
+/** A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level. */
+export function standsAt(
+  one: Pick<Position, 'side' | 'size' | 'entry' | 'stop' | 'target' | 'liquidation'>,
+  asked: Dec,
+): { price: Dec; profit: bigint; ends: Ends } {
+  const long = one.side === 'long';
+  const at = dec(asked) ?? ZERO;
+  const passed = (level: Dec | null | undefined, ends: Ends, falls: boolean) => {
+    const there = dec(level);
+    return there !== null && (falls === long ? at <= there : at >= there) ? [{ there, ends }] : [];
+  };
+  const [first] = [
+    ...passed(one.stop?.trigger, 'stop', true),
+    ...passed(one.liquidation, 'liquidation', true),
+    ...passed(one.target?.trigger, 'target', false),
+  ].sort((a, b) => (long ? compare(b.there, a.there) : compare(a.there, b.there)));
+  const price = first?.there ?? at;
+  const made = times(sub(price, dec(one.entry) ?? ZERO), dec(one.size) ?? ZERO);
+  return { price: str(price), profit: long ? made : -made, ends: first?.ends ?? null };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */

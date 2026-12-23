@@ -187,7 +187,7 @@ function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth: Depth 
     ...before,
     entry,
     stop
-      ? `Stop at ${shown(stop)}${preview.ifStop ? `: if it fires there, you lose about ${cents(preview.ifStop.replace('-', ''))} ${market.quoteAsset}, fees included` : ''}.`
+      ? `Stop at ${shown(stop)}${preview.ifStop ? `: if it fires there, you lose about ${cents(preview.ifStop).replace('-', '')} ${market.quoteAsset}, fees included` : ''}.`
       : 'It has no stop.',
     ...(target ? [`Target at ${shown(target)}.`] : []),
   ].join(' ');
@@ -236,7 +236,7 @@ function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {
   const lost = order.result.startsWith('-');
   const words = [
     close,
-    `At the price now that ${lost ? 'loses' : 'makes'} about ${cents(order.result.replace('-', ''))} ${market.quoteAsset}, before fees.`,
+    `At the price now that ${lost ? 'loses' : 'makes'} about ${cents(order.result).replace('-', '')} ${market.quoteAsset}, before fees.`,
     ...(preview.removes?.length ? [`Its ${preview.removes.join(' and ')} ${preview.removes.length > 1 ? 'go' : 'goes'} with it.`] : []),
     ...(resting > 0
       ? [
