@@ -45,9 +45,15 @@ function world() {
     position: null as null | { side: 'long' | 'short'; size: string },
     /** How often the exchange still shows a position that was just closed. Its stop rests until somebody cancels it. */
     slow: 0,
+    /** Whether our service refuses a second order beside the one it holds the market for. */
+    holdsMarket: false,
+    /** The wallet says no. */
+    declines: false,
     closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
+  /** The action our service holds the market for: from the moment it is ready until it is given back or answered. */
+  const turn = { holder: null as string | null };
   /** Every fill the exchange made at market, with what was held before it: 4.5 for the exchange and 1 for us in 10,000. */
   const fills: Record<string, unknown>[] = [];
   const stamp = (at = Date.now()) => new Date(at).toISOString();
@@ -205,6 +211,9 @@ function world() {
     }),
     prepare: vi.fn(async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) => {
       const key = intent.actionKey ?? intent.clientOrderKey ?? actionKey;
+      if (state.holdsMarket && turn.holder !== null && turn.holder !== key)
+        return { ok: false as const, reason: 'error' as const, code: 'trade.venue_market_busy', message: 'another order still waits' };
+      turn.holder = key;
       if (!prepared.has(key)) prepared.set(key, { intent, reviewedAt, signed: null, withdrawn: false, accepted: false });
       const row = prepared.get(key)!;
       const id = intent.clientOrderKey ? idOf(intent.clientOrderKey) : null;
@@ -221,6 +230,10 @@ function world() {
           signer: { role: 'owner', address: OWNER },
         },
       });
+    }),
+    release: vi.fn(async (key: string) => {
+      if (turn.holder === key) turn.holder = null;
+      return ok({ state: 'free' as const });
     }),
     submit: vi.fn(async (key: string) => {
       state.submits += 1;
@@ -261,7 +274,9 @@ function world() {
         });
       if (state.way === 'exchange silent') return lost;
       apply(key);
-      return state.way === 'cut after' ? lost : ok({ outcome: answer(key) });
+      if (state.way === 'cut after') return lost;
+      turn.holder = null;
+      return ok({ outcome: answer(key) });
     }),
   };
   const api = {
@@ -317,7 +332,7 @@ function world() {
   const acting = () => ({
     owner: OWNER,
     venue,
-    sign: async () => ({ status: 'signed', signature: '0x1' }),
+    sign: async () => (state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' }),
     connect: async () => ({ ok: true }),
     session: () => null,
     say: (w: string) => w,
@@ -449,6 +464,22 @@ describe('one confirmation is one order', () => {
     expect(w.held.size).toBe(2);
   });
 
+  // Catches: an order nobody sent that still holds its market, so that the next one, or a close, is refused for it.
+  it('gives its market back when it is declined in the wallet, and keeps it while the exchange may have it', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.holdsMarket = true;
+    w.state.declines = true;
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'refused' });
+    w.state.declines = false;
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'accepted' });
+    expect(w.venue.release).toHaveBeenCalledTimes(1);
+    w.state.way = 'cut after';
+    expect(await tab.send(await reviewed(tab, buy({ size: { in: 'base', amount: '0.2' } })))).toMatchObject({ result: 'unanswered' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(w.venue.release).toHaveBeenCalledTimes(1);
+  });
+
   it('sends nothing that no review made: a copy, a changed copy, an invented one', async () => {
     const w = world();
     const tab = w.tab();
@@ -508,7 +539,7 @@ describe('an answer that is missing', () => {
     const tab = w.tab();
     const stop = startIn(tab);
     w.state.way = 'exchange silent';
-    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    expect(await tab.send(await reviewed(tab, buy({ size: { in: 'base', amount: '0.2' } })))).toMatchObject({ result: 'unanswered' });
     await vi.advanceTimersByTimeAsync(120_000);
     expect(tab.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
     vi.setSystemTime(T0 + 2 * 86_400_000 + 1_000);
@@ -591,7 +622,7 @@ describe('one person on both fronts', () => {
     let news = 0;
     const leave = tab.told.watch(() => (news += 1));
     w.state.way = 'cut after';
-    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    expect(await tab.send(await reviewed(tab, buy({ size: { in: 'base', amount: '0.2' } })))).toMatchObject({ result: 'unanswered' });
     w.state.way = 'open';
     while (news === 0) await vi.advanceTimersByTimeAsync(100);
     await vi.advanceTimersByTimeAsync(wait);
