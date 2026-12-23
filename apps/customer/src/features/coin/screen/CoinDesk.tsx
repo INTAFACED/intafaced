@@ -8,17 +8,8 @@ import { aboutFor } from './about';
 import { MoverLine, SparkScope } from './AlsoMoving';
 import { SHOWN, useActivity, useCoinOrders, type OpenOrder } from './CoinActivity';
 import type { CoinAccount } from './coin-account';
-import {
-  equityAtRisk,
-  holdingLines,
-  nearestLiquidation,
-  RETURN_DAYS,
-  returnSince,
-  spotHeld,
-  type HoldingLine,
-  type HoldingRead,
-} from './coin-desk';
-import { positionOf, type Position } from './coin-math';
+import { equityAtRisk, holdingLines, nearestLiquidation, spotHeld, type HoldingLine, type HoldingRead } from './coin-desk';
+import { positionOf, rangeMove, type Position } from './coin-math';
 import { coinCopy, coinName } from './copy';
 import {
   add,
@@ -38,7 +29,6 @@ import {
   ratio,
   str,
   UNKNOWN,
-  useChartCandles,
   useFavorites,
   useLotBook,
   useOwnMadeWalletConnectedOnEveryDevice,
@@ -60,8 +50,9 @@ import {
 } from './deps';
 import { CoinLink, Empty, Problem } from './parts';
 import { ChartBody, Change, coinPrice, Price, rove, TickerProblem, usePriceRange } from './PriceCard';
-import { RANGES } from './ranges';
+import { RANGES, type RangeSpec } from './ranges';
 import { dayAndTime } from './time';
+import { useRangeCandles } from './use-range-candles';
 import { PracticeMark } from '../../../shared/PracticeMark';
 
 export type DeskProps = {
@@ -379,9 +370,6 @@ function DeskChart({
   const { userId } = useSession();
   const favorites = useFavorites(userId);
   const { ticker, tickerRow, live, rangeId, setRangeId, interval, candles, day, scrub, setScrubAt, move, suffix } = usePriceRange(symbol);
-  const daily = useChartCandles(symbol, '1d', 365);
-  const [now] = useState(() => Date.now());
-  const dailyRows = daily.status === 'ready' ? daily.data : null;
   const saved = favorites.isFavorite(symbol);
   const dayRows = day.status === 'ready' ? day.data : null;
   const high = tickerRow?.high24h ?? null;
@@ -501,21 +489,26 @@ function DeskChart({
         />
       </div>
       <div className="cn-returns" data-testid="coin-ranges" role="group" aria-label={t('Chart range')} onKeyDown={rove}>
-        {RANGES.map((range) => {
-          const change = range.id === '1D' ? (tickerRow?.changePct24h ?? null) : returnSince(dailyRows, live, RETURN_DAYS[range.id], now);
-          return (
-            <div key={range.id} className="cn-return">
-              <Key variant="quiet" aria-pressed={range.id === rangeId} onPress={() => setRangeId(range.id)}>
-                {range.id}
-              </Key>
-              <span className="app-num" data-trend={tone(change)}>
-                {change === null ? UNKNOWN : num.percent(change)}
-              </span>
-            </div>
-          );
-        })}
+        {RANGES.map((range) => (
+          <div key={range.id} className="cn-return">
+            <Key variant="quiet" aria-pressed={range.id === rangeId} onPress={() => setRangeId(range.id)}>
+              {range.id}
+            </Key>
+            <RangeReturn symbol={symbol} range={range} ticker={tickerRow} />
+          </div>
+        ))}
       </div>
     </Pane>
+  );
+}
+
+function RangeReturn({ symbol, range, ticker }: { symbol: string; range: RangeSpec; ticker: TickerRow | null }) {
+  const { candles } = useRangeCandles(symbol, range);
+  const change = rangeMove(candles, range.id, ticker).move?.changeRatio ?? null;
+  return (
+    <span className="app-num" data-trend={tone(change)}>
+      {change === null ? UNKNOWN : num.percent(change)}
+    </span>
   );
 }
 

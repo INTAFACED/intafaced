@@ -3,7 +3,7 @@ import { HeroBalance, BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intaf
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
 import { coinCopy } from './copy';
-import { dayHighLow, fallbackSince, moveSince, startsLate, tickerMove, type Move } from './coin-math';
+import { dayHighLow, drawnFrom, fallbackSince, moveSince, rangeMove, startsLate, type Move } from './coin-math';
 import { dec, num, partialWindowStart, splitNumber, stepOf, str, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
 import { Empty, Problem } from './parts';
 import { DEFAULT_RANGE, RANGES, rangeById, type RangeSpec } from './ranges';
@@ -160,34 +160,24 @@ export function usePriceRange(symbol: string) {
   const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';
   const live = ticker.status === 'ready' ? ticker.data.last : null;
   const tickerRow = ticker.status === 'ready' ? ticker.data : null;
-  const firstFilled = Boolean(list?.[0]?.filled);
-  const tickerFallback = range.id === '1D' && (candlesUnread || firstFilled) ? tickerMove(tickerRow) : null;
-  const liveFromList = useMemo(() => (list ? moveSince(list, live) : null), [list, live]);
-  const liveMove: Move | null = liveFromList ?? tickerFallback;
-  const usedTickerFallback = liveFromList === null && tickerFallback !== null;
+  const { move: liveMove, fromTicker } = useMemo(() => rangeMove(candles, range.id, tickerRow), [candles, range.id, tickerRow]);
   const move: Move | null = useMemo(
     () => (scrub ? (scrub.filled || !list ? null : moveSince(list, scrub.c)) : liveMove),
     [list, scrub, liveMove],
   );
 
-  const tickerSince = fallbackSince(candlesUnread || (firstFilled && usedTickerFallback), range.id, tickerRow, Date.now());
+  const drawn = useMemo(() => (list ? drawnFrom(list) : []), [list]);
+  const tickerSince = fallbackSince(candlesUnread || fromTicker, range.id, tickerRow, Date.now());
   const step = stepOf(interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
-    : usedTickerFallback
-      ? tickerSince !== null
+    : startsLate(drawn, step, step * limit, Date.now())
+      ? t('Since {time}', {
+          time: dayAndTime(Math.max(drawn[0]!.t, tickerRow ? (partialWindowStart(tickerRow, Date.now()) ?? 0) : 0), timeZone),
+        })
+      : tickerSince !== null
         ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
-        : t(RANGE_SUFFIX[rangeId])
-      : list && startsLate(list, step, step * limit, Date.now())
-        ? t('Since {time}', {
-            time: dayAndTime(
-              Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
-              timeZone,
-            ),
-          })
-        : tickerSince !== null
-          ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
-          : t(RANGE_SUFFIX[rangeId]);
+        : t(RANGE_SUFFIX[rangeId]);
 
   return { ticker, tickerRow, live, rangeId, setRangeId, interval, candles, day, scrub, setScrubAt, move, suffix };
 }

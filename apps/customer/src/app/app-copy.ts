@@ -9,15 +9,7 @@ const messages = {
   'Page not found': 'Page not found',
   '{name} price': '{name} price',
   'Return to one of the four customer doors.': 'Return to one of the four customer doors.',
-  'Separate team desk': 'Separate team desk',
-  'Open the operator console': 'Open the operator console',
-  'Open Team': 'Open Team',
   'Back to home': 'Back to home',
-  'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.':
-    'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.',
-  'The team desk uses separate operator authentication.': 'The team desk uses separate operator authentication.',
-  'The Team deployment address is not configured. Ask your operator for the verified console address.':
-    'The Team deployment address is not configured. Ask your operator for the verified console address.',
   'This room is parked': 'This room is parked',
   'Chain services are not active': 'Chain services are not active',
   'Sign in': 'Sign in',
@@ -83,15 +75,7 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
     'Open merchant admin': 'Abrir la administración del comercio',
     'Your business team, roles and settings are managed in merchant admin.':
       'El equipo, los roles y los ajustes de tu empresa se gestionan en la administración del comercio.',
-    'Separate team desk': 'Mesa independiente del equipo',
-    'Open the operator console': 'Abrir la consola del operador',
-    'Open Team': 'Abrir Team',
     'Back to home': 'Volver al inicio',
-    'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.':
-      'Los fundadores y operadores trabajan en una consola aparte, con su propio inicio de sesión. Esta app no tiene herramientas de operador, y nada de esta página muestra ni cambia datos de la empresa.',
-    'The team desk uses separate operator authentication.': 'La mesa del equipo usa una autenticación independiente para operadores.',
-    'The Team deployment address is not configured. Ask your operator for the verified console address.':
-      'La dirección de Team no está configurada. Pide al operador la dirección verificada de la consola.',
     'This room is parked': 'Esta sección está en espera',
     'Chain services are not active': 'Los servicios de cadena no están activos',
     'Sign in': 'Iniciar sesión',
@@ -135,15 +119,7 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
     'Open your offers and choose one to review. Changing an offer after it is published is not available.':
       'Ouvrez vos offres et choisissez-en une à consulter. Modifier une offre déjà publiée n’est pas disponible.',
     'Go to my offers': 'Aller à mes offres',
-    'Separate team desk': 'Console séparée de l’équipe',
-    'Open the operator console': 'Ouvrir la console opérateur',
-    'Open Team': 'Ouvrir Team',
     'Back to home': 'Retour à l’accueil',
-    'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.':
-      'Les fondateurs et les opérateurs travaillent dans une console séparée, avec sa propre connexion. Cette application n’a aucun outil d’opérateur, et rien sur cette page n’affiche ni ne modifie les données de l’entreprise.',
-    'The team desk uses separate operator authentication.': 'La console de l’équipe utilise une authentification opérateur séparée.',
-    'The Team deployment address is not configured. Ask your operator for the verified console address.':
-      'L’adresse de déploiement de Team n’est pas configurée. Demandez à votre opérateur l’adresse vérifiée de la console.',
     'This room is parked': 'Cet espace est en attente',
     'Chain services are not active': 'Les services de chaîne ne sont pas actifs',
     'Sign in': 'Se connecter',
