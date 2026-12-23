@@ -22,9 +22,22 @@ import { AtMark } from './at-mark';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { liquidationTakes, type LiquidationAccount } from './pointed-liquidation';
-import { closableSize, exitOf, lateStop, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
-import { countedWords, resultWords, rWords } from './exit-line-words';
-import { onTheWay } from './pointed-path';
+import {
+  closableSize,
+  exitOf,
+  lateStop,
+  netAt,
+  openingStop,
+  rAt,
+  restingExits,
+  samePrice,
+  stopPricesOf,
+  type FeeBasis,
+} from './exit-figures';
+import { isPositive } from '../../../../data/decimal';
+import { countedWords, coversWords, firstWords, otherOrders, resultWords, rWords } from './exit-line-words';
+import { onTheWay, wholeOnTheWay, type PathResult } from './pointed-path';
+import { useStopsCoverMoved } from './stops-cover-after';
 import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
@@ -156,6 +169,7 @@ export function ExitLines({
     return { ...path, r: rAt(path.net, opened ? netAt(of, opened, basis, { size: path.closes ?? size, before: '0' }) : null) };
   };
   const saidAt = (f: Pick<ReturnType<typeof figures>, 'net' | 'met'>) => countedWords(t, resultWords(t, f.net, market.quoteAsset), f.met);
+  const without = (order: VenueOrder | null, orders: readonly VenueOrder[]) => orders.filter((one) => one !== order);
 
   const review = useSendReview<Draft, ExitReview>({
     scope: `${owner}:${market.symbol}`,
@@ -182,17 +196,17 @@ export function ExitLines({
     goesTo ?? '',
   );
 
+  const covers = useStopsCoverMoved(owner, review.shown);
+  /** An exit that takes less than all of it shows its own result, so the review also says what the tag said of the whole position. */
+  const reviewed = ({ to, order, position: of, size: part, orders, share }: ExitReview) => {
+    const own = figures(to, order, { of, part, orders: orders && withAcceptedMoves(orders) });
+    if (!orders || share === 'half') return own;
+    const rest = without(order, orders);
+    const { net } = wholeOnTheWay({ position: of, mark: of.markPrice, to, orders: withAcceptedMoves(rest), basis });
+    return { ...own, whole: net === own.net ? null : net };
+  };
   const sheet = review.shown ? (
-    <ExitLineReview
-      review={review}
-      shown={review.shown}
-      market={market}
-      figures={figures(review.shown.to, review.shown.order, {
-        of: review.shown.position,
-        part: review.shown.size,
-        orders: review.shown.orders && withAcceptedMoves(review.shown.orders),
-      })}
-    />
+    <ExitLineReview review={review} shown={review.shown} market={market} figures={reviewed(review.shown)} covers={covers} />
   ) : null;
   if (!host || !position || hideBalances) return sheet;
   const pane = pricePane(host);
@@ -336,7 +350,7 @@ export function ExitLines({
     position.markPrice,
     liquidation,
     ...(summit ? [shownStop?.trigger?.price, shownTarget?.trigger?.price] : []),
-    ...openOrders.filter((o) => o.symbol === market.symbol && !o.trigger).map((o) => o.price),
+    ...openOrders.filter((o) => o.symbol === market.symbol && o !== shownStop && o !== shownTarget).map((o) => o.trigger?.price ?? o.price),
   ]
     .map(yOf)
     .filter((y) => y !== null);
@@ -358,14 +372,30 @@ export function ExitLines({
     setDraft(draftNow);
     void review.open(draftNow);
   };
-  /** What the exchange does before the price gets here, instead of any stop: null where the position still stands. */
+  const wholeAt = (to: string, mark: string | null, orders = openOrders) => wholeOnTheWay({ position, mark, to, orders, basis });
+  const resultOf = ({ net, met }: PathResult) => countedWords(t, resultWords(t, net, market.quoteAsset), otherOrders(met));
+  /** What the exchange does before the price gets here, with what the stops close before that: null where the position still stands. */
   const liquidatedAt = (price: string, mark: string | null): PointedAnswer | null => {
     if (liquidation === null || !lateStop(position, price)) return null;
     const at = { price: priceAtTick(liquidation, market.tickSize), asset: market.quoteAsset };
     const said = { tone: 'sell', net: null, act: null, also: null } as const;
-    const { met } = figures(liquidation, null, { mark });
-    if (met.length > 0) return { ...said, words: t('Point liquidation moves', { ...at, result: countedWords(t, t('Not known'), met) }) };
-    const takes = liquidationTakes(position, account, price);
+    const stops = restingExits(position, openOrders, 'stop_loss');
+    const inTime = stops.filter((order) => counting(order.trigger?.price ?? null));
+    const path = wholeAt(
+      liquidation,
+      mark,
+      openOrders.filter((order) => !stops.includes(order) || inTime.includes(order)),
+    );
+    const others = otherOrders(path.met);
+    const moves = others.length > 0 ? t('Point liquidation moves', { ...at, result: countedWords(t, t('Not known'), others) }) : null;
+    const takes = moves === null ? liquidationTakes(position, account, price, inTime) : null;
+    if (others.length < path.met.length) {
+      const result = takes === null ? null : resultWords(t, `-${takes}`, market.quoteAsset);
+      const then = result === null ? t('Point then liquidated', at) : t('Point then liquidated costs', { ...at, result });
+      const words = firstWords(t, 'stop', path, { result: resultOf(path), rest: moves ?? then });
+      return { ...said, words, net: isPositive(path.open) ? null : path.net };
+    }
+    if (moves !== null) return { ...said, words: moves };
     if (takes === null) return { ...said, words: t('Point liquidated', at) };
     const key = position.marginMode === 'isolated' ? 'Point liquidated own' : 'Point liquidated shared';
     return { ...said, words: t(key, { ...at, amount: displayCents(takes) }) };
@@ -382,41 +412,32 @@ export function ExitLines({
     const also = half === null ? add : { words: t('Point half'), act: () => ask({ kind: 'take', to: price, share: 'half' }) };
     const order = now.does === 'move' ? now.order : null;
     const press = () => ask(order ? { kind: side, to: price } : { kind: side === 'stop' ? 'entry' : 'take', to: price }, order);
-    const first = now.does === 'place' ? null : firstExit(position, openOrders, side, { price, mark });
     const out = side === 'stop' ? liquidatedAt(price, mark) : null;
-    if (out && !(first && counting(first.trigger?.price ?? null))) return out;
-    if (first?.trigger) {
-      const f = figures(first.trigger.price, first, { mark });
+    if (out) return out;
+    const there = (result: string) => t('Point there', { price: displayAmount(price), result });
+    const first = now.does === 'place' ? null : firstExit(position, openOrders, side, { price, mark });
+    const stands = order !== null && samePrice(order.trigger?.price, price);
+    if (first || stands) {
+      const path = wholeAt(price, mark);
+      if (stands && !isPositive(path.open)) return null;
       return {
         tone,
-        words: t(side === 'stop' ? 'Point stop first' : 'Point target first', {
-          price: displayAmount(first.trigger.price),
-          result: saidAt(f),
-        }),
-        net: f.net,
+        words: firstWords(t, side, path, { result: resultOf(path), rest: there(resultOf(path)) }),
+        net: path.net,
         act: null,
-        also: out ? null : order ? { words: t('Point move'), act: press } : also,
+        also: stands ? null : order ? { words: t('Point move'), act: press } : also,
       };
     }
-    if (now.does === 'nothing')
-      return {
-        tone,
-        words: t(side === 'target' ? 'Point targets set' : 'Point stops set', { count: now.set }),
-        net: null,
-        act: null,
-        also,
-      };
-    if (order && samePrice(order.trigger?.price, price)) return null;
-    const f = figures(price, order, { mark, part: now.does === 'place' ? now.size : null });
-    const { net } = f;
+    const path = wholeAt(price, mark, without(order, openOrders));
+    const { net } = path;
+    if (now.does === 'nothing') {
+      const set = t(side === 'target' ? 'Point targets set' : 'Point stops set', { count: now.set });
+      return { tone, words: `${set} · ${there(saidAt(path))}`, net, act: null, also };
+    }
     const caption = side === 'stop' ? 'Point stop' : net !== null && parseAmount(net) <= 0n ? 'Point close' : 'Point target';
-    return {
-      tone,
-      words: t(caption, { price: displayAmount(price), result: saidAt(f) }),
-      net,
-      act: press,
-      also,
-    };
+    const words = t(caption, { price: displayAmount(price), result: saidAt(path) });
+    const part = coversWords(t, side, now.does === 'place' ? now.size : now.order.remaining, path.open);
+    return { tone, words: part === null ? words : `${words} · ${part}`, net, act: press, also };
   };
   const rowsTaken = [
     ...placed,

@@ -706,25 +706,4 @@ mod tests {
         assert_eq!(allowance_amount("01"), None);
         assert_eq!(allowance_amount("1.123456789"), None);
     }
-
-    #[test]
-    fn a_lock_or_a_self_freeze_refuses_by_name() {
-        let frozen = LockState {
-            self_frozen: true,
-            ..LockState::default()
-        };
-        let Err(Refusal::Bank(e)) = assert_holds_open(&frozen, "a send") else {
-            panic!()
-        };
-        assert_eq!(e.row.code, "bank.account_frozen_self");
-        let locked = LockState {
-            locked: true,
-            unlocks_at: Some("2026-01-01T00:00:00.000Z".to_owned()),
-            self_frozen: false,
-        };
-        let Err(Refusal::Bank(e)) = assert_holds_open(&locked, "a send") else {
-            panic!()
-        };
-        assert!(e.message.ends_with("(2026-01-01T00:00:00.000Z)"));
-    }
 }

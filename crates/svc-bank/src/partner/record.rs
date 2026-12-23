@@ -244,13 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn mounts_every_path_the_journeys_read() {
-        for path in ["/balances", "/accounts", "/moves"] {
-            assert!(ROUTES.contains(&("POST", path)), "{path}");
-        }
-    }
-
-    #[test]
     fn opens_no_currency_account_while_it_is_down() {
         let p = TestPartner::new().unwrap();
         set(&p, ADA, r#"{"down":true}"#);

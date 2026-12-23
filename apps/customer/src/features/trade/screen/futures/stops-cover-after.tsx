@@ -7,9 +7,10 @@ import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { useBalance } from './desk-view';
 import { positionCopy } from './position-copy';
+import type { ExitReview } from './ExitLineReview';
 import { stopOf } from './position-urgency';
 
-type Part = { readonly covers: string; readonly of: string };
+export type StopsPart = { readonly covers: string; readonly of: string };
 
 /**
  * What the stops of a position cover once an order has added to it, where that is less than all of it: a stop keeps the size it was placed
@@ -20,7 +21,7 @@ export function useStopsCoverAfter(
   position: VenuePosition | undefined,
   order: { readonly side: string; readonly size: string; readonly reduceOnly: boolean; readonly bringsStop: boolean } | null,
   account: Pick<VenueAccount, 'openOrders' | 'fills'>,
-): Part | null {
+): StopsPart | null {
   const venue = useVenueApi();
   const adds = position && order && !order.reduceOnly && !order.bringsStop && (position.side === 'long') === (order.side === 'buy');
   const [held, more] = adds ? [dec(position.size), dec(order.size)] : [null, null];
@@ -38,8 +39,23 @@ export function useStopsCoverAfter(
   return after.kind === 'set' ? after.part : null;
 }
 
+/** The same once a stop that rests has moved: it keeps its size, so a part that had no stop still has none. */
+export function useStopsCoverMoved(owner: string, moved: ExitReview | null): StopsPart | null {
+  const venue = useVenueApi();
+  const order = moved?.kind === 'stop' && moved.orders ? moved.order : null;
+  const engine = useVenueRead((signal) => venue.protections(owner, signal), order ? `protections:${owner}` : null, VENUE_POLL_MS);
+  if (!moved?.orders || !order?.trigger) return null;
+  const stands = { ...order, trigger: { ...order.trigger, price: moved.to } };
+  const after = stopOf(moved.position, {
+    protections: saidBy(engine).data?.protections ?? null,
+    fills: null,
+    resting: moved.orders.map((one) => (one === order ? stands : one)),
+  });
+  return after.kind === 'set' ? after.part : null;
+}
+
 /** Said before the yes in the words of the position's own row. */
-export function StopsCover({ part, className }: { part: Part | null; className: string }) {
+export function StopsCover({ part, className }: { part: StopsPart | null; className: string }) {
   const { t } = positionCopy.useCopy();
   const shown = useBalance();
   if (part === null) return null;

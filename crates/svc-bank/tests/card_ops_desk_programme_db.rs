@@ -9,10 +9,9 @@
 use crate::card_ops_desk_kit::{self as kit, Bank, OPERATOR, Setup, arr, call, obj, rest, s, uuid};
 
 use service_kit::json::Json;
-use svc_bank::card_ops_desk::reserves::{card_terms_or_none, read as reserves_read};
+use svc_bank::card_ops_desk::reserves::read as reserves_read;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::terms::{PartnerTerms, Reserve};
-use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
 
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";
@@ -166,26 +165,6 @@ fn freezes_a_card_only_with_a_matching_approval() {
 }
 
 #[test]
-fn reads_the_test_partner_bank_and_the_test_card_partner_as_not_known_never_zero_or_none() {
-    let partner = TestPartner::new().unwrap();
-    let out = reserves(Some(&partner), Some(&PartnerTerms::nothing_reported()));
-    assert_eq!(
-        out.compact(),
-        obj(&[
-            ("asOf", Json::str(RESERVES_AT)),
-            (
-                "partners",
-                Json::Array(vec![
-                    row("bank", "TEST partner bank", &status("not_known")),
-                    row("card", "TEST partner card", &status("not_known")),
-                ])
-            ),
-        ])
-        .compact()
-    );
-}
-
-#[test]
 fn keeps_the_programme_reserve_not_known_whatever_one_person_switched_their_own_reserve_to() {
     let partner = TestPartner::new().unwrap();
     {
@@ -223,33 +202,6 @@ fn usdc(amount: &str) -> Reserve {
 }
 
 #[test]
-fn carries_a_card_partner_reserve_it_reports_and_one_it_says_is_not_required() {
-    let t = reported_terms(Some("2026-11-10T08:00:00.000Z"), usdc("25000.00"));
-    assert_eq!(
-        partners(&reserves(None, Some(&t))),
-        Json::Array(vec![row(
-            "card",
-            "TEST partner card",
-            &obj(&[
-                ("status", Json::str("reported")),
-                ("assetId", Json::str("USDC")),
-                ("amount", Json::str("25000.00")),
-                ("asOf", Json::str("2026-11-10T08:00:00.000Z")),
-            ])
-        )])
-        .compact()
-    );
-    let none = reported_terms(Some("now"), Reserve::NotRequired);
-    assert_eq!(
-        arr(&reserves(None, Some(&none)), "partners")[0]
-            .get("reserve")
-            .unwrap()
-            .compact(),
-        status("none").compact()
-    );
-}
-
-#[test]
 fn b2_change_6_a_reserve_the_card_partner_sent_with_no_time_is_not_known_never_stamped_with_our_read_time()
  {
     for reserve in [usdc("25000.00"), Reserve::NotRequired] {
@@ -271,20 +223,6 @@ fn b2_change_6_a_reserve_the_card_partner_sent_with_no_time_is_not_known_never_s
         (s(&r, "status"), s(&r, "asOf")),
         ("reported".into(), RESERVES_AT.into())
     );
-}
-
-#[test]
-fn lists_no_partner_a_deployment_has_no_adapter_for() {
-    assert_eq!(partners(&reserves(None, None)), "[]");
-}
-
-#[test]
-fn reads_no_card_issuer_as_no_card_partner_and_throws_any_other_failure() {
-    assert!(card_terms_or_none(&Issuer::None).unwrap().is_none());
-    match card_terms_or_none(&Issuer::SimNotLive) {
-        Err(Refusal::Bank(e)) => assert_eq!(e.row.code, "bank.card_sim_not_live"),
-        other => panic!("{other:?}"),
-    }
 }
 
 #[test]

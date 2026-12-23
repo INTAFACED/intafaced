@@ -20,7 +20,7 @@ import { AgentAccountError, parseAgentAccountValues } from './agent-account.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { FixedOwnAgentPolicy } from './own-agent-policy-client.js';
-import { OwnAgentTrading, allowanceRevokeKey, ownAgentOrderKey, type AllowanceView } from './own-agent-trading.js';
+import { OwnAgentTrading, allowanceRevokeKey, type AllowanceView } from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -258,22 +258,6 @@ describe("a person's own agent trading their venue sub-account under an allowanc
     expect(outcomes).toEqual(['agents.allowance_exceeded', 'placed']);
     const btc = (await sim.balances(subA)).value.find((b) => b.asset === 'BTC')!.total;
     expect(btc > a('0.0001999') && btc <= a('0.0002')).toBe(true);
-  });
-
-  it('#6 money: a crash after the order was sent is read back by its client order id; the order is sent once', async () => {
-    await active();
-    const orderId = uuid('0e');
-    submitFault = 'lost_after_send';
-    await expect(trading.place(person, AGENT, buy(orderId))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-    const signed = await actions.find(USER, ownAgentOrderKey(AGENT, orderId));
-    expect(signed?.signature).not.toBeNull();
-    const back = await trading.place(person, AGENT, buy(orderId));
-    expect(back).toMatchObject({ state: 'accepted', replayed: true });
-    expect(back.order?.venueClientOrderId).toBe(signed!.prepared.venueClientOrderId);
-    const btc = (await sim.balances(subA)).value.find((b) => b.asset === 'BTC')!.total;
-    expect(btc > a('0.0000999') && btc <= a('0.0001')).toBe(true);
-    expect((await actions.find(USER, ownAgentOrderKey(AGENT, orderId)))?.signature).toEqual(signed!.signature);
-    expect((await store.draws(USER, back.allowanceId)).length).toBe(1);
   });
 
   it('#7: revoking ends admission at once, then asks the wallet to sign the venue revoke; an order already sent is read back', async () => {

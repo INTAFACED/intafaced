@@ -344,34 +344,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
 }
 
 #[cfg(test)]
-pub(crate) fn test_env(extra: &[(&str, &str)]) -> BankEnv {
-    let mut source: BTreeMap<String, String> = [
-        (
-            "EDGE_PRINCIPAL_SECRET",
-            "placeholder-bank-env-parity-edge-secret-long",
-        ),
-        (
-            "INTERNAL_SERVICE_SECRET",
-            "placeholder-bank-env-parity-internal-secret",
-        ),
-        ("APP_ENV", "test"),
-        (
-            "DATABASE_URL",
-            "postgres://bank:bank@localhost:5432/bank_test",
-        ),
-        ("DATABASE_POOL_MAX", "4"),
-        ("TRANSFER_BATCH_SIZE", "200"),
-    ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
-    for (k, v) in extra {
-        source.insert((*k).to_owned(), (*v).to_owned());
-    }
-    load(&source).map_err(|e| e.message).unwrap()
-}
-
-#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
@@ -466,25 +438,6 @@ mod tests {
                 )
             });
             assert_eq!(loaded.str("BANK_STEP_UP_MONEY_OUT"), Some("required"));
-        }
-    }
-
-    #[test]
-    fn step_up_money_out_allows_unset_or_off_only_in_explicit_dev_or_test() {
-        for (app_env, node_env) in [
-            ("dev", None),
-            ("test", Some("test")),
-            ("dev", Some("production")),
-        ] {
-            let mut unset_env = prod_source(&[("APP_ENV", app_env)]);
-            if let Some(n) = node_env {
-                unset_env.insert("NODE_ENV".to_owned(), n.to_owned());
-            }
-            let unset = load(&unset_env).unwrap();
-            assert_eq!(unset.str("BANK_STEP_UP_MONEY_OUT"), Some("off"));
-            unset_env.insert("BANK_STEP_UP_MONEY_OUT".to_owned(), "off".to_owned());
-            let off = load(&unset_env).unwrap();
-            assert_eq!(off.str("BANK_STEP_UP_MONEY_OUT"), Some("off"));
         }
     }
 

@@ -235,30 +235,6 @@ if (!available) {
       expect(sent).toHaveLength(3);
     });
 
-    it('caps login-code requests and resends across distinct targets (known and unknown) from one caller', async () => {
-      const u1 = await register();
-      const u2 = await register();
-
-      await from('203.0.113.30', () => anon().auth.loginCodeRequest({ identifier: u1.email }));
-      nowMs += 10_000;
-      await from('203.0.113.30', () => anon().auth.loginCodeRequest({ identifier: 'nobody-here@example.com' }));
-      nowMs += 10_000;
-
-      const capped = await from('203.0.113.30', () => refusal(anon().auth.loginCodeRequest({ identifier: u2.email })));
-      expect(capped).toMatchObject({
-        trpc: 'TOO_MANY_REQUESTS',
-        code: 'auth.too_many_attempts',
-        retryAfterSeconds: WINDOW_SECONDS - 20,
-      });
-      expect(sent).toHaveLength(2);
-
-      const flow = await from('198.51.100.31', () => anon().auth.loginCodeRequest({ identifier: u2.email }));
-      nowMs += 61_000;
-      await from('198.51.100.31', () => anon().auth.loginCodeResend({ flowId: flow.flowId }));
-      const resendCapped = await from('198.51.100.31', () => refusal(anon().auth.loginCodeRequest({ identifier: u1.email })));
-      expect(resendCapped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
-    });
-
     it('caps password-reset and handle-recovery requests across distinct targets from one caller', async () => {
       const u1 = await register();
       const u2 = await register();

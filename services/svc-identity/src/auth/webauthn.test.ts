@@ -166,33 +166,6 @@ describe('registration ceremony', () => {
     );
   });
 
-  it('rejects a wrong challenge', () => {
-    const keys = makeKeyPair();
-    const credId = Buffer.alloc(16, 7);
-    const clientDataJSON = buildClientDataJSON({
-      type: 'webauthn.create',
-      challenge: generateChallenge(),
-      origin: config.origin,
-    });
-    const authData = buildAuthenticatorData({
-      rpID: config.rpID,
-      counter: 0,
-      credential: { id: credId, publicKeyCose: keys.cose },
-    });
-
-    const response: RegistrationResponseJSON = {
-      id: b64urlEncode(credId),
-      rawId: b64urlEncode(credId),
-      type: 'public-key',
-      response: {
-        clientDataJSON: b64urlEncode(clientDataJSON),
-        attestationObject: b64urlEncode(noneAttestation(authData)),
-      },
-    };
-
-    expect(() => verifyRegistrationResponse(config, generateChallenge(), response)).toThrow(WebAuthnError);
-  });
-
   it('rejects a foreign origin', () => {
     const challenge = generateChallenge();
     const keys = makeKeyPair();

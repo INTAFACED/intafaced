@@ -730,6 +730,38 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     await flat();
   });
 
+  // Catches: a stop for a position that grew placed beside the ones it had, or refused because one of them rests, so that the old ones stay.
+  it('a new stop takes the place of every stop the position had, also after the position grew', async () => {
+    await flat();
+    await long('1');
+    const stop = async (quantity: string, triggerPrice: string, replaces?: string | string[]) => {
+      const made = await p.create(person, base({ kind: 'stop_loss', quantity, triggerPrice, replaces }), REGION);
+      if (made.restsOn !== 'venue') throw new Error('expected the venue');
+      expect((await send(made)).outcome).toMatchObject({ accepted: true });
+      const order = made.prepared.intent;
+      if (order.kind !== 'place_order') throw new Error('expected one order');
+      return { id: made.prepared.venueClientOrderId!, key: order.clientOrderKey };
+    };
+    const first = await stop('1', '2900');
+    await long('1');
+    const second = await stop('2', '2880');
+    await expect(stop('2', '2950', first.id)).rejects.toMatchObject({ code: 'trade.venue_whole_close_taken' });
+    await expect(stop('2', '2950', [first.id, second.id, '0xgone'])).rejects.toMatchObject({ code: 'trade.trigger_not_resting' });
+    const third = await stop('2', '2950', [first.id, second.id]);
+    for (const { key } of [first, second]) {
+      const gone = await door.prepare(person, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'cancel_order', symbol: ETH, clientOrderKey: key },
+        actionKey: `cancel:${key}`,
+      });
+      expect((await send(gone)).outcome).toMatchObject({ accepted: true });
+    }
+    const resting = (await sim.openOrders(await door.account(owner))).value.filter((o) => o.symbol === ETH && o.trigger);
+    expect(resting.map((o) => [o.venueClientOrderId, o.amount])).toEqual([[third.id, a('2')]]);
+    await flat();
+  });
+
   it('#11070: one press moves the stop to the fee-adjusted breakeven, and the venue then holds exactly one reduce-only stop there', async () => {
     await flat();
     const account = await door.account(owner);

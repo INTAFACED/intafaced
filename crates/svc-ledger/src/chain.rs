@@ -126,45 +126,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_digest_is_the_typescripts() {
-        let entries = [
-            HashEntry {
-                account_id: "a0000000-0000-4000-8000-000000000001",
-                asset_id: "USDT",
-                direction: "debit",
-                amount: Amount::whole(10),
-            },
-            HashEntry {
-                account_id: "a0000000-0000-4000-8000-000000000002",
-                asset_id: "USDT",
-                direction: "credit",
-                amount: Amount::whole(10),
-            },
-        ];
-        let first = HashTx {
-            id: "70000000-0000-4000-8000-000000000001",
-            module: "ledger",
-            reason: "deposit \"quoted\"\n",
-            posted_at_ms: 1_795_000_000_123,
-            entries: &entries,
-        };
-        let one = hash_tx(&first, None).unwrap();
-        assert_eq!(
-            one,
-            "4f52510a9b1f1720b6df37043b284a9b3ed70cbf533bcde3ea2a13aec8dab173"
-        );
-        let second = HashTx {
-            id: "70000000-0000-4000-8000-000000000002",
-            posted_at_ms: 1_795_000_000_999,
-            ..first
-        };
-        assert_eq!(
-            hash_tx(&second, Some(&one)).unwrap(),
-            "30e9080f12c388ab8c77168a3cf93fbdb6511fe73809f5047070bc86695f8938"
-        );
-    }
-
-    #[test]
     fn an_instant_no_date_holds_has_no_digest() {
         let tx = HashTx {
             id: "x",

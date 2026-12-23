@@ -17,7 +17,8 @@ export const exitSignatures = new Map<string, KeptSignature>();
 const isTarget = (kind: ProtectionRequest['kind']) => kind === 'take_profit' || kind === 'take_profit_limit';
 const placeOf = ({ owner, symbol, kind }: ExitPlace) => `${owner}:${symbol}:${isTarget(kind) ? 'target' : 'stop'}`.toLowerCase();
 
-export const sameExitTerms = (a: ProtectionRequest, b: ProtectionRequest) => TERMS.every((term) => (a[term] ?? null) === (b[term] ?? null));
+export const sameExitTerms = (a: ProtectionRequest, b: ProtectionRequest) =>
+  TERMS.every((term) => String(a[term] ?? '') === String(b[term] ?? ''));
 
 export function exitUnanswered(input: ProtectionRequest, signed: Signed | null): void {
   unanswered.set(placeOf(input), { input, signed, sentAt: Date.now() });

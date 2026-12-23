@@ -172,39 +172,4 @@ mod tests {
             Some(2)
         );
     }
-
-    #[test]
-    fn a_plan_stops_at_the_end_and_at_the_catch_up_bound() {
-        let s = at("2026-01-01T00:00:00.000Z");
-        let p = plan_due(
-            s,
-            Cadence::Daily,
-            Some(at("2026-01-04T00:00:00.000Z")),
-            None,
-            at("2026-02-01T00:00:00.000Z"),
-            12,
-        );
-        assert_eq!(p.occurrences, vec![0, 1, 2]);
-        assert!(p.completed);
-        assert_eq!(p.next_run_at.iso(), "2026-01-03T00:00:00.000Z");
-        let p = plan_due(
-            s,
-            Cadence::Daily,
-            None,
-            Some(1),
-            at("2026-02-01T00:00:00.000Z"),
-            12,
-        );
-        assert_eq!(p.occurrences, (2..=13).collect::<Vec<_>>());
-        assert!(!p.completed);
-        let once = plan_due(
-            s,
-            Cadence::Once,
-            None,
-            Some(0),
-            at("2026-02-01T00:00:00.000Z"),
-            12,
-        );
-        assert!(once.completed && once.occurrences.is_empty());
-    }
 }

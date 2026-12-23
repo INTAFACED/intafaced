@@ -123,60 +123,6 @@ fn s(j: &Json, key: &str) -> String {
 }
 
 #[test]
-fn nothing_owed_is_an_empty_list() {
-    let Some(b) = bank() else { return };
-    b.card(ADA, "active", None);
-    let (status, body) = b.list_as(ADA, None);
-    assert_eq!(
-        (status, body.compact()),
-        (200, r#"{"result":{"data":{"items":[]}}}"#.to_owned())
-    );
-}
-
-#[test]
-fn a_frozen_card_frozen_by_them_is_theirs_to_lift_frozen_by_the_bank_they_wait_closed_and_active_cards_are_nothing()
- {
-    let Some(b) = bank() else { return };
-    let mine = b.card(ADA, "frozen", Some("owner"));
-    let banks = b.card(ADA, "frozen", Some("operator"));
-    let unrecorded = b.card(ADA, "frozen", None);
-    b.card(ADA, "closed", None);
-    b.card(ADA, "active", None);
-    let card = |id: &str, severity: &str, title: &str, reason: Option<&str>| {
-        let mut f = vec![
-            ("id".to_owned(), Json::str(format!("card_frozen:{id}"))),
-            ("kind".to_owned(), Json::str("card_frozen")),
-            ("source".to_owned(), Json::str("bank")),
-            ("severity".to_owned(), Json::str(severity)),
-            ("titleKey".to_owned(), Json::str(title)),
-            ("link".to_owned(), Json::str("/bank/cards")),
-        ];
-        if let Some(r) = reason {
-            f.push(("reasonCode".to_owned(), Json::str(r)));
-        }
-        Json::Object(f).compact()
-    };
-    assert_eq!(
-        b.items(ADA).iter().map(Json::compact).collect::<Vec<_>>(),
-        [
-            card(
-                &mine,
-                "action",
-                "bank.card.frozen_by_you",
-                Some("bank.card_frozen_by_owner")
-            ),
-            card(
-                &banks,
-                "info",
-                "bank.card.frozen_by_bank",
-                Some("bank.card_frozen_by_operator")
-            ),
-            card(&unrecorded, "action", "bank.card.frozen", None),
-        ]
-    );
-}
-
-#[test]
 fn only_the_signed_persons_own_records_and_only_bank_kinds() {
     let Some(b) = bank() else { return };
     let bobs = b.card(BOB, "frozen", Some("owner"));

@@ -8,6 +8,7 @@ import { uiCopy } from '../../../../shared/ui-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { useKeyboardRest } from '../../venue/keyboard-start';
 import { saidBy } from '../../venue/last-said';
+import type { WaitInReview } from '../../venue/waited-order';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
 import { endLostClosesOfGone } from './closes-asked';
@@ -24,15 +25,15 @@ export function PositionAsked({
   perps,
   status,
   owner,
-  onAnswered,
+  waited,
   onClose,
 }: {
   ask: PositionAsk;
   perps: readonly VenueMarket[];
   status: VenueUp;
   owner: string;
-  /** The person confirmed or closed a review they could read, or read that nothing is open to close. */
-  onAnswered?: () => void;
+  /** The waiting order this comes from. */
+  waited?: WaitInReview | undefined;
   onClose: () => void;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -60,10 +61,7 @@ export function PositionAsked({
         open
         title={marketName(ask.symbol)}
         mark={<PracticeMark />}
-        onClose={() => {
-          if (data && !old && !position) onAnswered?.();
-          onClose();
-        }}
+        onClose={onClose}
         closeLabel={ui('closeDialog')}
         closeLang={languageFor('closeDialog')}
         testId="venue-position-asked"
@@ -91,12 +89,13 @@ export function PositionAsked({
         owner={owner}
         venueName={venueName}
         run={run}
-        onAnswered={onAnswered}
+        waited={waited}
         onClose={onClose}
         fills={account.fills.data?.value ?? null}
         resting={account.openOrders.data?.value ?? null}
         initialKind={stopKindOn(market!)}
         initialTrigger={ask.price}
+        beside={ask.beside}
       />
     );
   if (ask.kind === 'breakeven')
@@ -137,7 +136,7 @@ export function PositionAsked({
       run={run}
       closeSlippageBps={status.closeSlippageBps ?? null}
       onDone={account.reload}
-      asked={{ percent: ask.percent, onAnswered, onClose }}
+      asked={{ percent: ask.percent, waited, onClose }}
     />
   );
 }

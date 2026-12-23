@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import type { VenueMarket, VenuePosition, VenueUp } from '../venue-api';
+import type { ProtectionView, VenueMarket, VenuePosition, VenueUp } from '../venue-api';
 import { useVenueMode } from '../use-venue-mode';
 import { feeBasis } from '../screen/futures/exit-figures';
 import { withOwnRates } from '../screen/futures/own-rates';
@@ -103,6 +103,13 @@ export interface EntryStopFacts {
  * Where a stop at the entry with its fees would stand, for any position of this account, worked out as the desk does it on a position's
  * row. No owner: nothing is read. Null: it could not be read.
  */
+/** The stops and targets we placed ourselves, the only ones that can be cancelled from here. Null until they are read. */
+export function useOwnExits(owner: string | null): readonly ProtectionView[] | null {
+  const venue = useVenueApi();
+  const read = useVenueRead((signal) => venue.protections(owner!, signal), owner && `protections:${owner}`, VENUE_POLL_MS);
+  return read.data?.protections ?? null;
+}
+
 export function useEntryStops(owner: string | null): (position: VenuePosition) => EntryStopFacts | 'reading' | null {
   const venue = useVenueApi();
   const mode = useVenueMode(owner === null);

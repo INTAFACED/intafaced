@@ -11,10 +11,10 @@ test('desk at 1710x980: what the chart says at a price is what its review opens 
   const { venue, review } = await openTradingDesk(page, 1710, 980, '/trade/futures/ETH-PERP');
   const tag = page.getByTestId('pointed-price');
   const plot = await page.locator('.chart-body').first().boundingBox();
-  const pointAt = async (down, side) => {
+  const pointAt = async (down, side, across = 0.45) => {
     await expect(async () => {
-      await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height * down + 1);
-      await page.mouse.move(plot.x + plot.width * 0.45, plot.y + plot.height * down);
+      await page.mouse.move(plot.x + plot.width * across, plot.y + plot.height * down + 1);
+      await page.mouse.move(plot.x + plot.width * across, plot.y + plot.height * down);
       await expect(tag).toHaveAttribute('data-side', side, { timeout: 1_000 });
       await expect(tag).toBeVisible();
     }).toPass({ timeout: 30_000 });
@@ -45,6 +45,21 @@ test('desk at 1710x980: what the chart says at a price is what its review opens 
   await signInWallet(page, venue, async () => (await page.getByTestId('exit-line-target').count()) > 0);
   expect(venue.sent).toHaveLength(1);
   expect(venue.sent[0]).toMatchObject({ role: 'take_profit', side: 'buy', quantity: '1.5', triggerPrice: target.price });
+
+  // Beside the labels of a target both keys stay, on whichever side of the pointer, and cover none of them.
+  venue.orders = venue.orders.map((order) => (order.trigger ? { ...order, amount: '1', remaining: '1' } : order));
+  await expect(async () => {
+    await pointAt(0.87, 'buy', 0.3);
+    await expect(tag.getByRole('button', { name: 'Take half' })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  const label = await page.getByTestId('exit-line-target').boundingBox();
+  for (const across of [0.42, 0.5, 0.58]) {
+    await pointAt(0.87, 'buy', across);
+    await expect(tag.getByRole('button', { name: 'Take half' })).toBeVisible();
+    const box = await tag.boundingBox();
+    expect(box.x).toBeGreaterThan(label.x + label.width);
+    expect(box.x + box.width).toBeLessThan(plot.x + plot.width - 80);
+  }
 
   // With nothing held, the same press is the stop of a new trade that loses no more than the amount at risk.
   venue.positions = venue.positions.filter((held) => held.symbol !== 'ETH-PERP');

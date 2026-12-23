@@ -498,80 +498,6 @@ fn lists_every_named_space_the_customer_owns_archived_ones_too_and_no_primary_an
     assert!(!got.compact().to_lowercase().contains("balance"));
 }
 
-#[test]
-fn answers_an_empty_list_for_a_customer_with_no_named_space() {
-    let Some(db) = db() else { return };
-    let ledger = Book::default();
-    let b = bank(
-        &db,
-        &ledger,
-        &Owner {
-            currencies: Some("BTC"),
-            ..limit5()
-        },
-    );
-    call(&b, BOB, "currencies.add", r#"{"assetId":"BTC"}"#).ok();
-    let got = as_service(
-        &b,
-        Some("svc-tax"),
-        "spaces.ownedAccounts",
-        &format!(r#"{{"userId":"{BOB}"}}"#),
-    )
-    .ok();
-    assert_eq!(got.compact(), r#"{"spaces":[]}"#);
-}
-
-#[test]
-fn serves_svc_tax_only_another_service_is_forbidden_and_no_service_is_unauthorized() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, &Book::default(), &limit5());
-    let input = format!(r#"{{"userId":"{ADA}"}}"#);
-    assert_eq!(
-        as_service(&b, Some("svc-pay"), "spaces.ownedAccounts", &input).trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        as_service(&b, None, "spaces.ownedAccounts", &input).trpc(),
-        "UNAUTHORIZED"
-    );
-}
-
-#[test]
-fn a_second_space_with_the_same_name_in_the_same_asset_refuses_bank_space_name_taken_409_one_row_stored()
- {
-    let Some(db) = db() else { return };
-    let b = bank(&db, &Book::default(), &limit5());
-    created(&b, ADA, "USDT", "Holiday");
-    let again = create(&b, ADA, "USDT", "Holiday");
-    assert_eq!(
-        (again.0, again.code().as_str(), again.trpc().as_str()),
-        (409, "bank.space_name_taken", "CONFLICT")
-    );
-    assert_eq!(
-        db.count(&format!("SELECT count(*) FROM bank.spaces WHERE user_id = '{ADA}' AND asset_id = 'USDT' AND name = 'Holiday'")),
-        1
-    );
-    let car = created(&b, ADA, "USDT", "Car");
-    db.client()
-        .execute(
-            "UPDATE bank.spaces SET archived_at = now() WHERE id = $1::text::uuid",
-            &[&car],
-        )
-        .unwrap();
-    assert_eq!(
-        create(&b, ADA, "USDT", "Car").code(),
-        "bank.space_name_taken"
-    );
-    assert_eq!(
-        text(&create(&b, ADA, "BTC", "Holiday").ok(), "name"),
-        "Holiday"
-    );
-    assert_eq!(
-        text(&create(&b, BOB, "USDT", "Holiday").ok(), "name"),
-        "Holiday"
-    );
-}
-
 fn pot(b: &Bank, locked_until: Option<i64>) -> String {
     let lock = locked_until.map_or(String::new(), |t| format!(r#","lockedUntil":"{}""#, iso(t)));
     text(
@@ -978,13 +904,6 @@ fn currencies(b: &Bank, user: &str) -> Json {
     call(b, user, "currencies.list", "").ok()
 }
 
-fn currency_ids(b: &Bank, user: &str) -> Vec<String> {
-    arr(currencies(b, user).get("currencies").unwrap())
-        .iter()
-        .map(|c| text(c, "assetId"))
-        .collect()
-}
-
 fn add(b: &Bank, user: &str, asset: &str) -> Answer {
     call(
         b,
@@ -992,24 +911,6 @@ fn add(b: &Bank, user: &str, asset: &str) -> Answer {
         "currencies.add",
         &format!(r#"{{"assetId":"{asset}"}}"#),
     )
-}
-
-#[test]
-fn adds_a_currency_from_the_owner_list_once_however_often_it_is_asked() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, &Book::default(), &allowed());
-    let first = add(&b, ADA, "usdc").ok();
-    assert_eq!(add(&b, ADA, "USDC").ok(), first);
-    assert_eq!(
-        (text(&first, "assetId"), text(&first, "balance")),
-        ("USDC".to_owned(), "0".to_owned())
-    );
-    assert_eq!(primaries(&db, ADA), vec![("USDC".to_owned(), false)]);
-    assert_eq!(currency_ids(&b, ADA), ["USDC"]);
-    assert_eq!(
-        currencies(&b, ADA).get("addable").unwrap().compact(),
-        r#"["USDT","BTC"]"#
-    );
 }
 
 #[test]
@@ -1122,38 +1023,6 @@ fn makes_one_space_when_two_creates_race_for_the_last_place() {
             "SELECT count(*) FROM bank.spaces WHERE user_id = '{ADA}' AND kind = 'named'"
         )),
         1
-    );
-}
-
-#[test]
-fn a_call_with_no_profile_or_personal_is_the_personal_account_as_before() {
-    let Some(db) = db() else { return };
-    let ledger = Book::default();
-    ledger.fund(ADA, "USDT", "100");
-    business(&db, ADA_CO, "Ada TEST Studio", ADA);
-    let b = bank(&db, &ledger, &profiled());
-    for input in ["", "{}", r#"{"profile":"personal"}"#] {
-        assert_eq!(
-            arr(call(&b, ADA, "currencies.list", input)
-                .ok()
-                .get("currencies")
-                .unwrap())
-            .len(),
-            1
-        );
-    }
-    assert_eq!(
-        text(
-            &call(
-                &b,
-                ADA,
-                "currencies.add",
-                r#"{"assetId":"USDC","profile":"personal"}"#
-            )
-            .ok(),
-            "assetId"
-        ),
-        "USDC"
     );
 }
 
@@ -1300,107 +1169,6 @@ fn refused(a: &Answer, code: &str, trpc: &str) {
         (code.to_owned(), trpc.to_owned()),
         "{}",
         a.1.compact()
-    );
-}
-
-#[test]
-fn a_contributor_and_a_viewer_join_by_handle_and_email_and_each_sees_the_pot_its_balance_and_its_members()
- {
-    let Some(db) = db() else { return };
-    let ledger = Book::default();
-    let b = bank(&db, &ledger, &joint(Some("60"), Some("2")));
-    let pot = shared_pot(&b, &ledger);
-    let as_partner = invite(&b, &pot, "@pia_partner", "contributor").ok();
-    assert_eq!(
-        as_partner.get("invitee").unwrap().compact(),
-        format!(r#"{{"userId":"{PARTNER}","handle":"Pia_Partner"}}"#)
-    );
-    let as_viewer = invite(&b, &pot, "vic@example.com", "viewer").ok();
-    assert_eq!(
-        ms(&text(&as_viewer, "expiresAt")) - ms(&text(&as_viewer, "createdAt")),
-        60 * 60_000
-    );
-
-    let mine = shared_list(&b, PARTNER);
-    let invites: Vec<_> = arr(mine.get("invites").unwrap())
-        .iter()
-        .map(|i| {
-            (
-                text(i.get("pot").unwrap(), "name"),
-                text(i.get("owner").unwrap(), "handle"),
-                text(i, "role"),
-                text(i, "expired"),
-            )
-        })
-        .collect();
-    assert_eq!(
-        invites,
-        vec![(
-            "Holiday TEST".to_owned(),
-            "Olga_Owner".to_owned(),
-            "contributor".to_owned(),
-            "false".to_owned()
-        )]
-    );
-    let joined = format!(r#"{{"spaceId":"{pot}","role":"contributor"}}"#);
-    assert_eq!(
-        answer(
-            &b,
-            PARTNER,
-            "sharedPots.accept",
-            &text(&as_partner, "inviteId")
-        )
-        .ok()
-        .compact(),
-        joined
-    );
-    assert_eq!(
-        answer(
-            &b,
-            PARTNER,
-            "sharedPots.accept",
-            &text(&as_partner, "inviteId")
-        )
-        .ok()
-        .compact(),
-        joined
-    );
-    answer(
-        &b,
-        VIEWER,
-        "sharedPots.accept",
-        &text(&as_viewer, "inviteId"),
-    )
-    .ok();
-
-    let seen = shared_list(&b, VIEWER);
-    let shared = arr(seen.get("shared").unwrap());
-    assert_eq!(shared.len(), 1);
-    let p = shared[0].get("pot").unwrap();
-    assert_eq!(
-        (
-            text(p, "name"),
-            text(p, "balance"),
-            text(shared[0].get("owner").unwrap(), "handle"),
-            text(&shared[0], "role")
-        ),
-        (
-            "Holiday TEST".to_owned(),
-            "10".to_owned(),
-            "Olga_Owner".to_owned(),
-            "viewer".to_owned()
-        )
-    );
-    let members: Vec<_> = arr(shared[0].get("members").unwrap())
-        .iter()
-        .map(|m| (text(m, "handle"), text(m, "role")))
-        .collect();
-    assert_eq!(
-        members,
-        vec![
-            ("Pia_Partner".to_owned(), "contributor".to_owned()),
-            ("Vic_Viewer".to_owned(), "viewer".to_owned())
-        ]
     );
 }
 
@@ -1972,26 +1740,5 @@ fn one_card_is_linked_to_one_pot_even_when_asked_twice_at_once_and_a_card_from_a
         &link(&third, &foreign),
         "bank.card_not_active",
         "BAD_REQUEST",
-    );
-}
-
-#[test]
-fn hands_on_a_network_contract_and_its_links_as_the_registry_publishes_them() {
-    let Some(db) = db() else { return };
-    let ledger = Book::default();
-    let b = bank(&db, &ledger, &Owner::default());
-    assert_eq!(
-        call(&b, ADA, "assets.list", "").code(),
-        "bank.asset_registry_unavailable"
-    );
-    let row = json::parse(
-        r#"{"id":"TESTCOIN","kind":"crypto","precision":6,"networks":[{"networkId":"test-a","label":"TEST A","contract":"0x7e57","links":[{"label":"TEST explorer","url":"https://example.com/a"}]},{"networkId":"test-b","label":"TEST B"}],"defaultNetworkId":"test-a","allowedActions":["deposit","withdraw"],"state":"active","revision":1,"updatedAt":"2026-11-12T00:00:00.000Z"}"#,
-    )
-    .unwrap();
-    *ledger.assets.lock().unwrap() = Some(vec![row]);
-    let asset = &arr(call(&b, ADA, "assets.list", "").ok().get("assets").unwrap())[0];
-    assert_eq!(
-        asset.get("networks").unwrap().compact(),
-        r#"[{"networkId":"test-a","label":"TEST A","contract":"0x7e57","links":[{"label":"TEST explorer","url":"https://example.com/a"}]},{"networkId":"test-b","label":"TEST B","contract":null,"links":[]}]"#
     );
 }

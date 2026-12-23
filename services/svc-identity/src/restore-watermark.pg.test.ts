@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, afterAll } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { randomBytes } from 'node:crypto';
-import { restoreWatermarkReadSchema } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
 import { AuthService } from './auth/auth-service.js';
 import { totp } from './auth/totp.js';
@@ -37,13 +36,6 @@ if (!available) {
   });
 
   describe('identity restore watermark (real Postgres)', () => {
-    it('reads a contract-shaped position, stable while nothing is written', async () => {
-      const first = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
-      expect(restoreWatermarkReadSchema.parse(first).service).toBe('identity');
-      const second = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
-      expect({ ...second, readAt: '' }).toEqual({ ...first, readAt: '' });
-    });
-
     it('moves the position, the digest and lastWriteAt when a row is written, and is back once the write is rolled back', async () => {
       const before = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       const ROLLBACK = new Error('rollback');

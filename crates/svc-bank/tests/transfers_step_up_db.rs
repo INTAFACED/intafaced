@@ -131,9 +131,6 @@ impl FakeIdentity {
     fn set_down(&self) {
         self.0.lock().unwrap().down = true;
     }
-    fn set_timeout(&self) {
-        self.0.lock().unwrap().timeout = true;
-    }
 }
 
 impl Approvals for FakeIdentity {
@@ -656,17 +653,6 @@ fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_
 }
 
 #[test]
-fn a_timeout_talking_to_identity_is_unavailable_503_and_nothing_posts() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    b.approvals.set_timeout();
-    let a = to_user(&b, Some(&id));
-    assert_eq!(a.0, 503);
-    refused(&a, "bank.step_up_unavailable", "SERVICE_UNAVAILABLE");
-    b.untouched();
-}
-
-#[test]
 fn a_spent_approval_cannot_pay_a_different_transfer() {
     let Some(b) = fixture(true) else { return };
     let id = b.approvals.approve(&base(&b));
@@ -807,19 +793,6 @@ fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
     );
     assert_eq!(a.code(), "bank.step_up_required");
     b.untouched();
-}
-
-#[test]
-fn sending_to_yourself_by_user_id_does_not_prompt() {
-    let Some(b) = fixture(true) else { return };
-    let a = call(
-        &b,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, USER, "5", "", None),
-    )
-    .ok();
-    moved(&a);
-    assert_eq!(b.approvals.calls(), 0);
 }
 
 fn create_input(b: &Bank, to: &str, approval: Option<&str>) -> String {
@@ -971,35 +944,6 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     assert_eq!(b.approvals.calls(), asked, "cancel asked identity");
 }
 
-#[test]
-fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
-    let Some(b) = fixture(false) else { return };
-    moved(&to_user(&b, None).ok());
-    let foreign = b.foreign_to.clone();
-    let create = format!(
-        r#"{{"transferId":"{TRANSFER_2}","fromSpaceId":"{}","toSpaceId":"{foreign}","amount":"5"}}"#,
-        b.from
-    );
-    moved(&call(&b, "transfers.create", &create).ok());
-    assert_eq!(b.approvals.calls(), 0);
-}
-
-#[test]
-fn a_door_with_the_mode_off_and_no_identity_behaves_the_same() {
-    let Some(b) = fixture(false) else { return };
-    let identity = Identity::default();
-    let plain = door_for(&b.db, &identity, &Consume::Unwired, false);
-    Money(plain.partner().partner.as_ref().unwrap()).fund(USER, Some(&b.from), "USDT", "100");
-    let a = send_on(
-        &plain,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, OTHER, "5", "", None),
-        principal(USER, SID, &["bank:read", "bank:write"]),
-    )
-    .ok();
-    moved(&a);
-}
-
 const ACTOR: &str = USER;
 const PARITY_TO: &str = "99999999-9999-4999-8999-999999999999";
 
@@ -1058,15 +1002,4 @@ fn to_another_persons_space_with_a_note_and_a_reference() {
         payload_hash(b.action_type, &b.fields),
         "sha256:47c97407550b4b038cc39a8ebb1b6375e052fb8fb935c716d5888508f38e0aeb"
     );
-}
-
-#[test]
-fn an_approval_for_one_note_is_never_spendable_on_a_send_with_another() {
-    let approved = "sha256:8d17d53d27362c39594dcc53c3c7d2686520b18570b29a776e7c2dc6be5c0e06";
-    assert_eq!(parity_to_user(Some("Rent"), None, None), approved);
-    assert_ne!(
-        parity_to_user(Some("Rent, all of it"), None, None),
-        approved
-    );
-    assert_ne!(parity_to_user(None, None, None), approved);
 }

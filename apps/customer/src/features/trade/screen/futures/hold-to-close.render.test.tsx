@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { ToastProvider } from '@intafaced/ui/lit';
 import { authoredRefusal } from '../../../../shared/api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { clockTime } from '../../../../shared/time';
 import type { VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { createVenueActions, type Acting } from '../../venue/send-action';
 import { deskMemory } from '../../venue/send-memory';
@@ -588,7 +589,12 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
   // halved while that close may still arrive, so that both go out of it.
   it.each([
     ['is known by now, so the next one in that market is halved at once', DONE, 'Close of 0.125 BTC: Filled on the venue.', 2],
-    ['may still arrive, so the next one in that market waits for it', null, 'Close of 0.125 BTC: Order unanswered|BTC-PERP|08:00', 1],
+    [
+      'may still arrive, so the next one in that market waits for it',
+      null,
+      `Close of 0.125 BTC: Order unanswered|BTC-PERP|${clockTime(Date.parse(ASOF))}`,
+      1,
+    ],
   ])('a lost close of a position that is gone %s', async (_name, order, says, sent) => {
     const { road, submit } = ownSender();
     road.answerLost = true;

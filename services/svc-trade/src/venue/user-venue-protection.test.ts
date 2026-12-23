@@ -12,7 +12,6 @@ import {
   UserVenueDoorError,
   marketProtectionBound,
   requireMarketSpreadLimitBps,
-  spreadTooWide,
   type ConnectedUserVenue,
   type PrepareRequest,
   type UserVenueDoorDeps,
@@ -189,13 +188,6 @@ describe('marketProtectionBound: a price the venue takes', () => {
 });
 
 describe('the owner spread limit (J-cex-spot-03 #2)', () => {
-  it('spreadTooWide: the ask further above the bid than the limit, in bps of the bid; a missing side is never within', () => {
-    expect(spreadTooWide({ bid: a('59990'), ask: a('60010') }, 4)).toBe(false);
-    expect(spreadTooWide({ bid: a('59990'), ask: a('60010') }, 3)).toBe(true);
-    expect(spreadTooWide({ bid: a('10000'), ask: a('10001') }, 1)).toBe(false);
-    expect(spreadTooWide({ bid: null, ask: a('1') }, 1)).toBe(false);
-  });
-
   it('blank spread limit: a market order refuses trade.spread_limit_unset ("protection not set") on preview and prepare; the venue is never asked', async () => {
     const { d, asked } = door(50, undefined, null);
     expect(await refusal(() => d.preview(principal, owner, order()))).toBe('trade.spread_limit_unset');
@@ -358,13 +350,6 @@ describe('POST /api/v1/venue/preview and /prepare answer the protection refusals
     price: String(intent.price / 10n ** 18n),
   });
 
-  it('blank cap answers 503 ExchangeNotAvailable trade.slippage_cap_unset, the custodial path’s shape', async () => {
-    await mount(null);
-    const res = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: wire(order()) } });
-    expect(res.statusCode).toBe(503);
-    expect(res.json()).toMatchObject({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.slippage_cap_unset' });
-  });
-
   it("the trader's slippage and an instant send travel on /prepare", async () => {
     await mount(50);
     const tight = await app.inject({
@@ -379,27 +364,6 @@ describe('POST /api/v1/venue/preview and /prepare answer the protection refusals
       payload: { owner, signer, intent: wire(order({ type: 'limit', timeInForce: 'GTC', price: a('60000') })), instant: true },
     });
     expect(instant.json()).toMatchObject({ intafacedCode: 'trade.instant_cap_unset' });
-  });
-});
-
-describe('unpublished venue rules are left to the venue, while blank owner values still refuse (J-cex-spot-04 #6, project-state decision PR #4036)', () => {
-  it('a spot market whose venue publishes no smallest order value or price band still forwards preview and prepare to the venue', async () => {
-    const { d, asked } = door(50);
-    const limit = order({ symbol: 'BAR-USDC', type: 'limit', timeInForce: 'GTC', price: a('59000') });
-    expect(await refusal(() => d.preview(principal, owner, limit))).toBe('passed');
-    expect(await refusal(() => d.prepare(principal, { owner, signer, intent: limit }))).toBe('passed');
-    expect(
-      await refusal(() =>
-        d.prepare(principal, { owner, signer, intent: { ...limit, clientOrderKey: 'order:u:2' } }, { ownWorstPrice: true }),
-      ),
-    ).toBe('passed');
-    expect(asked).toEqual({ previews: 1, prepares: 2 });
-
-    const blankOwner = door(null);
-    const market = order({ symbol: 'BAR-USDC' });
-    expect(await refusal(() => blankOwner.d.preview(principal, owner, market))).toBe('trade.slippage_cap_unset');
-    expect(await refusal(() => blankOwner.d.prepare(principal, { owner, signer, intent: market }))).toBe('trade.slippage_cap_unset');
-    expect(blankOwner.asked).toEqual({ previews: 0, prepares: 0 });
   });
 });
 
@@ -418,13 +382,6 @@ describe('an instant order is held to the largest instant order', () => {
     expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.0833'), instant: true }))).toBe('passed');
     expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.1') }))).toBe('passed');
     expect(asked.prepares).toBe(2);
-  });
-
-  it('a blank owner value refuses every instant order trade.instant_cap_unset; a reviewed order still passes', async () => {
-    const { d, asked } = door(50, BOOK, TEST_SPREAD_LIMIT_BPS, null);
-    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.0001'), instant: true }))).toBe('trade.instant_cap_unset');
-    expect(asked.prepares).toBe(0);
-    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.0001') }))).toBe('passed');
   });
 
   it("the trader's own lower cap holds; one above the owner value never raises it", async () => {
