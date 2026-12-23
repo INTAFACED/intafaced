@@ -27,7 +27,8 @@ const moves: TriggerMoveRequest[] = [];
 const stops: ProtectionRequest[] = [];
 let sent = 0;
 let runs: Parameters<RunAction>[0][];
-let filled: 'filled' | 'unfilled' | 'lost';
+let filled: 'filled' | 'unfilled' | 'lost' | 'on its way';
+let cancels: 'taken' | 'refused' | 'too late';
 let host: HTMLDivElement;
 let root: Root;
 
@@ -107,7 +108,7 @@ beforeEach(async () => {
     trigger: { ...stop.trigger!, price },
   });
   orders = [rests('0xa', 'AAA-PERP', 'sell', '900'), rests('0xb', 'BBB-PERP', 'buy', '1100')];
-  [moves.length, stops.length, sent, answers, picks, runs, filled] = [0, 0, 0, [], [], [], 'filled'];
+  [moves.length, stops.length, sent, answers, picks, runs, filled, cancels] = [0, 0, 0, [], [], [], 'filled', 'taken'];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -129,10 +130,15 @@ const run: RunAction = (intent) => {
       nonce: '1',
     });
   if (intent.kind === 'cancel_orders') {
-    orders = orders.filter((o) => o.venueClientOrderId !== intent.orders[0]!.venueClientOrderId);
-    return said(null);
+    const id = intent.orders[0]!.venueClientOrderId;
+    const opens = orders.some((o) => o.venueClientOrderId === id && !o.reduceOnly);
+    if (!opens || cancels !== 'refused') orders = orders.filter((o) => o.venueClientOrderId !== id);
+    return opens && cancels !== 'taken'
+      ? Promise.resolve({ kind: 'refused', code: undefined, message: 'TEST no', beforeWallet: true })
+      : said(null);
   }
   if (filled === 'lost') return Promise.resolve({ kind: 'unknown', clientOrderId: '0xclose', nonce: '1' });
+  if (filled === 'on its way') return new Promise(() => {});
   return said({ ...orders[0]!, trigger: null, status: filled === 'filled' ? 'filled' : 'canceled' });
 };
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -387,4 +393,50 @@ it('a whole close leaves the stops that wait for another entry order', async () 
   await confirmSizes();
   expect(runs.map((one) => one.kind)).toEqual(['place_order', 'cancel_orders']);
   expect(orders.map((one) => one.venueClientOrderId)).toEqual(['0xb', '0xheld-long', '0xheld-short']);
+});
+
+// Catches: a coin called closed while an order that can open it again still waits, without the stop that went with the position; every
+// such order is a valid one, so nothing else would name it.
+it.each([
+  ['taken', true],
+  ['refused', false],
+  ['too late', false],
+] as const)('a size of 0 names and cancels the orders that could open the coin again, before the close (cancel %s)', async (how, good) => {
+  cancels = how;
+  const rested = { ...orders[0]!, status: 'open', type: 'limit', price: '980', amount: '1', remaining: '1', trigger: null } as const;
+  const waits = (id: string, side: 'buy' | 'sell', more: Partial<VenueOrder> = {}): VenueOrder => ({
+    ...rested,
+    venueClientOrderId: id,
+    side,
+    reduceOnly: false,
+    ...more,
+  });
+  orders.push(waits('0xdip', 'buy'), waits('0xother', 'buy', { symbol: 'BBB-PERP' }), waits('0xexit', 'sell', { reduceOnly: true }));
+  await draw();
+  await typeSize('AAA-PERP', '0');
+  await press('Enter');
+  await pass(50);
+  const named = [...sizes()!.querySelectorAll<HTMLElement>('[data-review-cancel]')].map((one) => one.dataset.reviewCancel);
+  expect(named).toEqual(['0xdip', '0xa']);
+  await confirmSizes();
+  const did = runs.map((one) => (one.kind === 'cancel_orders' ? one.orders[0]!.venueClientOrderId : one.kind));
+  // A stop stays while an order that may have filled can still leave a part open.
+  expect(did).toEqual(how === 'too late' ? ['0xdip', 'place_order'] : ['0xdip', 'place_order', '0xa']);
+  expect(orders.map((one) => one.venueClientOrderId)).toEqual(expect.arrayContaining(['0xb', '0xother', '0xexit']));
+  expect(host.querySelector('[data-testid="keep-size-note"]')?.className.includes('lt-note-good')).toBe(good);
+  expect(keepNote()?.includes('1 AAA at 980')).toBe(!good);
+});
+
+// Catches: a close on its way described by a position that is already gone: "all 0", and a margin account it never had.
+it('while a whole close is on its way, the line keeps the size that was typed over and gives no reason that is not true', async () => {
+  await draw();
+  await typeSize('AAA-PERP', '0');
+  await press('Enter');
+  await pass(50);
+  filled = 'on its way';
+  await confirmSizes();
+  positions = positions.filter((one) => one.symbol !== 'AAA-PERP');
+  await draw();
+  expect(keepHead()).toContain('Close all 2 AAA');
+  expect(keepHead()).not.toContain('Leverage');
 });

@@ -14,6 +14,8 @@ export interface OwedExit {
 
 const closes = (position: Pick<VenuePosition, 'symbol' | 'side'>, o: VenueOrder) =>
   o.symbol === position.symbol && o.reduceOnly && o.side === (position.side === 'long' ? 'sell' : 'buy');
+/** A stop or a target, also one whose entry hasn't filled. Every other order is one that rests: to get in or to get out. */
+export const isExit = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => o.reduceOnly && !!o.trigger;
 export const kindOf = (role: string): Guard['kind'] => (/stop/.test(role) ? 'stop' : 'target');
 
 /**

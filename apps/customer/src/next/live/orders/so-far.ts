@@ -1,6 +1,6 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
-import { fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
-import type { VenueFill, VenueFundingPayment, VenuePosition, VenueUp } from '../../../features/trade/plain';
+import { breakevenAt, fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
+import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import type { Facts } from './facts';
 
@@ -165,6 +165,52 @@ export function leaves(position: Pick<VenuePosition, 'side' | 'entryPrice'>, siz
 /** What that part of the position carries of its fees and funding so far. */
 export const carriedBy = (sum: SoFar, size: string): Amount => up(dec(sum.carried)! * dec(size)!, dec(sum.size)!);
 
+/** A part that closes first: it leaves the position, and what it brings counts in the whole trade. */
+export interface First {
+  readonly size: string;
+  readonly price: string;
+}
+type Whole = Pick<VenuePosition, 'side' | 'size' | 'entryPrice'>;
+/** What stays open after that part, and what the trade made by then. */
+const afterFirst = (position: Whole, sum: SoFar, bps: Amount, first: First | undefined) => ({
+  size: sub(dec(position.size)!, first ? dec(first.size)! : ZERO),
+  net: add(dec(sum.net)!, first ? leaves(position, first.size, first.price, bps) : ZERO),
+});
+
 /** The whole trade closed at this price: every fee, its funding and what closed before. */
-export const wholeAt = (position: Pick<VenuePosition, 'side' | 'size' | 'entryPrice'>, sum: SoFar, price: string, bps: Amount): Amount =>
-  add(dec(sum.net)!, leaves(position, position.size, price, bps));
+export function wholeAt(position: Whole, sum: SoFar, price: string, bps: Amount, first?: First): Amount {
+  const { size, net } = afterFirst(position, sum, bps, first);
+  return add(net, leaves(position, str(size), price, bps));
+}
+
+/**
+ * The first price on the market's step at which the whole trade loses nothing: its fees, that of leaving too, its funding and what
+ * closed before. Null: there is no such price, because the trade is ahead at every one, or behind at every one.
+ */
+export function evenAt(position: Whole, sum: SoFar, market: Facts['market'], bps: Amount, first?: First): string | null {
+  const { size, net } = afterFirst(position, sum, bps, first);
+  if (size <= ZERO) return null;
+  const long = position.side === 'long';
+  let exact: Amount;
+  try {
+    exact = breakevenAt({ side: position.side, size, entryPrice: dec(position.entryPrice)!, openingFees: -net, closeFeeBps: bps });
+  } catch {
+    return null;
+  }
+  let at = toStep(exact, market, long);
+  // A fee rounds up, so on the exact price a trade can still lose the last digit.
+  for (let i = 0; i < 4 && at > ZERO; i += 1) {
+    if (wholeAt(position, sum, str(at), bps, first) >= ZERO) return str(at);
+    const step = dec(priceStepOf(market, str(at)))!;
+    at = toStep(long ? at + step : at - step, market, long);
+  }
+  return null;
+}
+
+/** On the market's step, never past the price: up for a long, down for a short. */
+export function toStep(price: Amount, market: Facts['market'], up: boolean): Amount {
+  if (price <= ZERO) return ZERO;
+  const step = dec(priceStepOf(market, str(price)))!;
+  const down = price - (price % step);
+  return up && down !== price ? down + step : down;
+}

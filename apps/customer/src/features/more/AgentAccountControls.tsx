@@ -5,12 +5,13 @@ import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
-import { useWallet, utcTime } from '../protocol';
+import { useWallet, utcTime, type HashedAction } from '../protocol';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import {
   canonical,
   changeAgentLimits,
   closeAgentAccount,
+  hashedActionOf,
   limitsStepUp,
   moveAgentFunds,
   readAgentActivity,
@@ -29,21 +30,20 @@ import {
   type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
-import { STEP_KEY, STEP_UP_REQUIRED, refusalText, stepUpWords } from './agent-connect-shared';
+import { STEP_KEY, STEP_UP_REQUIRED, isUnlinked, refusalText, refusedNote, stepUpWords, type Note } from './agent-connect-shared';
 import { downloadCsv, toCsv } from './depth-csv';
 
-type Note = { text: string; failed: boolean };
 type Signed = { ok: true; signature: { digest: string; signature: string; signedBy: string } } | { ok: false; why: string };
 type Signable = { prepared: { digest: string; typedData: AgentNext['prepared']['typedData'] } };
 
-function useVenueSigner(): (next: Signable, owner: string) => Promise<Signed> {
+function useVenueSigner(): (next: Signable, owner: string, hashed?: HashedAction) => Promise<Signed> {
   const { t } = copy.useCopy();
   const wallet = useWallet();
-  return async (next, owner) => {
+  return async (next, owner, hashed) => {
     if (wallet.status !== 'connected' || !wallet.address) return { ok: false, why: t('walletNeeded') };
     const typedData = walletTypedData(next.prepared.typedData);
     if (!typedData) return { ok: false, why: t('payloadUnreadable') };
-    const signed = await wallet.sign({ kind: 'typedData', typedData });
+    const signed = await wallet.sign({ kind: 'typedData', typedData, hashed });
     if (signed.status === 'signed')
       return { ok: true, signature: { digest: next.prepared.digest, signature: signed.signature, signedBy: owner } };
     if (signed.status === 'rejected') return { ok: false, why: t('rejectedSignature') };
@@ -51,12 +51,21 @@ function useVenueSigner(): (next: Signable, owner: string) => Promise<Signed> {
   };
 }
 
-function Said({ note }: { note: Note | null }) {
+export function Said({ note }: { note: Note | null }) {
+  const { t } = copy.useCopy();
   if (!note) return null;
   const toneClass = note.failed ? 'lt-refusal' : 'lt-muted';
   return (
     <p className={toneClass} role={note.failed ? 'alert' : 'status'} data-testid="agent-connect__said">
       {note.text}
+      {note.unlinked && (
+        <>
+          {' '}
+          <a className="lt-link" href="/wallet/venue">
+            {t('linkWallet')}
+          </a>
+        </>
+      )}
     </p>
   );
 }
@@ -110,15 +119,20 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
   }
 
   async function signWaiting(view: AgentAccount): Promise<Note> {
+    let sentKey: string | null = null;
     for (let i = 0; view.next && i < 3; i += 1) {
       const next = view.next;
       setBusy(t('signing', { step: STEP_KEY[next.step] ? t(STEP_KEY[next.step]!) : next.step }));
-      const signed = await sign(next, view.owner);
+      const signed = await sign(next, view.owner, hashedActionOf(view, next));
       if (!signed.ok) return { text: t('moveWaits', { why: signed.why }), failed: true };
       const sent = await submitAgentAction(api, accountId, next.actionKey, signed.signature);
-      if (!sent.ok) return { text: refusalText(t, sent), failed: true };
+      if (!sent.ok) return refusedNote(t, sent);
+      sentKey = next.actionKey;
       view = sent.data;
     }
+    if (view.held)
+      return { text: t('moveHeld', { message: refusalText(t, view.held) }), failed: true, unlinked: isUnlinked(view.held.code) };
+    if (view.moves?.some((m) => m.actionKey === sentKey && m.state === 'refused')) return { text: t('moveRefused'), failed: true };
     if (view.next) return { text: t('notFinished'), failed: true };
     return { text: t('moved', { balance: venueTotal(view) ?? '0', asset }), failed: false };
   }
@@ -134,7 +148,7 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
       const prepared = await moveAgentFunds(api, accountId, direction, ask.moveId, amount);
       if (!prepared.ok) {
         if (prepared.reason !== 'uncertain') setAsked(null);
-        return { text: refusalText(t, prepared), failed: true };
+        return refusedNote(t, prepared);
       }
       setAsked(null);
       return signWaiting(prepared.data);

@@ -35,7 +35,31 @@ const ACCOUNT = {
   next: null,
   test: true,
 };
+/** An account that was made but isn't open, as the list answers it. */
+let opening: Record<string, unknown> | null = null;
+let wallets = '0x00000000000000000000000000000000000000AA';
+let signs: { status: string; signature?: string; message?: string } = { status: 'rejected' };
+const signRequests: { hashed?: unknown }[] = [];
+let afterSubmit: Record<string, unknown> = {};
+let createRefused: { message: string; code: string } | null = null;
 const LIMITS = () => ({ maxOrderNotional: null, maxLeverage: '2', maxDailyLoss: dailyLoss });
+const MOVING = {
+  ...ACCOUNT,
+  moves: [{ moveId: 'm-1', actionKey: 'agent:move:m-1', direction: 'out_of_sub_account', amount: '20.00', state: 'pending' }],
+  next: { ...OPENING_NEXT, actionKey: 'agent:move:m-1', step: 'move_out', prepared: { ...OPENING_NEXT.prepared, nonce: '1790000000002' } },
+};
+const OPENING_ID = '55555555-5555-4555-8555-555555555555';
+const OPENING = {
+  ...ACCOUNT,
+  accountId: OPENING_ID,
+  status: 'opening',
+  subAccount: null,
+  name: 'assistant-555555',
+  balances: null,
+  moves: [{ moveId: OPENING_ID, actionKey: `agent:move:${OPENING_ID}`, direction: 'into_sub_account', amount: '150.00', state: 'pending' }],
+  next: { ...OPENING_NEXT, prepared: { ...OPENING_NEXT.prepared, nonce: '1790000000001' } },
+  held: null,
+};
 const KEY_ID = '22222222-2222-4222-8222-222222222222';
 const RECORD = {
   id: KEY_ID,
@@ -85,7 +109,7 @@ const api = {
     if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
     if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
     if (path === '/venue/agent-accounts' && opts.method !== 'POST')
-      return { ok: true, data: { accounts: [{ ...ACCOUNT, limits: LIMITS() }] } };
+      return { ok: true, data: { accounts: [{ ...ACCOUNT, limits: LIMITS() }, ...(opening ? [opening] : [])] } };
     if (path === '/venue/agent-accounts/connections')
       return {
         ok: true,
@@ -110,6 +134,7 @@ const api = {
           message: `a cap of ${ask.cap}.00 USDC is above the ceiling of ${ceiling} USDC`,
           code: 'agents.account_cap_above_ceiling',
         };
+      if (createRefused) return { ok: false, reason: 'error', ...createRefused };
       if (!ask.stepUpApprovalId)
         return {
           ok: false,
@@ -136,6 +161,17 @@ const api = {
         return { ok: false, reason: 'error', message: 'Confirm this with your passkey first', code: 'identity.step_up_required' };
       dailyLoss = ask.maxDailyLoss;
       return { ok: true, data: { ...ACCOUNT, limits: LIMITS() } };
+    }
+    if (path.endsWith('/submit')) {
+      const data = { ...(opening ?? ACCOUNT), ...afterSubmit };
+      if (opening) opening = data;
+      return { ok: true, data };
+    }
+    if (path.endsWith('/withdraw')) return { ok: true, data: MOVING };
+    if (path.endsWith('/abandon') && opening) {
+      const data = { ...opening, status: 'abandoned', next: null, held: null };
+      opening = subAccountOpened ? { ...data, subAccount: ACCOUNT.subAccount } : null;
+      return { ok: true, data: { ...data, subAccount: subAccountOpened ? ACCOUNT.subAccount : null } };
     }
     if (path.endsWith('/abandon'))
       return abandonAnswers
@@ -214,13 +250,16 @@ vi.mock('../protocol/wallet/WalletProvider', () => ({
     walletOn
       ? {
           status: 'connected',
-          address: '0x00000000000000000000000000000000000000AA',
+          address: wallets,
           chainId: 84532,
           guard: null,
           wallets: [],
           problem: null,
           disconnect: () => undefined,
-          sign: async () => ({ status: 'rejected' }),
+          sign: async (request: { hashed?: unknown }) => {
+            signRequests.push(request);
+            return signs;
+          },
         }
       : { status: 'disconnected', address: null, wallets: [], problem: null, sign: async () => ({ status: 'rejected' }) },
 }));
@@ -264,6 +303,12 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     abandonAnswers = true;
     subAccountOpened = false;
     dailyLoss = '25';
+    opening = null;
+    wallets = '0x00000000000000000000000000000000000000AA';
+    signs = { status: 'rejected' };
+    signRequests.length = 0;
+    afterSubmit = {};
+    createRefused = null;
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
@@ -394,6 +439,122 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
       expect(host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent).toContain(words);
     },
   );
+
+  const ask = async (host: HTMLElement) => {
+    await click(button(host, 'Create agent account'));
+    const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
+    (form.querySelector('input[name=cap]') as HTMLInputElement).value = '200';
+    (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
+    await act(async () => form.requestSubmit());
+    await settle();
+  };
+  const openingRow = (host: HTMLElement) =>
+    host.querySelector(`[data-testid="agent-connect__opening"][data-account="${OPENING_ID}"]`) as HTMLElement;
+  const accounts = (host: HTMLElement) => host.querySelector('[data-testid="agent-connect__accounts"]') as HTMLElement;
+  const saidOf = (host: HTMLElement) =>
+    [...accounts(host).querySelectorAll(':scope > [data-testid="agent-connect__said"]')].at(0)?.textContent;
+
+  // Catches: a person who confirms a new account without being told that nothing limits its orders yet.
+  it('says beside the confirmation of a new account that its orders start with no limits', async () => {
+    walletOn = true;
+    const host = await render();
+    await ask(host);
+    expect(button(host, 'TEST confirm')).toBeTruthy();
+    const line = host.querySelector('[data-testid="agent-connect__no-limits"]')?.textContent ?? '';
+    for (const word of ['no limits', 'size', 'leverage', 'daily loss']) expect(line).toContain(word);
+  });
+
+  it.each([
+    ['agents.account_venue_volume', 'TEST venue wants at least 100000 USD traded, and counts 0 USD.', 'at least 100000 USD', null],
+    ['trade.wallet_connection_none', 'This wallet is not connected to your account.', 'isn’t linked to your account', '/wallet/venue'],
+  ])('says %s before it asks for the confirmation, makes nothing, and says where to go on', async (code, message, words, href) => {
+    walletOn = true;
+    createRefused = { code, message };
+    const host = await render();
+    await ask(host);
+    const alert = host.querySelector('[data-testid="agent-connect__create"] [role=alert]');
+    expect(alert?.textContent).toContain(words);
+    expect(alert?.querySelector('a')?.getAttribute('href') ?? null).toBe(href);
+    expect(button(host, 'TEST confirm')).toBeUndefined();
+    expect(signRequests).toEqual([]);
+  });
+
+  // Catches: an account the venue refused to go on with, which the page listed as Opening and gave no way to leave or try again (#16960).
+  it('an account that is stuck while it opens says why, and can be checked again or given up, also after a reload', async () => {
+    opening = {
+      ...OPENING,
+      name: 'assistant-555555555555',
+      next: null,
+      held: { code: 'trade.venue.venue_rejected', message: 'name too long' },
+    };
+    const host = await render();
+    expect(openingRow(host).textContent).toContain('name too long');
+    expect(button(openingRow(host), 'Go on opening it')).toBeUndefined();
+    const reads = () => calls.filter((c) => c.kind === 'GET' && c.target === '/venue/agent-accounts').length;
+    const before = reads();
+    await click(button(openingRow(host), 'Check again'));
+    expect(reads()).toBe(before + 1);
+    await click(button(openingRow(host), 'Give it up'));
+    expect(calls.some((c) => c.target === `/venue/agent-accounts/${OPENING_ID}/abandon`)).toBe(true);
+    expect(openingRow(host)).toBeNull();
+    expect(saidOf(host)).toBe('You gave up assistant-555555555555. Nothing moved. You can create another agent account.');
+    expect(button(host, 'Create agent account')).toBeTruthy();
+  });
+
+  it('goes on with an account that waits for the wallet, and tells the wallet exactly what it signs', async () => {
+    walletOn = true;
+    opening = OPENING;
+    signs = { status: 'signed', signature: '0x02' };
+    afterSubmit = { status: 'open', subAccount: ACCOUNT.subAccount, next: null, balances: ACCOUNT.balances };
+    const host = await render();
+    expect(openingRow(host).textContent).toContain('It waits for your wallet');
+    await click(button(openingRow(host), 'Go on opening it'));
+    expect(signRequests.map((r) => r.hashed)).toEqual([{ kind: 'open_sub_account', name: 'assistant-555555', nonce: '1790000000001' }]);
+    expect(calls.filter((c) => c.target.endsWith('/submit')).map((c) => (c.body as { actionKey: string }).actionKey)).toEqual([
+      OPENING_NEXT.actionKey,
+    ]);
+    expect(saidOf(host)).toBe('Agent account open: balance 150.00 USDC, cap 200.00 USDC, as the venue reports it.');
+    expect(openingRow(host)).toBeNull();
+  });
+
+  it('says the venue refused what the wallet signed, not that the account still waits', async () => {
+    walletOn = true;
+    opening = OPENING;
+    signs = { status: 'signed', signature: '0x02' };
+    afterSubmit = { status: 'abandoned', next: null, refusal: { code: 'venue_rejected', detail: 'Too many sub-accounts.' } };
+    const host = await render();
+    await click(button(openingRow(host), 'Go on opening it'));
+    expect(saidOf(host)).toBe('The venue refused it: Too many sub-accounts. Nothing moved, and the agent account is not open.');
+  });
+
+  it('asks for the wallet the account belongs to before anything is signed', async () => {
+    opening = OPENING;
+    walletOn = true;
+    wallets = '0x00000000000000000000000000000000000000CC';
+    const host = await render();
+    await click(button(openingRow(host), 'Go on opening it'));
+    expect(saidOf(host)).toContain('belongs to your wallet');
+    expect(signRequests).toEqual([]);
+  });
+
+  // Catches: a move the venue refused, reported as moved.
+  it.each([
+    ['refused', 'The venue refused this move, so nothing moved.'],
+    ['done', 'Moved. The agent account now holds 150.00 USDC, as the venue reports it.'],
+  ])('a move back that ends %s says so, and the wallet was told its amount, direction and sub-account', async (state, words) => {
+    walletOn = true;
+    signs = { status: 'signed', signature: '0x02' };
+    afterSubmit = { next: null, moves: [{ ...MOVING.moves[0], state }] };
+    const host = await render();
+    const form = host.querySelector('[data-testid="agent-connect__withdraw"]') as HTMLFormElement;
+    (form.querySelector('input[name=amount]') as HTMLInputElement).value = '20';
+    await act(async () => form.requestSubmit());
+    await settle();
+    expect(signRequests.map((r) => r.hashed)).toEqual([
+      { kind: 'move_sub_account', direction: 'out', subAccount: ACCOUNT.subAccount, usdc: '20.00', nonce: '1790000000002' },
+    ]);
+    expect(host.querySelector('[data-testid="agent-connect__manage"] [data-testid="agent-connect__said"]')?.textContent).toBe(words);
+  });
 
   it('refuses a withdraw scope at create, then binds a trade-only agent key and shows its secret and MCP setup once', async () => {
     const host = await render();

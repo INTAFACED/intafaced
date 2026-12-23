@@ -17,13 +17,13 @@ export interface AlreadyWaiting {
 }
 
 /** An order that opens and is still open: not reduce-only, and not a stop or target that waits for another order to fill. */
-const grows = (order: VenueOrder, asked: AskedOrder): boolean =>
-  order.symbol === asked.symbol &&
-  order.side === asked.side &&
+export const waitsToOpen = (order: VenueOrder): boolean =>
   (order.status === 'open' || order.status === 'partially_filled') &&
   !order.reduceOnly &&
   order.waitsForEntry !== true &&
   parseAmount(order.remaining) > 0n;
+const grows = (order: VenueOrder, asked: AskedOrder): boolean =>
+  order.symbol === asked.symbol && order.side === asked.side && waitsToOpen(order);
 
 const positionIn = (asked: AskedOrder, positions: readonly VenuePosition[] | null) => positions?.find((one) => one.symbol === asked.symbol);
 
