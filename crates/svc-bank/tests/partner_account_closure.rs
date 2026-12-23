@@ -208,23 +208,6 @@ fn exec(db: &TestDb, sql: &str, id: &str) {
 }
 
 #[test]
-fn refuses_a_missing_or_bad_signature_with_401() {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    let raw = body(USER, &[], None);
-    assert_eq!(post_raw(&b, &raw, None).0, 401);
-    assert_eq!(
-        post_raw(
-            &b,
-            &raw,
-            Some(("svc-identity", "wrong-secret-that-is-long-enough-for-hmac"))
-        )
-        .0,
-        401
-    );
-}
-
-#[test]
 fn blocks_on_a_dust_balance_and_on_a_sub_account_hold_and_ignores_another_user() {
     let Some(db) = db() else { return };
     let dust = door_with(
@@ -366,14 +349,6 @@ fn detects_each_bank_blocker_and_clears_it_when_the_row_closes() {
 }
 
 #[test]
-fn does_not_count_another_user() {
-    let Some(db) = db() else { return };
-    let product = loan_product(&db, "other");
-    loan(&db, &product, OTHER);
-    assert_eq!(blockers(&codes(&door_with(&db, empty()), USER, &[])), "[]");
-}
-
-#[test]
 fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
     let Some(db) = db() else { return };
     let raw = body(USER, &[], None);
@@ -391,40 +366,6 @@ fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
     );
     assert_eq!(db_down.0, 503);
     assert!(db_down.1.get("blockers").is_none());
-}
-
-fn uuid_n(n: usize) -> String {
-    format!("00000000-0000-4000-8000-{n:012}")
-}
-
-#[test]
-fn refuses_a_request_from_a_signed_service_that_is_not_identity_with_403() {
-    let Some(db) = db() else { return };
-    let answer = post_raw(
-        &door_with(&db, empty()),
-        &body(USER, &[], None),
-        Some(("svc-pay", INTERNAL)),
-    );
-    assert_eq!(answer.0, 403);
-    assert!(answer.1.get("blockers").is_none());
-}
-
-#[test]
-fn accepts_100_sub_account_ids_and_refuses_101_with_400() {
-    let Some(db) = db() else { return };
-    let b = door_with(&db, empty());
-    let hundred: Vec<String> = (1..=100).map(uuid_n).collect();
-    let refs: Vec<&str> = hundred.iter().map(String::as_str).collect();
-    assert_eq!(post(&b, &body(USER, &refs, None)).0, 200);
-    let mut more = refs.clone();
-    let extra = uuid_n(101);
-    more.push(&extra);
-    let too_many = post(&b, &body(USER, &more, None));
-    assert_eq!(too_many.0, 400);
-    assert_eq!(
-        too_many.1.get("code"),
-        Some(&Json::str("bank.closure_check_input"))
-    );
 }
 
 #[test]

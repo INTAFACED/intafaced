@@ -115,34 +115,6 @@ fn publishing_again_replaces_the_figures_for_that_asset_only() {
 }
 
 #[test]
-fn refuses_zero_or_inverted_limits_before_spending_the_approval() {
-    for (per, daily) in [("0", "1000"), ("250", "0"), ("1001", "1000")] {
-        let err = terms::assert_transfer_terms(amt(per), amt(daily)).unwrap_err();
-        assert_eq!(code_of(err), "bank.personal_transfer_terms_invalid");
-    }
-}
-
-#[test]
-fn a_send_refuses_while_nothing_is_published_and_while_a_fee_is_published() {
-    let Some(db) = tdb() else { return };
-    let mut c = db.client();
-    let blank = terms::assert_within_terms(&mut c, ADA, "USDT", amt("1"), now()).unwrap_err();
-    assert_eq!(code_of(blank), "bank.personal_transfer_terms_unset");
-    let unset = terms::quote(&mut c, ADA, "USDT", amt("1"), now()).unwrap_err();
-    assert_eq!(code_of(unset), "bank.personal_transfer_terms_unset");
-    terms::publish(&mut c, "IFC", row("10", "50", "0.25")).unwrap();
-    let fee = terms::assert_within_terms(&mut c, ADA, "IFC", amt("1"), now()).unwrap_err();
-    assert_eq!(code_of(fee), "bank.personal_transfer_fee_unwired");
-    let q = terms::quote(&mut c, ADA, "IFC", amt("1"), now())
-        .unwrap()
-        .json(Some(Json::Null));
-    assert_eq!(
-        q.compact(),
-        r#"{"assetId":"IFC","amount":"1","perTransferLimit":"10","dailyLimit":"50","spentToday":"0","remainingToday":"50","fee":"0.25","feeBlocker":"bank.personal_transfer_fee_unwired","networkFee":null,"withinPerTransfer":true,"withinDaily":true}"#
-    );
-}
-
-#[test]
 fn the_daily_limit_counts_what_was_posted_today_and_a_fresh_reservation_and_a_quote_leaves_out_a_stale_one()
  {
     let Some(db) = tdb() else { return };

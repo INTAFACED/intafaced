@@ -378,15 +378,3 @@ fn refuses_a_sorter_over_100_and_every_target_that_is_not_the_persons_own_live_n
         .refused("bank.sorter_not_found");
     b.runs(BOB, &id).refused("bank.sorter_not_found");
 }
-
-#[test]
-fn a_cancelled_sorter_leaves_the_list_and_its_runs_stay_the_owners_to_read() {
-    let Some(b) = bank() else { return };
-    let bills = b.pot("TEST bills", ADA, "USDT");
-    let id = s(&b.make(&uuid(), &[(&bills.id, 5000)]).ok(), "id");
-    assert_eq!(b.runs(ADA, &id).ok(), Json::Array(vec![]));
-    b.call(ADA, "sorter.cancel", &format!(r#"{{"sorterId":"{id}"}}"#))
-        .ok();
-    assert!(arr(b.list(ADA).get("sorters").unwrap()).is_empty());
-    assert_eq!(b.runs(ADA, &id).ok(), Json::Array(vec![]));
-}

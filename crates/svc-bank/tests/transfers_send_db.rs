@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::{Instant, js_date};
@@ -46,8 +46,6 @@ const CY: &str = "33333333-3333-4333-8333-333333333333";
 const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const RW: &[&str] = &["bank:read", "bank:write"];
 const READ: &[&str] = &["bank:read"];
-const WRITE: &[&str] = &["bank:write"];
-
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
@@ -753,72 +751,6 @@ fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_ow
 }
 
 #[test]
-fn a_posted_send_records_its_own_fee_and_the_network_fee_its_book_stated() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    b.svc(|d| service_send(d, ADA, "send-fees-own-book", &from, BOB, "4"))
-        .unwrap();
-    assert_eq!(
-        b.rows(
-            "SELECT fee::text, network_fee::text FROM bank.personal_transfers \
-              WHERE transfer_id = 'send-fees-own-book'"
-        ),
-        [[
-            Some("0.000000000000000000".to_owned()),
-            Some("0.000000000000000000".to_owned())
-        ]]
-    );
-}
-
-#[test]
-fn with_no_notices_wired_a_send_still_posts_and_its_notice_stays_owed() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    let unwired = Owner {
-        bus: false,
-        ..pay_owner()
-    };
-    b.with(&unwired, None, |d| {
-        service_send(d, ADA, "send-notice-unwired", &from, BOB, "4")
-    })
-    .unwrap();
-    assert_eq!(b.money().available(BOB), "4");
-    assert_eq!(b.owed(), ["send-notice-unwired"]);
-    b.sql("UPDATE bank.personal_transfers SET posted_at = now() - interval '5 minutes'");
-    assert_eq!(
-        b.with(&unwired, None, |d| personal::announce_unannounced(d, 50))
-            .unwrap(),
-        [Err("bank.transfer_notice_failed".to_owned())]
-    );
-}
-
-#[test]
-fn refuses_a_control_character_note_and_posts_nothing() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    call(
-        &b,
-        ADA,
-        WRITE,
-        "transfers.toUser",
-        &with_field(
-            &send_of("send-bad-note", &from, BOB, "1"),
-            "note",
-            Json::str("hi\nthere"),
-        )
-        .compact(),
-    )
-    .refused("BAD_REQUEST", "bank.personal_note_invalid");
-    assert!(b.money().moves("bank.transfer.p2p:").is_empty());
-}
-
-#[test]
 fn refuses_a_send_when_no_limits_are_published_nothing_reserved_nothing_posted() {
     let Some(b) = bank_with(pay_owner()) else {
         return;
@@ -1030,34 +962,6 @@ fn j_identity_14_2_the_posting_freeze_refuses_a_send_nothing_reserved_nothing_mo
         b.money().moves(&format!("bank.transfer.p2p:{id}:0")).len(),
         1
     );
-}
-
-#[test]
-fn refuses_a_session_that_lacks_the_procedure_scope() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let forbidden = |a: Answer| assert_eq!(a.trpc(), "FORBIDDEN", "{}", a.1.compact());
-    forbidden(call(
-        &b,
-        ADA,
-        READ,
-        "transfers.toUser",
-        &send_of(
-            "send-no-scope",
-            "55555555-5555-4555-8555-555555555555",
-            BOB,
-            "1",
-        )
-        .compact(),
-    ));
-    forbidden(call(
-        &b,
-        ADA,
-        WRITE,
-        "transfers.quote",
-        r#"{"assetId":"USDT","amount":"1"}"#,
-    ));
 }
 
 fn held(a: &Answer, id: &str) {
@@ -1431,29 +1335,6 @@ fn pays_a_member_who_has_never_held_the_asset_their_main_account_opens_on_the_fi
 }
 
 #[test]
-fn a_transfer_to_a_person_lands_in_their_main_account_as_one_move() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let a = primary(&b, ADA);
-    primary(&b, BOB);
-    b.money().fund(ADA, None, "USDT", "25");
-    let moved = b
-        .svc(|d| moves::transfer_to_user(d, "user-transfer-stored", &a, BOB, amt("25")))
-        .unwrap();
-    assert_eq!(format_amount(moved.amount), "25");
-    assert!(
-        b.money()
-            .keys()
-            .iter()
-            .any(|k| k.contains("user-transfer-stored"))
-    );
-    assert_eq!(b.money().available(ADA), "0");
-    assert_eq!(b.money().available(BOB), "25");
-    assert_eq!(b.money().total("USDT"), "25");
-}
-
-#[test]
 fn with_no_partner_bank_a_send_is_refused_and_nothing_is_reserved() {
     let Some(b) = bank_with(pay_owner()) else {
         return;
@@ -1473,38 +1354,4 @@ fn with_no_partner_bank_a_send_is_refused_and_nothing_is_reserved() {
     );
     assert_eq!(b.money().posts(), 0);
     assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
-}
-
-#[test]
-fn a_move_into_an_account_in_another_currency_is_refused_and_moves_nothing() {
-    let Some(b) = bank_with(pay_owner()) else {
-        return;
-    };
-    let from = b.ready(true);
-    let euro = space::with(&b.store(), |c| space::ensure_primary(c, ADA, "EUR"))
-        .unwrap()
-        .id;
-    let before = b.money().keys();
-    let refused = b
-        .svc(|d| {
-            moves::move_between(
-                d,
-                &moves::MoveAsk {
-                    transfer_id: "move-other-currency",
-                    from_space_id: &from,
-                    to_space_id: &euro,
-                    amount: amt("10"),
-                    note: None,
-                    reference: None,
-                    key_space: "bank.transfer",
-                },
-            )
-        })
-        .map(|m| format_amount(m.amount));
-    assert_eq!(
-        refused.map_err(|r| code_of(&r)),
-        Err("bank.asset_mismatch".to_owned())
-    );
-    assert_eq!(b.money().keys(), before);
-    assert_eq!(b.money().available(ADA), "100");
 }

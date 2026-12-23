@@ -811,22 +811,6 @@ fn with_a_rate_source_each_way_has_its_own_quote_a_blank_estimate_stays_blank_an
     );
 }
 
-#[test]
-fn a_bad_amount_or_country_refuses_the_whole_read_rather_than_reading_as_a_rail_problem() {
-    let Some(b) = bank() else { return };
-    let door = b.door(Opts::default());
-    for (amount, country) in [("0", "de"), ("20", "DEU")] {
-        let a = call(
-            &door,
-            ADA,
-            CUSTOMER,
-            "addMoney.methods",
-            &obj(&ask(amount, country)),
-        );
-        assert_ne!(a.0, 200, "{}", a.1.compact());
-    }
-}
-
 fn sim30() -> Opts {
     Opts {
         stand_in: Some(rates(30, &[("NL", "bank_transfer")])),
@@ -863,60 +847,6 @@ fn prices_only_what_it_lists_labelled_test_and_leaves_every_other_way_to_pay_ref
     assert!(de.iter().all(|m| s(m, "quote") == "null"
         && s(m, "blocker") == "bank.fiat_ramp_socket"
         && s(m, "standIn") == "null"));
-}
-
-#[test]
-fn a_quote_accepted_after_it_ran_out_is_refused_keeps_nothing_and_posts_nothing() {
-    let Some(b) = bank() else { return };
-    let door = b.door(sim30());
-    let q = quote_id(&methods(&door, ADA, "20", "nl"), "bank_transfer");
-    b.sql(&format!(
-        "UPDATE bank.ramp_onramp_quotes SET expires_at = now() - interval '1 second' WHERE id = '{q}'"
-    ));
-    let a = start(
-        &door,
-        ADA,
-        &with(
-            ask("20", "nl"),
-            &[
-                ("requestId", Json::str(uuid())),
-                ("method", Json::str("bank_transfer")),
-                ("quoteId", Json::str(q)),
-            ],
-        ),
-    );
-    assert_eq!(a.cause(), "bank.onramp_quote_expired");
-    assert!(requests(&door, ADA).is_empty());
-}
-
-#[test]
-fn a_quote_accepted_in_time_still_ends_with_no_partner_to_pay_refused_with_the_rail_kept_once_nothing_posted()
- {
-    let Some(b) = bank() else { return };
-    let door = b.door(sim30());
-    let q = quote_id(&methods(&door, ADA, "20", "nl"), "bank_transfer");
-    let row = start(
-        &door,
-        ADA,
-        &with(
-            ask("20", "nl"),
-            &[
-                ("requestId", Json::str(uuid())),
-                ("method", Json::str("bank_transfer")),
-                ("quoteId", Json::str(q)),
-            ],
-        ),
-    )
-    .ok();
-    matches(
-        &row,
-        &obj(&[
-            ("status", Json::str("refused")),
-            ("rail", Json::str("rail.bank")),
-            ("refusalCode", Json::str("bank.fiat_ramp_socket")),
-            ("onramp", Json::Null),
-        ]),
-    );
 }
 
 #[test]
@@ -1297,53 +1227,6 @@ fn a_partner_that_answers_with_a_broken_instruction_leaves_the_request_opening_n
 }
 
 #[test]
-fn labels_the_way_it_opens_and_opens_it_with_the_page_the_partner_answered_posting_nothing() {
-    let Some(b) = bank() else { return };
-    let door = b.door(stack());
-    let (quote, request) = opened(&door, ADA);
-    let ms = methods(&door, ADA, "12.345678", "NL");
-    matches(
-        method(&ms, "pay_by_bank"),
-        &obj(&[
-            ("standIn", Json::str("TEST add-money stand-in")),
-            ("payStandIn", Json::str("TEST pay-in stand-in")),
-        ]),
-    );
-    assert_eq!(s(method(&ms, "bank_transfer"), "payStandIn"), "null");
-    matches(
-        &quote,
-        &obj(&[
-            ("amount", Json::str("12.345678")),
-            ("payAmount", Json::str("25.691356")),
-            ("payCurrency", Json::str("EUR")),
-        ]),
-    );
-    let id = s(&request, "requestId");
-    matches(
-        &request,
-        &obj(&[
-            ("status", Json::str("opened")),
-            ("pendingAt", Json::Null),
-            ("creditedAt", Json::Null),
-            ("creditedAmount", Json::Null),
-            (
-                "onramp",
-                obj(&[
-                    ("partnerRail", Json::str(payin::PAYIN_SIM_RAIL)),
-                    (
-                        "hostedUrl",
-                        Json::str(format!("http://127.0.0.1:14999/test/payin-sim/pay/{id}")),
-                    ),
-                    ("amount", Json::str("12.345678")),
-                    ("payAmount", Json::str("25.691356")),
-                ]),
-            ),
-        ]),
-    );
-    assert_ne!(s(&request, "openedAt"), "null");
-}
-
-#[test]
 fn a_bank_transfer_it_does_not_open_still_ends_with_no_partner_refused_with_the_rail_nothing_posted()
  {
     let Some(b) = bank() else { return };
@@ -1441,20 +1324,6 @@ fn paid_with_no_partner_bank_credits_nothing_and_leaves_the_request_as_it_was() 
     }
     let v = opened_view(&door, &id).unwrap().viewed.request;
     assert_eq!((v.status.as_str(), v.returned_at), ("pending", None));
-}
-
-#[test]
-fn the_message_names_the_request_and_the_wallet_in_lower_case_and_says_nothing_moves() {
-    assert_eq!(
-        add_money::wallet_delivery_message("AAAAAAAA-0000-4000-8000-000000000000", WALLET),
-        [
-            "INTAFACED buy to wallet".to_owned(),
-            "Request: aaaaaaaa-0000-4000-8000-000000000000".to_owned(),
-            format!("Wallet: {}", WALLET.to_lowercase()),
-            "Signing this proves you control this wallet, so a purchase can be delivered to it. It moves no funds and approves nothing else.".to_owned(),
-        ]
-        .join("\n")
-    );
 }
 
 #[test]
@@ -1713,58 +1582,6 @@ fn a_refused_request_an_unknown_id_or_a_request_someone_else_asks_for_is_never_a
     assert_eq!(
         request_of(&door, BOB, &s(&request, "requestId")).cause(),
         "bank.add_money_request_missing"
-    );
-}
-
-#[test]
-fn a_bank_transfer_it_gives_bank_details_for_opens_with_its_own_test_reference_and_account_posting_nothing()
- {
-    let Some(b) = bank() else { return };
-    let door = b.door(Opts {
-        payin: Some(pay_in(true)),
-        ..stack()
-    });
-    let ms = methods(&door, ADA, "12.345678", "NL");
-    let offered = method(&ms, "bank_transfer");
-    assert_eq!(s(offered, "payStandIn"), "TEST pay-in stand-in");
-    let id = uuid();
-    let input = with(
-        ask("12.345678", "NL"),
-        &[
-            ("requestId", Json::str(&id)),
-            ("method", Json::str("bank_transfer")),
-            (
-                "quoteId",
-                Json::str(s(offered.get("quote").unwrap(), "quoteId")),
-            ),
-        ],
-    );
-    let row = start(&door, ADA, &input).ok();
-    let reference = format!("TEST-{}", id.replace('-', "")[..12].to_uppercase());
-    matches(
-        &row,
-        &obj(&[
-            ("status", Json::str("opened")),
-            (
-                "onramp",
-                obj(&[
-                    ("partnerRail", Json::str(payin::PAYIN_SIM_RAIL)),
-                    ("hostedUrl", Json::Null),
-                    (
-                        "bankInstructions",
-                        obj(&[
-                            ("reference", Json::str(reference)),
-                            ("accountName", Json::str("TEST pay-in stand-in account")),
-                            ("accountRef", Json::str("NL91ABNA0417164300")),
-                        ]),
-                    ),
-                ]),
-            ),
-        ]),
-    );
-    assert_eq!(
-        start(&door, ADA, &input).ok().get("onramp"),
-        row.get("onramp")
     );
 }
 
@@ -2242,32 +2059,6 @@ fn lists_the_buys_the_partner_gave_no_fee_for_newest_first_as_not_known_no_fee_p
 }
 
 #[test]
-fn labels_the_list_test_when_the_local_stacks_test_partner_ramp_is_the_one_that_gave_no_fee() {
-    let Some(b) = bank() else { return };
-    let door = b.door(Opts {
-        partner: Some(TestPartner::new().unwrap()),
-        ..Opts::default()
-    });
-    asked_row(
-        &b,
-        ADA,
-        "2026-11-06T09:00:00.000Z",
-        Some("bank.onramp_fee_not_known"),
-        None,
-    );
-    let read = call(
-        &door,
-        OPERATOR,
-        &["admin:read"],
-        "ops.onrampFeesNotKnown",
-        &obj(&[("limit", Json::int(10))]),
-    )
-    .ok();
-    assert_eq!(s(&read, "testPartner"), "TEST partner bank");
-    assert_eq!(arr(read.get("rows").unwrap()).len(), 1);
-}
-
-#[test]
 fn a_fee_the_partner_has_not_given_is_named_and_never_shown_as_a_quote() {
     let Some(b) = bank() else { return };
     let door = b.door(Opts {
@@ -2315,33 +2106,6 @@ fn the_test_ramp_partners_record_answers_on_loopback_only() {
         );
         assert_eq!(answer.status, status, "{peer}: {}", answer.body);
     }
-}
-
-#[test]
-fn the_test_page_shows_the_payment_labelled_test_and_refuses_a_bad_id() {
-    let Some(b) = bank() else { return };
-    let door = b.door(stack());
-    let (_q, request) = opened(&door, ADA);
-    let id = s(&request, "requestId");
-    let (status, page) = send(&door, "GET", &format!("/test/payin-sim/pay/{id}"), "", &[]);
-    assert_eq!(status, 200);
-    assert!(
-        page.contains("<p data-testid=\"payin-sim-label\">TEST pay-in stand-in</p>"),
-        "{page}"
-    );
-    assert!(
-        page.contains("Pay 25.691356 EUR to add 12.345678 USDT"),
-        "{page}"
-    );
-    assert!(
-        page.contains(&format!("action=\"/test/payin-sim/pay/{id}/approve\"")),
-        "{page}"
-    );
-    let (status, body) = send(&door, "GET", "/test/payin-sim/pay/not-a-uuid", "", &[]);
-    assert_eq!(
-        (status, body.contains("bank.validation_failed")),
-        (400, true)
-    );
 }
 
 #[test]

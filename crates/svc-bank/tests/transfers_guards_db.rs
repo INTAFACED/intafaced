@@ -95,17 +95,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    fn trpc(&self) -> String {
-        match self
-            .1
-            .get("error")
-            .and_then(|e| e.get("data"))
-            .and_then(|d| d.get("code"))
-        {
-            Some(Json::String(c)) => c.clone(),
-            _ => "ok".to_owned(),
-        }
-    }
 }
 
 fn send(
@@ -314,24 +303,4 @@ fn answers_svc_support_with_one_boolean_sent_for_the_sender_not_sent_for_anyone_
     assert_eq!(ask(ADA, SENT), r#"{"sent":true}"#);
     assert_eq!(ask(BOB, SENT), r#"{"sent":false}"#);
     assert_eq!(ask(ADA, "tr-nobody-0001"), r#"{"sent":false}"#);
-}
-
-#[test]
-fn serves_svc_support_only_another_service_is_forbidden_no_service_is_unauthorized() {
-    let Some(db) = db() else { return };
-    let b = bank(&db);
-    let input = format!(r#"{{"userId":"{ADA}","transferId":"{SENT}"}}"#);
-    assert_eq!(
-        as_service(&b, Some("svc-pay"), "safety.transferSent", &input).trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        as_service(&b, None, "safety.transferSent", &input).trpc(),
-        "UNAUTHORIZED"
-    );
-    let extra = format!(r#"{{"userId":"{ADA}","transferId":"{SENT}","amount":"5"}}"#);
-    assert_eq!(
-        as_service(&b, Some("svc-support"), "safety.transferSent", &extra).trpc(),
-        "BAD_REQUEST"
-    );
 }

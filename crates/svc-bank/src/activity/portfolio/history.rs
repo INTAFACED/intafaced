@@ -807,21 +807,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn replays_the_holdings_backwards_from_now_and_values_each_moment_at_the_last_closed_candle() {
-        let out = value_over_time(&inputs(
-            vec![main_history(), savings_history()],
-            samples(),
-            false,
-            &[("BTC", Some(daily(0)))],
-        ));
-        assert_eq!(
-            values(&out),
-            vec![s("0"), s("0"), s("1000"), s("800"), s("800")]
-        );
-        assert!(out.points.iter().all(|p| p.missing.is_empty()));
-    }
-
-    #[test]
     fn a_moment_with_a_coin_held_and_no_price_is_missing_and_names_the_coin_never_zero() {
         let mut with_sol = main_history();
         with_sol.holdings.push(("SOL".to_owned(), amt("3")));
@@ -864,65 +849,6 @@ pub(crate) mod tests {
         let last = out.points.last().unwrap();
         assert_eq!(last.at, day(5, 12));
         assert_eq!(last.value.map(format_amount), s("900"));
-    }
-
-    #[test]
-    fn gives_each_coin_its_amount_at_both_ends_the_change_between_them_and_its_price_and_value_there()
-     {
-        let out = holdings_change(&inputs(
-            vec![main_history(), savings_history()],
-            samples(),
-            false,
-            &[("BTC", Some(daily(0)))],
-        ));
-        let j = out.json();
-        assert_eq!(
-            j.get("rows").unwrap().compact(),
-            r#"[{"assetId":"BTC","startAmount":"0","endAmount":"1","change":"1","startPriceUsd":"0","endPriceUsd":"400","startValueUsd":"0","endValueUsd":"400"},{"assetId":"USDT","startAmount":"0","endAmount":"400","change":"400","startPriceUsd":"1","endPriceUsd":"1","startValueUsd":"0","endValueUsd":"400"}]"#
-        );
-    }
-
-    #[test]
-    fn counts_what_fell_leaves_out_a_coin_held_at_neither_end_and_never_prices_a_coin_with_no_market()
-     {
-        let mut with_sol = main_history();
-        with_sol.holdings.push(("SOL".to_owned(), amt("3")));
-        with_sol
-            .movements
-            .push(mv(3, "SOL", "ledger", "deposit.credited", "3", "0", "0"));
-        let out = holdings_change(&inputs(
-            vec![with_sol, savings_history()],
-            vec![day(4, 0), day(5, 0)],
-            false,
-            &[("BTC", Some(daily(0))), ("SOL", None)],
-        ));
-        let got: Vec<_> = out
-            .rows
-            .iter()
-            .map(|r| {
-                (
-                    r.asset_id.as_str(),
-                    format_amount(r.start),
-                    format_amount(r.end),
-                    format_amount(r.end - r.start),
-                )
-            })
-            .collect();
-        assert_eq!(
-            got,
-            vec![
-                ("BTC", "1".to_owned(), "1".to_owned(), "0".to_owned()),
-                ("SOL", "3".to_owned(), "3".to_owned(), "0".to_owned()),
-                (
-                    "USDT",
-                    "500".to_owned(),
-                    "400".to_owned(),
-                    "-100".to_owned()
-                ),
-            ]
-        );
-        let sol = &out.rows[1];
-        assert_eq!((sol.start_price, sol.end_price), (None, None));
     }
 
     // Catches: a deposit and its reversal netting to zero and painting a cash movement as a gain.

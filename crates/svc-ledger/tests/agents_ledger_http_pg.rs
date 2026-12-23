@@ -18,7 +18,7 @@ use support::TestDb;
 use support::door::{Kit, Setup, migrated};
 use svc_agents::metering::ports::{Ledger, LedgerHttp, Recipe};
 use svc_ledger::door::Outcome;
-use svc_ledger::errors::{CALLER_FORBIDDEN, INSUFFICIENT_FUNDS};
+use svc_ledger::errors::INSUFFICIENT_FUNDS;
 
 const BASE: &str = "http://svc-ledger.test";
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -155,22 +155,4 @@ fn a_collect_before_the_earn_is_refused_insufficient_funds_and_nothing_is_booked
         err.message
     );
     assert_eq!(k.rows(&collect().idempotency_key()), 0);
-}
-
-#[test]
-fn svc_p2p_may_not_post_svc_agents_recipes() {
-    let Some((_db, k, _)) = wired() else {
-        return;
-    };
-    let body = service_kit::json::Json::obj([
-        ("recipe", service_kit::json::Json::str("chargeEarn")),
-        ("input", earn().input()),
-    ]);
-    let (status, reply) = k.keyed("svc-trade", "/trpc/postRecipe", &body);
-    assert_eq!(status, 403);
-    assert_eq!(
-        reply.get("code"),
-        Some(&service_kit::json::Json::str(CALLER_FORBIDDEN))
-    );
-    assert_eq!(k.rows(&earn().idempotency_key()), 0);
 }

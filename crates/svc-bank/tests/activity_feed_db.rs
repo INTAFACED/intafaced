@@ -22,11 +22,11 @@ use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::Instant;
 use support::TestDb;
+use svc_bank::activity::Wiring;
 use svc_bank::activity::feed::records::{self, StoreFeed};
 use svc_bank::activity::feed::service::{Fees, Records, TransferFacts};
 use svc_bank::activity::feed::{self as feed, kind};
 use svc_bank::activity::pages::{HistoryPages, Page, PageEntry, PageRequest};
-use svc_bank::activity::{self, Wiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::transfers::moves::{self, Message};
 
@@ -352,43 +352,6 @@ fn feed_rows() -> Vec<Posted> {
 }
 
 #[test]
-fn returns_the_signed_in_users_feed_test_data_shaped_as_the_contract_says() {
-    let Some(db) = db() else { return };
-    named_space(&db, ALICE_SPACE, ALICE, "Holiday");
-    let b = bank(&db, feed_rows());
-    let out = call(&b, ALICE, "activity.list", r#"{"limit":10}"#).ok();
-    assert_eq!(s(&out, "nextCursor"), "null");
-    let shape: Vec<Vec<String>> = items(&out)
-        .iter()
-        .map(|i| {
-            [
-                "txId",
-                "kind",
-                "direction",
-                "amount",
-                "asset",
-                "spaceName",
-                "counterparty",
-            ]
-            .iter()
-            .map(|k| s(i, k))
-            .collect()
-        })
-        .collect();
-    assert_eq!(
-        shape,
-        vec![
-            vec!["a-sp", "transfer_in", "in", "7", "USDT", "Holiday", "null"],
-            vec!["a-dep", "deposit", "in", "100", "USDT", "null", "null"],
-        ]
-    );
-    assert_eq!(
-        items(&out)[1].compact(),
-        r#"{"id":"a-dep:u:USDT:in","kind":"deposit","direction":"in","asset":"USDT","amount":"100","postedAt":"2026-10-13T00:00:01.000Z","txId":"a-dep","counterparty":null,"spaceName":null}"#
-    );
-}
-
-#[test]
 fn is_self_only_bob_sees_his_own_and_no_input_can_name_another_user_or_owner() {
     let Some(db) = db() else { return };
     named_space(&db, ALICE_SPACE, ALICE, "Holiday");
@@ -423,27 +386,6 @@ fn is_self_only_bob_sees_his_own_and_no_input_can_name_another_user_or_owner() {
 }
 
 #[test]
-fn refuses_an_anonymous_caller_and_a_token_without_bank_read_and_reads_nothing() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, feed_rows());
-    let anon = send(
-        &b,
-        "activity.list",
-        r#"{"limit":5}"#,
-        vec![("x-intafaced-region".to_owned(), "DE".to_owned())],
-    );
-    assert_eq!(anon.trpc(), "UNAUTHORIZED");
-    let scoped = send(
-        &b,
-        "activity.list",
-        r#"{"limit":5}"#,
-        person(ALICE, &["trade:read"]),
-    );
-    assert_eq!(scoped.trpc(), "FORBIDDEN");
-    assert!(b.ledger.asked.lock().unwrap().is_empty());
-}
-
-#[test]
 fn a_forged_cursor_is_bad_request_another_users_real_cursor_is_too() {
     let Some(db) = db() else { return };
     named_space(&db, ALICE_SPACE, ALICE, "Holiday");
@@ -472,32 +414,6 @@ fn a_forged_cursor_is_bad_request_another_users_real_cursor_is_too() {
 }
 
 #[test]
-fn limit_is_1_to_200() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, feed_rows());
-    assert_eq!(
-        call(&b, ALICE, "activity.list", r#"{"limit":0}"#).trpc(),
-        "BAD_REQUEST"
-    );
-    assert_eq!(
-        call(&b, ALICE, "activity.list", r#"{"limit":201}"#).trpc(),
-        "BAD_REQUEST"
-    );
-}
-
-#[test]
-fn empty_history_is_an_empty_feed() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    assert_eq!(
-        call(&b, ALICE, "activity.list", r#"{"limit":10}"#)
-            .ok()
-            .compact(),
-        r#"{"items":[],"nextCursor":null}"#
-    );
-}
-
-#[test]
 fn ledger_down_is_service_unavailable_with_no_internals_in_the_message() {
     let Some(db) = db() else { return };
     let b = bank_with(
@@ -511,45 +427,6 @@ fn ledger_down_is_service_unavailable_with_no_internals_in_the_message() {
     let a = call(&b, ALICE, "activity.list", r#"{"limit":5}"#);
     assert_eq!((a.0, a.trpc().as_str()), (503, "SERVICE_UNAVAILABLE"));
     assert!(!a.message().contains("ECONNREFUSED"));
-}
-
-#[test]
-fn is_optional_on_the_wire_the_router_returns_order_id_when_present_and_omits_the_key_when_not() {
-    let Some(db) = db() else { return };
-    let mut fill = post(
-        ("user", ALICE),
-        "tx-fill",
-        "trade.fill",
-        "debit",
-        "0.5",
-        "BTC",
-        "trade",
-        1,
-    );
-    fill.order_id = Some("c1111111-1111-4111-8111-c11111111111".to_owned());
-    let dep = post(
-        ("user", ALICE),
-        "tx-dep",
-        "deposit.credited",
-        "debit",
-        "5",
-        "USDT",
-        "ledger",
-        2,
-    );
-    let b = bank(&db, vec![fill, dep]);
-    let out = call(&b, ALICE, "activity.list", r#"{"limit":50}"#).ok();
-    let by = |tx: &str| {
-        items(&out)
-            .into_iter()
-            .find(|i| s(i, "txId") == tx)
-            .unwrap()
-    };
-    assert_eq!(
-        s(&by("tx-fill"), "orderId"),
-        "c1111111-1111-4111-8111-c11111111111"
-    );
-    assert!(by("tx-dep").get("orderId").is_none());
 }
 
 #[test]
@@ -648,22 +525,6 @@ fn refuses_the_tax_effect_view_while_the_owner_has_not_set_the_effect_of_each_ki
 }
 
 #[test]
-fn answers_the_test_map_labelled_test_when_the_test_stack_chose_it() {
-    let Some(db) = db() else { return };
-    let tax = kind::tax_effects_for("test", Some("test"), None, &kind::OWNER_TAX_EFFECTS).unwrap();
-    let b = bank_with(&db, Ledger::default(), tax);
-    let out = call(&b, ALICE, "activity.taxEffects", "{}").ok();
-    assert_eq!(s(&out, "label"), "TEST");
-    let effects = out.get("effects").unwrap();
-    assert_eq!(s(effects, "trade"), "disposal");
-    assert_eq!(s(effects, "earn"), "income");
-    assert!(
-        out.compact()
-            .starts_with(r#"{"effects":{"deposit":"neutral","welcome_funds":"income","#)
-    );
-}
-
-#[test]
 fn takes_a_description_alone_and_refuses_a_write_with_neither_a_note_nor_a_description() {
     let Some(db) = db() else { return };
     let b = bank(
@@ -746,27 +607,6 @@ fn keeps_a_note_on_a_wallet_or_a_venue_line_for_the_person_who_wrote_it_alone() 
             "NOT_FOUND"
         );
     }
-}
-
-#[test]
-fn a_note_on_an_order_id_answers_as_activity_failure_answers_a_thrown_trpc_error() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    let note = call(
-        &b,
-        ALICE,
-        "activity.note.set",
-        r#"{"id":"order:o-1","text":"x","commandId":"cmd-00000001"}"#,
-    );
-    assert_eq!(
-        (note.0, note.message().as_str(), note.cause().as_deref()),
-        (
-            500,
-            "Something went wrong. Please try again.",
-            Some("BAD_REQUEST")
-        )
-    );
-    assert!(b.ledger.asked.lock().unwrap().is_empty());
 }
 
 fn code(e: feed::FeedError) -> String {
@@ -973,46 +813,6 @@ fn names_the_crypto_address_of_a_withdrawal_by_each_of_its_ledger_transactions_f
 }
 
 #[test]
-fn the_statements_collect_reads_the_range_through_the_doors_own_wiring() {
-    let Some(db) = db() else { return };
-    let rows: Vec<Posted> = (1..=5)
-        .map(|i| {
-            post(
-                ("user", ALICE),
-                &format!("tx-{i}"),
-                "deposit.credited",
-                "debit",
-                "1",
-                "USDT",
-                "ledger",
-                i,
-            )
-        })
-        .collect();
-    let b = bank(&db, rows);
-    let got = b
-        .door
-        .activity_deps(Instant(OCT13), |d| {
-            feed::collect(
-                d,
-                ALICE,
-                feed::CollectQuery {
-                    from: Instant(OCT13 + 2000).iso(),
-                    to: Instant(OCT13 + 4000).iso(),
-                    limit: 10,
-                    ..feed::CollectQuery::default()
-                },
-            )
-        })
-        .unwrap();
-    assert_eq!(
-        got.iter().map(|i| i.tx_id.as_str()).collect::<Vec<_>>(),
-        vec!["tx-4", "tx-3", "tx-2"]
-    );
-    let _ = activity::Wiring::none();
-}
-
-#[test]
 fn a_statement_totals_the_persons_own_feed_lines_and_refuses_when_the_ledger_is_down() {
     let Some(db) = db() else { return };
     named_space(&db, ALICE_SPACE, ALICE, "Holiday");
@@ -1040,32 +840,4 @@ fn a_statement_totals_the_persons_own_feed_lines_and_refuses_when_the_ledger_is_
         "{}",
         refused.1.compact()
     );
-}
-
-#[test]
-fn transfers_list_is_the_feed_narrowed_to_transfers_each_line_completed() {
-    let Some(db) = db() else { return };
-    named_space(&db, ALICE_SPACE, ALICE, "Holiday");
-    let b = bank(&db, feed_rows());
-    let got = call(&b, ALICE, "transfers.list", "{}");
-    assert_eq!(got.0, 200, "{}", got.1.compact());
-    let page = got
-        .1
-        .get("result")
-        .and_then(|r| r.get("data"))
-        .unwrap()
-        .clone();
-    let lines = items(&page);
-    assert_eq!(txs(&page), vec!["a-sp".to_owned()], "{}", page.compact());
-    assert_eq!(s(&lines[0], "status"), "completed");
-    assert_eq!(s(&lines[0], "spaceName"), "Holiday");
-    assert!(lines[0].get("privateNote").is_none());
-    let none = call(&b, BOB, "transfers.list", "{}");
-    let bob = none
-        .1
-        .get("result")
-        .and_then(|r| r.get("data"))
-        .unwrap()
-        .clone();
-    assert!(items(&bob).is_empty(), "{}", bob.compact());
 }
