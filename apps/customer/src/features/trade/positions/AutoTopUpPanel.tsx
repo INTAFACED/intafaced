@@ -18,6 +18,7 @@ import { walletCannotSignFor } from '../venue/VenueKit';
 import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 import { Stamp } from '../../../shared/Stamp';
+import { deskName } from '../venue/desk-name';
 
 type View = z.output<typeof autoTopUpViewSchema>;
 
@@ -124,15 +125,15 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
             : t('atuStateWaiting', { level: setting.triggerLevel });
 
   return (
-    <section className="lt-stack" aria-label={t('atuTitle', { symbol })} data-testid="auto-top-up">
-      <h3>{t('atuTitle', { symbol })}</h3>
+    <section className="lt-stack" aria-label={t('atuTitle', { symbol: deskName(symbol) })} data-testid="auto-top-up">
+      <h3>{t('atuTitle', { symbol: deskName(symbol) })}</h3>
       <p className="lt-hint">{t('atuLead', { venue: view?.venue.name ?? venueName })}</p>
       {view === null && read.failure ? (
         <p className="lt-refusal" role="alert">
           {t('atuRefused', { detail: read.failure.message })}
         </p>
       ) : view === null ? (
-        <Waiting label={t('atuTitle', { symbol })} />
+        <Waiting label={t('atuTitle', { symbol: deskName(symbol) })} />
       ) : (
         <>
           {view.position ? (
@@ -146,7 +147,7 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
               <AsOfLine asOf={view.position.asOf} />
             </>
           ) : (
-            <p className="lt-hint">{t('atuNoPosition', { symbol })}</p>
+            <p className="lt-hint">{t('atuNoPosition', { symbol: deskName(symbol) })}</p>
           )}
           <p data-line="atu-state">{state}</p>
           {setting ? (

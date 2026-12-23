@@ -40,6 +40,7 @@ import { KEY_OF_COLUMN, shownInOrder, type ScanTable } from './scan-table';
 import { usePerpUniverse, useSpotUniverse, type Universe } from './scan-universe';
 import { ageOf, useFilterWords } from './scan-words';
 import { scannerCopy } from './scanner-copy';
+import { deskName } from '../../venue/desk-name';
 
 export type ScanView = 'table' | 'chart';
 
@@ -336,13 +337,18 @@ function ScanResults({
           return (
             <li key={symbol} data-symbol={symbol} data-selected={symbol === selected || undefined}>
               <h3>
-                <Button tone="bare" className="pds-chart-pick" aria-label={t('Open market', { symbol })} onClick={() => pick(symbol)}>
-                  {symbol}
+                <Button
+                  tone="bare"
+                  className="pds-chart-pick"
+                  aria-label={t('Open market', { symbol: deskName(symbol) })}
+                  onClick={() => pick(symbol)}
+                >
+                  {deskName(symbol)}
                 </Button>
               </h3>
               {points.length > 1 ? (
                 <div data-chart="drawn">
-                  <Sparkline values={points} label={s('chartLabel', { symbol })} />
+                  <Sparkline values={points} label={s('chartLabel', { symbol: deskName(symbol) })} />
                 </div>
               ) : (
                 <p className="pds-note" data-chart={chartsLoading ? 'loading' : 'no-history'}>

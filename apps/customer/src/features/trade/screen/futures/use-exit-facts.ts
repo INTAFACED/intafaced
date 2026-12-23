@@ -7,6 +7,7 @@ import type { ExitReview, LineKind } from './ExitLineReview';
 import { exitOf, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
+import { deskName } from '../../venue/desk-name';
 
 export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null };
 
@@ -20,7 +21,7 @@ export function useExitFacts(owner: string, tickSize: string | undefined) {
     if (!p.ok || !o.ok) return { ok: false, why: t('Line not read') };
     const { symbol } = ask;
     const held = p.data.value.find((x) => x.symbol === symbol && parseAmount(x.size) > 0n);
-    if (!held) return { ok: false, why: t('Line position gone', { symbol }) };
+    if (!held) return { ok: false, why: t('Line position gone', { symbol: deskName(symbol) }) };
     const facts = { kind: ask.kind, to: ask.to, position: held, readAt: o.data.asOf };
     const role = ask.kind === 'target' ? 'take_profit' : 'stop_loss';
     const passed = (triggerSource: string): ReviewRead<ExitReview> | null => {
@@ -31,7 +32,7 @@ export function useExitFacts(owner: string, tickSize: string | undefined) {
     };
     if (ask.kind === 'entry') {
       const resting = exitOf(held, o.data.value, 'stop_loss')?.trigger;
-      if (resting) return { ok: false, why: t('Line stop exists', { symbol, price: displayAmount(resting.price) }) };
+      if (resting) return { ok: false, why: t('Line stop exists', { symbol: deskName(symbol), price: displayAmount(resting.price) }) };
       return (
         passed('mark') ?? { ok: true, value: { ...facts, order: null, clientOrderId: protectionClientId(Date.now(), counter.current++) } }
       );

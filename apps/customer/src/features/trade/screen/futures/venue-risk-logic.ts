@@ -1,5 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueCollateral, VenueMarket, VenuePosition, VenuePriceBand } from '../../venue-api';
+import { deskName } from '../../venue/desk-name';
 
 const ONE = parseAmount('1');
 
@@ -92,7 +93,7 @@ export function planSplitOrders(
   const capLabel =
     overNotional && market.maxOrderNotional
       ? `${market.maxOrderNotional} ${market.quoteAsset}`
-      : `${market.maxOrderQty} ${market.baseAsset}`;
+      : `${market.maxOrderQty} ${deskName(market.baseAsset)}`;
 
   if (perOrder <= 0n) return { splitable: false, reason: 'lot_above_cap', capLabel };
 

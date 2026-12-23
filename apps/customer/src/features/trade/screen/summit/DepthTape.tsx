@@ -18,6 +18,7 @@ import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookSta
 import { placesFor, sizeWords } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
 import '../perps/depth.css';
+import { deskName } from '../../venue/desk-name';
 
 const TRADES = 200;
 
@@ -124,7 +125,15 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
     const fill = { price: picked.price, size, review: false };
     const taken = layers.toTicket(picked.side, fill);
     if (taken !== true || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
-    setSaid(t('On the ticket', { symbol, side: verb, size, base: market.baseAsset, price: displayAmount(picked.price) }));
+    setSaid(
+      t('On the ticket', {
+        symbol: deskName(symbol),
+        side: verb,
+        size,
+        base: deskName(market.baseAsset),
+        price: displayAmount(picked.price),
+      }),
+    );
   };
   const { on: picks } = usePricePicks(pick);
   const bought = takenBy(listed, 'buy', choice.unit);
@@ -163,7 +172,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
     })),
     ...(['base', 'quote'] as const).map((one) => ({
       key: one,
-      label: t('Unit of', { unit: one === 'quote' ? quote : market.baseAsset }),
+      label: t('Unit of', { unit: one === 'quote' ? quote : deskName(market.baseAsset) }),
       chosen: choice.unit === one,
       testId: `perps-tape-unit-${one}`,
       onSelect: () => change({ unit: one }),
@@ -176,7 +185,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
     <aside
       className="dp"
       id={id}
-      aria-label={t('Tape name', { symbol })}
+      aria-label={t('Tape name', { symbol: deskName(symbol) })}
       data-testid="perps-tape-alone"
       data-only="tape"
       data-stopped={state.stopped ? '' : undefined}
@@ -244,7 +253,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
           </p>
         ) : null}
         <table className="dp-table" data-view="tape" {...picks} onKeyDown={(e) => void stepFocus(e)}>
-          <caption className="lit-sr">{t('Tape caption', { symbol, quote })}</caption>
+          <caption className="lit-sr">{t('Tape caption', { symbol: deskName(symbol), quote })}</caption>
           <thead>
             <tr>
               <th scope="col">{t('Price col')}</th>

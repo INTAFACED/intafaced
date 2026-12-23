@@ -25,6 +25,7 @@ import { venueCopy } from '../venue/venue-copy';
 import { Known } from '../venue/volt/VoltVenue';
 import { marginRatio, preLiquidationStop } from './positions-math';
 import { positionsCopy } from './positions-copy';
+import { deskName } from '../venue/desk-name';
 
 const PREFIX = 'pls-';
 const idOf = (levelBps: bigint, press: string) => `${PREFIX}${levelBps}-${press}`;
@@ -104,7 +105,7 @@ export function PreLiquidationStopPanel({
   const [said, setSaid] = useState<{ tone: 'ok' | 'refused'; text: string } | null>(null);
   const [sending, setSending] = useState(false);
   const press = useRef<{ level: string; id: string } | null>(null);
-  const words = { venue: on.name, symbol: position.symbol, desk: desk.name };
+  const words = { venue: on.name, symbol: deskName(position.symbol), desk: desk.name };
   const bringIntoView = useFocusOn<HTMLHeadingElement>(`${on.id}:${position.symbol}`);
   const ratioNow = marginRatio(position);
   const unapproved = async (signal?: AbortSignal) => {

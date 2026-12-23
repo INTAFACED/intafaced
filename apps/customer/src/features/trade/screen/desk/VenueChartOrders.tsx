@@ -28,6 +28,7 @@ import { protectionCheck, samePrice } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
 import { Button, ChartMark, ChartOverlay, Field, Select } from '@intafaced/ui/lit';
+import { deskName } from '../../venue/desk-name';
 
 type Side = 'buy' | 'sell';
 type T = ReturnType<typeof chartOrdersCopy.useCopy>['t'];
@@ -291,7 +292,7 @@ export function VenueChartOrders({
     const words = {
       side: t(intent.side === 'buy' ? 'Buy' : 'Sell'),
       amount: displayAmount(intent.amount),
-      asset: market.baseAsset,
+      asset: deskName(market.baseAsset),
       price: displayAmount(order?.price ?? intent.price),
       status: order?.status ?? '',
     };
@@ -474,7 +475,7 @@ export function VenueChartOrders({
                   aria-label={t('Order line', {
                     side: sideWord(order.side),
                     amount: displayAmount(order.remaining),
-                    asset: market.baseAsset,
+                    asset: deskName(market.baseAsset),
                     price: displayAmount(order.price),
                   })}
                   onPointerDown={(event) => onHandleDown(event, order)}
@@ -483,7 +484,7 @@ export function VenueChartOrders({
                   onPointerCancel={onHandleCancel}
                   onLostPointerCapture={onHandleCancel}
                 >
-                  {sideWord(order.side)} {displayAmount(order.remaining)} {market.baseAsset}
+                  {sideWord(order.side)} {displayAmount(order.remaining)} {deskName(market.baseAsset)}
                 </ChartMark>
               );
             })}
@@ -560,7 +561,7 @@ export function VenueChartOrders({
               onChange={(event) => setPrice(event.target.value)}
             />
             <Field
-              label={t('Amount', { base: market.baseAsset })}
+              label={t('Amount', { base: deskName(market.baseAsset) })}
               type="text"
               inputMode="decimal"
               autoComplete="off"
@@ -586,7 +587,7 @@ export function VenueChartOrders({
             {t('Review line', {
               side: sideWord(placeShown.intent.side),
               amount: displayAmount(placeShown.intent.amount),
-              asset: market.baseAsset,
+              asset: deskName(market.baseAsset),
               price: displayAmount(placeShown.intent.price),
             })}
           </p>
@@ -636,7 +637,7 @@ export function VenueChartOrders({
             {t(becomesPostOnly ? 'Move line post only' : 'Move line', {
               side: sideWord(moveShown.order.side),
               amount: displayAmount(moveShown.order.remaining),
-              asset: market.baseAsset,
+              asset: deskName(market.baseAsset),
               from: displayAmount(moveShown.order.price),
               to: displayAmount(moveShown.price),
             })}

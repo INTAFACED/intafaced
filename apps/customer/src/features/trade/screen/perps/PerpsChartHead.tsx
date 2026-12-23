@@ -19,6 +19,7 @@ import { LinkKey, PanelGrip, usePanelItems, type PanelHead } from './Panel';
 import { LastPrice, type NewestTrade } from './PerpsChartLive';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import type { LeftOut } from './small-chart';
+import { deskName } from '../../venue/desk-name';
 
 type Basis = (typeof PRICE_BASES)[number];
 
@@ -246,7 +247,7 @@ export const OrderBar = memo(function OrderBar({
       <Button
         tone="bare"
         className="buy-btn"
-        aria-label={t(spot ? 'Chart buy' : 'Chart long', { symbol })}
+        aria-label={t(spot ? 'Chart buy' : 'Chart long', { symbol: deskName(symbol) })}
         data-testid="perps-chart-long"
         disabled={stop !== null}
         title={stop ?? undefined}
@@ -257,7 +258,7 @@ export const OrderBar = memo(function OrderBar({
       <Button
         tone="bare"
         className="short-btn"
-        aria-label={t(spot ? 'Chart sell' : 'Chart short', { symbol })}
+        aria-label={t(spot ? 'Chart sell' : 'Chart short', { symbol: deskName(symbol) })}
         data-testid="perps-chart-short"
         disabled={stop !== null}
         title={stop ?? undefined}
