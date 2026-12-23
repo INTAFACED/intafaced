@@ -25,7 +25,6 @@ import {
   supportTicketCategorySchema,
   kbAudienceChangesInputSchema,
   supportKbAudienceChangeListSchema,
-  supportTicketSchema,
   supportViewDeleteInputSchema,
   supportViewSchema,
 } from '@intafaced/contracts/support';
@@ -127,7 +126,7 @@ import {
 import { SUPPORT_DESK_ATTACH_OPS, SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS } from '@intafaced/contracts/support-desk-settings-procedures';
 import { responseTargetKey, SLA_POLICY_STALE, SLA_TARGETS_UNSET } from './response-targets.js';
 import { queueEntrySchema } from '@intafaced/contracts/support-call-schemas';
-import { SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-procedures';
+import { SUPPORT_LIST_ALL, SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-procedures';
 import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-procedures';
 import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
@@ -168,7 +167,6 @@ const inlineSchema1 = z
     q: z.string().max(200).optional(),
   })
   .optional();
-const inlineSchema2 = z.array(supportTicketSchema);
 const inlineSchema3 = z.object({ ticketId: z.string().guid(), orderId: z.string().guid() }).strict();
 const inlineSchema4 = z.object({
   firstReplyMinutes: z.number().int().min(1).max(525_600).nullable().optional(),
@@ -331,7 +329,7 @@ export function createSupportRouter(
 
     listAll: scopedProcedure('support:ops')
       .input(inlineSchema1)
-      .output(inlineSchema2)
+      .output(SUPPORT_LIST_ALL.output)
       .query(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);

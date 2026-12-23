@@ -288,44 +288,6 @@ export const crmOpportunitySchema = z
   });
 export type CrmOpportunity = z.infer<typeof crmOpportunitySchema>;
 
-export function crmStageFitsAudience(audience: OutreachAudience, stage: CrmOpportunityStage): boolean {
-  return (audience === 'investor' ? crmInvestorStageSchema : crmCommunityStageSchema).safeParse(stage).success;
-}
-
-export const crmStageChangeInputSchema = z
-  .object({
-    requestId: id,
-    opportunityId: id,
-    expectedRevision: z.number().int().positive(),
-    stage: crmOpportunityStageSchema,
-    reason: z.string().trim().min(1).max(500),
-    closedDisposition: opportunityFields.closedDisposition,
-    closingEvidenceRef: opportunityFields.closingEvidenceRef,
-    nextAction: opportunityFields.nextAction,
-  })
-  .strict()
-  .superRefine((input, ctx) => {
-    const closingFieldsPresent = input.closedDisposition !== null && input.closingEvidenceRef !== null;
-    if (input.stage === 'closed' ? !closingFieldsPresent : input.closedDisposition !== null || input.closingEvidenceRef !== null) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['closedDisposition'], message: 'Closing facts must match the stage' });
-    }
-    if (input.stage === 'closed' ? input.nextAction !== null : input.nextAction === null) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['nextAction'], message: 'Next action must match the stage' });
-    }
-  });
-export type CrmStageChangeInput = z.infer<typeof crmStageChangeInputSchema>;
-
-export const crmNextActionInputSchema = z
-  .object({
-    requestId: id,
-    opportunityId: id,
-    expectedRevision: z.number().int().positive(),
-    description: shortText,
-    dueAt: timestamp,
-  })
-  .strict();
-export type CrmNextActionInput = z.infer<typeof crmNextActionInputSchema>;
-
 export const crmActivitySchema = z
   .object({
     id,
@@ -365,14 +327,6 @@ export const crmTaskSchema = z
   })
   .strict();
 export type CrmTask = z.infer<typeof crmTaskSchema>;
-
-export const crmEngagementSyncSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('disabled'), reason: z.enum(['api_access_unavailable', 'unconfigured']) }).strict(),
-  z.object({ status: z.literal('not_started') }).strict(),
-  z.object({ status: z.literal('synced'), lastAttemptAt: timestamp, lastSuccessAt: timestamp }).strict(),
-  z.object({ status: z.literal('failed'), lastAttemptAt: timestamp, lastSuccessAt: timestamp.nullable(), errorCode: shortText }).strict(),
-]);
-export type CrmEngagementSync = z.infer<typeof crmEngagementSyncSchema>;
 
 export const crmListInputSchema = z
   .object({
@@ -428,56 +382,3 @@ export const crmOpportunityPageSchema = z
       });
   });
 export type CrmOpportunityPage = z.infer<typeof crmOpportunityPageSchema>;
-
-export const crmNoteInputSchema = z.object({ requestId: id, opportunityId: id, note: z.string().trim().min(1).max(2000) }).strict();
-export type CrmNoteInput = z.infer<typeof crmNoteInputSchema>;
-
-export const crmAssignmentInputSchema = z
-  .object({ requestId: id, opportunityId: id, expectedRevision: z.number().int().positive(), ownerUserId: id })
-  .strict();
-export type CrmAssignmentInput = z.infer<typeof crmAssignmentInputSchema>;
-
-export const crmDeliverySchema = z.object({
-  id: z.string(),
-  business_key: z.string(),
-  kind: z.string(),
-  status: z.enum(['pending', 'unconfigured', 'accepted', 'delivered', 'failed', 'unresolved']),
-  attempts: z.number().int(),
-  acceptance_ref: z.string().nullable(),
-  error_code: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-export type CrmDelivery = z.infer<typeof crmDeliverySchema>;
-
-export const crmOpportunityDetailSchema = z
-  .object({
-    opportunity: crmOpportunitySchema,
-    deliveries: z.array(crmDeliverySchema),
-    contact: crmContactSchema,
-    submission: crmSubmissionSchema,
-    organisation: crmOrganisationSchema.nullable(),
-    activities: z.array(crmActivitySchema),
-    tasks: z.array(crmTaskSchema),
-  })
-  .nullable();
-export type CrmOpportunityDetail = z.infer<typeof crmOpportunityDetailSchema>;
-
-export interface OutreachCrmContract {
-  capture(input: OutreachCaptureInput): Promise<OutreachCaptureReceipt>;
-  resume(input: OutreachContinuationInput): Promise<OutreachDraft>;
-  answer(input: OutreachQuestionnaireInput): Promise<OutreachDraft>;
-  listOpportunities(input: CrmListInput): Promise<CrmOpportunityPage>;
-  getOpportunity(input: { opportunityId: string }): Promise<{
-    opportunity: CrmOpportunity;
-    contact: CrmContact;
-    submission: CrmSubmission;
-    organisation: CrmOrganisation | null;
-    activities: CrmActivity[];
-    tasks: CrmTask[];
-  } | null>;
-  assign(input: CrmAssignmentInput): Promise<CrmOpportunity>;
-  changeStage(input: CrmStageChangeInput): Promise<CrmOpportunity>;
-  updateNextAction(input: CrmNextActionInput): Promise<CrmOpportunity>;
-  addNote(input: CrmNoteInput): Promise<CrmActivity>;
-}

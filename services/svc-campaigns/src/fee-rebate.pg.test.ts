@@ -21,7 +21,7 @@ import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
-import type { CompetitionFill, CompetitionFillSource } from './competitions.js';
+import type { VenueFill, VenueFillSource } from './venue-fills.js';
 import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { ageReward } from './test-age-door.js';
@@ -99,15 +99,15 @@ function custodyOff(inner: MemoryLedger): MemoryLedgerBook {
   };
 }
 
-let venue: { fills: CompetitionFill[]; unread: string | null };
-const fills: CompetitionFillSource = {
+let venue: { fills: VenueFill[]; unread: string | null };
+const fills: VenueFillSource = {
   async ourFills(_userId, since) {
     if (venue.unread) return { unread: venue.unread };
     return { venueId: VENUE, asOf: BASE_ISO, fills: venue.fills.filter((f) => new Date(f.filledAt) >= since) };
   },
 };
 let fillNo = 0;
-const fill = (builderFee: string, over: Partial<CompetitionFill> = {}): CompetitionFill => ({
+const fill = (builderFee: string, over: Partial<VenueFill> = {}): VenueFill => ({
   fillId: `fill-${(fillNo += 1)}`,
   venueAccount: '0xabc',
   symbol: 'BTC-USDC',
