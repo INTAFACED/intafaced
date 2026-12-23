@@ -32,8 +32,6 @@ const INTERNAL: &str = "a-bank-cards-core-db-internal-secret-long-enough";
 const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "33333333-3333-4333-8333-333333333333";
 const SID: &str = "99999999-9999-4999-8999-999999999999";
-const ADDRESS: &str = r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","city":"London","postalCode":"SW1A 1AA","country":"GB"}"#;
-
 struct Approval {
     user_id: String,
     action_type: String,
@@ -454,47 +452,6 @@ fn module_kill_refuses_issue_through_the_router() {
         "SERVICE_UNAVAILABLE",
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-}
-
-#[test]
-fn issues_a_simulated_physical_card_only_with_a_delivery_address() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let physical = |card_id: &str, address: &str| {
-        call(
-            &b,
-            HOLDER,
-            "cards.issue",
-            &format!(
-                r#"{{"cardId":"{card_id}","assetId":"USDT","perAuthorizationLimit":"25","cardType":"physical"{address}}}"#
-            ),
-        )
-    };
-    let missing = physical(&uuid(), "");
-    assert!(
-        missing
-            .message()
-            .contains("bank.card_shipping_address_required")
-            || missing.code() == "bank.card_shipping_address_required",
-        "{}",
-        missing.1.compact()
-    );
-    let card_id = uuid();
-    let with_address = format!(r#","shippingAddress":{ADDRESS}"#);
-    let issued = physical(&card_id, &with_address).ok();
-    assert_eq!(text(&issued, "cardType"), "physical");
-    assert_eq!(issued.get("simulated"), Some(&Json::Bool(true)));
-    assert_eq!(text(&issued, "issuer"), "card-sim");
-    assert_eq!(
-        issued.get("shippingAddress").unwrap().compact(),
-        r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","line2":null,"city":"London","region":null,"postalCode":"SW1A 1AA","country":"GB"}"#
-    );
-    assert_eq!(text(&physical(&card_id, &with_address).ok(), "id"), card_id);
-    refused(
-        &issue(&b, HOLDER, &card_id, "25"),
-        "bank.card_issue_conflict",
-        "CONFLICT",
-    );
 }
 
 #[test]

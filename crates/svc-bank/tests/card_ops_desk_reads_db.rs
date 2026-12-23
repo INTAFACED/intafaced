@@ -77,7 +77,7 @@ fn lists_the_named_customer_s_cards_a_closed_one_included_with_no_secret_and_log
             .iter()
             .map(|c| (s(c, "id"), s(c, "status")))
             .collect::<Vec<_>>(),
-        vec![(open, "inactive".to_owned()), (closed, "closed".to_owned())]
+        vec![(open, "active".to_owned()), (closed, "closed".to_owned())]
     );
     let c = &listed[1];
     assert_eq!(

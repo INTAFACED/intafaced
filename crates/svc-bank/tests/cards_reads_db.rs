@@ -227,7 +227,7 @@ impl Bank {
         self.db
             .client()
             .execute(
-                "UPDATE bank.cards SET settlement_asset_id = $2 WHERE id = $1::text::uuid",
+                "UPDATE bank.cards SET settlement_asset_id = COALESCE($2, asset_id) WHERE id = $1::text::uuid",
                 &[&id, &settlement],
             )
             .unwrap();

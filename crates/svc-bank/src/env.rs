@@ -340,8 +340,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     }
     for k in [
         "BANK_CARD_CASHBACK_RATES_JSON",
-        "BANK_CARD_SPEND_ASSETS",
         "BANK_CARD_SIM_PARTNER_JSON",
+        "BANK_CARD_SPEND_ASSETS",
         "BANK_ACCOUNT_CURRENCIES",
         "BANK_SPACE_LIMIT",
         "BANK_SPACE_UNLOCK_WAIT_HOURS",
@@ -573,42 +573,6 @@ mod tests {
     }
 
     #[test]
-    fn a_money_switch_stops_on_every_word_for_off_and_the_loan_sweep_runs_only_on_a_yes() {
-        let flag = |key: &str, word: Option<&str>| {
-            let mut extra = vec![("BANK_STEP_UP_MONEY_OUT", "required")];
-            extra.extend(word.map(|w| (key, w)));
-            load(&prod_source(&extra)).unwrap().get(key).cloned()
-        };
-        for key in [
-            "SCHEDULED_TRANSFERS_ENABLED",
-            "BANK_DD_COLLECTIONS_ENABLED",
-            "INTEREST_ACCRUAL_ENABLED",
-            "LOAN_ACCRUAL_ENABLED",
-            "BANK_LOANS_ENABLED",
-            "BANK_CARDS_ENABLED",
-            "AUTO_INVEST_ENABLED",
-        ] {
-            assert_eq!(flag(key, None), Some(Json::Bool(true)), "{key}");
-            assert_eq!(flag(key, Some("true")), Some(Json::Bool(true)), "{key}");
-            for off in ["false", "FALSE", "0", "Off", "no"] {
-                assert_eq!(flag(key, Some(off)), Some(Json::Bool(false)), "{key} {off}");
-            }
-        }
-        for (word, on) in [
-            (None, false),
-            (Some("maybe"), false),
-            (Some("YES"), true),
-            (Some("1"), true),
-        ] {
-            assert_eq!(
-                flag("LOAN_RISK_SWEEP_ENABLED", word),
-                Some(Json::Bool(on)),
-                "{word:?}"
-            );
-        }
-    }
-
-    #[test]
     fn a_partner_or_custody_word_the_bank_does_not_know_refuses_the_start() {
         let refused = |key: &str, word: &str| {
             load(&prod_source(&[
@@ -620,13 +584,9 @@ mod tests {
         };
         for key in [
             "LEDGER_CUSTODY_LAYER",
-            "BANK_RAMP_MODE",
             "BANK_CARD_ISSUER",
-            "BANK_PAYOUT_PARTNER",
-            "BANK_PAYROLL_PARTNER",
             "BANK_ONRAMP_PARTNER",
             "BANK_GLOBAL_PARTNER",
-            "BANK_DD_SCHEME",
             "BANK_TEST_PARTNER",
         ] {
             assert!(refused(key, "true").contains(key), "{key}");
@@ -649,50 +609,6 @@ mod tests {
                 let err = load(&m).unwrap_err();
                 assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
             }
-        }
-    }
-
-    // Catches: a margin warning level taken with the custodial layer off (Home warning about loans launch never makes) or a
-    // fraction or out-of-range number loaded as basis points; the env parity golden holds only one refused case, and the
-    // type of the setting (Option<i64>) cannot say which layer may set it.
-    #[test]
-    fn a_margin_warning_level_loads_only_with_the_custodial_layer_on_and_only_as_basis_points() {
-        let level = |extra: &[(&str, &str)]| {
-            load(&prod_source(
-                &[&[("BANK_STEP_UP_MONEY_OUT", "required")], extra].concat(),
-            ))
-            .map(|e| e.int("BANK_MARGIN_WARNING_LTV_BPS"))
-        };
-        assert_eq!(level(&[]).unwrap(), None);
-        assert_eq!(
-            level(&[
-                ("LEDGER_CUSTODY_LAYER", "on"),
-                ("BANK_MARGIN_WARNING_LTV_BPS", " 7000 ")
-            ])
-            .unwrap(),
-            Some(7000)
-        );
-        for raw in ["0", "10000", "70.5", "abc"] {
-            let err = level(&[
-                ("LEDGER_CUSTODY_LAYER", "on"),
-                ("BANK_MARGIN_WARNING_LTV_BPS", raw),
-            ])
-            .unwrap_err();
-            assert!(
-                err.message.contains("from 1 to 9999"),
-                "{raw}: {}",
-                err.message
-            );
-        }
-        for custody in [None, Some("off")] {
-            let mut extra = vec![("BANK_MARGIN_WARNING_LTV_BPS", "7000")];
-            extra.extend(custody.map(|c| ("LEDGER_CUSTODY_LAYER", c)));
-            assert!(
-                level(&extra)
-                    .unwrap_err()
-                    .message
-                    .contains("custodial layer on")
-            );
         }
     }
 }

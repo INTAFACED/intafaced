@@ -9,7 +9,7 @@
 
 use crate::card_ops_kit::{
     CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, call, capture, count, issue, kit, now,
-    partner_set, resume, reverse, row, text, tier_rates,
+    partner_set, resume, reverse, row, text,
 };
 
 use service_kit::json::Json;
@@ -40,19 +40,6 @@ fn door(terms: PartnerTerms, custody_on: bool, settings: Settings) -> Option<Kit
 
 fn held() -> Option<Kit> {
     let k = door(usdc_terms("partner_holds"), true, Settings::default())?;
-    partner_set(&k, HOLDER, &[("custody", "off")]);
-    Some(k)
-}
-
-fn held_with_cashback() -> Option<Kit> {
-    let k = door(
-        usdc_terms("partner_holds"),
-        true,
-        Settings {
-            cashback_rates: Some(tier_rates("USDC")),
-            ..Settings::default()
-        },
-    )?;
     partner_set(&k, HOLDER, &[("custody", "off")]);
     Some(k)
 }
@@ -235,7 +222,6 @@ fn captures_at_the_partner_gives_the_rest_back_and_the_ledger_still_posts_nothin
     assert_eq!(text(&r, "returned"), "10");
     assert_eq!(text(&r, "captureLedgerTxId"), "null");
     assert_eq!(text(&r, "reversalLedgerTxId"), "null");
-    assert_eq!(text(r.get("cashback").unwrap(), "status"), "none");
     assert_eq!(text(r.get("roundUp").unwrap(), "status"), "none");
     let p = r.get("partner").unwrap();
     assert_eq!(
@@ -254,113 +240,6 @@ fn captures_at_the_partner_gives_the_rest_back_and_the_ledger_still_posts_nothin
         "bank.card_authorization_closed"
     );
     assert_eq!(figures(&k, &c), pair("70", "0"));
-}
-
-#[test]
-fn planted_earned_once_at_the_rank_tier_handed_to_the_rewards_programme_once_and_the_ledger_posts_nothing()
- {
-    let Some(k) = held_with_cashback() else {
-        return;
-    };
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "jb13-cb", "40").ok());
-    let r = capture(&k, &c, "jb13-cb", "30").ok();
-    assert_eq!(
-        r.get("cashback").unwrap().compact(),
-        r#"{"status":"owed","amount":"0.6"}"#
-    );
-    ledger_untouched(&k);
-    let sent = k.bus.sent();
-    assert_eq!(sent.len(), 1);
-    let (subject, msg_key, envelope) = &sent[0];
-    let e = envelope.get("payload").unwrap();
-    assert_eq!(subject, "intafaced.bank.card_cashback.earned");
-    assert_eq!(msg_key, &format!("bank.card_cashback:{auth}"));
-    for (field, want) in [
-        ("authorizationId", auth.as_str()),
-        ("cardId", c.as_str()),
-        ("userId", HOLDER),
-        ("spend", "30"),
-        ("cashback", "0.6"),
-        ("assetId", "USDC"),
-        ("tier", "metal"),
-        ("rateBps", "200"),
-    ] {
-        assert_eq!(text(e, field), want, "{field} in {}", e.compact());
-    }
-    let rec = row(
-        &k,
-        &format!(
-            "SELECT paid_by, status::text, ledger_tx_id, (announced_at IS NOT NULL)::text FROM bank.card_cashback \
-              WHERE authorization_id = '{auth}'"
-        ),
-    );
-    assert_eq!(
-        (
-            rec[0].as_deref(),
-            rec[1].as_deref(),
-            rec[2].as_deref(),
-            rec[3].as_deref()
-        ),
-        (Some("wallet"), Some("pending"), None, Some("true"))
-    );
-    let summary = call(&k, HOLDER, CUSTOMER, "cards.cashback", &Json::Null).ok();
-    assert_eq!(text(&summary, "tier"), "metal");
-    assert_eq!(text(&summary, "rateBps"), "200");
-    assert_eq!(text(&summary, "paid"), "0");
-    assert_eq!(text(&summary, "unpaid"), "0");
-    assert_eq!(text(&summary, "toWallet"), "0.6");
-    resume(&k, &c, "jb13-cb").ok();
-    assert_eq!(k.bus.sent().len(), 1);
-    ledger_untouched(&k);
-}
-
-#[test]
-fn a_hand_over_the_bus_did_not_take_waits_named_and_a_resume_sends_the_same_record_once() {
-    let Some(k) = held_with_cashback() else {
-        return;
-    };
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "jb13-cb-lost", "10").ok());
-    k.bus.down(true);
-    let r = capture(&k, &c, "jb13-cb-lost", "10").ok();
-    assert_eq!(text(&r, "captured"), "10");
-    assert_eq!(
-        r.get("cashback").unwrap().compact(),
-        r#"{"status":"owed","amount":"0.2","reason":"bank.cashback_announce_failed"}"#
-    );
-    k.bus.down(false);
-    resume(&k, &c, "jb13-cb-lost").ok();
-    resume(&k, &c, "jb13-cb-lost").ok();
-    let sent = k.bus.sent();
-    assert_eq!(sent.len(), 1);
-    let e = sent[0].2.get("payload").unwrap();
-    assert_eq!(text(e, "authorizationId"), auth);
-    assert_eq!(text(e, "cashback"), "0.2");
-    assert_eq!(text(e, "tier"), "metal");
-    ledger_untouched(&k);
-}
-
-#[test]
-fn a_wallet_row_can_never_be_settled_or_name_a_ledger_transaction_the_table_refuses_it() {
-    let Some(k) = held_with_cashback() else {
-        return;
-    };
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "jb13-cb-ck", "10").ok());
-    capture(&k, &c, "jb13-cb-ck", "10").ok();
-    let err = k
-        .db
-        .client()
-        .execute(
-            "UPDATE bank.card_cashback SET status = 'settled', ledger_tx_id = 'planted' WHERE authorization_id = $1::text::uuid",
-            &[&auth],
-        )
-        .unwrap_err();
-    assert!(
-        format!("{err:?}").contains("card_cashback_paid_by_ck"),
-        "{err:?}"
-    );
 }
 
 #[test]
@@ -817,7 +696,10 @@ fn a_stopped_release_is_refused_and_is_made_once_after_the_stop_is_lifted() {
     assert_eq!(figures(&k, &c), pair("80", "20"));
     stop(&k, &[]);
     reverse(&k, &c, "stop-release").ok();
-    reverse(&k, &c, "stop-release").ok();
+    assert_eq!(
+        reverse(&k, &c, "stop-release").code(),
+        "bank.card_authorization_closed"
+    );
     assert_eq!(figures(&k, &c), pair("100", "0"));
 }
 

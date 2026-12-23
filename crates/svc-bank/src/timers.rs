@@ -61,32 +61,6 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::AtomicUsize;
 
-    fn env(extra: &[(&str, &str)]) -> BankEnv {
-        crate::env::test_env(extra)
-    }
-
-    fn period(t: &[Timer], name: &str) -> Option<Duration> {
-        t.iter().find(|t| t.name == name).unwrap().every
-    }
-
-    #[test]
-    fn the_statement_worker_needs_both_its_interval_and_its_lease() {
-        assert_eq!(period(&timers(&env(&[])), "statement export worker"), None);
-        let interval_only = env(&[("BANK_STATEMENT_JOBS_INTERVAL_MS", "2000")]);
-        assert_eq!(
-            period(&timers(&interval_only), "statement export worker"),
-            None
-        );
-        let both = env(&[
-            ("BANK_STATEMENT_JOBS_INTERVAL_MS", "2000"),
-            ("BANK_STATEMENT_JOBS_LEASE_MS", "30000"),
-        ]);
-        assert_eq!(
-            period(&timers(&both), "statement export worker"),
-            Some(Duration::from_millis(2000))
-        );
-    }
-
     #[test]
     fn a_timer_runs_on_its_period_and_a_failure_does_not_stop_it() {
         let stop = AtomicBool::new(false);

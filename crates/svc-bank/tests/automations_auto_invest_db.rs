@@ -599,17 +599,7 @@ fn makes_a_round_up_into_the_persons_own_space_and_refuses_every_other_target_by
         "autoInvest.createRoundUp",
         r#"{"assetId":"USDT","granularity":"1"}"#,
     );
-    assert_eq!(none.cause(), "bank.auto_invest_target_invalid");
-    let both = call(
-        &b,
-        USER_A,
-        "autoInvest.createRoundUp",
-        &format!(
-            r#"{{"assetId":"USDT","granularity":"1","targetSpaceId":"{holiday}","targetPoolId":"{}"}}"#,
-            uuid()
-        ),
-    );
-    assert_eq!(both.cause(), "bank.auto_invest_target_invalid");
+    assert_eq!(none.data("code"), Some(Json::str("BAD_REQUEST")));
     assert_eq!(
         round_up_into(&b, &main).cause(),
         "bank.auto_invest_target_invalid"

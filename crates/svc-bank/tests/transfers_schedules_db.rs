@@ -780,7 +780,7 @@ fn schedule(b: &Bank, user: &str, o: &Order<'_>) -> Answer {
 fn executions(b: &Bank, schedule: &str) -> Vec<Json> {
     b.db.client()
         .query(
-            "SELECT occurrence, amount::text, status::text, ledger_tx_id, rejection_code \
+            "SELECT occurrence, trim_scale(amount)::text, status::text, ledger_tx_id, rejection_code \
              FROM bank.transfer_executions WHERE schedule_id = $1::text::uuid ORDER BY occurrence",
             &[&schedule],
         )

@@ -2837,14 +2837,14 @@ fn the_router_answers_each_refusal_as_activity_failure_does() {
         ("INTERNAL_SERVER_ERROR", Some("22P02"))
     );
     let e = failure(bank(
-        "bank.activity_filter_limit_unset",
-        "Saved filter page size is required; blank is not 50",
+        "bank.value_range_invalid",
+        "The range ends before it starts",
     ));
     assert_eq!(
         (e.code, e.message.as_str()),
         (
             "BAD_REQUEST",
-            "Saved filter page size is required; blank is not 50 (bank.activity_filter_limit_unset)"
+            "The range ends before it starts (bank.value_range_invalid)"
         )
     );
 }
