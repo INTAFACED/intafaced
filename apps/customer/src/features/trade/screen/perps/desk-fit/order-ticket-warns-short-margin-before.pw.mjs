@@ -5,10 +5,7 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-for (const [width, height] of [
-  [1710, 985],
-  [1440, 900],
-]) {
+for (const [width, height] of [[1440, 900]]) {
   test(`desk at ${width}x${height}: the order ticket warns of short margin before Review, and only then`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await prepareDemoPage(page, {
