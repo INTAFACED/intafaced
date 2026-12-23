@@ -287,6 +287,13 @@ if (!available) {
       expect(await state()).toEqual({ status: 'frozen', version: '3' });
     });
 
+    it('cannot turn a closed account into a restorable frozen identity', async () => {
+      await db.sql`UPDATE users SET status = 'closed' WHERE id = ${target}`;
+      expect(await controls.change(first, command())).toMatchObject({ outcome: 'noop' });
+      expect(await controls.change(first, command('restore'))).toMatchObject({ code: 'restore.not_permitted' });
+      expect(await state()).toEqual({ status: 'closed', version: '0' });
+    });
+
     it('a freeze records one staff freeze row under its audit id; the relay announces it once; a repeat or a restore records none (J-ops-console-04 #1)', async () => {
       const freezes = async () =>
         db.sql<

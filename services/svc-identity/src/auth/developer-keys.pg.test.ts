@@ -295,6 +295,28 @@ if (!available) {
       expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
     });
 
+    it('lets a passkey that has not been used yet through only to a step-up that verifies it', async () => {
+      passkeyRule = true;
+      const s = await register();
+      const c = await caller(s);
+      const enrolled = { credentialId: 'cred-1', publicKey: 'pk', counter: 0 };
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([enrolled])} WHERE id = ${s.userId}`;
+      const p = await proof(s);
+      await expect(c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p })).rejects.toMatchObject({
+        code: 'PRECONDITION_FAILED',
+        message: expect.stringContaining('[auth.passkey_verify_unavailable]'),
+      });
+      expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
+      await expect(c.developerKeys.create(ask(s.userId, 'bot-1'))).rejects.toMatchObject({
+        code: 'PRECONDITION_FAILED',
+        message: expect.stringContaining('[auth.step_up_required]'),
+      });
+      expect(await keysOf(s.userId)).toHaveLength(0);
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }])} WHERE id = ${s.userId}`;
+      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p });
+      expect(made.key).toMatch(/^ifc_/);
+    });
+
     it('refuses while no rate budget is set for a live key (no tiers, no base tier, or no per-user budget): no key is issued (J-cex-spot-15 #7)', async () => {
       const s = await register();
       const c = await caller(s);
