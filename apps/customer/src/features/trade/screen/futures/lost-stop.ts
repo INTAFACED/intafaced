@@ -62,6 +62,7 @@ export function lostStop(
     (p) =>
       p.status === 'cancelled' &&
       !ENDED_WITH_POSITION.has(p.cancelReason ?? '') &&
+      (p.cancelReason !== 'entry_ended' || began.orders.has(p.parentClientOrderId ?? '')) &&
       p.placedAt !== null &&
       (Date.parse(p.placedAt) >= began.start || (p.parentClientOrderId !== null && began.orders.has(p.parentClientOrderId))),
   );

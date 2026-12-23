@@ -1783,6 +1783,7 @@ function compareTid(x: string, y: string): number {
 
 export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
   if (venueStatus === 'selfTradeCanceled') return { ...order, cancelReason: 'self_trade' };
+  if (venueStatus === 'scheduledCancel') return { ...order, cancelReason: 'scheduled_cancel' };
   return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
 }
 

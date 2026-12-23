@@ -76,6 +76,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Item still open': 'Nothing was closed: the position is still {size} {base} {side}.',
   'Item cancelled closed': 'Cancelled: the position it closed is gone.',
   'Item cancelled linked': 'Cancelled: its linked take profit or stop loss filled first.',
+  'Item cancelled entry': 'Cancelled: the entry it was attached to ended before it had filled whole.',
   'Item cancelled': 'Cancelled.',
   'Item attached': 'Attached to its entry order.',
   Cancel: 'Cancel',

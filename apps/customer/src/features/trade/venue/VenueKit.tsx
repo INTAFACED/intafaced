@@ -628,7 +628,7 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
     price: priced(o.trigger.price),
     source: word(t, 'source', o.trigger.source),
   };
-  if (entry && o.cancelReason === 'margin') return t('entry_margin', said);
+  if (entry && o.cancelReason === 'margin') return t(o.status === 'rejected' ? 'entry_margin_refused' : 'entry_margin', said);
   if (entry && o.trigger.state === 'waiting') {
     if (ended) return t('entry_ended', said);
     return o.type === 'market' ? t('entry_waiting_market', said) : t('entry_waiting_limit', { ...said, limit: priced(o.price) });

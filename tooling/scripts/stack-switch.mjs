@@ -9,7 +9,8 @@ const isCode = (name) => !/\.(map|d\.ts|tsbuildinfo)$/.test(name) && !/\.test\.m
 
 /**
  * What a part of the stack runs on, as one mark: a part restarts only when its own mark moves. A TypeScript service runs on its
- * built files, those of the workspace packages under it, the lockfile and its start settings; a Rust one on its own sources.
+ * built files, those of the workspace packages under it, the lockfile and its start settings; a Rust one on its own sources. The
+ * names of its database steps count too: a step runs only when its service goes along, so a version may add one and nothing else.
  */
 export function buildMarks(repo) {
   const kept = new Map();
@@ -52,16 +53,21 @@ export function buildMarks(repo) {
   };
   const mark = (...parts) => crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
   const settings = (name) => hashOf(`tooling/scripts/local-stack-services/${name}.mjs`);
+  const tables = (at) => sqlFiles(path.join(repo, at)).sort().join('\n');
   return {
     service: (name) =>
       once(`service ${name}`, () =>
         mark(
           settings(name),
+          tables(`services/svc-${name}/drizzle`),
           hashOf('pnpm-lock.yaml'),
           ...[...withPackages(`services/svc-${name}`)].map((dir) => hashOf(`${dir}/dist`) + hashOf(`${dir}/package.json`)),
         ),
       ),
-    rust: (name) => once(`rust ${name}`, () => mark(settings(name), hashOf(`crates/svc-${name}/dist/stack-bin-inputs.sha256`))),
+    rust: (name) =>
+      once(`rust ${name}`, () =>
+        mark(settings(name), tables(`crates/svc-${name}/migrations`), hashOf(`crates/svc-${name}/dist/stack-bin-inputs.sha256`)),
+      ),
     /** The stack's own servers: the Customer and invitation sites, the TEST venue and its neighbours. */
     script: () => once('script', () => mark(hashOf('tooling/scripts'), hashOf('apps/customer/deployment'))),
   };
