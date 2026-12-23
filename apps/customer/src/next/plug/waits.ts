@@ -78,4 +78,16 @@ export interface Leaving {
   bare: readonly MarketId[];
   /** The one press that helps most. */
   fix: Draft | null;
+  /** Whether the account can be left alone until this time tomorrow. Missing while it is still being read. */
+  walk?: Walk;
+}
+/** "Can I walk away?" Anything but `go` is a no, and what can't be known is never a `go`. */
+export interface Walk {
+  is: 'go' | 'not yet' | 'cant tell';
+  /** "Not yet" */
+  words: string;
+  /** The worst thing that is missing, or why it holds. */
+  line: string;
+  /** The one press that repairs it. After that the answer names the next. */
+  fix: Draft | null;
 }

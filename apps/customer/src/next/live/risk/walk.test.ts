@@ -1,0 +1,336 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { str } from '../../../data/decimal';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
+import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/storm.testkit';
+import type { Answer } from '../../night/answer';
+import type { Store } from '../store';
+import type { MarketRules, Own } from './walk';
+
+// our reading of the account waits for the browser's own sign-in and wallet
+vi.stubGlobal('window', new EventTarget());
+const { walkOf } = await import('./walk');
+
+const symbolOf = (coin: string) => (/^[@#]|\//.test(coin) ? coin : `${coin}-PERP`);
+/** A made-up account of the night, as our own services would show it. */
+function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
+  const { account, look, book } = x.reading();
+  const { terms } = account;
+  const all = account.places.flatMap(({ positions }) => positions);
+  const profit = all.reduce((sum, one) => sum + one.profit, 0n);
+  return {
+    now: NOW,
+    at: account.atMs,
+    pricedAt: NOW,
+    positions: all.map((one) => ({
+      symbol: symbolOf(one.coin),
+      side: one.side,
+      size: str(one.size),
+      entryPrice: '1',
+      markPrice: str(look.mark(one.coin)!),
+      unrealisedPnl: str(one.profit),
+      marginMode: one.marginOwn ? 'isolated' : 'cross',
+      margin: str(one.marginOwn ? one.margin - one.profit : one.margin),
+      leverageBps: one.leverage * 10_000,
+      liquidationPrice: one.forcedClose === null ? { known: false, none: true } : { known: true, value: str(one.forcedClose) },
+    })) satisfies VenuePosition[],
+    orders: account.orders.map((one) => ({
+      venueOrderId: one.id,
+      venueClientOrderId: one.id,
+      symbol: symbolOf(one.coin),
+      side: one.side,
+      type: one.triggersLimit || one.trigger === null ? 'limit' : 'market',
+      timeInForce: 'GTC',
+      price: str(one.price),
+      amount: str(one.size),
+      filled: '0',
+      remaining: str(one.size),
+      averagePrice: null,
+      status: 'open',
+      locked: '0',
+      lockedAsset: 'USDC',
+      reduceOnly: one.closesOnly,
+      ...(one.trigger === null
+        ? {}
+        : {
+            trigger: {
+              price: str(one.trigger),
+              source: 'mark',
+              role: one.kind === 'stop' ? 'stop_loss' : one.kind === 'target' ? 'take_profit' : 'trailing',
+              state: 'waiting',
+              triggeredAt: null,
+              failure: null,
+            },
+          }),
+    })) satisfies VenueOrder[],
+    placedAt: new Map(account.orders.map((one) => [one.id, one.placedAtMs])),
+    markets: all.map(({ coin }) => {
+      const rules = look.market(coin)!;
+      return {
+        symbol: symbolOf(coin),
+        kind: 'perpetual',
+        baseAsset: coin,
+        quoteAsset: 'USD',
+        lotSize: '1',
+        marginModes: ['cross', 'isolated'],
+        marginTiers: {
+          known: true,
+          value: rules.steps.map((one) => ({
+            fromNotional: str(one.from),
+            maxLeverageBps: one.maxLeverage * 10_000,
+            maintenanceRate: '0',
+          })),
+        },
+        marginAccount: coin.includes(':')
+          ? { known: true, value: { name: 'TEST', collateralAsset: rules.money, marginMode: 'cross' } }
+          : { known: false },
+        takerFeeBps: { known: true, value: '4.5' },
+        mark: { known: true, value: str(look.mark(coin)!) },
+        funding: {
+          known: true,
+          value: { rate: str(look.live(coin)!.funding), intervalSeconds: 3_600, nextFundingAt: new Date(NOW).toISOString() },
+        },
+      } satisfies MarketRules;
+    }),
+    index: (market) => {
+      const at = look.live(market.replace(/-PERP$/, ''))?.index;
+      return at === undefined ? null : str(at);
+    },
+    book: (market) => {
+      const { bids, asks, atMs } = book(market.replace(/-PERP$/, ''))!;
+      const plain = (rows: typeof bids) => rows.map(({ price, size }) => ({ price: str(price), size: str(size) }));
+      return { bids: plain(bids), asks: plain(asks), at: atMs };
+    },
+    how: { mode: x.shares ? 'unified' : 'standard' },
+    crossEquity: x.shares ? null : str(account.places.find(({ list }) => list === '')!.equity),
+    dollars: terms.dollars === null ? null : { total: str(terms.dollars + profit), at: account.dollarsAtMs! },
+    programs: [],
+    ours: new Set(),
+    subAccountsInUse: 0,
+    loans: '0',
+    full: x.full.map(symbolOf),
+    sliced: [],
+    silent: () => false,
+    closed: () => null,
+    ...more,
+  };
+}
+const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
+
+/** 1 BTC bought at 100, on 20 dollars it shares with nothing: the exchange steps in where 20 + p − 100 = p ÷ 80, at 81.01. */
+const held = (more: Partial<Held> = {}): Held => ({
+  id: 'BTC',
+  size: 1,
+  mark: 100,
+  entry: 100,
+  leverage: 10,
+  shared: true,
+  own: 0,
+  funding: 0,
+  book: Array.from({ length: 20 }, (_, i) => [99.99 - i * 0.01, 1] as const),
+  ...more,
+});
+const stop = (at: number, more: Partial<Stop> = {}): Stop => ({
+  id: 'BTC',
+  at,
+  size: 0,
+  whole: true,
+  worst: at * 0.9,
+  type: 'market',
+  time: 1,
+  target: null,
+  ...more,
+});
+function long(stops: Stop[] = []): Exchange {
+  const x = new Exchange('person');
+  x.hours = 24;
+  x.cash[''] = 20;
+  x.held = [held()];
+  x.stops = stops;
+  return x;
+}
+/** The account once the one press went through, as the engine carries it out: one stop for all of it, or the orders gone. */
+function pressed(x: Exchange, fix: NonNullable<ReturnType<typeof walkOf>['fix']>): Exchange {
+  const y = x.copy();
+  if (fix.do === 'protect') {
+    const id = fix.market.replace(/-PERP$/, '');
+    const down = y.held.find((one) => one.id === id)!.size > 0;
+    const at = Number(fix.stop);
+    y.stops = [...y.stops.filter((one) => one.id !== id), stop(at, { id, worst: at * (down ? 0.9 : 1.1) })];
+  }
+  if (fix.do === 'cancel') y.closes = y.closes.filter((_, i) => !fix.orders.includes(String(5000 + i)));
+  return y;
+}
+
+// Catches: somebody who leaves on "You can go" and wakes up liquidated, and a press that says it repairs what it doesn't.
+describe('can I walk away', () => {
+  it('no stop: not yet, and the one press sets the stop the night names; then it is a yes', () => {
+    const walk = walkOf(ownOf(long()));
+    // 5 % away is nearer than half the way to 81.01
+    expect(walk).toEqual({
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'BTC has no stop.',
+      fix: { do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' },
+    });
+    expect(walkOf(ownOf(pressed(long(), walk.fix!)))).toMatchObject({ is: 'go', words: 'You can go', fix: null });
+  });
+
+  it('names how many more things are missing, and after the repair the next one', () => {
+    const x = long();
+    x.closes = [{ id: 'BTC', kind: 'limit', at: 110, size: 1, worst: 110, opens: true }];
+    const first = walkOf(ownOf(x));
+    expect(first).toMatchObject({ line: 'BTC has no stop. One more thing is missing.', fix: { do: 'protect' } });
+    const next = walkOf(ownOf(pressed(x, first.fix!)));
+    expect(next).toEqual({
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'An order for BTC waits and can open something while you’re away.',
+      fix: { do: 'cancel', market: 'BTC-PERP', orders: ['5000'] },
+    });
+    expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
+  });
+
+  it('never speaks of a ring, because nobody rings here', () => {
+    // 81.8 is 1 % from the liquidation: the night says there that this is too near for a ring
+    const x = long();
+    x.held = [held({ mark: 81.8, book: Array.from({ length: 20 }, (_, i) => [81.79 - i * 0.01, 1] as const) })];
+    expect(x.ask().why[0]?.words).toMatch(/too near for a ring/);
+    expect(walkOf(ownOf(x))).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+  });
+
+  it.each<[string, Partial<Own>, RegExp]>([
+    ['the newest read of the positions, orders or money failed', { at: null }, /can’t see the account/],
+    ['it is older than a minute', { at: NOW - 61_000 }, /can’t see the account/],
+    ['the prices are old', { pricedAt: null }, /BTC price is old/],
+    ['the book wasn’t read', { book: () => null }, /order book of BTC/],
+    [
+      'the lines we see don’t hold the position',
+      { book: () => ({ bids: [{ price: '99.9', size: '0.5' }], asks: [], at: NOW }) },
+      /order book of BTC/,
+    ],
+    ['the kind of margin wasn’t read', { how: null }, /counts its margin/],
+    ['the money behind it wasn’t read', { crossEquity: null }, /money behind your BTC position/],
+    ['the programs weren’t read', { programs: null }, /which programs/],
+    ['a program somebody else holds may trade', { programs: [{ address: '0xA', name: 'x', validUntil: null }] }, /1 program may trade/],
+    ['the sub-accounts weren’t read', { subAccountsInUse: null }, /sub-accounts/],
+    ['the loans weren’t read', { loans: null }, /loan/],
+    ['the full markets weren’t read', { full: null }, /markets are full/],
+    ['the orders worked off in pieces weren’t read', { sliced: null }, /piece by piece/],
+    ['the last order has no answer', { silent: () => true }, /last BTC order isn’t confirmed/],
+    ['its rules aren’t known', { markets: [] }, /isn’t a market I know/],
+  ])('can’t tell when %s', (_name, more, words) => {
+    const safe = long([stop(95)]);
+    expect(walkOf(ownOf(safe)).is).toBe('go');
+    expect(walkOf(ownOf(safe, more))).toEqual({
+      is: 'cant tell',
+      words: 'I can’t tell',
+      line: expect.stringMatching(words),
+      fix: null,
+    });
+  });
+
+  it('knows the programs INTAFACED holds for this person', () => {
+    const programs = [{ address: '0xAB', name: 'ours', validUntil: null }];
+    expect(walkOf(ownOf(long([stop(95)]), { programs, ours: new Set(['0xab']) })).is).toBe('go');
+  });
+
+  it('offers no press while the market takes none, or its last order has no answer', () => {
+    expect(walkOf(ownOf(long(), { closed: () => 'Trading is paused.' })).fix).toBeNull();
+    expect(walkOf(ownOf(long(), { silent: () => true }))).toMatchObject({ is: 'not yet', fix: null });
+  });
+
+  it('says nothing about a stop where the money behind it is on a list we don’t read', () => {
+    const x = long();
+    x.cash['xyz'] = 20;
+    x.held = [held({ id: 'xyz:NVDA' })];
+    x.stops = [stop(95, { id: 'xyz:NVDA' })];
+    expect(x.ask().is).toBe('go');
+    expect(walkOf(ownOf(x))).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the money behind your NVDA position.' });
+  });
+
+  it('nothing open is a yes', () => {
+    const x = long();
+    x.held = [];
+    expect(walkOf(ownOf(x))).toMatchObject({ is: 'go', fix: null });
+  });
+
+  it('a stop that belongs to an entry which hasn’t filled protects nothing', () => {
+    const own = ownOf(long([stop(95)]));
+    const waits = { ...own, orders: own.orders.map((one) => ({ ...one, waitsForEntry: true })) };
+    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+  });
+
+  it('a stop without a time counts as hanging on the smaller target beside it', () => {
+    const own = ownOf(long([stop(95, { whole: false, size: 1, target: { at: 110, size: 0.4 } })]));
+    expect(walkOf({ ...own, placedAt: new Map() }).is).toBe('not yet');
+  });
+});
+
+/** Shared positions on a list somebody else runs stand on money our reading doesn't show, unless the account shares all of it. */
+const readable = (x: Exchange) => x.shares || x.held.every(({ id, shared }) => !shared || !id.includes(':'));
+
+// Catches: a second set of rules growing here, so that the night says "Not yet" and the desk says "You can go" about the same account.
+describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s', (kind) => {
+  it('get the same answer here as in the night, and a repair takes its reason away', { timeout: 60_000 }, () => {
+    const seen = { go: 0, 'not yet': 0, 'cant tell': 0, ring: 0 };
+    let repaired = 0;
+    for (let done = 0; done < 60;) {
+      const any = random(kind);
+      any.hours = 24;
+      const x = done % 2 === 0 ? (edge(any, (y) => y.ask().is === 'go') ?? any) : any;
+      if (!readable(x) || x.forced().length > 0) continue;
+      done += 1;
+      const night = x.ask();
+      const walk = walkOf(ownOf(x));
+      expect(walk.is, JSON.stringify(x)).toBe(asked(night));
+      seen[walk.is] += 1;
+      if (walk.fix === null) continue;
+      repaired += 1;
+      const then = pressed(x, walk.fix).ask();
+      expect(
+        then.why.map(({ id }) => id),
+        JSON.stringify({ x, fix: walk.fix }),
+      ).not.toContain(night.why[0]!.id);
+    }
+    expect(Math.min(seen.go, seen['not yet'], repaired), JSON.stringify({ seen, repaired })).toBeGreaterThan(5);
+  });
+});
+
+// Catches: a list of orders that never came read as "no orders", which would make a yes out of a failure.
+describe('our own reading of it', () => {
+  const ME = '0xme';
+  it('is none while the orders are missing, and old once their newest read failed', async () => {
+    const { read, owner } = await import('../services');
+    const { ownListing } = await import('../account');
+    const { quotes } = await import('../market');
+    const { reading } = await import('./own');
+    const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
+    const at = NOW - 1_000;
+    const good = (value: unknown) => ({ data: { value }, failure: null, at });
+    const bad = { data: null, failure: { ok: false, reason: 'error', message: 'TEST' }, at: 0 };
+    const says = new Map<Store<unknown>, unknown>([
+      [owner, { address: ME, unknown: false }],
+      [ownListing, { value: [], at }],
+      [quotes, { is: 'known', value: {}, at }],
+    ]);
+    const put = (key: string, answer: unknown) => says.set(read(`${key}:${ME}`, none, 1e9), answer);
+    says.set(read(`p:${ME}:true`, none, 1e9), good([]));
+    put('b', good([]));
+    put('risk-mode', good({ mode: 'standard' }));
+    put('next-placed', good([]));
+    put('next-programs', good([]));
+    put('next-our-programs', good([]));
+    put('next-sub-accounts-in-use', good(0));
+    put('perps-account-summary', good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
+    const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
+    const about = { closed: () => null, silent: () => false, now: NOW };
+
+    put('o', good([]));
+    expect(reading(get, about)).toMatchObject({ at, orders: [], crossEquity: '20', subAccountsInUse: 0, programs: [] });
+    put('o', { ...good([]), failure: bad.failure });
+    expect(reading(get, about)).toMatchObject({ at: null });
+    put('o', bad);
+    expect(reading(get, about)).toBeNull();
+  });
+});

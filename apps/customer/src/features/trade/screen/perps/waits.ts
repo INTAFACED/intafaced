@@ -20,7 +20,7 @@ export function askOf(plan: WaitPlan): DeskAsk | null {
   if (plan.do === 'close') return { kind: 'close', symbol: plan.symbol, side: plan.side, percent: plan.percent };
   if (plan.do === 'stop') return { kind: 'stop', symbol: plan.symbol, side: plan.side, price: plan.price };
   if (plan.stop || plan.target || 'risk' in plan) return null;
-  const { do: _, ...order } = plan;
+  const { do: _do, stop: _stop, target: _target, ...order } = plan;
   return { kind: 'order', ...order };
 }
 

@@ -1,3 +1,10 @@
+/** An exit as it was typed: a price, a percent away from the entry, or for a target a multiple of what the stop loses. */
+export interface AskedExit {
+  readonly unit: 'price' | 'percent' | 'r';
+  readonly text: string;
+}
+export type HeldLeg = { readonly symbol: string; readonly side: 'long' | 'short' };
+
 /** `wait` is the waiting order an ask came from. It counts as answered only once its review can be read. */
 export type DeskAsk = { wait?: string } & Ask;
 type Ask =
@@ -8,14 +15,24 @@ type Ask =
       size?: string;
       value?: string;
       price?: string;
+      /** The most it may lose at its stop, fees included. The ticket works the size out from it. */
+      risk?: string;
+      stop?: AskedExit;
+      target?: AskedExit;
       /** The size follows from `risk` at `price`, the worst price it may fill at, and the order never goes without this stop. */
       take?: { risk: string; stop: string; target: string | null };
     }
   | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
   | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
+  | { kind: 'breakeven'; symbol: string; side: 'long' | 'short'; closes?: number }
+  | { kind: 'flip'; symbol: string; side: 'long' | 'short' }
+  | { kind: 'close-many'; legs: readonly HeldLeg[]; keeps: string | null }
   | { kind: 'cancel'; name: string; ids: readonly string[] }
   | { kind: 'cancel'; symbol: string }
   | { kind: 'alert'; symbol: string; price?: string; crosses?: 'above' | 'below' };
+
+/** An order that must reach the ticket whole: without its stop it is another order. */
+export const isWholeTrade = (ask: DeskAsk | null): boolean => ask?.kind === 'order' && Boolean(ask.risk || ask.stop || ask.target);
 
 const KEPT_FOR_A_DESK_STILL_OPENING_MS = 20_000;
 
