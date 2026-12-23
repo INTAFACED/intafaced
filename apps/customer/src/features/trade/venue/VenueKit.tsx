@@ -41,7 +41,7 @@ import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
-export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { knownText, outcomeText, partialEnd, refusedText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 export function Known({
