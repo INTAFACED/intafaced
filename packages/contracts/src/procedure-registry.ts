@@ -2385,6 +2385,8 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_NOTICE_STATUS,
   m_notify_notify_procedures.NOTIFY_ALERTS,
   m_notify_notify_procedures.NOTIFY_CREATE_ALERT,
+  m_notify_notify_procedures.NOTIFY_CREATE_WAIT,
+  m_notify_notify_procedures.NOTIFY_ANSWER_WAIT,
   m_notify_notify_procedures.NOTIFY_CANCEL_ALERT,
   m_notify_notify_procedures.NOTIFY_EVALUATE_ALERT,
   m_notify_notify_procedures.NOTIFY_CATEGORY_PREFS,

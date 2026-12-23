@@ -1,3 +1,4 @@
+import type { AlertWait, WaitDraft } from '@intafaced/contracts/alert-wait';
 import type { AlertPlan } from './owner-values.js';
 import {
   type SourcedAlertKind,
@@ -127,6 +128,8 @@ export type PriceAlert = {
   readonly webhookUrl: string | null;
   readonly checkedAt?: Date | null;
   readonly unwatched?: AlertUnwatchedSpan | null;
+  /** What to prepare when it happens. Such an alert is a waiting order: it fires once and is never edited. */
+  readonly wait?: AlertWait | null;
 };
 
 export type AlertUnwatchedSpan = { readonly from: Date; readonly to: Date };
@@ -169,6 +172,7 @@ export type CreatePriceAlertInput = {
   readonly webhookUrl?: string | null;
   readonly maxOpen?: number;
   readonly plan?: AlertPlan;
+  readonly wait?: WaitDraft;
 };
 
 export type MarkQuote =

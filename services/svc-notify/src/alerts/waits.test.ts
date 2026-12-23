@@ -1,0 +1,220 @@
+import type { WaitDraft } from '@intafaced/contracts/alert-wait';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderInboxCopy } from '../channels/render.js';
+import { NotifyService } from '../notify-service.js';
+import { MemoryNotifyStore } from '../store.js';
+import { AlertService } from './service.js';
+import { MemoryAlertStore } from './store.js';
+import { TEST_ALERT_LIMITS } from './test-limits.js';
+import type { VenueMarkSource } from './venue-http-mark.js';
+import type { HeldPosition, VenueCandleRead } from './waits.js';
+
+const START = Date.parse('2026-12-13T10:20:00.000Z');
+const HOUR = 3_600;
+const at = (seconds: number) => new Date(START + seconds * 1_000);
+/** Seconds from the start until the first hour closes, at 11:00. */
+const CLOSE = 40 * 60;
+const USER = 'u1';
+const OWNER = '0x1111111111111111111111111111111111111111';
+const HALF: WaitDraft = {
+  sentence: 'if btc closes the hour below 44k, close half',
+  frame: '1h',
+  plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+  owner: OWNER,
+  held: '0.25',
+};
+const REACHED: WaitDraft = { ...HALF, sentence: 'if btc hits 44k, close half', frame: null };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: START });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function rig(store = new MemoryAlertStore(), inbox = new MemoryNotifyStore()) {
+  const world = {
+    price: '45000' as string | null,
+    /** The hour candles by when they open, in seconds from the start; null when nobody can read them. */
+    hours: new Map<number, string>() as Map<number, string> | null,
+    minutes: [] as VenueCandleRead[],
+    held: { side: 'long', size: '0.25' } as HeldPosition | null | 'unknown',
+    now: at(0),
+  };
+  const venue: VenueMarkSource = {
+    kind: 'live',
+    listing: async () => 'listed',
+    quote: async () =>
+      world.price === null ? { kind: 'unavailable', reason: 'refused' } : { kind: 'ok', price: world.price, at: world.now },
+    candles: async (_symbol, interval, { since, before }) => {
+      if (world.hours === null) return { kind: 'unavailable', detail: 'down' };
+      const all =
+        interval === '1m' ? world.minutes : [...world.hours].map(([open, close]) => ({ openAt: at(open), high: '99999', low: '1', close }));
+      return { kind: 'ok', asOf: world.now, candles: all.filter((one) => one.openAt >= since && one.openAt < before) };
+    },
+  };
+  const alerts = new AlertService(
+    store,
+    { kind: 'live', quote: async () => ({ kind: 'unavailable', reason: 'refused' }) },
+    new NotifyService(inbox, { fanoutEnabled: true }),
+    undefined,
+    { ...TEST_ALERT_LIMITS, triggerLogDays: 30 },
+  );
+  alerts.attachVenueMarks(venue);
+  alerts.attachPositions(async () => world.held);
+  const make = (wait: WaitDraft, expiresAt?: Date) =>
+    alerts.create(
+      {
+        userId: USER,
+        marketId: 'BTC-PERP',
+        marketKind: 'venue',
+        direction: 'below',
+        condition: 'less_than',
+        targetPrice: '44000',
+        wait,
+        expiresAt,
+      },
+      at(0),
+    );
+  const look = async (seconds: number) => {
+    world.now = at(seconds);
+    vi.setSystemTime(world.now);
+    return (await alerts.evaluateDueAlerts(world.now)).fired;
+  };
+  const watch = async (from: number, to: number) => {
+    let fired = 0;
+    for (let s = from; s <= to; s += 30) fired += await look(s);
+    return fired;
+  };
+  const messages = async () =>
+    (await inbox.list({ userId: USER, limit: 20, unreadOnly: false })).items.map((one) => ({
+      ...renderInboxCopy(one, 'en'),
+      href: one.href,
+    }));
+  return { alerts, world, make, look, watch, messages, store, inbox };
+}
+
+describe('an order that waits for a candle to close', () => {
+  // Catches: the live price setting it off before the hour is over, a close exactly at the price, or a second question.
+  it('asks once, on the finished candle and never on the live price', async () => {
+    const { alerts, world, make, look, watch, messages } = rig();
+    const { id } = await make(HALF);
+    world.price = '43000';
+    world.hours!.set(CLOSE - HOUR, '43000');
+    expect(await watch(3, CLOSE + 3)).toBe(0);
+    world.hours!.set(CLOSE - HOUR, '44000');
+    expect(await watch(CLOSE + 6, CLOSE + HOUR)).toBe(0);
+    world.hours!.set(CLOSE, '43999.5');
+    expect(await look(CLOSE + HOUR + 6)).toBe(1);
+    expect(await watch(CLOSE + HOUR + 9, CLOSE + 2 * HOUR + 30)).toBe(0);
+
+    const [message, ...more] = await messages();
+    expect(more).toEqual([]);
+    expect(message!.body).toBe(
+      'BTC closed the hour at 43999.5, below 44000. You asked: “if btc closes the hour below 44k, close half”. Nothing is sent until you confirm.',
+    );
+    expect(message!.href).toBe(`/trade/futures?symbol=BTC-PERP&wait=${id}`);
+    expect((await alerts.get(USER, id))?.wait?.fired).toEqual({ price: '43999.5', at: at(CLOSE + HOUR).toISOString(), late: null });
+    await expect(alerts.setActive(USER, id, true, at(CLOSE + 3 * HOUR))).rejects.toMatchObject({ code: 'alert.not_editable' });
+  });
+
+  // Catches: a new version or an outage that loses the close, or that reports it as if somebody had been watching.
+  it('finds the close it missed while it was down, and says that it comes late', async () => {
+    const before = rig();
+    await before.make(HALF);
+    await before.watch(3, 60);
+    const { world, look, messages } = rig(before.store, before.inbox);
+    world.hours = new Map([
+      [CLOSE - HOUR, '43500'],
+      [CLOSE, '46000'],
+    ]);
+    expect(await look(CLOSE + 2 * HOUR)).toBe(1);
+    expect((await messages())[0]!.body).toContain('Nobody was watching from 2026-12-13 11:00:00 UTC to 2026-12-13 13:00:00 UTC');
+  });
+
+  // Catches: a candle nobody could read counted as "it did not happen", and an order that waits for ever.
+  it('says that it could not tell when the candles stay unreadable past the end', async () => {
+    const { alerts, world, make, look, messages } = rig();
+    const { id } = await make(HALF, at(CLOSE + 60));
+    world.hours = null;
+    await look(CLOSE + 30);
+    await look(CLOSE + 90);
+    expect((await alerts.get(USER, id))?.status).toBe('active');
+    expect(await messages()).toEqual([]);
+    await look(CLOSE + 60 + 16 * 60);
+    expect(await alerts.get(USER, id)).toMatchObject({ status: 'expired', wait: { unread: { to: at(CLOSE + 60).toISOString() } } });
+    expect((await messages())[0]!.body).toContain('could not be read');
+  });
+
+  // Catches: a wait past three days, one that stays on after its end, and an end that swallows the last candle.
+  it('waits for three days at most and still judges the candle that closed just before its end', async () => {
+    const { alerts, world, make, look } = rig();
+    await expect(make(HALF, at(3 * 86_400 + 1))).rejects.toMatchObject({ code: 'alert.expiry_too_far' });
+    const longest = await make(HALF);
+    expect(longest.expiresAt).toEqual(at(3 * 86_400));
+    await alerts.remove(USER, longest.id);
+
+    const quiet = await make(HALF, at(CLOSE + 2));
+    world.hours!.set(CLOSE - HOUR, '45000');
+    expect(await look(CLOSE + 8)).toBe(0);
+    expect((await alerts.get(USER, quiet.id))?.status).toBe('expired');
+    vi.setSystemTime(at(0));
+    const last = await make(HALF, at(CLOSE + 2));
+    world.hours!.set(CLOSE - HOUR, '43000');
+    expect(await look(CLOSE + 8)).toBe(1);
+    expect((await alerts.get(USER, last.id))?.status).toBe('fired');
+  });
+});
+
+describe('an order that waits for a price', () => {
+  // Catches: a touch during an outage that is never told because the price came back.
+  it('reads back the minutes nobody watched', async () => {
+    const { world, make, look, messages } = rig();
+    await make(REACHED);
+    await look(30);
+    world.minutes = [{ openAt: at(600), high: '45000', low: '43990', close: '44900' }];
+    expect(await look(1_200)).toBe(1);
+    const [message] = await messages();
+    expect(message!.body).toContain('BTC reached 43990.');
+    expect(message!.body).toContain('Nobody was watching');
+  });
+});
+
+describe('the position when it happens', () => {
+  // Catches: an order prepared for more than is left, or for a position that is gone or turned around.
+  it.each([
+    [{ side: 'long', size: '0.1' }, 'down to 0.1 from 0.25'],
+    [null, 'nothing to prepare'],
+    [{ side: 'short', size: '0.25' }, 'nothing to prepare'],
+  ] as const)('%j is named in the message', async (held, words) => {
+    const { world, make, look, messages } = rig();
+    await make(REACHED);
+    world.held = held;
+    world.price = '43999';
+    expect(await look(30)).toBe(1);
+    expect((await messages())[0]!.body).toContain(words);
+  });
+
+  // Catches: a stop between the message and the row that writes a second, different question.
+  it('is asked about once when the service stops between the message and the row', async () => {
+    const { alerts, world, make, look, messages, store } = rig();
+    const { id } = await make(REACHED);
+    const settle = store.settleWait.bind(store);
+    store.settleWait = async () => {
+      throw new Error('stopped');
+    };
+    world.price = '43999';
+    await expect(look(30)).rejects.toThrow('stopped');
+    store.settleWait = settle;
+    world.price = '43000';
+    world.held = null;
+    expect(await look(33)).toBe(1);
+    expect((await messages()).map((one) => one.body)).toEqual([expect.stringContaining('BTC reached 43999.')]);
+    expect((await alerts.get(USER, id))?.wait?.fired?.price).toBe('43999');
+
+    expect((await alerts.answerWait(USER, id, 'passed'))?.wait?.answer).toBe('passed');
+    expect((await alerts.answerWait(USER, id, 'opened'))?.wait?.answer).toBe('opened');
+    expect((await alerts.answerWait(USER, id, 'passed'))?.wait?.answer).toBe('opened');
+    expect(await alerts.answerWait('someone-else', id, 'opened')).toBeNull();
+  });
+});

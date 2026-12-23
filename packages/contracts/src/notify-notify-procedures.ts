@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
+import { WAIT_ANSWERS, waitDraftSchema } from './alert-wait.js';
 import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
@@ -421,6 +422,88 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
     { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'BTC-PERP' }, direction: 'above', targetPrice: '100000' } },
     { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'xyz:GOLD-PERP' }, direction: 'above', targetPrice: '5000' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const NOTIFY_CREATE_WAIT = defineProcedure({
+  ...base,
+  name: 'notify.notify.createWait',
+  kind: 'mutation',
+  path: 'notify.createWait',
+  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  refusals: {},
+  input: z.object({
+    symbol: z.string().min(1).max(64),
+    direction: z.enum(['above', 'below']),
+    targetPrice: z.string().min(1).max(64),
+    /** When it stops waiting. Left out, it waits as long as a waiting order may. */
+    expiresAt: z.string().datetime({ offset: true }).optional(),
+    wait: waitDraftSchema,
+  }),
+  checks: { position_has_size: { at: 'input.wait', says: 'a plan for a position names how much the person held' } },
+  output: z.object({ alert: priceAlertOutput }),
+  samples: [
+    {
+      verdict: 'refuse',
+      by: 'position_has_size',
+      input: {
+        symbol: 'BTC-PERP',
+        direction: 'below',
+        targetPrice: '44000',
+        wait: {
+          sentence: 'if btc closes the hour below 44k, close half',
+          frame: '1h',
+          plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+          owner: '0x1111111111111111111111111111111111111111',
+          held: null,
+        },
+      },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        symbol: 'BTC-PERP',
+        direction: 'below',
+        targetPrice: '44000',
+        wait: {
+          sentence: 'if btc closes the hour below 44k, close half',
+          frame: '1h',
+          plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+          owner: '0x1111111111111111111111111111111111111111',
+          held: '0.25',
+        },
+      },
+    },
+    {
+      verdict: 'refuse',
+      input: {
+        symbol: 'BTC-PERP',
+        direction: 'below',
+        targetPrice: '44000',
+        wait: {
+          sentence: 'if btc hits 44k, buy eth',
+          frame: null,
+          plan: { do: 'order', symbol: 'ETH-PERP', side: 'buy' },
+          owner: null,
+          held: null,
+        },
+      },
+    },
+  ],
+});
+
+export const NOTIFY_ANSWER_WAIT = defineProcedure({
+  ...base,
+  name: 'notify.notify.answerWait',
+  kind: 'mutation',
+  path: 'notify.answerWait',
+  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  refusals: {},
+  input: z.object({ id: z.string().guid(), answer: z.enum(WAIT_ANSWERS) }),
+  output: z.object({ alert: priceAlertOutput }),
+  samples: [
+    { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111', answer: 'passed' } },
+    { verdict: 'refuse', input: { id: '11111111-1111-4111-8111-111111111111', answer: 'sent' } },
   ],
 });
 

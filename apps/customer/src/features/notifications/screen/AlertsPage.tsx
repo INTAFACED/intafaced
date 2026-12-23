@@ -884,6 +884,7 @@ export default function AlertsPage({ desk = false }: { desk?: boolean } = {}) {
         </span>
       ))}
       {alert.message ? <span data-testid="nf-body">{alert.message}</span> : null}
+      {alert.wait ? <q data-testid="nf-body">{alert.wait.sentence}</q> : null}
       {alert.frequency === 'every_crossing' ? (
         <span data-testid="alert-repeats">
           {copy.t('repeatList', { count: String(alert.fireCount ?? 0) }) +
