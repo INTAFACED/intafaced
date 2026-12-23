@@ -4,22 +4,19 @@
  */
 import type { ExitLeg, VenueAccountSummary, VenuePosition } from '../../../features/trade/plain';
 import type { Preview } from '../../plug';
-import { add, compare, dec, str, sub, times, ZERO } from './amounts';
+import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, unchanged, type Planned } from './plan';
-import { blank, exitsOn, judgeClose, type CloseOrder } from './rules';
+import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
 import { coinOf, shown } from './words';
 
 type Amount = bigint;
 
-/** The old side's stop or target. Of several it is the furthest: only when that one fires is all of it out. */
-function furthest(position: VenuePosition, f: Facts, role: ExitLeg[0]): string | null {
-  const falls = (position.side === 'long') === (role === 'stop_loss');
-  const at = exitsOn(position, f.orders, role).map((one) => one.trigger!.price);
-  return at.reduce<string | null>((far, one) => (far === null || compare(dec(one)!, dec(far)!) === (falls ? -1 : 1) ? one : far), null);
-}
+/** The old side's stop or target. Of several it is the one that closes the last of it: only then is all of it out. */
+const furthest = (position: VenuePosition, f: Facts, role: ExitLeg[0]): string | null =>
+  standing(position, f.orders, role).parts.at(-1)?.at ?? null;
 
 /** The same distance on the other side of the price, on the market's step and never further away. Null: there is no price there. */
 function mirrored(price: string, f: Facts): string | null {

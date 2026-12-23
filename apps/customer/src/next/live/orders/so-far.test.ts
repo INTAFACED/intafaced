@@ -168,10 +168,11 @@ describe('what a review says about a trade that was closed in part', () => {
     // out at 120: 10 less 0.0275 and 0.066. What was there has no target, so the whole of it has none
     expect(both).toMatchObject({ ownIfTarget: '9.9065', ifTarget: null });
     expect(both).not.toHaveProperty('restIfTarget');
+    // no stop of its own: the one at 95 closes 1 of 2 at an entry of 105, so 10 and 0.05225 out, with half of the 0.405 and the 0.0275
     const bare = judgeOpen({ ...add, stop: 'none', target: 'none' }, f).preview;
-    expect([bare.ifStop, bare.ownIfStop]).toEqual([null, undefined]);
+    expect([bare.ifStop, bare.ownIfStop, bare.stops]).toEqual(['-10.2685', undefined, { covers: '1', of: '2' }]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
-    expect([partly.ifStop, partly.ownIfStop]).toEqual([null, '-5.08525']);
+    expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);
     expect(judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, soFar: null }).preview).toMatchObject({
       ifStop: null,
       ownIfStop: '-5.08525',

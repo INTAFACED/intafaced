@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../data/decimal';
-import { dayRange, figuresAt, joined, queue, slippageBps, standsAt } from './figures';
+import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
+import { dayRange, exitTold, figuresAt, joined, queue, slippageBps, standsAt } from './figures';
+import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
 
@@ -177,4 +179,48 @@ it('runs only so many at once, lets the first one through, and goes on after a f
     }, first).catch(() => undefined);
   await Promise.all([run('a'), run('b'), run('c'), run('front', true)]);
   expect(order).toEqual(['a', 'front', 'b', 'c']);
+});
+
+// Catches: the loss of the stop placed first shown, though the price meets a nearer one before it and that one closes everything.
+describe('the stop that a position shows', () => {
+  const rests = (price: string, remaining: string, role = 'stop_loss') =>
+    ({
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      reduceOnly: true,
+      remaining,
+      venueClientOrderId: `${role}:${price}`,
+      trigger: { price, source: 'mark', role, state: 'waiting', triggeredAt: null, failure: null },
+    }) as Partial<VenueOrder> as VenueOrder;
+  const held = (end: string | null = null) =>
+    ({
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      entryPrice: '100',
+      markPrice: '100',
+      liquidationPrice: end === null ? { known: false } : { known: true, value: end },
+    }) as VenuePosition;
+  const sum = { net: '-0.05', parted: false } as SoFar;
+  // Leaving costs 5 hundredths of a percent, and coming in cost 0.05.
+  const told = (orders: VenueOrder[], end?: string) => exitTold(held(end), orders, 'stop_loss', { sum, bps: dec('5') });
+  it.each([
+    // 5 down to 95, 0.0475 for leaving and 0.05 for coming in
+    ['the nearer of two that each cover it all', [rests('80', '1'), rests('95', '1')], undefined, '95', '-5.0975', '-5', undefined],
+    // 0.6 leaves at 95 and the other 0.4 at 90: 3 + 4, and 0.0285 + 0.018 + 0.05
+    ['two parts, each at its own price', [rests('90', '1'), rests('95', '0.6')], undefined, '95', '-7.0965', '-7', undefined],
+    ['one for the whole position, which the exchange writes with size 0', [rests('95', '0')], undefined, '95', '-5.0975', '-5', undefined],
+    ['a part, and no more than that', [rests('95', '0.25')], undefined, '95', null, '-1.25', '0.25'],
+    ['only what comes before the liquidation', [rests('95', '0.25'), rests('80', '1')], '85', '95', null, '-1.25', '0.25'],
+    ['nothing, when the liquidation comes before all of them', [rests('80', '1')], '85', '80', null, '0', '0'],
+  ] as const)('counts %s', (_name, orders, end, trigger, result, open, covers) => {
+    expect(told([...orders], end)).toEqual({
+      orderId: `stop_loss:${trigger}`,
+      trigger,
+      result,
+      open,
+      ...(covers === undefined ? {} : { covers }),
+    });
+  });
 });
