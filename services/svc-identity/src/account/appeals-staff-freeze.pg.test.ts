@@ -8,10 +8,14 @@ import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { MemoryEventBus } from '@intafaced/events';
 import { TRPCError } from '@intafaced/contracts';
 import { appealLiftReason, type Context } from '@intafaced/contracts';
+import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { FounderControls, parseFounderPair } from '../controls/founder-controls.js';
 import { approvedUnfreeze } from '../controls/unfreeze-approval.testkit.js';
 import type { KycRejectReasons } from '../kyc/cases.js';
+import { TRADING_RESTRICT_ACTION_TYPE, TRADING_RESTRICT_TARGET_SERVICE } from '../auth/action-approval-audience.js';
+import { ActionApprovalService } from '../auth/action-approval-service.js';
+import { SqlActionApprovalStore } from '../auth/action-approval-store.js';
 import { AuthService } from '../auth/auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 import { AccountAppeals, AppealError } from './appeals.js';
@@ -160,8 +164,8 @@ if (!available) {
     });
   });
 
-  // Catches: an appeal against a trading restriction decided by one of the two people who set it, or lifting it without an approval; every other case here is about a staff freeze.
-  it('an appeal against a trading restriction is decided by a third person, and an uphold or an unapproved lift leaves it on', async () => {
+  // Catches: an appeal against a trading restriction decided by one of the two people who set it, or lifted without an approval made for that very lift; every other case here is about a staff freeze.
+  it('an appeal against a trading restriction is decided by a third person, and only an approval made for that lift ends it', async () => {
     const [setter, approver] = [first.principal!.userId, second.principal!.userId];
     controls = new FounderControls(db.sql, parseFounderPair(setter, approver), { tradingRestrictRequiresApproval: true });
     const appeal = () =>
@@ -182,10 +186,40 @@ if (!available) {
     const uphold = { appealId: made.id, decision: 'uphold' as const, reasonCode: 'restriction_stands', expectedVersion: '1' };
     expect(await codeOf(desk().decide(first, uphold))).toBe('identity.appeal_decider_restricted');
     expect(await codeOf(desk().decide(second, uphold))).toBe('identity.appeal_decider_restricted');
-    const lift = { ...uphold, decision: 'lift' as const, reasonCode: 'review_complete', restrictionVersion: '1', approvalId: randomUUID() };
-    expect(await codeOf(desk().decide(operator, lift))).toBe('identity.appeal_lift_refused');
+    const lifter = await seed([...staffScopes, 'admin:write']);
+    const approvalFor = async (userId: string, appealId: string) => {
+      const approvals = new ActionApprovalService(new SqlActionApprovalStore(db.sql), { ttlSeconds: 600 });
+      const payloadHash = founderChangeHash({ area: 'trading', userId, action: 'restore', reason: appealLiftReason(appealId) }, '1');
+      const asked = await approvals.propose(lifter.principal!.userId, {
+        actionType: TRADING_RESTRICT_ACTION_TYPE,
+        targetService: TRADING_RESTRICT_TARGET_SERVICE,
+        targetId: userId,
+        expectedVersion: '1',
+        payloadHash,
+        policyVersion: 'v1',
+      });
+      return (await approvals.approve(operator.principal!.userId, asked.approvalId, payloadHash)).approvalId;
+    };
+    const lift = (appealId: string, approvalId: string) =>
+      desk().decide(lifter, {
+        appealId,
+        decision: 'lift',
+        reasonCode: 'review_complete',
+        expectedVersion: '1',
+        restrictionVersion: '1',
+        approvalId,
+      });
+    const restricted = async () => (await db.sql`SELECT restricted FROM trading_restrictions WHERE user_id = ${target}`)[0]!.restricted;
+    for (const approvalId of [randomUUID(), await approvalFor(setter, made.id)])
+      await expect(lift(made.id, approvalId)).rejects.toMatchObject({
+        code: 'identity.appeal_lift_refused',
+        detail: 'restriction_approval_mismatch',
+      });
     expect(await desk().decide(operator, uphold)).toMatchObject({ status: 'upheld' });
-    expect(await db.sql`SELECT restricted FROM trading_restrictions WHERE user_id = ${target}`).toEqual([{ restricted: true }]);
+    expect(await restricted()).toBe(true);
+    const next = await appeal();
+    expect(await lift(next.id, await approvalFor(target, next.id))).toMatchObject({ status: 'lifted' });
+    expect(await restricted()).toBe(false);
   });
 
   describe('a staff freeze appeal', () => {

@@ -74,7 +74,8 @@ describe('desk groups and visibility (SP-desk-04)', () => {
       () => d.support.appointStaff({ actorId: AGENT_A, userId: AGENT_A, role: 'lead', idempotencyKey: 'agent-appoints-1' }),
       () => d.support.assignTo({ operatorId: AGENT_A, assigneeId: AGENT_A, ticketId: d.inOne.id, idempotencyKey: 'agent-assigns-1' }),
       () => d.support.setStaffAvailability({ actorId: AGENT_A, userId: AGENT_B, availability: 'offline', reason: 'TEST' }),
-      () => d.support.saveDeskView({ actorId: AGENT_A, name: 'TEST shared', shared: true, filter: MINE, reason: 'TEST' }),
+      () =>
+        d.support.saveDeskView({ actorId: AGENT_A, name: 'TEST shared', expectedRevision: 0, shared: true, filter: MINE, reason: 'TEST' }),
       () => d.support.addGroupMember({ actorId: AGENT_A, groupId: d.two.id, userId: AGENT_A }),
     ];
     for (const act of acts) await expect(act()).rejects.toMatchObject({ code: 'support.not_lead' });
