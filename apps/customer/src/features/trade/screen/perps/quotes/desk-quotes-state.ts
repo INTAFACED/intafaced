@@ -20,17 +20,20 @@ const NONE: LiveQuote = { bid: null, bidSize: null, ask: null, askSize: null, qu
 export function liveReducer(state: LiveQuotes, action: LiveAction): LiveQuotes {
   if (action.kind === 'down') {
     const had = state[action.symbol];
-    return had ? { ...state, [action.symbol]: { ...had, live: false } } : state;
+    return had && had.live ? { ...state, [action.symbol]: { ...had, live: false } } : state;
   }
   const f = action.frame;
   const had = state[f.symbol] ?? NONE;
-  if (f.kind === 'quote')
+  if (f.kind === 'quote') {
+    if (had.live && had.bid === f.bid && had.bidSize === f.bidSize && had.ask === f.ask && had.askSize === f.askSize) return state;
     return {
       ...state,
       [f.symbol]: { ...had, bid: f.bid, bidSize: f.bidSize, ask: f.ask, askSize: f.askSize, quoteAt: f.time, live: true },
     };
+  }
   if (f.kind === 'trade') {
     if (had.lastAt !== null && f.time < had.lastAt) return state;
+    if (had.live && had.last === f.price) return state;
     return { ...state, [f.symbol]: { ...had, last: f.price, lastAt: f.time, live: true } };
   }
   return state;

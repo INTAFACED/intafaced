@@ -7,10 +7,25 @@ const forget = () => {
   kept = new WeakMap();
 };
 
+const NON_STYLE_ATTRS = new Set([
+  'data-view-high',
+  'data-view-low',
+  'data-view-words',
+  'data-bars',
+  'data-first',
+  'data-last',
+  'data-price-lines',
+  'data-testid',
+  'tabindex',
+  'role',
+]);
+
+const affectsStyle = (name: string | null): boolean => name === null || (!NON_STYLE_ATTRS.has(name) && !name.startsWith('aria-'));
+
 const reallyChanged = (changes: readonly MutationRecord[]) =>
   changes.some(
     ({ type, target, attributeName, oldValue }) =>
-      type !== 'attributes' || (target as Element).getAttribute(attributeName ?? '') !== oldValue,
+      type !== 'attributes' || (affectsStyle(attributeName) && (target as Element).getAttribute(attributeName ?? '') !== oldValue),
   );
 
 const SYSTEM_LOOK = [
@@ -63,7 +78,7 @@ function keptOf(box: Element): Kept {
   for (const at of chain) {
     if (watch.seen.has(at)) continue;
     watch.seen.add(at);
-    watch.above.observe(at, { attributes: true, attributeOldValue: true, childList: true });
+    watch.above.observe(at, { attributes: true, attributeOldValue: true });
     watch.sizes.observe(at);
   }
   const fresh: Kept = { chain, styles: new Map(), colours: new Map() };

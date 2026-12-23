@@ -1,5 +1,5 @@
 import { useSummit } from '../summit/summit-context';
-import { Suspense, useState, type CSSProperties } from 'react';
+import { Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { loadTradingAccountSheet } from '../..';
@@ -137,10 +137,15 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const today = dayChange && moneyAtCent(dayChange.change);
   const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const history = ranged.data?.value ?? null;
-  const now = new Date();
   const whole = all.data?.value.accountValue;
-  const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
-  const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
+  const ranges = useMemo(() => {
+    const now = new Date();
+    return ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
+  }, [whole]);
+  const points = useMemo(() => {
+    const now = new Date();
+    return history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
+  }, [history, range]);
   const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [

@@ -53,7 +53,7 @@ export function Menu({
 }: {
   label: React.ReactNode;
   triggerLabel?: string;
-  items: readonly MenuItemSpec[];
+  items: readonly MenuItemSpec[] | (() => readonly MenuItemSpec[]);
   align?: 'start' | 'center' | 'end';
   note?: React.ReactNode;
   active?: boolean;
@@ -66,8 +66,34 @@ export function Menu({
   triggerRef?: React.Ref<HTMLButtonElement>;
 }) {
   const scoped = usePortalContainer();
+  const [mounted, setMounted] = React.useState(false);
+  if (!mounted) {
+    return (
+      <Button
+        tone={tone}
+        size={size}
+        className={className}
+        aria-label={triggerLabel}
+        aria-haspopup="menu"
+        aria-expanded={false}
+        data-testid={testId}
+        data-active={active || undefined}
+        ref={triggerRef}
+        onClick={() => setMounted(true)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setMounted(true);
+          }
+        }}
+      >
+        {label}
+      </Button>
+    );
+  }
+  const list = typeof items === 'function' ? items() : items;
   return (
-    <MenuPrimitive.Root>
+    <MenuPrimitive.Root defaultOpen>
       <MenuPrimitive.Trigger
         render={
           <Button
@@ -91,7 +117,7 @@ export function Menu({
                 {note}
               </p>
             ) : null}
-            {items.map((item) =>
+            {list.map((item) =>
               item.checked !== undefined ? (
                 <MenuPrimitive.CheckboxItem
                   key={item.key}
