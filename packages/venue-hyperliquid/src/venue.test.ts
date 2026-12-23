@@ -8,6 +8,7 @@ import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledge
 import {
   withdrawalAssetOf,
   VenueRefusalError,
+  decodeVenueWire,
   encodeVenueWire,
   venueClientOrderId,
   type PlaceUserOrderIntent,
@@ -5180,6 +5181,28 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
     fake.info.subAccounts = () => null;
     expect((await venueWith(fake).subAccounts(account)).value).toEqual([]);
     await refusedWith(venue.subAccounts({ ...account, subAccount: SUB }), 'venue_rejected');
+  });
+
+  it('what the venue asks before it opens one: the volume it needs, and what it counts for this owner, over the venue protocol too', async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.userRateLimit = (body) => {
+      asked.push(body);
+      return { cumVlm: '40.5', nRequestsUsed: 3, nRequestsCap: 10_040 };
+    };
+    const venue = venueWith(fake);
+    expect((await venue.subAccountOpening(account)).value).toEqual({ volumeRule: { neededVolume: a('100000'), tradedVolume: a('40.5') } });
+    expect(asked).toEqual([{ type: 'userRateLimit', user: OWNER }]);
+    await refusedWith(venue.subAccountOpening({ ...account, subAccount: SUB }), 'venue_rejected');
+    const [status, body] = await answerUserVenue(
+      venue,
+      { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+      { method: 'POST', path: '/sub-account-opening', rawBody: JSON.stringify(encodeVenueWire({ account })) },
+    );
+    expect(status).toBe(200);
+    expect(decodeVenueWire(body)).toMatchObject({ value: { volumeRule: { neededVolume: a('100000'), tradedVolume: a('40.5') } } });
+    fake.info.userRateLimit = () => ({});
+    await expect(venueWith(fake).subAccountOpening(account)).rejects.toThrow(/traded volume/);
   });
 
   const moved = (hash: string, time: number, usdc: string, user: string, destination: string) => ({
