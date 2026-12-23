@@ -191,6 +191,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     if (where === 'orders' && shownId && layoutOf(here) !== null && layoutOf(here) !== shownId) navigate(layoutHref(here, shownId), true);
   });
   const [positionsAsked] = useState(() => place === 'positions');
+  const [positionsLead, setPositionsLead] = useState(positionsAsked);
   const withPositions =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
   const phoneChart = !wide && parts.kind === 'perpetual' && place === null && !ordersPlace ? phoneChartOf(withPositions, deskMarket) : null;
@@ -286,6 +287,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     if (chosen) parts.choose(order.symbol);
     if (shownId === left) return;
     setLost(false);
+    setPositionsLead(false);
     navigate(layoutHref(here(), shownId), how === 'replace' || chosen);
   };
   const [lost, setLost] = useState(false);
@@ -319,7 +321,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
-  const tab = shownTab(pickedIn, layout.id, tabs, desk);
+  const tab = shownTab(pickedIn, layout.id, tabs, desk, positionsLead ? 'positions' : null);
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
