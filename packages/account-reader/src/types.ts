@@ -99,6 +99,8 @@ export interface PublicAccount {
   readonly places: readonly PublicPlace[];
   readonly orders: readonly PublicOrder[];
   readonly slicedOrders: readonly PublicSlicedOrder[];
+  /** When the dollars in `terms` were read. A withdrawal doesn't show anywhere else. */
+  readonly dollarsAtMs: number | null;
   readonly terms: PublicTerms;
 }
 

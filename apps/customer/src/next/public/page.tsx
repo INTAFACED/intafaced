@@ -110,25 +110,47 @@ function useAccount(exchange: Exchange, address: string | null) {
 
 function Example({ exchange, look }: { exchange: Exchange; look(address: string): void }) {
   const [index, next] = useState(0);
-  const fund = FUNDS[index];
+  const [chosen, choose] = useState<number | null>(null);
+  const fund = FUNDS[chosen ?? index];
   const night = useAccount(exchange, fund?.address ?? null);
   useEffect(() => {
     document.title = NAME;
   }, []);
-  if (!fund)
-    return (
-      <main>
+  return (
+    <>
+      <Examples selected={fund?.name} choose={choose} />
+      {!fund ? (
+        <main>
+          <p className="waiting" role="status">
+            I couldn’t find an open position in the public funds. You can still check your address.
+          </p>
+        </main>
+      ) : night === null ? (
         <p className="waiting" role="status">
-          I couldn’t find an open position in the public funds. You can still check your address.
+          Reading a public fund…
         </p>
-      </main>
-    );
-  return night === null ? null : <Sample key={fund.address} night={night} fund={fund} skip={() => next(index + 1)} look={look} />;
+      ) : (
+        <Sample key={fund.address} night={night} fund={fund} skip={chosen === null ? () => next(index + 1) : undefined} look={look} />
+      )}
+    </>
+  );
+}
+export function Examples({ selected, choose }: { selected: string | undefined; choose(index: number): void }) {
+  return (
+    <nav className="funds" aria-label="Example funds">
+      <span>Public funds</span>
+      {FUNDS.map((fund, i) => (
+        <button type="button" key={fund.name} aria-pressed={selected === fund.name} onClick={() => choose(i)}>
+          {fund.name}
+        </button>
+      ))}
+    </nav>
+  );
 }
 interface SampleProps {
   night: Night;
   fund: (typeof FUNDS)[number];
-  skip(): void;
+  skip?(): void;
   look(address: string): void;
 }
 function Sample({ night, fund, skip, look }: SampleProps) {
@@ -139,7 +161,7 @@ function Sample({ night, fund, skip, look }: SampleProps) {
     if (ready) night.know();
   }, [ready, night]);
   useLayoutEffect(() => {
-    if (answer !== null && !ready) skip();
+    if (answer !== null && !ready) skip?.();
   }, [answer, ready, skip]);
   return <NightRoom night={night} whose={<FundLabel name={fund.name} />} example={() => look(fund.address)} />;
 }
@@ -196,7 +218,7 @@ export function Whose({ address }: { address: string }) {
 }
 export const Foot = () => (
   <footer>
-    <span>Read only · live from Hyperliquid</span>
+    <span>Read only · Hyperliquid</span>
     <span className="key-hint">
       <kbd>←</kbd>
       <kbd>→</kbd> Nights <kbd>Esc</kbd> Reset <kbd>⌘ K</kbd> Change address

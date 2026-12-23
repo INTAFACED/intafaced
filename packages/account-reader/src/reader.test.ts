@@ -410,3 +410,15 @@ it('whoever stops following hears nothing more', async () => {
   await settle(60 * 60_000);
   expect(seen).toHaveLength(before);
 });
+
+it('dollars that all positions share are read again every half minute, because a withdrawal shows nowhere else', async () => {
+  follow();
+  exchange.account['userAbstraction'] = 'unifiedAccount';
+  await open([place('', [position('BTC', '1')])]);
+  const { dollars } = last().terms;
+  const { dollarsAtMs } = last();
+  exchange.account['spotClearinghouseState'] = { balances: [{ coin: 'USDC', total: '700' }] };
+  await settle(31_000);
+  expect(last().terms.dollars).not.toBe(dollars);
+  expect(last().dollarsAtMs! - dollarsAtMs!).toBeGreaterThan(20_000);
+});

@@ -7,7 +7,7 @@ import { Icon } from './art';
 import { shortName } from '../../night/sums';
 import { useNow } from './use-night';
 import { hh, price } from './say';
-import { sound } from './sound';
+import { sound, type Heard } from './sound';
 
 const AGAIN = 4_500;
 /** Everything an alarm needs from this computer: the sound again and again, a screen that stays on, and a title one can see from afar. */
@@ -198,35 +198,37 @@ interface WatchingProps {
   /** Whether the account can be seen this moment. A short loss rings nobody, and it shows here. */
   sees: boolean;
   /** Whether a ring makes a sound here. */
-  heard: boolean;
+  heard: Heard;
   rings: string | null;
   stop(): void;
 }
 export function Watching({ watch: w, sees, heard, rings, stop }: WatchingProps) {
   return (
-    <section className="watch">
-      <div className="section-head">
-        <h3>{w.blind !== null ? 'I’ve lost sight' : sees ? 'I’m watching' : 'Reading again…'}</h3>
-        <span>Since {hh(w.since!)}</span>
+    <section className="band watch">
+      <h3>
+        <Icon of="bell" />
+        {w.blind !== null ? 'I’ve lost sight' : sees ? 'I’m watching' : 'Reading again…'}
+      </h3>
+      <div className="explanation">
+        {heard !== 'on' && (
+          <p className="amber" role="alert">
+            The sound is off, so you won’t hear a ring.{heard === 'broken' && ' Allow sound for this page, then try again.'}
+          </p>
+        )}
+        {rings && <p>{rings}</p>}
+        <p>Keep this page in front, sound on and your device awake. A ring closes nothing.</p>
       </div>
-      {!heard && (
-        <p className="amber" role="alert">
-          The sound is off, so you won’t hear a ring. Turn it on at the top.
-        </p>
+      <span>Since {hh(w.since!)}</span>
+      <span>
+        Time watched <b>{long(w.watched * 60_000)}</b>
+      </span>
+      {w.missed > 0 && <span className="amber">Blind for {long(w.missed * 60_000)}</span>}
+      {heard !== 'on' && (
+        <button className="primary" type="button" onClick={() => void sound.turnOn()}>
+          Turn on sound
+        </button>
       )}
-      {rings && <p>{rings}</p>}
-      <div className="kv">
-        <span>Time watched</span>
-        <b>{long(w.watched * 60_000)}</b>
-      </div>
-      {w.missed > 0 && (
-        <div className="kv">
-          <span>Blind for</span>
-          <b className="amber">{long(w.missed * 60_000)}</b>
-        </div>
-      )}
-      <p>Keep this page in front, sound on and your device awake. A ring closes nothing.</p>
-      <button type="button" className="secondary full" onClick={stop}>
+      <button type="button" className="secondary" onClick={stop}>
         Stop watching
       </button>
     </section>
