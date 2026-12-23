@@ -70,56 +70,11 @@ const en = {
   'oauth.invalid_grant': 'The request was refused.',
   'oauth.access_denied': 'The request was refused.',
   otherRefusal: 'The service refused this request.',
-
-  consentEyebrow: 'Account',
-  consentTitle: 'Allow {app} to use your account?',
-  consentLead: '{app} asked to:',
-  consentOwn: 'This is your own app, waiting for approval. Only you can allow it.',
-  consentNote: 'You can stop an app at any time. It never sees your password and cannot do anything outside the list.',
-  consentNoDescription: 'No description was written for this permission.',
-  allow: 'Allow',
-  deny: 'Deny',
-  sending: 'Sending your answer',
-  consentLoading: 'Checking the request',
-  consentSignedOutTitle: 'Sign in to answer this request',
-  consentSignedOutBody: 'An app is asking to use your account. Sign in first, then you will see exactly what it asked for.',
-  consentFailed: 'This request cannot be answered.',
-  consentNoRedirect: 'The service did not return a safe address to send you back to. Nothing was shared.',
-  consentDone: 'Your answer was sent. You can close this page.',
-  consentGoBack: 'Back to your account',
-
-  problemTitle: 'This request is not valid',
-  problemBody: 'Nothing was shared and you were not sent anywhere. The app that sent you here has to fix its request.',
-  problem_missing_client_id: 'The request has no client_id.',
-  problem_missing_redirect_uri: 'The request has no redirect_uri.',
-  problem_missing_state: 'The request has no state value.',
-  problem_missing_challenge: 'The request has no code_challenge. Every app must use PKCE.',
-  problem_method_not_s256: 'The request must use code_challenge_method=S256.',
-  problem_response_type_not_code: 'The request must use response_type=code.',
-  problem_missing_scope: 'The request names no scope.',
-  problem_malformed: 'The request has a malformed value.',
-
-  scope_identity_read: 'See your account profile',
-  scope_identity_write: 'Change your account settings',
-  scope_ledger_read: 'See your balances and ledger history',
-  scope_trade_read: 'See your orders, trades and positions',
-  scope_trade_write: 'Place and cancel orders for you',
-  scope_p2p_read: 'See your peer-to-peer orders',
-  scope_p2p_write: 'Act on your peer-to-peer orders',
-  scope_bank_read: 'See your bank accounts and transfers',
-  scope_pay_read: 'See your payments',
-  scope_token_read: 'See your token holdings',
 } as const;
 
 export const appsCopy = defineCopy('developers.apps', en);
-export type AppsKey = keyof typeof en;
-type ScopeKey = Extract<AppsKey, `scope_${string}`>;
+type AppsKey = keyof typeof en;
 type RefusalKey = Extract<AppsKey, `oauth.${string}`>;
-
-export function scopeCopyKey(scope: string): ScopeKey | null {
-  const key = `scope_${scope.replace(/[^a-z0-9]+/g, '_')}` as ScopeKey;
-  return key in en ? key : null;
-}
 
 export function refusalCopyKey(code: string | undefined): RefusalKey | null {
   return code !== undefined && code.startsWith('oauth.') && code in en ? (code as RefusalKey) : null;

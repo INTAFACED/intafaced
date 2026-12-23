@@ -154,6 +154,31 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: false, idempotencyKey: 'unblock-other-ad' });
     await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
   });
+
+  // Catches: a private ad opened without its maker's link, or with one that was withdrawn, has ended or is another ad's.
+  it('a private ad opens only to its maker and to a live link of its own', async () => {
+    const shared = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments, feeBps: 100, shareLinkMaxSeconds: 3_600 });
+    const ad = await sell();
+    await shared.setOfferVisibility(ad.id, MAKER, 'private');
+    const open = (shareToken?: string, viewer = OTHER) =>
+      createP2pRouter(shared, instruments)
+        .createCaller(sign(['p2p:read'], viewer))
+        .offers.get({ offerId: ad.id, ...(shareToken ? { shareToken } : {}) });
+    const refused = (code: string) => ({ cause: expect.objectContaining({ code }) });
+    const link = (offerId: string) => shared.createShareLink({ linkId: crypto.randomUUID(), offerId, makerId: MAKER });
+
+    await expect(open(undefined, MAKER)).resolves.toMatchObject({ id: ad.id });
+    await expect(open()).rejects.toMatchObject(refused('p2p.offer_private'));
+    const live = await link(ad.id);
+    await expect(open(live.token)).resolves.toMatchObject({ id: ad.id });
+    await expect(open((await link((await sell()).id)).token)).rejects.toMatchObject(refused('p2p.offer_private'));
+
+    await shared.revokeShareLink(live.id, MAKER);
+    await expect(open(live.token)).rejects.toMatchObject(refused('p2p.share_link_revoked'));
+    const ended = await link(ad.id);
+    await sql`UPDATE p2p.offer_share_links SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = ${ended.id}`;
+    await expect(open(ended.token)).rejects.toMatchObject(refused('p2p.share_link_expired'));
+  });
 });
 
 describe('rateOf', () => {

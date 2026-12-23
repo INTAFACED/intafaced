@@ -103,8 +103,6 @@ const en = {
   invReferrer: 'Referrer on record',
   invReferrerAsk: 'Read when you ask',
   invRail: 'The rules of an invitation',
-  invAccount: 'Your own invitation link',
-  invAccountSub: 'Make and share it from your account',
 } as const;
 
 const es: Translated<typeof en> = {
@@ -208,8 +206,6 @@ const es: Translated<typeof en> = {
   invReferrer: 'Referente registrado',
   invReferrerAsk: 'Se lee cuando lo pides',
   invRail: 'Las reglas de una invitación',
-  invAccount: 'Tu propio enlace de invitación',
-  invAccountSub: 'Créalo y compártelo desde tu cuenta',
 };
 
 const fr: Translated<typeof en> = {
@@ -313,8 +309,6 @@ const fr: Translated<typeof en> = {
   invReferrer: 'Parrain enregistré',
   invReferrerAsk: 'Lu à votre demande',
   invRail: 'Les règles d’une invitation',
-  invAccount: 'Votre propre lien d’invitation',
-  invAccountSub: 'Créez-le et partagez-le depuis votre compte',
 };
 
 export const publicDeskCopy = defineCopy('public.desks', en, { es, fr });

@@ -21,8 +21,6 @@ import '../features/more/support-events-copy';
 import '../features/account/copy';
 import '../features/account/notifications-copy';
 import '../features/account/notification-targets-copy';
-import '../features/account/referral-copy';
-import '../features/account/promotions-copy';
 import '../features/pay/p2p-counterparty-copy';
 import '../features/pay/p2p-offer-copy';
 import '../features/pay/p2p-order-copy';
@@ -31,7 +29,6 @@ import '../features/pay/p2p-remind-copy';
 import '../features/pay/p2p-mismatch-copy';
 import '../features/pay/p2p-validate-copy';
 import '../features/pay/personal/p2p-depth-copy';
-import '../features/pay/personal/p2p-post-copy';
 import '../features/public/help-copy';
 import '../features/notifications/screen/alerts-copy';
 import '../features/pay/screen/recent-copy';
@@ -94,8 +91,6 @@ const CHECKED = new Set([
   'customer.account',
   'account.notifications',
   'account.notificationTargets',
-  'account.referrals',
-  'account.promotions',
   'pay.p2p.counterparty',
   'pay.p2p.offer',
   'pay.p2p.order',

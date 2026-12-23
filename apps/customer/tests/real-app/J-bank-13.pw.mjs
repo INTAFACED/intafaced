@@ -740,7 +740,7 @@ async function campaignsAs(api, procedure, input) {
   return res.body.result.data;
 }
 
-/** The person's reward for one card authorisation's cashback, as My rewards lists it (the earning key ends with it). */
+/** The person's reward for one card authorisation's cashback, as svc-campaigns lists it (the earning key ends with it). */
 async function cashbackReward(api, authorizationId) {
   const mine = await campaignsAs(api, 'rewards.mine', {});
   return mine.rewards.find((r) => r.rewardKey.endsWith(`:${authorizationId}`)) ?? null;
@@ -920,14 +920,13 @@ test(`${J} #7 sees cashback in USDC on card spend with the rank-linked tier: rec
   await expect(owedLine).toContainText('INTAFACED owes it to you and pays it to your own wallet. It is not spendable until it is paid.');
   await expect(panelCashback.getByTestId('card-cashback-paid')).toHaveAttribute('data-paid', '0');
 
-  // My rewards: each cashback paid to the connected wallet, with its chain transaction.
-  await owedLine.getByRole('link', { name: 'See each payment in My rewards' }).click();
-  await expect(page).toHaveURL(/\/uc\/promotion$/);
-  for (const paid of [one, two]) {
-    const rowEl = page.locator(`[data-testid="reward-row"][data-reward-key="${paid.reward.rewardKey}"]`);
-    await expect(rowEl).toHaveAttribute('data-state', 'paid');
-    await expect(rowEl.getByTestId('reward-chain-tx')).toBeVisible();
-  }
+  // The person's own rewards: each cashback stays listed as paid to the connected wallet, with its chain transaction.
+  const { rewards } = await campaignsAs(await bank(who), 'rewards.mine', {});
+  for (const { reward } of [one, two])
+    expect(rewards.find((r) => r.rewardKey === reward.rewardKey)).toMatchObject({
+      state: 'paid',
+      payout: { toWallet: reward.payout.toWallet, chainTx: reward.payout.chainTx },
+    });
 });
 
 test(`${J} #8 adds the card to the phone's wallet: the card shows as added, as the partner reports it; or "not offered by the partner"`, async ({

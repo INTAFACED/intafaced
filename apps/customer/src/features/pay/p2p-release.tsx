@@ -7,7 +7,7 @@ import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
 import { Checkbox } from '@intafaced/ui/lit';
 import { PayAmount, PayDetails, ReviewedAction } from './volt/parts';
-import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
+import { CounterpartyName } from './p2p-counterparty/CounterpartyName';
 import type { PersonalPayApi } from './pay-api';
 import { releaseCopy } from './p2p-release-copy';
 import type { Trade } from './schemas';

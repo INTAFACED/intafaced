@@ -1,4 +1,3 @@
-import { CounterpartyLink, p2pReturn } from './p2p-return';
 import { SellerReminder } from './p2p-remind';
 import { useRef, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
@@ -20,7 +19,7 @@ import { TradeStatus } from './personal/P2PDepth';
 import { OrderSettlement } from './personal/Settlement';
 import { percentOf } from './portal/payments/payment-model';
 import { ContactActions } from './personal/ContactActions';
-import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
+import { CounterpartyName } from './p2p-counterparty/CounterpartyName';
 
 function OrderCounterparty({ pay, userId }: { pay: PersonalPayApi; userId: string }) {
   const reputation = useResource((signal) => pay.reputation(userId, signal), `pay:reputation:${userId}`);
@@ -306,12 +305,6 @@ export function P2POrder({
                       ],
                     ]}
                   />
-                  <CounterpartyLink
-                    userId={seller ? trade.buyerId : trade.sellerId}
-                    returnTo={p2pReturn(location.pathname + location.search + location.hash)}
-                  >
-                    <Copy k="reputation" />
-                  </CounterpartyLink>
                   <ContactActions pay={pay} peerId={seller ? trade.buyerId : trade.sellerId} />
                 </details>
                 {renderSecondary(trade, query.reload)}

@@ -45,12 +45,12 @@ afterEach(() => {
 });
 
 describe('/invite with no invitation link', () => {
-  it('a signed-in person is never asked to sign in, and is sent to their account invitations', async () => {
+  // Catches: an open invitation page telling a signed-in person to sign in, which only the rendered page shows.
+  it('a signed-in person is never asked to sign in', async () => {
     world.userId = '12345678-1234-4234-8234-123456789abc';
     await open();
     expect(card()).toContain('Create an invitation from your account');
     expect(card()).toContain('You are signed in. Your invitation link and its records are in your account.');
     expect(card()).not.toMatch(/after sign-in/);
-    expect(host.querySelector('[data-testid="invitation__primary"]')!.getAttribute('href')).toBe('/uc/promotion');
   });
 });

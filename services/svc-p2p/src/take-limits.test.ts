@@ -9,7 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parsePairLimits, type TakeLimits } from './take-limits.js';
-import { type VerificationLimitConfig } from './verification-limits.js';
+import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -130,5 +130,34 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       nextDropAt: await until(first.id),
       restrictedUntil: await until(second.id),
     });
+  });
+
+  it("refuses an order above the buyer's per-order maximum, taken or advertised, and accepts one at the maximum", async () => {
+    // At a price of 0.92, 20 USDT costs exactly 18.4 EUR.
+    const row = { orderMin: '0.5', orderMax: '18.4', dailyMax: '1000', lifetimeMax: '1000' };
+    const limits = parseVerificationLimits({ currency: 'EUR', tiers: { none: row, basic: row, full: row, institutional: row } });
+    const p2p = service(undefined, limits);
+    const ad = await sellOffer(p2p);
+    await expect(take(p2p, ad.id, '20.1')).rejects.toMatchObject({ code: 'p2p.verification_order_max' });
+    expect(await p2p.getOffer(ad.id)).toMatchObject({ remainingAmt: parseAmount('500') });
+    expect(await take(p2p, ad.id, '20')).toMatchObject({ buyerId: TAKER });
+
+    const buyAd = (maxAmt: string) =>
+      p2p.createOffer({
+        makerId: TAKER,
+        makerTier: 'basic',
+        side: 'buy',
+        asset: ASSET,
+        fiatCurrency: 'EUR',
+        priceType: 'fixed',
+        price: parseAmount('0.92'),
+        minAmt: parseAmount('10'),
+        maxAmt: parseAmount(maxAmt),
+        totalAmt: parseAmount('50'),
+        methods: ['sepa'],
+        terms: 'TEST terms',
+      });
+    await expect(buyAd('20.1')).rejects.toMatchObject({ code: 'p2p.verification_order_max' });
+    expect(await buyAd('20')).toMatchObject({ side: 'buy', status: 'active' });
   });
 });
