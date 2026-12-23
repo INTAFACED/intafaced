@@ -115,6 +115,23 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await nothingReserved(offer.id);
   });
 
+  it('a take that names the quote places exactly its terms, once', async () => {
+    const offer = await sellOffer();
+    const quoteId = crypto.randomUUID();
+    const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
+    const tradeId = crypto.randomUUID();
+    const trade = await deals.take({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId });
+    expect(trade.status).toBe('escrowed');
+    expect(trade.price).toBe(locked.price);
+    expect(trade.fiatAmount).toBe(locked.fiatAmount);
+    expect(trade.feeBps).toBe(0);
+    await sql`UPDATE p2p.take_quotes SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 minute'`;
+    await expect(
+      deals.order({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId }),
+    ).rejects.toMatchObject({ code: 'p2p.trade_exists' });
+    expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(1);
+  });
+
   it('past its window the take refuses p2p.quote_expired and nothing is reserved; a new quote works', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();

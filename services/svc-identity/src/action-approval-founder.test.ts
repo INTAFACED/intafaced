@@ -82,6 +82,9 @@ const consumeOf = (
 describe('audience table: what each registered approval type needs', () => {
   it('is decided from the whole request: a founder target filed under a harmless type, or a different case, is still founder', () => {
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-pay', targetId: 'whatever' })).toBe('founder');
+    expect(
+      audienceOfApproval({ actionType: 'identity.change_fee_tier', targetService: 'svc-identity', targetId: 'identity.change_fee_tier' }),
+    ).toBe('founder');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-x', targetId: 'pay.deposit_credit' })).toBe('founder');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-edge', targetId: 'open:market-1' })).toBe('operator');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-x', targetId: 'matching.open' })).toBe('founder');

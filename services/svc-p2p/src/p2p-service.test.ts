@@ -467,6 +467,36 @@ describe('svc-p2p escrow', () => {
       });
       expect(await heldFor(MAKER)).toBe('0');
     });
+
+    it('refuses a floating offer when the reference price is unavailable', async () => {
+      const offer = await sellOffer({ priceType: 'float', price: amt('1.02') });
+      reference.price = null;
+
+      await expect(
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+      ).rejects.toMatchObject({
+        code: 'p2p.reference_price_unavailable',
+      });
+
+      expect(await heldFor(MAKER)).toBe('0');
+    });
+
+    it('prices a floating offer off the reference when one is available', async () => {
+      const offer = await sellOffer({ priceType: 'float', price: amt('1.02') });
+      reference.price = '0.995';
+
+      const trade = await deals.take({
+        offerId: offer.id,
+        takerId: TAKER,
+        amount: amt('100'),
+        method: 'sepa',
+        tradeId: crypto.randomUUID(),
+      });
+      expect(formatAmount(trade.fiatAmount)).toBe('101.49');
+
+      reference.price = '2';
+      expect(formatAmount((await p2p.getTrade(trade.id)).price)).toBe('1.0149');
+    });
   });
 
   describe('INVARIANT: concurrent takers — only one escrows', () => {

@@ -9,8 +9,10 @@ import { AuthError, type ApiKeyActionScope, type AuthService, type KycRecordView
 import type { RankService } from './rank/rank-service.js';
 import { MemoryAccrualStore } from './affiliates/accrual-store.js';
 import { MemoryKycDocumentStore } from './kyc/document-store.js';
+import type { BindProviderRefInput, BindProviderRefResult, DocumentReview } from './kyc/provider-ref-bind.js';
 import { MemoryWaitlistStore } from './waitlist/waitlist-store.js';
 import { WaitlistService } from './waitlist/waitlist-service.js';
+import { MemoryShareStore } from './affiliates/share-service.js';
 import { parseKycRejectReasons } from './kyc/cases.js';
 import { KycCapabilityError } from './kyc/capabilities.js';
 import { KycProfileDesk } from './kyc/profile.js';
@@ -334,6 +336,23 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
   });
 
+  it('holds the same bar on reject', async () => {
+    const unauthorised = await caller(['identity:write']);
+    expect(codeOf(await unauthorised.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable' }).catch((e: unknown) => e))).toBe(
+      'FORBIDDEN',
+    );
+
+    const noMfa = await caller(['admin:compliance'], { userId: OPERATOR, mfa: false });
+    expect(codeOf(await noMfa.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable' }).catch((e: unknown) => e))).toBe(
+      'UNAUTHORIZED',
+    );
+
+    const operator = await caller(['admin:compliance'], { userId: OPERATOR });
+    await expect(operator.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual })).resolves.toMatchObject({
+      status: 'rejected',
+    });
+  });
+
   it('approve/reject without a distinct confirmOperatorId refuses and does not review', async () => {
     const api = await caller(['admin:compliance'], { userId: OPERATOR });
 
@@ -541,6 +560,28 @@ describe('kyc.profile.get is compliance-only with MFA and four-eyes (#6596)', ()
     expect(res).not.toHaveProperty('ciphertext');
     expect(res).not.toHaveProperty('nonce');
     expect(opened).toBe(1);
+  });
+
+  it('requires MFA and refuses before spending the approval', async () => {
+    const spent: string[] = [];
+    const desk = partial<KycProfileDesk>({
+      assertConfigured: () => undefined,
+      getSubmissionFor: async () => SAMPLE_SUBMISSION,
+    });
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycProfile: desk,
+      actionApprovals: {
+        consume: async (service, input) => {
+          spent.push(input.approvalId);
+          return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
+        },
+      },
+    });
+    const noMfa = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
+    const err = await noMfa.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('UNAUTHORIZED');
+    expect(spent).toEqual([]);
   });
 
   it('opens only for the operator who asked: anyone else is refused before the approval is spent, and after', async () => {
@@ -860,6 +901,73 @@ describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', ()
   });
 });
 
+describe('kyc document procedures — meta only, no free cross-user bytes', () => {
+  const DOC_USER = USER;
+
+  function vaultRouter(
+    bind?: (input: BindProviderRefInput) => Promise<BindProviderRefResult>,
+    reviews: Map<string, DocumentReview> = new Map(),
+  ) {
+    const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
+    const asked: Array<{ userId: string; ids: readonly string[] }> = [];
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycDocs: store,
+      bindKycProviderRef: bind,
+      kycDocumentReviews: async (userId, ids) => {
+        asked.push({ userId, ids });
+        return reviews;
+      },
+      actionApprovals: stubActionApprovals(CONFIRM_KYC),
+    });
+    return { store, r, asked };
+  }
+
+  it('storeDocument requires admin:compliance + MFA and returns meta only', async () => {
+    const { r } = vaultRouter();
+    const user = r.createCaller(await ctx(['identity:write'], { userId: DOC_USER }));
+    expect(
+      codeOf(
+        await user.kyc
+          .storeDocument({
+            userId: DOC_USER,
+            contentType: 'image/jpeg',
+            bytesBase64: Buffer.from('scan').toString('base64'),
+          })
+          .catch((e: unknown) => e),
+      ),
+    ).toBe('FORBIDDEN');
+
+    const noMfa = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
+    expect(
+      codeOf(
+        await noMfa.kyc
+          .storeDocument({
+            userId: DOC_USER,
+            contentType: 'image/jpeg',
+            bytesBase64: Buffer.from('scan').toString('base64'),
+          })
+          .catch((e: unknown) => e),
+      ),
+    ).toBe('UNAUTHORIZED');
+
+    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const meta = await op.kyc.storeDocument({
+      userId: DOC_USER,
+      contentType: 'image/jpeg',
+      bytesBase64: Buffer.from('passport-bytes').toString('base64'),
+      ...kycDual,
+    });
+    expect(meta.userId).toBe(DOC_USER);
+    expect(meta.contentType).toBe('image/jpeg');
+    expect(meta.byteLength).toBe(Buffer.byteLength('passport-bytes'));
+    expect(meta.storedBy).toBe(OPERATOR);
+    expect(meta).not.toHaveProperty('bytes');
+    expect(meta).not.toHaveProperty('bytesBase64');
+    expect(meta).not.toHaveProperty('ciphertext');
+  });
+});
+
 describe('kyc.getDocument is compliance-only bytes, never a public/user read', () => {
   it('getDocument is mounted behind admin:compliance', async () => {
     expect(IDENTITY_KYC_GET_DOCUMENT.access).toEqual({ caller: 'scope', scope: 'admin:compliance' });
@@ -965,5 +1073,121 @@ describe('waitlist waves — rank on the public read, second-person release', ()
     expect(String((mfaErr as { message?: string }).message)).toContain('two-factor');
     const user = api.createCaller(await ctx(['identity:read']));
     expect(codeOf(await user.waitlist.waves.list().catch((e: unknown) => e))).toBe('FORBIDDEN');
+  });
+});
+
+describe('affiliates createShare / revokeShare / shareHits', () => {
+  const VISITOR = '99999999-9999-4999-8999-999999999999';
+
+  function shareRouter() {
+    const store = new MemoryShareStore();
+    store.rememberUser(USER);
+    const attributeCalls: Array<{ userId: string; referrerId: string }> = [];
+    const share = {
+      createShare: async (referrerId: string) => store.createShare(referrerId),
+      revokeShare: async (referrerId: string) => store.revokeShare(referrerId),
+      shareHits: async (token: string) => store.shareHits(token),
+      referrerOf: async (token: string) => store.referrerOf(token),
+    } as import('./affiliates/share-service.js').ShareService;
+    const referral = {
+      attribute: async (input: { userId: string; referrerId: string }) => {
+        attributeCalls.push(input);
+        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
+      },
+    } as import('./affiliates/referral-service.js').ReferralService;
+    return {
+      api: createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referral }),
+      store,
+      share,
+      referral,
+      attributeCalls,
+    };
+  }
+
+  it('myLapse reads the caller only and invents no end date while the period is blank; the lapse log needs an operator with a second factor', async () => {
+    const at = new Date('2026-10-24T03:00:00Z');
+    const ended = { userId: USER, referrerId: VISITOR, attributedAt: at, lastActivityAt: at, periodSeconds: 600, lapsedAt: at };
+    const asked: string[] = [];
+    const referralLapse = partial<import('./affiliates/referral-lapse.js').ReferralLapseService>({
+      viewOf: async (userId: string) => {
+        asked.push(userId);
+        return { standing: { state: 'unset' as const }, ended };
+      },
+      log: async () => [ended],
+    });
+    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referralLapse });
+    const mine = await api.createCaller(await ctx(['identity:read'])).affiliates.myLapse();
+    expect(mine).toEqual({
+      state: 'unset',
+      periodSeconds: null,
+      lastActivityAt: null,
+      endsAt: null,
+      ended: { ...ended, attributedAt: at.toISOString(), lastActivityAt: at.toISOString(), lapsedAt: at.toISOString() },
+    });
+    expect(asked).toEqual([USER]);
+    const customer = api.createCaller(await ctx(['identity:read']));
+    expect(codeOf(await customer.affiliates.lapseLog({ limit: 10 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
+    const noFactor = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
+    expect(codeOf(await noFactor.affiliates.lapseLog({ limit: 10 }).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
+    const operator = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
+    expect(await operator.affiliates.lapseLog({ limit: 10 })).toHaveLength(1);
+  });
+
+  it('requestRebind names the referrer from a live link only; deciding needs an operator with a second factor', async () => {
+    const { store } = shareRouter();
+    const live = store.createShare(USER);
+    store.rememberUser(VISITOR);
+    const revoked = store.createShare(VISITOR);
+    store.revokeShare(VISITOR);
+    const asked: Array<[string, string, string]> = [];
+    const decided: Array<[string, string, string]> = [];
+    const at = new Date('2026-10-23T10:00:00Z');
+    const request = (userId: string, toReferrerId: string) => ({
+      id: '99999999-9999-4999-8999-999999999999',
+      userId,
+      fromReferrerId: null,
+      toReferrerId,
+      reason: 'TEST reason',
+      state: 'under_review' as const,
+      approvalId: 'appr-1',
+      approvalExpiresAt: at,
+      decidedBy: null,
+      decisionReason: null,
+      createdAt: at,
+      decidedAt: null,
+      appliedAt: null,
+    });
+    const referralRebind = partial<import('./affiliates/referral-rebind.js').ReferralRebindService>({
+      request: async (userId: string, to: string, reason: string) => {
+        asked.push([userId, to, reason]);
+        return request(userId, to);
+      },
+      decide: async (operatorId: string, id: string, decision: string) => {
+        decided.push([operatorId, id, decision]);
+        return { ...request(VISITOR, USER), state: 'approved' as const, decidedBy: operatorId };
+      },
+    });
+    const share = {
+      referrerOf: async (token: string) => store.referrerOf(token),
+    } as import('./affiliates/share-service.js').ShareService;
+    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referralRebind });
+    const visitor = api.createCaller(await ctx(['identity:write'], { userId: VISITOR }));
+
+    const mine = await visitor.affiliates.requestRebind({ token: live.token, reason: 'TEST reason' });
+    expect(mine).toMatchObject({ state: 'under_review', toReferrerId: USER, reviewEndsAt: at.toISOString() });
+    expect(mine).not.toHaveProperty('decidedBy');
+    expect(asked).toEqual([[VISITOR, USER, 'TEST reason']]);
+    const err = await visitor.affiliates.requestRebind({ token: revoked.token, reason: 'TEST reason' }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('FORBIDDEN');
+    expect((err as { message?: string }).message).toContain('share.revoked');
+    expect(asked).toHaveLength(1);
+
+    const input = { requestId: mine.requestId, decision: 'approve' as const, reason: 'TEST checked' };
+    expect(codeOf(await visitor.affiliates.decideRebind(input).catch((e: unknown) => e))).toBe('FORBIDDEN');
+    const noFactor = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
+    expect(codeOf(await noFactor.affiliates.decideRebind(input).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
+    const operator = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
+    expect(await operator.affiliates.decideRebind(input)).toMatchObject({ state: 'approved', decidedBy: OPERATOR });
+    expect(decided).toEqual([[OPERATOR, mine.requestId, 'approve']]);
   });
 });

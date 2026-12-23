@@ -484,6 +484,32 @@ if (!db) {
       await invariant();
     });
 
+    it('two concurrent revocations serialize under the reclaim lock and post rewardReclaim once', async () => {
+      const owed = await earn(ABUSER, { forwarded: false });
+      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-race', accountIds: [ABUSER] }, A);
+      let concurrent: Promise<unknown> | null = null;
+      wire.mode.onReclaim = async () => {
+        concurrent = risk.revoke({ accountId: ABUSER, reason: 'TEST concurrent revoke', actor: B });
+        for (let i = 0; i < 20_000; i += 1) {
+          if (wire.mode.posts.some((k) => k.startsWith('campaigns:reclaim:'))) return;
+          const [waiting] = await db.sql<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+          `;
+          if ((waiting?.n ?? 0) > 0) return;
+        }
+        throw new Error('concurrent revoke neither posted nor waited on the row lock');
+      };
+      await risk.revoke({ accountId: ABUSER, reason: 'TEST first revoke', actor: A });
+      expect(concurrent).not.toBeNull();
+      await concurrent;
+      const rewardId = ledgerRewardId((await rowOf(owed.rewardKey)).campaign_id, owed.rewardKey);
+      expect(wire.mode.posts.filter((k) => k === `campaigns:reclaim:${rewardId}`)).toHaveLength(1);
+      expect((await rowOf(owed.rewardKey)).state).toBe('cancelled');
+      expect((await risk.caseOf(ABUSER)).actions.filter((a) => a.action === 'cancel')).toHaveLength(1);
+      await invariant();
+    });
+
     it('a voucher reward cancelled by a risk revocation still counts as used and cannot be redeemed again (#12638)', async () => {
       const vouchers = new VoucherService({
         sql: db.sql,
