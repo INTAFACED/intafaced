@@ -231,14 +231,28 @@ export class TickerHub {
       this.#dirty.delete(row.market);
     }
 
+    let allFrame: string | null = null;
+    let byMarket: Map<string, string> | null = null;
     for (const sub of [...this.#subscriptions]) {
       if (sub.closed || repaired.has(sub)) continue;
       if (overNow.has(sub)) {
         this.#droppedFrames += 1;
         continue;
       }
-      const mine = sub.market === null ? eligible : eligible.filter((row) => row.market === sub.market);
-      if (mine.length > 0) this.#write(sub, rowsFrame('update', now, mine));
+      if (sub.market === null) {
+        allFrame ??= rowsFrame('update', now, eligible);
+        this.#write(sub, allFrame);
+      } else {
+        let frame = byMarket?.get(sub.market);
+        if (frame === undefined) {
+          const mine = eligible.filter((row) => row.market === sub.market);
+          if (mine.length === 0) continue;
+          frame = rowsFrame('update', now, mine);
+          byMarket ??= new Map();
+          byMarket.set(sub.market, frame);
+        }
+        this.#write(sub, frame);
+      }
     }
   }
 
