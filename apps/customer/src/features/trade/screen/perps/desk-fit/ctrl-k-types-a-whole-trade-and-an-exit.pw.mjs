@@ -7,7 +7,6 @@ useDemoNode();
 
 const chosen = (page) => page.locator('.finder-dialog .finder-results [role=option][aria-selected=true]');
 
-// Catches: a whole trade typed in ⌘K that loses its stop or its target on the way through the real window, desk and ticket.
 // Catches: the Enter after a typed trade closing its review where the person believes it was sent, or an Enter held down sending an order nobody read.
 for (const [width, height] of [
   [1710, 1107],
@@ -54,5 +53,3 @@ for (const [width, height] of [
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0]).toMatchObject({ kind: 'place_order', symbol: 'BTC-PERP', side: 'buy', reduceOnly: false });
   });
-
-// Catches: “half off” closing half with the stop left where it was, or either of them sent before the one review that shows both.

@@ -9,7 +9,7 @@ const shots = process.env.TRADE_SHOTS ?? join(tmpdir(), 'intafaced-trade-shots')
 
 export default defineConfig({
   testDir: join(here, '..'),
-  testMatch: ['convert/convert.pw.mjs'],
+  testMatch: ['buy/buy.pw.mjs', 'convert/convert.pw.mjs'],
   workers: 1,
   retries: 0,
   timeout: 90000,
