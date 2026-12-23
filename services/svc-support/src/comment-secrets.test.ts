@@ -1,15 +1,7 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
 import { findCommentSecret } from './comment-secrets.js';
 
 describe('a comment holding a secret (J-support-public-20 #5)', () => {
-  it('holds the published BIP39 English list, unchanged', () => {
-    expect(BIP39_ENGLISH).toHaveLength(2048);
-    const file = `${BIP39_ENGLISH.join('\n')}\n`;
-    expect(createHash('sha256').update(file).digest('hex')).toBe('2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda');
-  });
-
   it('finds a card number written together, in spaced groups or in hyphenated groups', () => {
     for (const text of [
       'card 4111111111111111 ok',

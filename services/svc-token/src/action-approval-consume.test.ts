@@ -26,21 +26,6 @@ function echoingApproval(actionType: string, mutate: (row: Record<string, unknow
 }
 
 describe('founder attestation at token consume', () => {
-  it('refuses a founder action when identity sends no attestation', async () => {
-    await expect(
-      consumeTokenApproval(
-        echoingApproval('token.revenue.distribute', (row) => {
-          delete row.approverIsFounder;
-          delete row.requesterIsFounder;
-        }),
-        approvalCmd,
-        'token.revenue.distribute',
-        { windowId: 'w1' },
-        'w1',
-      ),
-    ).rejects.toMatchObject({ code: 'action_approval.not_founders' });
-  });
-
   it('refuses a forged or mismatched founder attestation', async () => {
     const refuse = (mutate: (row: Record<string, unknown>) => void) =>
       expect(

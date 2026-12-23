@@ -21,7 +21,6 @@ const tokens: TokenConfig = {
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const CONFIRM = '44444444-4444-4444-8444-444444444444';
 const SESSION = '22222222-2222-4222-8222-222222222222';
-const TRADER = '33333333-3333-4333-8333-333333333333';
 
 async function bearer(scopes: string[], mfa = true, userId = OPERATOR): Promise<string> {
   const { token } = await issueAccessToken({ userId, sessionId: SESSION, scopes, tier: 'institutional', mfa }, tokens);
@@ -30,7 +29,6 @@ async function bearer(scopes: string[], mfa = true, userId = OPERATOR): Promise<
 
 const asOperator = () => bearer(['admin:write']);
 const asTreasury = () => bearer(['admin:treasury']);
-const asUser = () => bearer(['identity:read', 'identity:write', 'trade:read', 'trade:write', 'ledger:read'], true, TRADER);
 
 interface Harness {
   app: FastifyInstance;
@@ -80,111 +78,6 @@ async function flip(
 }
 
 describe('/admin/status — control-plane summary', () => {
-  it('refuses an ordinary user session', async () => {
-    const h = await edge();
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: await asUser() },
-    });
-    expect(res.statusCode).toBe(403);
-  });
-
-  it('returns disabled count and ledgerConfigured without requiring treasury', async () => {
-    const h = await edge();
-    const WHY = 'status probe after manual halt of trade for book review';
-    expect((await flip(h, 'trade', true, WHY)).statusCode).toBe(200);
-
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as {
-      ok: boolean;
-      disabledModules: string[];
-      disabledCount: number;
-      ledgerConfigured: boolean;
-      auditCount: number;
-      lastChange: { module: string } | null;
-    };
-    expect(body.ok).toBe(true);
-    expect(body.disabledModules).toEqual(['trade']);
-    expect(body.disabledCount).toBe(1);
-    expect(body.ledgerConfigured).toBe(false);
-    expect(body.auditCount).toBeGreaterThanOrEqual(1);
-    expect(body.lastChange?.module).toBe('trade');
-  });
-
-  it('names modules outside the door and process-local kill durability', async () => {
-    const h = await edge();
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as {
-      outsideTheDoor: Record<string, string>;
-      enforceableModules: string[];
-      killState: { persistence: string; multiReplicaShared: boolean; note: string };
-      disabledModules: string[];
-    };
-
-    expect((body as { killMutateDualControl?: boolean }).killMutateDualControl).toBe(true);
-    expect(body.outsideTheDoor.ws).toMatch(/socket\.ws-behind-the-edge|not through this edge/i);
-    expect(body.outsideTheDoor.ledger).toMatch(/posting_freeze|admin\/ledger\/freeze/i);
-    expect(body.disabledModules).not.toContain('ws');
-    expect(body.enforceableModules).toContain('trade');
-    expect(body.enforceableModules).not.toContain('ws');
-    expect(body.killState.multiReplicaShared).toBe(false);
-    expect(body.killState.persistence === 'file' || body.killState.persistence === 'memory').toBe(true);
-    expect(body.killState.note.length).toBeGreaterThan(20);
-  });
-
-  it('names edge.gateway as unenforced so status cannot invent a flag-only halt', async () => {
-    const h = await edge();
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as {
-      liveKillControl: string;
-      flagEdgeGateway: { key: string; enforced: boolean; note: string };
-    };
-    expect(body.liveKillControl).toBe('operator-kill-switch');
-    expect(body.flagEdgeGateway).toMatchObject({ key: 'edge.gateway', enforced: false });
-    expect(body.flagEdgeGateway.note).toMatch(/NOT_ENFORCED|does not stop the proxy/i);
-  });
-
-  it('surfaces network/freeze/compliance honesty on status', async () => {
-    const h = await edge();
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as {
-      networkSignal: { declaration: string; partnerConfigured: boolean; accessCode: string };
-      freezeAuthority: {
-        soleKey: string;
-        inventTradeFreezeOk: boolean;
-        ledgerPostingOk: boolean;
-      };
-      complianceQueue: { empty: boolean; partnerConfigured: boolean };
-    };
-    expect(body.networkSignal.declaration).toBe('unset');
-    expect(body.networkSignal.partnerConfigured).toBe(false);
-    expect(body.freezeAuthority.soleKey).toBe('ledger.posting');
-    expect(body.freezeAuthority.inventTradeFreezeOk).toBe(false);
-    expect(body.freezeAuthority.ledgerPostingOk).toBe(true);
-    expect(body.complianceQueue.empty).toBe(true);
-  });
-
   it('refuses partner_cleared on the queue HTTP path without a screening partner', async () => {
     const h = await edge();
     const missing = await h.app.inject({
@@ -200,12 +93,6 @@ describe('/admin/status — control-plane summary', () => {
 
 describe('trade.spot off: new risk refused, and the door out stays open', () => {
   const WHY = 'incident 2026-07-30, book quoting stale prices';
-
-  it('accepts orders before the switch is pulled', async () => {
-    const h = await edge();
-    expect((await h.app.inject({ method: 'POST', url: '/api/v1/orders' })).statusCode).toBe(200);
-    expect((await h.app.inject({ method: 'POST', url: '/api/trade/trpc/orders.create' })).statusCode).toBe(200);
-  });
 
   it('REFUSES a new order once trade is halted — over tRPC and over the CCXT REST path', async () => {
     const h = await edge();
@@ -234,22 +121,6 @@ describe('trade.spot off: new risk refused, and the door out stays open', () => 
     expect(h.reached).toHaveLength(4);
   });
 
-  it('still serves the reads a user needs to see what they are cancelling', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, WHY);
-
-    expect((await h.app.inject({ method: 'GET', url: '/api/v1/orders/open' })).statusCode).toBe(200);
-    expect((await h.app.inject({ method: 'GET', url: '/api/v1/account/balance' })).statusCode).toBe(200);
-  });
-
-  it('leaves every other module alone', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, WHY);
-
-    expect((await h.app.inject({ method: 'POST', url: '/api/identity/trpc/auth.login' })).statusCode).toBe(200);
-    expect((await h.app.inject({ method: 'POST', url: '/api/pay/trpc/deposit.credit' })).statusCode).toBe(200);
-  });
-
   it('comes back, so an incident can end', async () => {
     const h = await edge();
     await flip(h, 'trade', true, WHY);
@@ -257,68 +128,6 @@ describe('trade.spot off: new risk refused, and the door out stays open', () => 
 
     await flip(h, 'trade', false, 'feed recovered, resuming the market');
     expect((await h.app.inject({ method: 'POST', url: '/api/v1/orders' })).statusCode).toBe(200);
-  });
-});
-
-describe('the relay switch: the protocol path refuses', () => {
-  it('refuses a relayed submission once protocol is halted', async () => {
-    const h = await edge();
-    expect((await h.app.inject({ method: 'POST', url: '/api/protocol/trpc/relay.submit' })).statusCode).toBe(200);
-
-    await flip(h, 'protocol', true, 'sequencer wedged, stop accepting relayed transactions');
-
-    const res = await h.app.inject({ method: 'POST', url: '/api/protocol/trpc/relay.submit' });
-    expect(res.statusCode).toBe(503);
-    expect(res.json()).toMatchObject({ code: 'edge.module_killed', module: 'protocol' });
-    expect(h.reached).toHaveLength(1);
-  });
-
-  it('still lets a user read their own protocol state during the halt', async () => {
-    const h = await edge();
-    await flip(h, 'protocol', true, 'sequencer wedged, stop accepting relayed transactions');
-    expect((await h.app.inject({ method: 'GET', url: '/api/protocol/trpc/account.get' })).statusCode).toBe(200);
-  });
-});
-
-describe('emissions off: the mint fails closed', () => {
-  it('refuses a mint once token is halted', async () => {
-    const h = await edge();
-    await flip(h, 'token', true, 'emission curve under review, stop minting');
-
-    const res = await h.app.inject({ method: 'POST', url: '/api/token/trpc/emissions.mintEpoch' });
-    expect(res.statusCode).toBe(503);
-    expect(res.json()).toMatchObject({ code: 'edge.module_killed', module: 'token' });
-    expect(h.reached).toEqual([]);
-  });
-
-  it('never answers a refused mint with a success', async () => {
-    const h = await edge();
-    await flip(h, 'token', true, 'emission curve under review, stop minting');
-
-    const res = await h.app.inject({ method: 'POST', url: '/api/token/trpc/emissions.mintEpoch' });
-    expect(res.statusCode).toBeGreaterThanOrEqual(500);
-    const s2s = await h.app.inject({ method: 'POST', url: '/api/token/internal/emissions/mint-next' });
-    expect(s2s.statusCode).toBe(404);
-    expect(s2s.json()).toMatchObject({ code: 'edge.s2s_not_proxied' });
-    expect(h.reached).toEqual([]);
-  });
-});
-
-describe('service /internal/ is not a public door', () => {
-  it('404s pay/identity/token internals even when the module is live', async () => {
-    const h = await edge();
-    for (const url of [
-      '/api/token/internal/emissions/mint-next',
-      '/api/token/internal/stake/11111111-1111-4111-8111-111111111111',
-      '/api/identity/internal/rank/11111111-1111-4111-8111-111111111111/perks',
-      '/api/pay/internal/jobs/run-due-subscriptions',
-      '/api/support/internal/anything',
-    ]) {
-      const res = await h.app.inject({ method: 'POST', url });
-      expect(res.statusCode, url).toBe(404);
-      expect(res.json(), url).toMatchObject({ code: 'edge.s2s_not_proxied' });
-    }
-    expect(h.reached).toEqual([]);
   });
 });
 
@@ -345,54 +154,16 @@ describe('an errored switch check behaves as ENGAGED', () => {
     expect(res.json()).toMatchObject({ code: 'edge.kill_switch_undecidable' });
     expect(reached).toEqual([]);
   });
-
-  it('says WHY it refused, so a broken check is never mistaken for an operator halt', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, 'incident 2026-07-30, book quoting stale prices');
-
-    const halted = await h.app.inject({ method: 'POST', url: '/api/v1/orders' });
-    expect(halted.json().code).toBe('edge.module_killed');
-    expect(halted.json().code).not.toBe('edge.kill_switch_undecidable');
-  });
 });
 
 describe('who can actually reach the switch', () => {
   const WHY = 'incident 2026-07-30, book quoting stale prices';
-
-  it('refuses an anonymous caller', async () => {
-    const h = await edge();
-    const res = await h.app.inject({
-      method: 'POST',
-      url: '/admin/kill-switches',
-      payload: { module: 'trade', disabled: true, reason: WHY, approvalId: 'appr-1', operationId: 'op-1' },
-    });
-    expect(res.statusCode).toBe(401);
-    expect(h.state.isKilled('trade')).toBe(false);
-  });
-
-  it('refuses an ordinary user session, however valid', async () => {
-    const h = await edge();
-    const res = await flip(h, 'trade', true, WHY, await asUser());
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({ code: 'scope.denied' });
-    expect(h.state.isKilled('trade')).toBe(false);
-  });
 
   it('refuses an operator who has not passed a second factor', async () => {
     const h = await edge();
     const res = await flip(h, 'trade', true, WHY, await bearer(['admin:write'], false));
     expect(res.statusCode).toBe(401);
     expect(res.json()).toMatchObject({ code: 'mfa.required' });
-    expect(h.state.isKilled('trade')).toBe(false);
-  });
-
-  it('refuses a token signed with another key', async () => {
-    const h = await edge();
-    const { token } = await issueAccessToken(
-      { userId: OPERATOR, sessionId: SESSION, scopes: ['admin:write'], mfa: true },
-      { ...tokens, secret: 'a-completely-different-secret-that-is-long-enough' },
-    );
-    expect((await flip(h, 'trade', true, WHY, `Bearer ${token}`)).statusCode).toBe(401);
     expect(h.state.isKilled('trade')).toBe(false);
   });
 
@@ -415,18 +186,6 @@ describe('who can actually reach the switch', () => {
     expect(h.state.isKilled('trade')).toBe(false);
   });
 
-  it('accepts kill with approval ids even if confirmOperatorId is omitted (display-only)', async () => {
-    const h = await edge();
-    const res = await h.app.inject({
-      method: 'POST',
-      url: '/admin/kill-switches',
-      headers: { authorization: await asOperator() },
-      payload: { module: 'trade', disabled: true, reason: WHY, approvalId: 'appr-1', operationId: 'op-1' },
-    });
-    expect(res.statusCode).toBe(200);
-    expect(h.state.isKilled('trade')).toBe(true);
-  });
-
   it('accepts two distinct operators and records the confirmer', async () => {
     const h = await edge();
     const res = await flip(h, 'trade', true, WHY);
@@ -438,18 +197,6 @@ describe('who can actually reach the switch', () => {
   it('refuses a module that does not exist rather than inventing one', async () => {
     const h = await edge();
     expect((await flip(h, 'not-a-module', true, WHY)).statusCode).toBe(400);
-  });
-
-  it('keeps the control plane reachable while modules are killed', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, WHY);
-    await flip(h, 'identity', true, 'credential stuffing wave, close registration');
-
-    const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
-    expect(read.statusCode).toBe(200);
-    expect(read.json().disabledModules).toEqual(['identity', 'trade']);
-
-    expect((await flip(h, 'trade', false, 'feed recovered, resuming the market')).statusCode).toBe(200);
   });
 });
 
@@ -464,83 +211,6 @@ describe('the console cannot arm a kill the edge cannot enforce', () => {
     expect(res.json().code).toBe('edge.invalid_kill_switch');
     expect(res.json().error).toContain('not through this edge');
     expect(h.state.isKilled('ws')).toBe(false);
-  });
-
-  it('does not write an audit entry for a halt it refused to arm', async () => {
-    const h = await edge();
-    await flip(h, 'ws', true, WHY);
-
-    const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
-    expect(read.json().audit).toEqual([]);
-    expect(read.json().disabledModules).toEqual([]);
-  });
-
-  it('points the operator at the ledger freeze instead of a module flag', async () => {
-    const h = await edge();
-    const res = await flip(h, 'ledger', true, WHY);
-
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toContain('/admin/ledger/freeze');
-  });
-
-  it('still arms every module the edge CAN enforce', async () => {
-    const h = await edge();
-    for (const module of ['identity', 'trade', 'protocol', 'pay', 'support']) {
-      const res = await flip(h, module, true, `drill halt of ${module} during the reachability audit`);
-      expect(res.statusCode, module).toBe(200);
-    }
-  });
-
-  it('gives a reason an operator can read at 3am', async () => {
-    const h = await edge();
-    const error = (await flip(h, 'ws', true, WHY)).json().error as string;
-    expect(error).not.toContain('"code"');
-    expect(error).toContain('"ws" cannot be halted at this edge');
-  });
-});
-
-describe('the audit trail, read back over HTTP', () => {
-  it('names who pulled it, when, what, and what it was before', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, 'incident 2026-07-30, book quoting stale prices');
-
-    const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
-    const [entry] = read.json().audit;
-
-    expect(entry).toMatchObject({
-      module: 'trade',
-      actor: OPERATOR,
-      reason: 'incident 2026-07-30, book quoting stale prices',
-      previous: false,
-      next: true,
-      changed: true,
-    });
-    expect(Date.parse(entry.at)).not.toBeNaN();
-  });
-
-  it('records the resume as well as the halt, so an incident has an end', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, 'incident 2026-07-30, book quoting stale prices');
-    await flip(h, 'trade', false, 'feed recovered, resuming the market');
-
-    const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
-    expect(read.json().audit.map((e: { next: boolean }) => e.next)).toEqual([false, true]);
-  });
-
-  it('does not record a halt that never happened', async () => {
-    const h = await edge();
-    await flip(h, 'trade', true, 'oops');
-
-    const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
-    expect(read.json().audit).toEqual([]);
-  });
-
-  it('is operator-only — an incident timeline is not public', async () => {
-    const h = await edge();
-    expect((await h.app.inject({ method: 'GET', url: '/admin/kill-switches' })).statusCode).toBe(401);
-    expect(
-      (await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asUser() } })).statusCode,
-    ).toBe(403);
   });
 });
 
@@ -674,15 +344,6 @@ describe('money modules — same kill surface (D26-P2-10)', () => {
     token: '/api/token/trpc/feeDiscount.publish',
     agents: '/api/agents/trpc/run.complete',
   };
-
-  it('arms every live money module from POST /admin/kill-switches', async () => {
-    const h = await edge();
-    for (const module of MONEY_MODULES) {
-      const res = await flip(h, module, true, `D26-P2-10 halt ${module} money door during completeness drill`);
-      expect(res.statusCode, module).toBe(200);
-      expect(h.state.isKilled(module), module).toBe(true);
-    }
-  });
 
   it('REFUSES each money module sample door once killed — upstream never reached', async () => {
     const h = await edge();

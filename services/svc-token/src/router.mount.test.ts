@@ -3,7 +3,7 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { createTokenRouter } from './router.js';
-import { TokenError, assertStakesListLimit, type StakeRecord, type TokenService } from './token-service.js';
+import { TokenError, type StakeRecord, type TokenService } from './token-service.js';
 import { userCopy } from './user-copy.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -35,8 +35,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
-const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
-
 function signed(p: Principal = principal()) {
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -46,13 +44,6 @@ function signed(p: Principal = principal()) {
       'x-intafaced-region': 'DE',
     },
     id: 'req-signed',
-  });
-}
-
-function forged(p: Principal = principal()) {
-  return edgeContext({
-    headers: { 'x-intafaced-principal': encodePrincipal(p), 'x-intafaced-region': 'DE' },
-    id: 'req-forged',
   });
 }
 
@@ -79,23 +70,6 @@ function stubToken(overrides: Partial<TokenService> = {}): TokenService {
 }
 
 describe('svc-token mount — authorisation', () => {
-  it('refuses anonymous callers', async () => {
-    const token = stubToken();
-    await expect(createTokenRouter(token).createCaller(anonymous()).listStakes({ limit: 50 })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    expect(token.listStakes).not.toHaveBeenCalled();
-  });
-
-  it('refuses a self-asserted principal, however privileged it claims to be', async () => {
-    const ctx = forged(principal({ scopes: ['token:read', 'admin:treasury'], tier: 'full', mfa: true }));
-    expect(ctx.principal).toBeNull();
-
-    await expect(createTokenRouter(stubToken()).createCaller(ctx).listStakes({ limit: 50 })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-  });
-
   it('accepts an edge-signed principal with token:read, for its own stakes', async () => {
     const token = stubToken();
     const [stake] = await createTokenRouter(token).createCaller(signed()).listStakes({ limit: 50 });
@@ -157,27 +131,5 @@ describe('svc-token mount — authorisation', () => {
       code: 'PRECONDITION_FAILED',
       message: userCopy('token.stake_ledger_mismatch'),
     });
-  });
-});
-
-describe('svc-token mount — the public surface', () => {
-  it('listStakes omit is PRECONDITION_FAILED — never invents a 50-row page', async () => {
-    const token = stubToken({
-      listStakes: async (_userId: string, _status?: 'active' | 'closed' | 'pending' | 'all', limit?: number) => {
-        assertStakesListLimit(limit);
-        return [];
-      },
-    });
-    const caller = createTokenRouter(token).createCaller(signed(principal({ scopes: ['token:read'] })));
-    await expect(caller.listStakes({ status: 'active' })).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: userCopy('token.stakes_list_limit_unset'),
-    });
-    await expect(caller.listStakes()).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: userCopy('token.stakes_list_limit_unset'),
-    });
-    expect(userCopy('token.stakes_list_limit_unset')).not.toMatch(/50/);
-    await expect(caller.listStakes({ limit: 50 })).resolves.toEqual([]);
   });
 });

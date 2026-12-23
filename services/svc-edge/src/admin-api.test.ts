@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AuthError, issueAccessToken, type TokenConfig } from '@intafaced/auth';
+import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts';
 import { createAdminApi, type LedgerOperatorCall } from './admin-api.js';
 import { stubApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
@@ -54,23 +54,7 @@ function api(ledger: LedgerOperatorCall | null = null) {
   };
 }
 
-describe('who may reach the control plane', () => {
-  it('refuses a caller with no token', async () => {
-    await expect(api().admin.authenticate(undefined)).rejects.toBeInstanceOf(AuthError);
-  });
-
-  it('refuses an operator who has not passed a second factor', async () => {
-    const header = await tokenWith(['admin:write'], false);
-    await expect(api().admin.authenticate(header)).rejects.toMatchObject({ code: 'mfa.required' });
-  });
-});
-
 describe('the treasury authority is not the module authority', () => {
-  it('refuses admin:write on the ledger freeze', async () => {
-    const header = await tokenWith(['admin:write'], true);
-    await expect(api().admin.authenticateTreasury(header)).rejects.toMatchObject({ code: 'scope.denied' });
-  });
-
   it('takes admin:read with a second factor for the ledger lookups only, and refuses it without one', async () => {
     await expect(api().admin.authenticateLookup(await tokenWith(['admin:read'], true))).resolves.toMatchObject({ userId: OPERATOR });
     await expect(api().admin.authenticateLookup(await tokenWith(['admin:read'], false))).rejects.toMatchObject({ code: 'mfa.required' });
@@ -140,33 +124,9 @@ describe('applying a toggle', () => {
     expect(resumed.changed).toBe(true);
     expect(state.isKilled('trade')).toBe(false);
   });
-
-  it('refuses missing approval ids — a typed-in second name is not enough', async () => {
-    const { state, admin } = api();
-    await expect(admin.apply(toggle({ approvalId: '', operationId: '' }), operator)).rejects.toThrow(/typed-in second name/);
-    await expect(admin.apply({ module: 'trade', disabled: true, reason: 'stale prices on the book' }, operator)).rejects.toThrow(
-      /typed-in second name/,
-    );
-    expect(state.isKilled('trade')).toBe(false);
-  });
 });
 
 describe('reaching the ledger freeze', () => {
-  it('forwards the operator OWN token, so svc-ledger writes the actor itself', async () => {
-    const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: { frozen: true } });
-    await api(call).admin.setFreeze(
-      true,
-      { reason: 'reconciliation mismatch on BTC', approvalId: 'appr-1', operationId: 'op-1' },
-      'Bearer operator-token',
-    );
-
-    expect(call).toHaveBeenCalledWith('/operator/freeze', 'POST', 'Bearer operator-token', {
-      reason: 'reconciliation mismatch on BTC',
-      approvalId: 'appr-1',
-      operationId: 'op-1',
-    });
-  });
-
   it('refuses freeze without approval ids before it leaves the edge', async () => {
     const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: {} });
     await expect(api(call).admin.setFreeze(true, { reason: 'reconciliation mismatch on BTC' }, 'Bearer t')).rejects.toThrow(

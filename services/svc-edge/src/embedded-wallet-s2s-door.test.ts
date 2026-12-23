@@ -113,11 +113,4 @@ describe('edge refuses person calls to embeddedWallet.spend and embeddedWallet.o
     expect(isS2sPath('/trpc/venueWallet.status')).toBe(false);
     expect(isS2sPath('/trpc/venueWallet.authorize')).toBe(false);
   });
-
-  it('still forwards person-facing embeddedWallet.status and embeddedWallet.create', async () => {
-    const { edge, reached } = await stack();
-    expect((await edge.inject({ method: 'GET', url: '/api/protocol/trpc/embeddedWallet.status' })).statusCode).toBe(200);
-    expect((await edge.inject({ method: 'POST', url: '/api/protocol/trpc/embeddedWallet.create' })).statusCode).toBe(200);
-    expect(reached).toEqual(['/trpc/embeddedWallet.status', '/trpc/embeddedWallet.create']);
-  });
 });

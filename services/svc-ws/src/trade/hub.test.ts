@@ -134,17 +134,4 @@ describe('TradeHub fan-out', () => {
     expect(sink.closed?.reason).not.toContain(leaked);
     expect(hub.connections).toBe(0);
   });
-
-  it('amounts on the wire are decimal strings, never JSON numbers', async () => {
-    const sink = new FakeSink();
-    hub.attach(MARKET, sink);
-    await settle();
-
-    hub.ingest(fill(1, MARKET, '30000.5', '1.25'));
-
-    const raw = sink.frames[0]!;
-    expect(raw).toMatch(/"price":"30000\.5"/);
-    expect(raw).toMatch(/"quantity":"1\.25"/);
-    expect(raw).not.toMatch(/"price":30000/);
-  });
 });

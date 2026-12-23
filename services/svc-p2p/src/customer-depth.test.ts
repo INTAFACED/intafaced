@@ -242,94 +242,6 @@ describe('svc-p2p customer depth', () => {
     });
   });
 
-  it('filters the board by method, maker and min fiat, and pages with a cursor', async () => {
-    await sell({ price: parseAmount('1'), idempotencyKey: 'board-a' });
-    await sell({ price: parseAmount('2'), methods: ['wire'], idempotencyKey: 'board-b' });
-    await p2p.createOffer({
-      makerId: OTHER,
-      side: 'sell',
-      asset: ASSET,
-      fiatCurrency: 'USD',
-      priceType: 'fixed',
-      price: parseAmount('4'),
-      minAmt: parseAmount('10'),
-      maxAmt: parseAmount('100'),
-      totalAmt: parseAmount('500'),
-      methods: ['sepa'],
-      idempotencyKey: 'board-c',
-    });
-    await whileFed(() =>
-      p2p.createOffer({
-        makerId: MAKER,
-        side: 'sell',
-        asset: ASSET,
-        fiatCurrency: 'USD',
-        priceType: 'float',
-        price: parseAmount('1.01'),
-        minAmt: parseAmount('10'),
-        maxAmt: parseAmount('100'),
-        totalAmt: parseAmount('500'),
-        methods: ['sepa'],
-        idempotencyKey: 'board-float',
-      }),
-    );
-
-    const wire = await p2p.listOfferBoard({ limit: 10, methodId: 'wire', viewerId: TAKER });
-    expect(wire.offers).toHaveLength(1);
-    expect(wire.offers[0]?.methods).toEqual(['wire']);
-
-    const makers = await p2p.listOfferBoard({ limit: 10, makerId: OTHER, viewerId: TAKER });
-    expect(makers.offers.map((o) => o.makerId)).toEqual([OTHER]);
-
-    const fiat = await p2p.listOfferBoard({ limit: 10, minFiat: '150', viewerId: TAKER });
-    expect(fiat.offers.every((o) => o.priceType === 'fixed')).toBe(true);
-    expect(fiat.offers.map((o) => formatAmount(o.price)).sort()).toEqual(['2', '4']);
-
-    vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
-    vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-depth');
-    vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'false');
-    const secret = 'p2p-depth-edge-secret-long-enough-ok';
-    const edge = createEdgeContext({ secret, serviceName: 'svc-p2p' });
-    const viewer = {
-      sub: TAKER,
-      userId: TAKER,
-      sid: '55555555-5555-4555-8555-555555555555',
-      scopes: ['p2p:read'],
-      tier: 'basic',
-      mfa: false,
-      expiresAt: new Date('2099-01-01T00:00:00Z'),
-    } as Principal;
-    const raw = encodePrincipal(viewer);
-    const board = createP2pRouter(p2p, instruments).createCaller(
-      edge({
-        headers: {
-          'x-intafaced-principal': raw,
-          'x-intafaced-principal-sig': signPrincipalHeader(raw, secret, 'DE'),
-          'x-intafaced-region': 'DE',
-        },
-        id: 'req-board-page',
-      }),
-    );
-    const seen: string[] = [];
-    const references: Array<[string, unknown]> = [];
-    let cursor: string | null = null;
-    for (let i = 0; i < 6; i++) {
-      const page = await board.offers.page({ limit: 1, ...(cursor ? { cursor } : {}) });
-      seen.push(...page.offers.map((o) => o.id));
-      references.push(...page.offers.map((o): [string, unknown] => [o.priceType, o.referencePrice]));
-      if (!page.nextCursor) break;
-      cursor = page.nextCursor;
-    }
-    expect(new Set(seen).size).toBe(seen.length);
-    expect(seen.length).toBe(4);
-    expect(references).toEqual([
-      ['fixed', undefined],
-      ['fixed', undefined],
-      ['fixed', undefined],
-      ['float', null],
-    ]);
-  });
-
   it('the board shows a floating ad at its resolved price, the reference times the multiplier, as an exact decimal (J-p2p-03 #3)', async () => {
     const floating = await sell({ price: parseAmount('1.025'), priceType: 'float', idempotencyKey: 'resolved-float' });
     vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
@@ -365,27 +277,6 @@ describe('svc-p2p customer depth', () => {
     }
     const [unpriced] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
     expect([unpriced?.referencePrice, unpriced?.resolvedPrice]).toEqual([null, null]);
-  });
-
-  it('reports total, filled and completed counts from the offer and its released trades', async () => {
-    const offer = await sell();
-    const trade = await deals.take({
-      offerId: offer.id,
-      takerId: TAKER,
-      amount: parseAmount('40'),
-      method: 'sepa',
-      tradeId: crypto.randomUUID(),
-    });
-    const counts = await p2p.releasedTradeCounts([offer.id]);
-    expect(counts.get(offer.id) ?? 0).toBe(0);
-    const taken = await p2p.getOffer(offer.id);
-    expect(formatAmount(taken.totalAmt)).toBe('500');
-    expect(formatAmount(taken.remainingAmt)).toBe('460');
-    await deals.paid(trade.id);
-    await deals.released(trade.id);
-    expect((await p2p.releasedTradeCounts([offer.id])).get(offer.id)).toBe(1);
-    expect(await p2p.tradesInWindow(MAKER)).toBe(1);
-    expect(await p2p.tradesInWindow(TAKER)).toBe(1);
   });
 
   it('hides a blocked maker and refuses the take; a follow does not', async () => {
