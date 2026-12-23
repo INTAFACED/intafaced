@@ -132,9 +132,8 @@ export const en = {
   'notify.p2p.trade.fiat_sent.body': 'Check that the payment for trade {tradeId} arrived in your account before you release.',
   'notify.p2p.offer.paused.title': { one: 'Ad paused: payment method removed', other: 'Ads paused: payment method removed' },
   'notify.p2p.offer.paused.body': {
-    one: 'You removed the last payment method for {count} of your ads, so it is paused. Add a payment method it can be paid with, then resume it from My offers.',
-    other:
-      'You removed the last payment method for {count} of your ads, so they are paused. Add a payment method they can be paid with, then resume them from My offers.',
+    one: 'You removed the last payment method for {count} of your ads, so it is paused.',
+    other: 'You removed the last payment method for {count} of your ads, so they are paused.',
   },
   'notify.academy.discussion_post.deleted.title': {
     one: 'A moderator deleted your post',

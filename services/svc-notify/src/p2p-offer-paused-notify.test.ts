@@ -36,7 +36,7 @@ describe('ads-paused notice to the maker (P-ads-merchant-18, J-p2p-04 #4)', () =
       kind: 'p2p.offer.paused',
       titleKey: 'notify.p2p.offer.paused.title',
       bodyKey: 'notify.p2p.offer.paused.body',
-      href: '/uc/ad',
+      href: '/p2p',
       severity: 'action',
       sourceSubject: p2pOfferPaused.subject,
       sourceIdempotencyKey: `${INSTRUMENT}:maker`,
@@ -44,7 +44,7 @@ describe('ads-paused notice to the maker (P-ads-merchant-18, J-p2p-04 #4)', () =
     expect(row.params).toEqual({ instrumentId: INSTRUMENT, methodId: 'sepa', count: '2' });
     expect(renderInboxCopy(row, 'en')).toEqual({
       title: 'Ads paused: payment method removed',
-      body: 'You removed the last payment method for 2 of your ads, so they are paused. Add a payment method they can be paid with, then resume them from My offers.',
+      body: 'You removed the last payment method for 2 of your ads, so they are paused.',
     });
   });
 
@@ -59,7 +59,7 @@ describe('ads-paused notice to the maker (P-ads-merchant-18, J-p2p-04 #4)', () =
     const row = (await notify.list({ userId: MAKER, limit: 10, unreadOnly: false })).items[0]!;
     expect(renderInboxCopy(row, 'en')).toEqual({
       title: 'Ad paused: payment method removed',
-      body: 'You removed the last payment method for 1 of your ads, so it is paused. Add a payment method it can be paid with, then resume it from My offers.',
+      body: 'You removed the last payment method for 1 of your ads, so it is paused.',
     });
   });
 

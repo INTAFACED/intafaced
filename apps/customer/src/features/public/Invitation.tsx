@@ -408,7 +408,7 @@ export function Invitation() {
       {!parsed.success && !tag && (
         <section data-testid="invitation__card" className="lt-stack">
           <h2>{t(capability ? 'invalid' : 'missing')}</h2>
-          <p className="lt-hint">{t(capability ? 'invalidBody' : userId ? 'missingSignedInBody' : 'missingBody')}</p>
+          <p className="lt-hint">{t(capability ? 'invalidBody' : 'missingBody')}</p>
         </section>
       )}
       {parsed.success && !userId && (
