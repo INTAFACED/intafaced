@@ -1,13 +1,14 @@
-import { Coin, Key, Pane, PaneRow, Workspace } from '@intafaced/ui/app';
+import { Coin, Pane, PaneRow, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/visitor.css';
 import { marketName, num, useFormMarkets, type MarketRow } from '../../../../data';
 import { useVenueTickers } from '../../../../data/venue-market-states';
 import { AppScope } from '../../../../shared/app-system';
 import { CostLadder, FactsPane, FuturesPane, HourTable, MarketStrip, PriceHistory, PublicBook } from './VisitorMarket';
+import { VisitorTicket } from './VisitorTicket';
 import { visitorCopy } from './visitor-copy';
 import { deskCopy } from '../desk/copy';
 
-export function VisitorSpotDesk({ market, signIn }: { market: MarketRow; signIn: string }) {
+export function VisitorSpotDesk({ market }: { market: MarketRow }) {
   const { t } = deskCopy.useCopy();
   const v = visitorCopy.useCopy().t;
   const coin = marketName(market.base);
@@ -21,17 +22,7 @@ export function VisitorSpotDesk({ market, signIn }: { market: MarketRow; signIn:
           sideLabel={t('Visitor market title', { coin })}
           side={
             <>
-              <Pane title={t('Visitor market title', { coin })} testId="visitor-ticket">
-                <div className="vm-gate">
-                  <p>{v('Ticket place')}</p>
-                  <Key variant="lime" href={signIn}>
-                    {t('Visitor market action')}
-                  </Key>
-                  <a className="app-link" href={`/trade/buy?asset=${encodeURIComponent(market.base)}`}>
-                    {v('Price it', { coin })}
-                  </a>
-                </div>
-              </Pane>
+              <VisitorTicket market={market} />
               <SpotList chosen={market.symbol} />
             </>
           }

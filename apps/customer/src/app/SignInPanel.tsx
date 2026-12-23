@@ -23,7 +23,7 @@ export function SignInPanel({ children, returnTo }: { children?: ReactNode; retu
   const { t } = appCopy.useCopy();
   return (
     <EmptyState title={t('Sign in to continue')} action={<RoomSignIn returnTo={returnTo}>{t('Sign in')}</RoomSignIn>}>
-      {children ?? t('Your account context is needed before this room can show private information.')}
+      {children ?? t('This page shows your own account, so sign in first.')}
     </EmptyState>
   );
 }

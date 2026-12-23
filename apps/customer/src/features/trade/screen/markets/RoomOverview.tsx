@@ -22,7 +22,7 @@ import {
   yearlyFunding,
   type AssetFacts,
 } from './room-model';
-import { baseName, isPerp, shortFundingPlaces, volumeText, type Entry } from './select';
+import { baseName, displayName, isPerp, shortFundingPlaces, volumeText, type Entry } from './select';
 
 const STICK = 54;
 const trendOf = (value: Decimal | null | undefined) => {
@@ -318,7 +318,7 @@ export function RiskPane({
           const line = (
             <>
               <Coin asset={coin} />
-              <b>{coin}</b>
+              <b>{marketName(coin)}</b>
               <small data-trend={position.side === 'long' ? 'gain' : 'loss'}>
                 {t(position.side === 'long' ? 'Long' : 'Short')} {num.times(position.leverageBps)}
               </small>
@@ -333,7 +333,7 @@ export function RiskPane({
           return (
             <li key={position.symbol + position.side}>
               {entry ? (
-                <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: position.symbol })}>
+                <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: marketName(position.symbol) })}>
                   {line}
                 </Key>
               ) : (
@@ -371,7 +371,7 @@ function FundingPane({ entries, onChoose }: { entries: readonly Entry[]; onChoos
         <ol className="mk-drivers">
           {list.map((entry) => (
             <li key={entry.market.symbol}>
-              <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: entry.market.symbol })}>
+              <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: displayName(entry) })}>
                 <Coin asset={entry.market.base} />
                 <b>{baseName(entry)}</b>
                 <span

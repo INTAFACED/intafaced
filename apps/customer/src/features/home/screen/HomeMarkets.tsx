@@ -8,6 +8,7 @@ import {
   coinHref,
   isHiddenPath,
   marketName,
+  marketVenue,
   num,
   sharedNames,
   useSparklines,
@@ -40,7 +41,7 @@ export function HomeMarkets({
 }: {
   source: 'venue' | 'own';
   moving: Moving;
-  /** A visitor's coin opens the public Buy card: the coin's own page needs an account. */
+  /** A visitor's coin opens its public page, never the trading desk. */
   signedIn?: boolean;
   tall: boolean;
   tickers: Tickers;
@@ -102,7 +103,11 @@ export function HomeMarkets({
             return (
               <li key={item.symbol} data-market={item.symbol}>
                 <Row
-                  href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, signedIn)}
+                  href={
+                    item.perp && (signedIn || marketVenue(item.symbol) !== null)
+                      ? `/trade/futures/${encodeURIComponent(item.symbol)}`
+                      : coinHref(item.base)
+                  }
                   lead={<Coin asset={item.base} />}
                   name={symbolText(item)}
                   sub={`${venueNote(item.symbol, shared, main)}${assetName(marketName(item.base), home) ?? (item.perp ? t('Perpetual') : t('Spot'))}`}

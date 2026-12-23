@@ -152,7 +152,6 @@ const messages = {
   'Couldn’t load assets': 'Couldn’t load assets.',
   Retry: 'Try again',
   'No convert title': 'Nothing to convert right now',
-  'Signed out convert body': 'Then choose your coins and get a price.',
   'No convert body': 'Markets will show here when they open.',
   'Go to Markets': 'Go to Markets',
   'OTC title': 'Large conversions at the desk price',

@@ -1,17 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
-import {
-  classifyRefusal,
-  defaultPoller,
-  num,
-  refusalCopy,
-  useFormMarkets,
-  useMarketCatalogue,
-  useMarketTicker,
-  venueSpotMarkets,
-  type MarketRow,
-} from '../../../../data';
+import { classifyRefusal, defaultPoller, num, refusalCopy, useFormMarkets, useMarketTicker, type MarketRow } from '../../../../data';
 import { UNKNOWN } from '../../../../data/format';
 import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
@@ -58,6 +48,7 @@ import { useConvertPairs } from './use-pairs';
 import { VenueTradeChecking } from '../venue-trade/VenueTrade';
 import { venueTradeCopy } from '../venue-trade/copy';
 import { useBusiestCoin, VisitorAside, VisitorDesk } from '../venue-trade/VisitorDesk';
+import { VisitorPrice } from '../venue-trade/VisitorCoin';
 import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -139,7 +130,7 @@ function readSearch(search: string) {
   const query = new URLSearchParams(search);
   const clean = (key: string) => {
     const value = query.get(key)?.trim().toUpperCase() ?? '';
-    return /^[A-Z0-9]{2,12}$/.test(value) ? value : null;
+    return /^[A-Z0-9]{1,12}$/.test(value) ? value : null;
   };
   return { asset: clean('asset'), from: clean('from'), to: clean('to') };
 }
@@ -153,38 +144,6 @@ function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; b
       <TradeTabs chosen="convert" label={bt('Buy or sell')} words={{ buy: bt('Buy'), sell: bt('Sell'), convert: t('Convert') }} />
       <SheetBody>{children}</SheetBody>
     </SheetFrame>
-  );
-}
-
-/** A visitor's own list has no venue coin, so without this the card would say that nothing converts. */
-function VisitorGate({ from, to, children }: { from?: string; to?: string; children: React.ReactNode }) {
-  const { t } = convertCopy.useCopy();
-  const { session } = useSession();
-  const catalogue = useMarketCatalogue();
-  if (session) return children;
-  if (catalogue.source === 'venue' && catalogue.markets.status === 'loading')
-    return (
-      <CardState testId="cvt-card--skeleton" busy>
-        <SheetState kind="loading" rows={4} label={t('Convert')} />
-      </CardState>
-    );
-  if (catalogue.source === 'venue' && catalogue.markets.status === 'error')
-    return (
-      <CardState>
-        <SheetState kind="error" title={t('Couldn’t load assets')} onRetry={catalogue.markets.retry} retryLabel={t('Retry')} />
-      </CardState>
-    );
-  const venue = venueSpotMarkets(catalogue);
-  if (!(from && to ? edgeFor(edges(venue), from, to) : venue.length > 0)) return children;
-  return (
-    <CardState>
-      <SheetState
-        kind="empty"
-        title={t('Log in to convert')}
-        body={t('Signed out convert body')}
-        action={{ label: t('Sign in'), href: signInHref() }}
-      />
-    </CardState>
   );
 }
 
@@ -209,7 +168,7 @@ function FormPage({ asked }: { asked: ReturnType<typeof readSearch> }) {
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
   const desktop = useAppProduct() === 'desktop';
   const lead = useBusiestCoin(form);
-  const open = desktop && visiting && lead && !asked.asset && !asked.from && !asked.to ? lead : null;
+  const open = visiting && lead && !asked.asset && !asked.from && !asked.to ? lead : null;
   const pair = useMemo(() => defaultPair(all, open ? { asset: open } : asked), [all, asked, open]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
   const routeAsked =
@@ -238,24 +197,17 @@ function FormPage({ asked }: { asked: ReturnType<typeof readSearch> }) {
         <SheetState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />
       </CardState>
     );
-  } else if (routeAsked)
-    card = (
-      <VisitorGate {...routeAsked}>
-        <RouteCard key={`${routeAsked.from}>${routeAsked.to}`} from={routeAsked.from} to={routeAsked.to} />
-      </VisitorGate>
-    );
+  } else if (routeAsked) card = <RouteCard key={`${routeAsked.from}>${routeAsked.to}`} from={routeAsked.from} to={routeAsked.to} />;
   else if (!shown)
     card = (
-      <VisitorGate>
-        <CardState>
-          <SheetState
-            kind="empty"
-            title={t('No convert title')}
-            body={t('No convert body')}
-            action={{ label: t('Go to Markets'), href: '/trade' }}
-          />
-        </CardState>
-      </VisitorGate>
+      <CardState>
+        <SheetState
+          kind="empty"
+          title={t('No convert title')}
+          body={t('No convert body')}
+          action={{ label: t('Go to Markets'), href: '/trade' }}
+        />
+      </CardState>
     );
   else card = <ConvertCard key={`${shown.from}>${shown.to}`} all={all} from={shown.from} to={shown.to} onPair={setChosen} />;
 
@@ -320,6 +272,7 @@ function FormPage({ asked }: { asked: ReturnType<typeof readSearch> }) {
       <div data-testid="if-convert">
         <AppScope>
           <TradePageHead testId="cvt-hero" title={t('Convert')} words={words} crumbs={crumbs} action={history} />
+          {visiting ? <VisitorPrice base={coin} /> : null}
           <div className="app-tradepage">
             <div className="app-tradepage__side">{form}</div>
             <div className="app-tradepage__side">
@@ -596,7 +549,7 @@ function ConvertCard({
   }
 
   const signedOut = !session;
-  const loginHref = signInHref();
+  const loginHref = signInHref(`/trade/convert?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const quoteLoading = state.status === 'loading' || (quote !== null && expired);
   const canReview =
     quote !== null &&
