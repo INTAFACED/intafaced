@@ -16,7 +16,7 @@ let last: Reading | null;
 /** Why nothing can be read. */
 let lost: NoReading | null;
 let between: Source['between'];
-let hours: readonly PublicCandle[];
+let hours: readonly PublicCandle[] | null;
 let news: (came?: Came) => void;
 
 beforeEach(() => {
@@ -326,7 +326,7 @@ test('a stop cancelled in the very second the night is over still rings', async 
   const typed = `${String(nearly.getHours()).padStart(2, '0')}:${String(nearly.getMinutes()).padStart(2, '0')}`;
   expect(night.comeBack(typed)).toBe(true);
   // A second position without a stop, so that there is something to ring for.
-  account.held.push({ ...account.held[0]!, id: 'ETH', size: 0.1, mark: 2_000, entry: 2_000 });
+  account.held.push({ ...account.held[0]!, id: 'ETH', size: -0.1, mark: 2_000, entry: 2_000, book: [[2_000, 100]] });
   goToBed();
   await after(5 * MINUTE - 1_000);
   expect(words()).toEqual([]);
@@ -398,4 +398,62 @@ test.each([
   account.cash = { '': 9_000 };
   await after(2_000);
   expect(words()).toEqual([expect.stringMatching(/My ring would come too late/)]);
+});
+
+// Catches: a ring that is offered while the nights that speak against it are still on their way, and nights counted without a coin.
+test('while past prices are on their way it says so, counts no night and offers no ring, and what they say then holds', async () => {
+  hours = null;
+  account.held.push({ ...account.held[0]!, id: 'ETH', size: 1, mark: 2_000, entry: 2_000, book: [[2_000, 100]] });
+  const offers = new Set<string | null | undefined>();
+  night.onChange(() => offers.add(night.read().answer?.offer));
+  await after(3_000);
+  expect(night.read().answer).toMatchObject({
+    is: 'not yet',
+    offer: null,
+    wait: 'I’m still reading the past prices of BTC and ETH. Then I can say whether a ring would come in time.',
+  });
+  night.ears(true);
+  expect(night.ring()).toMatch(/^I’m still reading the past prices/);
+  expect(night.read().nights).toMatchObject({ nights: [], reading: ['BTC', 'ETH'], read: { have: 0, of: 2 } });
+
+  const flat = parse('50000');
+  const first = Math.floor(NOW / HOUR) * HOUR - 48 * HOUR;
+  hours = Array.from({ length: 48 }, (_, i) => ({
+    openMs: first + i * HOUR,
+    open: flat,
+    high: flat,
+    low: justBeforeBack(first + i * HOUR) ? parse('37500') : flat,
+    close: flat,
+  }));
+  await after(3_000);
+  expect(night.read().answer).toMatchObject({ is: 'not yet', offer: null, wait: null });
+  expect(night.read().answer!.why[0]!.words).toMatch(/On \d+ of \d+ nights my ring might have come /);
+  expect(offers).toEqual(new Set([null]));
+});
+
+// Catches: a yes that stands on a ring never tried on the past prices of a position opened meanwhile.
+test('a position that is new while somebody is away takes the yes back until its past is read, without a sound of its own', async () => {
+  goToBed();
+  await after();
+  hours = null;
+  await after();
+  expect(night.read().answer).toMatchObject({ is: 'not yet', why: [{ what: 'history' }] });
+  expect(words()).toEqual([]);
+  hours = [];
+  await after();
+  expect(night.read().answer?.is).toBe('ring');
+});
+
+// Catches: a night that stays silent about a lost stop because the position can't be closed by force.
+test('a stop that is gone rings also where the position could fall to zero without a forced close', async () => {
+  stopped();
+  account.cash = { '': 60_000 };
+  await after();
+  night.ears(true);
+  expect(night.ring()).toBeNull();
+  await after();
+  account.stops = [];
+  await after(2_000);
+  expect(night.read().answer?.is).toBe('go');
+  expect(words()).toEqual(['The stops of BTC cover only 0% of it now, not 100%.']);
 });

@@ -405,6 +405,8 @@ export function random(kind: Kind): Exchange {
   const tight = yes(0.5);
   // One in five has many stops that nobody can count on.
   const odd = yes(0.2) ? 8 : 1;
+  // One in six has few stops and a lot of money: some of these can't be closed by force at all.
+  const rich = yes(0.17);
   // An account that shares its money is read for its USDC alone, so most of these trade only in that.
   const all = Object.keys(MARKETS).filter((id) => !x.shares || MARKETS[id]!.dollar === 'USDC' || yes(0.05));
   x.hours = pick([0, 1, 4, 8, 8, 8, 13, 24]);
@@ -429,16 +431,18 @@ export function random(kind: Kind): Exchange {
       index: mark * (yes(0.5) ? 1 : between(0.97, 1.03)),
       book: Array.from({ length: 20 }, (_, i) => [mark * (1 - way * wide * (i + 0.5)), each * between(0.5, 1.5)]),
     };
-    if (!p.shared) p.own = (value / leverage) * between(0.6, 1.3) - x.profit(p);
+    if (!p.shared) p.own = (rich ? value * between(0.6, 1.6) : (value / leverage) * between(0.6, 1.3)) - x.profit(p);
     x.held.push(p);
     if (yes(0.03)) x.full.push(id);
-    if (yes(0.97)) x.stops.push(...stopsFor(p, x.stops.length, odd));
+    if (yes(rich ? 0.3 : 0.97)) x.stops.push(...stopsFor(p, x.stops.length, odd));
     if (yes(0.01)) x.stops.push(...ladder(p, x.stops.length));
     if (yes(0.25)) x.closes.push(closeFor(p));
   }
   for (const pot of new Set(x.held.filter(({ shared }) => shared).map(({ id }) => x.pot(id)))) {
     const margin = add(x.in(pot).map((p) => (Math.abs(p.size) * p.mark) / p.leverage));
-    x.cash[pot] = margin * (0.55 + (tight ? 1 : between(0, 6))) - add(x.in(pot).map((p) => x.profit(p)));
+    const worth = add(x.in(pot).map((p) => Math.abs(p.size) * p.mark));
+    x.cash[pot] =
+      (rich ? worth * between(0.3, 1.8) : margin * (0.55 + (tight ? 1 : between(0, 6)))) - add(x.in(pot).map((p) => x.profit(p)));
   }
   if (yes(0.25)) {
     // Up to nearly all that is free. An order may cost more than the account can spare.
@@ -535,7 +539,7 @@ interface Hit {
   way: Way;
   closed: string[];
 }
-const WAYS = ['jump', 'together', 'one by one', 'wait', 'noise'] as const;
+const WAYS = ['jump', 'together', 'one by one', 'wait', 'noise', 'to nothing'] as const;
 type Way = (typeof WAYS)[number];
 /** Moves every price a little further against the person, to a stop or past it. */
 function press(x: Exchange, way: Way, about: { turn: string[]; stride: number }): void {
@@ -547,12 +551,15 @@ function press(x: Exchange, way: Way, about: { turn: string[]; stride: number })
       .filter((s) => s.id === p.id && s.type !== 'trailing' && (long ? s.at < p.mark : s.at > p.mark))
       .map(({ at }) => at);
     if (ahead.length === 0) {
-      p.mark *= 1 - dir * between(0, about.stride);
+      // What has no stop may lose all it is worth, and a short may lose any amount.
+      // The exchange has no price below six decimals.
+      if (way === 'to nothing') p.mark = long ? 1e-6 : p.mark * 3;
+      else p.mark *= 1 - dir * between(0, about.stride);
       continue;
     }
     const next = long ? Math.max(...ahead) : Math.min(...ahead);
-    const past = next * (1 - dir * MOST * (way === 'jump' ? 0.99999 : luck()));
-    if (way === 'jump') p.mark = past;
+    const past = next * (1 - dir * MOST * (way === 'jump' || way === 'to nothing' ? 0.99999 : luck()));
+    if (way === 'jump' || way === 'to nothing') p.mark = past;
     else if (way === 'wait') p.mark = yes(0.05) ? past : next * (1 + dir * 1e-6);
     else {
       const step = Math.abs(p.mark - next) * between(0, 0.25) + next * 0.0005;
@@ -572,7 +579,7 @@ export function attack(from: Exchange, tries: number, rings: Calls | null = null
     const way = rings === null ? WAYS[t % WAYS.length]! : t % 2 === 0 ? 'together' : 'one by one';
     const calm = yes(0.3);
     const order = mixed(x.held.map(({ id }) => id));
-    const steps = way === 'jump' ? order.length * 4 + 6 : rings === null ? 120 : 1500;
+    const steps = way === 'jump' || way === 'to nothing' ? order.length * 4 + 6 : rings === null ? 120 : 1500;
     x.stays = yes(0.5);
     // What the waiting orders buy is paid. Funding is taken at three times today's rate, between a hundredth and half a percent an hour,
     // and a rate that turned takes a third of a percent besides. It is paid on the price of its hour, which may be five percent higher.
@@ -621,6 +628,8 @@ export interface Score {
   go: number;
   /** Of those, at the least money that still gets the yes. */
   edge: number;
+  /** A yes although some position has no stop for all of it. */
+  bare: number;
   /** A yes, and then a forced close. */
   forced: string[];
   /** Refused only because stops come too late or fall together, and for how many of them the attack reached a forced close. */
@@ -635,9 +644,60 @@ export interface Score {
   /** Accounts it tells that cancelling a waiting order is enough. */
   cancelled: number;
 }
+const amountIn = (words: string | null, where: RegExp): number | null => {
+  const [, found] = (words === null ? null : where.exec(words)) ?? [];
+  return found === undefined ? null : Number(found.replaceAll(',', ''));
+};
+/** The reasons whose advice somebody can carry out to the letter: a stop with its price, or money. */
+export const adviceIn = ({ why }: Answer): Answer['why'] =>
+  why.filter(({ todo }) => todo !== null && /stop loss .* at [\d,.]+|add about/i.test(todo));
+/** The account once somebody has done everything it says, all of it together: what is made smaller, the stops, and the money that is missing. */
+export function followed(x: Exchange, answer: Answer): Exchange {
+  const y = x.copy();
+  const advice = adviceIn(answer);
+  const holder = (market: string | null, id: string): Held => y.held.find((q) => q.id === (market ?? id.replace(/^\w+:/, '')))!;
+  const sizes = [
+    ...advice.map(({ market, id, todo }) => ({ p: holder(market, id), size: amountIn(todo, / smaller, to ([\d,.]*\d) /) })),
+    ...answer.doubts
+      .filter(({ id }) => id.startsWith('thin:'))
+      .map(({ id, todo }) => ({ p: holder(null, id), size: amountIn(todo, /smaller: ([\d,.]*\d) /) })),
+  ];
+  for (const { p, size } of sizes) {
+    const sold = Math.abs(p.size) - (size ?? Infinity);
+    // The market pays as little for it as it does at the worst in the book the page allows.
+    if (sold > 0) y.close(p, sold, p.mark * (1 - (Math.sign(p.size) * 0.08) / 3));
+  }
+  const money = new Map<string, number>();
+  for (const { id, market, price, todo } of advice) {
+    const p = holder(market, id);
+    const more = amountIn(todo, /add about ([\d,]+)/i);
+    if (more !== null) money.set(p.shared ? `all ${y.pot(p.id)}` : p.id, more);
+    const at = price == null ? amountIn(todo, /all of it at ([\d,.]*\d)/) : Number(price);
+    if (at === null) continue;
+    if (todo!.includes('cancel the old')) y.stops = y.stops.filter((other) => other.id !== market);
+    const worst = offered(at * (1 - MOST * Math.sign(p.size)), p.size > 0);
+    y.stops.push({ id: p.id, at, size: 0, whole: true, worst, type: 'market', time: 1, target: null });
+  }
+  for (const p of y.held) if (!p.shared) p.own += money.get(p.id) ?? 0;
+  for (const pot of new Set(y.held.filter(({ shared }) => shared).map(({ id }) => y.pot(id))))
+    y.cash[pot] = (y.cash[pot] ?? 0) + (money.get(`all ${pot}`) ?? 0);
+  return y;
+}
 export function storm(kind: Kind, accounts: number, from: number): Score {
   seed = from;
-  const score: Score = { go: 0, edge: 0, forced: [], refused: 0, right: 0, rung: 0, silent: [], advised: 0, wrong: [], cancelled: 0 };
+  const score: Score = {
+    go: 0,
+    edge: 0,
+    bare: 0,
+    forced: [],
+    refused: 0,
+    right: 0,
+    rung: 0,
+    silent: [],
+    advised: 0,
+    wrong: [],
+    cancelled: 0,
+  };
   for (let done = 0; done < accounts;) {
     const any = random(kind);
     const least = done % 2 === 1 ? edge(any, (y) => y.ask().is === 'go') : null;
@@ -646,7 +706,7 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
     done += 1;
     const facts = x.facts();
     const { answer, offer } = judge(facts, NONE, { ears: true });
-    const { is, why, doubts } = answer;
+    const { is, why, doubts, rows } = answer;
     const show = (hit: object): string =>
       JSON.stringify({ kind, ...hit, held: x.held, stops: x.stops, closes: x.closes, buys: x.buys, cash: x.cash, hours: x.hours });
     // A ring half a percent away rings in the next minute, and one that is reached already never does.
@@ -660,24 +720,9 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
       const hit = attack(x, 6, offer);
       if (hit !== null) score.silent.push(show(hit));
     }
-    // Everything it says is done, all of it together: the stops, and the money that is missing.
-    const advice = why.filter(({ todo }) => todo !== null && /stop loss .* at [\d,.]+|add about/i.test(todo));
+    const advice = adviceIn(answer);
     if (advice.length > 0) {
-      const y = x.copy();
-      const money = new Map<string, number>();
-      for (const { id, market, price, todo } of advice) {
-        const p = y.held.find((q) => q.id === (market ?? id.replace(/^\w+:/, '')))!;
-        const more = /add about ([\d,]+)/i.exec(todo!)?.[1]?.replaceAll(',', '');
-        if (more !== undefined) money.set(p.shared ? `all ${y.pot(p.id)}` : p.id, Number(more));
-        if (price == null) continue;
-        const at = Number(price);
-        if (todo!.includes('cancel the old')) y.stops = y.stops.filter((other) => other.id !== market);
-        const worst = offered(at * (1 - MOST * Math.sign(p.size)), p.size > 0);
-        y.stops.push({ id: p.id, at, size: 0, whole: true, worst, type: 'market', time: 1, target: null });
-      }
-      for (const p of y.held) if (!p.shared) p.own += money.get(p.id) ?? 0;
-      for (const pot of new Set(y.held.filter(({ shared }) => shared).map(({ id }) => y.pot(id))))
-        y.cash[pot] = (y.cash[pot] ?? 0) + (money.get(`all ${pot}`) ?? 0);
+      const y = followed(x, answer);
       // A waiting order may be filled before anybody looks again.
       if (y.shares && yes(0.5)) {
         for (const { size, price } of y.buys) y.cash['USDC'] = (y.cash['USDC'] ?? 0) - size * price * DEAREST;
@@ -709,6 +754,7 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
     if (is === 'go') {
       score.go += 1;
       if (least !== null) score.edge += 1;
+      if (rows.some(({ covers }) => covers !== '1')) score.bare += 1;
       const hit = attack(x, 25);
       if (hit !== null) score.forced.push(show(hit));
     } else if (is === 'not yet' && doubts.length === 0 && why.every(({ what }) => what === 'late stop' || what === 'together')) {

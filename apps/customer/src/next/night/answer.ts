@@ -9,7 +9,8 @@
  * | What would the last nights have done to me? | `Nights` |
  * | What happened while I was away? | `Watch` |
  *
- * A yes is a promise about stops that stand at the exchange, never about money. A ring is a promise to ring, never about safety.
+ * A yes is a promise that nothing is closed by force before a stop fires, never about money: a long that can fall to zero without a forced
+ * close needs no stop for it, and the line beside the yes says what it can lose. A ring is a promise to ring, never about safety.
  */
 import type { Dec, MarketId, Time } from './sums';
 
@@ -25,6 +26,8 @@ export type Missing =
   | 'opens'
   | 'works'
   | 'late ring'
+  /** `history`: past prices that an agreed ring has to be tried on are still being read. */
+  | 'history'
   | 'quiet';
 export type Doubt = 'old' | 'unread' | 'margin' | 'keys' | 'other account' | 'no account';
 
@@ -39,6 +42,8 @@ export interface Reason<What extends string = Missing> {
   todo: string | null;
   /** The level named in the repair, if there is one. */
   price?: Dec | null;
+  /** Where one stop would be more than the exchange sells in one order: how much each of them closes. */
+  each?: Dec | null;
 }
 
 export interface NightRow {
@@ -57,7 +62,7 @@ export interface NightRow {
   forced: Dec | null;
   /** "0.099": the forced close is 9.9 % away. */
   room: Dec | null;
-  /** Null: nothing is missing. */
+  /** Null: nothing is missing. Without a stop that covers all of it, it is one that can't be closed by force. */
   missing: Missing | null;
   /** "0.78": the nearest stop that counts is 78 % away. */
   toStop: Dec | null;
@@ -78,6 +83,7 @@ export interface Answer {
   doubts: readonly Reason<Doubt>[];
   /** What is missing first, then the nearest to its forced close. */
   rows: readonly NightRow[];
+  /** So many have a stop in time for all of it. */
   covered: number;
   worth: {
     all: Dec;
@@ -88,6 +94,8 @@ export interface Answer {
   };
   /** What one press on "Ring me instead" sets, in words. Null: nothing it could stand in for. */
   offer: string | null;
+  /** Past prices are still on their way, and until then no ring is offered. */
+  wait: string | null;
   /** What it rings for once agreed. */
   rings: string | null;
   hold: Dec;
@@ -133,6 +141,8 @@ export interface Nights {
   forced: number;
   /** On so many of them the ring might have come less than an hour before the forced close, or not at all: then nobody leaves on a ring. */
   late: Readonly<Record<MarketId, number>>;
+  /** So many nights the rings were tried on. A coin that is newer than some of them stood still there, and those aren't among `nights`. */
+  tried: number;
   /** At the end, not on the way. */
   worst: Dec | null;
   best: Dec | null;
@@ -140,9 +150,11 @@ export interface Nights {
   middle: Dec | null;
   /** "In 30 nights I’d have woken you twice." The second is there when the exchange would have closed something. */
   words: readonly string[];
-  /** Positions that aren't in it, because their past prices aren't there or there are too many. */
+  /** Positions that stand still in it, because the exchange has no past prices for them. */
   without: readonly MarketId[];
-  /** Prices of so many of these markets are here. */
+  /** Past prices that are still on their way, the largest position first. Until they are here there are no `nights`. */
+  reading: readonly MarketId[];
+  /** The exchange has answered for so many of these markets. */
   read: { have: number; of: number };
   /** On how many nights a stop, a target or a forced close hit this market. */
   touched: Readonly<Record<MarketId, number>>;
