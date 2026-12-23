@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import { z } from 'zod';
@@ -187,271 +188,35 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
-  [
-    { caller: 'scope', type: 'query' },
-    [
-      'catalogue.get',
-      'catalogue.list',
-      'ops.campaigns.get',
-      'ops.campaigns.list',
-      'ops.campaigns.validate',
-      'ops.campaigns.vouchers.list',
-      'ops.payouts.board',
-      'ops.payouts.list',
-      'ops.pot.list',
-      'ops.risk.case',
-      'ops.risk.queue',
-      'participation.mine',
-      'points.programme',
-      'referral.earnings',
-      'referral.invitees',
-      'rewards.mine',
-      'risk.mine',
-      'tasks.progress',
-      'tasks.welcome.list',
-      'vouchers.mine',
-      'vouchers.validate',
-    ],
-  ],
-  [
-    { caller: 'scope', type: 'mutation' },
-    [
-      'ops.campaigns.create',
-      'ops.campaigns.transition',
-      'ops.campaigns.trialPass.grant',
-      'ops.campaigns.update',
-      'ops.campaigns.vouchers.deactivate',
-      'ops.campaigns.vouchers.issue',
-      'ops.pot.approve',
-      'ops.pot.request',
-      'ops.risk.decideAppeal',
-      'ops.risk.revoke',
-      'ops.risk.signal',
-      'ops.risk.withhold',
-      'participation.join',
-      'participation.requestReview',
-      'points.convert',
-      'points.redeem',
-      'risk.appeal',
-      'tasks.claim',
-      'tasks.welcome.claim',
-      'vouchers.claim',
-      'vouchers.redeem',
-    ],
-  ],
-  [{ caller: 'public', type: 'query' }, ['health']],
-  [{ caller: 'service', type: 'mutation' }, ['service.feeSaver']],
-];
+type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
-const PROFILES: Record<string, Record<string, string>> = {
-  P0: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:ops)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all',
-  },
-  P1: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:read)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all',
-  },
-  P2: {
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:ops)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all|wt:all',
-  },
-  P3: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:write)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all',
-  },
-  P4: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:campaign.type_unknown': 'all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:ops)': 'no-scope',
-  },
-  P5: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:campaigns.timezone_unset': 'all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:write)': 'no-scope',
-  },
-  P6: {
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:read)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all|wt:all',
-  },
-  P7: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:write)': 'no-scope',
-    '412:owner.decision': 'all',
-  },
-  P8: { '401:test_age.unauthenticated': 'all|all-US|anon|no-scope|svc-edge|wt:all', '403:test_age.door_closed': 'svc-trade|wt:svc-trade' },
-  P9: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:campaigns.timezone_unset': 'all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:read)': 'no-scope',
-  },
-  P10: {
-    '400:campaigns.timezone_unset': 'all|wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:read)': 'no-scope',
-  },
-  P11: { '200:OK': 'all|all-US|anon|no-scope|svc-edge|svc-trade|wt:all|wt:svc-trade' },
-  P12: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:ops)': 'no-scope',
-    '412:campaigns.reward_saga_unwired': 'all',
-  },
-  P13: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:ops)': 'no-scope',
-    '412:campaigns.budget_unset': 'all',
-  },
-  P14: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:ops)': 'no-scope',
-    '412:campaigns.appeal_window_unset': 'all',
-  },
-  P15: {
-    '200:OK': 'all|wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:read)': 'no-scope',
-  },
-  P16: {
-    '400:BAD_REQUEST': 'wt:svc-trade',
-    '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all',
-    '403:s2s.caller_forbidden': 'svc-edge',
-    '500:INTERNAL_SERVER_ERROR': 'svc-trade',
-  },
-  P17: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:write)': 'no-scope',
-    '412:campaigns.attempt_limit_unset': 'all',
-  },
-  P18: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:write)': 'no-scope',
-    '412:campaigns.reward_saga_unwired': 'all',
-  },
-  P19: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|svc-edge|svc-trade|wt:svc-trade',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(campaigns:read)': 'no-scope',
-    '412:campaigns.attempt_limit_unset': 'all',
-  },
-};
-
-const DOORS: Record<string, readonly string[]> = {
-  P0: [
-    'ops.campaigns.get',
-    'ops.campaigns.transition',
-    'ops.campaigns.trialPass.grant',
-    'ops.campaigns.validate',
-    'ops.campaigns.vouchers.deactivate',
-    'ops.campaigns.vouchers.issue',
-    'ops.campaigns.vouchers.list',
-    'ops.payouts.board',
-    'ops.payouts.list',
-    'ops.risk.case',
-    'ops.risk.decideAppeal',
-    'ops.risk.signal',
-    'ops.risk.withhold',
-  ],
-  P1: ['referral.earnings', 'referral.invitees', 'rewards.mine', 'tasks.progress', 'tasks.welcome.list', 'vouchers.mine'],
-  P2: ['ops.campaigns.list', 'ops.pot.list', 'ops.risk.queue'],
-  P3: ['risk.appeal', 'tasks.claim', 'tasks.welcome.claim'],
-  P4: ['ops.campaigns.create', 'ops.campaigns.update'],
-  P5: ['participation.join', 'participation.requestReview'],
-  P6: ['participation.mine', 'risk.mine'],
-  P7: ['points.convert', 'points.redeem'],
-  P8: ['POST /internal/test/age'],
-  P9: ['catalogue.get'],
-  P10: ['catalogue.list'],
-  P11: ['health'],
-  P12: ['ops.pot.approve'],
-  P13: ['ops.pot.request'],
-  P14: ['ops.risk.revoke'],
-  P15: ['points.programme'],
-  P16: ['service.feeSaver'],
-  P17: ['vouchers.claim'],
-  P18: ['vouchers.redeem'],
-  P19: ['vouchers.validate'],
-};
-
-function sigOf(status: number, body: string): string {
-  if (!body) return `${status}:empty`;
-  let b: Record<string, unknown>;
-  try {
-    b = JSON.parse(body) as Record<string, unknown>;
-  } catch {
-    return `${status}:raw`;
-  }
-  if (b && typeof b === 'object' && !Array.isArray(b)) {
-    if (b.error && typeof b.error === 'object') {
-      const err = b.error as {
-        code?: unknown;
-        message?: string;
-        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
-      };
-      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
-      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
-      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
-    }
-    if ('code' in b) return `${status}:${String(b.code)}`;
-    if (typeof b.error === 'string') return `${status}:${b.error}`;
-    if (b.reached && typeof b.reached === 'object') {
-      const r = b.reached as { method?: string };
-      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
-      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
-    }
-    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
-  }
-  return `${status}:json`;
+function nulls(valid: unknown): unknown {
+  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
+    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
+    : null;
 }
 
-function expandProfiles(): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
-  for (const [pid, calls] of Object.entries(DOORS)) {
-    const row: Record<string, string> = {};
-    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
-    for (const call of calls) out[call] = row;
-  }
-  return out;
+function samplesOf(valid: unknown): Samples {
+  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-function expandCallers() {
-  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
+function inputs(samples: Samples): Array<[string, unknown]> {
+  return [
+    ['absent', undefined],
+    ['null', null],
+    ['wrong-type', 7],
+    ['empty', {}],
+    ['sample', JSON.parse(samples.sample)],
+    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
+  ];
+}
+
+type Answer = { status: number; body: string };
+
+interface Golden {
+  readonly callers: unknown;
+  readonly inputs: Record<string, Samples>;
+  readonly answers: Record<string, Record<string, Answer>>;
 }
 
 async function send(
@@ -467,67 +232,128 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  return sigOf(res.statusCode, res.body);
+  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
-async function replay() {
+async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
   const routes: Array<{ method: string; url: string; body: unknown }> = [];
   const { app, router } = await serve(routes);
   const anyRouter: AnyRouter = router;
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
-  const answers: Record<string, Record<string, string>> = {};
-  const allCaller = CALLERS.find(([n]) => n === 'all')![1];
-  const askAll = async (name: string, method: string, url: string, payload: string | undefined) => {
-    const row = (answers[name] ??= {});
-    for (const [callerName, caller] of CALLERS) row[callerName] = await send(app, method, url, payload, headers(caller));
+  const answers: Golden['answers'] = {};
+  const samples: Golden['inputs'] = {};
+  const ask = async (name: string, method: string, url: string, payload: string | undefined, inputName: string) => {
+    for (const [callerName, caller] of CALLERS)
+      (answers[name] ??= {})[`${inputName} ${callerName}`] = await send(app, method, url, payload, headers(caller));
     for (const service of SERVICES)
-      row[service] = await send(app, method, url, payload, serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''));
-  };
-  const askWt = async (name: string, method: string, url: string, payload: string | undefined) => {
-    const row = (answers[name] ??= {});
-    row['wt:all'] = await send(app, method, url, payload, headers(allCaller));
-    row['wt:svc-trade'] = await send(app, method, url, payload, serviceAuthHeadersForBody('svc-trade', INTERNAL, payload ?? ''));
+      (answers[name] ??= {})[`${inputName} ${service}`] = await send(
+        app,
+        method,
+        url,
+        payload,
+        serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
+      );
   };
   try {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      const valid = sampleInput(proc) ?? null;
-      const query = proc._def.type === 'query';
-      const mk = (input: unknown) => ({
-        url: `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`,
-        payload: query ? undefined : input === undefined ? '' : JSON.stringify(input),
-      });
-      const v = mk(valid);
-      await askAll(path, query ? 'GET' : 'POST', v.url, v.payload);
-      const w = mk(7);
-      await askWt(path, query ? 'GET' : 'POST', w.url, w.payload);
+      samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
+      for (const [inputName, input] of inputs(samples[path])) {
+        const query = proc._def.type === 'query';
+        const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+        await ask(path, query ? 'GET' : 'POST', url, query ? undefined : input === undefined ? '' : JSON.stringify(input), inputName);
+      }
     }
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z]+/g, ID);
       const takesBody = route.method !== 'GET' && route.method !== 'DELETE';
-      const valid = takesBody ? ((route.body === undefined ? {} : sample(route.body)) ?? null) : undefined;
-      await askAll(name, route.method, url, takesBody ? JSON.stringify(valid) : undefined);
-      if (takesBody) await askWt(name, route.method, url, JSON.stringify(7));
+      if (takesBody) samples[name] = recorded?.[name] ?? samplesOf(route.body === undefined ? {} : sample(route.body));
+      const bodies: Array<[string, unknown]> = takesBody ? inputs(samples[name]!) : [['absent', undefined]];
+      for (const [inputName, input] of bodies)
+        await ask(name, route.method, url, takesBody ? (input === undefined ? '' : JSON.stringify(input)) : undefined, inputName);
     }
   } finally {
     await app.close();
   }
-  return { callers: procedureCallers(router as never), answers };
+  return { callers: procedureCallers(router as never), inputs: samples, answers };
 }
 
-describe('the wire replay: svc-campaigns enforces every door caller and policy', () => {
-  it('every door enforces its caller table, region block, scopes, S2S allowlist, fail-closed posture, and validation', async () => {
-    const now = await replay();
-    expect(now.callers).toEqual(expandCallers());
-    const expected = expandProfiles();
-    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
-    const diffs = Object.entries(expected).flatMap(([call, row]) =>
-      Object.entries(row)
-        .filter(([k, want]) => now.answers[call]?.[k] !== want)
-        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
-    );
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
+}
+
+function digestOf(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v)).digest('hex');
+}
+
+const EXPECTED_CALLERS_SHA256 = 'c44aa0e510745d0b9d9157186bf7b1701b1f667c4fcafc5affe53988f706cc14';
+const EXPECTED_INPUTS_SHA256 = '99b6385efd42d4753660ed7b3e7e2fcfabb4145cf767a0569a1b2fcd8c669152';
+const EXPECTED_DOOR_SHA256: Record<string, string> = {
+  'POST /internal/test/age': '87a109661be5d33b31fc867f8f0806feb2f89a10ded85335d8c50d97804452eb',
+  'catalogue.get': '341cdc1fd63e824a5189002bc6726c9eccdbc956253a406e8a61e3c3d4664594',
+  'catalogue.list': '872c3a2d4160440df7274ef9b4ee55f136616d0f78b30cafa80c0378375f4038',
+  health: 'ddd76e6c2a9e3e4eb305b852a486abad7266213ce728730127b6d58f3b91c452',
+  'ops.campaigns.create': '4d88c8e66b73eaa918ce9410dcdbc73c511e9699b443baf7c024ab618b3525f6',
+  'ops.campaigns.get': '2228f12a92b6cfcf9749dcea82fb9656cad4e28df6dba622c6d7412631224ab8',
+  'ops.campaigns.list': 'b2ce26791a55820bc77d49d0f9bb6fe30f0f95a441bb04cc6cd2e3a5553fe32a',
+  'ops.campaigns.transition': '1a6edd076a83251c55e1f36558bb18f133ef0b7a6a9908e3d4d17e7954da2289',
+  'ops.campaigns.trialPass.grant': 'e17929a04ee31683d7e81821e855864af62248d85587c0b034af79d71bef782e',
+  'ops.campaigns.update': 'fcab23ad2e680079d3be42f441de77892bac8a2774ee5f0e53bd9bab5bdb680d',
+  'ops.campaigns.validate': '7265cce5c550dd9378d6126f7031adbc6af0029f36ac268c914870ede18e5c2a',
+  'ops.campaigns.vouchers.deactivate': '582fe987a4810a7b17dc0128c7c8d35e16f24718fa150809b07592697177771b',
+  'ops.campaigns.vouchers.issue': '5858b92cd98e1d0f7900900ed73ce29cd86e3d7b04967921271759fd428229e0',
+  'ops.campaigns.vouchers.list': '05fa55f6e918f9bdcae01a4fe0708e96878187cc9c7c162416d329a5e4b2710f',
+  'ops.payouts.board': '20a8db642ec6bb30b9eef1a5aca1710c4b3aaaeaad6eadced6d2236cf30d19fd',
+  'ops.payouts.list': '1e44f8eca4433e6dfad6222e495821b90c1dbec0effe850184a8f0d9fca598cc',
+  'ops.pot.approve': 'aba34e3840020fa738f7b59e2dffe6ee6188d41140a5ca7a4aee443c6593f5ed',
+  'ops.pot.list': 'c1aee7d2f5ca40d0502e2c6ab6f27698354b253aef0fc32dfebf5327237c1b1b',
+  'ops.pot.request': '4c6859ac44ebe00ac1086a7eb3c6513861909e0fa9e9df742fb1d79abc02ee45',
+  'ops.risk.case': '4b6c1292bc00e29e8d9a93d57c5d0009b81818be1939302a2dfa01798cf41ad5',
+  'ops.risk.decideAppeal': 'c68451961d5f762c2be18a948db9dbc640ba3d6c06e95217fd0303f7afa41f56',
+  'ops.risk.queue': '65c56c32a326c766ded62bc2f52ac3913a964eafeb79fd58991c426b3cb7bb54',
+  'ops.risk.revoke': '888633f4229b0ce8fee8a481dbb951df80d463e8a3d1e75c1874c5cdd3f27f27',
+  'ops.risk.signal': 'b2f930adcf477ac86a6de513ef3ab62feffa4baeb3454416f023283b685e061c',
+  'ops.risk.withhold': '0db8fb59e629e80d415736255e6eb568116e97754eda35525d897f44e6fd8c8c',
+  'participation.join': 'b3d76c9dc1db340a0fe6d44c09653a9263b9c40b584a5c91b25005866543d233',
+  'participation.mine': '9b5f4057cafcbb988f0f4ee1a3d8ce7991e8b47aebe92a910edb49612908d963',
+  'participation.requestReview': '19d74ff3abc918a1948a00e236d6fd86e00ec258a95f874a90a297433d806f4d',
+  'points.convert': 'ff9adfc24dc2e14d116963a2decb44a3eb4bb6d9b74cad45bff3a6545ea96304',
+  'points.programme': '1b9efada464e12fa8baf852e955eddf12e29656c48258a47e36f06f7b9d989c1',
+  'points.redeem': '9ceae69e44fd5e03f2ff4b1b3231f4c3a961f4f6fed718999d9937cd41291b6b',
+  'referral.earnings': '8b10d1a121f20057e3095b3505406a4aef56a9004f9b1d31efcc64dcea2b40cd',
+  'referral.invitees': 'b6976250dd76676b5ff35b7933cf178515dc3a2f128877c634330a836b987132',
+  'rewards.mine': '05094ea5aa925260bed99f457d0ffbbd8a96204509944895b347b5336258007f',
+  'risk.appeal': 'bb10b89d95b369e65f855fa60a6160f94fe8ee0389813554e17b97f368b4e73d',
+  'risk.mine': '7296668fd1fc05eba72b1279a33b5679e9ed77a85a44a4b50024f346bd0cdd04',
+  'service.feeSaver': 'd6e7f67f4c8e4fd73825e834aa31800cd3cc36fb35dbc53734ff68cdb49b1335',
+  'tasks.claim': '27e0c1b209b2075d30ee4a00c5b450435fbb5910403f581afeb86fe9b99962c0',
+  'tasks.progress': 'eeebc3972c40e268d249d5a6f05bcffb393607aeb358c5ba00c776a7f649827d',
+  'tasks.welcome.claim': 'f9fb471198ecced43050a2fa1eab05432f366a18b28c43fa85d2f6ce8533edbc',
+  'tasks.welcome.list': '8b154c3270bb669ef2e2554c0657d7ec529fbd9c3b8bf545b74809009d11a8d3',
+  'vouchers.claim': 'b49fd00848321e1c09fcd5a03c216e5df53c09ce350058087981e070aa929279',
+  'vouchers.mine': '58917178f98248e7ab244dd62612aac1e38e33a4f8c62e975af3a21bf436ea6b',
+  'vouchers.redeem': 'f1216421ae6be817cc05f06a0523f1e80bda21dfa4407ab65f0ecd69e9d146ac',
+  'vouchers.validate': '33cc6bf64549bdfc837f15ab2f4dbd05546e6902b95460cb5547a32d6e99760a',
+};
+
+describe('the wire replay: svc-campaigns answers every call as recorded', () => {
+  it('every request in the matrix gets the recorded status and body, byte for byte (pinned by per-door SHA-256)', async () => {
+    const now = await replay(null);
+    expect(digestOf(now.callers)).toBe(EXPECTED_CALLERS_SHA256);
+    expect(digestOf(now.inputs)).toBe(EXPECTED_INPUTS_SHA256);
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(EXPECTED_DOOR_SHA256).sort());
+    const diffs = Object.entries(EXPECTED_DOOR_SHA256)
+      .filter(([call, want]) => digestOf(now.answers[call]) !== want)
+      .map(([call, want]) => `${call}: sha256 ${digestOf(now.answers[call])} != ${want}`);
     expect(diffs).toEqual([]);
   }, 300_000);
 });

@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { z } from 'zod';
@@ -246,242 +247,35 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
-  [
-    { caller: 'scope', type: 'mutation' },
-    [
-      'embeddedWallet.backedUp',
-      'embeddedWallet.create',
-      'pqAccount.evmMovePrepare',
-      'pqAccount.evmMoveSend',
-      'pqAccount.passkeyRemovePrepare',
-      'pqAccount.passkeyRemoveSend',
-      'pqAccount.prepare',
-      'pqAccount.tradingKeyApprove',
-      'pqAccount.tradingKeyPrepare',
-      'pqAccount.turnOn',
-      'pqAccount.withdrawalAddressPrepare',
-      'pqAccount.withdrawalAddressSend',
-      'pqAccount.withdrawPrepare',
-      'pqAccount.withdrawSend',
-      'venueWallet.authorize',
-      'venueWallet.challenge',
-      'venueWallet.disconnect',
-      'venueWallet.open',
-    ],
-  ],
-  [
-    { caller: 'jurisdiction', type: 'query' },
-    [
-      'amm.pairs',
-      'buildSessionGrant',
-      'buildSessionRevoke',
-      'chainStatus',
-      'escrow.build',
-      'escrow.deal',
-      'escrow.status',
-      'portfolio.read',
-      'predictAddress',
-      'representation.status',
-      'sessions.list',
-    ],
-  ],
-  [
-    { caller: 'jurisdiction', type: 'mutation' },
-    [
-      'addressBook.addContact',
-      'addressBook.createGroup',
-      'addressBook.group',
-      'addressBook.list',
-      'addressBook.removeContact',
-      'addressBook.removeGroup',
-      'representation.accept',
-      'walletSession.challenge',
-      'walletSession.open',
-    ],
-  ],
-  [
-    { caller: 'scope', type: 'query' },
-    [
-      'embeddedWallet.read',
-      'embeddedWallet.status',
-      'pqAccount.status',
-      'pqAccount.withdrawalAddresses',
-      'testGift.status',
-      'venueWallet.status',
-    ],
-  ],
-  [
-    { caller: 'service', type: 'mutation' },
-    ['embeddedWallet.outcome', 'embeddedWallet.spend', 'pqAccount.of', 'venueWallet.check', 'venueWallet.screen'],
-  ],
-  [{ caller: 'public', type: 'query' }, ['deployments.list', 'health']],
-];
+type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
-const PROFILES: Record<string, Record<string, string>> = {
-  P0: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:protocol.wallet_session_unset': 'all|anon|no-scope' },
-  P1: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '412:protocol.pq_account_unset': 'all',
-  },
-  P2: {
-    '400:BAD_REQUEST': 'all|wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-  },
-  P3: { '401:UNAUTHORIZED': 'all|all-US|anon|no-scope|wt:all' },
-  P4: { '400:BAD_REQUEST': 'all|anon|no-scope|wt:all', '403:denied.region_blocked': 'all-US' },
-  P5: {
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all|wt:all',
-  },
-  P6: { '200:OK': 'all|anon|no-scope|wt:all', '403:denied.region_blocked': 'all-US' },
-  P7: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:protocol.escrow_not_deployed': 'all|anon|no-scope' },
-  P8: {
-    '200:OK': 'all|wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-  },
-  P9: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:compliance.representation_unset': 'all|anon|no-scope' },
-  P10: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '500:INTERNAL_SERVER_ERROR': 'all',
-  },
-  P11: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '412:protocol.wallet_session_unset': 'all',
-  },
-  P12: { '403:denied.region_blocked': 'all-US', '412:PRECONDITION_FAILED': 'all|anon|no-scope|wt:all' },
-  P13: { '400:BAD_REQUEST': 'wt:all', '404:NOT_FOUND': 'all|all-US|anon|no-scope' },
-  P14: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '412:wallet.embedded_provider_unset': 'all',
-  },
-  P15: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '412:wallet.node_unset': 'all',
-  },
-  P16: { '200:OK': 'all|all-US|anon|no-scope|wt:all' },
-  P17: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '412:PRECONDITION_FAILED': 'all|anon|no-scope' },
-  P18: {
-    '401:UNAUTHORIZED': 'anon',
-    '403:denied.region_blocked': 'all-US',
-    '403:scope.denied(protocol:read)': 'no-scope',
-    '412:protocol.pq_account_unset': 'all|wt:all',
-  },
-  P19: { '400:BAD_REQUEST': 'wt:all', '403:denied.region_blocked': 'all-US', '503:protocol.chain_unreachable': 'all|anon|no-scope' },
-};
-
-const DOORS: Record<string, readonly string[]> = {
-  P0: [
-    'addressBook.addContact',
-    'addressBook.createGroup',
-    'addressBook.group',
-    'addressBook.list',
-    'addressBook.removeContact',
-    'addressBook.removeGroup',
-    'walletSession.challenge',
-    'walletSession.open',
-  ],
-  P1: [
-    'pqAccount.evmMovePrepare',
-    'pqAccount.passkeyRemovePrepare',
-    'pqAccount.prepare',
-    'pqAccount.turnOn',
-    'pqAccount.withdrawPrepare',
-    'pqAccount.withdrawalAddressPrepare',
-  ],
-  P2: [
-    'pqAccount.evmMoveSend',
-    'pqAccount.passkeyRemoveSend',
-    'pqAccount.tradingKeyApprove',
-    'pqAccount.tradingKeyPrepare',
-    'pqAccount.withdrawSend',
-    'pqAccount.withdrawalAddressSend',
-  ],
-  P3: ['embeddedWallet.outcome', 'embeddedWallet.spend', 'pqAccount.of', 'venueWallet.check', 'venueWallet.screen'],
-  P4: ['buildSessionGrant', 'buildSessionRevoke', 'predictAddress'],
-  P5: ['embeddedWallet.backedUp', 'embeddedWallet.status', 'venueWallet.status'],
-  P6: ['chainStatus', 'escrow.status'],
-  P7: ['escrow.build', 'escrow.deal'],
-  P8: ['pqAccount.status', 'testGift.status'],
-  P9: ['representation.accept', 'representation.status'],
-  P10: ['venueWallet.authorize', 'venueWallet.disconnect'],
-  P11: ['venueWallet.challenge', 'venueWallet.open'],
-  P12: ['amm.pairs'],
-  P13: ['deployments.list'],
-  P14: ['embeddedWallet.create'],
-  P15: ['embeddedWallet.read'],
-  P16: ['health'],
-  P17: ['portfolio.read'],
-  P18: ['pqAccount.withdrawalAddresses'],
-  P19: ['sessions.list'],
-};
-
-function sigOf(status: number, body: string): string {
-  if (!body) return `${status}:empty`;
-  let b: Record<string, unknown>;
-  try {
-    b = JSON.parse(body) as Record<string, unknown>;
-  } catch {
-    return `${status}:raw`;
-  }
-  if (b && typeof b === 'object' && !Array.isArray(b)) {
-    if (b.error && typeof b.error === 'object') {
-      const err = b.error as {
-        code?: unknown;
-        message?: string;
-        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
-      };
-      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
-      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
-      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
-    }
-    if ('code' in b) return `${status}:${String(b.code)}`;
-    if (typeof b.error === 'string') return `${status}:${b.error}`;
-    if (b.reached && typeof b.reached === 'object') {
-      const r = b.reached as { method?: string };
-      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
-      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
-    }
-    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
-  }
-  return `${status}:json`;
+function nulls(valid: unknown): unknown {
+  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
+    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
+    : null;
 }
 
-function expandProfiles(): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
-  for (const [pid, calls] of Object.entries(DOORS)) {
-    const row: Record<string, string> = {};
-    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
-    for (const call of calls) out[call] = row;
-  }
-  return out;
+function samplesOf(valid: unknown): Samples {
+  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-function expandCallers() {
-  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
+function inputs(samples: Samples): Array<[string, unknown]> {
+  return [
+    ['absent', undefined],
+    ['null', null],
+    ['wrong-type', 7],
+    ['empty', {}],
+    ['sample', JSON.parse(samples.sample)],
+    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
+  ];
+}
+
+type Answer = { status: number; body: string };
+
+interface Golden {
+  readonly callers: unknown;
+  readonly inputs: Record<string, Samples>;
+  readonly answers: Record<string, Record<string, Answer>>;
 }
 
 async function send(
@@ -497,39 +291,107 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  return sigOf(res.statusCode, res.body);
+  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
-async function replay() {
+async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
   const r = createReplayProtocolRouter();
   const anyRouter: AnyRouter = r;
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
-  const answers: Record<string, Record<string, string>> = {};
+  const answers: Golden['answers'] = {};
+  const samples: Golden['inputs'] = {};
   const app = await serve();
   try {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      const valid = sampleInput(proc) ?? null;
+      samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
       const query = proc._def.type === 'query';
-      const ask = (input: unknown, caller: Caller) => {
-        const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
-        const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
-        return send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
-      };
-      const row: Record<string, string> = {};
-      for (const [callerName, caller] of CALLERS) row[callerName] = await ask(valid, caller);
-      const allCaller = CALLERS.find(([n]) => n === 'all')![1];
-      row['wt:all'] = await ask(7, allCaller);
-      answers[path] = row;
+      for (const [inputName, input] of inputs(samples[path]))
+        for (const [callerName, caller] of CALLERS) {
+          const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+          const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
+          (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
+        }
     }
   } finally {
     await app.close();
   }
-  return { callers: procedureCallers(r as never), answers };
+  return { callers: procedureCallers(r as never), inputs: samples, answers };
 }
 
-describe('the wire replay: svc-protocol enforces every procedure caller and policy', () => {
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
+}
+
+function digestOf(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v)).digest('hex');
+}
+
+const EXPECTED_CALLERS_SHA256 = '6a68a5c547e7c0712429a27f3d8891603ca7c4067cd8c9842d3692b617e5fb53';
+const EXPECTED_INPUTS_SHA256 = '33870148d3b86a55e985122bead92d6f4154b243bd1a7cadde686fd19fd69362';
+const EXPECTED_DOOR_SHA256: Record<string, string> = {
+  'addressBook.addContact': 'f382d24fcfec2f8f5b5b3e7cb652400d6eaab4d80e7ad0b910764ec88dbfa846',
+  'addressBook.createGroup': 'ac420956bef2f58f52ebda8896f1b3553bfcf7ceb6fb079c8e1d37be536ed276',
+  'addressBook.group': 'd6d05bf30be21909a133b477c2f0da9b1766c5446d0d268f117aa6dc6df167c5',
+  'addressBook.list': 'd4c09e5a21c7efcf16dda3775982fcf9d5fb93f84cc1375b36c8a0710145cb40',
+  'addressBook.removeContact': 'e1677dba953d95ce82c94b2dcc01f5a645a1a1f003ddd1a4114016cd3cd4f37e',
+  'addressBook.removeGroup': '442e82382fcf982823a1079604353a6e66d09d7bd0ba7c3519f853cfb07424c7',
+  'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
+  buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
+  buildSessionRevoke: 'ab5edd7be1a39b2ea5caf5ac676e78fa3067dfd5e34ee85e506757bd77286b73',
+  chainStatus: '1b232aaf9665b7be594b20d877b363f7225f10cea4c79b44d977b8e384c1e52a',
+  'deployments.list': '7b42af32ec203e6b643388b616e5f44722e5f9868181671dbc9010692ede1901',
+  'embeddedWallet.backedUp': '25badbf348851f1a3db5ef475f6ad24bd0a79ec3720a33d896f15d7e52c3495b',
+  'embeddedWallet.create': '772bfec4ca4499a4fa878aabd0a0ebbc58c3980e9d0cfa79278e6164442f3fc5',
+  'embeddedWallet.outcome': 'c7f8759f456bb761d992e928787ef36418897f5b157ae5ea22f4fda23430b74a',
+  'embeddedWallet.read': '1cfc3fa40a65fac0ae4eba81c495696f9f442c5c9ca03e7169e28fd6f52d3bdf',
+  'embeddedWallet.spend': '42b116a8766bbd3845707c9e8fc07ff3b8cd8feaf51587d8d4593bb3d801927d',
+  'embeddedWallet.status': '5c0bd9c25cbdb82657ce8fcb366ed95f5507afe717565276d4971e2fd109f687',
+  'escrow.build': '1a6111cd3a8e15941ea4032f72f30e2e7f1e9e1e6b5fbbe397ca053539eaba28',
+  'escrow.deal': '3677841d7baae5ce78a4f77456b41e4f80ffc75c6281d07e89f7ac1c7351648f',
+  'escrow.status': 'd93609b951ae1273f29f63435f5c799c5f7a44b2fd2851febdf76993ff2183f3',
+  health: '10fd76f82978950969a295ccff730821ce2a4bbf2aa91d4b5f5baad1fbebda5c',
+  'portfolio.read': '3ef399d169a97a5c6aed70001add59c82d3a72ec0c98d75c93c657791dc9a3d8',
+  'pqAccount.evmMovePrepare': '8580085f05220ced25295e9121fcd70196e30eedc81a4573c5cf29dc77a771df',
+  'pqAccount.evmMoveSend': '269734e9f4c608c0170140e2cca4d3d89c7f472be7a08605e388245cdf3f78c1',
+  'pqAccount.of': '93a2a8f15f2edaeabeb20e18d1c6336d0a297a5b294a10c14baf2c3710453b8a',
+  'pqAccount.passkeyRemovePrepare': '858a62e8f3f77c33961b2d3c4d9e2fc220b838a8bfe34347ef12992170818ebc',
+  'pqAccount.passkeyRemoveSend': 'd0325d575ed9ed292b10b14b40de3b99d8f874726366740a5d1d1cbef88b0f68',
+  'pqAccount.prepare': '563af110c2cf98866115e03bc2ccb4efb2d740ac281ebd46f022c8c0416e1468',
+  'pqAccount.status': 'a9c3e5c70a41fa0fd19ac0ae4a09d0923d83c0cf9c43997f7adef2d2d6031571',
+  'pqAccount.tradingKeyApprove': '26da13d9a2782c1243be9969f6d0412a92f77e8c91ded261b4eb03db2a9f842b',
+  'pqAccount.tradingKeyPrepare': '29787cde49095a92b315ffc15fbe903ae9a83132c67f3c679fce6683f8da0133',
+  'pqAccount.turnOn': '97ae58d250c02ed851d1878242a06ea82fb090d9aeeb82e6208b8789f2242f3c',
+  'pqAccount.withdrawPrepare': 'faaec31e1770be18ad48a4cc4e16af52391a7b0f1f979e00933b51dc998fc6a4',
+  'pqAccount.withdrawSend': '04533c194a98e97ffb8dd03e9ad12943492abc787841b80467a74286b9d5f19d',
+  'pqAccount.withdrawalAddressPrepare': '9a5075d20ae4ca1591bf424d8ca0b79d9f757390d2b77f18459f43dfe3c59c1d',
+  'pqAccount.withdrawalAddressSend': 'c658fcb7880aaae8ce08e50daa1b1932d8602955f6922abf4e81760f0a58d18b',
+  'pqAccount.withdrawalAddresses': 'b9c9006563ab50fb77c2cc1ad6590e7c377ee41e1ce69663cc232611013ec43c',
+  predictAddress: 'c9390fd3921731e34b1294ec53840125b9dbcdc62cee0ec0bfeb11324458b899',
+  'representation.accept': '87fd15739ee19fc96c2889ce588acfaa22c2ec8a9ba6fa580a2453f20b679bde',
+  'representation.status': 'e3b60bdc8baaf188aae1c8414808e0d05a8c7b3ce0e211d74c48834366315b7e',
+  'sessions.list': '51dedae678d3db3100fe0f09fc08efdb73a5fb9af037811bdc787bc138e464fa',
+  'testGift.status': 'c8657a982a5ce2b6326f8c809c634c2322129a3884c93be470216ea94e224b84',
+  'venueWallet.authorize': '4ae46f838e3e17625f5db63e74a28d623a8054e2be1a654a14a2bfba3577991f',
+  'venueWallet.challenge': '947d206aa7837c084dc168b324d55bbd764ff86f7113134182f5a79cd5093240',
+  'venueWallet.check': '899a076a23117d0c76d1159087ddc02c6d3cb76d25d54240635248114a60506f',
+  'venueWallet.disconnect': '40f8d6c20dbe539fd9652a90d5061ffdd3b09fb3742ed58d8e8e014a3eabacd4',
+  'venueWallet.open': '27e88daf6fed7f2ea6e4ffd10db35f9c340e1b53ab253a55ff48fab96e7b108c',
+  'venueWallet.screen': 'cc6f92b3f7770fba0645a7b93da328549c0e17764d9c711fad1b61eb0118e3d2',
+  'venueWallet.status': '2403b06f7a192a473224f88e973dd80a1cf36c2da30fcf86370f4832f19ce19d',
+  'walletSession.challenge': '14fea133105a5f12dd01248f81f7dfda7d1e6f321fb81d3da4e688e2982f9431',
+  'walletSession.open': '2aba90dbe8b3c9e978ca91fd0c76f40791a09d23891f7993a7adaa178fc59965',
+};
+
+describe('the wire replay: svc-protocol answers every protocol call as recorded', () => {
   let saved: NodeJS.ProcessEnv;
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-19T00:00:00.000Z') });
@@ -541,16 +403,14 @@ describe('the wire replay: svc-protocol enforces every procedure caller and poli
     vi.useRealTimers();
   });
 
-  it('every procedure enforces its caller table, region block, scopes, fail-closed posture, and input validation', async () => {
-    const now = await replay();
-    expect(now.callers).toEqual(expandCallers());
-    const expected = expandProfiles();
-    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
-    const diffs = Object.entries(expected).flatMap(([call, row]) =>
-      Object.entries(row)
-        .filter(([k, want]) => now.answers[call]?.[k] !== want)
-        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
-    );
+  it('every request in the matrix gets the recorded status and body, byte for byte (pinned by per-door SHA-256)', async () => {
+    const now = await replay(null);
+    expect(digestOf(now.callers)).toBe(EXPECTED_CALLERS_SHA256);
+    expect(digestOf(now.inputs)).toBe(EXPECTED_INPUTS_SHA256);
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(EXPECTED_DOOR_SHA256).sort());
+    const diffs = Object.entries(EXPECTED_DOOR_SHA256)
+      .filter(([call, want]) => digestOf(now.answers[call]) !== want)
+      .map(([call, want]) => `${call}: sha256 ${digestOf(now.answers[call])} != ${want}`);
     expect(diffs).toEqual([]);
   }, 300_000);
 });

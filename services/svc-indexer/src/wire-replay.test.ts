@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, procedureCallers, signPrincipalHeader } from '@intafaced/contracts';
@@ -226,6 +227,17 @@ const CALLS: Record<string, { valid: unknown; alt: unknown }> = {
   positions: { valid: { account: ACCOUNT, limit: 10 }, alt: { account: ACCOUNT } },
 };
 
+function inputs(call: { valid: unknown; alt: unknown }): Array<[string, unknown]> {
+  return [
+    ['absent', undefined],
+    ['null', null],
+    ['wrong-type', 7],
+    ['empty', {}],
+    ['valid', call.valid],
+    ['alt', call.alt],
+  ];
+}
+
 function headers(region: string | null): Record<string, string> {
   if (region === null) return {};
   const principal = {
@@ -252,189 +264,20 @@ const CALLERS: ReadonlyArray<[string, string | null]> = [
   ['XX', 'XX'],
 ];
 
-const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
-  [
-    { caller: 'jurisdiction', type: 'query' },
-    [
-      'book',
-      'explorer.address.balanceAt',
-      'explorer.address.holdings',
-      'explorer.address.internal',
-      'explorer.address.summary',
-      'explorer.address.txs',
-      'explorer.blocks.get',
-      'explorer.blocks.list',
-      'explorer.pools.get',
-      'explorer.pools.list',
-      'explorer.pools.swaps',
-      'explorer.tokens.bySymbol',
-      'explorer.tx.get',
-      'explorer.tx.networks',
-      'explorer.txs.list',
-      'positions',
-      'status',
-    ],
-  ],
-];
+type Answer = { status: number; body: string };
 
-const PROFILES: Record<string, Record<string, string>> = {
-  P0: {
-    '400:BAD_REQUEST': 'wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '503:SERVICE_UNAVAILABLE': 'DE|XX|alt:DE|alt:XX|alt:anon|anon',
-  },
-  P1: { '200:OK': 'DE|US|XX|anon' },
-  P2: {
-    '200:OK': 'alt:DE|alt:XX|alt:anon',
-    '400:BAD_REQUEST': 'wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '500:INTERNAL_SERVER_ERROR': 'DE|XX|anon',
-  },
-  P3: { '200:OK': 'DE|XX|anon', '400:BAD_REQUEST': 'alt:DE|alt:XX|alt:anon|wt:DE', '403:denied.region_blocked': 'US|alt:US' },
-  P4: {
-    '400:BAD_REQUEST': 'alt:DE|alt:XX|alt:anon|wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '500:INTERNAL_SERVER_ERROR': 'DE|XX|anon',
-  },
-  P5: {
-    '400:BAD_REQUEST': 'wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '404:NOT_FOUND': 'alt:DE|alt:XX|alt:anon',
-    '500:INTERNAL_SERVER_ERROR': 'DE|XX|anon',
-  },
-  P6: { '400:BAD_REQUEST': 'DE|XX|alt:DE|alt:XX|alt:anon|anon|wt:DE', '403:denied.region_blocked': 'US|alt:US' },
-  P7: {
-    '400:BAD_REQUEST': 'alt:DE|alt:XX|alt:anon|wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '503:SERVICE_UNAVAILABLE': 'DE|XX|anon',
-  },
-  P8: {
-    '400:BAD_REQUEST': 'wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '412:PRECONDITION_FAILED': 'DE|XX|alt:DE|alt:XX|alt:anon|anon',
-  },
-  P9: {
-    '200:OK': 'DE|XX|anon',
-    '400:BAD_REQUEST': 'wt:DE',
-    '403:denied.region_blocked': 'US|alt:US',
-    '404:NOT_FOUND': 'alt:DE|alt:XX|alt:anon',
-  },
-  P10: { '403:denied.region_blocked': 'US|alt:US', '500:INTERNAL_SERVER_ERROR': 'DE|XX|alt:DE|alt:XX|alt:anon|anon|wt:DE' },
-  P11: { '200:OK': 'DE|XX|alt:DE|alt:XX|alt:anon|anon|wt:DE', '403:denied.region_blocked': 'US|alt:US' },
-  P12: { '200:OK': 'DE|XX|alt:DE|alt:XX|alt:anon|anon', '400:BAD_REQUEST': 'wt:DE', '403:denied.region_blocked': 'US|alt:US' },
-};
-
-const DOORS: Record<string, readonly string[]> = {
-  P0: [
-    'blank book',
-    'blank explorer.address.holdings',
-    'blank explorer.address.internal',
-    'blank explorer.address.summary',
-    'blank explorer.address.txs',
-    'blank explorer.blocks.get',
-    'blank explorer.blocks.list',
-    'blank explorer.pools.get',
-    'blank explorer.pools.list',
-    'blank explorer.pools.swaps',
-    'blank explorer.tx.get',
-    'blank explorer.txs.list',
-    'blank positions',
-    'wired-unset explorer.address.holdings',
-    'wired-unset explorer.address.internal',
-    'wired-unset explorer.address.summary',
-  ],
-  P1: [
-    'blank GET /health',
-    'blank GET /ready',
-    'wired GET /health',
-    'wired GET /ready',
-    'wired-unset GET /health',
-    'wired-unset GET /ready',
-  ],
-  P2: [
-    'wired explorer.address.holdings',
-    'wired explorer.address.internal',
-    'wired explorer.address.summary',
-    'wired explorer.address.txs',
-    'wired explorer.pools.list',
-    'wired explorer.txs.list',
-  ],
-  P3: ['blank explorer.tx.networks', 'wired book', 'wired positions', 'wired-unset book', 'wired-unset positions'],
-  P4: [
-    'wired explorer.address.balanceAt',
-    'wired explorer.tokens.bySymbol',
-    'wired explorer.tx.networks',
-    'wired-unset explorer.tx.networks',
-  ],
-  P5: ['wired explorer.pools.get', 'wired explorer.pools.swaps', 'wired explorer.tx.get', 'wired-unset explorer.tx.get'],
-  P6: [
-    'wired-unset explorer.address.txs',
-    'wired-unset explorer.blocks.list',
-    'wired-unset explorer.tokens.bySymbol',
-    'wired-unset explorer.txs.list',
-  ],
-  P7: ['blank explorer.address.balanceAt', 'blank explorer.tokens.bySymbol', 'wired-unset explorer.address.balanceAt'],
-  P8: ['wired-unset explorer.pools.get', 'wired-unset explorer.pools.list', 'wired-unset explorer.pools.swaps'],
-  P9: ['wired explorer.blocks.get', 'wired-unset explorer.blocks.get'],
-  P10: ['wired status', 'wired-unset status'],
-  P11: ['blank status'],
-  P12: ['wired explorer.blocks.list'],
-};
-
-function sigOf(status: number, body: string): string {
-  if (!body) return `${status}:empty`;
-  let b: Record<string, unknown>;
-  try {
-    b = JSON.parse(body) as Record<string, unknown>;
-  } catch {
-    return `${status}:raw`;
-  }
-  if (b && typeof b === 'object' && !Array.isArray(b)) {
-    if (b.error && typeof b.error === 'object') {
-      const err = b.error as {
-        code?: unknown;
-        message?: string;
-        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
-      };
-      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
-      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
-      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
-    }
-    if ('code' in b) return `${status}:${String(b.code)}`;
-    if (typeof b.error === 'string') return `${status}:${b.error}`;
-    if (b.reached && typeof b.reached === 'object') {
-      const r = b.reached as { method?: string };
-      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
-      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
-    }
-    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
-  }
-  return `${status}:json`;
+interface Golden {
+  readonly callers: unknown;
+  readonly answers: Record<string, Record<string, Answer>>;
 }
 
-function expandProfiles(): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
-  for (const [pid, calls] of Object.entries(DOORS)) {
-    const row: Record<string, string> = {};
-    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
-    for (const call of calls) out[call] = row;
-  }
-  return out;
-}
-
-function expandCallers() {
-  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
-}
-
-async function send(app: Awaited<ReturnType<typeof serve>>, url: string, h: Record<string, string>): Promise<string> {
+async function send(app: Awaited<ReturnType<typeof serve>>, url: string, h: Record<string, string>): Promise<Answer> {
   const res = await app.inject({ method: 'GET', url, headers: h });
-  return sigOf(res.statusCode, res.body);
+  return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
-async function replay() {
-  const answers: Record<string, Record<string, string>> = {};
+async function replay(): Promise<Golden> {
+  const answers: Golden['answers'] = {};
   for (const [name, make] of [
     ['blank', async () => blankStack()],
     ['wired', async () => wiredStack(true)],
@@ -443,19 +286,17 @@ async function replay() {
     const app = await serve(await make());
     try {
       for (const door of ['/health', '/ready']) {
-        const row: Record<string, string> = {};
-        for (const [callerName, region] of CALLERS) row[callerName] = await send(app, door, headers(region));
+        const row: Record<string, Answer> = {};
+        for (const [callerName, region] of CALLERS) row[`- ${callerName}`] = await send(app, door, headers(region));
         answers[`${name} GET ${door}`] = row;
       }
       for (const [path, call] of Object.entries(CALLS)) {
-        const row: Record<string, string> = {};
-        const ask = (input: unknown, region: string | null) =>
-          send(app, `/trpc/${path}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`, headers(region));
-        for (const [callerName, region] of CALLERS) {
-          row[callerName] = await ask(call.valid, region);
-          row[`alt:${callerName}`] = await ask(call.alt, region);
-        }
-        row['wt:DE'] = await ask(7, 'DE');
+        const row: Record<string, Answer> = {};
+        for (const [inputName, input] of inputs(call))
+          for (const [callerName, region] of CALLERS) {
+            const url = `/trpc/${path}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
+            row[`${inputName} ${callerName}`] = await send(app, url, headers(region));
+          }
         answers[`${name} ${path}`] = row;
       }
     } finally {
@@ -465,7 +306,83 @@ async function replay() {
   return { callers: procedureCallers(createIndexerRouter(blankStack().deps) as never), answers };
 }
 
-describe('the wire replay: svc-indexer enforces every door caller and policy', () => {
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
+}
+
+function digestOf(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v)).digest('hex');
+}
+
+const EXPECTED_CALLERS_SHA256 = 'ff37683aec7bcd9e420610fb83c9791493ca6d99b543a4f15a886da869005ac2';
+const EXPECTED_DOOR_SHA256: Record<string, string> = {
+  'blank GET /health': '68c0092c5b07d27e1feced7f10730f81302c983f16525ebd883a3e1a40a6ffc3',
+  'blank GET /ready': '6b541f2f6ca14dde2cd833015efa82df4214dbe46cdffb31d2c11a8fd1f1d115',
+  'blank book': 'd56658b1b85f3a34c2bed2ee2935fb576bcab4f38be210022dcd3b406ee2ba70',
+  'blank explorer.address.balanceAt': '08fcee44423e986fe2b3b2d197b97215a48ff35a390286dde77077d26ddff262',
+  'blank explorer.address.holdings': 'e15b275e8e660313565e653e512b2ff32ff2dba5f4f9b892a393623e9798614a',
+  'blank explorer.address.internal': 'f171062a3c65784903bcc1a5d1b70b87fc413d16707ccf3c0183a01aca2feb90',
+  'blank explorer.address.summary': '06ce15233a775dce1af26fd340039399c90536c586eb2e512b0dc427149d87de',
+  'blank explorer.address.txs': '746496d840e7fef13e321ce732096aa57a21f7a5c876334436fd337dffb28265',
+  'blank explorer.blocks.get': '0f5c1fe5627aef26b82c493c14077a9985b5b85f6c29179a673f04bae14b4f44',
+  'blank explorer.blocks.list': '78f9de997132463387bcf03c27bc64308cd7de0b81fa07ffd8d35efc1e4529d3',
+  'blank explorer.pools.get': 'eb2016781b485841e0cf164e2878aee61dd734eed2308330791bf3d619bd32f4',
+  'blank explorer.pools.list': '57c5e695060219926679012695025f50275da8ab24a720ab42ed182e13024a96',
+  'blank explorer.pools.swaps': '265f602aed15afc49c7c295986b2adaada20c19dc40d7f915327dd7a60b8991c',
+  'blank explorer.tokens.bySymbol': '7f188060a36fc13193945900f9cf3b52c635111e244bb0e2a89ac33d095ea76d',
+  'blank explorer.tx.get': '93bb4bf85c8553ebd512e723ca66eac9167247b45df2e0c668fbd531ded9f23b',
+  'blank explorer.tx.networks': '2f474f4a0ced1e7e5f193b06dc21c39d3625e59a0645694b868ad7713a3ebf98',
+  'blank explorer.txs.list': 'f06a6629c6e423d1f72cae2a3697d9b1b36960c7c073a37184c271f3dde506c5',
+  'blank positions': '9512a34932c604cec87add7bed8f28f195f52f9fa5e33c8f4ef8be04765f8149',
+  'blank status': '75e5f8a89d00c6abc6e1e2f05a9db7081f2f68247ef18d3ec86cc83355986fb1',
+  'wired GET /health': 'de50c1f8d4a55e234bcdb610f5807a7e054683f96552d378183b781fa661b589',
+  'wired GET /ready': '25312ea7e53b915859c53a5c75fc4d3e30c22b45648ef8b8d8e175c90d709445',
+  'wired book': 'a83443b68e2b2caf8c88146e459d7a3a7e838fc5d0d85187957154d62be97941',
+  'wired explorer.address.balanceAt': '808af814e401f64f53a54e5690a27ba310da1a9528bbe6c9b3c9b1eef345b25c',
+  'wired explorer.address.holdings': '41afffeaa19c6f798fb6ac9261108d04cfb2d4be2f23adcd0f2c0c996438808a',
+  'wired explorer.address.internal': 'bb541506d4c5b4ed4dfd371e7aea928a6db088185886cbb7b1e3cf4077659f0b',
+  'wired explorer.address.summary': '8be12601ceb6102153b2282a2032438e55e151d41af7ec7cdc7c7e3615471d6e',
+  'wired explorer.address.txs': 'e82c1b63b02ed0a22bebd8693ff842ae57c09c871f3d4f57ebdcd892f1c2a7c0',
+  'wired explorer.blocks.get': '8116872e0b95b39d8dc8178b891fc48e6ef46241b98278a9e3d68eef6cc6fbea',
+  'wired explorer.blocks.list': '7895179b4a30fadce7294aca2e277d68a2e5041e2ff4a4956b8aec0330ecfeb9',
+  'wired explorer.pools.get': '47b57c0786fc76903c2a43fe5ea5a575b8a26f0be0df995349abdf7facea0578',
+  'wired explorer.pools.list': '3b64aa9e17b11f5c213c76beba3cbf00b831c8ec3c51b0718ea37b235fc99fd2',
+  'wired explorer.pools.swaps': '77cba3509638aba8356a1c7bc425f4894b8801f273c639be535fa634bfc73ce3',
+  'wired explorer.tokens.bySymbol': 'aa3212f5e222c32f73d1b6031b72d631acdc0fbbc7f291fc8e18dbb11c27e3d5',
+  'wired explorer.tx.get': '6ec07ac4142b3118126633bf58ebaca9def7eb5ea936bb233dac7669085bd1db',
+  'wired explorer.tx.networks': '3ad12aecab11c5e560d270969f1c1d76fb0d297ec982575f6b5cf30be4d34b8c',
+  'wired explorer.txs.list': '26478ff21a3ac192a41ce6ea855afd955aeb2aa5e6acb90f209c34a40d122f52',
+  'wired positions': '10f2fc00d6d198066bd530939e55b2571a860c2047289e74384039a56718af11',
+  'wired status': 'd58215674c2649f0b438de8acce4f7220395f3f2d3f590029804a90f5178e290',
+  'wired-unset GET /health': 'de50c1f8d4a55e234bcdb610f5807a7e054683f96552d378183b781fa661b589',
+  'wired-unset GET /ready': '25312ea7e53b915859c53a5c75fc4d3e30c22b45648ef8b8d8e175c90d709445',
+  'wired-unset book': 'a83443b68e2b2caf8c88146e459d7a3a7e838fc5d0d85187957154d62be97941',
+  'wired-unset explorer.address.balanceAt': '9c69754a972d586b3e4ef471c0fe8b89a1e586eae8769be76a09993f6b698849',
+  'wired-unset explorer.address.holdings': '37efb9d971216fed44771417b4cb3b92f7604fa60580c026b5ece1b8bccd15b0',
+  'wired-unset explorer.address.internal': '427d45b7a10c396337ed32ef849dee7ff30bdf0d2a18d2e289762084faf55cc6',
+  'wired-unset explorer.address.summary': 'a2dd87ee83672fa9d4defbf8a4eef860517d218d59ae47709823febeb24d0295',
+  'wired-unset explorer.address.txs': '55d208f222c7b29630d505e4fae8a4b98da559d502c34344a46bee453a25e2f9',
+  'wired-unset explorer.blocks.get': '8116872e0b95b39d8dc8178b891fc48e6ef46241b98278a9e3d68eef6cc6fbea',
+  'wired-unset explorer.blocks.list': 'fce37ea2223a43c367a71ce7fb8b93f69dc3b1b620b82eb345dd1ef787820601',
+  'wired-unset explorer.pools.get': '857c11be6236613b8abcbe441d2882a644448c861bd971cbbc2dc28121dd498f',
+  'wired-unset explorer.pools.list': '1b812e7b5f5b9fa7e457939ca2ac09eae24b12b99c4ececd8b51b6ab6a7b10f6',
+  'wired-unset explorer.pools.swaps': 'afaab3e43a4b271dbba05425408fe3ba0c172151a1bb1563c8e70c12bd6fec34',
+  'wired-unset explorer.tokens.bySymbol': 'ad77e8869ffa6344a094147c54f953a5ce3151b15c9b5f0eb11b431e5724f05d',
+  'wired-unset explorer.tx.get': '6ec07ac4142b3118126633bf58ebaca9def7eb5ea936bb233dac7669085bd1db',
+  'wired-unset explorer.tx.networks': '3ad12aecab11c5e560d270969f1c1d76fb0d297ec982575f6b5cf30be4d34b8c',
+  'wired-unset explorer.txs.list': 'aedcbe95616bc31581a029152c7e4f172a7debedbac512cf3ae066d47c3ea6d0',
+  'wired-unset positions': '10f2fc00d6d198066bd530939e55b2571a860c2047289e74384039a56718af11',
+  'wired-unset status': 'd58215674c2649f0b438de8acce4f7220395f3f2d3f590029804a90f5178e290',
+};
+
+describe('the wire replay: svc-indexer answers as main did before its calls were moved', () => {
   beforeAll(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   });
@@ -473,16 +390,14 @@ describe('the wire replay: svc-indexer enforces every door caller and policy', (
     vi.useRealTimers();
   });
 
-  it('every door across blank, wired, and wired-unset enforces its caller table, region block, and posture', async () => {
+  it('every request in the matrix gets the recorded status and body, byte for byte (pinned by per-door SHA-256)', async () => {
     const now = await replay();
-    expect(now.callers).toEqual(expandCallers());
-    const expected = expandProfiles();
-    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
-    const diffs = Object.entries(expected).flatMap(([call, row]) =>
-      Object.entries(row)
-        .filter(([k, want]) => now.answers[call]?.[k] !== want)
-        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
-    );
+    expect(Object.values(now.answers).reduce((n, row) => n + Object.keys(row).length, 0)).toBe(1248);
+    expect(digestOf(now.callers)).toBe(EXPECTED_CALLERS_SHA256);
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(EXPECTED_DOOR_SHA256).sort());
+    const diffs = Object.entries(EXPECTED_DOOR_SHA256)
+      .filter(([call, want]) => digestOf(now.answers[call]) !== want)
+      .map(([call, want]) => `${call}: sha256 ${digestOf(now.answers[call])} != ${want}`);
     expect(diffs).toEqual([]);
   });
 });
