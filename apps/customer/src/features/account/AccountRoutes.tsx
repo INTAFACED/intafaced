@@ -4,7 +4,6 @@ import { Verification } from './Verification';
 import { Security, securityPart } from './Security';
 import { Account } from './Account';
 import { Notifications } from './Notifications';
-import { BusinessVerification } from './BusinessVerification';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
@@ -30,6 +29,5 @@ function AccountRooms({ path }: { path: string }) {
   if (keyId) return <ApiKeyDetail key={keyId} keyId={keyId} />;
   if (clean === '/verification') return <Verification />;
   if (clean === '/notifications') return <Notifications />;
-  if (clean === '/identbusiness') return <BusinessVerification />;
   return <Account />;
 }

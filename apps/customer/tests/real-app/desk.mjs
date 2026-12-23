@@ -28,7 +28,7 @@ export async function signUp(page, prefix, options) {
 /**
  * The founder pair's sign-ins, kept in this worker's memory only and shared by every verification it runs. A fresh
  * sign-in per call spent a new 30-second TOTP step per founder, so back-to-back verifications waited for the clock
- * (20 of the 27.6 s J-merchant-01 #5 took). Never written to disk.
+ * (20 of the 27.6 s one approval took). Never written to disk.
  */
 let founderSessions = {};
 

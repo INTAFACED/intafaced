@@ -174,6 +174,9 @@ export const LIVE_TEST_NETWORK_SWITCH = 'LOCAL_STACK_LIVE_TEST_NETWORK';
 
 export const HL_TESTNET_WALLET_NODE = Object.freeze({ chainId: 421614, url: 'https://sepolia-rollup.arbitrum.io/rpc' });
 
+/** The same test network at a free node that still knows old balances, which the one above drops within the hour. It serves no other network. */
+export const HL_TESTNET_BALANCE_NODE = Object.freeze({ chainId: 421614, url: 'https://arbitrum-sepolia.gateway.tenderly.co' });
+
 export function walletProviderNodes(kind, env) {
   if (kind !== 'hl-testnet' || liveTestNetworkRefusal(kind, env)) return '';
   return JSON.stringify({ [HL_TESTNET_WALLET_NODE.chainId]: HL_TESTNET_WALLET_NODE.url });
@@ -196,6 +199,7 @@ export function explorerWalletNetworks(kind, env) {
         { address: '0x1baabb04529d43a73232b713c0fe471f7c7334d5', symbol: 'USDC' },
         { address: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d', symbol: 'USDC' },
       ],
+      coin: { symbol: 'ETH', rpcUrl: HL_TESTNET_BALANCE_NODE.url, readsPerSecond: 3 },
     },
   ]);
 }
