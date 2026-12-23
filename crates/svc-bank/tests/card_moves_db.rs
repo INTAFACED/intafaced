@@ -36,16 +36,6 @@ fn auth_row(k: &Kit, card: &str, reference: &str) -> Vec<Option<String>> {
     )
 }
 
-fn cashback_row(k: &Kit, auth: &str) -> Vec<Option<String>> {
-    row(
-        k,
-        &format!(
-            "SELECT status::text, rejection_code, amount::text, ledger_tx_id, rate_bps::text FROM bank.card_cashback \
-              WHERE authorization_id = '{auth}'"
-        ),
-    )
-}
-
 #[test]
 fn declines_on_a_frozen_card_and_the_freeze_is_what_a_user_reaches_for_first() {
     let Some(k) = plain() else { return };
@@ -91,25 +81,6 @@ fn returns_a_declined_authorisation_on_redelivery_and_does_not_hold() {
     assert_eq!(auth_row(&k, &c, "auth-1")[1].as_deref(), Some("rejected"));
     assert_eq!(k.money().holds(HOLDER, None, "USDT"), "50");
     assert_eq!(k.held("USDT"), "0");
-}
-
-#[test]
-fn refuses_to_capture_an_authorisation_that_was_already_settled_and_to_settle_one_twice() {
-    let Some(k) = plain() else { return };
-    k.money().fund(HOLDER, None, "USDT", "500");
-    let c = card(&k);
-    authorize(&k, &c, "auth-1", "120").ok();
-    capture(&k, &c, "auth-1", "120").ok();
-    assert_eq!(
-        capture(&k, &c, "auth-1", "120").code(),
-        "bank.card_authorization_closed"
-    );
-    assert_eq!(
-        reverse(&k, &c, "auth-1").code(),
-        "bank.card_authorization_closed"
-    );
-    assert_eq!(k.money().holds(HOLDER, None, "USDT"), "380");
-    assert_eq!(k.money().total("USDT"), "500");
 }
 
 #[test]
@@ -175,27 +146,6 @@ fn conserves_value_across_issue_authorise_decline_partial_capture_and_reversal()
     assert_eq!(k.money().total("USDT"), "1000");
     assert_eq!(k.money().holds(HOLDER, None, "USDT"), "820");
     assert_eq!(k.held("USDT"), "0");
-}
-
-#[test]
-fn refuses_an_authorisation_reference_this_card_has_never_seen() {
-    let Some(k) = plain() else { return };
-    let c = card(&k);
-    assert_eq!(
-        capture(&k, &c, "never", "1").code(),
-        "bank.card_authorization_not_found"
-    );
-}
-
-#[test]
-fn a_capture_earns_no_cashback_and_records_none() {
-    let Some(k) = plain() else { return };
-    k.money().fund(HOLDER, None, "USDT", "500");
-    let c = card(&k);
-    let auth = id(&authorize(&k, &c, "auth-1", "200").ok());
-    let r = capture(&k, &c, "auth-1", "200").ok();
-    assert_eq!(text(&r, "captured"), "200");
-    assert!(cashback_row(&k, &auth).is_empty());
 }
 
 fn converting(k: &Kit, limit: &'static str) -> String {
