@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installSnippets, renderSecurityHeaders, signingSecurityHeaders } from './render-security-headers.mjs';
+import { installSnippets, lookSecurityHeaders, renderSecurityHeaders, signingSecurityHeaders } from './render-security-headers.mjs';
 
 const customer = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (name) => readFileSync(join(customer, name), 'utf8');
@@ -13,6 +13,7 @@ const conf = read('nginx.conf').replace(/#.*$/gm, '');
 const FULL = '/etc/nginx/snippets/security-headers.conf';
 const API = '/etc/nginx/snippets/security-headers-api.conf';
 const SIGN = '/etc/nginx/snippets/security-headers-sign.conf';
+const LOOK = '/etc/nginx/snippets/security-headers-look.conf';
 
 function locations(source) {
   const found = [];
@@ -41,7 +42,7 @@ test('every nginx location that sets add_header includes a security-headers snip
     assert.ok(body.includes(`include ${match.startsWith('^~ /api/') ? API : FULL};`), `location ${match} drops the security headers`);
   }
   const included = [...conf.matchAll(/include (\/etc\/nginx\/snippets\/[^;]+);/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(included)].sort(), [API, FULL, SIGN].sort(), 'only the three shipped snippets are included');
+  assert.deepEqual([...new Set(included)].sort(), [API, FULL, SIGN, LOOK].sort(), 'only the four shipped snippets are included');
 });
 
 test('the signing host serves the signing page alone, and the page can send nothing', () => {
@@ -53,6 +54,50 @@ test('the signing host serves the signing page alone, and the page can send noth
   for (const part of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'none'"])
     assert.ok(csp.includes(part), part);
   assert.doesNotMatch(csp, /https?:|unsafe-eval|\*/);
+});
+
+test('/walk-away has its own headers, and no other name leads to the page', () => {
+  const all = locations(conf);
+  const page = all.find(({ match }) => match === '= /walk-away');
+  assert.ok(page?.body.includes(`include ${LOOK};`), 'the page has its own headers');
+  assert.match(page.body, /try_files \/walk-away\.html =404;/);
+  assert.doesNotMatch(page.body, /proxy_pass|index\.html|\badd_header\b/);
+  assert.equal(conf.split(LOOK).length, 2, 'no other location may talk to the exchange');
+  for (const other of ['= /walk-away.html', '^~ /walk-away/'])
+    assert.equal(all.find(({ match }) => match === other)?.body.trim(), 'return 404;', other);
+  assert.ok(read('Dockerfile').includes(`COPY apps/customer/security-headers-look.conf ${LOOK}`), 'the image holds the snippet');
+});
+
+test('/walk-away may reach the exchange at one address and nothing of ours, and no other policy names the exchange', () => {
+  // the address itself is written in one file only (tooling/ci/boundary-scan.mjs, rule R-host)
+  const [, host] = /const HOST = '([^']+)';/.exec(read('../../packages/account-reader/src/door.ts'));
+  const look = lookSecurityHeaders();
+  const policy = look['Content-Security-Policy'];
+  const csp = cspOf(read('security-headers-look.conf').replace(/#.*$/gm, ''));
+  assert.deepEqual(csp, {
+    'default-src': ["'none'"],
+    'script-src': ["'self'"],
+    'worker-src': ["'none'"],
+    'style-src': ["'self'"],
+    'img-src': ["'self'", 'data:'],
+    'font-src': ["'self'"],
+    'connect-src': [`wss://${host}/ws`],
+    'frame-ancestors': ["'none'"],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+  });
+  assert.equal(policy.match(/\w+:\/\//g).length, 1, 'one outside address');
+  assert.doesNotMatch(policy, /unsafe-|\*|report-/);
+  assert.equal(look['Referrer-Policy'], 'no-referrer');
+  assert.equal(look['Cache-Control'], 'no-store');
+  const [awake, ...rest] = look['Permissions-Policy'].split(', ');
+  assert.equal(awake, 'screen-wake-lock=(self)');
+  for (const one of rest) assert.match(one, /^[a-z-]+=\(\)$/);
+
+  const others = readdirSync(customer).filter((name) => /^security-headers.*\.(?:conf|template)$/.test(name) && !name.includes('-look.'));
+  assert.deepEqual(others.sort(), ['security-headers-api.conf', 'security-headers-sign.conf', 'security-headers.conf.template']);
+  for (const name of others) assert.doesNotMatch(read(name), /hyperliquid/i, name);
+  assert.doesNotMatch(renderSecurityHeaders(), /hyperliquid/i);
 });
 
 test('the status badge alone keeps its own cache life; every other /api/ answer is no-store', () => {

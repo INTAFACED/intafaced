@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
@@ -256,15 +256,35 @@ function packageDeps(root) {
   return out;
 }
 
-/** The one package that reaches the real exchange, for its public prices only (project-state#5356), and its one file that names it. */
-const READER = 'packages/market-reader/';
-const READER_DOOR = `${READER}src/door.ts`;
-const READER_IMPORTS = new Set(['@intafaced/venue-hyperliquid/public-wire', '@intafaced/ledger-client/money']);
+const HOST_LINE = "const HOST = 'api.hyperliquid.xyz';";
+const PEOPLE = /\busers?\b|\bvault/i;
+/**
+ * The two packages that reach the real exchange, each only to read, and in each the one file that names it. The first reads prices for our
+ * servers and never names an account (project-state#5356). The second reads a public account in the visitor's own browser, and only the page
+ * without an account of ours may load it: the app that can sign never holds a line to the real exchange (project-state#5318). So nobody
+ * else loads a file of that page either, or the reader would come along behind it. `page` is its folder and the one file that opens it.
+ */
+const READERS = [
+  {
+    root: 'packages/market-reader/',
+    imports: ['@intafaced/venue-hyperliquid/public-wire', '@intafaced/ledger-client/money'],
+    lines: [HOST_LINE, '`https://${HOST}/info`', '`wss://${HOST}/ws`'],
+    never: PEOPLE,
+    page: null,
+  },
+  {
+    root: 'packages/account-reader/',
+    imports: ['@intafaced/venue-hyperliquid/wire-json', '@intafaced/ledger-client/money'],
+    lines: [HOST_LINE, '`wss://${HOST}/ws`'],
+    never: null,
+    page: { folder: 'apps/customer/src/next/public/', named: /\bnext\/public\//, entry: 'apps/customer/walk-away.html' },
+  },
+].map((reader) => ({ ...reader, name: reader.root.split('/')[1], door: `${reader.root}src/door.ts` }));
+const readerOf = (rel) => READERS.find(({ root }) => rel.startsWith(root));
 const READER_DEPS = {
   dependencies: ['@intafaced/ledger-client', '@intafaced/venue-hyperliquid'],
   devDependencies: ['@types/node', 'rimraf', 'vitest'],
 };
-const DOOR_LINES = ["const HOST = 'api.hyperliquid.xyz';", '`https://${HOST}/info`', '`wss://${HOST}/ws`'];
 
 const NAMED_ROOTS = ['apps', 'services', 'packages', 'crates', 'tooling', '.github'];
 const NAMED_SKIP = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'target', '.git']);
@@ -303,26 +323,55 @@ const SPECIFIERS = /\b(?:from|import|require)\s*\(?\s*(['"`])([^'"`]+)\1/g;
 const HIDDEN_LOAD = /\b(?:import|require)\s*\(\s*(?!['"])|\bcreateRequire\b|\bgetBuiltinModule\b|\beval\s*\(|\bnew\s+Function\b/;
 const SIGNS = /\bsign(?!al)|[a-z_]Sign(?!al)|SIGN(?!AL)/;
 const ORDERS =
-  /\/exchange\b|private_?key|approve_?agent|mnemonic|secp256k1|keccak|msgpack|\bcrypto\b|\bnonces?\b|\busers?\b|\bactions?\b|\bvault|\bprocess\s*\.\s*env/i;
+  /\/exchange\b|private_?key|approve_?agent|mnemonic|secp256k1|keccak|msgpack|\bcrypto\b|\bnonces?\b|\bactions?\b|\bprocess\s*\.\s*env/i;
 const NETWORK = /(?<![.\w])fetch\s*\(|globalThis\s*(?:\.\s*fetch|\[)|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\b(?:https?|wss?):/;
 
-/** The reader's code may only read: what it loads is a closed list, and only its door opens a connection. */
+/** A reader's code may only read: what it loads is a closed list, and only its door opens a connection. */
 export function checkReader(text, rel) {
+  const { imports, lines, never, door } = readerOf(rel);
   const code = withoutComments(text);
   const out = [];
   for (const [, , spec] of code.matchAll(SPECIFIERS)) {
-    if (READER_IMPORTS.has(spec) || (/^\.\/[\w./-]+$/.test(spec) && !spec.includes('..'))) continue;
+    if (imports.includes(spec) || (/^\.\/[\w./-]+$/.test(spec) && !spec.includes('..'))) continue;
     out.push(`loads ${spec}, which is not on its list`);
   }
   if (HIDDEN_LOAD.test(code)) out.push('loads a module by a name the scan cannot read');
-  const word = joined(code).match(SIGNS) ?? joined(code).match(ORDERS);
+  const word = joined(code).match(SIGNS) ?? joined(code).match(ORDERS) ?? (never && joined(code).match(never));
   if (word) out.push(`names ${word[0]}, and the reader can only read`);
-  if (rel === READER_DOOR) {
-    const rest = DOOR_LINES.reduce((left, line) => left.replace(line, () => ''), code);
+  if (rel === door) {
+    const rest = lines.reduce((left, line) => left.replace(line, () => ''), code);
     if (/\bHOST\b|hyperliquid\.xyz|\b(?:https?|wss?):/i.test(joined(rest)))
-      out.push('reaches more than /info and /ws of the one fixed host');
-  } else if (NETWORK.test(joined(code))) out.push(`opens a connection outside ${READER_DOOR}`);
+      out.push('reaches more than its fixed addresses at the one fixed host');
+  } else if (NETWORK.test(joined(code))) out.push(`opens a connection outside ${door}`);
   return out;
+}
+
+/** Types are gone when the code is built, so whoever takes only them loads nothing. */
+const ONLY_TYPES = /\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*\s+as\s+\w+)\s+from\s*['"]@intafaced\/[a-z-]+['"]/g;
+/** Every string of a file, as the path it would lead to from there. Two that code joins count as one as well. */
+const pathsIn = (code, rel) =>
+  [...`${code}\n${joined(code)}`.matchAll(/['"`=]([^'"`\s>?#]+)/g)].map(
+    ([, path]) => `${posix.normalize(path.startsWith('.') ? posix.join(posix.dirname(rel), path) : path)}/`,
+  );
+/**
+ * Everybody else goes through a reader's one entry, and the reader of accounts belongs to the page without an account. This names the line at
+ * fault early. What can't be read here, `noAccountReader` in the app's build settings still finds: it asks the build which files it took.
+ */
+export function checkReaderUse(text, rel) {
+  if (!/reader|public|\\[xu]|['"`]\s*\+/.test(text)) return [];
+  const paths = pathsIn(withoutComments(text), rel);
+  const code = withoutComments(text.replace(ONLY_TYPES, ''));
+  // A test that Node runs may read a reader's file as text. It ships nowhere.
+  const loaded = SOURCE.test(rel) && !rel.endsWith('.node-test.mjs') ? pathsIn(code, rel) : [];
+  return READERS.flatMap(({ name, page }) => {
+    if (loaded.some((path) => path.includes(`/${name}/`) && path !== `@intafaced/${name}/`))
+      return [`loads a file from inside ${name}; use its one entry`];
+    if (page === null || rel.startsWith(page.folder) || rel === page.entry) return [];
+    const out = [];
+    if (loaded.includes(`@intafaced/${name}/`)) out.push(`loads ${name}, and only ${page.folder} may`);
+    if (paths.some((path) => page.named.test(path))) out.push(`leads into ${page.folder}, and only ${page.entry} may`);
+    return out;
+  });
 }
 
 export function checkReaderPackage(json) {
@@ -354,15 +403,14 @@ function realExchange(root) {
       .split('\\')
       .join('/');
     const text = readFileSync(file, 'utf8');
-    if (rel !== READER_DOOR && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
+    if (!READERS.some(({ door }) => rel === door) && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
       out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
-    if (rel === `${READER}package.json`)
+    const reader = readerOf(rel);
+    if (reader && rel === `${reader.root}package.json`)
       out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
-    if (!SOURCE.test(rel)) continue;
-    if (!rel.startsWith(READER)) {
-      if (/\b(?:from|import|require)\s*\(?\s*['"`][^'"`\n]*market-reader\//.test(text))
-        out.push({ rule: 'R-reader', file: rel, detail: 'loads a file from inside market-reader; use its one entry' });
-    } else if (!TEST.test(rel) && rel !== `${READER}vitest.config.ts`)
+    // Not only code: a page and a settings file can lead to a file too.
+    if (!reader) out.push(...checkReaderUse(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
+    else if (SOURCE.test(rel) && !TEST.test(rel) && rel !== `${reader.root}vitest.config.ts`)
       out.push(...checkReader(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
   }
   return out;

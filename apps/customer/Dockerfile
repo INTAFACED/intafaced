@@ -39,6 +39,7 @@ COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
 COPY apps/customer/security-headers.conf.template /etc/nginx/templates/security-headers.conf.template
 COPY apps/customer/security-headers-api.conf /etc/nginx/snippets/security-headers-api.conf
 COPY apps/customer/security-headers-sign.conf /etc/nginx/snippets/security-headers-sign.conf
+COPY apps/customer/security-headers-look.conf /etc/nginx/snippets/security-headers-look.conf
 COPY apps/customer/csp-origins.envsh /docker-entrypoint.d/16-customer-csp-origins.envsh
 RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/snippets \
