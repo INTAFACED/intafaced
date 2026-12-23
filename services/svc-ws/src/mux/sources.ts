@@ -48,6 +48,14 @@ export interface MarketDirectory {
   symbolFor(id: string): string | null;
 }
 
+export async function lookUpMarket(directory: MarketDirectory, find: () => string | null): Promise<string | null> {
+  await directory.refresh();
+  const found = find();
+  if (found !== null) return found;
+  await directory.refresh(true);
+  return find();
+}
+
 export interface HttpMarketDirectoryOptions extends FetchOptions {
   readonly marketsLimit: number | undefined;
   readonly ttlMs: number;

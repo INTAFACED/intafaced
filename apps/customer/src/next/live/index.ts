@@ -36,6 +36,7 @@ const orders = createOrders({
   watchActing: walletNow.watch,
   moved: reloadAllVenueReads,
   standing,
+  whole: account.whole,
   depth: market.depth,
   offer: (what) => offer(what),
   soFar: (one) => {

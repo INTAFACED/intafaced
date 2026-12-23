@@ -54,6 +54,12 @@ const BTC: VenueMarket = {
   mark: known('60000'),
   funding: unknown,
 };
+/** Its margin sits in an account of its own, which only the exchange knows. */
+const OWN_MARGIN: VenueMarket = {
+  ...BTC,
+  marginBalance: 'USDC-PERP',
+  marginAccount: known({ name: 'XYZ margin', collateralAsset: 'USDC', marginMode: 'isolated' }),
+};
 const LONG = {
   ...(await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).positions.find((p) => p.side === 'long')!,
   symbol: 'BTC-PERP',
@@ -87,6 +93,8 @@ let kept: { version: number; value: unknown };
 let book: { bid: string | null; ask: string | null };
 let ageMs: number;
 let held: unknown[];
+let market: VenueMarket;
+let room: { margin: string; size: string } | null;
 let risk: Record<string, unknown> | true;
 
 const now = (ago = 0) => new Date(Date.now() - ago).toISOString();
@@ -106,6 +114,8 @@ beforeEach(() => {
   book = { bid: '60000', ask: '60010' };
   ageMs = 0;
   held = [];
+  market = BTC;
+  room = null;
   risk = true;
   run.mockReset().mockResolvedValue(accepted);
   preview.mockReset().mockImplementation(async () => ({
@@ -150,7 +160,7 @@ const tree = (status: VenueUp) => (
       api={{
         preview,
         bestPrices: async () => ({ ok: true, data: bestNow() }),
-        markets: async () => ({ ok: true, data: { asOf: now(), value: [BTC] } }),
+        markets: async () => ({ ok: true, data: { asOf: now(), value: [market] } }),
       }}
       account={{
         balances: list([]),
@@ -160,9 +170,13 @@ const tree = (status: VenueUp) => (
         approval: { data: { asOf: now(), venueId: 'hyperliquid', value: '0' }, failure: null, reload: vi.fn() } as never,
       }}
       read={(_load: unknown, key: string) => {
-        if (key === 'venue-markets') return list([BTC]);
+        if (key === 'venue-markets') return list([market]);
         if (key === 'venue-gated-list') return list([{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }]);
         if (key?.startsWith('best:')) return { data: bestNow(), failure: null, reload: vi.fn() };
+        if (key?.startsWith('room:') && room) {
+          const value = { symbol: 'BTC-PERP', leverageBps: 100000, markPrice: '60000', buy: room, sell: room };
+          return { data: { asOf: now(), value }, failure: null, reload: vi.fn() };
+        }
         return { data: null, failure: null, reload: vi.fn() };
       }}
     >
@@ -329,6 +343,32 @@ describe('one-click trading on perpetuals', () => {
     await press(theKey());
     expect(run).not.toHaveBeenCalled();
     expect(review()).not.toBeNull();
+  });
+
+  // Catches: one press sending an order on a market with a margin account of its own (#16788) before the exchange has said that it is
+  // covered, or after it went silent again between the press and the send.
+  it('sends nothing while the exchange hasn’t said that the market’s own margin covers it', async () => {
+    const reads = { ...STATUS, walletReads: { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: [] } };
+    market = OWN_MARGIN;
+    await draw(reads);
+    await limit();
+    expect(theKey().disabled).toBe(true);
+    await act(
+      async () => void ticketField('Price').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    );
+    expect(preview).not.toHaveBeenCalled();
+    room = { margin: '100', size: '0.016' };
+    await draw(reads);
+    expect(theKey().textContent?.trim()).toBe('Open long now');
+    const answers = preview.getMockImplementation()!;
+    let answer!: () => void;
+    preview.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(answers()))));
+    await press(theKey());
+    room = null;
+    await draw(reads);
+    await act(async () => answer());
+    expect(run).not.toHaveBeenCalled();
+    expect(named(review()!, 'Open long').disabled).toBe(true);
   });
 
   // Catches: a click on a price or a stray letter key sending an order, though nothing there says that a press sends.
