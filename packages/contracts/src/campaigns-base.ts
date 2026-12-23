@@ -16,7 +16,15 @@ export const CAMPAIGN_TYPES = [
   'drop',
 ] as const;
 export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
-export const PARKED_CAMPAIGN_TYPES = ['gift_card', 'points'] as const satisfies readonly CampaignType[];
+export const PARKED_CAMPAIGN_TYPES = [
+  'gift_card',
+  'points',
+  'competition',
+  'draw',
+  'pool',
+  'distribution',
+  'drop',
+] as const satisfies readonly CampaignType[];
 
 export const CAMPAIGN_STATES = [
   'draft',
@@ -58,5 +66,3 @@ export const campaignWindowsSchema = z.object({
   weekdays: z.array(weekday).min(1).max(7).nullable(),
   hours: z.object({ from: hhmm, to: hhmmEnd }).nullable(),
 });
-
-export const signedDecimal = z.string().regex(/^-?(0|[1-9]\d{0,19})(\.\d{1,18})?$/);

@@ -118,8 +118,12 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'marketMakerSeedFund', fingerprint: 'f0ed307f9c4c' },
   { name: 'tradeFillFeeCorrection', fingerprint: '1948c544d9f1' },
   { name: 'orderHoldAmend', fingerprint: 'eb8454c78c05' },
-  { name: 'marketListingFee', fingerprint: 'c6b5159bbd35' },
-  { name: 'marketPremiumPlacement', fingerprint: 'ef52f37a4786' },
+  { name: 'marketListingFee', fingerprint: 'c7ac508ec159' },
+  { name: 'marketPremiumPlacement', fingerprint: '7bdb3be8e070' },
+  { name: 'marketPurchase', fingerprint: 'e77fed85d908' },
+  { name: 'marketPurchaseHold', fingerprint: 'f466e230c7d5' },
+  { name: 'marketPurchaseRefund', fingerprint: '7336ddfc744c' },
+  { name: 'marketPurchaseRelease', fingerprint: 'f2f38f161a93' },
   { name: 'buybackOrderHold', fingerprint: 'f006107ab0ec' },
   { name: 'buybackOrderHoldRelease', fingerprint: '1fa8881e4bc8' },
   { name: 'buybackTakerFill', fingerprint: 'e00606eaf273' },
@@ -144,11 +148,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 90 live + 17 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 86 live + 21 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 90, socket: 17 });
+    expect(counts).toEqual({ live: 86, socket: 21 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(90);
+    expect(liveRecipeKeys(inventory)).toHaveLength(86);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

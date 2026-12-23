@@ -15,7 +15,6 @@ const ALLOWED_SERVICE_DIRS = new Set([
   'svc-ws',
   'svc-p2p',
   'svc-bank',
-  'svc-market',
   'svc-academy',
   'svc-identity',
   'svc-token',

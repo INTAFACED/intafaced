@@ -544,7 +544,7 @@ export class PracticeEngine {
       if (exit.parent?.cloid !== key) continue;
       exit.parent.live = false;
       tx.update(exit, { waitsForEntry: false });
-      if (o.order.remaining !== ZERO) this.cancel(tx, exit, 'linked');
+      if (o.order.remaining !== ZERO) this.cancel(tx, exit, 'entry_ended');
     }
   }
 

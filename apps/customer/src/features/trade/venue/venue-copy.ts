@@ -114,6 +114,7 @@ export const venueCopy = defineCopy('trade.venue', {
   entry_waiting_limit: '{kind} at {price}: waiting, then a limit at {limit} ({source})',
   entry_ended: '{kind} at {price}: no longer waiting ({source})',
   entry_margin: '{kind} at {price}: triggered, cancelled because margin was short',
+  entry_margin_refused: '{kind} at {price}: triggered, refused because margin was short',
   source_mark: 'mark price',
   source_last: 'last traded price',
   type_trailing_stop: 'Trailing stop',

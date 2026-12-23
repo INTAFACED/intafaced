@@ -61,12 +61,6 @@ export const LEDGER_POST_ALLOWLIST = {
     rewardPay: g('token', 'services/svc-identity/src/affiliates/payout-engine.ts'),
     sweepFeesToRewards: g('token', 'services/svc-identity/src/affiliates/payout-engine.ts'),
   },
-  'svc-market': {
-    marketPurchase: g('market', 'services/svc-market/src/commerce/commerce-service.ts'),
-    marketPurchaseHold: g('market', 'services/svc-market/src/commerce/held-purchase.ts'),
-    marketPurchaseRefund: g('market', 'services/svc-market/src/commerce/held-purchase.ts'),
-    marketPurchaseRelease: g('market', 'services/svc-market/src/commerce/held-purchase.ts'),
-  },
   'svc-mining-pool': {
     rewardPay: g('token', 'services/svc-mining-pool/src/ledger.ts'),
   },

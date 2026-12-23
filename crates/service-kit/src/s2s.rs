@@ -33,7 +33,7 @@ pub const SERVICE_NAMES: [&str; 21] = [
     "svc-edge",
     "svc-identity",
     "svc-ledger",
-    "svc-market",
+    "svc-market", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-matching",
     "svc-mining-pool",
     "svc-notify",

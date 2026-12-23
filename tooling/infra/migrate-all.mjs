@@ -11,7 +11,6 @@ const SERVICES = [
   ['svc-indexer', 'indexer'],
   ['svc-notify', 'notify'],
   ['svc-support', 'support'],
-  ['svc-market', 'market'],
   ['svc-mining-pool', 'mining_pool'],
   ['svc-ops', 'ops'],
   ['svc-quant', 'quant'],

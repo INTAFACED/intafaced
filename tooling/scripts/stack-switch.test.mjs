@@ -121,6 +121,12 @@ test('a service restarts when what it runs on changed, and a new table is never 
   put('packages/b/dist/index.js', '2');
   assert.notEqual(both()[0], one, 'a package under a package counts');
   assert.equal(both()[1], two);
+  const [three, four] = [both()[0], buildMarks(dir).rust('four')];
+  put('services/svc-one/drizzle/0002_b.sql', '');
+  put('crates/svc-four/migrations/0002_b.sql', '');
+  assert.notEqual(both()[0], three, 'a version that only adds a database step still takes its service along, so the step runs');
+  assert.notEqual(buildMarks(dir).rust('four'), four);
+  assert.equal(both()[1], two);
   const seams = { filesOf: () => ['0001_a.sql', '0002_b.sql'], recorded: (s) => (s === 'ops' ? ['0001_a', '0002_b'] : ['0001_a.sql']) };
   assert.deepEqual(schemasBehind(['trade', 'ops'], seams), ['trade']);
   fs.rmSync(dir, { recursive: true, force: true });

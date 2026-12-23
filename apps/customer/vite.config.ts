@@ -7,7 +7,6 @@ import tailwindcss from '@tailwindcss/vite';
 import { frontChunks, homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
-import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { copyArt } from '../../packages/ui/vite-art.mjs';
@@ -183,7 +182,6 @@ const NO_OUTSIDE_SOCKETS = fileURLToPath(new URL('./scripts/no-outside-sockets-s
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
-  const clock = clockTests();
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
@@ -229,8 +227,7 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       ...TEST_BUDGET,
-      ...clock,
-      setupFiles: [SETTLE_IMPORTS, NO_OUTSIDE_SOCKETS, ...('setupFiles' in clock ? clock.setupFiles : [])],
+      setupFiles: [SETTLE_IMPORTS, NO_OUTSIDE_SOCKETS],
       pool: workerPool(),
     },
   };

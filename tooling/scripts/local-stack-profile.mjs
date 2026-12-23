@@ -50,7 +50,6 @@ const PROFILED = new Set([
   'academy',
   'support',
   'ops',
-  'market',
   'notify',
   'agents',
   'quant',
