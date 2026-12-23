@@ -66,6 +66,8 @@ const messages = {
   'Kind spot': 'Spot',
   'Kind perp': 'Perpetual future',
   'Ticket place': 'The ticket opens here once you sign in. The price, the chart and the book are public.',
+  'Futures place':
+    'This coin trades as a future on Pro Desk, and placing an order needs an account. The price, the chart and the book are public.',
   'Price it': 'Price a buy of {coin}',
   'Spot markets': 'Spot markets',
   'Day range': '24h range',
@@ -140,6 +142,8 @@ export const visitorCopy: ReturnType<typeof defineCopy<typeof messages>> = defin
     'Kind spot': 'Al contado',
     'Kind perp': 'Futuro perpetuo',
     'Ticket place': 'El ticket se abre aquí cuando inicias sesión. El precio, el gráfico y el libro son públicos.',
+    'Futures place':
+      'Esta moneda se opera como futuro en Pro Desk, y para enviar una orden necesitas una cuenta. El precio, el gráfico y el libro son públicos.',
     'Price it': 'Calcular una compra de {coin}',
     'Spot markets': 'Mercados al contado',
     'Day range': 'Rango 24 h',
@@ -212,6 +216,8 @@ export const visitorCopy: ReturnType<typeof defineCopy<typeof messages>> = defin
     'Kind spot': 'Au comptant',
     'Kind perp': 'Contrat perpétuel',
     'Ticket place': 'Le ticket s’ouvre ici une fois connecté. Le prix, le graphique et le carnet sont publics.',
+    'Futures place':
+      'Cette crypto se négocie en contrat à terme sur Pro Desk, et passer un ordre demande un compte. Le prix, le graphique et le carnet sont publics.',
     'Price it': 'Chiffrer un achat de {coin}',
     'Spot markets': 'Marchés au comptant',
     'Day range': 'Fourchette 24 h',

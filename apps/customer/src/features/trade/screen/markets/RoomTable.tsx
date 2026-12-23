@@ -13,6 +13,7 @@ import { isSessionShut, opensLabel, type ListingStatusMap } from './listing-stat
 import { permille, type AssetFacts } from './room-model';
 import {
   baseName,
+  coinTarget,
   displayName,
   entryTarget,
   isAnnounced,
@@ -111,7 +112,7 @@ export function RoomTable({
       cellMarks: () => ({ 'data-col': 'name', 'data-cell': 'name' }),
       cell: (entry) => {
         const { market } = entry;
-        const target = targetOf(entry);
+        const target = coinTarget(entry, 'simple', isHiddenPath, signedIn);
         const perp = isPerp(entry);
         const kind = perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot');
         const full = assetName(marketName(market.base), copy);

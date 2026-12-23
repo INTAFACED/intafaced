@@ -162,8 +162,8 @@ export function deskPairLabel(path: string): string | null {
   const match = /^\/(?:trade\/spot|exchange)\/([^/]+)$/.exec(path);
   return match ? normalizePair(match[1]!).replace('-', '/') : null;
 }
-export function coinHref(asset: string, signedIn = true): string {
-  return signedIn ? `/coin/${encodeURIComponent(asset)}` : `/trade/buy?asset=${encodeURIComponent(asset)}`;
+export function coinHref(asset: string): string {
+  return `/coin/${encodeURIComponent(asset)}`;
 }
 import { navigationCopy } from './navigation-copy';
 import { currentPreferences } from '../shared/preferences';

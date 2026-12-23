@@ -164,11 +164,11 @@ function Line({
   );
 }
 
-function MarketFacts({ market }: { market: MarketRow }) {
+export function useMarketFacts(market: MarketRow): Pair[] {
   const { t } = visitorCopy.useCopy();
   const { timeZone } = usePreferences();
   const perp = market.symbol.endsWith('-PERP');
-  const items: Pair[] = [
+  return [
     { key: 'pair', label: t('Pair'), value: marketName(market.symbol) },
     { key: 'kind', label: t('Kind'), value: t(perp ? 'Kind perp' : 'Kind spot') },
     { key: 'quote', label: t('Priced in'), value: market.quote },
@@ -186,7 +186,11 @@ function MarketFacts({ market }: { market: MarketRow }) {
     },
     { key: 'listed', label: t('Listed since'), value: market.listedAt ? dates.day(market.listedAt, timeZone) : t('Not reported') },
   ];
-  return <Pairs items={items} label={t('Known', { pair: marketName(market.symbol) })} />;
+}
+
+function MarketFacts({ market }: { market: MarketRow }) {
+  const { t } = visitorCopy.useCopy();
+  return <Pairs items={useMarketFacts(market)} label={t('Known', { pair: marketName(market.symbol) })} />;
 }
 
 export function FactsPane({ market }: { market: MarketRow }) {

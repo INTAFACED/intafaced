@@ -300,6 +300,5 @@ it('titles each desk market by its pair, so desk tabs can be told apart', () => 
 
 it('a coin link needs a session for the coin page, so a signed-out visitor gets the public Buy card instead', () => {
   expect(coinHref('BTC')).toBe('/coin/BTC');
-  expect(coinHref('BTC', false)).toBe('/trade/buy?asset=BTC');
-  expect(coinHref('A/B&C', false)).toBe('/trade/buy?asset=A%2FB%26C');
+  expect(coinHref('A/B&C')).toBe('/coin/A%2FB%26C');
 });

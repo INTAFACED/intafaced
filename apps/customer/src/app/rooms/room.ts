@@ -19,6 +19,8 @@ export type Room = {
   kit?: true;
   ownDesktopFrame?: true;
   returnAfterSignIn?: true;
+  /** Someone without an account may open it: it draws its public part, and asks for a sign-in only where money is. */
+  open?: true;
   publicFrame?: true;
   gone?: string;
 };

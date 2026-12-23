@@ -10,6 +10,7 @@ import { useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
   baseName,
+  coinTarget,
   displayName,
   entryTarget,
   fundingPlaces,
@@ -222,7 +223,7 @@ export function MarketsList({
   const pro = mode === 'pro';
   const withPerps = useMemo(() => entries.some(isPerp), [entries]);
   const dense = density === 'compact';
-  const targetOf = (entry: Entry) => entryTarget(entry, mode, isHiddenPath, signedIn);
+  const coinOf = (entry: Entry) => coinTarget(entry, mode, isHiddenPath, signedIn);
 
   const { columns, sorting } = useMemo(() => {
     const targetOf = (entry: Entry) => entryTarget(entry, mode, isHiddenPath, signedIn);
@@ -300,7 +301,7 @@ export function MarketsList({
       cellMarks: () => ({ 'data-col': 'name', 'data-cell': 'name' }),
       cell: (entry) => {
         const { market } = entry;
-        const target = targetOf(entry);
+        const target = coinTarget(entry, mode, isHiddenPath, signedIn);
         const full = phoneAssetName(marketName(market.base), copy);
         const perp = isPerp(entry);
         const kind = perp ? leverageText(entry.perp) : current ? t('Spot') : null;
@@ -604,7 +605,7 @@ export function MarketsList({
           onSortChange(sort && sort.columnId === next.columnId && sort.direction !== firstDirection(next.columnId) ? null : next)
         }
         onRowActivate={(entry) => {
-          const target = isAnnounced(entry.market) ? null : targetOf(entry);
+          const target = isAnnounced(entry.market) ? null : coinOf(entry);
           if (current && !isPerp(entry) && entry.market.orderable) current.select(entry.market.base);
           else if (target !== null) navigate(target);
         }}

@@ -42,14 +42,12 @@ export interface IndexedFrom {
   dollar: string | null;
   nameOf: (coin: string) => string | null;
   deskOf: (symbol: string, perp: boolean) => string;
-  /** `onlyDesk` is the futures desk of a coin with no open spot market. */
-  pageOf: (base: string, onlyDesk: string | null) => string;
+  pageOf: (base: string) => string;
 }
 
 export function indexMarkets(from: IndexedFrom): MarketIndex {
   const { source, perps, tickers, facts, nameOf } = from;
   const favorites = new Set(from.favorites);
-  const spot = new Set(source.flatMap((m) => (m.orderable && !perps.has(m.symbol) ? [m.base] : [])));
   const listed = source.flatMap<Listed & { favorite: boolean; volume: bigint }>((market) => {
     const perp = perps.has(market.symbol);
     if (!market.orderable || (perp && from.futuresHidden)) return [];
@@ -77,7 +75,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
           funding: facts[market.symbol]?.funding ?? null,
           interest: facts[market.symbol]?.interest ?? null,
           desk,
-          coinPage: from.pageOf(market.base, perp && !spot.has(market.base) ? desk : null),
+          coinPage: marketVenue(market.base) === null ? from.pageOf(market.base) : desk,
         },
       },
     ];
