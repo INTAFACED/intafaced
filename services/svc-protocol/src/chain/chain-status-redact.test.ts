@@ -47,7 +47,6 @@ describe('public chainStatus redacts the RPC URL', () => {
       relay: new SessionRelay(),
       relayEnabled: () => true,
       ammFactoryAddress: () => ZERO,
-      swapSlippageBps: () => null,
     }).createCaller(anonymous());
 
     const status = await caller.chainStatus();
