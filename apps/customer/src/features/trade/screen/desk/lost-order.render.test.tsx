@@ -12,9 +12,10 @@ import { placeBody, type Draft } from '../../trade-api';
 const KEY = 'trade-pending:TEST-user';
 const unsure = { ok: false, reason: 'uncertain', message: 'TEST no answer' };
 
-const { api, place, reconcile, rest } = vi.hoisted(() => {
+const { api, place, reconcile, rest, numbers } = vi.hoisted(() => {
   const place = vi.fn();
   const reconcile = vi.fn();
+  const numbers: { now: object } = { now: {} };
   const preview = async (asked: object) => ({
     ok: true,
     data: {
@@ -28,11 +29,12 @@ const { api, place, reconcile, rest } = vi.hoisted(() => {
       feeRole: 'taker',
       orderable: true,
       refusals: [],
+      ...numbers.now,
     },
   });
   const down = async () => ({ ok: false, reason: 'unreachable', status: 503, code: 'TEST.down', message: 'TEST down' });
   const own: Record<string, unknown> = { place, reconcile, preview };
-  return { api: new Proxy(own, { get: (_, name) => (String(name) in own ? own[String(name)] : down) }), place, reconcile, rest: vi.fn() };
+  return { api: new Proxy(own, { get: (_, name) => (String(name) in own ? own[String(name)] : down) }), place, reconcile, rest: vi.fn(), numbers };
 });
 const loading = { status: 'loading' } as const;
 vi.mock('./data', async (original) => ({
@@ -70,6 +72,7 @@ beforeEach(async () => {
     configurable: true,
     value: { request: async (_name: string, _options: unknown, run: (lock: object) => unknown) => run({}) },
   });
+  numbers.now = {};
   place.mockReset().mockResolvedValue(unsure);
   reconcile.mockReset().mockResolvedValue(unsure);
   rest.mockReset().mockImplementation(() => new Promise(() => undefined));
@@ -183,6 +186,47 @@ it('numbers that changed at Confirm are shown and send nothing; only a second Co
   expect(place).toHaveBeenCalledTimes(2);
   const [order, shown] = place.mock.calls[0]!;
   expect(place.mock.calls[1]!.slice(0, 2)).toEqual([order, dearer(shown)]);
+});
+
+// Catches: Confirm pressed twice sending two orders; a second order while the first is still unanswered; or a refused order that locks the ticket, so the person can't order at all.
+it('Confirm pressed twice sends one order, and a refusal opens the ticket again', async () => {
+  let refuse!: (answer: object) => void;
+  place.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)));
+  await ticketOpens();
+  await press('Buy BTC');
+  const confirm = button('Confirm buy');
+  await act(async () => (confirm.click(), confirm.click()));
+  expect(place).toHaveBeenCalledTimes(1);
+  expectHeld();
+  await act(async () => refuse({ ok: false, reason: 'error', status: 400, code: 'TEST.refused', message: 'TEST refused' }));
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem(KEY)).toBeNull();
+  await ticketOpens();
+});
+
+// Catches: a fee, a hold or a price protection that the person is charged by but that the review leaves out; or one order under two numbers because it was looked at twice.
+it('the review shows the hold, the fee and the price protection, and the same order keeps its number', async () => {
+  numbers.now = { holdAmount: '61.5', estimatedFee: '0.0615', protectionPrice: '61500' };
+  await ticketOpens();
+  await press('Buy BTC');
+  const review = () => document.body.querySelector('[role="alertdialog"]')!;
+  const number = () => review().querySelector('[data-testid="client-order-id"]')!.textContent;
+  for (const shown of ['61.5 USDT', '0.0615 USDT', '61,500']) expect(review().textContent).toContain(shown);
+  const first = number();
+  await press('Cancel');
+  expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+  await press('Buy BTC');
+  expect(number()).toBe(first);
+  expect(place).not.toHaveBeenCalled();
+});
+
+// Catches: an order that would hold more than the person has reaching Confirm.
+it('an order that holds more than the balance never reaches Confirm', async () => {
+  numbers.now = { holdAmount: '1000.01' };
+  await vi.waitFor(() => expect(host.textContent).toMatch(/not enough/i), { timeout: 10_000 });
+  await press('Buy BTC');
+  expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(place).not.toHaveBeenCalled();
 });
 
 // Catches: a post-only, immediate-or-cancel or fill-or-kill order that ended with nothing traded called done, or sent as a plain order that rests; the server's status is text and no type ties it to the words.
