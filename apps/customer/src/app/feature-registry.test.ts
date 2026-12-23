@@ -59,7 +59,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     expect(hiddenFeatureFor('/trade', '')).toBeUndefined();
   });
   it('names the landing page of each tab, and none of those homes is hidden', () => {
-    expect(tabHome(featureById('supported-assets')!)).toBe('/money');
+    expect(tabHome(featureById('bank-overview')!)).toBe('/money');
     expect(tabHome(featureById('p2p-contract-escrow')!)).toBe('/p2p');
     expect(tabHome(featureById('agents')!)).toBe('/more');
     expect(tabHome(featureById('notices')!)).toBe('/');

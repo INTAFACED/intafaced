@@ -5,6 +5,9 @@ const en = {
   cardNotFound: 'That card could not be found. Refresh your cards and try again.',
   cardNotActive: 'This card is not active. A closed card cannot be reopened.',
   cardLimitInvalid: 'A card limit must be more than zero.',
+  cardAddressRequired: 'A physical card needs a full delivery address: name, street, city, postal code and a two-letter country code.',
+  cardIssueConflict:
+    'The bank already holds a card order under this reference, so it may already be placed. Check your cards before ordering again.',
   cardCommandConflict:
     'The bank already holds a change to this card under this reference, so it may already be applied. Refresh your cards and check.',
   cardOperatorFrozen: 'Our team froze this card, so you cannot unfreeze it. Contact support.',
@@ -85,6 +88,10 @@ const es = {
   cardNotFound: 'No se encontró esa tarjeta. Actualiza tus tarjetas e inténtalo de nuevo.',
   cardNotActive: 'Esta tarjeta no está activa. Una tarjeta cerrada no se puede reabrir.',
   cardLimitInvalid: 'El límite de una tarjeta debe ser mayor que cero.',
+  cardAddressRequired:
+    'Una tarjeta física necesita una dirección de envío completa: nombre, calle, ciudad, código postal y un código de país de dos letras.',
+  cardIssueConflict:
+    'El banco ya tiene un pedido de tarjeta con esta referencia, así que puede que ya esté hecho. Revisa tus tarjetas antes de volver a pedir.',
   cardCommandConflict:
     'El banco ya tiene un cambio de esta tarjeta con esta referencia, así que puede que ya esté aplicado. Actualiza tus tarjetas y compruébalo.',
   cardOperatorFrozen: 'Nuestro equipo congeló esta tarjeta, así que no puedes descongelarla. Contacta con soporte.',
@@ -168,6 +175,10 @@ const fr = {
   cardNotFound: 'Cette carte est introuvable. Actualisez vos cartes et réessayez.',
   cardNotActive: 'Cette carte n’est pas active. Une carte fermée ne peut pas être rouverte.',
   cardLimitInvalid: 'Le plafond d’une carte doit être supérieur à zéro.',
+  cardAddressRequired:
+    'Une carte physique demande une adresse de livraison complète : nom, rue, ville, code postal et un code pays à deux lettres.',
+  cardIssueConflict:
+    'La banque détient déjà une commande de carte sous cette référence : elle est peut-être déjà passée. Vérifiez vos cartes avant de recommander.',
   cardCommandConflict:
     'La banque détient déjà un changement de cette carte sous cette référence : il est peut-être déjà appliqué. Actualisez vos cartes et vérifiez.',
   cardOperatorFrozen: 'Notre équipe a gelé cette carte, vous ne pouvez donc pas la dégeler. Contactez le support.',
@@ -259,6 +270,8 @@ const WORDS: Readonly<Record<string, Key>> = {
   'bank.card_not_found': 'cardNotFound',
   'bank.card_not_active': 'cardNotActive',
   'bank.card_limit_exceeded': 'cardLimitInvalid',
+  'bank.card_shipping_address_required': 'cardAddressRequired',
+  'bank.card_issue_conflict': 'cardIssueConflict',
   'bank.card_command_conflict': 'cardCommandConflict',
   'bank.card_operator_frozen': 'cardOperatorFrozen',
   'bank.cards_disabled': 'cardsOff',
@@ -323,6 +336,7 @@ const WORDS: Readonly<Record<string, Key>> = {
 };
 
 const CONFLICTS: ReadonlySet<string> = new Set([
+  'bank.card_issue_conflict',
   'bank.card_command_conflict',
   'bank.personal_transfer_conflict',
   'bank.transfer_message_conflict',
