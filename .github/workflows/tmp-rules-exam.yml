@@ -1,0 +1,66 @@
+# Temporary (project-state#5207): breaks one server rule at a time and says which kept test notices. Deleted with its branch.
+name: Rules exam (temporary)
+on:
+  push:
+    branches: [check/rules-16565-5207]
+permissions:
+  contents: read
+concurrency:
+  group: rules-exam-16565
+  cancel-in-progress: true
+jobs:
+  exam:
+    name: exam ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/test-infra
+        with:
+          evm: 'false'
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Build the four services
+        run: pnpm turbo run build --filter=@intafaced/svc-trade... --filter=@intafaced/svc-p2p... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-campaigns... '--filter=!./apps/*'
+      - name: Plant
+        run: node tmp-check/run.mjs "${{ matrix.part }}/14" "$RUNNER_TEMP/result-${{ matrix.part }}.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.part }}
+          path: ${{ runner.temp }}/result-*.json
