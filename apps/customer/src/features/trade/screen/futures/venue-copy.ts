@@ -496,7 +496,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Hold reading': 'Reading the price. Keep holding, or let go to cancel.',
   'Hold sends': 'Keep holding: {side} {amount} {asset} at the market, never worse than {price}. Let go to cancel.',
   'Hold sending': 'Sending the close.',
-  'Hold let go': 'You let go, so nothing was sent.',
+  'Hold stopped': 'Not held to the end, so nothing was sent.',
   'Hold price passed': 'The price moved past {price} while you held, so nothing was sent.',
   'Hold price unread': 'The price could not be read while you held, so nothing was sent.',
   'Close part small':
