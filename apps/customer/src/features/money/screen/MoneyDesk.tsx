@@ -38,6 +38,7 @@ import {
 } from './WhereItSits';
 import { SupportedAssets } from '../SupportedAssets';
 import '@intafaced/ui/app/rooms/money.css';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 const RECENT_LINES = 8;
 
@@ -109,6 +110,7 @@ export function MoneyDesk(props: DeskProps) {
                 <div className="money-desk__hero">
                   <h2 id="assets-total-title" className="money-desk__label">
                     {t('Total title')}
+                    <PracticeMark />
                   </h2>
                   {figure}
                   <p className="money-desk__change">

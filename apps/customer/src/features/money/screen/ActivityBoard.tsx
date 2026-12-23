@@ -61,6 +61,7 @@ import { moneyCopy } from './copy';
 import { dec, navigate, refusalCopy, roundScaled, toFixedString, type ActivityFeed } from './deps';
 import { lastFullMonth } from './statement-model';
 import { NO_FIGURE } from '../../../shared/money';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 const PAGE = 50;
 const WANT_ROWS = 10;
@@ -630,6 +631,7 @@ export function ActivityBoard({
               <OnlyOn on="phone">
                 <span className="app-panel__count">{unit}</span>
               </OnlyOn>
+              <PracticeMark />
             </h2>
             <OnlyOn on="desktop">
               <span>

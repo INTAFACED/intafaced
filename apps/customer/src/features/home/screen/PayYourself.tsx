@@ -45,6 +45,9 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { stamp } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
+import { usePractice } from '../../../shared/practice';
+import { PracticeMark } from '../../../shared/PracticeMark';
+import { PracticeMoves } from '../../../shared/PracticeMoves';
 import { clockTime } from './clock';
 import { RefusalReference } from '../../../shared/refusal-reference';
 import { classifyRefusal, refusalCopy } from './deps';
@@ -91,6 +94,7 @@ export default function PayYourself({
   const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const wallet = useWallet();
+  const practice = usePractice();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const venueReads = useVenueApi();
   const summary = usePolled((signal) => api.call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), `payYourself:${userId}`, READ_EVERY_MS);
@@ -220,7 +224,7 @@ export default function PayYourself({
 
   const payIn = s && !('unset' in s.payIn) ? s.payIn : null;
   const lastSent = s?.moves.find((m) => m.status === 'sent') ?? null;
-  const prepared = s?.moves.filter((m) => m.status === 'prepared') ?? [];
+  const prepared = practice ? [] : (s?.moves.filter((m) => m.status === 'prepared') ?? []);
 
   return (
     <div className="lt-stack" data-testid="pay-yourself-home">
@@ -289,7 +293,10 @@ export default function PayYourself({
       </section>
 
       <section aria-label={t('lockedTitle')} data-testid="locked-in-trades">
-        <h3>{t('lockedTitle')}</h3>
+        <h3>
+          {t('lockedTitle')}
+          <PracticeMark />
+        </h3>
         {venueSnapshot ? (
           <p>
             <strong data-locked-amount>{num.asSent(lockedInTrades(venueRows))} USD</strong>{' '}
@@ -305,7 +312,9 @@ export default function PayYourself({
 
       <section aria-label={t('payTitle')} data-testid="pay-yourself" className="lt-stack">
         <h2>{t('payTitle')}</h2>
-        {!s && summary.failure ? (
+        {practice ? (
+          <PracticeMoves />
+        ) : !s && summary.failure ? (
           <p data-testid="pay-yourself-unread">
             {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
             <VerifyAction code={summary.failure.code} />
@@ -408,7 +417,7 @@ export default function PayYourself({
             ) : null}
           </div>
         ))}
-        {s && payIn ? <Rule summary={s} t={t} onSaved={() => summary.reload()} /> : null}
+        {s && payIn && !practice ? <Rule summary={s} t={t} onSaved={() => summary.reload()} /> : null}
       </section>
 
       {s && payIn ? <FromWallet payIn={payIn} credits={s.credits} partner={partnerName} partnerFee={s.partnerFee} t={t} /> : null}

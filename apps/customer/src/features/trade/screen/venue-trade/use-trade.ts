@@ -28,6 +28,7 @@ import {
   type TradeTab,
 } from './math';
 import { useMoveToSpot } from './use-move-to-spot';
+import { usePricesAway } from '../../venue/prices-away';
 
 const PRICE_POLL_MS = 5_000;
 const PRICE_PAUSE_MS = 500;
@@ -126,7 +127,8 @@ export function useTrade({
   const worth = spend === null || partner ? null : side === 'buy' ? spend : priceUnits === null ? null : times(spend, priceUnits);
   const tooSmall = !short && !tooLarge && worth !== null && min !== null && worth < parseAmount(min);
   const empty = free !== null && freeUnits === 0n;
-  const ready = spend !== null && freeUnits !== null && !short && !tooLarge && !tooSmall && !paused && pair !== null;
+  const away = usePricesAway(pair?.symbol);
+  const ready = away === null && spend !== null && freeUnits !== null && !short && !tooLarge && !tooSmall && !paused && pair !== null;
 
   const order = ready && pair && spend !== null ? { from, to, amount: spend, market: pair.symbol, side } : null;
   const reviewing = useRef<typeof order>(null);
@@ -184,6 +186,7 @@ export function useTrade({
     base: pair?.base ?? base,
     selectedAsset: coin ?? undefined,
     pair,
+    away,
     side,
     partner,
     price,

@@ -33,6 +33,7 @@ import {
   type KeptWithdrawal,
 } from './move-out';
 import { RefusalReference } from '../../../shared/refusal-reference';
+import { usePractice } from '../../../shared/practice';
 
 type T = ReturnType<typeof moveOutCopy.useCopy>['t'];
 const ASSET = 'USDC';
@@ -84,6 +85,7 @@ export function MoveOut({
   onMoved: () => void;
 }) {
   const { t } = moveOutCopy.useCopy();
+  const practice = usePractice();
   const { api, userId } = useSession();
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
@@ -250,6 +252,7 @@ export function MoveOut({
       : stage.at === 'crediting' || stage.at === 'unconfirmed' || stage.at === 'done'
         ? { at: 'send', w: stage.w, arrived: stage.arrived, tx: stage.tx }
         : null;
+  if (practice) return null;
   return (
     <section className="lt-stack" aria-label={t('title')} data-testid="move-out">
       <h2>{t('title')}</h2>

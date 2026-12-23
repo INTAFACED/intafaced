@@ -108,6 +108,7 @@ import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquida
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 function VenueCalculatorWithFees({
   market,
@@ -982,7 +983,14 @@ export function CloseControl({
     </>
   );
   const sheet = facts ? (
-    <Sheet key="review" open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={dismiss} closeButton={false}>
+    <Sheet
+      key="review"
+      open
+      title={t('Close review title', { symbol: facts.intent.symbol })}
+      mark={<PracticeMark />}
+      onClose={dismiss}
+      closeButton={false}
+    >
       <div className="lt-stack" data-testid="venue-close-review">
         {review.changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
@@ -1085,6 +1093,7 @@ export function CloseControl({
             key="notes"
             open
             title={t('Close review title', { symbol: position.symbol })}
+            mark={<PracticeMark />}
             onClose={dismiss}
             closeLabel={ui('closeDialog')}
             closeLang={uiLanguage('closeDialog')}

@@ -21,6 +21,7 @@ import { cents, freeOf, inOrder, PAY, PERP_CASH, units } from './math';
 import { ACTIVITY_HREF, LinkedLegs } from './steps';
 import { CancelKey, isOpen, Listed, merged, Orders, POLL_MS, sum, THIRTY_DAYS_MS, useCancel, type Cancel } from './TradePage';
 import { futuresFree } from './use-move-to-spot';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type OpenCoin = (coin?: string) => void;
 export type Verb = 'buy' | 'sell' | 'convert';
@@ -90,7 +91,15 @@ function OwnedDesk({
       <AccountStrip owner={owner} account={account} open={open} conversions={conversions} />
       <DeskPrices pairs={pairs} balances={balances} chosen={chosen} onOpen={onOpen} verb={verb} />
       {empty ? (
-        <Pane title={t('Your orders')} testId="trade-empty">
+        <Pane
+          title={
+            <>
+              {t('Your orders')}
+              <PracticeMark />
+            </>
+          }
+          testId="trade-empty"
+        >
           <PaneEmpty>
             <strong>{t('No orders')}</strong> {t('Nothing made')}
           </PaneEmpty>
@@ -98,7 +107,12 @@ function OwnedDesk({
       ) : (
         <Pane
           flush
-          title={t('Your orders')}
+          title={
+            <>
+              {t('Your orders')}
+              <PracticeMark />
+            </>
+          }
           count={t('Open first')}
           tools={
             <a className="app-link" href={ACTIVITY_HREF}>
@@ -336,7 +350,12 @@ function DeskConversions({ read, rows }: { read: { failure: unknown; reload: () 
   return (
     <Pane
       flush
-      title={t('Recent conversions')}
+      title={
+        <>
+          {t('Recent conversions')}
+          <PracticeMark />
+        </>
+      }
       count={t('Last 30 days')}
       tools={
         <a className="app-link" href={ACTIVITY_HREF}>
@@ -413,7 +432,17 @@ function DeskWaiting({
   };
   const resting = rows?.filter((c) => c.state === 'resting') ?? null;
   return (
-    <Pane flush title={t('Waiting limit converts')} count={resting === null ? undefined : num.count(resting.length)} testId="cvt-waiting">
+    <Pane
+      flush
+      title={
+        <>
+          {t('Waiting limit converts')}
+          <PracticeMark />
+        </>
+      }
+      count={resting === null ? undefined : num.count(resting.length)}
+      testId="cvt-waiting"
+    >
       {resting === null ? (
         <SheetState kind="loading" rows={1} label={t('Waiting limit converts')} />
       ) : resting.length === 0 ? (

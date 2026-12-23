@@ -5,6 +5,7 @@ import type { SendReview } from '../../venue/use-send-review';
 import { AsOfLine } from '../../venue/VenueKit';
 import { SessionFirst, useSessionFirst } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
   if (e.repeat) e.preventDefault();
@@ -38,6 +39,7 @@ export function SendReviewSheet<A, T>({
     <Sheet
       open
       title={title}
+      mark={<PracticeMark />}
       onClose={review.close}
       closeButton={false}
       testId={testId}

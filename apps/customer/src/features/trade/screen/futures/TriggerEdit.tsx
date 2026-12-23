@@ -13,6 +13,7 @@ import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { useMoveTrigger } from './use-move-trigger';
 import { exitMoved } from './accepted-moves';
 import { useExitSigner } from './VenueProtect';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type Note = { tone: 'good' | 'bad'; text: string; code: string | null };
 
@@ -110,6 +111,7 @@ export function TriggerEdit({
       open
       role="alertdialog"
       title={t('Edit trigger title', { kind, symbol: order.symbol })}
+      mark={<PracticeMark />}
       description={t('Edit trigger intro', {
         kind,
         price: displayAmount(order.trigger.price),

@@ -67,7 +67,7 @@ function Owned({
     <RecordsFrame
       room="orders"
       title={title}
-      sub={c('from', { venue: status.venue.displayName })}
+      sub={status.venue.practice ? undefined : c('from', { venue: status.venue.displayName })}
       side={
         <div className="rec-side" ref={setSide}>
           {detail ? null : (

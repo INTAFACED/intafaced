@@ -75,6 +75,8 @@ export interface Acting {
   /** Read again while an action runs: the key may be replaced or dropped in between. */
   readonly session: () => SessionSigning | null;
   readonly say: (words: ActionWords) => string;
+  /** Why this action can't go out right now, said before anything is asked or signed. */
+  readonly refusal?: (intent: VenueIntent) => ActionResult | null;
 }
 export type ActionWords = 'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee';
 
@@ -192,6 +194,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const { owner, venue, connect, say } = now;
     const job = (async (): Promise<ActionResult> => {
       if (!owner) return { kind: 'wallet_failed', message: say('Signer not on venue network') };
+      const refusal = now.refusal?.(intent);
+      if (refusal) return refusal;
       const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key));
       if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: say('Session needed'), beforeWallet: true };
       const signer = choice.signer;

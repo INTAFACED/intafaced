@@ -167,6 +167,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome fee unknown':
     'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
+  'Outcome sign in renewed': 'Your sign-in was being renewed, so nothing was sent. Press again.',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',

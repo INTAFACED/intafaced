@@ -9,6 +9,7 @@ import {
   type VenueTickerRow,
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
+import { setPractice } from '../shared/practice';
 import { maintenanceOf, type MaintenanceWindowSoon } from '../shared/market-maintenance';
 import { dec, decOrNull, ratio, SCALE, str } from './decimal';
 import { useDataEnv, useSource } from './hooks';
@@ -34,7 +35,9 @@ const offeredOnly = (states: VenueMarketStates): VenueMarketStates => ({
 function venueMarketStatesSource(env: DataEnv): Source<VenueMarketStates> {
   const fetcher: Fetcher<VenueMarketStates> = async (signal) => {
     const read = await env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
-    return read.ok ? { ...read, data: offeredOnly(read.data) } : read;
+    if (!read.ok) return read;
+    setPractice(read.data.value.venue.practice === true);
+    return { ...read, data: offeredOnly(read.data) };
   };
   return env.poller.source('venue-market-states', fetcher, { intervalMs: INTERVAL_MS });
 }

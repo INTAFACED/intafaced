@@ -18,6 +18,7 @@ import { viewHref } from './activity-view';
 import type { Section } from './ActivityTable';
 import { coinHref } from './deps';
 import { NO_FIGURE } from '../../../shared/money';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 const DAY = 86_400_000;
 const DAYS = 30;
@@ -102,6 +103,7 @@ export function DeskSummary({
       <header className="ws-head">
         <h1 className="app-title" id="act-title">
           {title}
+          <PracticeMark />
         </h1>
         <span className="ws-sub">{words}</span>
         <div className="ws-tools">

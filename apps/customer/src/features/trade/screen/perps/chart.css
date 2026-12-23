@@ -349,6 +349,15 @@
 }
 
 /* Keep the eight shortcuts when they fit. Use the Range picker earlier for extra controls such as pinned intervals or Options. */
+/* "Practice" beside the chart's order keys. On a desktop the panels around a chart this narrow say it, and its bar keeps
+ * its own figures whole. */
+@container room (min-width: 1024px) {
+  @container pdc (max-width: 52rem) {
+    .order-bar .practice-mark {
+      display: none;
+    }
+  }
+}
 @container room (min-width: 1024px) {
   @container pdc (max-width: 29rem) {
     .chart-footer > .chart-timeframes {
@@ -492,6 +501,10 @@
  * note, the reading line and the Volume word stand under it (S01: the word 49 under the head's rule, its 24px key 12
  * under it). A narrow room keeps the strip in its own rows above the plot, as before.
  */
+/* why no order goes out, while practice prices are away (PricesAway) */
+.pdc-main > [data-testid='prices-away'] {
+  padding-inline: 0.59375rem;
+}
 @container room (min-width: 1024px) {
   .pdc-main {
     position: relative;
@@ -510,7 +523,9 @@
   .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.5rem;
   }
-  .pdc-main > .order-bar + :is(.cw-banner, [data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
+  .pdc-main
+    > .order-bar
+    + :is(.cw-banner, [data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note'], [data-testid='prices-away']),
   .pdc-main > .order-bar + .chart-body > :is(.lt-state, .lt-note):first-child {
     margin-block-start: 2.5rem;
   }

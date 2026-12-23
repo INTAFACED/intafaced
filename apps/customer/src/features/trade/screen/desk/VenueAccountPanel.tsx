@@ -50,6 +50,8 @@ import { MoveFromSpending } from '../../account/MoveFromSpending';
 import { routeBlock } from '../../account/move-route';
 import { useSpendingHolds } from '../../account/spending-spaces';
 import { stamp } from '../../../../shared/time';
+import { usePractice } from '../../../../shared/practice';
+import { PracticeMoves } from '../../../../shared/PracticeMoves';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
@@ -299,6 +301,7 @@ export function DepositDialog({
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const spendingHolds = useSpendingHolds() && routeBlock(route) === null;
+  const practice = usePractice();
   const [fromSpending, setFromSpending] = useState(false);
   const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
@@ -322,6 +325,12 @@ export function DepositDialog({
     else setNote({ good: false, text: t('Deposit failed', { detail: sent.status === 'failed' ? sent.message : '' }) });
   }
 
+  if (practice)
+    return (
+      <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
+        <PracticeMoves />
+      </Sheet>
+    );
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
@@ -413,6 +422,7 @@ export function WithdrawDialog({
   const places = asset && listed !== 'loading' && listed.ok ? listed.places : null;
   const fromList = listed !== 'loading' && listed.ok && listed.from === 'list';
   const withdrawalKey = keys.withdraw(owner, draft.current);
+  const practice = usePractice();
   let canonical: string | null = null;
   try {
     canonical = amount.trim() ? canonicalDecimal(amount) : null;
@@ -448,6 +458,12 @@ export function WithdrawDialog({
     }
   }
 
+  if (practice)
+    return (
+      <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>
+        <PracticeMoves />
+      </Sheet>
+    );
   return (
     <>
       <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>

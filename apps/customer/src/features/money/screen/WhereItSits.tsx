@@ -72,6 +72,8 @@ import { Stamp } from '../../../shared/Stamp';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
 import { MoneyDesk, MoneyDeskBefore } from './MoneyDesk';
+import { PracticeMark } from '../../../shared/PracticeMark';
+import { usePractice } from '../../../shared/practice';
 
 const RECENT_LINES = 5;
 
@@ -211,8 +213,16 @@ function MoneyLinks({ t }: { t: T }) {
 }
 
 export function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; pay: boolean }) {
+  // Practice money can't be deposited, so this key only says why and doesn't stand out.
+  const tone = usePractice() ? ('default' as const) : undefined;
   const actions = [
-    { id: 'deposit' as const, label: t('Move deposit'), icon: 'deposit' as const, onPress: () => onMove('deposit') },
+    {
+      id: 'deposit' as const,
+      label: t('Move deposit'),
+      icon: 'deposit' as const,
+      onPress: () => onMove('deposit'),
+      ...(tone ? { tone } : {}),
+    },
     { id: 'withdraw' as const, label: t('Move withdraw'), icon: 'withdraw' as const, onPress: () => onMove('withdraw') },
     ...(isHiddenPath('/wallet/send')
       ? []
@@ -420,6 +430,7 @@ function Read({
                   <div className="app-balance__label">
                     <h2 id="assets-total-title" className="app-label app-t2">
                       {t('Total title')}
+                      <PracticeMark />
                     </h2>
                     <IconKey
                       icon="eye"

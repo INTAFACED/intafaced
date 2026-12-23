@@ -13,6 +13,7 @@ import { tradingAccounts } from './trading-accounts';
 import { dec, decOrNull, isHiddenPath, marketCoin, marketName, num, ratio, sharedNames, venueNote, type Decimal } from './deps';
 import { useHomeOwner, useLaunchVenue } from './HomeStanding';
 import { HomePanel, Shown, moveText, sumOf, trendOf } from './app-parts';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 type Open = { positions: VenuePosition[]; wallets: number; active: VenuePosition[] | null };
 
@@ -166,7 +167,12 @@ export function PositionsRead({ hidden, open, trace }: { hidden: boolean; open: 
     <HomePanel
       id="home-open-title"
       testId="home-open"
-      title={t('Positions')}
+      title={
+        <>
+          {t('Positions')}
+          <PracticeMark />
+        </>
+      }
       count={positions.length > 0 ? t('{count} open', { count: String(positions.length) }) : undefined}
       action={
         <>
