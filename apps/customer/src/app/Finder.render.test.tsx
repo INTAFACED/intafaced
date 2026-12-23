@@ -990,14 +990,19 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
         </TestSessionProvider>,
       );
     });
-    const secrets = ['0x' + 'ab'.repeat(20), 'legal winner thank year wave sausage worth useful legal winner thank yellow'];
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const answered = {
+      ['0x' + 'ab'.repeat(20)]: 'be left alone tonight?',
+      'legal winner thank year wave sausage worth useful legal winner thank yellow': 'No results for',
+    };
+    const secrets = Object.keys(answered);
     const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(400)));
     await openViaKey();
     vi.useFakeTimers({ now: FIXED_NOW });
-    for (const secret of secrets) {
+    for (const [secret, says] of Object.entries(answered)) {
       await typeInFinder(secret);
       await settle();
-      expect(dialog()?.textContent).toContain('No results for');
+      expect(dialog()?.textContent).toContain(says);
     }
     expect(asked()).toEqual([]);
     await typeInFinder('withdraw');
@@ -1014,6 +1019,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     }
     const kept = Array.from({ length: localStorage.length }, (_, at) => localStorage.getItem(localStorage.key(at)!)).join();
     for (const secret of secrets) expect(kept).not.toContain(secret);
+    open.mockRestore();
   });
 
   // Catches: a line saved under a name that the next opening doesn’t know, or a name that does something without its row being chosen.
