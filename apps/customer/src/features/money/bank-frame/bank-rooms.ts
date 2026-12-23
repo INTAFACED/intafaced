@@ -1,8 +1,7 @@
 import { isHiddenPath } from '../../../app/feature-registry';
 import { bankPath } from '../../../app/rooms/money';
 
-// The bank's rooms people can open. The ones the beta hides wait in git at the tag before-purge-2026-12-22 until their
-// turn (project-state decision PR #5314; that the hidden bank parts wait there too: project-state decision PR #5326).
+// The bank's rooms people can open. The others wait in git at the tag before-purge-2026-12-22.
 export const bankRooms = ['Overview', 'Spaces', 'Cards'] as const;
 export const bankLabels = {
   Overview: 'nav.overview',

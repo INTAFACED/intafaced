@@ -199,7 +199,7 @@ export function CardActions({
 }
 
 export function OwnerCards({ open }: { open: (spec: ActionSpec) => void }) {
-  const { Copy, t, languageFor, directionFor } = cardCopy.useCopy();
+  const { Copy, languageFor, directionFor } = cardCopy.useCopy();
   const current = useBankView();
   const [limit, setLimit] = usePageLimit();
   const programme = useBankRecord(BANK_CARDS_PROGRAMME, undefined);

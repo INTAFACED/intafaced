@@ -1,6 +1,6 @@
 # svc-bank
 
-The bank behind the beta's money screens: balances and activity, spaces and shared pots, transfers and schedules, saving, adding money, one virtual card, pay links and split bills, sends abroad, and the partner bank's TEST stand-ins. Loans, the card programme, cash-outs, business teams, bills by debit and the API for outside programs wait in git at the tag `before-purge-2026-12-22`.
+The bank behind the beta's money screens: balances and activity, spaces and shared pots, transfers and schedules, saving, adding money, one virtual card, pay links and split bills, sends abroad, and the partner bank's TEST stand-ins. Loans, the card programme, cash-outs, business teams, bills by debit and the API for outside programs wait in git at the tag `before-purge-2026-12-22` (project-state decision PR #5485).
 
 `src/door/calls.rs` lists every call the bank answers, `src/door/jobs.rs` its timed jobs, and `src/errors_table.rs` its refusal codes. All three are edited by hand.
 
