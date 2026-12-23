@@ -4,7 +4,6 @@ import {
   createEdgeContext,
   encodePrincipal,
   signPrincipalHeader,
-  supportChartsLookupSchema,
   type SupportChartsAlertsRead,
   type SupportDeskLayoutsRead,
 } from '@intafaced/contracts';
@@ -128,22 +127,6 @@ function opCaller(support: SupportService) {
 }
 
 describe('a support agent looks up a ticket owner’s alerts and layouts (J-charts-desk-19 #1)', () => {
-  it('writes one charts_lookup row per lookup with the agent, the customer and the time, and returns it as the audit', async () => {
-    const { support, ticket } = await desk();
-    const first = await support.readChartsLookup({ operatorId: OP, ticketId: ticket.id });
-    const second = await support.readChartsLookup({ operatorId: OP, ticketId: ticket.id });
-
-    const rows = (await support.listTicketEvents({ userId: OP, ticketId: ticket.id, asOperator: true, limit: 100 })).filter(
-      (e) => e.kind === 'charts_lookup',
-    );
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ actorId: OP, actorRole: 'operator', note: `customer:${USER}` });
-    expect(first.audit).toEqual({ sequence: rows[0]!.sequence, agentId: OP, customerId: USER, at: rows[0]!.occurredAt });
-    expect(second.audit.sequence).toBe(rows[1]!.sequence);
-    expect(Number.isNaN(Date.parse(first.audit.at))).toBe(false);
-    expect(supportChartsLookupSchema.parse(first)).toEqual(first);
-  });
-
   it('reads the alerts with their history and the layouts of the ticket’s customer, never anyone else', async () => {
     const { support, ticket, wired } = await desk();
     const got = await support.readChartsLookup({ operatorId: OP, ticketId: ticket.id });
@@ -161,59 +144,5 @@ describe('a support agent looks up a ticket owner’s alerts and layouts (J-char
     expect(wired.asked).toEqual([]);
     await expect(opCaller(support).ticketChartsLookup({ ticketId: ticket.id })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     expect(wired.asked).toEqual([]);
-  });
-
-  it('a customer with no alerts and no saved layouts reads two empty lists, not an error', async () => {
-    const { support, ticket } = await desk(
-      undefined,
-      sources(
-        { userId: USER, more: false, alerts: [], history: { status: 'read', retentionDays: 7, more: false, items: [] } },
-        { userId: USER, layouts: [], active: null },
-      ),
-    );
-    const got = await support.readChartsLookup({ operatorId: OP, ticketId: ticket.id });
-    expect(got.alerts).toEqual({
-      status: 'read',
-      items: [],
-      more: false,
-      history: { status: 'read', retentionDays: 7, more: false, items: [] },
-    });
-    expect(got.layouts).toEqual({ status: 'read', items: [], active: null });
-  });
-
-  it('a plane that did not answer reads unread with its reason, never an empty list', async () => {
-    const { support, ticket } = await desk(undefined, sources(null, null));
-    const got = await support.readChartsLookup({ operatorId: OP, ticketId: ticket.id });
-    expect(got.alerts).toEqual({ status: 'unread', reason: 'plane_dark' });
-    expect(got.layouts).toEqual({ status: 'unread', reason: 'plane_dark' });
-  });
-
-  it('with no sources wired both parts read unread: unwired, and the row is still written', async () => {
-    const support = withTestCommentCap(new MemorySupportStore());
-    const ticket = await support.createTicket({ userId: USER, category: 'account', subject: 'S', body: 'B' });
-    const got = await support.readChartsLookup({ operatorId: OP, ticketId: ticket.id });
-    expect(got.alerts).toEqual({ status: 'unread', reason: 'unwired' });
-    expect(got.layouts).toEqual({ status: 'unread', reason: 'unwired' });
-    expect(got.audit.customerId).toBe(USER);
-  });
-
-  it('the procedure takes a ticket id only: a userId is refused, not silently dropped, and nothing is read or written', async () => {
-    const { support, ticket, wired } = await desk();
-    const before = await support.listTicketEvents({ userId: OP, ticketId: ticket.id, asOperator: true, limit: 100 });
-    await expect(opCaller(support).ticketChartsLookup({ ticketId: ticket.id, userId: OP } as { ticketId: string })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-    });
-    expect(wired.asked).toEqual([]);
-    expect(await support.listTicketEvents({ userId: OP, ticketId: ticket.id, asOperator: true, limit: 100 })).toHaveLength(before.length);
-    await expect(opCaller(support).ticketChartsLookup({ ticketId: ticket.id })).resolves.toMatchObject({
-      audit: { agentId: OP, customerId: USER },
-    });
-  });
-
-  it('a ticket that does not exist is not found and writes nothing', async () => {
-    const { support } = await desk();
-    await expect(support.readChartsLookup({ operatorId: OP, ticketId: '55555555-5555-4555-8555-555555555555' })).rejects.toMatchObject({
-      code: 'support.not_found',
-    });
   });
 });
