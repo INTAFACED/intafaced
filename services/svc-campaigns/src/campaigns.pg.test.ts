@@ -158,6 +158,34 @@ if (!db) {
       expect(await code(make({ pool }))).toBe('campaigns.pool_invalid');
     });
 
+    // Catches: an old campaign of a kind nothing runs loses the terms people were shown, when it is written, edited or read.
+    it('a campaign of a kind nothing runs keeps its terms as written, for staff and for customers', async () => {
+      const s = service();
+      const prizes = [
+        { rank: 2, amount: '1.50' },
+        { rank: 1, amount: '5' },
+      ];
+      const terms = {
+        competition: { basis: 'volume' as const, volumeAsset: 'USDT', threshold: '1.0', seats: 2, prizes, milestones: [] },
+        draw: { chancesPerFill: 1, caps: [{ userType: 'none' as const, cap: 3 }], prizes },
+        distribution: { kind: 'airdrop' as const, snapshotAt: '2026-10-25T08:00:00+08:00', equityAsset: 'USDT' },
+        pool: { activityAsset: 'USDT', dailySlice: '1.50', perUserCap: '1', minBalance: '0', daySeconds: 600 },
+      };
+      for (const kind of ['competition', 'draw', 'distribution', 'pool'] as const) {
+        const definition = full({ name: `TEST ${kind}`, type: kind, [kind]: terms[kind] });
+        const c = await s.create({ definition, actor: A });
+        expect(c[kind]).toEqual(terms[kind]);
+        await s.update({ id: c.id, revision: 1, definition: { ...definition, rules: 'TEST other rules' }, actor: A });
+        expect((await s.getForOps({ id: c.id }))[kind]).toEqual(terms[kind]);
+        const old = await live({ name: `TEST old ${kind}` });
+        const column = db!.sql(kind);
+        await db!.sql`
+          UPDATE campaigns.campaigns SET type = ${kind}, ${column} = (SELECT ${column} FROM campaigns.campaigns WHERE id = ${c.id})
+          WHERE id = ${old.id}`;
+        expect((await s.get({ id: old.id, accountId: ME }))[kind]).toEqual(terms[kind]);
+      }
+    });
+
     it('a campaign of a kind nothing runs takes nobody and is not resumed, even when its row says it is live', async () => {
       const s = service();
       const c = await live();
