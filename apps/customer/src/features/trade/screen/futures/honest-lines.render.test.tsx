@@ -156,25 +156,24 @@ async function show({ order = BUY, positions = [position()], openOrders = [], ma
 const line = () => host.querySelector<HTMLElement>('[data-line="account-lasts"]');
 const seen = () => (line()?.dataset.counted === 'yes' ? line()!.textContent : null);
 
-describe('"Big forced close" in the review', () => {
+describe('"Account would have lasted" in the review', () => {
   it('says the day now and with this order, and what the number is behind the info mark', async () => {
     await show();
-    expect(line()!.querySelector('[aria-hidden]')!.textContent).toBe('54 → 20 days');
-    expect(line()!.querySelector('.lit-sr')!.textContent).toBe('54 days now, 20 days with this order');
+    expect(seen()).toBe('20 days, 54 without it');
     expect(read.candles.mock.calls).toEqual([['AAA-PERP', '1d', 402]]);
     expect(counted.asks).toHaveLength(2);
     const text = host.textContent!;
-    expect(text).toContain('Big forced close after');
+    expect(text).toContain('Account would have lasted');
     expect(text).not.toMatch(/forecast|rating|\bsafe\b/i);
   });
 
   it.each([
     ['over 90 days when fewer than half ended', { positions: [], order: { ...BUY, amount: '1' } }, 'over 90 days'],
-    ['as now when the order changes nothing', { order: { ...BUY, amount: '0.001' } }, '54 days, as now'],
+    ['as now when the order changes nothing', { order: { ...BUY, amount: '0.001' } }, '54 days, with or without it'],
     [
       'that nothing is left when the order closes everything',
       { order: { ...BUY, intent: { ...BUY.intent, side: 'sell' as const, reduceOnly: true } } },
-      '54 days → nothing left open',
+      'nothing left open, 54 days without it',
     ],
   ])('says %s', async (_, shown, words) => {
     await show(shown);
@@ -197,7 +196,7 @@ describe('"Big forced close" in the review', () => {
     read.candles.mockImplementation(async (symbol: string) => said(candles(symbol === 'NEW-PERP' ? 50 : 402)));
     const small = { ...BUY, intent: { ...BUY.intent, symbol: 'NEW-PERP' }, amount: '1' };
     await show({ order: small });
-    expect(seen()).toMatch(/^54 days, as now.*Without NEW.*: under 60 days of prices$/);
+    expect(seen()).toMatch(/^54 days, with or without it.*Without NEW.*: under 60 days of prices$/);
     await show({ order: { ...small, amount: '5' } });
     expect(seen()).toMatch(/^not known: under 60 days of prices for NEW/);
   });

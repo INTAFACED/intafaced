@@ -14,25 +14,18 @@ type Words = ReturnType<typeof honestLinesCopy.useCopy>['t'];
 const daysOf = (t: Words, lasts: Lasts): string | null =>
   lasts.is === 'day' ? String(lasts.days) : lasts.is === 'over' ? t('Over', { days: String(lasts.days) }) : null;
 
-/** What the line shows, and what a screen reader says where the arrow alone would say nothing. */
-export function lastsWords(t: Words, { now, after }: AccountLasts): { shown: string; said?: string } | null {
+export function lastsWords(t: Words, { now, after }: AccountLasts): string | null {
   if (now.lasts.is === 'too_few_days' || after.lasts.is === 'too_few_days') {
     const coins = [...new Set([...now.leftOut, ...after.leftOut])].map(deskName).join(', ');
-    return { shown: t('Too few days', { fewest: String(FEWEST_DAYS), coins }) };
+    return t('Too few days', { count: FEWEST_DAYS, coins });
   }
   const before = daysOf(t, now.lasts);
   const days = daysOf(t, after.lasts);
   const count = (lasts: Lasts) => ('days' in lasts ? lasts.days : 0);
-  if (days === null) {
-    if (before === null) return null;
-    return { shown: t('Nothing left', { days: before, count: count(now.lasts) }), said: t('Nothing left said', { days: before }) };
-  }
-  if (before === null) return { shown: t('Days', { days, count: count(after.lasts) }) };
-  if (before === days) return { shown: t('Days as now', { days, count: count(after.lasts) }) };
-  return {
-    shown: t('Days before and after', { before, days, count: count(after.lasts) }),
-    said: t('Days before and after said', { before, days }),
-  };
+  if (days === null) return before === null ? null : t('Nothing left', { days: before, count: count(now.lasts) });
+  if (before === null) return t('Days', { days, count: count(after.lasts) });
+  if (before === days) return t('Days as now', { days, count: count(after.lasts) });
+  return t('Days before and after', { before, days, count: count(after.lasts) });
 }
 
 interface LastsAsked {
@@ -59,16 +52,15 @@ function CountedRow({ owner, account, order, bringsStop }: LastsAsked) {
   return (
     <div style={words ? undefined : { visibility: 'hidden' }}>
       <dt>
-        {t('Forced close')}{' '}
+        {t('Account lasts')}{' '}
         <InfoTip
           label={t('What it is label')}
-          text={t('What it is', { starts: String(lasts?.after.starts || lasts?.now.starts || DAYS_REPLAYED) })}
+          text={t('What it is', { count: lasts?.after.starts || lasts?.now.starts || DAYS_REPLAYED })}
         />
       </dt>
       <dd className="lt-num" data-line="account-lasts" data-counted={words ? 'yes' : 'no'}>
-        <span aria-hidden={words?.said ? true : undefined}>{words?.shown}</span>
-        {words?.said ? <span className="lit-sr">{words.said}</span> : null}
-        {coins ? <span className="lt-kv-note">{t('Left out', { coins, fewest: String(FEWEST_DAYS) })}</span> : null}
+        <span>{words}</span>
+        {coins ? <span className="lt-kv-note">{t('Left out', { coins, count: FEWEST_DAYS })}</span> : null}
         {bringsStop ? <span className="lt-kv-note">{t('Own stop')}</span> : null}
       </dd>
     </div>
