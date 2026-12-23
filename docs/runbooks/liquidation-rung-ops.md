@@ -1,5 +1,7 @@
 # Runbook: liquidation rungs (svc-trade futures)
 
+Only for futures on our own book, which runs with `LEDGER_CUSTODY_LAYER` on. It is off at launch.
+
 Code: `services/svc-trade/src/futures/liquidation-rungs.ts`. The ledger is the only book: nothing here edits `ledger.*`; a ledger movement is a posting through the operator door in [`INCIDENT-MONEY-PATH-RUNBOOK.md`](INCIDENT-MONEY-PATH-RUNBOOK.md). `trade.positions` is the mirror: hand-fix it to match the ledger, never the other way.
 Rung states: `planned` -> `posted` -> `applied`; one whose loss is booked but whose row cannot be reconciled is `abandoned` and the position is parked until an operator marks it `resolved`. Alerts are error-level log lines (job `futures.liquidation`), not pages: no paging route exists, someone must watch.
 

@@ -105,7 +105,7 @@ export interface Facts {
   crowded: boolean;
   /** An order for a coin is paid out of the dollars behind the positions. */
   shares: boolean;
-  /** Dollars that are there and don't count behind the positions, because the exchange's forced closes don't confirm them. */
+  /** Dollars that were there a moment ago and don't count behind the positions, because the exchange's forced closes don't confirm them. */
   spare: Amount;
   doubts: readonly Reason<Doubt>[];
   /** Positions or prices are old or missing: then even "not yet" would be a guess. */
@@ -356,7 +356,8 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
         if (odd({ ...place, cash: half }, look, mine) === null) high = half;
         else low = half;
       }
-      spare = place.cash - high;
+      // They pay for a waiting order only while they are fresh: nothing else would show that they have been withdrawn.
+      if (account.dollarsAtMs !== null && !isOld(account.dollarsAtMs)) spare = place.cash - high;
       place.cash = high;
     }
     return place;

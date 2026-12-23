@@ -78,7 +78,8 @@ export function pushOf(dir: Dir, size: Amount, book: PublicBook, mark: Amount): 
 const COST = { times: 3n, least: parse('0.0001'), most: parse('0.005'), aside: parse('0.0035') };
 /**
  * The same account at the end of the night, its funding paid. What is received may turn, so it never counts. A short that loses gets bigger
- * with the price, and so does what it pays: it counts as if it stood all night at its farthest stop, or without one at its forced close.
+ * with the price, and so does what it pays: it counts as if it stood all night at its farthest stop, or at its forced close where no stop
+ * covers all of it.
  */
 export function later(place: Place, look: Look, hours: number, money: boolean, outsOf: (p: Pos) => readonly Sure[]): Place {
   const then = copyOf(place);
@@ -90,12 +91,14 @@ export function later(place: Place, look: Look, hours: number, money: boolean, o
     const farthest = (): Amount => {
       if (p.dir === 1) return 0n;
       const last = outs.reduce((a, x) => max(a, x.price), 0n);
-      return outs.length > 0 || !money ? last : (forcedCloseOf(place, look, place.pos[i]!, sums) ?? 0n);
+      return sum(outs.map(({ size }) => size)) >= p.size || !money
+        ? last
+        : max(last, forcedCloseOf(place, look, place.pos[i]!, sums) ?? 0n);
     };
     const rate = min(COST.most, max(COST.least, COST.times * BigInt(p.dir) * (price?.funding ?? 0n)));
     const share = hours === 0 ? 0n : rate * BigInt(hours) + COST.aside;
     // A stop that `repairsOf` gives is at most five percent away, and a long can rise so far before it falls.
-    const dearest = max(max(mark, price?.index ?? 0n) + mark / 20n, farthest());
+    const dearest = max(mul(max(mark, price?.index ?? 0n), parse('1.05')), farthest());
     const pays = mul(mul(p.size, dearest), share);
     then.cash -= pays;
     // Without its open profit, a winner's own margin can be below zero.
