@@ -101,10 +101,15 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop not on venue': 'The venue does not hold that stop, so nothing was sent.',
   'Not moved': '{detail}',
   'Venue refused move': 'The venue refused the move: {detail} Your order stays where the venue holds it.',
-  'Both rest':
-    'Both rest now: the new {kind} at {price} and the old one at {from}, which could not be cancelled. Move either one to clear the other, or cancel one under Exit orders. The reason: {detail}',
+  'Both rest': 'Both rest now: the new {kind} at {price} and the old one at {from}, which could not be taken off. The reason: {detail}',
+  'Both rest plain': 'Both rest now: the new {kind} at {price} and the old one at {from}, which is still there.',
+  'Both rest again': '{said} We are trying it again.',
+  'Earlier half': 'An earlier move of it is still going on, so nothing was sent. Try again in a moment.',
+  'Take old off': 'Take off the one at {from}',
+  'New one gone': 'The new {kind} at {price} no longer rests, so the one at {from} was left where it is.',
+  'Orders not read': 'Your open orders could not be read, so nothing was sent. Try again in a moment.',
   'Old unknown':
-    'Your new {kind} at {price} rests. The venue has not said whether the old one at {from} was cancelled: while your open orders show it, both rest. Move either one to clear the other.',
+    'Your new {kind} at {price} rests. The venue has not said whether the old one at {from} was cancelled: while your open orders show it, both rest.',
   'Move unknown':
     'The venue has not said whether your {kind} moved to {price}. It is shown where the venue last held it until the move is read there. No other move of it is sent until this one is answered.',
   'Stop unknown':

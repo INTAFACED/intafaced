@@ -29,7 +29,7 @@ export const surelyNotSent = (answer: ActionResult): boolean =>
   answer.kind === 'outcome' ? !answer.outcome.accepted : answer.kind !== 'unknown' && answer.kind !== 'waiting';
 
 /** Goes around the step in which an order leaves, after everything that can still refuse it. An order that waited is taken there first. */
-export type AroundSend = (send: () => Promise<ActionResult>) => Promise<ActionResult>;
+export type AroundSend = (send: () => Promise<ActionResult>, proof: Proof) => Promise<ActionResult>;
 
 /** It holds its market for nothing: no answer of the venue will ever free it. Not while another request sends that same one. */
 const neverSent = (answer: ActionResult): boolean =>
@@ -43,6 +43,8 @@ export type RunAction = (
     venueId?: string;
     retryRefused?: boolean;
     removesStop?: boolean;
+    /** The venue's client id of the stop that took the place of the one this cancels. The service lets the old one go only while it rests. */
+    replacedBy?: string;
     instant?: boolean;
     /** The largest order this press may send without a review. The service holds it to the owner's own largest too. */
     instantMaxQuote?: string;
@@ -125,12 +127,16 @@ export interface SendPreparedOptions {
 }
 type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
 
-/** What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. */
+/**
+ * What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. A cancel names the order it
+ * takes away, which says nothing about the cancel itself.
+ */
 function proofOf(
   { action: { intent, venueId: on } }: LeaveToSend,
   actionKey: string,
   { venueId, venueClientOrderId: id }: PreparedAnswer['prepared'],
 ): Proof {
+  if (isCancel(intent)) return { by: 'answer', key: actionKey };
   const entry = intent?.kind === 'place_orders' ? intent.orders.find((order) => !isExit(order)) : undefined;
   const shown = entry ? venueClientOrderId(venueId, entry.clientOrderKey) : id;
   return shown ? { by: 'order', id: shown, key: actionKey, ...(on ? { venue: on } : {}) } : { by: 'answer', key: actionKey };
@@ -232,7 +238,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const { intent } = leave.action;
     const send = async (): Promise<ActionResult> =>
       leaves() ? submitSigned(now, actionKey, prepared, signature, isCancel(intent)) : { kind: 'rejected' };
-    return memory.leaving(leave, proofOf(leave, actionKey, prepared), () => around(send));
+    const proof = proofOf(leave, actionKey, prepared);
+    return memory.leaving(leave, proof, () => around(send, proof));
   };
 
   const run: RunAction = (intent, opts = {}) => {
@@ -272,6 +279,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           ...(opts.venueId ? { venueId: opts.venueId } : {}),
           ...(opts.retryRefused ? { retryRefused: true } : {}),
           ...(opts.removesStop ? { removesStop: true } : {}),
+          ...(opts.replacedBy ? { replacedBy: opts.replacedBy } : {}),
           ...(opts.instant ? { instant: true } : {}),
           ...(opts.instantMaxQuote ? { instantMaxQuote: opts.instantMaxQuote } : {}),
           ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}),

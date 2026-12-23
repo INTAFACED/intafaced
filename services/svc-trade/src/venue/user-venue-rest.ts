@@ -1293,6 +1293,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       requestDeadline?: string | null;
       retryRefused?: boolean;
       removesStop?: boolean;
+      replacedBy?: string | null;
       instant?: boolean | null;
       instantMaxQuote?: string | null;
       slippageBps?: number | null;
@@ -1308,6 +1309,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           await d.prepare(principal, {
             retryRefused: b.retryRefused === true,
             removesStop: b.removesStop === true,
+            replacedBy: b.replacedBy ?? null,
             owner: b.owner ?? '',
             subAccount: b.subAccount ?? null,
             signer: b.signer as VenueSigner,

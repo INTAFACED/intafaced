@@ -59,10 +59,12 @@ const moves: TriggerMoveRequest[] = [];
 let moveAnswers: ('place' | 'cancel' | { message: string; code: string })[] = [];
 const spent = { message: 'TEST the venue takes no reads for 10 s more', code: 'venue_down' };
 const stops: ProtectionRequest[] = [];
+const cancels: { intent: { kind: string; orders?: { venueClientOrderId: string }[] }; removesStop?: boolean }[] = [];
 const api = {
   positions: () => Promise.resolve({ ok: true, data: { asOf, value: held.positions } }),
   openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
   protections: () => Promise.resolve({ ok: true, data: { protections: [] } }),
+  status: () => Promise.resolve({ ok: true, data: { enabled: true, available: true, cancelsPerAction: 10 } }),
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf, value: null } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
@@ -82,9 +84,19 @@ const api = {
       data: { actionKey: `stop:${input.clientOrderId}`, restsOn: 'venue', prepared: preparedFor(`0x${input.clientOrderId}`) },
     });
   },
+  prepare: (input: (typeof cancels)[number]) => {
+    cancels.push(input);
+    const actionKey = `take off ${input.intent.orders?.[0]?.venueClientOrderId}`;
+    return Promise.resolve({
+      ok: true,
+      data: { actionKey, prepared: preparedFor(''), reused: false, signed: false, lastOutcome: null },
+    });
+  },
   submit: (actionKey: string) => {
     signed.push(actionKey);
-    return Promise.resolve(answerOf(answers.shift() ?? 'accepted'));
+    const answer = answers.shift() ?? 'accepted';
+    if (answer === 'accepted') held.orders = held.orders.filter((o) => actionKey !== `take off ${o.venueClientOrderId}`);
+    return Promise.resolve(answerOf(answer));
   },
 };
 
@@ -103,6 +115,7 @@ beforeEach(async () => {
   signed.length = 0;
   moves.length = 0;
   stops.length = 0;
+  cancels.length = 0;
   answers = [];
   moveAnswers = [];
   host = document.createElement('div');
@@ -531,7 +544,8 @@ describe('one review before a dragged exit line sends (project-state decision PR
     render([exit('stop_loss', '2900')]);
     await drag('stop', 2900, 2950);
     await confirm('Confirm move');
-    expect(note()).toBeNull();
+    expect(note()?.textContent).toContain('Both rest now: the new stop loss at 2,950 and the old one at 2,900');
+    expect(note()?.textContent).toContain('We are trying it again.');
     await pass(3_000);
     expect(signed).toEqual([`place:0xstop_loss:2950`, `cancel:0xstop_loss:2950`]);
     expect(new Set(moves.map((m) => m.triggerPrice))).toEqual(new Set(['2950']));
@@ -556,6 +570,56 @@ describe('one review before a dragged exit line sends (project-state decision PR
     await confirm('Confirm move');
     expect(moves.at(-1)?.triggerPrice).toBe('2990');
     expect(note()?.textContent).toBe('The venue holds your stop at 2,990.');
+  });
+
+  // Catches: a note that both rest with no way to end it, one that hands on words meant for a program, a press that sends the same
+  // refused cancel again, or one that takes the old stop off while the new one isn't there.
+  it.each([
+    ['long', 'sell', 2900, 2950],
+    ['short', 'buy', 3100, 3050],
+  ] as const)('of a %s whose old stop stays, one press takes it off, and only while the new one rests', async (side, closing, was, to) => {
+    position = { ...position, side, markPrice: side === 'long' ? '3100' : '2900' };
+    const stopAt = (price: number, id: string) =>
+      ({ ...exit('stop_loss', String(price)), side: closing, remaining: '0.2', amount: '0.2', venueClientOrderId: id }) as VenueOrder;
+    const kept = { code: 'trade.venue_stop_left_open', message: 'TEST place the new stop first, or send removesStop to take it off' };
+    moveAnswers = ['place', kept, kept, kept];
+    render([stopAt(was, '0xold')]);
+    await drag('stop', was, to);
+    await confirm('Confirm move');
+    const both = `Both rest now: the new stop loss at ${displayAmount(String(to))} and the old one at ${displayAmount(String(was))}`;
+    expect(note()?.textContent).toContain(both);
+    expect(note()?.textContent).not.toContain('removesStop');
+    const press = () => act(async () => void keyNamed(`Take off the one at ${displayAmount(String(was))}`)!.click());
+    const resting = () => held.orders.map((o) => o.venueClientOrderId);
+
+    // The exchange shows only the old one: it stays.
+    await press();
+    expect([cancels, resting()]).toEqual([[], ['0xold']]);
+    expect(note()?.textContent).toContain('no longer rests, so the one at');
+
+    await pass(15_000);
+    moveAnswers = [kept];
+    await drag('stop', was, to);
+    await confirm('Confirm move');
+    expect(note()?.textContent).toBe('An earlier move of it is still going on, so nothing was sent. Try again in a moment.');
+    moveAnswers = ['place', kept, kept, kept];
+    await drag('stop', was, to);
+    await confirm('Confirm move');
+    held.orders = [stopAt(was, '0xold'), stopAt(to, '0xnew')];
+    answers = ['refused'];
+    await press();
+    expect(note()?.textContent).toContain('which could not be taken off. The reason: TEST no');
+    await press();
+    expect(cancels.map(({ intent, removesStop }) => [intent.orders?.[0]?.venueClientOrderId, removesStop])).toEqual([
+      ['0xold', true],
+      ['0xold', true],
+    ]);
+    expect(resting()).toEqual(['0xnew']);
+    const done = `The venue holds your stop at ${displayAmount(String(to))}.`;
+    expect(note()?.textContent).toBe(done);
+    // The move itself was still trying: what it hears after this says nothing about the old one.
+    await pass(15_000);
+    expect(note()?.textContent).toBe(done);
   });
 
   // Catches: the old stop drawn again for a second or two between the venue's yes and the next read of the orders.

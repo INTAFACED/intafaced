@@ -315,7 +315,11 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
       side: 'sell',
       replaces: '0x01',
     });
-    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
+    // The new one is named, so that our service can hold the old one against what rested before it.
+    expect(run).toHaveBeenCalledWith(
+      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' },
+      { replacedBy: '0x01' },
+    );
     expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
   });
 
@@ -714,13 +718,16 @@ describe('a stop from a typed line is the one stop of the position afterwards', 
     run.mockResolvedValue(answered(false));
     await typed('2400');
     await confirm('Confirm move');
+    const both = 'Your stop at 2,400 rests, but the old one at 2,300 was not cancelled: TEST rejected.';
+    expect([refusal(), says()]).toEqual([expect.stringContaining(both), null]);
     await pass(13_000);
     expect(run).toHaveBeenCalledTimes(3);
+    expect(run.mock.calls.map(([, terms]) => terms)).toEqual(Array(3).fill({ replacedBy: '0x0f' }));
     expect(left()).toEqual([
       ['2300', '0.83'],
       ['2400', '0.83'],
     ]);
-    expect(refusal()).toContain('Your stop at 2,400 rests, but the old one at 2,300 was not cancelled: TEST rejected.');
+    expect(refusal()).toContain(both);
     expect(says()).toBeNull();
 
     mockProtections.list = [

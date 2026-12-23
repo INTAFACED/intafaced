@@ -8,12 +8,21 @@ import type { ExitReview, LineKind } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
 import { distanceOf, keepStopDistance } from './stop-distance';
 import { useHeldExit, type HeldExit } from './use-held-exit';
-import { GONE, useMoveTrigger, type ExitMoveResult } from './use-move-trigger';
+import { GONE } from './use-move-trigger';
 import { useNewStop } from './use-new-stop';
+import { useOldExit, type MoveNote, type OldExit } from './use-old-exit';
 import { useExitSigner } from './VenueProtect';
 import { closingSide } from './venue-protect-logic';
 
-export type ExitNote = { symbol: string; tone: 'good' | 'bad'; text: string; code?: string | null; held?: HeldExit };
+export type ExitNote = {
+  symbol: string;
+  tone: 'good' | 'bad';
+  text: string;
+  code?: string | null;
+  held?: HeldExit;
+  /** Both rest: the one the press beside the note takes off. */
+  old?: OldExit;
+};
 type Waiting = { symbol: string; kind: LineKind; to: string; from: string | null; orderId: string | null };
 
 const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed', take: 'Target placed' } as const;
@@ -25,7 +34,7 @@ const UNKNOWN_WORDS = { stop_loss: 'Stop unknown', take_profit: 'Target unknown'
 export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | null, onChanged: () => void) {
   const { t } = exitLinesCopy.useCopy();
   const exitSigner = useExitSigner(owner);
-  const moveTrigger = useMoveTrigger(owner);
+  const { move, halfNote, takeOff } = useOldExit(owner);
   const placeStop = useNewStop(owner);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [note, setNote] = useState<ExitNote | null>(null);
@@ -37,29 +46,30 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
     held: { symbol, role: ROLE[kind], price: to },
   });
 
-  /** The new one stands and the old one may too: a move that is only half done. */
-  function halfNote(
-    answer: Extract<ExitMoveResult, { by: 'unfinished' | 'both' | 'old' }>,
-    { symbol, kind, to, from }: { symbol: string; kind: LineKind; to: string; from: string },
-  ): ExitNote {
-    const at = { kind: t(`kind_${ROLE[kind]}`), price: displayAmount(to), from: displayAmount(from) };
-    if (answer.by === 'both') return { symbol, tone: 'bad', text: t('Both rest', { ...at, detail: answer.message }), code: answer.code };
-    return { symbol, tone: 'bad', text: answer.by === 'old' ? t('Old unknown', at) : t('No answer'), code: null };
+  const sayOf = (symbol: string) => (said: MoveNote) => setNote({ symbol, ...said });
+
+  /** A person's press on the note: the old one goes for good, or the note says what still rests. */
+  async function takeOldOff(old: OldExit): Promise<void> {
+    const left = await takeOff(old);
+    if (left) sayOf(old.symbol)(left);
+    else setNote(heldNote(old.symbol, old.role === 'stop_loss' ? 'stop' : 'target', old.to));
+    onChanged();
   }
 
   /** A move whose first half had no answer turned out to rest beside the old one. It was confirmed, so its second half still goes. */
   async function clearOld({ symbol, kind, to, from, orderId }: Waiting & { from: string; orderId: string }): Promise<void> {
-    const at = { symbol, kind, to, from };
-    setNote(halfNote({ ok: false, by: 'old' }, at));
+    const old = { symbol, role: ROLE[kind], id: orderId, from, to };
+    const say = sayOf(symbol);
+    const unsure = { ok: false, by: 'old' } as const;
     const chosen = exitSigner();
-    if ('refusal' in chosen) return;
-    const answer = await moveTrigger({ owner, symbol, triggerPrice: to, signer: chosen.signer, venueClientOrderId: orderId }).catch(
-      () => null,
-    );
+    if ('refusal' in chosen) return say(halfNote(unsure, old));
+    say(halfNote(unsure, old, true));
+    const request = { owner, symbol, triggerPrice: to, signer: chosen.signer, venueClientOrderId: orderId };
+    const answer = await move(request, old, say).catch(() => null);
     if (answer?.ok || (answer?.by === 'door' && answer.code === GONE)) {
       exitMoved(orderId, from, to);
       setNote(heldNote(symbol, kind, to));
-    } else if (answer?.by === 'both') setNote(halfNote(answer, at));
+    } else say(halfNote(answer?.by === 'both' ? answer : unsure, old));
     onChanged();
   }
 
@@ -70,8 +80,15 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
       const chosen = exitSigner();
       if ('refusal' in chosen) return bad(chosen.refusal.message, chosen.refusal.code);
       const request = { owner, symbol: held.symbol, triggerPrice: to, signer: chosen.signer };
-      const answer = order
-        ? await moveTrigger({ ...request, venueClientOrderId: order.venueClientOrderId! })
+      const old = order && {
+        symbol: held.symbol,
+        role: ROLE[kind],
+        id: order.venueClientOrderId!,
+        from: order.trigger?.price ?? '',
+        to,
+      };
+      const answer = old
+        ? await move({ ...request, venueClientOrderId: old.id }, old, sayOf(held.symbol))
         : await placeStop({
             ...request,
             kind: ROLE[kind],
@@ -85,8 +102,8 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
         if (ROLE[kind] === 'stop_loss') keepStopDistance(owner, held.symbol, to, distanceOf(held.markPrice, to));
         return setNote(heldNote(held.symbol, kind, to));
       }
-      if (answer.by === 'unfinished' || answer.by === 'both' || answer.by === 'old')
-        return setNote(halfNote(answer, { symbol: held.symbol, kind, to, from: order?.trigger?.price ?? '' }));
+      if (answer.by === 'unfinished') return bad(t('No answer'));
+      if (answer.by === 'both' || answer.by === 'old') return old ? sayOf(held.symbol)(halfNote(answer, old)) : undefined;
       if (answer.by === 'earlier') return bad(t(EARLIER_WORDS[ROLE[kind]], { price: displayAmount(answer.at) }));
       if (answer.by === 'unknown') {
         setWaiting({
@@ -107,7 +124,7 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
     }
   }
 
-  const restsAt = ({ symbol, kind }: Waiting, price: string | null) =>
+  const restsAt = ({ symbol, kind }: Pick<Waiting, 'symbol' | 'kind'>, price: string | null) =>
     openOrders?.some(
       (o) => o.symbol === symbol && o.reduceOnly && guardsNow(o) && o.trigger?.role === ROLE[kind] && samePrice(o.trigger.price, price),
     ) ?? false;
@@ -118,6 +135,14 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
     else setNote(heldNote(symbol, kind, to));
   });
   useHeldExit(note?.held ?? null, openOrders, () => setNote(null));
+  /** The old one went without this press, such as from another tab. */
+  const both = note?.old ?? null;
+  const restsAlone = (old: OldExit) =>
+    restsAt({ symbol: old.symbol, kind: old.role === 'stop_loss' ? 'stop' : 'target' }, old.to) &&
+    !openOrders?.some((o) => o.venueClientOrderId?.toLowerCase() === old.id.toLowerCase());
+  useWhenSet(both && restsAlone(both) ? both : null, (old) =>
+    setNote(heldNote(old.symbol, old.role === 'stop_loss' ? 'stop' : 'target', old.to)),
+  );
 
-  return { send, note, setNote, waiting };
+  return { send, note, setNote, waiting, takeOldOff };
 }

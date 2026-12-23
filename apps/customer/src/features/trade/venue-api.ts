@@ -660,6 +660,7 @@ export function venueApi(api: ApiClient) {
       signer?: { role: 'owner' | 'agent'; address: string };
       retryRefused?: boolean;
       removesStop?: boolean;
+      replacedBy?: string;
       instant?: boolean;
       instantMaxQuote?: string;
       reviewedAt?: string;
@@ -675,6 +676,7 @@ export function venueApi(api: ApiClient) {
           stepUpApprovalId: input.stepUpApprovalId ?? null,
           ...(input.retryRefused ? { retryRefused: true } : {}),
           ...(input.removesStop ? { removesStop: true } : {}),
+          ...(input.replacedBy ? { replacedBy: input.replacedBy } : {}),
           ...(input.instant ? { instant: true } : {}),
           ...(input.instantMaxQuote ? { instantMaxQuote: input.instantMaxQuote } : {}),
           ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),

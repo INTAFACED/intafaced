@@ -27,7 +27,8 @@ type Ask =
       /** The size follows from `risk` at `price`, the worst price it may fill at, and the order never goes without this stop. */
       take?: { risk: string; stop: string; target: string | null };
     }
-  | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
+  /** `held`: what the position was when this was agreed, for a close that waited. It never closes more than that percent of it. */
+  | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number; held?: string }
   /** `beside`: stops that were placed somewhere else may stay beside it. */
   | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string; beside?: true }
   | { kind: 'breakeven'; symbol: string; side: 'long' | 'short'; closes?: number }

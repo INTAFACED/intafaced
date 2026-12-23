@@ -1,26 +1,41 @@
-import { useRef } from 'react';
-import type { WaitPlan } from '@intafaced/contracts/alert-wait';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
+import type { AlertWait } from '@intafaced/contracts/alert-wait';
 import { useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation, navigate } from '../../../../app/location';
 import { num } from '../../../../data/figures';
 import { askedNow } from '../../../../shared/asked-now';
 import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
-import { useWhenSet } from '../../../../shared/outside';
+import { useEventListener, useInterval, useWhenSet } from '../../../../shared/outside';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
-import { listAlerts, type PriceAlert, waitReviewOpens } from '../../../notifications';
+import {
+  heardOfWaits,
+  inWaitTurn,
+  listAlerts,
+  type PriceAlert,
+  waitReviewOpens,
+  waitTries,
+  type WaitTry,
+  watchWaitTries,
+} from '../../../notifications';
 import { useVenueRead } from '../../venue/shared-read';
+import { useVenueApi } from '../../venue/venue-words';
 import { waitedOrder, type WaitInReview } from '../../venue/waited-order';
+import { waitProofOf } from '../../venue/wait-proof';
+import { findOutWaits } from '../../venue/waits-out';
+import { closeNeverArrived } from '../futures/closes-asked';
+import { exitNeverArrived } from '../futures/unanswered-exits';
 import { useDeskAlertsOf } from './desk-alerts-read';
-import { isWait } from './wait-rows';
+import { asItStands, isWait } from './wait-rows';
 import { waitsCopy } from './waits-copy';
 
 const OLD_NEWS_MS = 5 * 60_000;
 
 /** Null: this desk's ticket can't take over its stop or its target, and without them it is another order. */
-export function askOf(plan: WaitPlan): DeskAsk | null {
-  if (plan.do === 'close') return { kind: 'close', symbol: plan.symbol, side: plan.side, percent: plan.percent };
+export function askOf({ plan, held }: Pick<AlertWait, 'plan' | 'held'>): DeskAsk | null {
+  if (plan.do === 'close')
+    return { kind: 'close', symbol: plan.symbol, side: plan.side, percent: plan.percent, ...(held === null ? {} : { held }) };
   if (plan.do === 'stop') return { kind: 'stop', symbol: plan.symbol, side: plan.side, price: plan.price };
   if (plan.stop || plan.target || 'risk' in plan) return null;
   const { do: _do, stop: _stop, target: _target, ...order } = plan;
@@ -32,15 +47,64 @@ export function useWaits() {
   return useDeskAlertsOf(api, userId).data?.items ?? [];
 }
 
+/** Tries from this browser that our service hasn't heard the end of. */
+export function useWaitTries(): readonly WaitTry[] {
+  const { userId } = useSession();
+  const tries = useMemo(() => waitTries(userId ?? ''), [userId]);
+  const text = useSyncExternalStore(watchWaitTries, tries.asText);
+  return useMemo(() => (text ? tries.list() : []), [tries, text]);
+}
+
+const FIND_OUT_MS = 5_000;
+/**
+ * An order that left here without an answer isn't lost: once the connection is back, the desk finds out what became of it and says so.
+ * `asksAgain` hears which one never arrived.
+ */
+export function useWaitsFoundOut(asksAgain: (id: string) => void): void {
+  const { api, userId } = useSession();
+  const venue = useVenueApi();
+  const { t } = waitsCopy.useCopy();
+  const toast = useToastIfAny();
+  const { data: alerts, failure } = useDeskAlertsOf(api, userId);
+  const asks = useWaitTries().some((one) => one.is !== 'unsent' && waitProofOf(one) !== null);
+  const asking = useRef(false);
+  const findOut = () => {
+    // What it says names the order by its own sentence.
+    if (!asks || userId === null || asking.current || (alerts === null && failure === null)) return;
+    asking.current = true;
+    const found: Parameters<typeof findOutWaits>[1] = ({ wait, name, arrived }) => {
+      if (!arrived) {
+        closeNeverArrived(name);
+        exitNeverArrived(name);
+        asksAgain(wait.id);
+      }
+      const sentence = alerts?.items.find((row) => row.id === wait.id)?.wait?.sentence;
+      toast?.add({ title: t(arrived ? 'Went after all' : 'Never went'), ...(sentence ? { description: sentence } : {}), timeout: 0 });
+    };
+    void findOutWaits({ api, venue, userId }, found).finally(() => {
+      asking.current = false;
+    });
+  };
+  useInterval(findOut, asks ? FIND_OUT_MS : null);
+  useWhenSet(asks && (alerts ?? failure) !== null ? asks : null, findOut);
+  useEventListener(typeof window === 'undefined' ? null : window, 'online', findOut);
+  useWhenSet(alerts, ({ items }) => {
+    if (userId !== null) heardOfWaits(api, userId, items);
+  });
+}
+
 /** Opens the one review for an order whose moment came, as our service has it now. It never sends anything: the person confirms there, or not. */
 function useOpenRead(owner: string | null): (row: PriceAlert | undefined) => void {
+  const { userId } = useSession();
   const { t } = waitsCopy.useCopy();
   const { timeZone } = usePreferences();
   const toast = useToastIfAny();
   const say = (title: string) => void toast?.add({ title });
-  return (row) => {
-    if (!row || !isWait(row)) return say(t('Not found'));
-    const { fired, answer, plan, owner: writtenFor } = row.wait;
+  return (kept) => {
+    if (!kept || !isWait(kept)) return say(t('Not found'));
+    const { row, unsure } = asItStands(kept, waitTries(userId ?? '').list());
+    if (unsure) return say(t('Went unsure'));
+    const { fired, answer, owner: writtenFor } = row.wait;
     if (!fired) return say(t(row.status === 'active' ? 'Still waiting' : 'Not found'));
     if (answer) {
       waitReviewOpens(row.id);
@@ -48,7 +112,7 @@ function useOpenRead(owner: string | null): (row: PriceAlert | undefined) => voi
     }
     if (writtenFor && owner?.toLowerCase() !== writtenFor)
       return say(t('Other account', { address: `${writtenFor.slice(0, 6)}…${writtenFor.slice(-4)}` }));
-    const ask = askOf(plan);
+    const ask = askOf(row.wait);
     if (!ask) return say(t('With its stop'));
     if (Date.now() - Date.parse(fired.at) > OLD_NEWS_MS)
       say(t('A while ago', { when: stamp(fired.at, timeZone), price: num.price(fired.price) }));
@@ -72,18 +136,29 @@ export function useOpenWait(owner: string | null): (id: string) => Promise<void>
   };
 }
 
+const TURN_MS = 20_000;
+
 /** What the one review needs for an order that waited. Undefined for any other. */
-export function useWaitInReview(): (id: string | undefined) => WaitInReview | undefined {
-  const { api } = useSession();
+export function useWaitInReview(owner: string | null): (id: string | undefined) => WaitInReview | undefined {
+  const { api, userId } = useSession();
   const { t } = waitsCopy.useCopy();
   const toast = useToastIfAny();
   return (id) => {
     if (id === undefined) return undefined;
-    const waited = waitedOrder(api, id, t);
+    const waited = waitedOrder({ api, userId: userId ?? '', owner: owner ?? '', say: t }, id);
+    /** Another window can be sending it right now, or another device can have sent it. So our service says it, and not this page. */
+    const standsAs = async () => {
+      const read = await inWaitTurn(id, () => listAlerts(api), AbortSignal.timeout(TURN_MS)).catch(() => null);
+      if (!read?.ok) return 'Asks unread';
+      const kept = read.data.items.find((row) => row.id === id);
+      if (!kept || !isWait(kept)) return 'Not found';
+      const { row, unsure } = asItStands(kept, waitTries(userId ?? '').list());
+      return unsure ? 'Went unsure' : row.wait.answer ? 'Answered before' : 'Still asks';
+    };
     return {
       ...waited,
       left: () => {
-        if (waited.asks()) toast?.add({ title: t('Still asks') });
+        if (waited.asks()) void standsAs().then((words) => toast?.add({ title: t(words) }));
       },
     };
   };

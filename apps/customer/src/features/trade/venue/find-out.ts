@@ -62,7 +62,7 @@ export const didNothing = (order: VenueOrder | null): boolean =>
   order !== null && order.status !== 'open' && !order.trigger && parseAmount(order.filled) === 0n;
 
 /** What became of one hold. It is waiting until everything that may have gone out is answered for. */
-export async function findOutAll(asking: Asking, held: Held): Promise<Found> {
+export async function findOutAll(asking: Asking, held: Pick<Held, 'sent' | 'since'>): Promise<Found> {
   const finds: Found[] = [];
   for (const proof of held.sent) finds.push(await findOut(asking, proof, held.since));
   return finds.find((one) => one.is === 'waiting') ?? finds.findLast((one) => one.is === 'reached') ?? finds.at(-1) ?? { is: 'never' };

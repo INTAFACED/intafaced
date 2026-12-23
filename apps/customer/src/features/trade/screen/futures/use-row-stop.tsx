@@ -37,6 +37,7 @@ import { signedText } from './signed';
 import { distanceWhenSet } from './stop-distance';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { useExitSend } from './use-exit-send';
+import { OldExitKey } from './use-old-exit';
 
 type Held = { readonly stop: PickedStop; readonly cameFrom: string | null };
 
@@ -329,9 +330,11 @@ export function useRowStop({
     const text = problem ?? said ?? sent.note?.text;
     if (!text) return null;
     const good = !problem && !said && sent.note?.tone === 'good';
+    const old = !problem && !said ? sent.note?.old : undefined;
     return (
       <p className={`lt-note ${good ? 'lt-note-good' : 'lt-note-bad'} pd-stop-said`} role="status" data-testid="row-stop-note">
         {text}
+        {old ? <OldExitKey old={old} takeOff={sent.takeOldOff} /> : null}
       </p>
     );
   }

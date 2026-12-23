@@ -26,6 +26,11 @@ export function exitUnanswered(input: ProtectionRequest, signed: Signed | null):
 
 export const exitAnswered = (input: ExitPlace): void => void unanswered.delete(placeOf(input));
 
+/** It was found to have arrived nowhere, and it never will: the next one needn't wait for it. */
+export function exitNeverArrived(clientOrderId: string): void {
+  for (const [place, { input }] of unanswered) if (input.clientOrderId === clientOrderId) unanswered.delete(place);
+}
+
 async function readBack(venue: VenueApi, { input, signed, sentAt }: Sent): Promise<Found> {
   if (signed !== null && signed.venueClientOrderId !== null) {
     const back = await venue.orderByClientId(input.owner, signed.venueClientOrderId).catch(() => null);

@@ -6,6 +6,8 @@ export * from './venue-api';
 export { createVenueActions, keyOf, SESSION_KEY_GONE, SESSION_NEEDED, type Acting, type ActionResult } from './venue/send-action';
 export { noOrders, planMemory } from './venue/send-memory';
 export { didNothing, findOutAll, type Found } from './venue/find-out';
+export { findOutWaits } from './venue/waits-out';
+export type { WaitProof } from './venue/wait-proof';
 export { holdBook, inMarket, type Asked, type Box, type Held, type HoldBook, type Proof, type Told } from './venue/unanswered';
 export { chooseSigner, startSession, whenConnected, type SessionSigning } from './venue/session-signer';
 export { amountForValue, newOrdersStopped, slippageLimit, valuedAt, valueOf } from './screen/desk/venue-desk';

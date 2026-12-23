@@ -782,6 +782,8 @@ export interface PrepareRequest {
   readonly requestDeadline?: string | null;
   readonly retryRefused?: boolean;
   readonly removesStop?: boolean;
+  /** The venue's client id of the stop that took the place of the one this cancels. Only when it rests may the old one go. */
+  readonly replacedBy?: string | null;
   readonly instant?: boolean | null;
   readonly instantMaxQuote?: string | null;
   readonly slippageBps?: number | null;
@@ -2438,7 +2440,7 @@ export class UserVenueDoor {
   private async assertStopKept(
     venue: UserVenue,
     account: UserVenueAccount,
-    { userId, intent }: { userId: string; intent: VenueIntent },
+    { userId, intent, replacedBy }: { userId: string; intent: VenueIntent; replacedBy: string | null },
   ): Promise<void> {
     const gone = new Set<string>();
     if (intent.kind === 'cancel_orders') for (const o of intent.orders) gone.add(o.venueClientOrderId.toLowerCase());
@@ -2458,12 +2460,15 @@ export class UserVenueDoor {
           exitProtectsNow(o) &&
           (o.side === 'sell') === (position.side === 'long'),
       );
-      const leaving = (o: UserVenueOrder) => o.venueClientOrderId !== null && gone.has(o.venueClientOrderId.toLowerCase());
+      const idOf = (o: UserVenueOrder) => o.venueClientOrderId?.toLowerCase() ?? null;
+      const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '');
+      // A moved stop rests beside the old one for a moment. The two are one stop, so the old one is held against what rested before.
+      const newer = replacedBy === null || gone.has(replacedBy) ? null : replacedBy;
       const covered = (orders: readonly UserVenueOrder[]) => {
         const sum = orders.reduce((total, o) => total + o.remaining, 0n);
         return sum < position.size ? sum : position.size;
       };
-      if (covered(stops.filter((o) => !leaving(o))) >= covered(stops)) continue;
+      if (covered(stops.filter((o) => !leaving(o))) >= covered(stops.filter((o) => newer === null || idOf(o) !== newer))) continue;
       throw new UserVenueDoorError(
         `cancelling this would leave the ${position.side} position on ${position.symbol} with less stop than it has now: place the new stop first, or send removesStop to take it off. Nothing was sent`,
         'trade.venue_stop_left_open',
@@ -2840,7 +2845,11 @@ export class UserVenueDoor {
         : null;
     const existing = await this.deps.store.find(principal.userId, key);
     if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
-      await this.assertStopKept(venue, account, { userId: principal.userId, intent: finalIntent });
+      await this.assertStopKept(venue, account, {
+        userId: principal.userId,
+        intent: finalIntent,
+        replacedBy: typeof req.replacedBy === 'string' ? req.replacedBy.toLowerCase() : null,
+      });
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {

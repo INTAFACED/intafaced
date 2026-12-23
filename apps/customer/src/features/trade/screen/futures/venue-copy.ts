@@ -518,6 +518,14 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Hold price unread': 'The price could not be read while you held, so nothing was sent.',
   'Close part small':
     '{size} {base} is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse it. Nothing is signed or sent. You can close all {whole} {base} instead.',
+  'Close agreed small':
+    '{size} {base} is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse it. Nothing is signed or sent.',
+  'Close grew':
+    'Your position grew from {from} to {to} {base} since you wrote this. It closes {size} {base}: {percent}% of the {from} you held then.',
+  'Close grew whole':
+    'Your position grew from {from} to {to} {base} since you wrote this. It closes the {size} {base} you held then, and the rest stays open.',
+  'Close earlier first':
+    'The venue has not answered an earlier close of this position, so nothing was sent. Its row in your positions shows it.',
   'Close whole small':
     'This whole position is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}. The venue’s rules name no exception for a close, so it may refuse this one.',
   'Close whole instead': 'Close all of it',
