@@ -168,8 +168,8 @@ it('sending it again sends the same order under the same number, and the ticket 
 
 // Catches: an order placed at a fee or hold the person never saw, because the numbers moved between the review and Confirm and the ticket sent it anyway.
 it('numbers that changed at Confirm are shown and send nothing; only a second Confirm places, on the new numbers', async () => {
-  const dearer = { ...(await api.preview!({})).data, feeBps: 20, estimatedFee: '0.12' };
-  place.mockResolvedValueOnce({ ok: false, reason: 'changed', preview: dearer });
+  const dearer = (shown: object) => ({ ...shown, feeBps: 20, estimatedFee: '0.12' });
+  place.mockImplementationOnce(async (_order: object, shown: object) => ({ ok: false, reason: 'changed', preview: dearer(shown) }));
   await ticketOpens();
   await press('Buy BTC');
   const review = () => document.body.querySelector('[role="alertdialog"]')!.textContent;
@@ -181,5 +181,6 @@ it('numbers that changed at Confirm are shown and send nothing; only a second Co
   expect(localStorage.getItem(KEY)).toBeNull();
   await press('Confirm buy');
   expect(place).toHaveBeenCalledTimes(2);
-  expect(place.mock.calls[1]!.slice(0, 2)).toEqual([place.mock.calls[0]![0], dearer]);
+  const [order, shown] = place.mock.calls[0]!;
+  expect(place.mock.calls[1]!.slice(0, 2)).toEqual([order, dearer(shown)]);
 });

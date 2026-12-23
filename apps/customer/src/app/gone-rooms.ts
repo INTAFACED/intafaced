@@ -1,3 +1,4 @@
+import { betaRooms } from './beta-volt';
 import type { NavigationCopyKey } from './navigation-copy';
 import { hasPattern, matchPath } from './path-match';
 import type { Area, Room } from './rooms/room';
@@ -130,6 +131,7 @@ export const goneRooms: readonly Room[] = [
   ...leftFor('/wallet', 'web3', [['/wallet/*', 'wallet']]),
 ];
 
-export const goneRoomAt = (path: string): Room | undefined => goneRooms.find((room) => room.path === path);
-export const goneRoomUnder = (path: string): Room | undefined =>
-  goneRooms.find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);
+const onTheBeta = (): readonly Room[] => (betaRooms() ? goneRooms : []);
+export const goneRoomAt = (path: string, left = onTheBeta()): Room | undefined => left.find((room) => room.path === path);
+export const goneRoomUnder = (path: string, left = onTheBeta()): Room | undefined =>
+  left.find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);

@@ -15,7 +15,7 @@ import { App } from './App';
 import { betaRoomList } from './beta-volt';
 import betaScreens from './beta-screens.json';
 import { betaHidden } from './feature-registry';
-import { findRoom, rooms } from './navigation';
+import { findRoom, roomAtAddress, rooms } from './navigation';
 import { goneRooms } from './gone-rooms';
 import { TestSessionProvider } from '../features/session';
 
@@ -102,7 +102,7 @@ describe('an address the beta does not offer says so (#15209)', () => {
 
   // Catches: a row that sends an old address to a page the beta does not show, or that a room in the table quietly answers before it.
   it('every address of a room that left opens a page the app has, and one the beta shows', () => {
-    for (const { path, gone } of goneRooms) expect(findRoom(path.replace(/:\w+|\*/g, 'x1'))?.gone, path).toBe(gone);
+    for (const { path, gone } of goneRooms) expect(roomAtAddress(path.replace(/:\w+|\*/g, 'x1'))?.gone, path).toBe(gone);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     for (const { path, gone } of goneRooms) {
       const old = path.replace(/:\w+|\*/g, 'x1');

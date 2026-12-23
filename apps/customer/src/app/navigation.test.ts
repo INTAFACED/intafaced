@@ -9,6 +9,7 @@ import {
   deskPairLabel,
   findRoom,
   resolveAlias,
+  roomAtAddress,
   rooms,
   safeReturnTo,
   searchRooms,
@@ -103,7 +104,7 @@ it('every link svc-notify writes opens a page the app has', () => {
     );
     expect(links, file).not.toEqual([]);
     for (const link of links) {
-      const room = findRoom(link.split('?')[0]!);
+      const room = roomAtAddress(link.split('?')[0]!);
       expect(room && !room.gone, `${file}: ${link}`).toBe(true);
     }
   }
