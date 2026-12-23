@@ -133,6 +133,26 @@ describe('the copy driver', () => {
     expect(ctx.placed).toEqual([]);
   });
 
+  it('copies nothing for a paused follow, a market outside the follow, or while copy placing is off', async () => {
+    const paused = setup([fill('33333333-3333-4333-8333-333333333333')]);
+    const p = await paused.follow();
+    await paused.svc.grantSessionKey(principal, { followId: p.followId });
+    await paused.svc.pause(principal, { followId: p.followId });
+    expect(await paused.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+
+    const elsewhere = setup([fill('44444444-4444-4444-8444-444444444444', { marketId: 'ETH/USDT' })]);
+    const e = await elsewhere.follow();
+    await elsewhere.svc.grantSessionKey(principal, { followId: e.followId });
+    expect(await elsewhere.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+
+    const off = setup([fill('55555555-5555-4555-8555-555555555555')], { placeMirrorEnabled: false });
+    const o = await off.follow();
+    await off.svc.grantSessionKey(principal, { followId: o.followId });
+    expect(await off.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+
+    expect([...paused.placed, ...elsewhere.placed, ...off.placed]).toEqual([]);
+  });
+
   it('copies none of the fills the leader made while copying was off, once it is turned back on', async () => {
     const fills = [fill('cccccccc-cccc-4ccc-8ccc-cccccccccccc')];
     const ctx = setup(fills);
@@ -141,6 +161,15 @@ describe('the copy driver', () => {
     await ctx.svc.killSessionKey(principal, { followId: follow.followId });
     ctx.at(new Date(NOW.getTime() + 5_000));
     await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+    expect(ctx.placed).toEqual([]);
+  });
+
+  it('stops placing as the follower once the envelope has expired', async () => {
+    const ctx = setup([fill('88888888-8888-4888-8888-888888888888')]);
+    const follow = await ctx.follow();
+    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
+    ctx.advance(60 * 24 * 60 * 60 * 1000);
     expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
     expect(ctx.placed).toEqual([]);
   });

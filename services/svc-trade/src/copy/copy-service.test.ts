@@ -112,6 +112,84 @@ describe('CopyService', () => {
     expect(formatAmount(await store.getExposure(follow.followId))).toBe('0');
   });
 
+  it('follow → mirror plan within envelope; cap exceed refuses', async () => {
+    let now = new Date('2026-08-07T12:00:00.000Z');
+    const svc = new CopyService(new MemoryLedger(), {
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      now: () => now,
+      lookupLeaderFill: leaderLookup([
+        { fillId: 'fill-cap-1', qty: '0.01', notional: '80' },
+        { fillId: 'fill-cap-2', qty: '0.01', notional: '80' },
+        { fillId: 'fill-bad-mkt', qty: '1', notional: '10', marketId: 'ETH-USDT' },
+        { fillId: 'fill-expired', qty: '0.001', notional: '10' },
+      ]),
+    });
+
+    const follow = await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'sg',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '100',
+      maxAggregateExposure: '150',
+      expiresAt: futureExpiry,
+    });
+    expect(follow.region).toBe('SG');
+    expect(follow.maxNotionalPerOrder).toBe('100');
+
+    const plan = await svc.planMirrorForFollow(principal, {
+      followId: follow.followId,
+      fillId: 'fill-cap-1',
+      marketId: 'BTC-USDT',
+      side: 'buy',
+      qty: '0.01',
+      notional: '80',
+    });
+    expect(plan.notional).toBe('80');
+    expect(plan.fillId).toBe('fill-cap-1');
+    expect(plan.reason).toBe('within_envelope');
+
+    await expect(
+      svc.placeMirrorForFollow(principal, { followId: follow.followId, fillId: plan.fillId, leaderPaper: false }),
+    ).rejects.toMatchObject({
+      code: 'trade.copy_place_disabled',
+    });
+
+    await expect(
+      svc.planMirrorForFollow(principal, {
+        followId: follow.followId,
+        fillId: 'fill-cap-2',
+        marketId: 'BTC-USDT',
+        side: 'buy',
+        qty: '0.01',
+        notional: '80',
+      }),
+    ).rejects.toMatchObject({ code: 'trade.copy_cap_exceeded' });
+
+    await expect(
+      svc.planMirrorForFollow(principal, {
+        followId: follow.followId,
+        fillId: 'fill-bad-mkt',
+        marketId: 'ETH-USDT',
+        side: 'buy',
+        qty: '1',
+        notional: '10',
+      }),
+    ).rejects.toMatchObject({ code: 'trade.copy_market_not_permitted' });
+
+    now = new Date('2100-01-01T00:00:00.000Z');
+    await expect(
+      svc.planMirrorForFollow(principal, {
+        followId: follow.followId,
+        fillId: 'fill-expired',
+        marketId: 'BTC-USDT',
+        side: 'buy',
+        qty: '0.001',
+        notional: '10',
+      }),
+    ).rejects.toMatchObject({ code: 'trade.copy_key_expired' });
+  });
+
   it('placeMirror redelivery does not place a second order', async () => {
     let places = 0;
     const svc = new CopyService(new MemoryLedger(), {
