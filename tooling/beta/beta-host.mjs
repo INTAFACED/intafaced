@@ -68,12 +68,23 @@ export function betaPaths(home = os.homedir()) {
     backTo: path.join(root, 'back-to.json'),
     keep: path.join(root, 'keep.json'),
     ownerWalk: path.join(root, 'owner-walk'),
+    userVenue: path.join(root, 'user-venue'),
   };
 }
 
 const BETA_CADENCE_SECONDS = 300;
 
-const BETA_USER_VENUE = 'hl-testnet';
+/** The exchange behind the beta: Hyperliquid's test network, or play money at the real market's prices (project-state decision PR #5418). */
+const BETA_USER_VENUES = ['hl-testnet', 'practice'];
+
+export function betaUserVenue(paths) {
+  try {
+    const venue = fs.readFileSync(paths.userVenue, 'utf8').trim();
+    return BETA_USER_VENUES.includes(venue) ? venue : BETA_USER_VENUES[0];
+  } catch {
+    return BETA_USER_VENUES[0];
+  }
+}
 
 export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 
@@ -97,7 +108,7 @@ const BETA_REFRESH_RECOVERY_SECONDS = '600';
 const betaStackSettings = (ceiling) =>
   Object.freeze({
     LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
-    LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
+    LOCAL_STACK_USER_VENUE: BETA_USER_VENUES[0],
     LOCAL_STACK_VENUE_LISTINGS: 'traded',
     LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
     LOCAL_STACK_DESK_OUTSIDE_SOURCES: 'on',
@@ -142,7 +153,7 @@ function walkerEmail(raw) {
 }
 
 export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
-  const settings = betaStackSettings(ceiling);
+  const settings = { ...betaStackSettings(ceiling), LOCAL_STACK_USER_VENUE: betaUserVenue(paths) };
   const email = ownerWalkEmail(paths);
   return email ? { ...settings, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : settings;
 }
@@ -1685,6 +1696,17 @@ async function main(argv) {
     console.log(`owner-walk: ${email} gets its wallet at the owner's provider from the next round, which restarts the stack`);
     return;
   }
+  if (cmd === 'venue') {
+    const [venue] = rest;
+    if (!venue) return console.log(`venue: ${betaUserVenue(paths)}`);
+    if (!BETA_USER_VENUES.includes(venue)) throw new Error(`venue is ${BETA_USER_VENUES.join(' or ')}, not ${venue}`);
+    fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(paths.userVenue, `${venue}\n`);
+    console.log(
+      `venue: the beta trades on ${venue} from the next round, which restarts the stack; the accounts on the other one stay as they are`,
+    );
+    return;
+  }
   if (cmd === 'revoke') {
     const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
     if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
@@ -1716,7 +1738,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | revoke <email>',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
   );
   process.exit(2);
 }

@@ -495,11 +495,6 @@ export class PracticeEngine {
     const remaining = sub(o.order.amount, filled);
     const spent = add(mul(o.order.averagePrice ?? ZERO, o.order.filled), notional);
     tx.update(o, { filled, remaining, averagePrice: div(spent, filled), status: remaining === ZERO ? 'filled' : 'partially_filled' });
-    for (const exit of s.orders.values())
-      if (exit.parent?.cloid === orderKey(o)) {
-        exit.parent.filled = filled;
-        tx.touched.add(orderKey(exit));
-      }
     if (remaining === ZERO) {
       this.finish(tx, o);
       if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
@@ -516,15 +511,18 @@ export class PracticeEngine {
     for (const o of tx.state.orders.values()) if (o.order.reduceOnly && which(o)) this.cancel(tx, o, reason);
   }
 
-  /** An order leaves for good. The exits of an entry that never filled leave with it. */
+  /**
+   * An order leaves for good. External: Hyperliquid's "TP/SL associated with a parent order": the exits behind a resting entry stand
+   * from the moment it has filled whole, and leave with it when it ends before that.
+   */
   private finish(tx: AccountChange, o: PlacedOrder): void {
     tx.end(o);
     const key = orderKey(o);
     for (const exit of tx.state.orders.values()) {
       if (exit.parent?.cloid !== key) continue;
       exit.parent.live = false;
-      tx.touched.add(orderKey(exit));
-      if (exit.parent.filled === ZERO) this.cancel(tx, exit, 'linked');
+      tx.update(exit, { waitsForEntry: false });
+      if (o.order.remaining !== ZERO) this.cancel(tx, exit, 'linked');
     }
   }
 
@@ -702,17 +700,19 @@ export class PracticeEngine {
       if (!s.orders.has(orderKey(parent)) && parent.order.filled === ZERO)
         this.refuse('venue_rejected', 'the entry ended without a fill, so there is nothing to protect');
     } else if (this.closable(s, intent) === ZERO) this.refuse('venue_rejected', 'there is no position for this stop or target to close');
-    const now = parent && parent.order.filled === ZERO ? parent.order.price : this.openFor(m).mark;
+    const waits = parent !== null && s.orders.has(orderKey(parent));
+    const now = parent && waits ? parent.order.price : this.openFor(m).mark;
     if (crossesTrigger(intent.side, trigger, now))
       this.refuse(
         'venue_rejected',
         `this ${trigger.role === 'take_profit' ? 'target' : 'stop'} would go off at once: the price is ${formatAmount(now)}`,
       );
     const o = this.place(tx, intent, { cloid, origin: trigger.role === 'take_profit' ? 'take_profit' : 'stop', amount: intent.amount });
-    if (parent) o.parent = { cloid: orderKey(parent), filled: parent.order.filled, live: s.orders.has(orderKey(parent)) };
+    if (parent) o.parent = { cloid: orderKey(parent), live: waits };
     tx.update(o, {
       trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
       parentClientOrderId: parent?.order.venueClientOrderId ?? null,
+      ...(waits ? { waitsForEntry: true } : {}),
     });
     return o.order;
   }
@@ -823,14 +823,14 @@ export class PracticeEngine {
     const due = ({ order, parent }: PlacedOrder): boolean =>
       order.symbol === m.symbol &&
       order.trigger?.state === 'waiting' &&
-      !(parent !== null && parent.filled === ZERO) &&
+      parent?.live !== true &&
       crossesTrigger(order.side, order.trigger, mark);
     if (![...state.orders.values()].some(due)) return;
     this.change(state.no, (tx) => {
       for (const o of [...tx.state.orders.values()].filter(due).sort((a, b) => a.seq - b.seq)) {
         const { trigger } = o.order;
         if (!trigger || !tx.state.orders.has(orderKey(o))) continue;
-        const size = min(min(o.order.remaining, this.closable(tx.state, o.order)), o.parent ? o.parent.filled : o.order.remaining);
+        const size = min(o.order.remaining, this.closable(tx.state, o.order));
         if (size === ZERO) {
           this.cancel(tx, o, 'position_closed');
           continue;

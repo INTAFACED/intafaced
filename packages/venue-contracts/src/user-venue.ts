@@ -531,6 +531,16 @@ export interface UserVenueBalance {
   readonly locked: Amount;
   readonly total: Amount;
   readonly lockedBy?: UserVenueLockSplit;
+  readonly marginFor?: UserVenuePositionMargin;
+}
+
+/**
+ * What the open positions hold of a balance's `locked`, never more than it. `amount` can be above the sum of `positions`
+ * where the venue lets nobody withdraw below a share of the positions' value, and below it where the balance has run short.
+ */
+export interface UserVenuePositionMargin {
+  readonly amount: Amount;
+  readonly positions: readonly { readonly symbol: string; readonly side: 'long' | 'short'; readonly margin: Amount }[];
 }
 
 export interface UserVenueLockSplit {
@@ -1334,8 +1344,6 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly proofLevel: 'simulator' | 'partner-sandbox' | 'live';
   /** Play money at the real market's prices: every balance and order here is practice, never money a person can lose or take out. */
   readonly practice?: true;
-  /** An entry and the stop and target that belong to it are taken in one signed action, which a trading session may sign too. */
-  readonly exitsJoinEntry?: true;
   readonly figureStaleAfterMs?: number;
   readonly agentValidityMaxMs?: number;
   readonly namedAgentsOnMain?: number;
@@ -1613,28 +1621,6 @@ export function assertBusinessKey(venueId: string, key: unknown, label: string):
     });
   }
   return trimmed;
-}
-
-/** An order as the app writes it (amounts as text) or as a venue takes it (scaled). */
-type OrderInBundle = Pick<PlaceUserOrderIntent, 'symbol' | 'side' | 'reduceOnly' | 'clientOrderKey' | 'parentClientOrderKey'> & {
-  readonly amount: Amount | string;
-  readonly trigger?: { readonly role?: string | null } | null;
-};
-
-/** One entry, and after it only its own stop and target: each closes what that entry opens, and nothing else. */
-export function isEntryWithExits(orders: readonly OrderInBundle[]): boolean {
-  const [entry, ...exits] = orders;
-  if (!entry || entry.reduceOnly || entry.trigger || exits.length < 1 || exits.length > 2) return false;
-  if (new Set(exits.map((o) => o.trigger?.role)).size !== exits.length) return false;
-  return exits.every(
-    (o) =>
-      o.reduceOnly &&
-      o.trigger != null &&
-      o.parentClientOrderKey === entry.clientOrderKey &&
-      o.symbol === entry.symbol &&
-      o.side !== entry.side &&
-      o.amount === entry.amount,
-  );
 }
 
 export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): void {

@@ -1616,13 +1616,42 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     for (const reported of ['unifiedAccount', 'portfolioMargin']) {
       fake.info.userAbstraction = () => reported;
       expect((await venueWith(fake).balances(account)).value).toEqual([
-        { asset: 'USDC', free: a('8158475.2284826'), locked: a('39852.779196'), total: a('8198328.0076786') },
+        {
+          asset: 'USDC',
+          free: a('8158475.2284826'),
+          locked: a('39852.779196'),
+          total: a('8198328.0076786'),
+          marginFor: { amount: a('39852.779196'), positions: expect.any(Array) },
+        },
       ]);
     }
     fake.info.userAbstraction = () => 'default';
     expect((await venueWith(fake).balances(account)).value.map((row) => [row.asset, row.total])).toEqual([
       ['USDC', a('8198328.0076786')],
       [PERP_COLLATERAL_ASSET, a('39846.626755')],
+    ]);
+  });
+
+  // Catches: a lock with no word of the position that holds it (#16668).
+  it('balances: the lock names the positions behind it and a tenth of their value when that is more', async () => {
+    const position = (coin: string, szi: string, marginUsed: string, positionValue: string) => ({
+      type: 'oneWay',
+      position: { coin, szi, marginUsed, positionValue, unrealizedPnl: '0', entryPx: '1', leverage: { type: 'cross', value: 40 } },
+    });
+    const state = (accountValue: string, withdrawable: string, ...assetPositions: unknown[]) =>
+      ({ marginSummary: { accountValue }, withdrawable, assetPositions, time: NOW }) as never;
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => state('25', '20', position('BTC', '-0.0005', '1.25', '50'));
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '60', hold: '9', entryNtl: '0' }] });
+    const btc = { symbol: 'BTC-PERP', side: 'short', margin: a('1.25') };
+    fake.info.userAbstraction = () => 'default';
+    expect((await venueWith(fake).balances(account)).value).toEqual([
+      { asset: 'USDC', free: a('51'), locked: a('9'), total: a('60') },
+      { asset: PERP_COLLATERAL_ASSET, free: a('20'), locked: a('5'), total: a('25'), marginFor: { amount: a('5'), positions: [btc] } },
+    ]);
+    fake.info.userAbstraction = () => 'unifiedAccount';
+    expect((await venueWith(fake).balances(account)).value).toEqual([
+      { asset: 'USDC', free: a('51'), locked: a('9'), total: a('60'), marginFor: { amount: a('5'), positions: [btc] } },
     ]);
   });
 
@@ -3248,6 +3277,41 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       ];
     });
     expect(Object.fromEntries(said)).toEqual({ ...expected, CORN: 'unknown' });
+  });
+
+  // Catches: a unified account's USDC locked on another perp DEX left unexplained, that margin claimed by a perp account that doesn't
+  // hold it, or one DEX that is down hiding every balance (#16668).
+  it('balances: a unified USDC balance names the positions of the other perp DEXs, a standard perp account only its own', async () => {
+    const { fake, venue } = hip3Venue();
+    const state = (coin: string, marginUsed: string) => ({
+      marginSummary: { accountValue: '25' },
+      withdrawable: '20',
+      assetPositions: [{ position: { coin, szi: '1', marginUsed, positionValue: '10' } }],
+      time: NOW,
+    });
+    let down = false;
+    fake.info.clearinghouseState = (b) => {
+      if (b.dex === 'xyz' && down) throw new Error('xyz down');
+      return b.dex === 'xyz' ? state('xyz:TSLA', '4') : state('BTC', '5');
+    };
+    fake.info.spotMeta = () => ({ ...SPOT_META, tokens: SPOT_META.tokens.map((t) => ({ ...t, tokenId: `0x${t.index}` })) });
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '60', hold: '9', entryNtl: '0' }] });
+    const named = async (mode: string) => {
+      fake.info.userAbstraction = () => mode;
+      return (await venue.balances(account)).value.map((row) => [
+        row.asset,
+        row.marginFor && [formatAmount(row.marginFor.amount), ...row.marginFor.positions.map((p) => p.symbol)],
+      ]);
+    };
+    expect(await named('default')).toEqual([
+      ['USDC', undefined],
+      [PERP_COLLATERAL_ASSET, ['5', 'BTC-PERP']],
+    ]);
+    expect(await named('unifiedAccount')).toEqual([['USDC', ['9', 'BTC-PERP', 'xyz:TSLA-PERP']]]);
+    down = true;
+    const later = hip3Venue();
+    Object.assign(later.fake.info, fake.info);
+    expect((await later.venue.balances(account)).value.map((row) => row.marginFor && formatAmount(row.marginFor.amount))).toEqual(['5']);
   });
 
   // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.

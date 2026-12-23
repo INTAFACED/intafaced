@@ -288,13 +288,7 @@ export function DetailSheet({
         {old.t('openCoach')}
       </PressKey>
     );
-  else if (agent.href)
-    foot = (
-      <Key variant="lime" href={agent.href}>
-        {old.t('openRoom')}
-      </Key>
-    );
-  else
+  else if (parked)
     foot = (
       <PressKey off describedBy={`agent-blocker-${agent.id}`}>
         {old.t('openSession')}

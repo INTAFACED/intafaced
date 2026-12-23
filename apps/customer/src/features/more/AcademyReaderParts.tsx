@@ -1,5 +1,3 @@
-import { useResource } from '../../shared/resource';
-import { useApi, useSession } from '../session';
 import { academyLmsCopy as copy } from './academy-lms-copy';
 import {
   lessonHrefFor,
@@ -13,7 +11,6 @@ import {
 } from './academy-lms';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import { pathLabel } from './academy-labels';
-import { ACADEMY_VIDEOS } from '@intafaced/contracts/academy-videos-procedures';
 
 const chipStatus = { recorded: 'done', pending: 'pending', open: 'unknown' } as const;
 const chipWords = { recorded: 'statusRecorded', pending: 'statusPending', open: 'statusOpen' } as const;
@@ -35,15 +32,6 @@ export function ReaderHeader({
   const progress = pathProgress(inPath, tracking);
   return (
     <div className="lt-stack">
-      <nav className="lt-actions" aria-label={t('breadcrumb')}>
-        <a className="lt-link lt-link-alone" href="/academy">
-          <Copy k="crumbAcademy" />
-        </a>
-        <span aria-hidden="true">/</span>
-        <a className="lt-link lt-link-alone" href={`/academy?${new URLSearchParams({ path })}`}>
-          {pathLabel(t, path)}
-        </a>
-      </nav>
       <div data-testid="academy-lms-meta" className="lt-actions lt-hint">
         {place.position > 0 && (
           <span>
@@ -95,27 +83,8 @@ export function ReaderPager({
           <Copy k="nextLessonInPath" />
           <span lang="und">: {next.title}</span> <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
         </a>
-      ) : (
-        <a className="lt-link lt-link-alone" href={`/academy?${new URLSearchParams({ path })}`}>
-          <Copy k="endOfPath" />
-        </a>
-      )}
+      ) : null}
     </nav>
-  );
-}
-
-export function LessonVideoLink({ slug }: { slug: string }) {
-  const api = useApi();
-  const { userId } = useSession();
-  const { Copy } = copy.useCopy();
-  const videos = useResource((signal) => api.call(ACADEMY_VIDEOS, undefined, { signal }), `lesson-video:${userId}`);
-  if (videos.resource.status !== 'ready' || !videos.resource.data.some((v) => v.slug === slug)) return null;
-  return (
-    <div>
-      <a className="lt-link lt-link-alone" href={`/academy/videos?${new URLSearchParams({ video: slug })}`}>
-        <Copy k="watchVideo" />
-      </a>
-    </div>
   );
 }
 

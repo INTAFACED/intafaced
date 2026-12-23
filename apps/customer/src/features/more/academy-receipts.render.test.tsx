@@ -35,7 +35,6 @@ vi.mock('./academy-reader/academy-action-kit', async (original) => {
 });
 
 import { TestSessionProvider } from '../session';
-import { AcademyCertificatesRoom } from './academy-catalogue/AcademyCertificatesRoom';
 import { LessonArticle } from './academy-reader/LessonReader';
 import type { LearningState } from './academy-learning-state';
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
@@ -46,16 +45,6 @@ const html = (node: ReactNode) => renderToStaticMarkup(<TestSessionProvider valu
 const loading = { resource: { status: 'loading' as const }, reload: () => undefined };
 
 describe('academy receipts', () => {
-  it('a certification receipt names the certificate and when it was granted, never the account id', () => {
-    window.history.replaceState(null, '', `/academy/certificates?cert=${certId}`);
-    const out = html(<AcademyCertificatesRoom signedIn />);
-    const receipt = out.slice(out.indexOf('aria-label="Certification receipt"'));
-    expect(receipt).toContain('2026-12-01T10:00:00.000Z');
-    expect(receipt).toContain(certId);
-    expect(receipt).not.toContain(account);
-    expect(receipt).not.toContain('Acting as account');
-  });
-
   it('a lesson completion receipt names the lesson and when it was recorded, never the account id', () => {
     const lesson: AcademyLocalizedItem = {
       slug: 'TEST-reading',
@@ -79,7 +68,6 @@ describe('academy receipts', () => {
       pending: null,
       receipt: { success: true, data: { userId: account, itemSlug: lesson.slug, completedAt: '2026-12-01T11:00:00.000Z' } },
       receiptMatches: true,
-      certificateLink: '/academy/certificates',
       review: () => undefined,
     });
     const out = html(<LessonArticle state={state} certId="" action={{ disabled: false } as never} />);

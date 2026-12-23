@@ -20,13 +20,6 @@ async function open(page, path) {
 /** How many pixels the page runs past the screen's width; 0 when it fits. */
 const overflowX = (page) => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
 
-/** axe's colour-contrast findings, each as `selector: summary`. */
-async function contrast(page) {
-  const { default: AxeBuilder } = await import('@axe-core/playwright');
-  const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
-  return violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary?.split('\n').pop()?.trim()}`));
-}
-
 // Each room is its own check: one room's failure leaves the others measured.
 test.describe.configure({ mode: 'default' });
 let who;
@@ -45,20 +38,6 @@ for (const path of ['/uc/assets', '/bank/cards']) {
     await open(page, path);
     expect(await overflowX(page), `${path} runs past a 390px screen`).toBe(0);
   });
-}
-
-for (const path of ['/bots', '/trade/bots', '/copy/lead/apply']) {
-  for (const [name, size] of [
-    ['phone', PHONE],
-    ['computer', COMPUTER],
-  ]) {
-    test(`rooms fit: ${path} text keeps its contrast on a ${name}`, async ({ page }) => {
-      await page.setViewportSize(size);
-      await signIn(page, who);
-      await open(page, path);
-      expect(await contrast(page), `${path} text below WCAG AA contrast`).toEqual([]);
-    });
-  }
 }
 
 /**
@@ -147,7 +126,6 @@ for (const path of [
   '/uc/ad',
   '/uc/promotion/points',
   '/bank/cards',
-  '/bots',
 ]) {
   test(`rooms fit: ${path} draws no text over other text on a phone`, async ({ page }) => {
     await page.setViewportSize(PHONE);
@@ -207,22 +185,17 @@ function offTokenColours(wanted) {
 for (const path of [
   '/bank/loans',
   '/bank/ramps',
-  '/blueprint/crew',
   '/help/official-channels',
-  '/market/strategy',
   '/uc',
   '/uc/account',
   '/uc/safe',
   '/bank/account',
   '/bank/limits',
   '/uc/safe/compromised',
-  '/bots',
-  '/trade/bots',
   '/exchange',
   '/trade',
   '/appeal',
   '/developers',
-  '/academy',
 ]) {
   test(`rooms fit: ${path} paints only the kit's colours`, async ({ page }) => {
     await page.setViewportSize(COMPUTER);
@@ -268,27 +241,3 @@ test('rooms fit: the account menu Sign out stays clear of the phone bottom dock 
   await signOut.click();
   await expect(page).toHaveURL(/\/trade\/futures/);
 });
-
-// The Web3 bar's status labels take a line of their own below a wide desktop: the bar grows to hold them, whole, and the
-// room's title starts under it.
-for (const width of [390, 768, 1440]) {
-  test(`rooms fit: /dex keeps the Web3 bar's labels inside the bar, above the title, at ${width} wide`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await signIn(page, who);
-    await open(page, '/dex');
-    const title = page.getByRole('main').getByRole('heading', { level: 1 });
-    await expect(title).toBeVisible();
-    const labels = page.getByTestId('tb').locator('[data-chip]');
-    await expect(labels).toHaveCount(3);
-    const bar = await page.getByTestId('tb').boundingBox();
-    for (const label of await labels.all()) {
-      const box = await label.boundingBox();
-      const text = await label.textContent();
-      expect(box.y, `"${text}" starts inside the bar`).toBeGreaterThanOrEqual(bar.y);
-      expect(box.y + box.height, `"${text}" ends inside the bar`).toBeLessThanOrEqual(bar.y + bar.height);
-      expect(box.x + box.width, `"${text}" ends on the screen`).toBeLessThanOrEqual(width);
-      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth), `"${text}" is cut short`).toBeLessThanOrEqual(0);
-    }
-    expect(bar.y + bar.height, 'the bar ends above the title').toBeLessThanOrEqual((await title.boundingBox()).y);
-  });
-}

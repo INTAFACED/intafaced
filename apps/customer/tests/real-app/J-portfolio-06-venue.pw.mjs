@@ -164,7 +164,7 @@ test(`${J} #1 opens allocation: by coin, kind and place; USDT as dollar coins, s
   test.setTimeout(180_000);
   const { account: who, owner, ledgerStart } = state();
   const prices = await pricesPublished();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
+  expect(prices).toMatchObject({ published: true, test: true, source: "INTAFACED's beta price list" });
   const price = new Map(prices.prices.map((row) => [row.asset, toUnits(row.usd)]));
   expect(price.get('USDC')).toBe(SCALE);
   expect(price.get('USDT')).toBe(SCALE);

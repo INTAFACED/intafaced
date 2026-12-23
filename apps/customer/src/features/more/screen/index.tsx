@@ -5,18 +5,17 @@ import { moreCopy } from './copy';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import { useProduct } from '../../../shared/product';
-import { allServices, sectionId, visibleSections, web3TileBlockers, type ServiceGroupId } from './tiles';
-import { useRoomStates, type RoomState } from './room-state';
+import { allServices, sectionId, visibleSections, type ServiceGroupId } from './tiles';
+import { ROOM_STATES, type RoomState } from './room-state';
 import { MoreDesk } from './MoreDesk';
 
 export default function MoreScreen(_props: ScreenProps) {
-  const states = useRoomStates();
-  return useProduct() === 'desktop' ? <MoreDesk states={states} /> : <MoreHub states={states} />;
+  return useProduct() === 'desktop' ? <MoreDesk states={ROOM_STATES} /> : <MoreHub states={ROOM_STATES} />;
 }
 
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 
-export function MoreHub({ states }: { states: Record<string, RoomState> }) {
+function MoreHub({ states }: { states: Record<string, RoomState> }) {
   const { t } = moreCopy.useCopy();
   const { language } = usePreferences();
   const groupLabel = (id: ServiceGroupId) => (id === 'Account' || id === 'Web3' || id === 'Information' ? t(id) : doorLabel(id, language));
@@ -34,7 +33,7 @@ export function MoreHub({ states }: { states: Record<string, RoomState> }) {
                   {t(section)}
                 </h2>
                 <ul className="lt-rows more-tiles">
-                  {tiles.map(({ id, href, icon: Icon, title, line, web3 }) => (
+                  {tiles.map(({ id, href, icon: Icon, title, line }) => (
                     <li key={id}>
                       <a
                         data-testid="more-tile"
@@ -49,13 +48,7 @@ export function MoreHub({ states }: { states: Record<string, RoomState> }) {
                         <span className="lt-lines">
                           <span data-testid="more-tile__title">{t(title)}</span>
                           <span data-testid="more-tile__line" className="lt-hint">
-                            {web3
-                              ? t('Blocked by', {
-                                  blockers: web3TileBlockers(web3)
-                                    .map((key) => t(key))
-                                    .join(' · '),
-                                })
-                              : line && t(line)}
+                            {line && t(line)}
                           </span>
                           {states[id] && <RoomStateLine state={states[id]} />}
                         </span>
@@ -98,11 +91,7 @@ export function MoreHub({ states }: { states: Record<string, RoomState> }) {
 
 function RoomStateLine({ state }: { state: RoomState }) {
   const { t } = moreCopy.useCopy();
-  return state.kind === 'live' ? (
-    <span data-testid="more-tile__state" className="lt-hint" data-state={state.state}>
-      {t(`Room ${state.state}`)}
-    </span>
-  ) : (
+  return (
     <span data-testid="more-tile__state" className="lt-hint" data-state="parked" data-blocker={state.blocker}>
       {t(`Room parked ${state.blocker}`)}
     </span>

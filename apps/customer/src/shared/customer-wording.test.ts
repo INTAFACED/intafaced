@@ -17,28 +17,12 @@ import '../features/money/money-refusal-copy';
 import '../features/more/copy';
 import '../features/more/academy-grant-copy';
 import '../features/more/agents-session-copy';
-import '../features/more/blueprint-crew-copy';
-import '../features/more/blueprint-session-copy';
-import '../features/more/blueprint-shared-card-copy';
-import '../features/more/campaigns-depth-copy';
-import '../features/more/launch-copy';
-import '../features/more/launch-depth-copy';
-import '../features/more/market-purchases-copy';
-import '../features/more/prediction-catalogue-copy';
-import '../features/more/quant-analysis-copy';
 import '../features/more/support-events-copy';
-import '../features/more/token-governance-copy';
-import '../features/quant/algo-copy';
-import '../features/quant/studio-copy';
-import '../features/quant/builder-copy';
-import '../features/quant/templates-copy';
-import '../features/quant/backtest-copy';
 import '../features/account/copy';
 import '../features/account/notifications-copy';
 import '../features/account/notification-targets-copy';
 import '../features/account/referral-copy';
 import '../features/account/promotions-copy';
-import '../features/account/dividends-copy';
 import '../features/pay/p2p-counterparty-copy';
 import '../features/pay/p2p-offer-copy';
 import '../features/pay/p2p-order-copy';
@@ -106,28 +90,12 @@ const CHECKED = new Set([
   'customer.more.parts',
   'academy-grant',
   'more.agentSessions',
-  'more.blueprintCrew',
-  'more.blueprint.session',
-  'more.blueprintSharedCard',
-  'more.campaigns.depth',
-  'more.launch.availability',
-  'more.launch.depth',
-  'more.market-purchases',
-  'more.prediction.catalogue',
-  'more.quant.analysis',
-  'quant.algo',
-  'quant.studio',
-  'quant.builder',
-  'quant.templates',
-  'quant.backtest',
   'customer.supportEvents',
-  'token-governance',
   'customer.account',
   'account.notifications',
   'account.notificationTargets',
   'account.referrals',
   'account.promotions',
-  'account.dividends',
   'pay.p2p.counterparty',
   'pay.p2p.offer',
   'pay.p2p.order',

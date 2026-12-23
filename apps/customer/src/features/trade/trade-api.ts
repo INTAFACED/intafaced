@@ -6,7 +6,6 @@ import {
   ohlcvSchema,
   tradeSchema,
   positionSchema,
-  TIMEFRAMES,
   type Market,
   type Trade,
 } from '@intafaced/exchange-contract/schemas';
@@ -87,7 +86,7 @@ const historySchema = z.array(ohlcvSchema).superRefine((rows, ctx) => {
     }
   });
 });
-export { TIMEFRAMES, type Market };
+export { type Market };
 const refused = (message: string): ApiResult<never> => ({ ok: false, reason: 'error', message });
 function matchesPreview(draft: Draft, preview: Preview) {
   return (

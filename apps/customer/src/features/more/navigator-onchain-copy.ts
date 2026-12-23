@@ -14,7 +14,6 @@ export const navigatorOnchainCopy = defineCopy('navigator-onchain', {
   openWallet: 'Open Wallet',
   reading: 'Reading the chain…',
   accountNone: 'Your wallet has no smart account on this network yet, so it cannot grant a session key.',
-  openAccounts: 'Create one in Wallet, Accounts',
   factoryUnset: 'Session keys need a smart account, and the smart account factory is not deployed on this network.',
   actionGrant: 'Giving the Navigator a session key',
   signer: 'Navigator key: {address}',

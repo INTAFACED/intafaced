@@ -74,7 +74,7 @@ export function Answer({ failed }: { failed: Failed }) {
   );
 }
 
-export function refusalWords(t: Words, failed: Failed): { code: string; words: string } | null {
+function refusalWords(t: Words, failed: Failed): { code: string; words: string } | null {
   const code = refusalCode(failed);
   if (!code) return null;
   const key = `code_${code.replaceAll('.', '_')}`;
@@ -86,7 +86,7 @@ export function refusalWords(t: Words, failed: Failed): { code: string; words: s
   return { code, words };
 }
 
-export function requestStateWords(t: Words, row: Pick<OwnAgentApprovalRequest, 'status' | 'ranAt'>): string {
+function requestStateWords(t: Words, row: Pick<OwnAgentApprovalRequest, 'status' | 'ranAt'>): string {
   if (row.status === 'approved') return t(row.ranAt ? 'request_ran' : 'request_approved');
   return t(`request_${row.status}`);
 }

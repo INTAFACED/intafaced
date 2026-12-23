@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { formatAmount, parseAmount } from '../../shared/money';
 
 export type AgentKind = 'session' | 'room' | 'staff' | 'unwired';
-export type CatalogueAgent = { id: string; kind: AgentKind; href?: string; tab?: 'Coach' };
+export type CatalogueAgent = { id: string; kind: AgentKind; tab?: 'Coach' };
 
 export const AGENT_CATALOGUE: readonly CatalogueAgent[] = [
   { id: 'navigator', kind: 'session' },
@@ -12,8 +12,8 @@ export const AGENT_CATALOGUE: readonly CatalogueAgent[] = [
   { id: 'coach', kind: 'room', tab: 'Coach' },
   { id: 'copy-intel', kind: 'session' },
   { id: 'merchant', kind: 'session' },
-  { id: 'launch', kind: 'room', href: '/launch' },
-  { id: 'growth', kind: 'room', href: '/campaigns' },
+  { id: 'launch', kind: 'room' },
+  { id: 'growth', kind: 'room' },
   { id: 'risk-compliance', kind: 'staff' },
 ];
 export const SESSION_AGENT_IDS = AGENT_CATALOGUE.filter((agent) => agent.kind === 'session').map((agent) => agent.id);
@@ -70,7 +70,7 @@ const storedCatalogueSchema = z.array(
     version: z.number().int(),
   }),
 );
-export type StoredAgent = z.infer<typeof storedCatalogueSchema>[number];
+type StoredAgent = z.infer<typeof storedCatalogueSchema>[number];
 
 export function catalogueFromStored(stored: readonly StoredAgent[]): CatalogueAgent[] {
   const ids = new Set(stored.map((row) => row.agentId));
@@ -135,7 +135,7 @@ export type ActionRow = {
   refusalCode: string | null;
   occurredAt: string;
 };
-export type AgentUse = {
+type AgentUse = {
   agentId: string;
   sessions: number;
   actions: number;

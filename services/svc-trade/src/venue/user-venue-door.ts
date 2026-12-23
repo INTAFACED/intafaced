@@ -1089,7 +1089,12 @@ export class UserVenueDoor {
     return {
       enabled: true,
       available: true,
-      venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
+      venue: {
+        id: venue.venue.id,
+        displayName: venue.venue.displayName,
+        proofLevel: venue.venue.proofLevel,
+        ...(venue.venue.practice === true ? { practice: true as const } : {}),
+      },
       ordersPerAction: deskOrdersTogether(venue.venue),
       reversesTogether: ordersTakenTogether(venue.venue) >= 2,
       amendsInPlace: venue.venue.amendsInPlace === true,

@@ -28,7 +28,7 @@ interface Options {
   layout: { background: { color: string }; textColor: string };
 }
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => (key === 'then' ? undefined : anything), apply: () => anything });
-const win: { LightweightCharts?: unknown } = window;
+const win = window as { LightweightCharts?: unknown };
 const createChart = vi.fn((_host: HTMLElement, _options: Options) => anything);
 
 let host: HTMLDivElement;

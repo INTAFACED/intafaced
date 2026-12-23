@@ -748,16 +748,18 @@ export function PayLess({
             />
           </li>
         ) : null}
-        <li data-fees="less-stake">
-          <Row
-            {...(onStaking ? { onPress: onStaking } : { href: '/trade/staking' })}
-            lead={lead('pulse')}
-            name={asset ? t('stake', { asset }) : t('stakeBare')}
-            sub={t('stakeSub')}
-            trailing={off || upTo ? <span className="app-label app-t2">{off ?? upTo}</span> : undefined}
-            chevron
-          />
-        </li>
+        {onStaking ? (
+          <li data-fees="less-stake">
+            <Row
+              onPress={onStaking}
+              lead={lead('pulse')}
+              name={asset ? t('stake', { asset }) : t('stakeBare')}
+              sub={t('stakeSub')}
+              trailing={off || upTo ? <span className="app-label app-t2">{off ?? upTo}</span> : undefined}
+              chevron
+            />
+          </li>
+        ) : null}
         <li>
           <Row
             {...(tier.state === 'signed-out' ? { href: tier.signIn } : { onPress: onVip })}

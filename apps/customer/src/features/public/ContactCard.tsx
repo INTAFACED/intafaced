@@ -1,5 +1,5 @@
 import { useSession } from '../session';
-import { chatCopy, supportMailto, useSupportContact } from '../more';
+import { supportMailto, useSupportContact } from '../more';
 import { contactCopy } from './contact-copy';
 
 export function ContactCard({ context = 'general' }: { context?: 'general' | 'recovery' }) {
@@ -25,11 +25,6 @@ export function ContactCard({ context = 'general' }: { context?: 'general' | 're
       <p>
         <a className="lt-link" href="/support/new" data-testid="support-guest-link">
           {copy.t('guestRequest')}
-        </a>
-      </p>
-      <p data-testid="support-chat-link">
-        <a className="lt-link" href="/support/chat">
-          <chatCopy.Copy k="openChat" />
         </a>
       </p>
       <h3>{copy.t('includeHeading')}</h3>

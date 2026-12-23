@@ -4,7 +4,17 @@ import { partnerFreeOf } from './move-route';
 import { useSpendingSpaces } from './spending-spaces';
 import { tradingAccountCopy } from './trading-account-copy';
 
-export function MoveFromSpending({ owner, venueName, onMoved }: { owner: string; venueName: string; onMoved?: () => void }) {
+export function MoveFromSpending({
+  owner,
+  venueName,
+  amount = null,
+  onMoved,
+}: {
+  owner: string;
+  venueName: string;
+  amount?: string | null;
+  onMoved?: () => void;
+}) {
   const { t } = tradingAccountCopy.useCopy();
   const spaces = useSpendingSpaces();
   const moves = useOwnMoves();
@@ -18,6 +28,7 @@ export function MoveFromSpending({ owner, venueName, onMoved }: { owner: string;
       partner={held?.heldAt?.label ?? null}
       spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
       moves={moves}
+      start={amount ?? ''}
       onMoved={() => {
         spaces.reload();
         onMoved?.();
