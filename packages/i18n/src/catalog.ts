@@ -135,6 +135,7 @@ export const en = {
     one: 'You removed the last payment method for {count} of your ads, so it is paused.',
     other: 'You removed the last payment method for {count} of your ads, so they are paused.',
   },
+  // Nothing sends this any more. Messages people already have still carry these two keys.
   'notify.academy.discussion_post.deleted.title': {
     one: 'A moderator deleted your post',
     other: 'A moderator deleted your posts',

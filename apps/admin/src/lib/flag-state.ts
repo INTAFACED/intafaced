@@ -149,8 +149,6 @@ export const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'dex',
   'indexer',
   'notify',
-  'academy',
-  'mining-pool',
   'support',
   'tax',
   'quant',

@@ -126,7 +126,7 @@ test('loaded, 1440x900: the desk: the price with its keys, the day and the chart
   });
   expect(heroType.role).toMatch(/^\d+(\.\d+)?px\/\d+(\.\d+)?px$/);
   expect(heroType.figure).toBe(heroType.role);
-  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('492.40 (0.73%)');
   await expect(page.getByTestId('change')).toContainText('past 24 h');
   await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
   await expect(page.getByTestId('price-label')).toHaveText('Last trade price');
@@ -215,7 +215,7 @@ test('the day change holds on a 5-minute edge: the page and its candles keep one
   await mock(page, {}, { now: edge - 1 });
   await open(page);
   await ready(page);
-  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('492.40 (0.73%)');
 });
 
 test('your activity: none of this coin says so; a failed read says it failed, never none', async ({ page }) => {
@@ -341,6 +341,13 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   await open(page);
   await ready(page);
   const pill = (label) => page.getByTestId('coin-ranges').locator('button', { hasText: new RegExp(`^${label}$`) });
+  // Catches: the top and the chosen button giving two changes for one span, each worked out from its own source (#16842).
+  const agrees = async (label) => {
+    const beside = (await pill(label).locator('xpath=following-sibling::span').innerText()).replace(/^[+−-]/, '');
+    expect(beside).toMatch(/^[\d.]+%$/);
+    await expect(page.getByTestId('change')).toContainText(`(${beside})`);
+  };
+  await agrees('1D');
   await pill('1D').focus();
   await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('1W');
@@ -348,13 +355,17 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   await expect(pill('1W')).toHaveAttribute('aria-pressed', 'true');
   await expect(pill('1D')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('change')).toContainText('past week');
+  await agrees('1W');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('change')).toContainText('past month');
+  await agrees('1M');
   await pill('3M').click();
   await expect(page.getByTestId('change')).toContainText('past 3 months');
+  await agrees('3M');
   await pill('1Y').click();
   await expect(page.getByTestId('change')).toContainText('past year');
+  await agrees('1Y');
   const asked = api.seen('ohlcv').filter((call) => call.symbol === 'BTC/USDT');
   const has = (timeframe, limit) => asked.some((call) => call.timeframe === timeframe && call.limit === limit);
   expect(has('5m', 288)).toBe(true);
