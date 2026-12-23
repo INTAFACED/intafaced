@@ -16,6 +16,12 @@ export async function watchCharts(page) {
         library = { ...real, createChart };
       },
     });
+    // The chart can paint a canvas twice in one frame, and people see only the last: what a new background covers is forgotten.
+    const fillRect = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...area) {
+      if (this.globalCompositeOperation === 'copy') words.splice(0, words.length, ...words.filter((one) => one.canvas !== this.canvas));
+      return fillRect.apply(this, area);
+    };
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
       if (words.length > 5000) words.length = 0;
@@ -26,7 +32,6 @@ export async function watchCharts(page) {
         x,
         y,
         ink: this.fillStyle,
-        frame: document.timeline.currentTime,
       });
       return fillText.call(this, text, x, y, ...rest);
     };
@@ -54,11 +59,8 @@ export const readChart = (plot) =>
     const row = el.querySelector('tr');
     const inPlot = (canvas) => canvas.closest('tr') === row && Math.abs(canvas.getBoundingClientRect().width - scale.width()) < 2;
     const named = new Set(lines.map((line) => line.title).filter(Boolean));
-    const lastFrame = new Map(words.map((one) => [one.canvas, one.frame]));
     const painted = new Map(
-      words
-        .filter((one) => named.has(one.text) && inPlot(one.canvas) && one.frame === lastFrame.get(one.canvas))
-        .map((one) => [`${one.text}@${Math.round(one.y)}`, one]),
+      words.filter((one) => named.has(one.text) && inPlot(one.canvas)).map((one) => [`${one.text}@${Math.round(one.y)}`, one]),
     );
     const tags = [...painted.values()].map((one) => {
       const canvas = document.createElement('canvas').getContext('2d');
