@@ -1,7 +1,5 @@
 import type { AssetClass, ScheduleKey } from '@intafaced/contracts';
 import type { Amount } from '@intafaced/ledger-client';
-import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
-import type { EngineSubmitRequest } from './matching-client.js';
 import type { OrderStatus } from './order-status.js';
 
 export type { OrderStatus };
@@ -12,7 +10,6 @@ export type OrderSide = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'MOC' | 'GTD' | 'GTT';
 export type RecoveryReason = 'SUBMIT_UNKNOWN' | 'CANCEL_UNKNOWN' | 'AMEND_UNKNOWN' | 'RECONCILIATION_REQUIRED';
-export type AmendPriority = 'retained' | 'lost';
 export type Liquidity = 'maker' | 'taker';
 
 export type ReconcileCase =
@@ -30,15 +27,6 @@ export type ReconcileCase =
   | 'not_found';
 
 export type ReconcileAction = 'deleted' | 'released' | 'fail_closed' | 'none';
-
-export interface ReconcileResult {
-  readonly orderId: string;
-  readonly case: ReconcileCase;
-  readonly action: ReconcileAction;
-  readonly holdBefore: string;
-  readonly engineLive: boolean | null;
-  readonly detail: string;
-}
 
 export type MarketZone = 'higher_risk';
 
@@ -118,57 +106,11 @@ export interface OrderRecord {
   readonly rejectCode: string | null;
   readonly recoveryReason: RecoveryReason | null;
   readonly reconciliationKey: string | null;
-  readonly lifecycleProof: LifecycleAdmissionProof | null;
-  readonly engineRequest?: EngineSubmitRequest | null;
   readonly replacementOf: string | null;
   readonly replacementRequestHash: string | null;
   readonly sessionId: string | null;
   readonly apiKeyId: string | null;
   readonly createdAt: Date;
-}
-
-export type ReplaceOutcomeCode =
-  | 'REPLACED'
-  | 'IDEMPOTENT_RETRY'
-  | 'ORIGINAL_NOT_REPLACEABLE'
-  | 'ORIGINAL_PARTIAL'
-  | 'REPLACE_CONFLICT'
-  | 'CANCEL_UNKNOWN'
-  | 'RECONCILIATION_REQUIRED'
-  | 'REPLACEMENT_SUBMIT_UNKNOWN'
-  | 'REPLACEMENT_NOT_SUBMITTED'
-  | 'LIFECYCLE_REFUSED'
-  | 'LIMIT_REFUSED';
-
-export interface ReplaceOrderOutcome {
-  readonly accepted: boolean;
-  readonly idempotent: boolean;
-  readonly code: ReplaceOutcomeCode;
-  readonly reasonCode: string | null;
-  readonly reconciliationRequired: boolean;
-  readonly original: OrderRecord;
-  readonly replacement: OrderRecord | null;
-}
-
-export type AmendOutcomeCode =
-  | 'AMENDED'
-  | 'IDEMPOTENT_RETRY'
-  | 'NOT_AMENDABLE'
-  | 'CANCEL_REPLACE'
-  | 'LIFECYCLE_REFUSED'
-  | 'AMEND_UNKNOWN'
-  | 'VERSION_MISMATCH'
-  | 'ENGINE_REFUSED';
-
-export interface AmendOrderOutcome {
-  readonly accepted: boolean;
-  readonly idempotent: boolean;
-  readonly code: AmendOutcomeCode;
-  readonly reasonCode: string | null;
-  readonly reconciliationRequired: boolean;
-  readonly path: 'NATIVE_AMEND';
-  readonly priority: AmendPriority | null;
-  readonly order: OrderRecord;
 }
 
 export interface FillRecord {
@@ -301,13 +243,6 @@ export type TradeErrorCode =
   | 'trade.dated_futures_expired'
   | 'trade.paper_fill_refused'
   | 'trade.paper_options_balance_unset'
-  | 'trade.paper_options_buying_power'
-  | 'trade.paper_option_no_position'
-  | 'trade.paper_option_terms_incomplete'
-  | 'trade.paper_option_expired'
-  | 'trade.paper_option_not_marketable'
-  | 'trade.paper_option_post_only'
-  | 'trade.paper_option_asset_mismatch'
   | 'trade.hold_uncovered'
   | 'trade.cancel_ahead_of_fill'
   | 'trade.amend_ahead_of_fill'

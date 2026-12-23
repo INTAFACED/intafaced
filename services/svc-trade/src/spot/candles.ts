@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
-import { TIMEFRAME_MS, timeframeSchema, type Timeframe } from '@intafaced/exchange-contract';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { TIMEFRAME_MS, type Timeframe } from '@intafaced/exchange-contract';
+import { parseAmount } from '@intafaced/ledger-client';
 import { TradeError, type Candle } from './types.js';
 
 const TRADE_CANDLES_FILL_LIMIT_UNSET = 'trade.candles_fill_limit_unset' as const;
@@ -111,85 +111,4 @@ export async function queryCandlesFromFills(sql: Sql, opts: QueryCandlesOpts): P
       volume: parseAmount(row.volume),
     }))
     .reverse();
-}
-
-export async function queryTakerVolumeFromFills(sql: Sql, opts: { marketId: string; from: Date; to: Date }): Promise<Amount> {
-  if (opts.to.getTime() <= opts.from.getTime()) return 0n;
-  const rows = await sql<Array<{ volume: string | null }>>`
-    SELECT coalesce(sum(f.qty), 0)::text AS volume
-      FROM trade.fills f
-      INNER JOIN trade.orders o ON o.id = f.order_id
-      INNER JOIN trade.orders c ON c.id = f.counter_order_id
-     WHERE f.market_id = ${opts.marketId}
-       AND f.liquidity = 'taker'
-       AND o.seeded = false
-       AND c.seeded = false
-       AND f.ts >= ${opts.from}
-       AND f.ts < ${opts.to}
-  `;
-  return parseAmount(rows[0]?.volume ?? '0');
-}
-
-export async function materializeClosedCandles(
-  sql: Sql,
-  opts: {
-    marketId: string;
-    timeframe: Timeframe;
-    candles: readonly Candle[];
-    nowMs?: number;
-  },
-): Promise<number> {
-  const spanMs = TIMEFRAME_MS[opts.timeframe];
-  const nowMs = opts.nowMs ?? Date.now();
-  let written = 0;
-
-  for (const candle of opts.candles) {
-    if (candle.openTimeMs + spanMs > nowMs) continue;
-    if (candle.volume <= 0n) continue;
-
-    await sql`
-      INSERT INTO trade.spot_candles (
-        market_id, timeframe, open_time_ms,
-        open, high, low, close, volume
-      ) VALUES (
-        ${opts.marketId},
-        ${opts.timeframe},
-        ${candle.openTimeMs},
-        ${formatAmount(candle.open)},
-        ${formatAmount(candle.high)},
-        ${formatAmount(candle.low)},
-        ${formatAmount(candle.close)},
-        ${formatAmount(candle.volume)}
-      )
-      ON CONFLICT (market_id, timeframe, open_time_ms) DO UPDATE SET
-        open   = EXCLUDED.open,
-        high   = EXCLUDED.high,
-        low    = EXCLUDED.low,
-        close  = EXCLUDED.close,
-        volume = EXCLUDED.volume
-    `;
-    written += 1;
-  }
-
-  return written;
-}
-
-export function parseCandleMarketIds(raw: string | undefined): string[] {
-  if (raw == null || !raw.trim()) return [];
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-export function parseCandleTimeframes(raw: string | undefined): Timeframe[] {
-  if (raw == null || !raw.trim()) return [];
-  const out: Timeframe[] = [];
-  for (const part of raw.split(',')) {
-    const t = part.trim();
-    if (!t) continue;
-    const parsed = timeframeSchema.safeParse(t);
-    if (parsed.success && !out.includes(parsed.data)) out.push(parsed.data);
-  }
-  return out;
 }

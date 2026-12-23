@@ -1,6 +1,6 @@
 import type { Timeframe } from '@intafaced/exchange-contract';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { queryCandlesFromFills, assertCandleRangeWithinCap, exportOhlcv, OHLC_RECENT_ROW_CAP } from '../candles.js';
 import { publicTapePrint } from '../public-tape.js';
 import { orderIdFor } from '../ids.js';
@@ -14,7 +14,7 @@ import {
   type OrderSide,
   type PublicTapePrint,
 } from '../types.js';
-import type { TradeServiceInternal } from '../trade-service.js';
+import type { TradeService } from '../trade-service.js';
 import {
   publishedAdminOpenOrdersLimit,
   publishedFillsMineLimit,
@@ -23,7 +23,7 @@ import {
   publishedPublicTapeLimit,
 } from './internal.js';
 
-export async function getOrder(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<OrderRecord> {
+export async function getOrder(svc: TradeService, principal: Principal, orderId: string): Promise<OrderRecord> {
   requireScope(principal, 'trade:read');
   const order = await svc.findOrder(orderId);
   if (!order || order.userId !== principal.userId) {
@@ -32,7 +32,7 @@ export async function getOrder(svc: TradeServiceInternal, principal: Principal, 
   return order;
 }
 
-export async function orderAmendments(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<OrderAmendment[]> {
+export async function orderAmendments(svc: TradeService, principal: Principal, orderId: string): Promise<OrderAmendment[]> {
   const order = await svc.getOrder(principal, orderId);
   const amends = await svc.sql<Array<{ id: string; quantity: string | null; price: string | null; code: string; at: Date }>>`
     SELECT id::text AS id, quantity::text AS quantity, price::text AS price, code, at
@@ -75,7 +75,7 @@ export async function orderAmendments(svc: TradeServiceInternal, principal: Prin
 }
 
 export async function findClientOrder(
-  svc: TradeServiceInternal,
+  svc: TradeService,
   principal: Principal,
   input: { symbol?: string; marketId?: string; clientOrderId?: string },
 ): Promise<OrderRecord | null> {
@@ -89,7 +89,7 @@ export async function findClientOrder(
 }
 
 export async function openOrders(
-  svc: TradeServiceInternal,
+  svc: TradeService,
   principal: Principal,
   marketId: string | undefined,
   limit: number,
@@ -112,7 +112,7 @@ export async function openOrders(
   return rows.map(toOrder);
 }
 
-export async function adminOpenOrders(svc: TradeServiceInternal, principal: Principal, limit: number): Promise<OrderRecord[]> {
+export async function adminOpenOrders(svc: TradeService, principal: Principal, limit: number): Promise<OrderRecord[]> {
   requireScope(principal, 'admin:read');
   const capped = publishedAdminOpenOrdersLimit(limit);
   const rows = await svc.sql<OrderRow[]>`
@@ -125,7 +125,7 @@ export async function adminOpenOrders(svc: TradeServiceInternal, principal: Prin
 }
 
 export async function orderHistory(
-  svc: TradeServiceInternal,
+  svc: TradeService,
   principal: Principal,
   input: {
     marketId?: string;
@@ -180,7 +180,7 @@ export async function orderHistory(
 }
 
 export async function myFills(
-  svc: TradeServiceInternal,
+  svc: TradeService,
   principal: Principal,
   limit: number,
   marketId?: string,
@@ -219,12 +219,7 @@ export async function myFills(
   return rows.map(toFill);
 }
 
-export async function fillsForOrder(
-  svc: TradeServiceInternal,
-  principal: Principal,
-  orderId: string,
-  limit: number,
-): Promise<FillRecord[]> {
+export async function fillsForOrder(svc: TradeService, principal: Principal, orderId: string, limit: number): Promise<FillRecord[]> {
   requireScope(principal, 'trade:read');
   const capped = publishedFillsMineLimit(limit);
   const order = await svc.findOrder(orderId);
@@ -238,21 +233,8 @@ export async function fillsForOrder(
   return rows.map(toFill);
 }
 
-export async function everyFillOfOrder(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<FillRecord[]> {
-  requireScope(principal, 'trade:read');
-  const order = await svc.findOrder(orderId);
-  if (!order || order.userId !== principal.userId) {
-    throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
-  }
-  const rows = await svc.sql<FillRow[]>`
-    SELECT * FROM trade.fills WHERE order_id = ${orderId} AND user_id = ${principal.userId}
-     ORDER BY ts ASC, sequence ASC, id ASC
-  `;
-  return rows.map(toFill);
-}
-
 export async function everyFillOfOrders(
-  svc: TradeServiceInternal,
+  svc: TradeService,
   principal: Principal,
   orderIds: readonly string[],
 ): Promise<Map<string, FillRecord[]>> {
@@ -272,7 +254,7 @@ export async function everyFillOfOrders(
   return out;
 }
 
-export async function marketById(svc: TradeServiceInternal, marketId: string): Promise<Market | null> {
+export async function marketById(svc: TradeService, marketId: string): Promise<Market | null> {
   const rows = await svc.sql<MarketRow[]>`
     SELECT id, symbol, base_asset, quote_asset, kind, tick_size, lot_size,
            min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at, opening_window_ends_at, zone, zone_order_cap,
@@ -286,7 +268,7 @@ export async function marketById(svc: TradeServiceInternal, marketId: string): P
   return row ? toMarket(row) : null;
 }
 
-export async function publicTape(svc: TradeServiceInternal, marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]> {
+export async function publicTape(svc: TradeService, marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]> {
   const capped = publishedPublicTapeLimit(limit);
   const sinceDate = sinceMs !== undefined ? new Date(sinceMs) : undefined;
   type TapeRow = {
@@ -337,29 +319,7 @@ export async function publicTape(svc: TradeServiceInternal, marketId: string, li
   );
 }
 
-export async function tradedThrough(
-  svc: TradeServiceInternal,
-  marketId: string,
-  side: OrderSide,
-  price: Amount,
-  sinceMs: number,
-): Promise<Amount> {
-  const taker: OrderSide = side === 'buy' ? 'sell' : 'buy';
-  const at = formatAmount(price);
-  const through = side === 'buy' ? svc.sql`f.price <= ${at}::numeric` : svc.sql`f.price >= ${at}::numeric`;
-  const [row] = await svc.sql<Array<{ volume: string | null }>>`
-    SELECT sum(f.qty)::text AS volume
-      FROM trade.fills f
-     WHERE f.market_id = ${marketId}
-       AND f.liquidity = 'taker'
-       AND f.side = ${taker}
-       AND ${through}
-       AND f.ts >= ${new Date(sinceMs)}
-  `;
-  return row?.volume ? parseAmount(row.volume) : 0n;
-}
-
-export async function candles(svc: TradeServiceInternal, marketId: string, timeframe: Timeframe, limit: number, sinceMs?: number) {
+export async function candles(svc: TradeService, marketId: string, timeframe: Timeframe, limit: number, sinceMs?: number) {
   const endMs = svc.now().getTime();
   if (sinceMs !== undefined) assertCandleRangeWithinCap(timeframe, sinceMs, endMs, limit);
   if (limit > OHLC_RECENT_ROW_CAP) {

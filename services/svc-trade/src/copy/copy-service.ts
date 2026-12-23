@@ -150,7 +150,7 @@ import {
 } from './leader-profile.js';
 import type { LeaderEventsPage } from './leader-events.js';
 import type { UpsertLeaderListingInput } from './leader-listing.js';
-import { riskPass } from '../futures/overload.js';
+import { riskPass } from '../controls/risk-pass.js';
 import { CopyCloseError } from './copy-close-errors.js';
 import { copyCloseAttemptKey, copyCloseKey, type CopyClosePort } from './copy-close.js';
 import {

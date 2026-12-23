@@ -2,9 +2,6 @@ import { createHttpLedgerClient } from '@intafaced/ledger-client';
 import type { TradeLedger } from './trade-ledger.js';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import { installPreTradeCredit } from './futures/pretrade-credit.js';
-
-installPreTradeCredit();
 
 export const LEDGER_CALL_DEADLINE_MS = 25_000;
 

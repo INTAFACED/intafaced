@@ -78,9 +78,6 @@ const schema = serviceEnvSchema
       /** J-charts-desk-19 #4 (C-ops-03 (c)): the most chart control changes one audit export holds, 1 to 1000000. NO DEFAULT:
        * NO DEFAULT trade.chart_feed.export_row_limit_unset */
       TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: z.string().default(''),
-      TRADE_OPERATOR_SWEEP_ENABLED: z.string().default(''),
-      TRADE_OPERATOR_SWEEP_LIMIT: z.string().default(''),
-      TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS: z.string().default(''),
       HTTP_PORT: z.coerce.number().int().default(4004),
 
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
@@ -98,8 +95,6 @@ const schema = serviceEnvSchema
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
-
-      MATCHING_URL: z.string().url().default('http://localhost:4005'),
 
       TRADE_SPOT_ENABLED: z
         .union([z.boolean(), z.string()])
@@ -150,33 +145,13 @@ const schema = serviceEnvSchema
           return values;
         }),
 
-      TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
-
-      TRADE_STANDING_INSTRUCTION_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
       TRADE_CONVERT_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
-      /** House edge shown on convert RFQs, in bps of book notional.
-       * NO DEFAULT trade.convert_spread_unset */
-      TRADE_CONVERT_SPREAD_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-
-      /** How long a firm convert quote binds, in milliseconds.
-       * NO DEFAULT trade.convert_quote_ttl_unset */
-      TRADE_CONVERT_QUOTE_TTL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
-
       /** Convert on the person's own venue account (J-cex-spot-11 #4, src/venue/venue-convert.ts): how long a venue price may be accepted, in milliseconds, before a fresh one must be. The venue holds no price; this is only how long ours is fresh. NO DEFAULT: blank refuses every venue convert quote `trade.convert_window_unset`. */
       TRADE_CONVERT_ACCEPT_WINDOW_MS: z.string().default('').transform(parseOwnerIntegerEnv),
-
-      TRADE_ALGO_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(true)
-        .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
       TRADE_ALGO_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
@@ -226,145 +201,6 @@ const schema = serviceEnvSchema
        * NO DEFAULT */
       TRADE_QUANT_LIVE_DEPLOY_PIN: z.string().default(''),
 
-      TRADE_FUTURES_SETTLEMENT_FIXING: z.string().default(''),
-
-      TRADE_FUTURES_SETTLE_ASSETS: z.string().default(''),
-
-      /** Futures residual jobs (liquidation scan + funding ticks).
-       * NO DEFAULT */
-      TRADE_FUTURES_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS: z
-        .string()
-        .default('')
-        .transform((raw, ctx) => {
-          const s = raw.trim();
-          if (s === '') return null;
-          const n = Number(s);
-          if (!Number.isInteger(n) || n < 1_000 || n > 3_600_000) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: 'TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS must be an integer 1000–3600000, or empty (no invented cadence)',
-            });
-            return z.NEVER;
-          }
-          return n;
-        }),
-
-      TRADE_FUTURES_LIQ_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(15_000),
-
-      TRADE_FUTURES_LADDER_POLICY: z.string().default(''),
-
-      TRADE_FUTURES_LIQUIDATION_LIMITS: z.string().default(''),
-
-      TRADE_FUTURES_FUNDING_INTERVAL_MS: z
-        .string()
-        .default('')
-        .transform((raw, ctx) => {
-          const s = raw.trim();
-          if (s === '') return null;
-          const n = Number(s);
-          if (!Number.isInteger(n) || n < 60_000 || n > 86_400_000) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: 'TRADE_FUTURES_FUNDING_INTERVAL_MS must be an integer 60000–86400000, or empty (no invented 8h schedule)',
-            });
-            return z.NEVER;
-          }
-          return n;
-        }),
-
-      TRADE_FUTURES_FUNDING_COMPUTER_POLL_MS: z
-        .string()
-        .default('')
-        .transform((raw, ctx) => {
-          const s = raw.trim();
-          if (s === '') return null;
-          const n = Number(s);
-          if (!Number.isInteger(n) || n < 1_000 || n > 86_400_000) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: 'TRADE_FUTURES_FUNDING_COMPUTER_POLL_MS must be an integer 1000–86400000, or empty (computer not scheduled)',
-            });
-            return z.NEVER;
-          }
-          return n;
-        }),
-
-      TRADE_FUTURES_FUNDING_MARKET_IDS: z.string().default(''),
-
-      /** Absolute max |period funding rate| as a positive decimal string (same units as published rates — absolute, not bps).
-       * NO DEFAULT */
-      TRADE_FUTURES_FUNDING_MAX_ABS_RATE: z.string().default(''),
-
-      /** THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM: the futures clearing pot that realised losses fill (docs/adr/2026-10-20-futures-matched-traders.md).
-       * NO DEFAULT */
-      TRADE_FUTURES_PROFIT_SOURCE: z.string().default(''),
-
-      TRADE_FUTURES_MAX_LEVERAGE: z.string().default(''),
-
-      TRADE_FUTURES_MATCHING_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      /** The futures collateral haircut, in whole bps of posted cash (0 to 10000). An opening order's hold, and an at-mark open, must fit inside the account's posted cash less this cut. NO DEFAULT — empty refuses an opening order with `trade.haircut_unset`, and the Collateral read shows "haircut not set". Read by futures/haircut-credit.ts. */
-      TRADE_COLLATERAL_HAIRCUT_BPS: z.string().default(''),
-
-      /** The futures price band (slice 6): a decimal fraction of the mark, for example 0.05 for five per cent either side. EMPTY BY DEFAULT — and empty refuses a matched futures order with `trade.futures_price_band_unset`. */
-      TRADE_FUTURES_PRICE_BAND: z.string().default(''),
-
-      TRADE_FUTURES_INDEX_SPOT_MARKETS: z.string().default(''),
-
-      /** Venue fabric mark source (A-TRADE-VENUE-1 / venue.aggregation).
-       * NO DEFAULT */
-      TRADE_VENUE_MARK_VENUE: z.string().default(''),
-
-      TRADE_VENUE_MARK_SYMBOLS: z.string().default(''),
-
-      TRADE_VENUE_MARK_STREAM: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      /** Spot candle materialization job (A-TRADE-SPOT-1).
-       * NO DEFAULT */
-      TRADE_CANDLE_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_CANDLE_JOBS_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
-
-      TRADE_CANDLE_JOBS_MARKET_IDS: z.string().default(''),
-
-      /** Comma-separated timeframes (e.g. `1m,1h`). Invalid tokens dropped.
-       * NO DEFAULT trade.candle_jobs_timeframes_unset */
-      TRADE_CANDLE_JOBS_TIMEFRAMES: z.string().default(''),
-
-      /** Max closed buckets per market/timeframe per tick.
-       * NO DEFAULT trade.candle_jobs_limit_unset */
-      TRADE_CANDLE_JOBS_LIMIT: z.string().default('').transform(parseOwnerIntegerEnv),
-
-      /** Trailing-stop mark pump. Default OFF. Reads a mark from the market's own book and posts it to svc-matching, which walks that market's trailing stops. Never invents a market list, a tick rate or a mark. */
-      TRADE_TRAILING_MARK_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      /** Tick interval in ms. NO DEFAULT. Blank / unset / non-integer → null; enabled + markets refuse `trade.trailing_mark_jobs_interval_unset`. Never invent a tick rate. */
-      TRADE_TRAILING_MARK_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
-
-      TRADE_TRAILING_MARK_JOBS_MARKET_IDS: z.string().default(''),
-
       /** Fee tier snapshot check interval in ms (fee-tier-jobs.ts). NO DEFAULT: blank → the job is not scheduled, no snapshot runs and every tier stays where the last one left it. The snapshot time itself is the owner's, in the fee schedule's `tierProgram`. */
       TRADE_FEE_TIER_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
@@ -375,38 +211,6 @@ const schema = serviceEnvSchema
 
       /** The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised. */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
-
-      TRADE_RECONCILE_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_RECONCILE_JOBS_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
-
-      TRADE_HOLD_UNKNOWN_SWEEP_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(true)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_HOLD_UNKNOWN_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
-
-      TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
-
-      /** OTC RFQ desk law (trade.otc / D-S-02). JSON or empty.
-       * NO DEFAULT */
-      TRADE_OTC_DESK_LAW: z.string().default(''),
-      TRADE_OTC_MAKER_DIRECTORY: z.string().default(''),
-
-      TRADE_OTC_MIDS: z.string().default(''),
-
-      /** When true, OTC quotes source mid from the same public venue adapter as TRADE_VENUE_MARK_VENUE. Default OFF. With TRADE_VENUE_MARK_STREAM also on, uses the same MaintainedBook port as futures marks / MM (desynced → null). Never invents if venue down / unmapped / empty book. Boot TRADE_OTC_MIDS is not mixed in when this is on. */
-      TRADE_OTC_MID_FROM_VENUE: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_OTC_VENUE_SYMBOLS: z.string().default(''),
-      TRADE_OTC_CONVERT_BOUNDS: z.string().default(''),
 
       /** Copy fee-share law (trade.copy / D-S-03 / D26-P0-02). JSON or empty.
        * NO DEFAULT */
@@ -444,17 +248,6 @@ const schema = serviceEnvSchema
 
       TRADE_SIGNAL_WEBHOOK_DAYS: z.string().default(''),
 
-      /** How often the limit-convert sweep prices each waiting limit convert (J-cex-spot-11 #8). Blank (default): no sweep runs, and placing a limit convert refuses `trade.convert_limit_unset`; nothing is ever held unwatched. */
-      TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS: z
-        .string()
-        .default('')
-        .refine((raw) => {
-          if (raw.trim() === '') return true;
-          const n = parseOwnerIntegerEnv(raw);
-          return n !== null && n >= 250 && n <= 60_000;
-        }, 'blank, or a whole number of milliseconds from 250 to 60000')
-        .transform(parseOwnerIntegerEnv),
-
       TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 
       /** Copy lead-page metric definitions (CB-copy-02). JSON or empty.
@@ -484,8 +277,6 @@ const schema = serviceEnvSchema
       /** The bot policy the developer portal publishes (developer-portal-rest.ts; J-cex-spot-15 #3): plain text, what automated trading through the API the platform permits and on what terms.
        * NO DEFAULT trade.developer_bot_policy_unset */
       TRADE_DEVELOPER_BOT_POLICY: z.string().default(''),
-
-      TOKEN_URL: z.string().url().default('http://localhost:4003'),
     }),
   )
   .transform((raw, ctx) => {
@@ -499,4 +290,3 @@ const schema = serviceEnvSchema
 
 export const tradeEnvSchema = schema;
 export const env = loadEnv(schema);
-export type Env = typeof env;

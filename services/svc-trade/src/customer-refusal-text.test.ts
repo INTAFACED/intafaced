@@ -5,13 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { CCXT_CAPABILITY_MATRIX, CCXT_REFUSE_ARMS } from './ccxt-capability-matrix.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL } from './copy/errors.js';
 import { copyLawStatusLine } from './copy/fee-share-law.js';
-import { PROFIT_SOURCE_UNCONFIGURED } from './futures/profit-source.js';
-import { otcDeskLawStatusLine, UNPUBLISHED_OTC_DESK_LAW } from './otc/desk-law.js';
-import { OTC_DESK_LAW_RESIDUAL, RFQ_ALLOCATION_RESIDUAL, RFQ_GIVE_UP_RESIDUAL } from './otc/errors.js';
-import { OTC_MAKER_ROUTING_RESIDUAL } from './otc/maker-routing.js';
-import { OTC_MID_FEED_RESIDUAL } from './otc/mid-feed.js';
-import { describeOtcPolicy } from './otc/otc-policy.js';
-import { OPEN_POSITION_GATES_NOTE } from './public-rest.js';
 import { logRefusalSpec, REFUSAL_SPEC_NOTES, resetRefusalSpecLogForTests } from './refusal-spec-log.js';
 import { FEE_SCHEDULE_RESIDUAL } from './spot/fee-schedule.js';
 import { FOREX_SETTLEMENT_RESIDUAL, forexSettlementStatus } from './spot/forex-settlement.js';
@@ -53,21 +46,12 @@ function customerTexts(): string[] {
       COPY_FEE_SHARE_RESIDUAL,
       COPY_JURISDICTION_RESIDUAL,
       COPY_LAW_RESIDUAL,
-      OTC_DESK_LAW_RESIDUAL,
-      RFQ_ALLOCATION_RESIDUAL,
-      RFQ_GIVE_UP_RESIDUAL,
-      OTC_MAKER_ROUTING_RESIDUAL,
-      OTC_MID_FEED_RESIDUAL,
       FEE_SCHEDULE_RESIDUAL,
       FOREX_SETTLEMENT_RESIDUAL,
       OPTIONS_SETTLEMENT_RESIDUAL,
-      PROFIT_SOURCE_UNCONFIGURED,
-      OPEN_POSITION_GATES_NOTE,
       copyLawStatusLine({ published: false }, { published: false }),
-      otcDeskLawStatusLine(UNPUBLISHED_OTC_DESK_LAW),
       forexSettlementStatus(),
       describeOptionsPolicy(),
-      describeOtcPolicy(),
       CCXT_REFUSE_ARMS,
       CCXT_CAPABILITY_MATRIX,
     ],
@@ -90,7 +74,6 @@ describe('customer refusal text', () => {
   it('desk and refusal sentences name the blocker in plain English', () => {
     const texts = customerTexts();
     expect(texts).toContain('Copy trading is not available yet: the leader fee share is not set.');
-    expect(texts).toContain('OTC quotes are not available yet: the spread, minimum stake, and counterparty are not set.');
     const leaks = texts.filter((text) => FORBIDDEN.test(text));
     expect(leaks).toEqual([]);
   });

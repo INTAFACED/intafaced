@@ -6,7 +6,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
 import { principalFor } from '../spot/testing.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { SqlCopyFollowStore } from './follow-store.js';
 import { sqlLeaderDirectory, type LeaderDirectory } from './leader-directory.js';
 import { LEADER_DIRECTORY_PAGE_KEYS, LEADER_DIRECTORY_ROW_KEYS } from './leader-listing.js';

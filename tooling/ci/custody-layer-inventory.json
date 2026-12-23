@@ -83,7 +83,6 @@
     "withdrawSettle"
   ],
   "sites": {
-    "crates/svc-agents/src/metering/meter.rs": ["feeCharge"],
     "crates/svc-bank/src/business/service.rs": [
       "businessApprovalHold",
       "businessApprovalRelease",
@@ -124,27 +123,6 @@
       "merchantProceedsPayoutSettle"
     ],
     "services/svc-pay/src/user-money-service.ts": ["deposit", "depositReverse", "withdrawHold", "withdrawReverse", "withdrawSettle"],
-    "services/svc-pay/src/withdrawals/returns/service.ts": ["withdrawReturned"],
-    "services/svc-trade/src/convert/settle.ts": ["marketMakerMakerFill", "orderHold"],
-    "services/svc-trade/src/copy/fee-share.ts": ["rewardPay"],
-    "services/svc-trade/src/futures/close-calls.ts": ["futuresMarginRelease", "futuresRealizeLoss", "futuresRealizeProfit"],
-    "services/svc-trade/src/futures/funding-recon.ts": ["*"],
-    "services/svc-trade/src/futures/funding-settlement.ts": ["futuresFundingPay"],
-    "services/svc-trade/src/futures/insurance-bound.ts": ["futuresRealizeLoss"],
-    "services/svc-trade/src/futures/margin-recipe-calls.ts": [
-      "futuresMarginAdd",
-      "futuresMarginLock",
-      "futuresOrderMarginApply",
-      "futuresOrderMarginHold"
-    ],
-    "services/svc-trade/src/futures/matched-orders.ts": ["futuresOrderMarginRelease"],
-    "services/svc-trade/src/futures/profit-source.ts": ["futuresRealizeProfit"],
-    "services/svc-trade/src/otc/settle.ts": ["marketMakerMakerFill", "orderHold"],
-    "services/svc-trade/src/spot/fee-ifc.ts": ["feeCharge"],
-    "services/svc-trade/src/spot/trade-service/fills.ts": ["tradeFill", "tradeFillMakerRebate"],
-    "services/svc-trade/src/spot/trade-service/hold-release.ts": ["orderHoldRelease"],
-    "services/svc-trade/src/spot/trade-service/holds.ts": ["orderHold"],
-    "services/svc-trade/src/spot/trade-service/limit-convert.ts": ["orderHold"],
-    "services/svc-trade/src/spot/trade-service/order-place.ts": ["orderHold"]
+    "services/svc-pay/src/withdrawals/returns/service.ts": ["withdrawReturned"]
   }
 }

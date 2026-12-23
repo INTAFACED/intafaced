@@ -90,10 +90,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     admin = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      reconcileOrder: async () => {
-        throw new Error('unused');
-      },
-      cancelOrder: async () => undefined,
       venueMarkets,
       now: () => now,
     });

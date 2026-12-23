@@ -1,10 +1,7 @@
 import type { AuditEntry, ControlPlaneState, KillSwitchSnapshot } from '@/lib/control-plane-contract';
-import { BLOCKERS } from './blockers';
-import { blocked, ok, refused, unknown, type Outcome } from './outcome';
+import { ok, refused, unknown, type Outcome } from './outcome';
 
 const TRADE_MODULE = 'trade' as const;
-const REASON_MIN = 12;
-const REASON_MAX = 500;
 
 export type TradeSwitchState =
   | {
@@ -52,52 +49,11 @@ export function tradeSwitchState(snapshot: KillSwitchSnapshot): TradeSwitchState
   return { stopped: true, reason: snapshot.reasons[TRADE_MODULE] ?? '', ...common };
 }
 
-const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-
 export const TRADE_ALWAYS_ALLOWED = [
   'Reads (GET), such as open orders and balances',
   'DELETE /api/v1/orders and /api/v1/orders/:id (cancel)',
   'POST /api/v1/positions/:id/close and POST /api/v1/futures/positions/close-all (close futures). DELETE /api/v1/positions/:id does not close.',
 ] as const;
-
-export interface MassCancelBody {
-  readonly scope: 'market' | 'account';
-  readonly target: string;
-  readonly reason: string;
-  readonly confirmOperatorId: string;
-}
-
-const SYMBOL = /^[A-Z0-9]{2,12}\/[A-Z0-9]{2,12}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function checkMassCancel(
-  input: Record<string, unknown>,
-  signedInUserId: string,
-): { ok: true; body: MassCancelBody } | { ok: false; code: string; message: string } {
-  const scope = input.scope;
-  if (scope !== 'market' && scope !== 'account')
-    return { ok: false, code: 'trade_ops.bad_scope', message: 'Choose a market or an account.' };
-  const target = text(input.target);
-  if (scope === 'market' && !SYMBOL.test(target))
-    return { ok: false, code: 'trade_ops.bad_target', message: 'A market symbol looks like BTC/USDT.' };
-  if (scope === 'account' && !UUID.test(target))
-    return { ok: false, code: 'trade_ops.bad_target', message: 'An account is identified by its user id (a UUID).' };
-  const reason = text(input.reason);
-  if (reason.length < REASON_MIN || reason.length > REASON_MAX)
-    return { ok: false, code: 'trade_ops.bad_reason', message: `The reason must be ${REASON_MIN} to ${REASON_MAX} characters.` };
-  const confirmOperatorId = text(input.confirmOperatorId);
-  if (confirmOperatorId === '' || confirmOperatorId === signedInUserId.trim())
-    return { ok: false, code: 'missing_operator', message: 'A distinct confirming operator is required.' };
-  return { ok: true, body: { scope, target, reason, confirmOperatorId } };
-}
-
-export function massCancelOutcome(input: Record<string, unknown>, signedInUserId: string): Outcome<never> {
-  const c = checkMassCancel(input, signedInUserId);
-  return c.ok ? blocked(BLOCKERS.mass_cancel_operator_missing) : refused(c.code, c.message, 400);
-}
-
-export const MASS_CANCEL_TODAY =
-  'Today a signed-in customer can cancel all of their own open orders (DELETE /api/v1/orders, optionally by symbol). There is no operator version by market or by account.';
 
 export interface SwitchExplainer {
   readonly name: string;

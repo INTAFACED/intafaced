@@ -1,11 +1,9 @@
 import { AuthError, type AuthErrorCode } from '@intafaced/auth';
 import { type ExchangeErrorCode } from '@intafaced/exchange-contract';
 import { LedgerError, MoneyError } from '@intafaced/ledger-client';
-import { MatchingNoBookError, MatchingUnavailableError, TRADE_QUEUE_UNAVAILABLE } from './spot/matching-client.js';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
 import { TradingControlError } from './controls/trading-controls.js';
-import { POSTING_FROZEN, publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
-import { safeErrorFields } from './trpc-error-log.js';
+import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 
 export interface CcxtErrorBody {
   code: ExchangeErrorCode;
@@ -192,13 +190,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.min_fee_recipe_unavailable': { ccxt: 'BadRequest', status: 400 },
   'trade.paper_fill_refused': { ccxt: 'NotSupported', status: 403 },
   'trade.paper_options_balance_unset': { ccxt: 'BadRequest', status: 400 },
-  'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 400 },
-  'trade.paper_option_no_position': { ccxt: 'InvalidOrder', status: 422 },
-  'trade.paper_option_terms_incomplete': { ccxt: 'BadSymbol', status: 400 },
-  'trade.paper_option_expired': { ccxt: 'InvalidOrder', status: 400 },
-  'trade.paper_option_not_marketable': { ccxt: 'InvalidOrder', status: 400 },
-  'trade.paper_option_post_only': { ccxt: 'InvalidOrder', status: 400 },
-  'trade.paper_option_asset_mismatch': { ccxt: 'BadSymbol', status: 400 },
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.amend_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
@@ -328,36 +319,6 @@ export function invalidOrder(message: string, intafacedCode = 'trade.validation_
   return { status: 400, body: { code: 'InvalidOrder', message, intafacedCode } };
 }
 
-const MATCHING_UNAVAILABLE_MESSAGES: Readonly<Record<string, string>> = {
-  'trade.matching_unavailable': 'Matching engine is temporarily unavailable',
-  [TRADE_QUEUE_UNAVAILABLE]: 'Order book queue is temporarily unavailable',
-};
-const DEFAULT_MATCHING_UNAVAILABLE_MESSAGE = 'Matching engine is temporarily unavailable';
-
-export function logMappedUpstreamError(
-  log: { error(obj: Record<string, unknown>, msg: string): void } | undefined,
-  err: unknown,
-  mapped: CcxtErrorResponse,
-): void {
-  if (!log) return;
-  const upstream =
-    err instanceof MatchingUnavailableError
-      ? err
-      : err instanceof Error && err.cause instanceof MatchingUnavailableError
-        ? err.cause
-        : null;
-  if (!upstream) return;
-  log.error(
-    {
-      err: safeErrorFields(upstream),
-      ...(upstream.upstreamDetail ? { upstreamDetail: upstream.upstreamDetail } : {}),
-      status: mapped.status,
-      code: mapped.body.intafacedCode,
-    },
-    'upstream matching request failed',
-  );
-}
-
 export function toCcxtError(err: unknown): CcxtErrorResponse | null {
   if (err instanceof TradingControlError) {
     let status = 403;
@@ -372,29 +333,6 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
       },
     };
   }
-  if (err instanceof MatchingNoBookError) {
-    return {
-      status: 404,
-      body: {
-        code: 'ExchangeError',
-        message: err.message,
-        intafacedCode: 'trade.no_book',
-      },
-    };
-  }
-
-  if (err instanceof MatchingUnavailableError) {
-    const intafacedCode = err.code || 'trade.matching_unavailable';
-    return {
-      status: 502,
-      body: {
-        code: 'ExchangeNotAvailable',
-        message: MATCHING_UNAVAILABLE_MESSAGES[intafacedCode] ?? DEFAULT_MATCHING_UNAVAILABLE_MESSAGE,
-        intafacedCode,
-      },
-    };
-  }
-
   if (err instanceof AuthError) {
     const arm = AUTH_ERROR_MAP[err.code];
     return { status: arm.status, body: { code: arm.ccxt, message: err.message, intafacedCode: err.code } };
@@ -412,9 +350,6 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
 
   if (err instanceof LedgerError) {
     const intafacedCode = publicLedgerCode(err);
-    if (intafacedCode === POSTING_FROZEN) {
-      return { status: 400, body: { code: 'OnMaintenance', message: publicLedgerMessage(err), intafacedCode } };
-    }
     if (intafacedCode === SETTLEMENT_PENDING) {
       return {
         status: 503,

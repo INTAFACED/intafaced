@@ -3,13 +3,9 @@ import {
   customerStatusOf,
   orderIdsIn,
   parseOrderRead,
-  parseReconcileStatus,
-  parseSweepResult,
   parseTradeAudit,
   rejectText,
   statusLabel,
-  sweepLeftOpen,
-  sweepLine,
   VENUE_ORDER_ID,
   parseVenueOrderRead,
   venueOrderIdsIn,
@@ -85,48 +81,7 @@ describe('order read (J-cex-spot-18 #1, #2)', () => {
   });
 });
 
-describe('sweep result and audit rows (J-cex-spot-18 #3, #5)', () => {
-  it('reads the sweep counts and refuses counts that disagree with their ids', () => {
-    const empty = {
-      firstSightedOrderIds: [],
-      waitingOrderIds: [],
-      failedClosedOrderIds: [],
-      terminalizedNoHoldOrderIds: [],
-      otherActionOrderIds: [],
-      unreadableOrderIds: [],
-      erroredAfterActingOrderIds: [],
-    };
-    const r = parseSweepResult({ checked: 3, released: 1, releasedOrderIds: [ORDER], ...empty, ranAt: 'x' });
-    expect(r && sweepLine(r)).toBe('3 orders checked · 1 holds released');
-    expect(parseSweepResult({ checked: 3, released: 2, releasedOrderIds: [ORDER], ...empty, ranAt: 'x' })).toBeNull();
-    expect(parseSweepResult({ checked: -1, released: 0, releasedOrderIds: [], ...empty, ranAt: 'x' })).toBeNull();
-    expect(parseSweepResult({ checked: 1, released: 0, releasedOrderIds: [], ranAt: 'x' })).toBeNull();
-  });
-
-  it('reads the last sweep for the Health tile: none ever, a sweep, or nothing of another shape (J-cex-spot-20 #2)', () => {
-    const empty = {
-      firstSightedOrderIds: [],
-      waitingOrderIds: [],
-      failedClosedOrderIds: [],
-      terminalizedNoHoldOrderIds: [],
-      otherActionOrderIds: [],
-      unreadableOrderIds: [],
-      erroredAfterActingOrderIds: [],
-    };
-    expect(parseReconcileStatus({ lastSweepAt: null, result: null })).toEqual({ kind: 'none' });
-    const result = { checked: 4, released: 0, releasedOrderIds: [], ...empty, ranAt: '2026-11-06T10:00:00.000Z' };
-    expect(parseReconcileStatus({ lastSweepAt: '2026-11-06T10:00:00.000Z', result })).toMatchObject({
-      kind: 'swept',
-      at: '2026-11-06T10:00:00.000Z',
-      result: { checked: 4, released: 0 },
-    });
-    expect(sweepLeftOpen(parseSweepResult(result)!)).toEqual([]);
-    const open = { ...result, erroredAfterActingOrderIds: [ORDER], unreadableOrderIds: [ORDER, ORDER] };
-    expect(sweepLeftOpen(parseSweepResult(open)!)).toEqual(['1 failed after acting (read these first)', '2 could not be read']);
-    expect(parseReconcileStatus({ lastSweepAt: '2026-11-06T10:00:00.000Z', result: { checked: 4 } })).toBeNull();
-    expect(parseReconcileStatus({ lastSweepAt: null, result })).toBeNull();
-  });
-
+describe('audit rows (J-cex-spot-18 #5)', () => {
   it('reads audit rows and refuses a row of another shape', () => {
     const row = {
       id: 'a',

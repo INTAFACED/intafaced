@@ -351,28 +351,6 @@ export const MAX_ALGO_SEED = 0xffff_ffff;
 
 export const signedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'signed amounts are decimal strings with at most 18 decimal places');
 
-export const algoResultOutputSchema = z.object({
-  quotes: z.array(
-    z.object({
-      quoteAsset: z.string(),
-      filledQty: decimal,
-      notional: decimal,
-      averageFillPrice: decimal.nullable(),
-      feesPaid: z.array(z.object({ asset: z.string(), amount: decimal })).nullable(),
-      feesReason: z.enum(['fee_not_recorded']).nullable(),
-      arrivalPrice: decimal.nullable(),
-      arrivalReason: z.enum(['arrival_not_recorded']).nullable(),
-      shortfall: signedDecimal.nullable(),
-      shortfallMissing: z
-        .object({
-          code: z.literal('missing_input'),
-          fields: z.array(z.enum(['averageFillPrice', 'arrivalPrice'])),
-        })
-        .nullable(),
-    }),
-  ),
-});
-
 export const otcMaker = z.object({
   id: z.string(),
   name: z.string(),
@@ -402,8 +380,6 @@ export const boundOtcFillFields = {
   counterpartyId: z.string(),
   acceptedAt: z.string(),
 };
-
-export const otcAcceptAnswer = z.object(boundOtcFillFields);
 
 export const otcSettleAnswer = z.object({
   fillId: z.string(),
@@ -525,7 +501,7 @@ export const ownGridAnswer = z.object({
   createdAt: z.string(),
 });
 
-export const gridAnswer = z.union([venueGridSchema, ownGridAnswer]);
+export const gridAnswer = venueGridSchema;
 
 export const gridTopUpFreeAnswer = z.object({ asset: z.string(), free: z.string() });
 
@@ -693,23 +669,6 @@ export const ALGO_KINDS = ['twap', 'vwap', 'pov', 'chase'] as const;
 
 export const ALGO_API_STATES = ['live', 'effective', 'partially_effective', 'canceled', 'order_failed'] as const;
 export type AlgoApiState = (typeof ALGO_API_STATES)[number];
-
-export const algoCreateInputSchema = z.object({
-  symbol: z.string().min(3),
-  side: orderSideSchema,
-  totalQty: decimal,
-  durationMs: z.number().int().min(1_000).max(86_400_000),
-  sliceIntervalMs: z.number().int().min(1_000).max(86_400_000),
-  limitPrice: decimal.optional(),
-  clientAlgoId: z.string().trim().min(1).max(48),
-  subAccountId: z.string().guid().optional(),
-  kind: z.enum(ALGO_KINDS).optional(),
-  participationBps: z.number().int().min(1).max(10_000).optional(),
-  chaseDistanceBps: z.number().int().min(1).max(10_000).optional(),
-  povBasis: z.enum(POV_BASES).optional(),
-  randomSeed: z.number().int().min(0).max(MAX_ALGO_SEED).optional(),
-  triggerPrice: decimal.optional(),
-});
 
 export const algoListAnswer = z.object({
   rows: z.array(
