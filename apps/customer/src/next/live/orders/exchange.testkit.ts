@@ -511,6 +511,8 @@ export function exchange() {
   return {
     state,
     faults,
+    /** What a page asks them itself. */
+    asked: { venue: venue as never, api },
     orders,
     took,
     priceTo,

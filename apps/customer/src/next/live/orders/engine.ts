@@ -105,6 +105,8 @@ interface Press {
   sending?: Promise<Outcome>;
 }
 type First = () => Promise<Refusal | null>;
+/** Hears of what was asked for, right before it leaves. A step around it is something else: that one may go and the order not. */
+type Leaves = (proof: Proof) => void;
 /** The same questions, asked once for everything one press is judged on. */
 type Reads = Pick<Parameters<typeof readFacts>[0], 'venue' | 'api'>;
 
@@ -563,19 +565,19 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** `first`: runs when nothing here stands in its way any more, before the last look at the account. What it refuses doesn't go out. */
-  function send(reviewed: Reviewed, first?: First): Promise<Outcome> {
+  function send(reviewed: Reviewed, first?: First, leaves?: Leaves): Promise<Outcome> {
     const press = made.get(reviewed);
     if (!press) return Promise.resolve(refused({ refused: 'next.not_reviewed', words: 'Review this first. Nothing was sent.' }));
-    press.sending ??= sendPress(reviewed, press, first);
+    press.sending ??= sendPress(reviewed, press, first, leaves);
     return press.sending;
   }
 
-  async function sendPress(reviewed: Reviewed, { each, wide }: Press, first?: First): Promise<Outcome> {
+  async function sendPress(reviewed: Reviewed, { each, wide }: Press, first?: First, leaves?: Leaves): Promise<Outcome> {
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
     const answers = await Promise.all(
       each.map((mine) =>
         // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
-        sendOnce(reviewed, mine, reads, first).catch((): Outcome =>
+        sendOnce(reviewed, mine, reads, first, leaves).catch((): Outcome =>
           mine.left === null
             ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
             : { result: 'unanswered', words: mine.left },
@@ -604,7 +606,7 @@ export function createOrders(deps: OrdersDeps) {
   const accountTurn = <T>(mine: Made, run: () => Promise<T>): Promise<T> =>
     mine.plan.spends ? locks.request(`if.venue.account.${mine.owner.toLowerCase()}`, run) : run();
 
-  async function sendOnce(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First): Promise<Outcome> {
+  async function sendOnce(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const outdated = old(reviewed);
@@ -614,11 +616,11 @@ export function createOrders(deps: OrdersDeps) {
     return inMarket({ locks, owner: mine.owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free && !closesAll(mine.draft))
         return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
-      return accountTurn(mine, () => sendInTurn(reviewed, mine, reads, first).finally(() => plans.delete(mine.id)));
+      return accountTurn(mine, () => sendInTurn(reviewed, mine, reads, first, leaves).finally(() => plans.delete(mine.id)));
     });
   }
 
-  async function sendInTurn(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First): Promise<Outcome> {
+  async function sendInTurn(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const holdsHere = holdBook(mine.owner, box);
@@ -671,6 +673,7 @@ export function createOrders(deps: OrdersDeps) {
       };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
+      if (!beside && next.sent.length === 1) leaves?.(proof);
       lastReviews.sent(mine.owner, market);
       mine.left = words;
       hold = next;
