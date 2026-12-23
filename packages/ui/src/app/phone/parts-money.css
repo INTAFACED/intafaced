@@ -1315,6 +1315,10 @@
 .app-table.app-actlist td.app-actwhat .app-table__mk {
   flex-wrap: nowrap;
 }
+/* an address is one long word: it breaks inside its row, as the desk's .ws-pairs dd does (#16809) */
+.app-actentry .app-lines dd {
+  overflow-wrap: anywhere;
+}
 .app-actentry > .app-door {
   justify-self: center;
 }
