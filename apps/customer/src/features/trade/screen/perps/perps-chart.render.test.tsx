@@ -683,7 +683,7 @@ describe('the perp chart panel', () => {
     // Catches: the account box saying today's P&L isn't available over a drawn line, for an account whose history began later that day (#16141); no other test gives the box such a day.
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not known',
-      expect.stringMatching(/^\+10\.00 USDC since \d\d:\d\d/),
+      expect.stringMatching(/^\+10\.00 USDC P&L since \d\d:\d\d/),
     ]);
   });
 

@@ -26,7 +26,6 @@ import { DeskIcon } from './desk-icons';
 import { HeadTitle } from './HeadTitle';
 import { useSaidForTheDesk } from './read-problem';
 import { deskMarketsCopy } from './markets-copy';
-import { pnlCopy } from './pnl-copy';
 import { clockTime, stamp } from '../../../../shared/time';
 import { usePractice } from '../../../../shared/practice';
 
@@ -135,7 +134,6 @@ export function useAccountHistory(owner: string | null, range: Range) {
 
 function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
-  const pnlWords = pnlCopy.useCopy().t;
   const shown = useBalance();
   const [range, setRange] = useState<AccountRange>('1D');
   const summary = useAccountSummary(owner);
@@ -233,7 +231,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
             </>
           )}{' '}
           <span className="muted">
-            {dayChange?.since ? pnlWords('Pnl since', { time: sinceText(dayChange.since, dayChange.sameDay) }) : t('Today')}
+            {dayChange?.since ? t('Today since', { time: sinceText(dayChange.since, dayChange.sameDay) }) : t('Today')}
           </span>
         </p>
       )}
