@@ -1043,6 +1043,19 @@
   & [data-order-first] > .lt-row > button:first-child {
     flex: 1;
   }
+  /* A shared trade's window: its parts are headed as a panel's are, and its one key is the review's, in the foot. */
+  & .lt-panel-title {
+    font-size: var(--lit-type-menu-size);
+    line-height: 1.3;
+    font-weight: 540;
+  }
+  & .lt-sheet-foot > [data-order-first] {
+    flex: 1;
+    & > .lt-row > button {
+      min-block-size: 2rem;
+      font-size: var(--lit-type-menu-size);
+    }
+  }
 }
 /* A confirm key that waits (a refresh, a tick, an old quote) is the plain dark pill: the lime rim a disabled primary
    key keeps elsewhere reads as a live key here, where the desk's live keys are outlined. */
