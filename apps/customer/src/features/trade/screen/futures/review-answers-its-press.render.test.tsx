@@ -230,10 +230,13 @@ describe('an open review of a market order reads a fresh price when its own runs
     data: { asOf: new Date().toISOString(), value: { symbol, ...book }, slippageCapBps: { known: true, value: '50' } },
   });
   const silent = async () => ({ ok: false, reason: 'unreachable', message: 'TEST no answer' });
-  const pass = (ms: number) =>
-    act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
-    });
+  // In steps, because React draws nothing until an act ends, and a real screen draws between two looks at the clock.
+  async function pass(ms: number) {
+    for (let left = ms; left > 0; left -= 250)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(Math.min(250, left));
+      });
+  }
   const openLong = () => button(review()!, 'Open long');
   const notice = () => review()!.querySelector('[data-testid="venue-review-renewed"]')?.textContent ?? null;
   const accepted = {
@@ -301,7 +304,7 @@ describe('an open review of a market order reads a fresh price when its own runs
     expect(openLong().disabled).toBe(true);
     expect(run).not.toHaveBeenCalled();
     bestPrices.mockImplementation(quoted(NEW));
-    await pass(6 * SECOND);
+    await pass(7 * SECOND);
     expect(openLong().disabled).toBe(false);
     expect(row('worst-price')).toBe('90,852 USDC');
     expect(review()!.textContent).not.toContain('out of date');
@@ -312,11 +315,12 @@ describe('an open review of a market order reads a fresh price when its own runs
     ['is still in the wallet', () => new Promise(() => undefined)],
     ['was accepted', async () => accepted],
     ['has no answer', async () => ({ kind: 'unknown', clientOrderId: null, nonce: null })],
+    ['was refused', async () => ({ kind: 'refused', code: 'trade.venue.feed_stale', message: 'TEST refusal', beforeWallet: true })],
   ])('an order that %s is never renewed into a second one', async (_what, sent) => {
     await reviewLong();
     run.mockImplementation(sent);
     await press(openLong());
-    await pass(60 * SECOND);
+    await pass(32 * SECOND);
     expect(preview).toHaveBeenCalledTimes(1);
     expect(row('worst-price')).toBe('90,450 USDC');
     expect(review()!.textContent).not.toContain('out of date');

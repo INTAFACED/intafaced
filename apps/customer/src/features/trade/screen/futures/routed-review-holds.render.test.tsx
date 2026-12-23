@@ -286,6 +286,7 @@ describe('the routed review waits for the daily loss limit like the single and s
       now.chosen.preview = { ...now.chosen.preview, asOf: new Date().toISOString() };
       return { ok: true, data: now };
     });
+    run.mockResolvedValue(RESTING);
     const price = () => routedReview()!.querySelector('[data-line="worst-price"]')?.textContent;
     try {
       bestPrices.mockImplementation(quoted('90000'));

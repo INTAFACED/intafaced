@@ -2493,14 +2493,15 @@ export function Ticket({
           }
           status={status}
           owner={owner}
-          run={(action, opts) => {
+          run={async (action, opts) => {
             if (action.kind !== 'place_order') return run(action, opts);
             sending.current = true;
             stated.sends();
-            const sent = routed.together ? sendRouted(routed.together, (group) => run(group, opts)) : run(action, opts);
-            return sent.finally(() => {
+            try {
+              return await (routed.together ? sendRouted(routed.together, (group) => run(group, opts)) : run(action, opts));
+            } finally {
               sending.current = false;
-            });
+            }
           }}
           resend={(action, opts) => (routed.together ? sendRouted(routed.together, (group) => resend(group, opts)) : resend(action, opts))}
           confirmLabel={said.confirm}
