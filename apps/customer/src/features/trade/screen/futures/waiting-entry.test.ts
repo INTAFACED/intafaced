@@ -57,6 +57,9 @@ describe('an entry that waits for its price', () => {
     expect(words({ status: 'canceled', trigger: fired, cancelReason: 'margin' })).toBe(
       'Breakout entry at 46,000: triggered, cancelled because margin was short',
     );
+    expect(words({ status: 'rejected', trigger: { ...fired, state: 'failed', failure: 'no margin' }, cancelReason: 'margin' })).toBe(
+      'Breakout entry at 46,000: triggered, refused because margin was short',
+    );
     const [line] = openOrderLines('BTC-PERP', undefined, [BREAKOUT], DEFAULT_CHART_LOOK, futuresVenueCopy.t);
     expect(line).toMatchObject({ price: '46000', title: 'Breakout entry buy 0.1' });
     expect(line?.tone).toBeUndefined();
