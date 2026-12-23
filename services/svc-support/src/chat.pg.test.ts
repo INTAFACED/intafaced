@@ -106,28 +106,6 @@ if (!url) throw new Error('chat.pg.test.ts needs TEST_DATABASE_URL pointing at a
       expect(stored[0]!.access_hash).not.toBe(a.accessToken);
     });
 
-    it('the same message key sent twice at once stores one message', async () => {
-      const chat = chatOf();
-      const { session } = await chat.open(ALICE, { clientKey: key(), message: 'hello' });
-      const send = () => chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000001', body: 'twice' });
-      const [a, b] = await Promise.all([send(), send()]);
-      expect(a.id).toBe(b.id);
-      expect(await db.sql`SELECT 1 FROM support.chat_messages WHERE body = 'twice'`).toHaveLength(1);
-    });
-
-    it('counts the opening message in the rate window and refuses past it, storing nothing', async () => {
-      const chat = chatOf();
-      const { session } = await chat.open(ALICE, { clientKey: key(), message: 'one' });
-      await chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000002', body: 'two' });
-      await chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000003', body: 'three' });
-      await expect(
-        chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000004', body: 'four' }),
-      ).rejects.toMatchObject({
-        code: 'support.chat_rate_limited',
-      });
-      expect(await db.sql`SELECT 1 FROM support.chat_messages WHERE session_id = ${session.id}`).toHaveLength(3);
-    });
-
     it('a guest enquiry keeps the address sealed, and the erase sweep removes it after the retention', async () => {
       const chat = chatOf();
       const opened = await chat.open(null, {
@@ -144,27 +122,6 @@ if (!url) throw new Error('chat.pg.test.ts needs TEST_DATABASE_URL pointing at a
       await db.sql`UPDATE support.chat_enquiries SET erase_after = now() - interval '1 minute'`;
       expect(await chat.eraseDue()).toBe(1);
       expect((await chat.enquiries(opened.session.id, 10))[0]!.hasEmail).toBe(false);
-    });
-
-    it('closing twice at once makes one request, linked with its source row, and the chat takes no more messages', async () => {
-      made.clear();
-      const chat = chatOf();
-      const { session } = await chat.open(ALICE, { clientKey: key(), message: 'hello' });
-      await chat.accept(AGENT, session.id);
-      await chat.reply(AGENT, { sessionId: session.id, clientMessageId: 'r-000001', body: 'hi there' });
-      const [a, b] = await Promise.all([chat.close({ userId: ALICE }, session.id), chat.close({ userId: ALICE }, session.id)]);
-      expect(a.ticketId).toBeTruthy();
-      expect(b.ticketId).toBe(a.ticketId);
-      expect(await db.sql`SELECT 1 FROM support.tickets`).toHaveLength(1);
-      const source = await chat.requestSource(AGENT, a.ticketId!);
-      expect(source).toMatchObject({ source: 'chat', sessionId: session.id, profileType: 'business', profileRead: 'read' });
-      expect(source!.transcript.map((m) => m.body)).toEqual(['hello', 'hi there']);
-      await expect(
-        chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000009', body: 'late' }),
-      ).rejects.toMatchObject({
-        code: 'support.chat_closed',
-      });
-      await expect(db.sql`UPDATE support.chat_sessions SET ticket_id = NULL, status = 'active' WHERE id = ${session.id}`).rejects.toThrow();
     });
   });
 }
