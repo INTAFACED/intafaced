@@ -64,8 +64,11 @@ export interface Waits extends Live<readonly Wait[]> {
   look(text: string, here: MarketId | null): WaitLook | null;
   make(ask: WaitAsk, mode?: 'ask' | 'send'): Promise<{ id: string } | Refused>;
   change(id: string, to: { price?: Dec; mode?: 'ask' | 'send' }): Promise<{ id: string } | Refused>;
-  /** Takes it away, or lets a ready one pass. */
-  drop(id: string): Promise<{ id: string } | Refused>;
+  /**
+   * Takes it away, or lets a ready one pass. `words`, said once: it is off the list and nothing was sent. One that went out, or may have,
+   * is refused.
+   */
+  drop(id: string): Promise<{ id: string; words?: string } | Refused>;
 }
 
 /** What stands at the exchange when the last page closes, and what doesn't. */

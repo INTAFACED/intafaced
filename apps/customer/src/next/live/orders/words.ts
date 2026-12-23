@@ -28,6 +28,9 @@ export function cents(value: string): string {
   return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
+/** A stop or a target that was moved by placing a new one, and whose old one didn't go. Something did go out. */
+export const MOVE_UNFINISHED = 'next.move_unfinished';
+
 export const coinOf = (market: string): string => market.replace(/-PERP$/, '').replace(/^[a-z0-9]+:/, '');
 
 const said = (words: string): string => {
