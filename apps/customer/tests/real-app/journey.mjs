@@ -205,8 +205,8 @@ const extended = base.extend({
         }),
     });
   },
-  // No journey file leaves the shared world changed for the file after it: its resting orders, algos and bots come down,
-  // and its TEST price moves are cleared, before the next file's first step (world-restore.mjs, journey-world.mjs).
+  // No journey file leaves the shared world changed for the file after it: its resting orders, algos and bots come down
+  // before the next file's first step (world-restore.mjs, journey-world.mjs).
   worldBetweenFiles: [
     async ({}, use, testInfo) => {
       await enterOwnFile(testInfo.file);

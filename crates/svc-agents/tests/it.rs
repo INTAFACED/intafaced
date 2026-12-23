@@ -6,38 +6,24 @@
 mod advisors_pg;
 #[path = "background_pg.rs"]
 mod background_pg;
-#[path = "boot.rs"]
-mod boot;
 #[path = "bus.rs"]
 mod bus;
+#[path = "door_callers.rs"]
+mod door_callers;
 #[path = "durable_claims_pg.rs"]
 mod durable_claims_pg;
-#[path = "env_parity.rs"]
-mod env_parity;
 #[path = "factories_copy_intel_pg.rs"]
 mod factories_copy_intel_pg;
-#[path = "factories_merchant_pg.rs"]
-mod factories_merchant_pg;
-#[path = "factories_parity/main.rs"]
-mod factories_parity;
-#[path = "factories_scanner_pg.rs"]
-mod factories_scanner_pg;
 #[path = "factories_support_pg.rs"]
 mod factories_support_pg;
-#[path = "gateway_parity.rs"]
-mod gateway_parity;
 #[path = "gateway_pg.rs"]
 mod gateway_pg;
-#[path = "input_parity.rs"]
-mod input_parity;
 #[path = "metering_pg.rs"]
 mod metering_pg;
 #[path = "money_deny.rs"]
 mod money_deny;
 #[path = "navigator_onchain_pg.rs"]
 mod navigator_onchain_pg;
-#[path = "navigator_research_pg.rs"]
-mod navigator_research_pg;
 #[path = "ops_parity.rs"]
 mod ops_parity;
 #[path = "ops_pg.rs"]
@@ -56,32 +42,22 @@ mod own_sharing_pg;
 mod own_testing_pg;
 #[path = "own_tools_pg.rs"]
 mod own_tools_pg;
-#[path = "readme_counts.rs"]
-mod readme_counts;
-#[path = "readme_paths.rs"]
-mod readme_paths;
 #[path = "runs_admit_race_pg.rs"]
 mod runs_admit_race_pg;
 #[path = "runtime_act_pg.rs"]
 mod runtime_act_pg;
 #[path = "runtime_doors_pg.rs"]
 mod runtime_doors_pg;
-#[path = "runtime_parity.rs"]
-mod runtime_parity;
 #[path = "runtime_reads_pg.rs"]
 mod runtime_reads_pg;
 #[path = "runtime_think_pg.rs"]
 mod runtime_think_pg;
-#[path = "session_reads.rs"]
-mod session_reads;
 #[path = "store_pg.rs"]
 mod store_pg;
 #[path = "team_pg.rs"]
 mod team_pg;
 #[path = "webhooks_pg.rs"]
 mod webhooks_pg;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod support;

@@ -8,12 +8,6 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
 };
 
 export const TOKEN_REFUSAL_COPY = {
-  'token.stake_not_found': 'We could not find that stake.',
-  'token.stake_locked': 'This stake is still locked.',
-  'token.stake_closed': 'This stake is already closed.',
-  'token.stake_conflict': 'That stake is already being changed. Try again.',
-  'token.stake_id_required': 'A stake needs an id from you before it can be opened.',
-  'token.stake_claim_missing': 'The stake could not be confirmed. Try again.',
   'token.stake_ledger_mismatch': 'This stake does not match the ledger, so it cannot be used.',
   'token.params_missing': 'Token settings are not installed.',
   'token.params_invalid': 'Those token settings are not valid.',

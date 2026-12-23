@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
-import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { TokenService } from './token-service.js';
-import { tokenLedgerOver } from './ledger-client.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -18,7 +16,7 @@ function blankParamsSql(row: Record<string, unknown>): Sql {
 }
 
 function service(row: Record<string, unknown>) {
-  return new TokenService(blankParamsSql(row), tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
+  return new TokenService(blankParamsSql(row), new MemoryLedger(), {
     assetId: 'IFC',
     feeScheduleTtlMs: 0,
   });

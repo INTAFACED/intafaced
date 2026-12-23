@@ -21,10 +21,13 @@ export type ReadFailure = {
 
 type Kind = 'held' | 'offline' | 'silent' | 'down' | 'stale' | 'failed';
 
+/** The venue answers, but the reads it allows for now are used up: the read comes back by itself. */
+export const isReadHeld = (failure: ReadFailure): boolean =>
+  failure.code === READS_HELD || failure.status === 429 || (failure.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined);
+
 function readProblemKind(failure: ReadFailure, offline: boolean): Kind {
   if (offline && (failure.reason === 'unreachable' || failure.code === VENUE_DOWN)) return 'offline';
-  if (failure.code === READS_HELD || failure.status === 429) return 'held';
-  if (failure.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined) return 'held';
+  if (isReadHeld(failure)) return 'held';
   if (failure.code === VENUE_DOWN) return 'down';
   if (failure.code === READ_STALE) return 'stale';
   if (failure.reason === 'unreachable' && failure.status === undefined && failure.code === undefined) return 'silent';

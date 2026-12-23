@@ -63,7 +63,6 @@ import { FreezeService } from './affiliates/freeze-service.js';
 import { SqlAccrualStore } from './affiliates/accrual-store.js';
 import { parseAccrualTierLawJson } from './affiliates/commission-rate-law.js';
 import { parseDmaHierarchyLawJson } from './orgs/dma-hierarchy.js';
-import { createLedgerClient } from './ledger-client.js';
 import { assertArgon2Available, argon2Available, parseBreachedPasswords, useBreachedPasswords } from './auth/passwords.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
@@ -215,8 +214,6 @@ import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
-import { registerAffiliateProducerPayout } from './affiliates/producer-payout.js';
-import { sweepAffiliatePayouts } from './affiliates/payout-settlement.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeXpEvents } from './events.js';
@@ -559,8 +556,6 @@ const accruals = new SqlAccrualStore(sql);
 const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
 const dmaHierarchyLaw = parseDmaHierarchyLawJson(env.IDENTITY_DMA_HIERARCHY_LAW_JSON);
 
-const ledger = env.LEDGER_URL ? createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : undefined;
-
 const vault = bootKycVault(sql, env.IDENTITY_KYC_DOC_KEY);
 const kycUploadCaps = parseKycUploadCaps(env);
 const kycProfile = new KycProfileDesk(sql, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY), {
@@ -767,7 +762,6 @@ export const appRouter = mergeRouters(
     freeze,
     accruals,
     accrualTierLaw,
-    ledger,
     ...(vault ?? {}),
     waitlist,
     actionApprovals,
@@ -1041,7 +1035,6 @@ app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async () => ({
   ...identityReadyHonesty({
     kycDocKey: env.IDENTITY_KYC_DOC_KEY,
-    ledgerUrl: env.LEDGER_URL,
     registrationOpen: env.REGISTRATION_OPEN,
     waitlistEnabled: env.INTAFACED_FLAG_WAITLIST_ENABLED,
     referralQueue: env.INTAFACED_FLAG_REFERRAL_QUEUE,
@@ -1082,14 +1075,6 @@ registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s:
 
 registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure });
 registerGraceClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, controls: founderControls });
-const affiliateSettlement = { freeze, accounts: auth, accruals, accrualTierLaw, programmeDepth, ledger };
-registerAffiliateProducerPayout(app, {
-  ...affiliateSettlement,
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  installRawBody: false,
-});
-
 registerTestAgeDoor(app, {
   open: testAgeDoor,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1514,27 +1499,12 @@ if (referralLapsePeriodSeconds !== undefined && referralLapseSweepSeconds !== un
   }, referralLapseSweepSeconds * 1000).unref();
 }
 
-let payoutSweep: Promise<unknown> | null = null;
-const payoutTimer = setInterval(() => {
-  if (payoutSweep) return;
-  payoutSweep = sweepAffiliatePayouts(affiliateSettlement)
-    .then(({ events, unpaid, errors }) => {
-      if (unpaid + errors.length > 0) app.log.warn({ events, unpaid, errors: errors.map(String) }, 'affiliate.payout_sweep_left_unpaid');
-    })
-    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'affiliate.payout_sweep_failed'))
-    .finally(() => {
-      payoutSweep = null;
-    });
-}, 5_000).unref();
-
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(lapseTimer);
-      clearInterval(payoutTimer);
       await app.close();
       await lapseSweep;
-      await payoutSweep;
       await xpSub.unsubscribe();
       await bus.close();
       await sql.end({ timeout: 5 });

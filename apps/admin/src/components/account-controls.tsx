@@ -14,7 +14,6 @@ import { ControlDesk } from '@/components/control-desk';
 import { AccountClosure } from '@/components/account-closure';
 import { AccountTierPanel } from '@/components/account-tier';
 import { AccountLimits } from '@/components/account-limits';
-import { AccountHolds } from '@/components/account-holds';
 import { AccountArchive } from '@/components/account-archive';
 import { AccountDetails } from '@/components/account-details';
 import { archivedNote } from '@/lib/accounts/archive-copy';
@@ -323,9 +322,6 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
             void inspect().catch(() => setError('The account could not be read again. Inspect the account again.'));
           }}
         />
-      )}
-      {state && area === 'identity' && (
-        <AccountHolds key={`holds:${id.toLowerCase()}`} userId={id} founderId={founderId} readOnly={readOnly} />
       )}
       {state && area === 'identity' && (
         <AccountTierPanel

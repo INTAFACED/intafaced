@@ -8,9 +8,6 @@ import { OutreachError } from './outreach/config.js';
 import { createFounderAuthority, operatorAuthorityFrom } from './outreach/authority.js';
 import { assertIntakeProxyTrusted, createClientIpResolver } from './outreach/client-ip.js';
 import { SqlConsoleModeStore } from './console-mode/store.js';
-import { StaffHoldDesk } from './staff-holds/desk.js';
-import { createStaffHoldLedger } from './staff-holds/ledger.js';
-import { SqlStaffHoldStore } from './staff-holds/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
 import { createReversalLedger } from './ledger-reversals/ledger.js';
 import { SqlReversalStore } from './ledger-reversals/store.js';
@@ -111,20 +108,6 @@ const reconciliationAlerts = crmSql
     })
   : null;
 let reconciliationBus: JetStreamEventBus | null = null;
-const staffHolds = new StaffHoldDesk({
-  store: crmSql ? new SqlStaffHoldStore(crmSql) : undefined,
-  ledger: createStaffHoldLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-  approvals: approvalConsumer,
-  settings: {
-    confirmAccount: env.OPS_STAFF_HOLD_CONFIRM_ACCOUNT ?? null,
-    expiryMaxHours: env.OPS_STAFF_HOLD_EXPIRY_MAX_HOURS ?? null,
-  },
-  now: () => new Date(),
-  onWorkerError: (holdNo, error) => {
-    const code = error instanceof OpsError ? error.code : 'ops.hold_worker_unavailable';
-    app.log.warn({ code, holdNo }, 'Staff hold worker skipped one hold; it retries on the next tick');
-  },
-});
 const ledgerReversals = new LedgerReversalDesk({
   store: crmSql ? new SqlReversalStore(crmSql) : undefined,
   ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
@@ -172,7 +155,6 @@ const appRouter = createOpsRouter(
     hiddenListings: crmSql ? createPgHiddenListings(crmSql) : undefined,
     compliance: crmSql ? createPgComplianceStore(crmSql) : undefined,
     consoleMode: crmSql ? new SqlConsoleModeStore(crmSql) : undefined,
-    staffHolds,
     ledgerReversals,
     homeConfig: homeConfigFromEnv(env),
     valuationPrices: valuationPricesFromEnv(env.OPS_VALUATION_TEST_PRICES, {
@@ -311,23 +293,6 @@ const retentionTimer = setInterval(() => {
 }, 60000);
 retentionTimer.unref();
 
-const holdWarn = (step: string) => (error: unknown) => {
-  const code = error instanceof OpsError ? error.code : 'ops.hold_worker_unavailable';
-  app.log.warn({ code, step }, 'Staff hold worker will retry on the next tick');
-};
-let holdRun: Promise<void> | null = null;
-const holdTimer = setInterval(() => {
-  if (!staffHolds.active || holdRun) return;
-  holdRun = (async () => {
-    await staffHolds.expireDue().catch(holdWarn('expiry'));
-    await staffHolds.resolve().catch(holdWarn('settle'));
-    await staffHolds.recheckLost().catch(holdWarn('recheck'));
-  })().finally(() => {
-    holdRun = null;
-  });
-}, 5000);
-holdTimer.unref();
-
 let reversalRun: Promise<void> | null = null;
 const reversalTimer = setInterval(() => {
   if (!ledgerReversals.active || reversalRun) return;
@@ -350,14 +315,12 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(notificationTimer);
       clearInterval(retentionTimer);
       clearInterval(reconciliationTimer);
-      clearInterval(holdTimer);
       clearInterval(reversalTimer);
       clearInterval(relayTimer);
       await app.close();
       await notificationRun;
       await retentionRun;
       await reconciliationRun;
-      await holdRun;
       await reversalRun;
       await relayRun;
       await reconciliationBus?.close().catch(() => undefined);

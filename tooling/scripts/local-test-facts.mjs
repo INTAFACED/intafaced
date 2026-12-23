@@ -36,25 +36,15 @@ const readJsonOr = (file, fallback) => {
   }
 };
 export const stackRecordsFile = (state) => path.join(state, 'run', 'processes.json');
-export const MAKER_RECORD = 'market-maker';
 export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
-const legacyMarketFile = (state) => path.join(state, 'run', 'market.json');
 
-export function stackRecords(state) {
-  const records = readJsonOr(stackRecordsFile(state), {}) ?? {};
-  if (!records[MAKER_RECORD]) {
-    const legacy = readJsonOr(legacyMarketFile(state), null);
-    if (Number.isInteger(legacy?.pid)) records[MAKER_RECORD] = legacy;
-  }
-  return records;
-}
+export const stackRecords = (state) => readJsonOr(stackRecordsFile(state), {}) ?? {};
 
 export function writeStackRecord(state, name, rec) {
   const records = stackRecords(state);
   if (rec) records[name] = rec;
   else delete records[name];
   writeStackRecords(state, records);
-  if (name === MAKER_RECORD) fs.rmSync(legacyMarketFile(state), { force: true });
   return records;
 }
 
