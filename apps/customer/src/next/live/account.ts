@@ -1,4 +1,3 @@
-import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, decOrNull, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { closableSize, exitOf, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
@@ -155,7 +154,7 @@ function movingNow(get: Get): { in: string; out: string } | null {
   const [coming, going] = [deposits(get), withdrawals(get)];
   if (!has(coming) || !has(going)) return null;
   const total = (rows: readonly { asset: string; amount: string }[]) =>
-    str(sumOf(rows.filter((one) => PAR.has(coinName(one.asset))).map((one) => dec(one.amount) ?? ZERO)));
+    str(sumOf(rows.filter((one) => PAR.has(one.asset)).map((one) => dec(one.amount) ?? ZERO)));
   return {
     in: total(coming.value.filter((one) => one.status === 'confirming')),
     out: total(going.value.filter((one) => one.status === 'pending')),
@@ -433,7 +432,7 @@ export const events: Live<readonly Event[]> = live(whose, (get) =>
         id: one.arrivalId,
         at: Date.parse(one.arrivedAt),
         what: one.kind === 'deposit' ? ('deposit' as const) : ('transfer' as const),
-        words: `${coinName(one.asset)} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
+        words: `${one.asset} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
         market: null,
         amount: one.amount,
         state: 'done' as const,
@@ -442,7 +441,7 @@ export const events: Live<readonly Event[]> = live(whose, (get) =>
         id: `withdrawal:${one.nonce}`,
         at: Date.parse(one.askedAt),
         what: 'withdrawal' as const,
-        words: `${coinName(one.asset)} withdrawn`,
+        words: `${one.asset} withdrawn`,
         market: null,
         amount: `-${one.amount}`,
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
@@ -471,32 +470,22 @@ export const events: Live<readonly Event[]> = live(whose, (get) =>
 
 // ---------------------------------------------------------------- holdings
 
-/** The exchange keeps spot and futures dollars apart; for a person they are one coin in one place. */
-function byCoin(rows: readonly { asset: string; total: string }[]): { asset: string; total: string }[] {
-  const coins = new Map<string, string>();
-  for (const { asset, total } of rows) {
-    const [coin, before] = [coinName(asset), coins.get(coinName(asset))];
-    coins.set(coin, before === undefined ? total : str(add(dec(before) ?? ZERO, dec(total) ?? ZERO)));
-  }
-  return [...coins].map(([asset, total]) => ({ asset, total }));
-}
-
 /** What lies in the trading account. The coins in the wallet itself aren't in it yet: `where` says so on every row. */
 export const holdings: Live<readonly Holding[]> = live(whose, (get) => {
   const prices: Known<Readonly<Record<string, { mark: string; change24h: string | null }>>> = get(quotes);
   const priced = prices.is === 'known' || prices.is === 'old' ? prices.value : {};
   return map(balances(get), (rows) =>
-    byCoin(rows).map(({ asset, total }): Holding => {
-      const market = priced[`${asset}-USDC`];
-      const price = PAR.has(asset) ? '1' : (market?.mark ?? null);
-      const amount = dec(total);
+    rows.map((one): Holding => {
+      const market = priced[`${one.asset}-USDC`];
+      const price = PAR.has(one.asset) ? '1' : (market?.mark ?? null);
+      const amount = dec(one.total);
       const at = dec(price);
       return {
-        asset,
+        asset: one.asset,
         name: null,
-        amount: total,
+        amount: one.total,
         price,
-        value: amount === null || at === null ? null : positionValue({ size: total, markPrice: price! }),
+        value: amount === null || at === null ? null : positionValue({ size: one.total, markPrice: price! }),
         change24h: market?.change24h ?? null,
         where: 'trading',
       };

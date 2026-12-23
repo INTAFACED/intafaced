@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { coinName } from '@intafaced/contracts/coin-name';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { isNotOfferedError } from './venue-capabilities.js';
@@ -167,7 +166,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       cells: {
         record: x.kind,
         id: x.arrivalId,
-        asset: coinName(x.asset),
+        asset: x.asset,
         amount: money(x.amount),
         direction: 'in',
         status: 'credited',
@@ -179,12 +178,12 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       cells: {
         record: 'withdrawal',
         id: w.nonce,
-        asset: coinName(w.asset),
+        asset: w.asset,
         amount: money(w.amount),
         direction: 'out',
         status: w.status,
         fee: w.fee.known ? money(w.fee.value) : '',
-        fee_asset: w.fee.known ? coinName(w.asset) : '',
+        fee_asset: w.fee.known ? w.asset : '',
         source_ref: w.txHash ?? w.nonce,
       },
     })),

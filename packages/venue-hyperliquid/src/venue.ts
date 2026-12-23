@@ -877,7 +877,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             throw refusal(
               venueId,
               'not_offered',
-              "only the perpetual account's USDC can be withdrawn here; move spot funds to the perpetual account first",
+              `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
             );
         }
         if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a withdrawal must be positive');
@@ -915,7 +915,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       case 'usd_send': {
         if (account.subAccount !== null)
           throw refusal(venueId, 'not_offered', 'a send from a sub-account is not offered: move the funds to the main account first');
-        if (intent.asset !== PERP_COLLATERAL_ASSET) throw refusal(venueId, 'not_offered', "only the perpetual account's USDC is sent here");
+        if (intent.asset !== PERP_COLLATERAL_ASSET)
+          throw refusal(venueId, 'not_offered', `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) is sent here`);
         if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a send must be positive');
         const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
         if (problem) throw refusal(venueId, 'venue_rejected', `send: ${problem}`);
@@ -1064,7 +1065,11 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       }
       case 'sub_account_transfer': {
         if (intent.asset !== PERP_COLLATERAL_ASSET)
-          throw refusal(venueId, 'not_offered', "only the perpetual account's USDC moves between the main account and a sub-account here");
+          throw refusal(
+            venueId,
+            'not_offered',
+            `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) moves between the main account and a sub-account here`,
+          );
         const sub = typeof intent.subAccount === 'string' ? intent.subAccount.toLowerCase() : '';
         if (!/^0x[0-9a-f]{40}$/.test(sub))
           throw refusal(venueId, 'venue_rejected', "a transfer names the sub-account by the venue's address for it");

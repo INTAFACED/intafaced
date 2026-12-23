@@ -1,4 +1,3 @@
-import { coinName } from '@intafaced/contracts/coin-name';
 import { DEFAULT_LOCALE, createTranslator, hasCatalog, isMessageKey, type ParamValue } from '@intafaced/i18n';
 import type { Notification } from '../store.js';
 
@@ -11,8 +10,7 @@ export interface RenderedCopy {
 function toParamValues(params: Record<string, unknown>): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
   for (const [key, value] of Object.entries(params)) {
-    if (typeof value === 'string') out[key] = coinName(value);
-    else if (typeof value === 'number' || typeof value === 'bigint') {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') {
       out[key] = value;
     } else if (value === null || value === undefined) {
       out[key] = '—';
