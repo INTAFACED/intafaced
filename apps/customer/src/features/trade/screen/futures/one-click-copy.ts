@@ -4,8 +4,8 @@ export const oneClickCopy = defineCopy('trade.futures.venue.one_click', {
   'One-click': 'One-click',
   'One-click trading': 'One-click trading',
   'One-click on': 'One press sends when the key ends in “now”.',
-  'Waits for session': 'Not active yet: start a trading session first.',
-  'Waits for fee': 'Not active yet: allow our builder fee in your next review.',
+  'Waits for session': 'Not active: start a trading session first.',
+  'Waits for fee': 'Not active: allow our builder fee in your next review.',
   'Waits for limits': 'Not active: your own limits are reached or can’t be read.',
   'Turn on title': 'Turn on one-click trading for perpetuals?',
   'Turn on says':
