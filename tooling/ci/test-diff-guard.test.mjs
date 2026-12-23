@@ -70,6 +70,12 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
     'deleted with no source of its name: a finding, never a pass by silence',
   );
   eq(judge([{ path: 'a/x.ts', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }]).length, 0, 'non-test ignored');
+  const own = (path, all) => judge([{ path, status: 'D', removed: [], added: [], sourceExists: true }], { all }).length;
+  eq(own('tooling/ci/why-red.test.mjs'), 0, "the factory's own test goes without a line");
+  eq(own('tooling/ci/why-red.test.mjs', true), 1, 'and is still asked about when it failed before');
+  for (const lock of ['merge-seal', 'custody-scan', 'journey-list-guard', 'fabricated-money-scan', 'launch-custody'])
+    eq(own(`tooling/ci/${lock}.test.mjs`), 1, `a guard's own test is judged like the product's: ${lock}`);
+  eq(own('services/svc-ledger/src/post.test.ts'), 1, 'and so is a product test');
   eq(DECLARED.test('Why\n\nTest-change: removed the legacy vue snapshot test'), true, 'declared line');
   eq(DECLARED.test('Test-change: n/a'), false, 'declaration needs a real reason');
 });
@@ -81,6 +87,15 @@ test('check 7: the log reader and the match against earlier failures', () => {
   const failures = read.files.map((file) => ({ sha: 'a'.repeat(40), job: 'Tests (changed)', packages: read.packages, file }));
   eq(gotGreen(['services/svc-quant/src/edge-trust.test.ts'], failures).length, 1, 'planted: deleted after it failed: fails');
   eq(gotGreen(['services/svc-tax/src/edge-trust.test.ts'], failures).length, 0, 'same name, another package: not this failure');
+  const tooling = failedInLog('2026-12-23T01:00:00.0Z   ✖ names the red step  (tooling/ci/why-red.test.mjs:12:1)\n').files;
+  eq(
+    gotGreen(
+      ['tooling/ci/why-red.test.mjs'],
+      tooling.map((file) => ({ sha: 'a', job: 'Tooling tests (1/4)', packages: [], file })),
+    ).length,
+    1,
+    "planted: the factory's own test deleted after it failed: fails",
+  );
   eq(gotGreen(['services/svc-quant/src/engine/bars.test.ts'], failures).length, 0, 'a test that did not fail: no finding');
 });
 
@@ -101,6 +116,7 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
           { id: 20, name: 'Tests (changed)', conclusion: 'failure' },
           { id: 21, name: 'Doctrine gates', conclusion: 'failure' },
           { id: 22, name: 'Tests (3/16)', conclusion: 'success' },
+          { id: 23, name: 'Tooling tests (1/4)', conclusion: 'success' },
         ],
       };
     throw new Error(`unexpected ${path}`);

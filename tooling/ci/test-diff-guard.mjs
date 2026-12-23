@@ -35,9 +35,16 @@ const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*(
 export const UNDECLARED_HINT =
   'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Rules from main job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
+// The factory's own tests go with what they test, and need no line (Nino, 23 Dec 2026, project-state#5338). One that guards
+// money, sign-in, permissions, secrets, the launch or main is judged like the product's.
+const OWN = /^(?:tooling|\.github)\//;
+const LOCK =
+  /money|ledger|custody|secret|gitleaks|kill-?switch|screening|boundary|migration|journey|launch|critical|seal|verdict|trust|workflow-writes|diff-guard|rules-from-main|base-failures|founder|identity|device|state|order|venue|audit/;
+export const goesFreely = (path) => OWN.test(path) && !LOCK.test(path);
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
-export function judge(changes) {
+// `all`: also what goes freely, to ask whether it failed before it went.
+export function judge(changes, { all = false } = {}) {
   const problems = [];
   for (const c of changes) {
     if (PW_CONFIG.test(c.path) && c.status === 'M') {
@@ -46,7 +53,9 @@ export function judge(changes) {
       continue;
     }
     if (!TEST_FILE.test(c.path)) continue;
+    const free = !all && goesFreely(c.path);
     if (c.status === 'D') {
+      if (free) continue;
       if (BROWSER_TEST.test(c.path)) problems.push({ path: c.path, why: 'journey or harness file deleted' });
       else if (c.sourceExists) problems.push({ path: c.path, why: 'test file deleted while the code it tests still exists' });
       else if (!c.sourceDeleted)
@@ -60,7 +69,7 @@ export function judge(changes) {
       if (SKIP.test(withoutProbedSkip(l, c.text ?? c.added.join('\n'))))
         problems.push({ path: c.path, why: `skip/todo/only added: ${l.trim().slice(0, 100)}` });
     }
-    if (c.status === 'M') {
+    if (c.status === 'M' && !free) {
       const lost = count(c.removed) - count(c.added);
       if (lost > 0)
         problems.push({
@@ -107,6 +116,8 @@ export function failedInLog(log) {
     if (failed) for (const t of failed[1].split(/[\s,]+/)) if (t.endsWith('#test')) packages.add(t.slice(0, -5).replace(/^@[^/]+\//, ''));
     const fail = /(?:^|[: ])FAIL {2}(\S+)/.exec(l);
     if (fail && TEST_FILE.test(fail[1])) files.add(fail[1].replace(/^\.\//, ''));
+    const tooling = /^\s*✖ .*?\b(tooling\/[\w./-]+\.test\.mjs)/.exec(l);
+    if (tooling) files.add(tooling[1]);
   }
   return { packages: [...packages], files: [...files] };
 }
@@ -142,7 +153,7 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
     if (run.head_sha === headSha || run.head_repository?.full_name !== headRepo) continue;
     const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, api)) ?? [];
     for (const job of jobs) {
-      if (!job.name.startsWith('Tests (') || job.conclusion !== 'failure') continue;
+      if (!/^(?:Tooling tests|Tests) \(/.test(job.name) || job.conclusion !== 'failure') continue;
       const { packages, files } = failedInLog(await text(`/repos/${repo}/actions/jobs/${job.id}/logs`));
       for (const file of files) out.push({ sha: run.head_sha, job: job.name, packages, file });
     }
@@ -224,7 +235,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const changes = collect(base);
   const problems = judge(changes);
   const loosened = [
-    ...new Set([...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path)).map((c) => c.path), ...problems.map((p) => p.path)]),
+    ...new Set([
+      // Our own test that leaves together with its script wasn't taken out to get green.
+      ...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path) && !(goesFreely(c.path) && c.sourceDeleted)).map((c) => c.path),
+      ...judge(changes, { all: true }).map((p) => p.path),
+    ]),
   ];
   let green = [];
   if (loosened.length && process.env.PR_HEAD_REF && process.env.GITHUB_REPOSITORY) {
@@ -240,7 +255,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       );
       green = gotGreen(loosened, failures);
       console.log(
-        `earlier heads read: ${new Set(failures.map((f) => f.sha)).size} with a failed Tests job; ${green.length} deleted or loosened test(s) failed there`,
+        `earlier heads read: ${new Set(failures.map((f) => f.sha)).size} with a failed test job; ${green.length} deleted or loosened test(s) failed there`,
       );
     } catch (e) {
       green = [
