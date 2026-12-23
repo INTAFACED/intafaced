@@ -207,6 +207,20 @@ describe('a webhook prepares an order only for a person who may place a trade or
     expect(w.children).toEqual([{ businessId: `signal-order:${HOOK}:a-pick`, webhookId: HOOK }]);
   });
 
+  it('refuses an alert to a paused webhook as trade.signal_paused (409): no order', async () => {
+    const w = world({ liveTier: 'basic', hook: { state: 'paused' } });
+    const out = await w.alert('a-paused');
+    expect(out).toMatchObject({ status: 409, body: { code: 'trade.signal_paused' } });
+    expect(w.orders).toEqual([]);
+  });
+
+  it('refuses an alert to an ended webhook as trade.signal_webhook_ended (410): no order', async () => {
+    const w = world({ liveTier: 'basic', hook: { state: 'ended' } });
+    const out = await w.alert('a-ended');
+    expect(out).toMatchObject({ status: 410, body: { code: 'trade.signal_webhook_ended' } });
+    expect(w.orders).toEqual([]);
+  });
+
   it("prepares nothing once the webhook's life is over, though its row still reads active", async () => {
     const w = world({ liveTier: 'basic', hook: { grant_expires_at: new Date('2026-11-07T11:59:59Z') } });
     const out = await w.alert('a-expired');
