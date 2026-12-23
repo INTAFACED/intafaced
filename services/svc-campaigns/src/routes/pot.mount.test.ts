@@ -4,6 +4,7 @@ import { partial } from '@intafaced/service-kit/testing';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { CAMPAIGNS_OPS_POT_APPROVE, CAMPAIGNS_OPS_POT_REQUEST } from '@intafaced/contracts/campaigns-pot-procedures';
+import type { CampaignService } from '../campaigns.js';
 import { CampaignsError } from '../codes.js';
 import { createCampaignsRouter, type CampaignServices } from '../router.js';
 import { TaskService } from '../tasks.js';
@@ -152,5 +153,20 @@ describe('ops.pot.request through the real TaskService', () => {
       expect(err.code).toBe('BAD_REQUEST');
       expect(err.message).toContain('[campaigns.number_on_wire]');
     }
+  });
+});
+
+describe('participation.join, mounted from its record', () => {
+  // Catches: a live campaign of a kind nothing runs refuses with a code the record does not declare, so a caller that
+  // trusts the record's list has no words for it; the Postgres suite calls the service and never meets the record.
+  it('the refusal for a kind nothing runs keeps its declared code and status', async () => {
+    const campaigns = partial<CampaignService>({
+      join: async () => {
+        throw new CampaignsError('owner.decision', 'TEST refused');
+      },
+    });
+    const api = createCampaignsRouter(partial<CampaignServices>({ campaigns })).createCaller(caller({ scopes: ['campaigns:write'] }));
+    const err = await refusalOf(api.participation.join({ campaignId: 'cmp_TEST' }));
+    expect(err).toMatchObject({ code: 'PRECONDITION_FAILED', message: expect.stringContaining('[owner.decision]') });
   });
 });

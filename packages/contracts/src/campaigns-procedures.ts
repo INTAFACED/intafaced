@@ -196,6 +196,7 @@ export const CAMPAIGNS_PARTICIPATION_JOIN = defineProcedure({
     'campaigns.region_blocked',
     'campaigns.seats_full',
     'campaigns.timezone_unset',
+    'owner.decision',
   ),
   input: campaignJoinInputSchema,
   output: campaignJoinResultSchema,
