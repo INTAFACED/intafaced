@@ -725,7 +725,16 @@ function ConvertCard({
             </div>
 
             {insufficient ? (
-              <SheetNotice role="alert" testId="cvt-short" marks={{ 'data-refusal': 'refused' }}>
+              <SheetNotice
+                role="alert"
+                testId="cvt-short"
+                marks={{ 'data-refusal': 'refused' }}
+                keys={
+                  <Key variant="line" href={`/uc/recharge?asset=${encodeURIComponent(from)}`}>
+                    {t('Deposit {asset}', { asset: from })}
+                  </Key>
+                }
+              >
                 {shortText}
               </SheetNotice>
             ) : null}

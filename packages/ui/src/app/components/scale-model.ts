@@ -24,15 +24,21 @@ const route = (vertices: readonly Vertex[]) => vertices.map((p, i) => (i ? 'L' :
 
 /** A swing closer than this to the next one can't be told from it: the chart then draws the average between them. */
 const SWING_PX = 16;
+/** Swings of an eighth of the height are told apart from closer by. Nearer than this they are a barcode. */
+const SMALL_SWING_PX = 6;
+/** A price that only steps to and fro keeps its true size: the height then stands for this part of the price, or five of its ranges. */
+const STEP_SHARE = 20n;
+const STEP_RANGES = 5n;
+const STEP_SLOTS = 40;
 
-function swingsOf(levels: readonly number[]) {
-  const half = (Math.max(...levels) - Math.min(...levels)) / 2;
-  if (half === 0) return 0;
+function swingsOf(levels: readonly number[], share: number) {
+  const size = (Math.max(...levels) - Math.min(...levels)) * share;
+  if (size === 0) return 0;
   let count = 0,
     from = levels[0] ?? 0,
     way = 0;
   for (const level of levels) {
-    if (way === 0 ? Math.abs(level - from) >= half : (level - from) * way <= -half) {
+    if (way === 0 ? Math.abs(level - from) >= size : (level - from) * way <= -size) {
       way = Math.sign(level - from);
       from = level;
       count++;
@@ -92,7 +98,7 @@ export function scaleModel(
     interval,
     chartValue,
     baseline = 'auto',
-    quietBelow = 0n,
+    quietBelow,
   }: {
     width: number;
     interval?: number;
@@ -133,8 +139,38 @@ export function scaleModel(
     runFor[i] = runs.length - 1;
   }
   if (high === undefined || low === undefined) return null;
+  const x = (i: number) => xs[i] ?? 0;
+  const end = x(points.length - 1);
+  const range = fixed(high) - fixed(low);
+  const traded = points.flatMap((p, i) =>
+    p.value === null ? [] : [{ i, value: p.value, high: p.high ?? p.value, low: p.low ?? p.value }],
+  );
+  const market = kind === 'market' && timed && traded.length > 1;
+  const part = (v: string) => fraction(fixed(v) - fixed(low), range);
+  const swings = market
+    ? swingsOf(
+        traded.flatMap((p) => [part(p.high), part(p.low), part(p.value)]),
+        1 / 2,
+      )
+    : 0;
+  const small =
+    market && quietBelow === undefined
+      ? swingsOf(
+          traded.map((p) => part(p.value)),
+          1 / 8,
+        )
+      : 0;
+  const choppy = swings * SWING_PX > width || small * SMALL_SWING_PX > width;
+  // It stood at so few prices that a step between two of them would fill the height.
+  const steps = market && new Set(traded.map((p) => fixed(p.value))).size * STEP_SLOTS <= points.length;
   // A range under one part in `quietBelow` of the price keeps its true small size in place of the full height.
-  const spare = quietBelow === 0n ? 0n : max(0n, abs(fixed(high)) / quietBelow - (fixed(high) - fixed(low))) / 2n;
+  const shown =
+    quietBelow !== undefined
+      ? abs(fixed(high)) / quietBelow
+      : choppy || steps
+        ? min(abs(fixed(high)) / STEP_SHARE, range * STEP_RANGES)
+        : 0n;
+  const spare = max(0n, shown - range) / 2n;
   const lo = fixed(low) - spare,
     hi = fixed(high) + spare;
   const level = (v: bigint) => 92 - 84 * fraction(v - lo, hi - lo);
@@ -153,7 +189,6 @@ export function scaleModel(
   const signal = baseVal === null ? null : baseVal < lo ? 100 : baseVal > hi ? 0 : level(baseVal);
   const hasAbove = baseVal !== null && points.some((p) => p.value !== null && fixed(p.value) > baseVal);
   const allAbove = hasAbove && baseVal !== null && points.every((p) => p.value === null || fixed(p.value) > baseVal);
-  const x = (i: number) => xs[i] ?? 0;
   const nearest = (at: number) => {
     let l = 0,
       r = xs.length - 1;
@@ -267,13 +302,8 @@ export function scaleModel(
       area: single ? '' : crest + 'L' + n1(x(b)) + ' 100L' + n1(x(a)) + ' 100Z',
     };
   });
-  const known = points.flatMap((p, i) =>
-    p.value === null ? [] : [{ x: x(i), y: y(p.value), top: y(p.high ?? p.value), bottom: y(p.low ?? p.value) }],
-  );
-  const end = x(points.length - 1);
-  const market = kind === 'market' && timed && known.length > 1;
+  const known = traded.map((p) => ({ x: x(p.i), y: y(p.value), top: y(p.high), bottom: y(p.low) }));
   const slots = Math.max(4, Math.floor((width * (end - (known[0]?.x ?? 0))) / 1000 / SWING_PX));
-  const choppy = market && swingsOf(known.flatMap((p) => [p.top, p.bottom, p.y])) * SWING_PX > width;
   let face = paths.map((p) => p.area).join(''),
     held = '',
     band = '',
