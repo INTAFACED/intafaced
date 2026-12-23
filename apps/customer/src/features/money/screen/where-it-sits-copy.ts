@@ -165,7 +165,7 @@ export const whereCopy = defineCopy('money.where', {
   'Connect first': 'Connect your wallet to see what it holds and your venue account.',
   'Holdings change rule': 'Worked out from your balances, trades, funding, deposits and withdrawals, at published prices.',
   'Holdings change then unknown':
-    '“Not known” means the venue didn’t list everything that changed this amount, or that you had a position open at that moment.',
+    '“Not known” means some of what changed this amount isn’t in the lists we read, or you had a position open at that moment.',
   'Holdings change credits unavailable': 'The venue did not report its credits from outside, so starting amounts cannot be worked out.',
   Reading: 'Reading…',
   'Trading unread': 'Your trading account can’t be read right now.',
