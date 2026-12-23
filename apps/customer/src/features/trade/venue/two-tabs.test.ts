@@ -59,6 +59,7 @@ async function holdingTab(store: ReturnType<typeof tabStorage>, userId = 'user-1
   return bindLiveKey(userId, view, made, store)!;
 }
 
+/** Where an answer is expected no wait is given, so the test waits as long as the app: a busy computer can need more than 50 ms for one. */
 describe('two tabs of one tester share the one session key', () => {
   it('a second tab gets the live key from the first, with no new approval, and numbers its orders in its own lane', async () => {
     const channel = browser();
@@ -67,7 +68,7 @@ describe('two tabs of one tester share the one session key', () => {
     const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
 
-    const keyB = await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabB, waitMs: 50 });
+    const keyB = await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabB });
     expect(keyB).toMatchObject({
       address: keyA.address,
       privateKey: keyA.privateKey,
@@ -82,11 +83,11 @@ describe('two tabs of one tester share the one session key', () => {
     expect(orderKey('user-1', 'fam.1', 1, keyB!.lane)).toBe('order:user-1:session:fam.1:1-1');
 
     const tabC = tabStorage();
-    expect((await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabC, waitMs: 50 }))?.lane).toBe('2');
+    expect((await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabC }))?.lane).toBe('2');
     stop();
     const stopB = answerSessionKeyAsks({ open: channel, store: tabB });
     const tabD = tabStorage();
-    expect((await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabD, waitMs: 50 }))?.lane).toBe('1.1');
+    expect((await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabD }))?.lane).toBe('1.1');
     stopB();
   });
 
@@ -108,7 +109,7 @@ describe('two tabs of one tester share the one session key', () => {
       hold: vi.fn<SessionStartDeps['hold']>(),
       forget: vi.fn<SessionStartDeps['forget']>(),
       store: tabB,
-      join: (address: string, session: string) => keyFromOtherTab('user-1', address, session, { open: channel, store: tabB, waitMs: 50 }),
+      join: (address: string, session: string) => keyFromOtherTab('user-1', address, session, { open: channel, store: tabB }),
     };
     expect(await startSession(d)).toEqual({ kind: 'joined' });
     expect(d.sessions.start).not.toHaveBeenCalled();
@@ -137,7 +138,7 @@ describe('two tabs of one tester share the one session key', () => {
     const other = 'session-key:user-1:hyperliquid-testnet:fam-b.1';
     expect(await keyFromOtherTab('user-1', keyA.address, other, { open: channel, store: tabStorage(), waitMs: 50 })).toBeNull();
     expect(heard.filter((m) => (m as { type: string }).type === 'give')).toEqual([]);
-    expect(await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabStorage(), waitMs: 50 })).not.toBeNull();
+    expect(await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabStorage() })).not.toBeNull();
     const said = JSON.stringify(heard);
     expect(said).toContain('"give"');
     expect(said).not.toContain(keyA.privateKey.slice(2));

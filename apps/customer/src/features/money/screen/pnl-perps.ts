@@ -68,9 +68,11 @@ export function perpBook(positions: readonly PerpPosition[], fills: readonly Per
   const open: PerpOpen[] = positions
     .filter((p) => (dec(p.size) ?? 0n) !== 0n)
     .map((p) => {
-      const cost = product(p.size, p.entryPrice);
       const worth = product(p.size, p.markPrice);
       const unrealised = dec(p.unrealisedPnl) ?? 0n;
+      // External: Hyperliquid rounds the entry price it reports, and takes the worth and the result from the exact one. So size
+      // times that price is up to 0.39 USDC off in packages/venue-hyperliquid/recordings, and the exact cost follows from those two.
+      const cost = worth === null ? null : p.side === 'long' ? worth - unrealised : worth + unrealised;
       const share = cost === null || cost === 0n ? null : ratio(unrealised, cost < 0n ? -cost : cost);
       return {
         symbol: p.symbol,

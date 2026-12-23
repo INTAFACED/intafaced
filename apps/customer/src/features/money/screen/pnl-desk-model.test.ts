@@ -141,7 +141,7 @@ const HELD: AssetPnl = {
   reason: null,
 };
 const FILL = { side: 'sell' as const, builderFee: '0.0001', feeAsset: 'USDC', filledAt: AT };
-const POSITION = { side: 'long' as const, size: '1', entryPrice: '1', markPrice: '1', leverageBps: 10_000 };
+const POSITION = { size: '1', entryPrice: '1', leverageBps: 10_000 };
 
 function page(seed: number, price = seed) {
   const { next, usd } = amounts(seed);
@@ -149,8 +149,22 @@ function page(seed: number, price = seed) {
   const coins = ['BTC', 'ETH', 'SOL', 'DOGE'].slice(0, 1 + next(4));
   const some = <T>(most: number, one: (coin: string) => T) => Array.from({ length: next(most) }, () => one(coins[next(coins.length)]!));
   const paid = () => usd().replace('-', '');
-  const sales = some(6, (coin) => ({ ...SALE, assetId: asAssetId(coin), realizedUsd: usd() }));
-  const assets = some(4, (asset) => ({ ...HELD, asset, unrealisedUsd: moves.usd() }));
+  // What is worth something or was received, down to nearly nothing, and what it cost.
+  const row = (draw: (below: number) => number, result: string) => {
+    const worth = BigInt(draw(draw(2) * 9_000_000 + 100)) * 10n ** 14n;
+    const cost = worth - dec(result)!;
+    return cost < 0n ? { worth: str(worth - cost), cost: '0' } : { worth: str(worth), cost: str(cost) };
+  };
+  const sales = some(6, (coin) => {
+    const realizedUsd = usd();
+    const { worth, cost } = row(next, realizedUsd);
+    return { ...SALE, assetId: asAssetId(coin), realizedUsd, proceedsUsd: worth, costUsd: cost };
+  });
+  const assets = some(4, (asset) => {
+    const unrealisedUsd = moves.usd();
+    const { worth, cost } = row(moves.next, unrealisedUsd);
+    return { ...HELD, asset, unrealisedUsd, valueUsd: worth, costUsd: cost };
+  });
   const fills = some(9, (coin) => ({
     ...FILL,
     fillId: String(next(1e9)),
@@ -158,7 +172,13 @@ function page(seed: number, price = seed) {
     venueFee: paid(),
     realisedPnl: usd(),
   }));
-  const positions = some(4, (coin) => ({ ...POSITION, symbol: `${coin}-PERP`, unrealisedPnl: moves.usd() }));
+  const positions = some(4, (coin) => ({
+    ...POSITION,
+    side: moves.next(2) === 0 ? ('long' as const) : ('short' as const),
+    symbol: `${coin}-PERP`,
+    markPrice: str(BigInt(4_000_000 + moves.next(9_000_000)) * 10n ** 14n),
+    unrealisedPnl: moves.usd(),
+  }));
   const book = perpBook(positions, fills, new Set(fills.map((f) => f.symbol)));
   const funding = { kind: 'value' as const, usd: usd(5) };
   const perps = perpFigures('read', book, funding);
@@ -233,6 +253,36 @@ describe('the cents on Profit and loss', () => {
       cents.assets.forEach((a, i) => near(a.unrealisedUsd!, assets[i]!.unrealisedUsd!));
       cents.sales.forEach((s, i) => near(s.realizedUsd!, sales[i]!.realizedUsd!));
     }
+  });
+
+  // Catches: a result that takes a cent for the sums of the page and no longer is what its own row makes: Worth now less Cost,
+  // or Received less Cost (#16829, seen on the beta). The sums above hold just as well with such a row.
+  it('writes every row as cost and result that make its worth, also for a short and for next to nothing', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const { cents, assets, sales, book } = page(seed);
+      const row = (from: string, less: string, result: string, exact: readonly [string, string]) => {
+        expect(readUsd(from) - readUsd(less), `${seed}: ${from} less ${less}`).toBe(readUsd(result));
+        for (const [i, usd] of [from, less].entries()) {
+          const off = dec(usd)! - dec(exact[i]!)!;
+          expect(dec(usd)! >= 0n && off * 2n < 3n * CENT && off * -2n < 3n * CENT, `${seed}: ${exact[i]} written as ${usd}`).toBe(true);
+        }
+      };
+      cents.assets.forEach((a, i) => row(a.valueUsd!, a.costUsd!, a.unrealisedUsd!, [assets[i]!.valueUsd!, assets[i]!.costUsd!]));
+      cents.sales.forEach((s, i) => row(s.proceedsUsd!, s.costUsd!, s.realizedUsd!, [sales[i]!.proceedsUsd, sales[i]!.costUsd]));
+      cents.open.forEach((p, i) => {
+        const [worth, cost] = [book.open[i]!.worthUsd!, book.open[i]!.costUsd!];
+        if (p.side === 'long') row(p.worthUsd!, p.costUsd!, p.unrealisedUsd, [worth, cost]);
+        else row(p.costUsd!, p.worthUsd!, p.unrealisedUsd, [cost, worth]);
+      });
+    }
+  });
+
+  // Catches: Cost taken from the entry price as the exchange reports it, which is rounded: 0.39 USDC off here, so cost and
+  // result don't make the worth. Both are amounts of the same position, so no type tells them apart.
+  it('takes the cost of a position from its exact worth and result', () => {
+    const sui = { ...POSITION, side: 'long' as const, symbol: 'SUI-PERP', size: '65564', entryPrice: '0.69322' };
+    const [open] = perpBook([{ ...sui, markPrice: '0.66253', unrealisedPnl: '-2012.553223' }], [], new Set()).open;
+    expect(open).toMatchObject({ worthUsd: '43438.11692', costUsd: '45450.670143' });
   });
 
   // Catches: the result of a closed trade that changes by a cent whenever the price of an open position moves.
