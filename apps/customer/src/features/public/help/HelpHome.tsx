@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
 import {
   BentoGrid,
@@ -27,6 +28,7 @@ import { useSession } from '../../session';
 import { FailureNote, Waiting } from '../../more';
 import { helpCentreSwitchedOff, useHelpCentre } from '../help-centre';
 import { helpHref } from '../help-guards';
+import { usePublishedAnswers } from '../published-help';
 import { helpCategoryHref, type HelpLibraryPath } from '../help-library';
 import { HostDispatch } from '../HostDispatch';
 import { AskAPerson, AskUs, MyRequests, OfficialCheck, TalkToAPerson, useMyRequests, useServiceStatus } from './HelpPanels';
@@ -40,9 +42,8 @@ import {
   sectionLine,
   topicIcon,
   usePerson,
-  usePublishedAnswers,
-  useRankedIds,
   useTopics,
+  wordsHeld,
   type Answer,
   type Person,
   type Topic,
@@ -365,18 +366,18 @@ export function HelpBrowse({ topic, place }: { topic?: (reads: HelpReads) => Rea
   useTimeout(() => setAsked(query), query === asked ? null : SEARCH_PAUSE_MS, query);
   const read = published.resource;
   const off = helpCentreSwitchedOff(helpCentre, read.status === 'failed' ? read.failure : null);
-  const ranked = useRankedIds(asked, !off && read.status === 'ready');
   const shelf = topics.resource.status === 'ready' ? topics.resource.data.categories : [];
   const answers = read.status === 'ready' ? read.data.map((article) => answerOf(article, shelf)) : [];
-  const found = matchingAnswers(answers, query, ranked.status === 'ready' && asked === query ? ranked.data : []);
-  const settled = asked === query && ranked.status !== 'loading';
-  const missed = query !== '' && read.status === 'ready' && found.length === 0 && settled;
+  const found = matchingAnswers(answers, query);
+  const missed = query !== '' && read.status === 'ready' && found.length === 0 && asked === query;
   const opened = (answer: Answer) => {
     const id = answer.article.id;
+    const words = wordsHeld(query, answer);
+    if (!words || isPersonalText(query)) return;
     void api.call(SUPPORT_KB_SEARCH_CLICK, {
       articleId: id,
-      query,
-      clientRequestId: `kb-click:${utcDay(Date.now())}:${id}:${query.toLocaleLowerCase()}`.slice(0, QUERY_MAX),
+      query: words,
+      clientRequestId: `kb-click:${utcDay(Date.now())}:${id}:${words}`.slice(0, QUERY_MAX),
     });
   };
   const figures = (
@@ -530,13 +531,6 @@ export function HelpBrowse({ topic, place }: { topic?: (reads: HelpReads) => Rea
           <Waiting label={t('loadingAnswers')} />
         </div>
       )}
-      {settled && ranked.status === 'failed' && (
-        <div className="app-panel__body">
-          <p className="app-label app-t2" role="status" data-testid="help-search-unranked">
-            {t('searchUnread')}
-          </p>
-        </div>
-      )}
       {found.length > 0 && <AnswerRows answers={found} label={t('matching')} onOpen={opened} />}
     </Panel>
   );
@@ -613,11 +607,6 @@ export function HelpBrowse({ topic, place }: { topic?: (reads: HelpReads) => Rea
     const deskResults = (
       <Pane title={t('matching')} count={found.length > 0 ? answerCount(t, found.length) : undefined} flush testId="help-matches">
         {found.length === 0 && <Waiting label={t('loadingAnswers')} />}
-        {settled && ranked.status === 'failed' && (
-          <p className="app-label app-t2 help-pad" role="status" data-testid="help-search-unranked">
-            {t('searchUnread')}
-          </p>
-        )}
         {found.length > 0 && <AnswerTable answers={found} topics={shelf} label={t('matching')} onOpen={opened} />}
       </Pane>
     );
@@ -654,7 +643,7 @@ function closest(answers: readonly Answer[], query: string): Answer[] {
     .toLocaleLowerCase()
     .split(/\s+/)
     .filter((word) => word.length > 2);
-  const shared = (answer: Answer) => words.filter((word) => matchingAnswers([answer], word, []).length > 0).length;
+  const shared = (answer: Answer) => words.filter((word) => matchingAnswers([answer], word).length > 0).length;
   return answers
     .map((answer, place) => ({ answer, place, shared: shared(answer) }))
     .sort((a, b) => b.shared - a.shared || a.place - b.place)

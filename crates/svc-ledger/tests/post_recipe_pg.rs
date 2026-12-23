@@ -2159,13 +2159,14 @@ const CHAIN_OUT: &str =
 const SECOND_OUT: &str =
     "base-sepolia:0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:1";
 
+/// No service may post most payment recipes, so these tests book them with the shared secret, which names no service.
 fn pay_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
         &db,
         &Setup {
-            mode: Some(Mode::Keypair),
-            services: &["svc-pay", "svc-bank"],
+            mode: Some(Mode::Dual),
+            services: &["svc-bank"],
             custody_on,
         },
     );
@@ -2173,7 +2174,7 @@ fn pay_door(custody_on: bool) -> Option<(TestDb, Kit)> {
 }
 
 fn pay(k: &Kit, body: &Json) -> (u16, Json) {
-    k.keyed("svc-pay", "/trpc/postRecipe", body)
+    k.shared(DIRECT, "/trpc/postRecipe", body)
 }
 
 fn usdc_account(owner_type: &str, owner_id: &str, kind: &str, purpose: Option<&str>) -> Json {
@@ -2970,10 +2971,15 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         "{}",
         body.compact()
     );
-    let (status, body) = pay(
-        &k,
-        &pay_merchant_fee("trade", "pay-mod-1", "100", Some(100)),
+    let wrong_module = pay_merchant_fee("trade", "pay-mod-1", "100", Some(100));
+    let (status, body) = pay(&k, &wrong_module);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.recipe_required")),
+        "{}",
+        body.compact()
     );
+    let (status, body) = k.keyed("svc-bank", "/trpc/postRecipe", &wrong_module);
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -3240,8 +3246,8 @@ fn pay_settlement_proceeds_payout_and_withdraw_returned_refuse_custody_layer_off
     let k = Kit::new(
         &db,
         &Setup {
-            mode: Some(Mode::Keypair),
-            services: &["svc-pay", "svc-bank"],
+            mode: Some(Mode::Dual),
+            services: &["svc-bank"],
             custody_on: false,
         },
     );

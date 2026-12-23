@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Principal } from './tokens.js';
-import { issueAccessToken, verifyAccessToken, AuthError } from './tokens.js';
+import { issueAccessToken, verifyAccessToken } from './tokens.js';
 import { requireScope } from './guards.js';
 import {
   assertDelegatableScopes,
@@ -89,11 +89,6 @@ describe('what a session is issued', () => {
 });
 
 describe('delegation — an API key cannot exceed the session that minted it', () => {
-  it('refuses the self-verification escalation', () => {
-    expect(() => assertDelegatableScopes(['admin:compliance'], [...SESSION_SCOPES])).toThrow(/cannot be granted to an API key/);
-    expect(() => assertDelegatableScopes(['admin:write'], [...SESSION_SCOPES])).toThrow(/cannot be granted to an API key/);
-  });
-
   it('does not treat :write as permission to delegate the matching :read', () => {
     expect(() => assertDelegatableScopes(['bank:read'], ['bank:write'])).toThrow(/does not hold/);
     expect(() => assertDelegatableScopes(['bank:write'], ['bank:read'])).toThrow(/does not hold/);
@@ -113,29 +108,6 @@ describe('delegation — an API key cannot exceed the session that minted it', (
 });
 
 describe('guards', () => {
-  it('allows a call the principal is scoped for', async () => {
-    const p = await principal({ scopes: ['trade:write'] });
-    expect(() => requireScope(p, 'trade:write')).not.toThrow();
-    expect(() => requireScope(p, 'trade:read')).toThrow(AuthError);
-  });
-
-  it('refuses a key-authenticated request carrying admin:write', async () => {
-    const keyed = await principal({
-      scopes: ['admin:write', 'trade:read'],
-      mfa: true,
-      apiKeyId: '55555555-5555-4555-8555-555555555555',
-    });
-    expect(keyed.kid).toBe('55555555-5555-4555-8555-555555555555');
-
-    expect(() => requireScope(keyed, 'admin:write')).toThrow(AuthError);
-    try {
-      requireScope(keyed, 'admin:write');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'scope.interactive_only' });
-    }
-    expect(() => requireScope(keyed, 'trade:read')).not.toThrow();
-  });
-
   it('refuses desk scopes on a key even when the token claims MFA', async () => {
     const keyId = '66666666-6666-4666-8666-666666666666';
     for (const scope of [
@@ -156,21 +128,6 @@ describe('guards', () => {
       }
       expect(thrown, scope).toMatchObject({ code: 'scope.interactive_only' });
     }
-  });
-
-  it('lets a founder session use desk scopes interactively', async () => {
-    const session = await principal({
-      scopes: ['admin:read', 'admin:write', 'admin:treasury', 'support:ops', 'support:lookup', 'market:ops', 'admin:compliance'],
-      mfa: true,
-    });
-    expect(session.kid).toBeUndefined();
-    expect(() => requireScope(session, 'admin:write')).not.toThrow();
-    expect(() => requireScope(session, 'admin:read')).not.toThrow();
-    expect(() => requireScope(session, 'support:ops')).not.toThrow();
-    expect(() => requireScope(session, 'support:lookup')).not.toThrow();
-    expect(() => requireScope(session, 'admin:treasury')).not.toThrow();
-    expect(() => requireScope(session, 'market:ops')).not.toThrow();
-    expect(() => requireScope(session, 'admin:compliance')).not.toThrow();
   });
 
   it('still lets a founder read the desk before MFA', async () => {

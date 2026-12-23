@@ -12,26 +12,18 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/migrate.ts",
-    "live-check:screening": "tsx scripts/opensanctions-live-check.ts",
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "@fastify/swagger": "^9.10.0",
     "@intafaced/auth": "workspace:*",
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
-    "@intafaced/events": "workspace:*",
-    "@intafaced/i18n": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
-    "@intafaced/venue-adapter": "workspace:*",
-    "@intafaced/venue-contracts": "workspace:*",
-    "@opentelemetry/api": "^1.10.0",
     "@trpc/server": "^11.37.1",
     "fastify": "^5.12.10",
     "postgres": "^3.4.11",
-    "viem": "^2.58.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {

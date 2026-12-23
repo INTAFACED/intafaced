@@ -23,7 +23,3 @@ export const payWithdrawalAddressesReplySchema = z
   })
   .strict();
 export type PayWithdrawalAddressesReply = z.infer<typeof payWithdrawalAddressesReplySchema>;
-
-export interface PayWithdrawalAddressesPort {
-  addressesFor(userId: string, withdrawalIds: readonly string[]): Promise<ReadonlyMap<string, string> | null>;
-}

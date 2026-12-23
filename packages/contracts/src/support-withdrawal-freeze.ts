@@ -47,7 +47,6 @@ export const supportWithdrawalFreezeRecordSchema = z
     recordedAt: z.string().datetime({ offset: true }),
   })
   .strict();
-export type SupportWithdrawalFreezeRecord = z.infer<typeof supportWithdrawalFreezeRecordSchema>;
 
 export const supportWithdrawalFreezeRecordsResultSchema = z
   .object({
