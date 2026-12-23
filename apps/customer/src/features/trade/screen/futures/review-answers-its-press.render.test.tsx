@@ -187,6 +187,7 @@ const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
+const row = (line: string) => review()!.querySelector(`[data-line="${line}"]`)?.textContent;
 const shown = (text: string) => document.body.textContent?.includes(text) ?? false;
 
 function type(input: HTMLInputElement, value: string) {
@@ -219,6 +220,141 @@ const changes: Array<[string, () => Promise<void> | void]> = [
   ['size', () => type(ticketField('Size (BTC)'), '0.02')],
   ['price', () => type(ticketField('Price'), '57000')],
 ];
+
+describe('an open review of a market order reads a fresh price when its own runs out (#16690)', () => {
+  const SECOND = 1000;
+  const OLD = { bid: '89990', ask: '90000' };
+  const NEW = { bid: '90390', ask: '90400' };
+  const quoted = (book: { bid: string; ask: string }) => async (symbol: string) => ({
+    ok: true,
+    data: { asOf: new Date().toISOString(), value: { symbol, ...book }, slippageCapBps: { known: true, value: '50' } },
+  });
+  const silent = async () => ({ ok: false, reason: 'unreachable', message: 'TEST no answer' });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const openLong = () => button(review()!, 'Open long');
+  const notice = () => review()!.querySelector('[data-testid="venue-review-renewed"]')?.textContent ?? null;
+  const accepted = {
+    kind: 'outcome',
+    outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+    reused: false,
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    bestPrices.mockImplementation(quoted(OLD));
+    preview.mockImplementation(async () => ({ ok: true, data: { ...PREVIEW, asOf: new Date().toISOString() } }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function reviewLong(size = '0.01') {
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), size);
+    await press(button(ticket(), 'Review long'));
+  }
+
+  // Catches: a review that goes dead while its trader reads it, and one that swaps in a new price under a finger already on its way to the key.
+  it('shows the new price beside the old one, waits a moment, and then sends exactly the price it shows', async () => {
+    await reviewLong();
+    expect(row('worst-price')).toBe('90,450 USDC');
+    expect(notice()).toBeNull();
+    bestPrices.mockImplementation(quoted(NEW));
+    await pass(15 * SECOND + 250);
+    expect(row('worst-price')).toBe('90,852 USDC');
+    expect(notice()).toContain('The worst price was 90,450 USDC and is now 90,852 USDC.');
+    expect(openLong().disabled).toBe(true);
+    await press(openLong());
+    expect(run).not.toHaveBeenCalled();
+    await pass(700);
+    expect(openLong().disabled).toBe(false);
+    run.mockResolvedValue(accepted);
+    await press(openLong());
+    expect(run.mock.calls.map(([sent]) => sent)).toEqual([
+      expect.objectContaining({ kind: 'place_order', side: 'buy', amount: '0.01', price: '90852' }),
+    ]);
+  });
+
+  it('keeps reading for as long as the review stays open, and names no change while the price stands still', async () => {
+    await reviewLong();
+    for (let turn = 0; turn < 3; turn++) {
+      await pass(16 * SECOND);
+      expect(openLong().disabled).toBe(false);
+      expect(notice()).toBeNull();
+    }
+    expect(preview).toHaveBeenCalledTimes(4);
+  });
+
+  // Catches: a key that works again on the old price because the read of a new one failed, and a review that gives up after one failure.
+  it('without an answer the key stays off, the review says why, and it works again once the venue answers', async () => {
+    await reviewLong();
+    bestPrices.mockImplementation(silent);
+    await pass(16 * SECOND);
+    expect(openLong().disabled).toBe(true);
+    expect(review()!.textContent).toContain('TEST Venue did not answer with a current price.');
+    await press(openLong());
+    await pass(10 * SECOND);
+    expect(openLong().disabled).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    bestPrices.mockImplementation(quoted(NEW));
+    await pass(6 * SECOND);
+    expect(openLong().disabled).toBe(false);
+    expect(row('worst-price')).toBe('90,852 USDC');
+    expect(review()!.textContent).not.toContain('out of date');
+  });
+
+  // Catches: a second order under a new key, offered while the first is in the wallet, has gone out, or has no answer.
+  it.each([
+    ['is still in the wallet', () => new Promise(() => undefined)],
+    ['was accepted', async () => accepted],
+    ['has no answer', async () => ({ kind: 'unknown', clientOrderId: null, nonce: null })],
+  ])('an order that %s is never renewed into a second one', async (_what, sent) => {
+    await reviewLong();
+    run.mockImplementation(sent);
+    await press(openLong());
+    await pass(60 * SECOND);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(row('worst-price')).toBe('90,450 USDC');
+    expect(review()!.textContent).not.toContain('out of date');
+    await press(openLong());
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('closed while the fresh price is on its way, the review stays closed', async () => {
+    await reviewLong();
+    const late = heldBack();
+    preview.mockReturnValueOnce(late.promise);
+    await pass(16 * SECOND);
+    await press(button(review()!, 'Back'));
+    await answer(late, { ok: true, data: { ...PREVIEW, asOf: new Date().toISOString() } });
+    await pass(SECOND);
+    expect(review()).toBeNull();
+  });
+
+  it('a split order is read again as a whole, and its key sends the price it shows', async () => {
+    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
+    render({ ...STATUS, ordersPerAction: 2 });
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.01');
+    await press(button(ticket(), 'Review long'));
+    await press(button(host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]')!, 'Place as 2 orders'));
+    const split = () => document.querySelector<HTMLElement>('[data-testid="venue-split-review"]')!;
+    const price = () => split().querySelector('[data-line="worst-price"]')?.textContent;
+    expect(price()).toBe('90,450 USDC');
+    bestPrices.mockImplementation(quoted(NEW));
+    await pass(15 * SECOND + 250);
+    expect(price()).toBe('90,852 USDC');
+    expect(split().textContent).toContain('The worst price was 90,450 USDC and is now 90,852 USDC.');
+    expect(button(split(), 'Open long').disabled).toBe(true);
+    await pass(700);
+    await press(button(split(), 'Open long'));
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_orders', orders: [{ price: '90852' }, { price: '90852' }] });
+  });
+});
 
 describe('a review answers only the ticket it was pressed on (#12938)', () => {
   it('opens the review of an unchanged ticket, every word from the order it sends', async () => {
@@ -335,6 +471,11 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
       expect(run.mock.calls.map(([sent]) => (sent as { kind: string }).kind)).toEqual(['approve_builder_fee']);
       expect(review()!.textContent).toContain('Our builder fee is approved.');
       expect(review()!.textContent).not.toContain('out of date');
+      expect(button(review()!, 'Open long').disabled).toBe(true);
+      expect(row('worst-price')).toBe('90,852 USDC');
+      await act(async () => {
+        vi.advanceTimersByTime(700);
+      });
       expect(button(review()!, 'Open long').disabled).toBe(false);
       await press(button(review()!, 'Open long'));
       expect(run.mock.calls.at(-1)![0]).toMatchObject({ kind: 'place_order', side: 'buy', amount: '0.01', price: '90852' });
