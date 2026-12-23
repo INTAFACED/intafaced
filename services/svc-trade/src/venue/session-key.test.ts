@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import fc from 'fast-check';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -14,7 +15,7 @@ import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-
 import { createIdentityLiveSignInsRead, type LiveSignInsRead } from './live-sign-ins.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { type RecoverSigner } from './signer-recovery.js';
+import { signerRecoveryThreads, type RecoverSigner } from './signer-recovery.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -505,5 +506,27 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(sent.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'agent_removal_pending' } });
     expect(w.clock().getTime() - asked).toBeLessThanOrEqual(13_000);
     expect(w.waits.length).toBeGreaterThan(1);
+  });
+
+  // Catches: a signature check that waits for its thread without end, so after a reload nobody starts a session or closes a position (#16746).
+  it('#16746: an approval and an order of that session are answered when the thread that checks signatures never answers, and a wrong signature is still refused', async () => {
+    const threads = signerRecoveryThreads(2, {
+      answerWithinMs: 100,
+      start: () => new Worker('setInterval(() => {}, 1000)', { eval: true }),
+    });
+    try {
+      const w = world({ recoverSigner: threads.recover });
+      await approveBuilderFee(w);
+      const { key, sent, p } = await startSession(w);
+      expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+      expect((await placeWithSessionKey(w, p, key)).outcome).toMatchObject({ definite: true, accepted: true });
+      const next = await w.sessions.start(person(SIGN_IN_B), owner, privateKeyToAccount(generatePrivateKey()).address);
+      const sends = w.venueSends.length;
+      const forged = { ...(await signWith(privateKeyToAccount(generatePrivateKey()), next.prepared)), signedBy: owner };
+      expect(await refusal(w.door.submit(person(SIGN_IN_B), next.actionKey, forged))).toBe('signature_mismatch');
+      expect(w.venueSends.length).toBe(sends);
+    } finally {
+      await threads.close();
+    }
   });
 });
