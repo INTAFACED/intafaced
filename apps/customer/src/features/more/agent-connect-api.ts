@@ -13,6 +13,7 @@ import { requestPasskeyAssertion } from '../session';
 import type { StepUpBegin } from '../account';
 import { type TypedDataDocument, withDomainTypes } from '../protocol';
 import { callAs } from '../../shared/api';
+import { agentLimitsStepUpFields, type AgentLimitValues } from '@intafaced/contracts/agent-limits-step-up';
 import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
 import {
   agentPermissionSchema,
@@ -128,16 +129,29 @@ export function moveAgentFunds(
   return accountPost(api, accountId, direction, { moveId, amount });
 }
 
-export function setAgentCap(api: ApiClient, accountId: string, cap: string): Promise<ApiResult<AgentAccount>> {
-  return accountPost(api, accountId, 'cap', { cap });
+/** A change of the funding cap, or of one or more caps on the assistant's orders: each has its own route. */
+export type AgentLimitsAsk = { cap: string } | { maxOrderNotional?: string; maxLeverage?: string; maxDailyLoss?: string };
+
+export function standingLimits(account: AgentAccount): AgentLimitValues {
+  return { cap: account.cap, ...account.limits };
 }
 
-export function setAgentLimits(
+export function limitsStepUp(account: AgentAccount, ask: AgentLimitsAsk): StepUpBegin {
+  return {
+    scope: 'trade.step_up.venue.agentLimits',
+    purpose: 'venue.agentLimits',
+    target: account.accountId,
+    fields: agentLimitsStepUpFields(account.accountId, standingLimits(account), ask),
+  };
+}
+
+export function changeAgentLimits(
   api: ApiClient,
   accountId: string,
-  limits: { maxOrderNotional?: string; maxLeverage?: string; maxDailyLoss?: string },
+  ask: AgentLimitsAsk,
+  stepUpApprovalId?: string,
 ): Promise<ApiResult<AgentAccount>> {
-  return accountPost(api, accountId, 'limits', limits);
+  return accountPost(api, accountId, 'cap' in ask ? 'cap' : 'limits', { ...ask, ...(stepUpApprovalId ? { stepUpApprovalId } : {}) });
 }
 
 export function closeAgentAccount(api: ApiClient, accountId: string): Promise<ApiResult<AgentAccount>> {

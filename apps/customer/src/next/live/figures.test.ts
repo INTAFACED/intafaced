@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { str } from '../../data/decimal';
+import { dec, str } from '../../data/decimal';
 import { dayRange, queue, slippageBps, standsAt } from './figures';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
@@ -53,7 +53,7 @@ describe('a position at another price', () => {
   const at = (trigger: string) => ({ trigger }) as never;
   const held = { side: 'long', size: '0.004', entry: '47160', stop: at('46212'), target: at('48000'), liquidation: null } as const;
   const say = (one: Parameters<typeof standsAt>[0], price: string) => {
-    const { profit, ...rest } = standsAt(one, price);
+    const { profit, parted: _parted, ...rest } = standsAt(one, price);
     return { ...rest, profit: str(profit) };
   };
   it('stops at its stop, at its target, and at a liquidation that comes before the stop', () => {
@@ -66,6 +66,32 @@ describe('a position at another price', () => {
     const short = { ...held, side: 'short', stop: at('48000'), target: at('46000') } as const;
     expect(say(short, '50000')).toEqual({ ends: 'stop', price: '48000', profit: '-3.36' });
     expect(say(short, '45000')).toEqual({ ends: 'target', price: '46000', profit: '4.64' });
+  });
+});
+
+// Catches: a stop for a part drawn as if it closed everything, and the farther of two targets counted before the nearer one.
+describe('a position with an exit for a part', () => {
+  const guard = (kind: 'stop' | 'target', trigger: string, covers: string) =>
+    ({ orderId: trigger, kind, trigger, covers, state: 'armed', rests: 'exchange' }) as const;
+  const held = { side: 'long', size: '2', entry: '100', stop: null, target: null, liquidation: null } as const;
+  it('closes that part there, and the rest goes on', () => {
+    // half of 2 leaves at 95 for −5, the other one stands at 90 for −10
+    expect(standsAt({ ...held, stop: { trigger: '95', covers: '0.5' } }, '90')).toEqual({
+      ends: null,
+      price: '90',
+      profit: dec('-15'),
+      parted: true,
+    });
+    // 1 leaves at 110 for 10, the last one at 120 for 20: 120 for both would be 40, so no one price may stand for the whole
+    const guards = [guard('target', '120', '1'), guard('target', '110', '1'), guard('stop', '95', '2')];
+    expect(standsAt({ ...held, guards }, '130')).toEqual({ ends: 'target', price: '120', profit: dec('30'), parted: true });
+    expect(standsAt({ ...held, guards }, '115')).toEqual({ ends: null, price: '115', profit: dec('25'), parted: true });
+    // two halves at the same price leave at one: −5 each
+    const twice = [guard('stop', '95', '1'), { ...guard('stop', '95', '1'), orderId: 'other' }];
+    expect(standsAt({ ...held, guards: twice }, '90')).toEqual({ ends: 'stop', price: '95', profit: dec('-10'), parted: false });
+    // the rest is liquidated at 80 after half was stopped at 95: −5 and −20
+    const near = { ...held, liquidation: '80', guards: [guard('stop', '95', '1')] };
+    expect(standsAt(near, '70')).toEqual({ ends: 'liquidation', price: '80', profit: dec('-25'), parted: true });
   });
 });
 

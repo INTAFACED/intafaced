@@ -15,9 +15,11 @@ const lineOf = (decimals: number | null) =>
         to: ME,
         status: 'success',
         transfers: [{ token: { address: TOKEN, symbol: 'USDC', decimals }, from: OTHER, to: ME, amount: '25000000', direction: 'in' }],
+        native: [],
       },
     ],
     'TEST network',
+    { symbol: 'ETH', decimals: 18 },
   )[0]!;
 
 describe('a wallet line whose token did not answer decimals()', () => {

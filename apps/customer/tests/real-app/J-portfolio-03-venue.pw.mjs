@@ -531,7 +531,7 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
   expect(times).toEqual([...times].sort((a, b) => b - a));
   // Each source's note names where its lines were read.
   await expect(list.locator('[data-testid="money-source-note"][data-source="wallet"]')).toHaveText(
-    /^Your wallet’s token transfers, read from the chain at block \d+\.$/,
+    /^Your wallet’s transfers, read from the chain at block \d+\. Network fees your wallet paid aren’t listed\.$/,
   );
   await expect(list.locator('[data-testid="money-source-note"][data-source="venue"]')).toContainText(`as ${venueName} reports them at`);
   await expect(list.locator('[data-testid="money-source-note"][data-source="partner"]')).toHaveText(

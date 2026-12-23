@@ -12,6 +12,7 @@ import { standing, whatIf } from './act';
 import { keeper } from './kept';
 import * as market from './market';
 import { createOrders } from './orders/engine';
+import { createRisk } from './risk';
 import { createSay } from './say';
 import { api, firstStep, userId, walletNow } from './services';
 import { derive } from './store';
@@ -116,6 +117,7 @@ const say = createSay({
     return 'value' in now ? now.value : null;
   },
 });
+const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
 const LATER = 'Not read here yet.';
 
 const plug: Plug = {
@@ -143,13 +145,15 @@ const plug: Plug = {
   trades,
   past: account.past,
   events: account.events,
-  dangers: never(LATER),
+  dangers: risk.dangers,
+  dangersWith: risk.dangersWith,
+  leaving: risk.leaving,
   holds: orders.holds,
   told: orders.told,
   watchlist,
   kept,
   preview: orders.preview,
-  whatIf,
+  whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say,
   review: orders.review,
   send: (reviewed) =>

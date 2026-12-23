@@ -243,6 +243,32 @@ describe('the size, in coins, dollars or a share of what is available', () => {
   });
 });
 
+describe('a market we took off our list', () => {
+  const listed = MARKETS[0]!;
+  afterEach(() => void (MARKETS[0] = listed));
+
+  // Catches: a ticket that offers an opening order the service refuses, or that also blocks the one that closes (#16909); the listing is optional in the type, so a ticket that never reads it compiles.
+  it('says so without a press and reviews only an order that closes', async () => {
+    MARKETS[0] = { ...listed, status: 'trading', listing: { routing: 'show', delisted: true } };
+    held = [{ symbol: 'BTC-PERP', side: 'long', size: '0.05', marginMode: 'isolated' }];
+    show();
+    const key = (name: string) => [...at('venue-ticket')!.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+    await type(size(), '0.02');
+    expect(at('venue-ticket-stopped')!.textContent).toBe(
+      'BTC-PERP was delisted on INTAFACED. It takes only closing orders. To close a position, turn on Reduce-only.',
+    );
+    expect(key('Review long').disabled).toBe(true);
+    await enterIn(size());
+    await press('Short');
+    expect(key('Review short').disabled).toBe(true);
+    expect(preview).not.toHaveBeenCalled();
+    await act(async () => at('venue-ticket')!.querySelector<HTMLElement>('[role="checkbox"], input[type="checkbox"]')!.click());
+    expect(key('Review short').disabled).toBe(false);
+    await press('Review short');
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', reduceOnly: true, amount: '0.02' });
+  });
+});
+
 describe('the share keys and the margin line', () => {
   const shareKeys = () => [...host.querySelectorAll<HTMLButtonElement>('.pdt-shares button')];
 

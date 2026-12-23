@@ -151,7 +151,7 @@ export function wayOutBps({ market, status }: { market: Pick<Facts['market'], 't
 }
 
 /** What one part makes when it leaves at this price: from its entry, that fee paid. Without what it paid before. */
-export function leaves(position: VenuePosition, size: string, price: string, bps: Amount): Amount {
+export function leaves(position: Pick<VenuePosition, 'side' | 'entryPrice'>, size: string, price: string, bps: Amount): Amount {
   return netIfClosedAt({
     side: position.side,
     size: dec(size)!,
@@ -166,5 +166,5 @@ export function leaves(position: VenuePosition, size: string, price: string, bps
 export const carriedBy = (sum: SoFar, size: string): Amount => up(dec(sum.carried)! * dec(size)!, dec(sum.size)!);
 
 /** The whole trade closed at this price: every fee, its funding and what closed before. */
-export const wholeAt = (position: VenuePosition, sum: SoFar, price: string, bps: Amount): Amount =>
+export const wholeAt = (position: Pick<VenuePosition, 'side' | 'size' | 'entryPrice'>, sum: SoFar, price: string, bps: Amount): Amount =>
   add(dec(sum.net)!, leaves(position, position.size, price, bps));
