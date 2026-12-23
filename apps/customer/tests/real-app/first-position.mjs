@@ -28,6 +28,33 @@ const near = (name, figure, exact) => {
   expect((off < 0n ? -off : off) * 100n <= toUnits(exact), `${name}: the review said ${figure.text}, and it became ${exact}`).toBe(true);
 };
 
+/** How many times in a row the same must be read, a quarter of a second apart, before nothing more is on its way. */
+const SAME_READS = 8;
+/**
+ * No answer says that a second order will never land. So the exchange (what is held, resting and filled) and what left this
+ * page are read until they are the same `SAME_READS` times in a row. The caller then judges what stands there.
+ */
+async function settles({ owner, wallet, submits }) {
+  let last = '';
+  let same = 0;
+  const read = async () => {
+    const [held, resting, fills] = await Promise.all([heldNow(owner), restingNow(owner), fillsOf(owner)]);
+    const now = JSON.stringify([
+      held.map((p) => [p.symbol, p.side, p.size]),
+      resting.map((o) => o.venueOrderId),
+      fills.map((f) => f.fillId),
+      wallet.requests.length,
+      submits.length,
+    ]);
+    same = now === last ? same + 1 : 1;
+    last = now;
+    return same;
+  };
+  await expect
+    .poll(read, { message: 'the exchange and this page come to rest', intervals: [250], timeout: 30_000 })
+    .toBeGreaterThanOrEqual(SAME_READS);
+}
+
 /** Every action the person's wallet signed for the exchange since its request number `from`, as the exchange reads it. */
 const signedSince = (wallet, from) =>
   wallet.requests.slice(from).map(({ method, params }) => {
@@ -92,8 +119,7 @@ export async function provesOneOpen({ page, hands, wallet, owner }, { onReview =
   await onReview();
   await hands.send({ twice: true });
   const answer = await hands.answer();
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- no answer says that no second order will land
-  await page.waitForTimeout(1_500);
+  await settles({ owner, wallet, submits });
   oneOrderAsReviewed(wallet, from, review, { side: 'buy', closes: false });
 
   const held = await heldNow(owner);
@@ -152,8 +178,7 @@ async function closesOnce({ page, hands, wallet, owner }, part, onReview) {
 
   await hands.send({ twice: part });
   const answer = await hands.answer();
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- no answer says that no second close will land
-  await page.waitForTimeout(1_500);
+  await settles({ owner, wallet, submits });
   oneOrderAsReviewed(wallet, from, review, { side: 'sell', closes: true });
   if (answer) says('closed', answer.filled, review.size.value, 'all');
   const left = fromUnits(toUnits(before.size) - size);
@@ -162,7 +187,7 @@ async function closesOnce({ page, hands, wallet, owner }, part, onReview) {
 }
 
 /** The same signed close sent again, as a lost answer's retry would: the first answer comes back, and nothing more closes. */
-async function repeatsNothing({ page, person, owner }, sent, left) {
+async function repeatsNothing({ wallet, person, owner }, sent, left) {
   expect(sent.answer.outcome, JSON.stringify(sent.answer).slice(0, 400)).toMatchObject({ definite: true, accepted: true });
   expect(sent.answer.replayed).toBe(false);
   const before = await fillsOf(owner);
@@ -170,8 +195,7 @@ async function repeatsNothing({ page, person, owner }, sent, left) {
   expect(replay.status, JSON.stringify(replay.body).slice(0, 400)).toBe(200);
   expect(replay.body.replayed).toBe(true);
   expect(replay.body.outcome).toEqual(sent.answer.outcome);
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- no answer says that the repeat closes nothing
-  await page.waitForTimeout(2_000);
+  await settles({ owner, wallet, submits: [] });
   expect((await heldNow(owner))[0]?.size).toBe(left);
   expect(await restingNow(owner)).toEqual([]);
   expect(await fillsOf(owner)).toHaveLength(before.length);

@@ -140,11 +140,15 @@ export function nextHands(page) {
       const { chainId } = await venueInfo();
       const wallet = await installTestWallet(page, { chainId, privateKey: key });
       await signIn(page, who);
-      await page.goto('/trade/futures?front=next');
+      // The server's sign-in answer named this account's front, and the browser remembers it (src/app/front.ts). The next
+      // load asks the server again: after a no the old front comes back and both signs below are gone.
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('intafaced.front.v1')), {
+          message: 'the server gives this account the new front',
+        })
+        .toBe('next');
+      await page.goto('/trade/futures');
       await expect(page.locator('#root > *').first()).toBeVisible({ timeout: 30_000 });
-      // never the old front by mistake: it would pass for the wrong reason
-      expect(await page.evaluate(() => localStorage.getItem('intafaced.front.v1')), 'this browser shows the new front').toBe('next');
-      await expect(page.locator('html[data-look]')).toHaveCount(0);
       const address = shown(is('wallet')).locator('[data-is="address"]');
       const connect = shown('[data-do~="connect"]');
       for (let press = 0; press < 2 && !(await address.first().isVisible()); press += 1) {
@@ -162,6 +166,10 @@ export function nextHands(page) {
         start.length >= 6 && wallet.address.startsWith(start) && wallet.address.endsWith(end),
         `the wallet shown, ${said}, is this one`,
       ).toBe(true);
+      // never the old front by mistake: it would pass for the wrong reason
+      await expect(page.locator('html[data-front-asking]'), 'this page is the new front').toHaveCount(1);
+      await expect(page.locator('html[data-look]')).toHaveCount(0);
+      expect(await page.evaluate(() => localStorage.getItem('intafaced.front.v1'))).toBe('next');
       return wallet;
     },
 
@@ -211,8 +219,6 @@ export function nextHands(page) {
     async send({ twice = false } = {}) {
       const send = await button('send', await box('review'));
       expect(await send.evaluate(unseen)).toBeNull();
-      // oxlint-disable-next-line garden/no-wait-for-timeout -- as long as a person reads; a front may keep this control asleep at first
-      await page.waitForTimeout(1_000);
       if (!twice) await send.click();
       else
         await send.evaluate((b) => {

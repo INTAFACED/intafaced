@@ -13,18 +13,33 @@ import {
   provesRefusedWhileDown,
 } from './first-position.mjs';
 import { nextHands } from './hands-next.mjs';
-import { journeyState } from './stack.mjs';
+import { api, journeyState, restartService } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueForThisFile, venueRunState } from './venue.mjs';
 
-// J-derivatives-01 on the new front (`?front=next`): the proofs of first-position.mjs, which J-derivatives-01-venue.pw.mjs
-// gives on the front of today, with this front's own hands. The steps carry the journey's numbers, so a step that both files
-// have must pass in both. #2 (who may trade what) still has to be written for this front. #3, #5 and #7 pin the old ticket.
+// J-derivatives-01 on the new front: the proofs of first-position.mjs, which J-derivatives-01-venue.pw.mjs gives on the
+// front of today, with this front's own hands. The steps carry the journey's numbers, so a step that both files have must
+// pass in both. Only the server opens the new front, for the accounts on its list, so #1 puts its TEST account on the list
+// and the file takes it off again. #2 (who may trade what) still has to be written for this front. #3, #5 and #7 pin the
+// old ticket.
 const J = 'J-derivatives-01';
 const run = journeyState(`${J}-next-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
+
+/** The TEST account whose user id this is gets the new front from here on; without one, nobody does. */
+const givesNewFront = (userId) => restartService('identity', { LOCAL_STACK_NEXT_FRONT: userId });
+test.beforeAll(async () => {
+  test.setTimeout(240_000);
+  // after a failed step a fresh worker goes on, and the one before it emptied the list
+  const { userId } = run.read();
+  if (userId) await givesNewFront(userId);
+});
+test.afterAll(async () => {
+  test.setTimeout(240_000);
+  await givesNewFront(undefined);
+});
 
 async function front(page) {
   const { account, walletKey, owner } = venueRunState(run, J);
@@ -39,7 +54,9 @@ test(`${J} #1 opens the new desk with a funded wallet; while the exchange is dow
   test.setTimeout(300_000);
   const account = await signUp(page, 'vnext');
   await verify(page, account);
-  run.reset({ account, walletKey: testWalletKey() });
+  const { userId } = await api(account);
+  run.reset({ account, walletKey: testWalletKey(), userId });
+  await givesNewFront(userId);
   const { owner } = venueRunState(run, J);
   expect(await testDeposit(owner, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
   await provesRefusedWhileDown(await front(page));
