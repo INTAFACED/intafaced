@@ -28,6 +28,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
       size: order.size ?? '',
       ...(order.price ? { price: order.price } : {}),
       whole: order.value ? { value: order.value } : {},
+      ...(order.take ? { take: order.take } : {}),
     });
     return taken !== false;
   };

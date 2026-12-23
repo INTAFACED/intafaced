@@ -107,6 +107,7 @@ const VENUE: Record<string, unknown> = {
   meta: { universe: [] },
   spotMeta: { universe: [], tokens: [] },
   userFunding: [],
+  userFillsByTime: [],
 };
 
 const LABELS = [{ venueClientOrderId: '0x000000000000000000000000000000ab', label: 'my-dip-buy' }];
@@ -278,6 +279,17 @@ describe("the desk's own-wallet reads", () => {
     await venue.submit('order:test:1', { digest: '0x01', signature: '0x02', signedBy: OWNER });
     await venue.balances(OWNER);
     expect(sent).toHaveLength(6);
+  });
+
+  // Catches: the address of somebody who shared a trade sent to our server, which keeps the addresses it is asked for; the
+  // label read did that with every open-orders read, and a reader that didn't load would send all three.
+  it("another person's record comes from this browser only: our server never hears whose it is", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const read = await venueApi(api).recordOf(OWNER, new Date(0).toISOString(), true);
+    expect(read.ok && read.data.openOrders).toHaveLength(2);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body.type)).toEqual(expect.arrayContaining(['userFillsByTime', 'clearinghouseState', 'frontendOpenOrders']));
   });
 
   it("open orders and an order by client id come from this browser, with the labels from the door's record", async () => {
