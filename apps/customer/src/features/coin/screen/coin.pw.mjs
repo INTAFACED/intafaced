@@ -126,7 +126,7 @@ test('loaded, 1440x900: the desk: the price with its keys, the day and the chart
   });
   expect(heroType.role).toMatch(/^\d+(\.\d+)?px\/\d+(\.\d+)?px$/);
   expect(heroType.figure).toBe(heroType.role);
-  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('492.40 (0.73%)');
   await expect(page.getByTestId('change')).toContainText('past 24 h');
   await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
   await expect(page.getByTestId('price-label')).toHaveText('Last trade price');
@@ -215,7 +215,7 @@ test('the day change holds on a 5-minute edge: the page and its candles keep one
   await mock(page, {}, { now: edge - 1 });
   await open(page);
   await ready(page);
-  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('492.40 (0.73%)');
 });
 
 test('your activity: none of this coin says so; a failed read says it failed, never none', async ({ page }) => {
@@ -365,6 +365,44 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   expect(asked.some((call) => call.timeframe === '1w')).toBe(false);
   await shot(page, 'simple-range-1y');
 });
+
+const STEP_MS = { '5m': 300_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
+/** Trades in one interval of five, at only two prices, and every interval opens at the other price than it closes at. */
+const quietCandles = ({ timeframe, limit }) => {
+  const step = STEP_MS[timeframe];
+  const end = Math.floor(Date.now() / step) * step;
+  return Array.from({ length: limit }, (_, i) => i)
+    .filter((i) => i % 5 === 2)
+    .map((i, n) => {
+      const [open, close] = n % 2 ? ['60000.00', '60600.00'] : ['60600.00', '60000.00'];
+      return [end - (limit - 1 - i) * step, open, '60600.00', '60000.00', i + 5 >= limit ? '60600.00' : close, '1'];
+    });
+};
+for (const [kind, overrides] of [
+  ['hardly trades', { ohlcv: quietCandles }],
+  ['trades all the time', {}],
+]) {
+  // Catches: the top, the span's button and the line each starting from another trade, so one day reads 0.00% and +1.00% (#16842).
+  test(`a coin that ${kind}: for every span the top, its button and the line's first and last price agree`, async ({ page }) => {
+    await mock(page, overrides);
+    await open(page);
+    await ready(page);
+    for (const span of ['1D', '1W', '1M', '3M', '1Y']) {
+      const button = page.getByTestId('coin-ranges').locator('.cn-return').filter({ hasText: span });
+      await button.getByRole('button').click();
+      await expect(page.getByTestId('coin-chart').getByRole('slider')).toBeVisible();
+      const closes = await page
+        .getByTestId('coin-chart')
+        .locator('.app-scale__tables tbody tr')
+        .evaluateAll((rows) => rows.map((row) => row.cells[1].textContent.replaceAll(',', '').match(/\d+\.\d+/)?.[0]).filter(Boolean));
+      const [first, last] = [Number(closes[0]), Number(closes.at(-1))];
+      const share = `${((Math.abs(last - first) / first) * 100).toFixed(2)}%`;
+      const sign = last > first ? '+' : last < first ? '−' : '';
+      await expect(button.locator('.app-num'), `${span} on its button`).toHaveText(sign + share);
+      await expect(page.getByTestId('change'), `${span} at the top`).toContainText(`${Math.abs(last - first).toFixed(2)} (${share})`);
+    }
+  });
+}
 
 test('tooltips in the details open on keyboard focus', async ({ page }) => {
   await mock(page);

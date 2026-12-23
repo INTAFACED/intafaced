@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { HistoryChart } from '../../../shared/HistoryChart';
+import { lineStart } from './coin-math';
 import { stepOf, type Candle } from './deps';
 import { rangeById, type RangeSpec } from './ranges';
 import { axisTime, dayAndTime, type Zone } from './time';
@@ -29,7 +30,7 @@ export function CoinChart({
   label,
   onScrub,
   bodies = false,
-  baseline,
+  baseline = lineStart(candles)?.c,
 }: CoinChartProps) {
   const interval = actual ?? rangeById(range).interval;
   const points = useMemo(

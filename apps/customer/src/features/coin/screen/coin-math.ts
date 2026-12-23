@@ -1,4 +1,4 @@
-import { add, classifyRefusal, partialWindowStart, dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from './deps';
+import { add, classifyRefusal, dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from './deps';
 import type { Candle, Decimal, Holding, Loadable, MarketRow, TickerRow } from './deps';
 
 export type Direction = 'up' | 'down' | 'flat';
@@ -11,34 +11,42 @@ export interface Move {
   direction: Direction;
 }
 
-export function moveSince(candles: readonly Candle[], price: Decimal | null): Move | null {
-  const base = candles[0]?.filled ? undefined : candles[0]?.o;
+function moveBetween(base: Decimal | null, price: Decimal | null): Move | null {
   const from = dec(base);
   const to = dec(price);
-  if (base === undefined || from === null || to === null) return null;
+  if (base === null || price === null || from === null || to === null) return null;
   const diff = sub(to, from);
   return {
     base,
-    price: price as Decimal,
+    price,
     change: decOrNull(diff) as Decimal,
     changeRatio: decOrNull(ratio(diff, from)),
     direction: diff > 0n ? 'up' : diff < 0n ? 'down' : 'flat',
   };
 }
 
+/** The line draws the closes of the intervals that had a trade; one without a trade has no price of its own. */
+export const lineStart = (candles: readonly Candle[]): Candle | null => candles.find((c) => !c.filled) ?? null;
+
+/** From the first price of the line to its last one, or to the point `at` on it. */
+export function lineMove(candles: readonly Candle[], at?: Candle): Move | null {
+  const last = at ?? candles.findLast((c) => !c.filled);
+  return last === undefined || last.filled ? null : moveBetween(lineStart(candles)?.c ?? null, last.c);
+}
+
 export function tickerMove(ticker: TickerRow | null): Move | null {
-  if (!ticker) return null;
-  const from = dec(ticker.open24h);
-  const to = dec(ticker.last);
-  if (from === null || to === null || ticker.open24h === null || ticker.last === null) return null;
-  const diff = sub(to, from);
-  return {
-    base: ticker.open24h,
-    price: ticker.last,
-    change: decOrNull(diff) as Decimal,
-    changeRatio: decOrNull(ratio(diff, from)),
-    direction: diff > 0n ? 'up' : diff < 0n ? 'down' : 'flat',
-  };
+  return ticker && moveBetween(ticker.open24h, ticker.last);
+}
+
+/** The one change of a span, for the top of the page and for the span's button. Only a day without a line takes the market's own day. */
+export function spanMove(
+  candles: Loadable<Candle[]>,
+  rangeId: string,
+  ticker: TickerRow | null,
+): { move: Move | null; from: 'line' | 'ticker' } {
+  const line = candles.status === 'ready' ? lineMove(candles.data) : null;
+  if (line !== null || rangeId !== '1D' || candles.status === 'empty') return { move: line, from: 'line' };
+  return { move: tickerMove(ticker), from: 'ticker' };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,8 +64,7 @@ export function dayHighLow(candles: readonly Candle[], nowMs: number): { high: D
   return high && low ? { high: high.text, low: low.text } : null;
 }
 
-export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: number, nowMs: number): boolean {
-  const first = candles[0];
+export function startsLate(first: Candle | null, stepMs: number, spanMs: number, nowMs: number): boolean {
   if (!first) return false;
   const wanted = Math.floor(nowMs / stepMs) * stepMs - spanMs + stepMs;
   return first.t > wanted + stepMs;
@@ -67,10 +74,6 @@ function isUnpricedMarket(ticker: Loadable<unknown>): boolean {
   if (ticker.status !== 'refused') return false;
   const kind = classifyRefusal(ticker.code);
   return kind === 'noBook' || kind === 'notFound';
-}
-
-export function fallbackSince(candlesMissing: boolean, rangeId: string, ticker: TickerRow | null, nowMs: number): number | null {
-  return candlesMissing && rangeId === '1D' && ticker ? partialWindowStart(ticker, nowMs) : null;
 }
 
 function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {

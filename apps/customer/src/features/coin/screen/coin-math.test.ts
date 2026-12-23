@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { exposure } from '../../../shared/trace';
-import { equityAtRisk, holdingLines, nearestLiquidation, returnSince, spotHeld } from './coin-desk';
-import { coinMarkets, heldEverywhere, pickMarket, positionOf } from './coin-math';
+import { equityAtRisk, holdingLines, nearestLiquidation, spotHeld } from './coin-desk';
+import { coinMarkets, heldEverywhere, lineMove, pickMarket, positionOf, spanMove } from './coin-math';
 import type { Candle, Holding, Loadable, MarketRow, TickerRow } from './deps';
 
 describe('positionOf (J-portfolio-10 #4)', () => {
@@ -223,23 +223,35 @@ describe('the Coin room holding lines', () => {
 });
 
 describe('the change over each chart range', () => {
-  const DAY = 86_400_000;
-  const now = 400 * DAY;
-  const daily: Candle[] = Array.from({ length: 100 }, (_, i) => ({
-    t: now - (100 - i) * DAY,
-    o: '1',
-    h: '1',
-    l: '1',
-    c: String(50 + i),
-    v: '0',
-    filled: false,
-  }));
+  const at = (i: number, o: string, c: string, filled = false): Candle => ({ t: i * 300_000, o, h: o, l: c, c, v: '1', filled });
+  const ready = (data: Candle[]): Loadable<Candle[]> => ({ status: 'ready', data, asOf: 1 });
+  const quiet = ready([
+    at(0, '4.5795', '4.5795', true),
+    at(1, '4.5795', '4.5342'),
+    at(2, '4.5342', '4.5795'),
+    at(3, '4.5795', '4.5795', true),
+  ]);
 
-  // Catches: a return measured from the wrong candle, or invented for a range the history doesn't reach.
-  it('measures from the close a whole range ago, and says nothing when the history is shorter', () => {
-    expect(returnSince(daily, '160', 7, now)).toBe('0.118881118881118881');
-    expect(returnSince(daily, '160', 90, now)).toBe('1.666666666666666667');
-    expect(returnSince(daily, '160', 365, now)).toBeNull();
-    expect(returnSince(null, '160', 7, now)).toBeNull();
+  // Catches: a coin at two prices reading 0.00% at the top and +1.00% on the button, because each started from another trade (#16842).
+  it('goes from the first price the line draws to its last, whatever the market says of its own day', () => {
+    for (const range of ['1D', '1W', '1Y'])
+      expect(spanMove(quiet, range, ticker('4.5342', '4.5795'))).toEqual({
+        move: { base: '4.5342', price: '4.5795', change: '0.0453', changeRatio: '0.009990737064972873', direction: 'up' },
+        from: 'line',
+      });
+    if (quiet.status === 'ready') {
+      expect(lineMove(quiet.data, quiet.data[1])).toMatchObject({ change: '0', direction: 'flat' });
+      expect(lineMove(quiet.data, quiet.data[3])).toBeNull();
+    }
+  });
+  // Catches: a figure invented for a span nobody traded in, or the market's one day shown as a week.
+  it('without a line takes the market’s own day for a day, and says nothing for a longer span', () => {
+    const unread: Loadable<Candle[]>[] = [{ status: 'loading' }, { status: 'error', retry: () => {} }, ready([at(0, '4.5', '4.5', true)])];
+    for (const candles of unread) {
+      expect(spanMove(candles, '1D', ticker('99', '100'))).toMatchObject({ move: { changeRatio: '-0.01' }, from: 'ticker' });
+      expect(spanMove(candles, '1D', null).move).toBeNull();
+      expect(spanMove(candles, '1W', ticker('99', '100')).move).toBeNull();
+    }
+    expect(spanMove({ status: 'empty' }, '1D', ticker('99', '100')).move).toBeNull();
   });
 });
