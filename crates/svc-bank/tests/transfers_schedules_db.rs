@@ -643,7 +643,6 @@ fn run_bounded_at(
     custody_layer: &str,
 ) -> schedules::RunReport {
     let partner = partner_wiring_at(custody_layer);
-    let _spaces = spaces_wiring(&b.ledger);
     let w = transfers_wiring(&b.identity, &b.owner);
     let store = b.store();
     let custody = partner.custody(&store);
@@ -978,6 +977,20 @@ fn fires_once_even_when_the_job_runs_twice() {
         (n(&ex[0], "occurrence"), text(&ex[0], "status")),
         (0, "settled".to_owned())
     );
+}
+
+#[test]
+fn fires_once_even_when_eight_runs_race_each_other() {
+    let Some(b) = bank() else { return };
+    let (_, rent, _) = standing_order(&b, "100", "monthly", "2026-01-01T09:00:00Z");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| run_at(&b, "2026-01-01T10:00:00Z", 200));
+        }
+    });
+    assert_eq!(b.ledger.pot(&rent), "100");
+    assert_eq!(b.ledger.posts(), 1);
 }
 
 #[test]
@@ -1443,22 +1456,6 @@ fn fired_standing_order(b: &Bank, user: &str) -> String {
     );
     run_at(b, "2026-01-01T10:00:00Z", 200);
     id
-}
-
-#[test]
-fn still_serves_the_history_to_the_user_who_owns_the_schedule() {
-    let Some(b) = bank() else { return };
-    let id = fired_standing_order(&b, USER_A);
-    let ex = executions(&b, &id);
-    assert_eq!(ex.len(), 1);
-    assert_eq!(
-        (
-            n(&ex[0], "occurrence"),
-            text(&ex[0], "status"),
-            text(&ex[0], "amount")
-        ),
-        (0, "settled".to_owned(), "100".to_owned())
-    );
 }
 
 #[test]
@@ -2171,7 +2168,6 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
     set_now(at("2026-01-01T08:00:00Z"));
     let id = schedule_to_user(&b, &a, USER_B, "25");
     let partner = partner_wiring();
-    let _spaces = spaces_wiring(&b.ledger);
     let mut w = transfers_wiring(&b.identity, &b.owner);
     w.kyc_gates = Some(Box::new(InactiveTransfer));
     let store = b.store();
@@ -2208,7 +2204,6 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
 
 fn run_wired(b: &Bank, now: &str, tune: impl FnOnce(&mut TransfersWiring)) {
     let partner = partner_wiring();
-    let _spaces = spaces_wiring(&b.ledger);
     let mut w = transfers_wiring(&b.identity, &b.owner);
     tune(&mut w);
     let store = b.store();

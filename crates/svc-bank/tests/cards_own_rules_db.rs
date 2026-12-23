@@ -127,3 +127,66 @@ fn a_purchase_past_the_daily_limit_is_declined() {
     assert_eq!(said(&k, &card, "15").0, "approved");
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "70");
 }
+
+#[test]
+fn each_other_limit_and_switch_a_person_set_declines_and_moves_nothing() {
+    let Some((k, card)) = funded() else { return };
+    for (set, lift, channel, code) in [
+        (
+            "monthly_limit = 5",
+            "monthly_limit = NULL",
+            "card-present",
+            "bank.card_monthly_limit_exceeded",
+        ),
+        (
+            "channel_atm = true, cash_limit = 5",
+            "cash_limit = NULL",
+            "atm",
+            "bank.card_cash_limit_exceeded",
+        ),
+        (
+            "channel_online = false",
+            "channel_online = true",
+            "online",
+            "bank.card_channel_off",
+        ),
+        (
+            "channel_contactless = false",
+            "channel_contactless = true",
+            "contactless",
+            "bank.card_channel_off",
+        ),
+        (
+            "channel_atm = false",
+            "channel_atm = true",
+            "atm",
+            "bank.card_channel_off",
+        ),
+        (
+            "channel_abroad = false",
+            "channel_abroad = true",
+            "foreign",
+            "bank.card_channel_off",
+        ),
+    ] {
+        sql(&k, &format!("UPDATE bank.cards SET {set}"));
+        let asked = op(
+            &k,
+            "ops.cardAuthorize",
+            &[
+                ("cardId", Json::str(card.clone())),
+                ("authorizationRef", Json::str(uuid())),
+                ("amount", Json::str("10")),
+                ("channel", Json::str(channel)),
+            ],
+        )
+        .ok();
+        assert_eq!(
+            (text(&asked, "decision"), text(&asked, "declineCode")),
+            declined(code),
+            "{set}"
+        );
+        sql(&k, &format!("UPDATE bank.cards SET {lift}"));
+    }
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "100");
+}

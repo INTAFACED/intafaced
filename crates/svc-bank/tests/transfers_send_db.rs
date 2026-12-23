@@ -542,7 +542,6 @@ impl Bank {
         f: impl FnOnce(&transfers::Deps<'_>) -> T,
     ) -> T {
         let partner = partner_wiring(o);
-        let _spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, &self.bus, o);
         let store = self.store();
         let custody = partner.custody(&store);

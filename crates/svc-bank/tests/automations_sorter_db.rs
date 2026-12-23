@@ -585,7 +585,6 @@ impl Bank {
     }
     fn sweep_at(&self, now: Instant, custody_layer: &str) -> (i64, i64, i64) {
         let partner = partner_wiring_at(custody_layer);
-        let _spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, self.min);
         let custody = partner.custody(&self.store);
         let t = transfers::Deps {

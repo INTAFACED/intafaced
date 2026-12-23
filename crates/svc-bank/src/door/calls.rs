@@ -46,7 +46,7 @@ impl Slice {
     }
 }
 
-/// The 577 calls.
+/// Every call, sorted by path.
 pub static CALLS: [Call; 200] = [
     Call {
         path: "accountDetails.list",

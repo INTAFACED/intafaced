@@ -661,7 +661,6 @@ fn settle_on(
     amount: &str,
 ) -> Result<Json, Refusal> {
     let partner = partner_wiring();
-    let _spaces = spaces_wiring(&b.ledger);
     let store = b.store();
     let custody = partner.custody(&store);
     let d = transfers::Deps {

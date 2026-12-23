@@ -30,15 +30,10 @@ export const positionSchema = z.object({
 
 export const ruleSchema = z.object({
   id: z.string(),
-  kind: z.enum(['threshold_sweep', 'dca', 'card_roundup']),
+  kind: z.enum(['card_roundup']),
   assetId: z.string(),
-  threshold: money.nullable(),
-  targetPoolId: z.string().nullable(),
   targetSpaceId: z.string().nullable().optional(),
-  buyAssetId: z.string().nullable(),
   amount: money.nullable(),
-  cadence: z.enum(['daily', 'weekly', 'monthly']).nullable(),
-  nextRunAt: z.string().nullable(),
   status: z.enum(['active', 'paused', 'cancelled']),
   createdAt: z.string(),
 });

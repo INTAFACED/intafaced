@@ -56,7 +56,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -171,7 +170,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -239,7 +237,6 @@
         "interestAccrual": false,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -310,7 +307,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "card-sim",
           "simulated": true,
@@ -395,7 +391,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -460,7 +455,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -540,7 +534,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -634,7 +627,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -700,7 +692,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -766,7 +757,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -832,7 +822,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -927,7 +916,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1014,7 +1002,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1097,7 +1084,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1199,7 +1185,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1289,7 +1274,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1381,7 +1365,6 @@
         "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,

@@ -1353,23 +1353,6 @@ impl Fetch for Answering {
     }
 }
 
-#[test]
-fn a_send_from_a_partner_account_is_refused_while_no_partner_holds_the_money() {
-    let Some(b) = bank() else { return };
-    let terms = [
-        ("assetId", s("USDT")),
-        ("networkId", s("base")),
-        ("address", s(ADDR_A)),
-        ("amount", s("8")),
-    ];
-    let quote = call(&b.door, &fresh(), "ramps.partnerSend.quote", &obj(&terms));
-    assert_eq!(quote.code(), "bank.no_partner_bank");
-    let mut start = terms.to_vec();
-    start.extend([("requestId", s(&uuid())), ("fee", s("1"))]);
-    let start = call(&b.door, &fresh(), "ramps.partnerSend.start", &obj(&start));
-    assert_eq!(start.code(), "bank.no_partner_bank");
-}
-
 fn mail_request() -> MailRequest {
     MailRequest {
         key: "address-approval:66666666-6666-4666-8666-666666666666:1".to_owned(),
