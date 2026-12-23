@@ -1,4 +1,4 @@
-import { BIP39_ENGLISH } from './bip39-english.js';
+import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
 
 export const SUPPORT_COMMENT_SECRET_REFUSED = 'support.comment_secret_refused' as const;
 export type CommentSecret = 'card_number' | 'recovery_phrase';
