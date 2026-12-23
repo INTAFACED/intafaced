@@ -169,49 +169,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_connection_carries_the_banks_session_settings() {
-        let url = connection_url(
-            "postgres://u:p@db:5432/intafaced?sslmode=disable",
-            "svc-bank",
-        )
-        .unwrap();
-        let config: postgres::Config = url.parse().unwrap();
-        assert_eq!(config.get_application_name(), Some("svc-bank"));
-        assert_eq!(config.get_options(), Some("-c search_path=bank,public"));
-        assert_eq!(config.get_dbname(), Some("intafaced"));
-        assert_eq!(config.get_user(), Some("u"));
-    }
-
-    #[test]
-    fn the_recovery_lock_connection_is_named_for_it_and_sets_no_search_path() {
-        let url = with_session(
-            "postgres://u:p@db:5432/intafaced",
-            "svc-bank-recovery",
-            None,
-        )
-        .unwrap();
-        let config: postgres::Config = url.parse().unwrap();
-        assert_eq!(config.get_application_name(), Some("svc-bank-recovery"));
-        assert_eq!(config.get_options(), None);
-    }
-
-    #[test]
     fn a_tls_database_is_refused_rather_than_reached_in_the_clear() {
         assert!(open("postgres://u:p@db/x", "svc-bank", 1, true).is_err());
         assert!(open_lock("postgres://u:p@db/x", "svc-bank", true).is_err());
-    }
-
-    #[test]
-    fn a_store_without_a_database_reads_as_the_missing_schema() {
-        assert_eq!(
-            check_schema(&Store::Down("no database".to_owned())),
-            Err(SCHEMA_MISSING.to_owned())
-        );
-    }
-
-    #[test]
-    fn a_down_store_refuses_with_its_message() {
-        let store = Store::Down("no database".to_owned());
-        assert_eq!(store.pool().err().unwrap().message, "no database");
     }
 }

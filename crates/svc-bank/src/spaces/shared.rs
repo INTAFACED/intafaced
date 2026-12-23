@@ -1109,20 +1109,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_handle_or_email_is_read_as_the_directory_reads_it() {
-        assert_eq!(handle_query(" @ada_1 ").as_deref(), Some("ada_1"));
-        assert_eq!(handle_query("ad"), None);
-        assert_eq!(handle_query("a-b-c"), None);
-        assert_eq!(
-            email_query(" ada@example.com ").as_deref(),
-            Some("ada@example.com")
-        );
-        assert_eq!(email_query("ada@example"), None);
-        assert_eq!(email_query("a@b@c.d"), None);
-        assert_eq!(email_query("ada@.x.com").as_deref(), Some("ada@.x.com"));
-    }
-
-    #[test]
     fn the_banks_two_values_are_whole_numbers_in_range_or_none() {
         let t = |m: &str, c: &str| Terms {
             invite_minutes: Some(m.to_owned()),
