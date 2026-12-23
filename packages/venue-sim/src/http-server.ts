@@ -1026,6 +1026,7 @@ async function route(
         ratesByTier: sim.switches.ratesByTier,
         cancelVisibleNextPoll: sim.switches.cancelVisibleNextPoll,
         weightBudgetPerMinute: sim.switches.weightBudgetPerMinute,
+        appWeightMinute: sim.weightMinute('app'),
         label: 'TEST',
       };
     }

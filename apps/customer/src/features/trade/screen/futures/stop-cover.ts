@@ -1,6 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
-import { guardsNow, samePrice } from './exit-figures';
+import { guardsNow, lateStop, samePrice } from './exit-figures';
 import { closingSide } from './venue-protect-logic';
 
 export interface StopLost {
@@ -14,6 +14,10 @@ export interface CancelTerms {
 
 export const samePosition = (was: VenuePosition | null, now: VenuePosition | null): boolean =>
   was === null ? now === null : now !== null && was.side === now.side && samePrice(was.size, now.size);
+
+/** Whether a stop at this price is still judged as it was when it was reviewed: the liquidation can pass it meanwhile. */
+export const sameJudgement = (was: VenuePosition | null, now: VenuePosition | null, stop: string | null): boolean =>
+  was === null || now === null || lateStop(was, stop) === lateStop(now, stop);
 
 export const isStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>, o: VenueOrder): boolean =>
   o.symbol === position.symbol && o.reduceOnly && o.side === closingSide(position.side) && o.trigger?.role === 'stop_loss' && guardsNow(o);

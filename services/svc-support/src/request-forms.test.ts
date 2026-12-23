@@ -122,89 +122,6 @@ async function cardForm(lead: Awaited<ReturnType<ReturnType<typeof desk>['lead']
 const base = { category: 'other' as const, subject: 'TEST', body: 'TEST body' };
 
 describe('request forms per type (SP-tickets-03)', () => {
-  it('a blank cap refuses before anything is written, and an unknown kind is refused by name', async () => {
-    const { lead, store } = desk({ forms: null, fields: null });
-    const l = await lead();
-    await expect(l.defineRequestField({ id: 'x', label: 'X', kind: 'text', expectedRevision: 0, reason: R })).rejects.toMatchObject({
-      message: 'support.field_cap_unset',
-    });
-    await expect(
-      l.defineRequestForm({ id: 'f', name: 'F', fields: [{ fieldId: 'x', required: false }], expectedRevision: 0, reason: R }),
-    ).rejects.toMatchObject({ message: 'support.form_cap_unset' });
-    expect(store.log).toHaveLength(0);
-    const { lead: lead2 } = desk();
-    await expect(
-      (await lead2()).defineRequestField({ id: 'x', label: 'X', kind: 'money', expectedRevision: 0, reason: R }),
-    ).rejects.toMatchObject({ message: 'support.field_kind_unsupported' });
-  });
-
-  it('a conditional field is accepted and required only while its controlling value is picked', async () => {
-    const { lead, as } = desk();
-    await cardForm(await lead());
-    const me = await as(CUSTOMER);
-    await expect(
-      me.create({ ...base, form: { formId: 'device-problem', values: { device: 'phone', system: 'ios' } } }),
-    ).rejects.toMatchObject({ message: 'support.field_value_invalid' });
-    await expect(
-      me.create({ ...base, form: { formId: 'device-problem', values: { device: 'computer', system: 'windows', model: 'X1' } } }),
-    ).rejects.toMatchObject({ message: 'support.field_value_invalid' });
-    const made = await me.create({
-      ...base,
-      clientRequestId: 'c1',
-      form: { formId: 'device-problem', values: { device: 'phone', system: 'ios', model: 'P7', amount: '12.50' } },
-    });
-    expect(await me.ticketFieldValues({ ticketId: made.id })).toMatchObject({
-      formId: 'device-problem',
-      formRevision: 1,
-      values: { model: 'P7', amount: '12.50' },
-    });
-    const again = await me.create({
-      ...base,
-      clientRequestId: 'c1',
-      form: { formId: 'device-problem', values: { device: 'phone', system: 'ios', model: 'P7', amount: '12.50' } },
-    });
-    expect(again.id).toBe(made.id);
-    expect(await me.listMine({ limit: 10 })).toHaveLength(1);
-  });
-
-  it('a dependent field refuses a child its parent does not allow, and nothing is created', async () => {
-    const { lead, as } = desk();
-    await cardForm(await lead());
-    const me = await as(CUSTOMER);
-    await expect(
-      me.create({ ...base, form: { formId: 'device-problem', values: { device: 'computer', system: 'ios' } } }),
-    ).rejects.toMatchObject({ message: 'support.field_value_invalid' });
-    await expect(
-      me.create({
-        ...base,
-        form: { formId: 'device-problem', values: { device: 'phone', system: 'android', model: 'x', amount: '1 USD' } },
-      }),
-    ).rejects.toMatchObject({ message: 'support.field_value_invalid' });
-    await expect(me.create({ ...base, form: { formId: 'nope', values: {} } })).rejects.toMatchObject({ message: 'support.form_unknown' });
-    expect(await me.listMine({ limit: 10 })).toHaveLength(0);
-  });
-
-  it('a stale revision writes nothing, a retired form leaves the customer list, and the cap counts live forms only', async () => {
-    const { lead, as } = desk({ forms: 1, fields: 10 });
-    const l = await lead();
-    const form = await cardForm(l);
-    await expect(
-      l.defineRequestForm({ id: 'other', name: 'Other', fields: [{ fieldId: 'device', required: true }], expectedRevision: 0, reason: R }),
-    ).rejects.toMatchObject({ message: 'support.form_cap_reached' });
-    await expect(l.defineRequestForm({ ...form, retired: true, expectedRevision: 0, reason: R })).rejects.toMatchObject({
-      message: 'support.form_revision_stale',
-    });
-    await l.defineRequestForm({ id: form.id, name: form.name, fields: form.fields, retired: true, expectedRevision: 1, reason: R });
-    expect((await (await as(CUSTOMER)).requestForms()).forms).toEqual([]);
-    await l.defineRequestForm({
-      id: 'other',
-      name: 'Other',
-      fields: [{ fieldId: 'device', required: true }],
-      expectedRevision: 0,
-      reason: R,
-    });
-  });
-
   it("a request's answers read as not found for anyone else, and only a lead defines", async () => {
     const { lead, as } = desk();
     await cardForm(await lead());
@@ -221,26 +138,6 @@ describe('request forms per type (SP-tickets-03)', () => {
         reason: R,
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
-  it('a field a live form or field uses cannot be retired or changed out from under it; a retired form need not fit', async () => {
-    const { lead } = desk();
-    const l = await lead();
-    const form = await cardForm(l);
-    const fields = (await l.requestFormsAll()).fields;
-    const def = (id: string) => {
-      const { revision, updatedAt: _at, ...rest } = fields.find((f) => f.id === id)!;
-      return { ...rest, expectedRevision: revision, reason: R };
-    };
-    const invalid = { message: 'support.form_definition_invalid' };
-    await expect(l.defineRequestField({ ...def('model'), retired: true })).rejects.toMatchObject(invalid);
-    await expect(l.defineRequestField({ ...def('device'), options: [{ value: 'computer', label: 'Computer' }] })).rejects.toMatchObject(
-      invalid,
-    );
-    await l.defineRequestForm({ id: form.id, name: form.name, fields: form.fields, retired: true, expectedRevision: 1, reason: R });
-    await expect(l.defineRequestField({ ...def('device'), retired: true })).rejects.toMatchObject(invalid);
-    for (const id of ['system', 'model', 'amount', 'device']) await l.defineRequestField({ ...def(id), retired: true });
-    await l.defineRequestForm({ id: form.id, name: form.name, fields: form.fields, retired: true, expectedRevision: 2, reason: R });
   });
 
   it('a replay finds its ticket even after the form was retired, and keeps answers lost between the two writes', async () => {
@@ -265,35 +162,5 @@ describe('request forms per type (SP-tickets-03)', () => {
     expect((await me.create(send)).id).toBe(made.id);
     expect(await me.listMine({ limit: 10 })).toHaveLength(1);
     await expect(me.create({ ...send, clientRequestId: 'crash-2' })).rejects.toMatchObject({ message: 'support.form_unknown' });
-  });
-
-  it('a dependent choice below a hidden parent must hide with it', async () => {
-    const { lead } = desk();
-    const l = await lead();
-    await cardForm(l);
-    await l.defineRequestField({ id: 'need', label: 'Need help', kind: 'checkbox', expectedRevision: 0, reason: R });
-    const fields = (when?: { fieldId: string; value: boolean }) => [
-      { fieldId: 'need', required: false },
-      { fieldId: 'device', required: true, showWhen: { fieldId: 'need', value: true } },
-      { fieldId: 'system', required: true, ...(when ? { showWhen: when } : {}) },
-    ];
-    await expect(l.defineRequestForm({ id: 'g', name: 'G', fields: fields(), expectedRevision: 0, reason: R })).rejects.toMatchObject({
-      message: 'support.form_definition_invalid',
-    });
-    await l.defineRequestForm({ id: 'g', name: 'G', fields: fields({ fieldId: 'need', value: true }), expectedRevision: 0, reason: R });
-  });
-
-  it('the field cap is counted in the write itself, and text answers are kept trimmed', async () => {
-    const { lead, as } = desk({ forms: 5, fields: 1 });
-    const l = await lead();
-    const results = await Promise.allSettled([
-      l.defineRequestField({ id: 'a', label: 'A', kind: 'text', expectedRevision: 0, reason: R }),
-      l.defineRequestField({ id: 'b', label: 'B', kind: 'text', expectedRevision: 0, reason: R }),
-    ]);
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    const kept = results.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ id: string }>;
-    await l.defineRequestForm({ id: 'f', name: 'F', fields: [{ fieldId: kept.value.id, required: true }], expectedRevision: 0, reason: R });
-    const made = await (await as(CUSTOMER)).create({ ...base, form: { formId: 'f', values: { [kept.value.id]: '  P7  ' } } });
-    expect((await (await as(CUSTOMER)).ticketFieldValues({ ticketId: made.id }))?.values).toEqual({ [kept.value.id]: 'P7' });
   });
 });

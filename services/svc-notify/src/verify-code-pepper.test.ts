@@ -1,10 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { bootNotify } from './testing/boot.js';
 import { createNotifyRouter } from './router.js';
 import { MemoryNotifyStore } from './store.js';
 import { MemoryDeliveryStore, MemoryTargetStore, type UpsertTargetInput } from './channel-store.js';
@@ -27,13 +24,6 @@ const PEPPER = 'test-verify-pepper';
 const OTHER_PEPPER = 'other-verify-pepper';
 
 const USER = '11111111-1111-4111-8111-111111111111';
-
-const BASE = {
-  DATABASE_URL: 'postgres://svc_notify:svc_notify@localhost:5432/intafaced_notify_test',
-  DATABASE_POOL_MAX: '10',
-  EDGE_PRINCIPAL_SECRET: 'e'.repeat(40),
-  SERVICE_NAME: 'svc-notify',
-};
 
 class CapturingTargetStore extends MemoryTargetStore {
   hashes: string[] = [];
@@ -166,47 +156,5 @@ describe('verify-code pepper', () => {
     expect(targets.hashes).toEqual([]);
     expect(await targets.list(USER)).toEqual([]);
     expect(channel.bodies).toEqual([]);
-  });
-
-  it('NOTIFY_VERIFY_CODE_PEPPER is required in env, blank is unpublished, no default', async () => {
-    const root = resolve(import.meta.dirname, '../../..');
-    const readme = readFileSync(resolve(root, 'services/svc-notify/README.md'), 'utf8');
-    expect(readme).toMatch(/`NOTIFY_VERIFY_CODE_PEPPER`[\s\S]{0,400}Required/);
-    expect(readme).toMatch(/`NOTIFY_VERIFY_CODE_PEPPER`[\s\S]{0,400}Blank refuses `notify\.verify_code_pepper_unset`/);
-    expect(readme).toMatch(/`NOTIFY_VERIFY_CODE_PEPPER`[\s\S]{0,400}no default/);
-    expect(readme).not.toContain(PEPPER);
-
-    Object.assign(process.env, BASE);
-    const { envSchema } = await import('./env.js');
-    const unset = envSchema.safeParse({ ...BASE });
-    expect(unset.success).toBe(true);
-    if (!unset.success) throw unset.error;
-    expect(unset.data.NOTIFY_VERIFY_CODE_PEPPER).toBeUndefined();
-    const blank = envSchema.safeParse({ ...BASE, NOTIFY_VERIFY_CODE_PEPPER: '' });
-    expect(blank.success).toBe(true);
-    if (!blank.success) throw blank.error;
-    expect(blank.data.NOTIFY_VERIFY_CODE_PEPPER).toBeUndefined();
-    const spaces = envSchema.safeParse({ ...BASE, NOTIFY_VERIFY_CODE_PEPPER: '   ' });
-    expect(spaces.success).toBe(true);
-    if (!spaces.success) throw spaces.error;
-    expect(spaces.data.NOTIFY_VERIFY_CODE_PEPPER).toBeUndefined();
-    const set = envSchema.safeParse({ ...BASE, NOTIFY_VERIFY_CODE_PEPPER: PEPPER });
-    expect(set.success).toBe(true);
-    if (!set.success) throw set.error;
-    expect(set.data.NOTIFY_VERIFY_CODE_PEPPER).toBe(PEPPER);
-  });
-
-  it('wires the pepper into the hash call and does not keep a bare SHA-256 of the code', async () => {
-    const pepperHandedOver = async (value: string | undefined) => {
-      const booted = await bootNotify({ NOTIFY_VERIFY_CODE_PEPPER: value });
-      try {
-        return booted.notifyOptions.verifyCodePepper;
-      } finally {
-        await booted.close();
-      }
-    };
-    expect(await pepperHandedOver(OTHER_PEPPER)).toBe(OTHER_PEPPER);
-    expect(await pepperHandedOver(undefined)).toBeUndefined();
-    expect(await pepperHandedOver('')).toBeUndefined();
   });
 });

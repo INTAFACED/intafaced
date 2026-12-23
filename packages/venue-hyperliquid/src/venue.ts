@@ -544,7 +544,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const feeOn = (basis: Amount, rateBps: Amount) => div(mul(basis, rateBps, 'ceil'), bps, 'ceil');
     const line = (takerRate: MaybeKnown<Amount>, makerRate: MaybeKnown<Amount>): MaybeKnown<VenueAssetAmount> => {
       let total = ZERO;
-      for (const t of takes) {
+      // An order that never rests may still meet, inside its worst price, more than the levels the book shows: that part is
+      // charged as a taker too, at the worst price, so the fee is never given below what the whole order can cost.
+      const unseen = immediate && left !== ZERO ? [{ qty: left, price: intent.price }] : [];
+      for (const t of [...takes, ...unseen]) {
         if (!takerRate.known) return { known: false };
         total = add(total, feeOn(basisOf(t.qty, t.price), takerRate.value));
       }
