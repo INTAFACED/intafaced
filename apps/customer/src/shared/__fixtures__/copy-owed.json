@@ -380,7 +380,9 @@
     "trade.desk/es",
     "trade.desk/fr",
     "trade.priceAlerts/es",
-    "trade.priceAlerts/fr"
+    "trade.priceAlerts/fr",
+    "trade.take/es",
+    "trade.take/fr"
   ],
   "untranslated": {
     "account.api-keys": {
@@ -1493,7 +1495,6 @@
         "Price up one step",
         "Quick size",
         "Quick sizes",
-        "Read the trading rulebook",
         "Rebate maker",
         "Rebate {amount} {asset}",
         "Resent not sent",

@@ -1,11 +1,9 @@
 {
   "services": [
-    "svc-academy",
     "svc-agents",
     "svc-bank",
     "svc-campaigns",
     "svc-identity",
-    "svc-mining-pool",
     "svc-ops",
     "svc-p2p",
     "svc-pay",

@@ -115,8 +115,7 @@ function useWalletNetworks(
   return { wallet, networks, reloadWallet };
 }
 
-export type VenueVaults =
-  { read: true; asOf: string; holdings: VenueVaultHoldings } | { read: false; detail: string; notOffered?: boolean };
+export type VenueVaults = { read: true; asOf: string; holdings: VenueVaultHoldings } | { read: false; notOffered: boolean };
 
 export type VenueStakingRead = { read: true; asOf: string; account: VenueStakingAccount } | { read: false; detail: string };
 
@@ -147,7 +146,7 @@ function useVenueRead(owner: string) {
           rows: venueRows(balances.data.value, orders.data.value, summary.ok ? summary.data.value : null),
           vaults: vaults.ok
             ? { read: true, asOf: vaults.data.asOf, holdings: vaults.data.value }
-            : { read: false, detail: vaults.message ?? '', notOffered: (vaults.code ?? '').endsWith('not_offered') },
+            : { read: false, notOffered: (vaults.code ?? '').endsWith('not_offered') },
           staking: staking.ok
             ? { read: true, asOf: staking.data.asOf, account: staking.data.value }
             : { read: false, detail: staking.message ?? '' },

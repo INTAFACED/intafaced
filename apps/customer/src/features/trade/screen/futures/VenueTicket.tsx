@@ -189,6 +189,7 @@ export interface TicketFill {
   price?: string;
   review?: boolean;
   whole?: { value?: string };
+  take?: { risk: string; stop: string; target: string | null };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -771,7 +772,25 @@ export function Ticket({
   const [wholeOrder, setWholeOrder] = useState<object | null>(null);
   useWhenSet(wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, review: opens = true, whole }) {
+    fill(on, { size: given, price: at, review: opens = true, whole, take }) {
+      if (take) {
+        clearTicketKeepingSideAndType();
+        setSide(on);
+        edit({
+          ladder: false,
+          entersOn: null,
+          reduceOnly: false,
+          fromRisk: true,
+          risk: take.risk,
+          type: 'market',
+          price: at ?? '',
+          priceTyped: at !== undefined,
+          exitUnit: 'price',
+          stopLoss: { unit: 'price', text: take.stop },
+          takeProfit: take.target === null ? NO_EXIT : { unit: 'price', text: take.target },
+        });
+        return setWholeOrder({});
+      }
       if (whole) {
         clearTicketKeepingSideAndType();
         edit({ reduceOnly: false });
@@ -2770,7 +2789,7 @@ export function Ticket({
   );
 }
 
-function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
+export function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
   const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
@@ -2891,7 +2910,7 @@ function hangsOnEntry(refused: Extract<RiskSize, { ok: false }>): boolean {
   );
 }
 
-function riskSizeText(
+export function riskSizeText(
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'],
   sized: Exclude<Extract<RiskSize, { ok: false }>, { reason: 'fee_unread' }>,
   market: VenueMarket,

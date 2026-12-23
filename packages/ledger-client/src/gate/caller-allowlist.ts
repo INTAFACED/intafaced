@@ -10,10 +10,6 @@ type Grants = Partial<Record<RecipeName, RecipeGrant>>;
 const g = (module: string, cite: string): RecipeGrant => ({ module, cite });
 
 export const LEDGER_POST_ALLOWLIST = {
-  'svc-academy': {
-    academyPurchase: g('academy', 'crates/svc-academy/src/learner/purchases/mod.rs'),
-    academyPurchaseRefund: g('academy', 'crates/svc-academy/src/learner/purchases/mod.rs'),
-  },
   'svc-agents': {
     feeCharge: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
     chargeEarn: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
@@ -60,9 +56,6 @@ export const LEDGER_POST_ALLOWLIST = {
   'svc-identity': {
     rewardPay: g('token', 'services/svc-identity/src/affiliates/payout-engine.ts'),
     sweepFeesToRewards: g('token', 'services/svc-identity/src/affiliates/payout-engine.ts'),
-  },
-  'svc-mining-pool': {
-    rewardPay: g('token', 'services/svc-mining-pool/src/ledger.ts'),
   },
   'svc-ops': {
     staffHoldConfirm: g('ops', 'services/svc-ops/src/staff-holds/desk.ts'),

@@ -6,7 +6,8 @@ resolver = "3"
 members = ["crates/*"]
 # Third-party crates kept here with a fix of ours (crates/vendor/<crate>/VENDORED.md says what and why): crates each
 # service names by path, never workspace members, so the workspace lints and formatting do not apply to them.
-exclude = ["crates/vendor"]
+# crates/svc-academy holds only the definition of tables that stay in the database; its server left the code.
+exclude = ["crates/vendor", "crates/svc-academy"]
 
 [workspace.package]
 edition = "2024"

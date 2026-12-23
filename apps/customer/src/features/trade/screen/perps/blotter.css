@@ -195,6 +195,12 @@
   .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table :is(th, td) {
     padding-inline-end: 0.6875rem;
   }
+  /* A position's one line holds all its keys, Share too, so its columns stand closer until there is room for both. */
+  @container blotter (81.375rem <= width < 97rem) {
+    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table :is(th, td) {
+      padding-inline-end: 0.4375rem;
+    }
+  }
   .pd-blotter .lt-table-scroll .lt-table tbody td {
     block-size: auto;
     padding-block: 0;
