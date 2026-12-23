@@ -444,9 +444,7 @@ fn door_for(
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            currencies: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
     .with_ramps(ramps::Wiring {
@@ -4624,4 +4622,98 @@ fn does_not_answer_for_an_address_that_is_someone_elses_or_not_in_the_book() {
         readiness(&b.door, LOCK_USER, &uuid()).code(),
         "bank.withdraw_destination_missing"
     );
+}
+
+fn legacy_destination(b: &Bank, user: &str, kind: &str, r: &str, label: Option<&str>) {
+    b.client()
+        .execute(
+            "INSERT INTO bank.user_withdraw_destinations (user_id, kind, ref, label, origin) \
+             VALUES ($1, $2, $3, $4, 'legacy')",
+            &[&user, &kind, &r, &label],
+        )
+        .unwrap();
+}
+
+#[test]
+fn lists_saved_destinations_with_label_and_cooling_end_and_remove_replays_by_idempotency_key() {
+    let Some(b) = lock_bank() else { return };
+    let (user, other) = (fresh(), fresh());
+    legacy_destination(&b, &user, "crypto", EVM, Some("Holiday wallet"));
+    legacy_destination(&b, &user, "bank", IBAN, None);
+    let listed = list_as(&b.door, &user, STEPPED);
+    let mut kinds: Vec<String> = listed.iter().map(|r| text(r, "kind")).collect();
+    kinds.sort();
+    assert_eq!(kinds, vec!["bank", "crypto"]);
+    let crypto = listed
+        .iter()
+        .find(|r| text(r, "kind") == "crypto")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (
+            text(&crypto, "label"),
+            text(&crypto, "ref"),
+            text(&crypto, "coolingBlocker")
+        ),
+        (
+            "Holiday wallet".to_owned(),
+            EVM.to_owned(),
+            "null".to_owned()
+        )
+    );
+    let id = text(&crypto, "destinationId");
+    let stored = b
+        .rows(&user)
+        .into_iter()
+        .find(|r| r.destination_id == id)
+        .unwrap()
+        .updated_at;
+    assert_eq!(
+        at(&text(&crypto, "coolingOffEndsAt")).0 - stored.0,
+        24 * HOUR
+    );
+
+    let unpublished = b.reopened(send_owner(None, Some(SANCTIONS)));
+    let row = list_as(&unpublished, &user, STEPPED)
+        .into_iter()
+        .find(|r| text(r, "kind") == "crypto")
+        .unwrap();
+    assert_eq!(
+        (text(&row, "coolingOffEndsAt"), text(&row, "coolingBlocker")),
+        ("null".to_owned(), "bank.offramp_cooling_unset".to_owned())
+    );
+
+    let remove = |who: &str, key: &str| {
+        call(
+            &b.door,
+            who,
+            "ramps.destinations.remove",
+            &obj(&[("destinationId", s(&id)), ("idempotencyKey", s(key))]),
+        )
+    };
+    assert_eq!(
+        remove(&other, &uuid()).code(),
+        "bank.withdraw_destination_missing"
+    );
+    assert!(
+        list_as(&b.door, &user, STEPPED)
+            .iter()
+            .any(|r| text(r, "destinationId") == id)
+    );
+    let key = uuid();
+    let removed = remove(&user, &key).ok();
+    assert_eq!(
+        removed.compact(),
+        obj(&[("destinationId", s(&id)), ("removed", Json::Bool(true))]).compact()
+    );
+    assert_eq!(remove(&user, &key).ok().compact(), removed.compact());
+    assert_eq!(
+        remove(&user, &uuid()).code(),
+        "bank.withdraw_destination_missing"
+    );
+    let left: Vec<String> = list_as(&b.door, &user, STEPPED)
+        .iter()
+        .map(|r| text(r, "kind"))
+        .collect();
+    assert_eq!(left, vec!["bank"]);
 }

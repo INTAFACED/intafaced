@@ -18,8 +18,8 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::{Instant, js_date};
 
 use super::cursor::{self, Body, Pos};
+use super::failure;
 use super::service::*;
-use super::{failure, kind};
 use crate::activity::pages::{
     FailingPages, HistoryPages, Page as LedgerPage, PageEntry, PageRequest,
 };
@@ -1551,6 +1551,46 @@ fn leaves_the_cursor_unchanged_it_encodes_the_same_positions_with_or_without_ord
     );
 }
 
+#[test]
+fn shows_an_earn_interest_credit_as_earn_and_an_unknown_reason_as_other_with_every_line_kept() {
+    let rows = vec![
+        bpost("tx-interest", "bank.earn.interest", "debit", 1),
+        bmod(bpost("tx-stake", "token.stake", "credit", 2), "token"),
+        bmod(
+            bpost("tx-yield", "token.yield.distributed", "debit", 3),
+            "token",
+        ),
+        bmod(
+            bpost("tx-mystery", "brand.new.reason", "debit", 4),
+            "brand-new",
+        ),
+        bmod(bpost("tx-fee", "fee.charged", "credit", 5), "ledger"),
+    ];
+    let n = rows.len();
+    let ledger = fake(rows.clone(), false);
+    let spaces = rent();
+    let f = feed(&ledger, &spaces);
+    let all = f.list(ALICE, &lim(50)).unwrap().items;
+    let kind_of = |tx: &str| all.iter().find(|i| i.tx_id == tx).unwrap().kind;
+    assert_eq!(kind_of("tx-interest"), "earn");
+    assert_eq!(kind_of("tx-stake"), "staking");
+    assert_eq!(kind_of("tx-yield"), "reward");
+    assert_eq!(kind_of("tx-mystery"), "other");
+    assert_eq!(all.len(), n);
+    let earn = f
+        .list(
+            ALICE,
+            &Query {
+                kind: Some(vec!["earn".into(), "reward".into()]),
+                ..q()
+            },
+        )
+        .unwrap();
+    let mut got = txs(&earn.items);
+    got.sort();
+    assert_eq!(got, vec!["tx-interest", "tx-yield"]);
+}
+
 const SPACE: &str = "33333333-3333-4333-8333-333333333333";
 const STRANGER_SPACE: &str = "44444444-4444-4444-8444-444444444444";
 
@@ -2139,25 +2179,6 @@ fn refuses_an_address_filter_when_nothing_can_look_addresses_up() {
         feed(&ledger, &spaces).list(ALICE, &addr("0xabcdef01")),
         Err(FeedError::Unavailable)
     );
-}
-
-fn purchase_lines() -> Vec<Posted> {
-    let t = |tx: &str, reason: &str, seq, module: &str, asset: &str| {
-        let mut p = bmod(bpost(tx, reason, "debit", seq), module);
-        p.asset = asset.to_owned();
-        p
-    };
-    vec![
-        t("tx-buy", "trade.fill", 3, "trade", "BTC"),
-        t("tx-sell", "trade.fill", 4, "trade", "USDT"),
-        t("tx-mm", "trade.fill.mm_maker", 5, "trade", "ETH"),
-        t("tx-buyback", "trade.fill.buyback", 6, "trade", "BTC"),
-        t("tx-margin", "futures.margin.release", 7, "trade", "ETH"),
-        t("tx-profit", "futures.profit.realized", 8, "trade", "USDT"),
-        t("tx-p2p-buy", "p2p.escrow.release", 9, "p2p", "USDT"),
-        t("tx-p2p-refund", "p2p.escrow.refund", 10, "p2p", "BTC"),
-        bpost("tx-send", "bank.transfer.manual", "credit", 11),
-    ]
 }
 
 fn filter_rows() -> Vec<Posted> {

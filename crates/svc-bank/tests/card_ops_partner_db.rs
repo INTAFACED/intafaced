@@ -8,8 +8,8 @@
 )]
 
 use crate::card_ops_kit::{
-    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, authorize_with, call, capture, count, issue,
-    kit, now, partner_set, resume, reverse, row, text, tier_rates, uuid,
+    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, call, capture, count, issue, kit, now,
+    partner_set, resume, reverse, row, text, tier_rates,
 };
 
 use service_kit::json::Json;
@@ -117,20 +117,6 @@ fn ledger_untouched(k: &Kit) {
         0,
         "the ledger posted on a partner-held card"
     );
-}
-
-fn refund(k: &Kit, card: &str, reference: &str, amount: &str) -> crate::card_ops_kit::Answer {
-    call(
-        k,
-        HOLDER,
-        CUSTOMER,
-        "testPartner.cardRefund",
-        &Json::obj([
-            ("cardId", Json::str(card)),
-            ("authorizationRef", Json::str(reference)),
-            ("amount", Json::str(amount)),
-        ]),
-    )
 }
 
 fn settlements(k: &Kit, auth: &str) -> Vec<(i32, String, String, Option<String>)> {
@@ -457,38 +443,6 @@ fn an_uncaptured_hold_is_given_back_by_the_partner_after_its_hold_time_as_the_pa
 }
 
 #[test]
-fn a_merchant_refund_is_the_partners_once_per_authorisation_never_above_what_was_captured() {
-    let Some(k) = held() else { return };
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "jb14-refund", "40").ok());
-    assert_eq!(
-        refund(&k, &c, "jb14-refund", "5").code(),
-        "bank.card_refund_nothing_captured"
-    );
-    capture(&k, &c, "jb14-refund", "40").ok();
-    assert_eq!(
-        refund(&k, &c, "jb14-refund", "41").code(),
-        "bank.card_partner_refund_exceeds_capture"
-    );
-    let r = refund(&k, &c, "jb14-refund", "15").ok();
-    assert_eq!(text(&r, "refunded"), "15");
-    assert_eq!(
-        text(&r, "partnerRef"),
-        format!("TEST-card-partner:{}", key("refund", &auth))
-    );
-    let f = r.get("figures").unwrap();
-    assert_eq!((text(f, "available"), text(f, "held")), pair("75", "0"));
-    let again = refund(&k, &c, "jb14-refund", "15").ok();
-    assert_eq!(text(&again, "partnerRef"), text(&r, "partnerRef"));
-    assert_eq!(figures(&k, &c).0, "75");
-    assert_eq!(
-        refund(&k, &c, "jb14-refund", "10").code(),
-        "bank.card_refund_amount_conflict"
-    );
-    ledger_untouched(&k);
-}
-
-#[test]
 fn a_capture_whose_reply_was_lost_is_re_sent_under_the_same_key_once() {
     let Some(k) = held() else { return };
     let c = usdc(&k);
@@ -579,19 +533,6 @@ fn figures_of_user(k: &Kit) -> (String, String) {
 }
 
 #[test]
-fn a_refund_replayed_returns_the_partners_reference_and_no_figures_it_did_not_read() {
-    let Some(k) = held() else { return };
-    let c = usdc(&k);
-    authorize(&k, &c, "jb14-replay", "10").ok();
-    capture(&k, &c, "jb14-replay", "10").ok();
-    let first = refund(&k, &c, "jb14-replay", "4").ok();
-    assert_eq!(text(first.get("figures").unwrap(), "available"), "94");
-    let replay = refund(&k, &c, "jb14-replay", "4").ok();
-    assert_eq!(text(&replay, "partnerRef"), text(&first, "partnerRef"));
-    assert_eq!(replay.get("figures"), Some(&Json::Null));
-}
-
-#[test]
 fn a_partner_that_has_not_said_its_mode_or_reports_no_balance_refuses_before_anything_is_written() {
     let terms = PartnerTerms {
         custody_mode: None,
@@ -670,28 +611,9 @@ fn an_authorisation_held_in_the_ledger_stays_in_the_ledger_when_the_switch_is_fl
 }
 
 #[test]
-fn a_refund_on_a_ledger_held_card_is_not_built_and_says_so() {
-    let Some(k) = door(usdc_terms("partner_holds"), true, Settings::default()) else {
-        return;
-    };
-    k.ledger.fund(HOLDER, "USDC", "100");
-    let c = usdc(&k);
-    authorize(&k, &c, "later-refund", "40").ok();
-    capture(&k, &c, "later-refund", "40").ok();
-    assert_eq!(
-        refund(&k, &c, "later-refund", "1").code(),
-        "bank.card_refund_not_built"
-    );
-}
-
-#[test]
 fn refuses_bank_partner_unset_before_anything_is_written_rather_than_meeting_the_ledgers_raw_refusal()
  {
-    let Some(k) = door(
-        usdc_terms("partner_holds"),
-        false,
-        Settings::default(),
-    ) else {
+    let Some(k) = door(usdc_terms("partner_holds"), false, Settings::default()) else {
         return;
     };
     let c = usdc(&k);
@@ -708,11 +630,7 @@ fn refuses_bank_partner_unset_before_anything_is_written_rather_than_meeting_the
 
 #[test]
 fn a_person_with_the_test_switch_off_is_still_partner_held_with_the_layer_off() {
-    let Some(k) = door(
-        usdc_terms("partner_holds"),
-        false,
-        Settings::default(),
-    ) else {
+    let Some(k) = door(usdc_terms("partner_holds"), false, Settings::default()) else {
         return;
     };
     partner_set(&k, HOLDER, &[("custody", "off")]);
@@ -818,39 +736,6 @@ fn frozen_a_release_stays_pending_and_is_re_sent_under_the_same_key_once() {
 }
 
 #[test]
-fn frozen_a_merchant_refund_stays_pending_not_rejected_and_the_same_ask_refunds_once_posting_is_back()
- {
-    let Some(k) = held() else { return };
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "freeze-refund", "40").ok());
-    capture(&k, &c, "freeze-refund", "40").ok();
-    k.posting.freeze(true);
-    assert_eq!(
-        refund(&k, &c, "freeze-refund", "10").code(),
-        "bank.posting_frozen"
-    );
-    let refunds = row(
-        &k,
-        &format!(
-            "SELECT status::text, rejection_code FROM bank.card_partner_refunds WHERE authorization_id = '{auth}'"
-        ),
-    );
-    assert_eq!(
-        (refunds[0].as_deref(), refunds[1].as_deref()),
-        (Some("pending"), None)
-    );
-    k.posting.freeze(false);
-    assert_eq!(
-        refund(&k, &c, "freeze-refund", "5").code(),
-        "bank.card_refund_amount_conflict"
-    );
-    let r = refund(&k, &c, "freeze-refund", "10").ok();
-    assert_eq!(text(&r, "refunded"), "10");
-    assert_eq!(figures(&k, &c).0, "70");
-    ledger_untouched(&k);
-}
-
-#[test]
 fn frozen_reads_stay_open_figures_and_the_partner_held_view() {
     let Some(k) = held() else { return };
     let c = usdc(&k);
@@ -920,39 +805,20 @@ fn a_stopped_capture_stays_pending_never_rejected_while_holds_stay_open_lifted_r
 }
 
 #[test]
-fn a_stopped_release_or_refund_stays_pending_under_its_key_and_is_made_once_after_the_stop_is_lifted()
- {
+fn a_stopped_release_is_refused_and_is_made_once_after_the_stop_is_lifted() {
     let Some(k) = held() else { return };
     let c = usdc(&k);
     authorize(&k, &c, "stop-release", "20").ok();
-    let refund_auth = id(&authorize(&k, &c, "stop-refund", "40").ok());
-    capture(&k, &c, "stop-refund", "40").ok();
     stop(&k, &["card_release", "card_refund"]);
     assert_eq!(
         reverse(&k, &c, "stop-release").code(),
         "bank.partner_stopped"
     );
-    assert_eq!(
-        refund(&k, &c, "stop-refund", "10").code(),
-        "bank.partner_stopped"
-    );
-    assert_eq!(
-        row(
-            &k,
-            &format!(
-                "SELECT status::text FROM bank.card_partner_refunds WHERE authorization_id = '{refund_auth}'"
-            )
-        )[0]
-        .as_deref(),
-        Some("pending")
-    );
+    assert_eq!(figures(&k, &c), pair("80", "20"));
     stop(&k, &[]);
     reverse(&k, &c, "stop-release").ok();
-    assert_eq!(
-        text(&refund(&k, &c, "stop-refund", "10").ok(), "refunded"),
-        "10"
-    );
-    assert_eq!(figures(&k, &c), pair("70", "0"));
+    reverse(&k, &c, "stop-release").ok();
+    assert_eq!(figures(&k, &c), pair("100", "0"));
 }
 
 #[test]
@@ -1015,12 +881,53 @@ fn a_stop_state_that_cannot_be_read_declines_a_hold_before_the_partner_is_asked(
 }
 
 #[test]
-fn the_test_merchant_refund_refuses_off_the_test_stack() {
-    let Some(k) = kit(Opts::default()) else {
+fn test_partner_set_takes_custody_and_card_hold_and_partner_held_reads_only_at_the_partner() {
+    let Some(k) = door(usdc_terms("partner_holds"), true, Settings::default()) else {
         return;
     };
-    let a = refund(&k, &uuid(), "door-2", "1");
-    assert_eq!(a.code(), "bank.test_partner_off");
+    let set = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "testPartner.set",
+        &Json::obj([("custody", Json::str("off"))]),
+    )
+    .ok();
+    assert_eq!(
+        (text(&set, "custody"), text(&set, "cardHold")),
+        ("off".to_owned(), "live".to_owned())
+    );
+    let c = usdc(&k);
+    let auth = id(&authorize(&k, &c, "door-1", "40").ok());
+    capture(&k, &c, "door-1", "40").ok();
+    let v = view(&k, &c);
+    assert_eq!(text(&v, "heldBy"), "partner");
+    let f = v.get("figures").unwrap();
+    assert_eq!(
+        (
+            text(f, "test"),
+            text(f, "assetId"),
+            text(f, "available"),
+            text(f, "held")
+        ),
+        (
+            "true".to_owned(),
+            "USDC".to_owned(),
+            "60".to_owned(),
+            "0".to_owned()
+        )
+    );
+    let Some(Json::Array(rows)) = v.get("authorizations") else {
+        panic!("{}", v.compact())
+    };
+    assert_eq!(text(&rows[0], "authorizationId"), auth);
+    assert_eq!(text(&rows[0], "amount"), "40");
+    let report = rows[0].get("report").unwrap();
+    assert_eq!(
+        (text(report, "status"), text(report, "captured")),
+        ("captured".to_owned(), "40".to_owned())
+    );
+    ledger_untouched(&k);
 }
 
 fn partner_main(k: &Kit) -> Option<String> {

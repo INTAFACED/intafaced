@@ -16,7 +16,6 @@ use service_kit::server::Request;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 
 use support::TestDb;
-use service_kit::s2s_verify::BodyBind;
 
 const SECRET: &str = "bank-work-items-edge-secret-long-enough";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";

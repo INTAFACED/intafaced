@@ -202,9 +202,3 @@ pub fn customer_transfers(
         k("truncated", Json::Bool(truncated)),
     ]))
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-}

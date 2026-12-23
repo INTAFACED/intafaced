@@ -282,11 +282,12 @@ pub fn quote_onramp(d: &Deps<'_>, o: &Onramp, ask: &OnrampAsk<'_>) -> Result<Quo
             "On-ramp country must be two letters",
         ));
     }
-    let Some(source) =
+    let stand_in =
         o.w.stand_in
             .as_ref()
             .filter(|s| s.covers(ask.asset_id, ask.method, &country))
-    else {
+            .map(|s| s as &dyn QuoteSource);
+    let Some(source) = stand_in.or(o.w.quotes.as_deref()) else {
         return Err(rails::refuse_fiat());
     };
     assert_test_fee_known(d, ask.user_id)?;

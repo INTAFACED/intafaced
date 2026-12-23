@@ -10,7 +10,7 @@
 use crate::support;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Barrier, Mutex};
+use std::sync::{Arc, Mutex};
 
 use service_kit::approvals::{ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding};
 use service_kit::edge;
@@ -20,7 +20,7 @@ use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{NoRankTier, Settings as CardSettings, Wiring as CardsWiring};
+use svc_bank::cards::{Settings as CardSettings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Settings as TransfersSettings, Wiring as TransfersWiring};

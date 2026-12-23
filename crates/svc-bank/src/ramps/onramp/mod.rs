@@ -19,14 +19,18 @@ use crate::errors::Refusal;
 pub use super::Deps;
 
 pub struct Wiring {
+    pub quotes: Option<Box<dyn ports::QuoteSource>>,
     pub stand_in: Option<sim::OnrampSim>,
+    pub payments: Option<Box<dyn ports::PaymentPort>>,
     pub partner: Option<payin::PayinSim>,
 }
 
 impl Wiring {
     pub fn none() -> Wiring {
         Wiring {
+            quotes: None,
             stand_in: None,
+            payments: None,
             partner: None,
         }
     }
@@ -38,10 +42,12 @@ pub struct Onramp<'a> {
 
 impl Onramp<'_> {
     pub fn payments(&self) -> Option<&dyn ports::PaymentPort> {
-        self.w
-            .partner
-            .as_ref()
-            .map(|p| p as &dyn ports::PaymentPort)
+        self.w.payments.as_deref().or_else(|| {
+            self.w
+                .partner
+                .as_ref()
+                .map(|p| p as &dyn ports::PaymentPort)
+        })
     }
 }
 

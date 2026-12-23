@@ -10,26 +10,20 @@
 use crate::support;
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use service_kit::approvals::random_uuid;
 use service_kit::edge;
-use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
-use service_kit::s2s::{self, CallSigner, system_seconds};
-use service_kit::s2s_verify::{self, BodyBind, Incoming};
+use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
-use service_kit::time::{Instant, js_date};
-use svc_bank::automations::auto_invest::service::{
-    self as ai, Capture, RoundUpAsk, RoundUpOutcome, Rule,
-};
-use svc_bank::automations::auto_invest::{self, Wiring as AutoInvestWiring};
+use service_kit::time::Instant;
+use svc_bank::automations::auto_invest::Wiring as AutoInvestWiring;
+use svc_bank::automations::auto_invest::service::{self as ai, Capture, RoundUpOutcome};
 use svc_bank::automations::{Deps, Wiring as AutomationsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
-use svc_bank::earn::{self, service as earn_service};
-use svc_bank::errors::Refusal;
+use svc_bank::earn::{self};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, TestPartner};
@@ -56,10 +50,6 @@ fn amt(s: &str) -> Amount {
 
 fn uuid() -> String {
     random_uuid().unwrap()
-}
-
-fn at(iso: &str) -> Instant {
-    js_date(iso).unwrap()
 }
 
 fn now() -> Instant {
@@ -131,11 +121,6 @@ impl Book {
         let mut st = self.0.lock().unwrap();
         *st.balances.entry(main_of(user, asset)).or_default() += amt(amount);
         st.funded += amt(amount);
-    }
-    fn spend(&self, user: &str, asset: &str, amount: &str) {
-        let mut st = self.0.lock().unwrap();
-        *st.balances.entry(main_of(user, asset)).or_default() -= amt(amount);
-        st.funded -= amt(amount);
     }
     fn of(&self, a: &Acct) -> Amount {
         self.0
@@ -291,20 +276,6 @@ impl Ledger for Book {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Fill {
-    Receive(Option<Amount>),
-    Insufficient,
-    Lost,
-    NoRate,
-}
-
-struct Convert {
-    book: Book,
-    fill: Fill,
-    calls: Arc<AtomicUsize>,
-}
-
 struct NoPeople;
 
 impl Directory for NoPeople {
@@ -390,18 +361,6 @@ fn bank() -> Option<Bank> {
     Some(Bank { door, db, ledger })
 }
 
-fn bank_with(w: impl FnOnce(&Book, &Arc<AtomicUsize>) -> AutoInvestWiring) -> Option<Bank> {
-    let db = TestDb::new_migrated()?;
-    let ledger = Book::default();
-    let calls = Arc::new(AtomicUsize::new(0));
-    let door = door_for(&db, &ledger, w(&ledger, &calls));
-    Some(Bank {
-        door,
-        db,
-        ledger,
-    })
-}
-
 impl Bank {
     fn rewire(&mut self, w: AutoInvestWiring) {
         self.door = door_for(&self.db, &self.ledger, w);
@@ -425,27 +384,6 @@ impl Bank {
             })
             .collect()
     }
-    fn pool(&self, asset: &str, min: &str) -> String {
-        let id = uuid();
-        self.door
-            .earn_deps(now(), |d| {
-                earn_service::create_pool(
-                    d,
-                    &earn_service::NewPool {
-                        id: id.clone(),
-                        asset_id: asset.to_owned(),
-                        kind: "flexible".to_owned(),
-                        name: format!("TEST {id}"),
-                        apr_bps: 100,
-                        term_days: None,
-                        min_deposit: amt(min),
-                        unbonding_days: None,
-                    },
-                )
-            })
-            .unwrap()
-            .id
-    }
     fn capture(
         &self,
         user: &str,
@@ -466,10 +404,6 @@ impl Bank {
             )
         })
         .unwrap()
-    }
-    fn card_capture(&self, user: &str, captured: &str) -> RoundUpOutcome {
-        self.ledger.spend(user, "USDT", captured);
-        self.capture(user, &uuid(), captured, false)
     }
     fn space(&self, user: &str, name: &str, asset: &str) -> String {
         let id = uuid();
@@ -510,10 +444,6 @@ impl Bank {
             .amount
             .map_or("none".to_owned(), format_amount)
     }
-}
-
-fn code(r: &Refusal) -> String {
-    earn::code_of(r).map_or_else(|| earn::message_of(r), str::to_owned)
 }
 
 fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
@@ -569,12 +499,6 @@ impl Answer {
             .and_then(|d| d.get(k))
             .cloned()
     }
-    fn trpc(&self) -> String {
-        match self.data("code") {
-            Some(Json::String(c)) => c,
-            _ => "ok".to_owned(),
-        }
-    }
     fn cause(&self) -> String {
         match self.data("cause").and_then(|c| c.get("code").cloned()) {
             Some(Json::String(c)) => c,
@@ -613,11 +537,6 @@ fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     send(&b.door, path, input, person(user, RW))
 }
 
-fn job(b: &Bank, path: &str, input: &str) -> Answer {
-    let headers = s2s::legacy_headers("svc-bank", INTERNAL, input, system_seconds()).unwrap();
-    send(&b.door, path, input, headers)
-}
-
 fn s(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(v)) => v.clone(),
@@ -642,19 +561,6 @@ fn auto_invest_tables_have_no_balance_shaped_columns_outside_the_allowlist_shape
          AND column_name ~* '(balance|total|running|cached|available|held|accrued|outstanding)'",
     );
     assert!(cols.is_empty(), "{cols:?}");
-}
-
-const AUTH: &str = "auth-roundup-1";
-
-fn spare() -> Amount {
-    ai::spare_change(amt("4.30"), amt("1"))
-}
-
-fn run_row(b: &Bank, run: &str) -> (String, Option<String>) {
-    let r = b.rows(&format!(
-        "SELECT status::text, rejection_code FROM bank.auto_invest_runs WHERE id = '{run}'"
-    ));
-    (r[0][0].clone().unwrap(), r[0][1].clone())
 }
 
 fn round_up_into(b: &Bank, space: &str) -> Answer {
@@ -980,129 +886,99 @@ fn where_the_partner_bank_holds_the_money_moves_the_spare_change_as_one_partner_
     assert_eq!(b.ledger.len(), 0);
 }
 
-type Answering = dyn Fn(&HttpRequest, usize) -> Result<HttpResponse, FetchError> + Send + Sync;
-
-#[derive(Clone)]
-struct Trade {
-    seen: Arc<Mutex<Vec<HttpRequest>>>,
-    answer: Arc<Answering>,
-}
-
-impl Fetch for Trade {
-    fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
-        let n = {
-            let mut seen = self.seen.lock().unwrap();
-            seen.push(req.clone());
-            seen.iter()
-                .filter(|r| r.url.contains("standing.quote"))
-                .count()
-        };
-        (self.answer)(req, n)
-    }
-}
-
-fn reply(status: u16, body: &str) -> Result<HttpResponse, FetchError> {
-    Ok(HttpResponse {
-        status,
-        body: body.to_owned(),
-    })
-}
-
-const SPOT: &str = r#"{"symbol":"BTC/USDT","base":"BTC","quote":"USDT","spot":true,"active":true,"limits":{"amount":{"min":"0.001"}}}"#;
-
-fn quote_wire(over: &str) -> String {
-    let base = r#""quoteId":"q-1","symbol":"BTC/USDT","side":"buy","requestedQty":"0.002","filledQty":"0.002","userNotional":"100","avgPrice":"50000","fullyFilled":true"#;
-    let mut fields: Vec<(String, String)> = Vec::new();
-    for part in json_fields(&format!("{{{base}}}"))
-        .into_iter()
-        .chain(json_fields(&format!("{{{over}}}")))
-    {
-        fields.retain(|(k, _)| *k != part.0);
-        fields.push(part);
-    }
-    fields.retain(|(_, v)| v != "\"<omit>\"");
-    format!(
-        "{{{}}}",
-        fields
-            .iter()
-            .map(|(k, v)| format!("\"{k}\":{v}"))
-            .collect::<Vec<_>>()
-            .join(",")
+#[test]
+fn where_the_partner_bank_holds_the_money_an_account_short_of_the_spare_change_is_refused_by_the_partner_and_moves_nothing()
+ {
+    let Some(b) = bank() else { return };
+    call(&b, USER_A, "testPartner.set", r#"{"custody":"off"}"#).ok();
+    call(
+        &b,
+        USER_A,
+        "testPartner.fund",
+        &format!(r#"{{"fundId":"fund-{USER_A}-small","assetId":"USDT","amount":"0.2"}}"#),
     )
+    .ok();
+    let holiday = b.space(USER_A, "TEST holiday", "USDT");
+    let rule = s(&round_up_into(&b, &holiday).ok(), "id");
+    let refused = b.capture(USER_A, &uuid(), "4.30", true);
+    assert_eq!(
+        (refused.status(), reason(&refused)),
+        ("refused", "bank.partner_insufficient_funds")
+    );
+    let runs = b.rows(&format!(
+        "SELECT status::text, rejection_code, partner_move_id FROM bank.auto_invest_runs WHERE rule_id = '{}'",
+        rule
+    ));
+    assert_eq!(
+        runs,
+        vec![vec![
+            Some("rejected".to_owned()),
+            Some("bank.partner_insufficient_funds".to_owned()),
+            None
+        ]]
+    );
+    assert_eq!(b.at_partner(USER_A, Some(&holiday)), "0");
+    assert_eq!(b.ledger.len(), 0);
 }
 
-fn json_fields(text: &str) -> Vec<(String, String)> {
-    match json::parse(text).unwrap() {
-        Json::Object(f) => f.into_iter().map(|(k, v)| (k, v.compact())).collect(),
-        _ => vec![],
-    }
+#[test]
+fn refuses_a_second_live_round_up_on_the_same_asset() {
+    let Some(b) = bank() else { return };
+    let holiday = b.space(USER_A, "TEST holiday", "USDT");
+    round_up_into(&b, &holiday).ok();
+    assert_eq!(
+        round_up_into(&b, &holiday).cause(),
+        "bank.auto_invest_roundup_exists"
+    );
 }
 
-fn execute_wire(over: &str) -> String {
-    let base = r#""quoteId":"q-1","fillId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","inAmount":"100","outAmount":"0.002""#;
-    let mut fields: Vec<(String, String)> = json_fields(&format!("{{{base}}}"));
-    for part in json_fields(&format!("{{{over}}}")) {
-        fields.retain(|(k, _)| *k != part.0);
-        fields.push(part);
-    }
-    fields.retain(|(_, v)| v != "\"<omit>\"");
-    format!(
-        "{{{}}}",
-        fields
-            .iter()
-            .map(|(k, v)| format!("\"{k}\":{v}"))
-            .collect::<Vec<_>>()
-            .join(",")
-    )
+#[test]
+fn skips_when_the_capture_is_already_a_multiple_of_granularity_moves_nothing_extra() {
+    let Some(b) = bank() else { return };
+    let holiday = b.space(USER_A, "TEST holiday", "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    round_up_into(&b, &holiday).ok();
+    let out = b.capture(USER_A, &uuid(), "5", false);
+    assert_eq!(
+        (out.status(), reason(&out)),
+        ("skipped", "bank.auto_invest_no_spare")
+    );
+    assert_eq!(b.ledger.main(USER_A, "USDT"), "100");
+    assert_eq!(b.ledger.space(&holiday), "0");
 }
 
-fn data(body: &str) -> String {
-    format!(r#"{{"result":{{"data":{body}}}}}"#)
+#[test]
+fn a_cancelled_round_up_moves_nothing_and_cancels_once() {
+    let Some(b) = bank() else { return };
+    let holiday = b.space(USER_A, "TEST holiday", "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    let rule = s(&round_up_into(&b, &holiday).ok(), "id");
+    let input = format!(r#"{{"ruleId":"{rule}"}}"#);
+    assert_eq!(
+        call(&b, USER_A, "autoInvest.cancel", &input).ok().compact(),
+        r#"{"ok":true}"#
+    );
+    b.capture(USER_A, &uuid(), "4.30", false);
+    assert_eq!(b.ledger.main(USER_A, "USDT"), "100");
+    assert_eq!(b.ledger.space(&holiday), "0");
+    assert_eq!(
+        call(&b, USER_A, "autoInvest.cancel", &input).cause(),
+        "bank.auto_invest_inactive"
+    );
 }
 
-const RATE: &str = "bank.auto_invest_rate_unset";
-
-fn standing(req: &HttpRequest, _n: usize) -> Result<HttpResponse, FetchError> {
-    if req.url.contains("/api/v1/markets") {
-        reply(200, &format!("[{SPOT}]"))
-    } else if req.url.contains("/trpc/standing.quote") {
-        reply(200, &data(&quote_wire("")))
-    } else if req.url.contains("/trpc/standing.execute") {
-        reply(
-            200,
-            &data(&execute_wire(
-                r#""fillId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa""#,
-            )),
-        )
-    } else {
-        reply(404, r#"{"error":{"message":"unexpected"}}"#)
-    }
-}
-
-fn quotes(f: &Trade) -> Vec<String> {
-    f.seen
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|r| r.url.contains("standing.quote"))
-        .map(|r| s(&json::parse(r.body.as_deref().unwrap()).unwrap(), "qty"))
-        .collect()
-}
-
-fn executes(f: &Trade) -> usize {
-    f.seen
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|r| r.url.contains("standing.execute"))
-        .count()
-}
-
-const SPOT_NO_LIMITS: &str =
-    r#"{"symbol":"BTC/USDT","base":"BTC","quote":"USDT","spot":true,"active":true}"#;
-
-fn with_min(min: &str) -> String {
-    format!(
-        r#"[{{"symbol":"BTC/USDT","base":"BTC","quote":"USDT","spot":true,"active":true,"limits":{{"amount":{{"min":{min}}}}}}}]"#
-    )
+#[test]
+fn auto_invest_kill_skips_the_hook_capture_still_stands_nothing_swept() {
+    let Some(mut b) = bank() else { return };
+    let holiday = b.space(USER_A, "TEST holiday", "USDT");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    round_up_into(&b, &holiday).ok();
+    b.rewire(AutoInvestWiring { enabled: false });
+    let out = b.capture(USER_A, &uuid(), "4.30", false);
+    assert_eq!(
+        (out.status(), reason(&out)),
+        ("skipped", "bank.auto_invest_disabled")
+    );
+    assert_eq!(b.ledger.main(USER_A, "USDT"), "1000");
+    assert_eq!(b.ledger.space(&holiday), "0");
 }

@@ -175,7 +175,7 @@ mod tests {
     use crate::partner::{Funding, MoveRequest};
     use service_kit::json;
     use service_kit::money::parse_amount;
-use service_kit::time::Instant;
+    use service_kit::time::Instant;
 
     const ADA: &str = "11111111-1111-4111-8111-111111111111";
     const BOB: &str = "22222222-2222-4222-8222-222222222222";
@@ -305,6 +305,21 @@ use service_kit::time::Instant;
         );
         assert_eq!(
             ask(&p, "POST", "/open-orders", &account(BOB)).1,
+            r#"{"label":"TEST","value":[]}"#
+        );
+    }
+
+    #[test]
+    fn opens_no_currency_account_while_it_is_down() {
+        let p = TestPartner::new().unwrap();
+        set(&p, ADA, r#"{"down":true}"#);
+        let refused = p.lock().open_currency(ADA, "USDC", NOW);
+        assert!(
+            matches!(refused, Err(crate::errors::Refusal::Bank(e)) if e.row.code == "bank.partner_unavailable")
+        );
+        set(&p, ADA, r#"{"down":false}"#);
+        assert_eq!(
+            ask(&p, "POST", "/accounts", &account(ADA)).1,
             r#"{"label":"TEST","value":[]}"#
         );
     }

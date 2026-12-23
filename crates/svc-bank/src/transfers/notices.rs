@@ -189,7 +189,7 @@ mod tests {
         }
     }
     use super::*;
-use std::sync::Mutex;
+    use std::sync::Mutex;
 
     #[test]
     fn a_posted_send_goes_out_once_under_its_business_key() {

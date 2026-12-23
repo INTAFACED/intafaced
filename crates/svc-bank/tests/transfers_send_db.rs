@@ -445,9 +445,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            currencies: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -544,7 +542,7 @@ impl Bank {
         f: impl FnOnce(&transfers::Deps<'_>) -> T,
     ) -> T {
         let partner = partner_wiring(o);
-        let spaces = spaces_wiring(&self.ledger);
+        let _spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, &self.bus, o);
         let store = self.store();
         let custody = partner.custody(&store);
@@ -1599,6 +1597,43 @@ fn j_identity_14_2_the_posting_freeze_proved_not_posted_refuses_as_ledger_frozen
 }
 
 #[test]
+fn refuses_a_session_that_lacks_the_procedure_scope() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let forbidden = |a: Answer| assert_eq!(a.trpc(), "FORBIDDEN", "{}", a.1.compact());
+    forbidden(call(
+        &b,
+        ADA,
+        READ,
+        "transfers.toUser",
+        &send_of(
+            "send-no-scope",
+            "55555555-5555-4555-8555-555555555555",
+            BOB,
+            "1",
+        )
+        .compact(),
+    ));
+    forbidden(call(
+        &b,
+        ADA,
+        READ,
+        "personalRequest.create",
+        &format!(
+            r#"{{"payerUserId":"{BOB}","assetId":"USDT","amount":"1","expiresAt":"{EXPIRES}","idempotencyKey":"request-no-scope"}}"#
+        ),
+    ));
+    forbidden(call(
+        &b,
+        ADA,
+        WRITE,
+        "transfers.quote",
+        r#"{"assetId":"USDT","amount":"1"}"#,
+    ));
+}
+
+#[test]
 fn reminders_stop_at_the_owner_cap_in_the_window_name_the_next_allowed_time_and_a_retried_reminder_is_not_counted_twice()
  {
     let Some(b) = bank_with(pay_owner()) else {
@@ -2336,6 +2371,92 @@ fn no_other_door_pays_another_person_above_the_line_a_transfer_to_their_space_an
     assert_eq!(b.ledger.available(ADA), "100");
     assert_eq!(b.ledger.available(BOB), "0");
     schedule("77777777-7777-4777-8777-777777777777", "50").ok();
+}
+
+#[test]
+fn refuses_user_to_user_transfer_when_dest_user_is_missing_nothing_posted() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let a = primary(&b, ADA);
+    b.ledger.fund(ADA, "50");
+    let before = b.ledger.keys();
+    let refused = b
+        .svc(|d| {
+            moves::transfer_to_user_outcome(d, "user-transfer-missing", &a, NO_SUCH_USER, amt("10"))
+                .map_err(|f| f.refusal)
+        })
+        .unwrap_err();
+    assert_eq!(code_of(&refused), "bank.recipient_cannot_receive");
+    assert_eq!(b.ledger.keys(), before);
+    assert_eq!(b.ledger.available(ADA), "50");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.spaces WHERE user_id = '{NO_SUCH_USER}'"
+        )),
+        0
+    );
+}
+
+#[test]
+fn pays_a_member_who_has_never_held_the_asset_their_main_account_opens_on_the_first_credit_once() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let a = primary(&b, ADA);
+    b.ledger.fund(ADA, "50");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.spaces WHERE user_id = '{BOB}' AND kind = 'primary'"
+        )),
+        0
+    );
+    let send = |b: &Bank| {
+        b.svc(|d| {
+            moves::transfer_to_user_outcome(d, "user-transfer-first-credit", &a, BOB, amt("20"))
+                .map_err(|f| f.refusal)
+        })
+        .unwrap()
+    };
+    let first = send(&b);
+    let again = send(&b);
+    assert_eq!(again.made, first.made);
+    assert_eq!(b.ledger.available(ADA), "30");
+    assert_eq!(b.ledger.available(BOB), "20");
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.spaces WHERE user_id = '{BOB}' AND kind = 'primary'"
+        )),
+        1
+    );
+    assert_eq!(b.ledger.total(), "50");
+}
+
+#[test]
+fn transfers_to_the_dest_user_through_ledger_client() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let a = primary(&b, ADA);
+    primary(&b, BOB);
+    b.ledger.fund(ADA, "25");
+    let moved = b
+        .svc(|d| {
+            moves::transfer_to_user_outcome(d, "user-transfer-stored", &a, BOB, amt("25"))
+                .map_err(|f| f.refusal)
+        })
+        .unwrap();
+    assert_eq!(format_amount(moved.amount), "25");
+    assert!(matches!(&moved.made, moves::Made::Ledger(t) if !t.is_empty()));
+    assert!(
+        b.ledger
+            .keys()
+            .iter()
+            .any(|k| k.contains("user-transfer-stored"))
+    );
+    assert_eq!(b.ledger.available(ADA), "0");
+    assert_eq!(b.ledger.available(BOB), "25");
+    assert_eq!(b.ledger.total(), "25");
 }
 
 #[test]

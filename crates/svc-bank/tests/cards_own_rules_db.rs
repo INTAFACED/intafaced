@@ -12,18 +12,13 @@ fn sql(k: &Kit, statement: &str) {
 }
 
 // What a person set on their own card stops a purchase, and their money stays where it was.
-use crate::card_ops_kit::{
-    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, authorize_with, call, issue, kit, text, uuid,
-};
+use crate::card_ops_kit::{CardAsk, HOLDER, Kit, Opts, authorize, issue, kit, text, uuid};
 
-use service_kit::json::Json;
-use svc_bank::cards::Settings;
-use svc_bank::cards::issuer::Issuer;
-use svc_bank::cards::terms::PartnerTerms;
 use crate::card_ops_kit::capture;
 use crate::card_ops_kit::op;
 use crate::card_ops_kit::resume;
 use crate::card_ops_kit::reverse;
+use service_kit::json::Json;
 
 fn said(k: &Kit, card: &str, amount: &str) -> (String, String) {
     let a = authorize(k, card, &uuid(), amount).ok();

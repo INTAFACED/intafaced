@@ -777,7 +777,7 @@ fn refuses_an_authorisation_reference_this_card_has_never_seen() {
     );
 }
 
-fn cashback_card(k: &Kit, bps: i64) -> String {
+fn cashback_card(k: &Kit, _bps: i64) -> String {
     issue(
         k,
         CardAsk {

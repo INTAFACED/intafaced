@@ -429,9 +429,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            currencies: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -1148,6 +1146,22 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     .ok();
     assert_eq!(cancelled.compact(), r#"{"cancelled":true}"#);
     assert_eq!(b.approvals.calls(), asked, "cancel asked identity");
+}
+
+#[test]
+fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
+    let Some(b) = fixture(false) else { return };
+    assert_ne!(text(&to_user(&b, None).ok(), "ledgerTxId"), "null");
+    let foreign = b.foreign_to.clone();
+    let create = format!(
+        r#"{{"transferId":"{TRANSFER_2}","fromSpaceId":"{}","toSpaceId":"{foreign}","amount":"5"}}"#,
+        b.from
+    );
+    assert_ne!(
+        text(&call(&b, "transfers.create", &create).ok(), "ledgerTxId"),
+        "null"
+    );
+    assert_eq!(b.approvals.calls(), 0);
 }
 
 #[test]

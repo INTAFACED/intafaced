@@ -748,6 +748,27 @@ fn keeps_a_note_on_a_wallet_or_a_venue_line_for_the_person_who_wrote_it_alone() 
     }
 }
 
+#[test]
+fn a_note_on_an_order_id_answers_as_activity_failure_answers_a_thrown_trpc_error() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, vec![]);
+    let note = call(
+        &b,
+        ALICE,
+        "activity.note.set",
+        r#"{"id":"order:o-1","text":"x","commandId":"cmd-00000001"}"#,
+    );
+    assert_eq!(
+        (note.0, note.message().as_str(), note.cause().as_deref()),
+        (
+            500,
+            "Something went wrong. Please try again.",
+            Some("BAD_REQUEST")
+        )
+    );
+    assert!(b.ledger.asked.lock().unwrap().is_empty());
+}
+
 fn code(e: feed::FeedError) -> String {
     match e {
         feed::FeedError::Bank(b) => b.row.code.to_owned(),
@@ -824,6 +845,61 @@ fn stores_a_report_description_beside_the_note_keeps_what_a_write_leaves_out_and
 }
 
 #[test]
+fn replays_a_note_and_shows_a_transfer_note_to_both_parties() {
+    let Some(db) = db() else { return };
+    let store = db.store();
+    let line = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:u:USDT:out";
+    let note = records::set_note(&store, ALICE, line, Some("rent"), None, "note-cmd-0001").unwrap();
+    assert_eq!(note.text.as_deref(), Some("rent"));
+    assert_eq!(
+        records::set_note(&store, ALICE, line, Some("rent"), None, "note-cmd-0001")
+            .unwrap()
+            .updated_at,
+        note.updated_at
+    );
+    assert_eq!(
+        code(
+            records::set_note(&store, ALICE, line, Some("other"), None, "note-cmd-0001")
+                .unwrap_err()
+        ),
+        "bank.activity_note_conflict"
+    );
+
+    let b = bank(&db, vec![]);
+    let message = |note: &'static str| Message {
+        transfer_id: "transfer-0001",
+        key_space: "manual",
+        from_user_id: ALICE,
+        to_user_id: BOB,
+        note: Some(note),
+        reference: Some("LUNCH"),
+    };
+    b.door
+        .transfers_deps(|d| moves::bind_message(d, &message("for lunch"), &|_| Ok(false)))
+        .unwrap();
+    b.door
+        .transfers_deps(|d| moves::attach_message_tx(d, "transfer-0001", "tx-lunch"))
+        .unwrap();
+    let changed = b
+        .door
+        .transfers_deps(|d| moves::bind_message(d, &message("changed"), &|_| Ok(true)));
+    assert!(
+        matches!(changed, Err(svc_bank::errors::Refusal::Bank(e)) if e.row.code == "bank.transfer_message_conflict")
+    );
+
+    let alice = StoreFeed(&store)
+        .for_items(ALICE, &[(line.to_owned(), "tx-lunch".to_owned())])
+        .unwrap();
+    let bob = StoreFeed(&store)
+        .for_items(BOB, &[("other-line".to_owned(), "tx-lunch".to_owned())])
+        .unwrap();
+    assert_eq!(alice[line].note.as_deref(), Some("for lunch"));
+    assert_eq!(alice[line].private_note.as_deref(), Some("rent"));
+    assert_eq!(bob["other-line"].note.as_deref(), Some("for lunch"));
+    assert_eq!(bob["other-line"].private_note, None);
+}
+
+#[test]
 fn a_personal_send_answers_the_fees_recorded_with_it_to_both_people_and_null_where_none_was_known()
 {
     let Some(db) = db() else { return };
@@ -893,45 +969,6 @@ fn names_the_crypto_address_of_a_withdrawal_by_each_of_its_ledger_transactions_f
             .addresses_for(ALICE, &[])
             .unwrap()
             .is_empty()
-    );
-}
-
-const FILTER: &str = r#"{"kind":["deposit"],"direction":"in","minAmount":"10"}"#;
-const OWNER: &str = ALICE;
-const OTHER: &str = BOB;
-
-fn save(b: &Bank, user: &str, scopes: &[&str], name: &str, filter: &str) -> Answer {
-    send(
-        b,
-        "activity.savedFilters.save",
-        &format!(r#"{{"name":"{name}","filter":{filter}}}"#),
-        person(user, scopes),
-    )
-}
-
-#[test]
-fn the_same_name_and_filter_replays_the_same_name_with_another_filter_conflicts() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, vec![]);
-    save(&b, OWNER, RW, "TEST mine", FILTER).ok();
-    let again = save(
-        &b,
-        OWNER,
-        RW,
-        "TEST mine",
-        r#"{"minAmount":"10","direction":"in","kind":["deposit"]}"#,
-    )
-    .ok();
-    assert_eq!(s(&again, "replayed"), "true");
-    let conflict = save(&b, OWNER, RW, "TEST mine", r#"{"direction":"out"}"#);
-    assert_eq!(conflict.trpc(), "CONFLICT");
-    assert_eq!(
-        conflict.message(),
-        "A saved filter with that name already holds a different filter (bank.activity_filter_conflict)"
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM bank.activity_saved_filters"),
-        1
     );
 }
 

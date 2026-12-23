@@ -1353,6 +1353,71 @@ mod tests {
         }
 
         #[test]
+        fn a_book_that_holds_nothing_follows_the_account_and_an_open_hold_goes_back_where_it_came_from()
+         {
+            let terms = terms();
+            let partner = TestPartner::new().unwrap();
+            let book = Mutex::new(CardHoldBook::default());
+            let holds = TestCardHolds {
+                book: &book,
+                terms: &terms,
+                partner: Some(&partner),
+                pay_in: None,
+                now: Instant(1_700_000_000_000),
+            };
+            let funds = holds.funds();
+            assert_eq!(figures(&holds), pair("100", "0"));
+            hold(&book, &terms, &funds, "card.partner.hold:a", "10");
+            fund(&partner, "f-40", "40");
+            assert_eq!(figures(&holds), pair("90", "10"));
+            release(
+                &book,
+                &funds,
+                "card.partner.hold:a",
+                "card.partner.release:a",
+            );
+            assert_eq!(main_of(&partner), Some(amt("40")));
+            assert_eq!(figures(&holds), pair("40", "0"));
+            assert!(book.lock().unwrap().books[&book_id(ADA, "USDC")].drawn);
+            hold(&book, &terms, &funds, "card.partner.hold:b", "15");
+            assert_eq!(main_of(&partner), Some(amt("25")));
+            assert_eq!(figures(&holds), pair("25", "15"));
+            release(
+                &book,
+                &funds,
+                "card.partner.hold:b",
+                "card.partner.release:b",
+            );
+            assert_eq!(main_of(&partner), Some(amt("40")));
+            let other = TestPartner::new().unwrap();
+            let gone = CardFunds {
+                partner: Some(&other),
+                now: funds.now,
+            };
+            assert_eq!(
+                book.lock().unwrap().standing(&terms, &gone, ADA, "USDC"),
+                Some((Amount::ZERO, Amount::ZERO, true))
+            );
+            let mut fresh = CardHoldBook::default();
+            assert_eq!(
+                fresh.standing(
+                    &terms,
+                    &CardFunds {
+                        partner: None,
+                        now: funds.now,
+                    },
+                    ADA,
+                    "USDC"
+                ),
+                Some((amt("100"), Amount::ZERO, false))
+            );
+            assert_eq!(
+                fresh.standing(&terms, &funds, ADA, "USDC"),
+                Some((amt("40"), Amount::ZERO, true))
+            );
+        }
+
+        #[test]
         fn a_drawn_hold_whose_time_ran_out_comes_back_to_the_account_once() {
             let terms = terms();
             let partner = TestPartner::new().unwrap();

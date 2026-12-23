@@ -131,8 +131,3 @@ pub fn set_card_status(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
         Ok(answer(&card.id, status, frozen_by))
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-}

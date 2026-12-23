@@ -514,7 +514,11 @@ fn ramps_onramp_wiring(env: &BankEnv) -> Result<ramps::onramp::Wiring, String> {
         || Box::new(UreqFetch::new()) as Box<dyn Fetch>,
     )
     .map_err(refused)?;
-    Ok(ramps::onramp::Wiring { stand_in, partner })
+    Ok(ramps::onramp::Wiring {
+        stand_in,
+        partner,
+        ..ramps::onramp::Wiring::none()
+    })
 }
 
 fn ramps_wiring(env: &BankEnv) -> Result<ramps::Wiring, String> {

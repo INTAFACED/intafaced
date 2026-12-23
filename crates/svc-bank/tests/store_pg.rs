@@ -20,7 +20,6 @@ use svc_bank::restore_watermark;
 
 use crate::support;
 use support::TestDb;
-use svc_bank::recovery::Lock as _;
 
 const INTERNAL: &str = "placeholder-bank-store-pg-internal-secret-0";
 

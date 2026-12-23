@@ -25,7 +25,7 @@ use svc_bank::cards::core::{IssueAsk, issue};
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::reads::{CardHoldBook, Hold, TEST_CARD_HOLD_DAYS, hold_key};
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{Deps, NoRankTier, Settings, Wiring as CardsWiring};
+use svc_bank::cards::{Deps, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
@@ -141,6 +141,7 @@ impl Approvals for Desk {
 pub struct Setup {
     pub issuer: Issuer,
     pub test_partner: bool,
+    pub desk: Desk,
     pub now: fn() -> Instant,
 }
 
@@ -149,6 +150,7 @@ impl Default for Setup {
         Setup {
             issuer: sim(PartnerTerms::nothing_reported()),
             test_partner: false,
+            desk: Desk::default(),
             now: door::system_now,
         }
     }
@@ -157,6 +159,7 @@ impl Default for Setup {
 pub struct Bank {
     pub door: BankDoor,
     pub db: TestDb,
+    pub desk: Desk,
 }
 
 fn door_on(db: &TestDb, s: Setup) -> BankDoor {
@@ -164,6 +167,8 @@ fn door_on(db: &TestDb, s: Setup) -> BankDoor {
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
+    let mut transfers = TransfersWiring::none();
+    transfers.approvals = Box::new(s.desk.clone());
     BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
         services: ServiceAuth {
@@ -184,7 +189,7 @@ fn door_on(db: &TestDb, s: Setup) -> BankDoor {
         pay_in: None,
     })
     .with_spaces(SpacesWiring::none())
-    .with_transfers(TransfersWiring::none())
+    .with_transfers(transfers)
     .with_cards(CardsWiring {
         issuer: s.issuer,
         rank: Box::new(svc_bank::cards::NoRankTier),
@@ -195,8 +200,9 @@ fn door_on(db: &TestDb, s: Setup) -> BankDoor {
 
 pub fn bank_with(s: Setup) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
+    let desk = s.desk.clone();
     let door = door_on(&db, s);
-    Some(Bank { door, db })
+    Some(Bank { door, db, desk })
 }
 
 pub fn bank() -> Option<Bank> {

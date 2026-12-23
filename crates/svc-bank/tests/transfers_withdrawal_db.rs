@@ -387,9 +387,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            currencies: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -663,7 +661,7 @@ fn settle_on(
     amount: &str,
 ) -> Result<Json, Refusal> {
     let partner = partner_wiring();
-    let spaces = spaces_wiring(&b.ledger);
+    let _spaces = spaces_wiring(&b.ledger);
     let store = b.store();
     let custody = partner.custody(&store);
     let d = transfers::Deps {

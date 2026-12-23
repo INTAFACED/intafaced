@@ -8,8 +8,8 @@
 )]
 
 use crate::card_ops_kit::{
-    CUSTOMER, CardAsk, Fail, HOLDER, Kit, Opts, authorize, authorize_with, call, capture, count,
-    fund_pot, issue, kit, now, partner_set, resume, row, text, uuid,
+    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, authorize_with, call, count, issue, kit, now,
+    partner_set, row, text, uuid,
 };
 
 use service_kit::json::Json;
@@ -17,25 +17,10 @@ use svc_bank::cards::Settings;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::moves::partner::key;
 use svc_bank::cards::moves::partner_book::book;
-use svc_bank::cards::terms::{PartnerTerms, parse_cashback_rates, sim_partner_for};
+use svc_bank::cards::terms::{PartnerTerms, sim_partner_for};
 
 fn id(a: &Json) -> String {
     text(a, "authorizationId")
-}
-
-fn spend(k: &Kit, value: &str) -> (String, String, Json) {
-    let c = issue(
-        k,
-        CardAsk {
-            asset: Some("IFC"),
-            limit: Some("50"),
-            ..CardAsk::default()
-        },
-    );
-    let reference = uuid();
-    authorize(k, &c, &reference, value).ok();
-    let captured = capture(k, &c, &reference, value).ok();
-    (c, reference, captured)
 }
 
 fn pay_from() -> Option<(Kit, String)> {

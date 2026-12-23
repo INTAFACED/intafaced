@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use service_kit::edge::Principal;
 use service_kit::json::{self, Json};
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
-use service_kit::s2s_verify::BodyBind;
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const SUB: &str = "44444444-4444-4444-8444-444444444444";

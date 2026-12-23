@@ -135,9 +135,7 @@ fn bank() -> Option<Bank> {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            currencies: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(TransfersWiring::none());
     Some(Bank { door, db, ledger })

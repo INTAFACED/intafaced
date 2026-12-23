@@ -58,10 +58,6 @@ fn now_ms() -> i64 {
     door::system_now().0
 }
 
-fn iso_ago(ms: i64) -> String {
-    Instant(now_ms() - ms).iso()
-}
-
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
@@ -348,9 +344,7 @@ fn door_for(db: &TestDb, b: &Book, desk: &Desk, handles: bool, freeze: FreezeAs)
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            currencies: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
 }
@@ -369,9 +363,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    fn rewired(&self, handles: bool, freeze: FreezeAs) -> BankDoor {
-        door_for(&self.db, &self.ledger, &self.desk, handles, freeze)
-    }
     fn sql(&self, q: &str) {
         self.db.client().batch_execute(q).unwrap();
     }
@@ -1722,51 +1713,6 @@ fn publishing_needs_admin_compliance() {
         );
     }
     assert_eq!(b.desk.consumed(), 0);
-}
-
-fn open_request(b: &Bank) -> String {
-    publish(b, &["admin:compliance"], "USDT", "100", "100", "0").ok();
-    let id = uuid();
-    call(
-        b,
-        ADA,
-        &["bank:read", "bank:write"],
-        "limits.requestIncrease",
-        &obj(&[
-            ("requestId", Json::str(id.clone())),
-            ("assetId", Json::str("USDT")),
-            ("kind", Json::str("daily")),
-            ("requested", Json::str("500")),
-            ("reason", Json::str("TEST: rent is due this week")),
-        ]),
-    )
-    .ok();
-    id
-}
-
-fn decide(
-    b: &Bank,
-    user: &str,
-    id: &str,
-    decision: &str,
-    granted: Option<&str>,
-    note: &str,
-) -> Answer {
-    let mut f = vec![
-        ("requestId", Json::str(id)),
-        ("decision", Json::str(decision)),
-        ("note", Json::str(note)),
-    ];
-    if let Some(g) = granted {
-        f.push(("granted", Json::str(g)));
-    }
-    call(
-        b,
-        user,
-        &["admin:compliance"],
-        "ops.decideLimitRequest",
-        &obj(&f),
-    )
 }
 
 fn held(b: &Bank, transfer_id: &str, from_space: &str, minutes_ago: i64) {

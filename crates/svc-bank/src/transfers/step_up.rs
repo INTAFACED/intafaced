@@ -403,8 +403,8 @@ mod tests {
     use service_kit::approvals::{Consumed, Facts};
 
     use super::*;
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
 
     const USER: &str = "11111111-1111-4111-8111-111111111111";
     const OTHER: &str = "99999999-9999-4999-8999-999999999999";

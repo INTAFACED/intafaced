@@ -391,7 +391,6 @@ mod tests {
     use crate::activity::Wiring;
     use crate::db::Store;
     use crate::door::{BankDoor, DoorConfig, ServiceAuth};
-use service_kit::s2s_verify::BodyBind;
 
     const SECRET: &str = "a-bank-statement-test-secret-long-enough";
     const ALICE: &str = "11111111-1111-4111-8111-111111111111";

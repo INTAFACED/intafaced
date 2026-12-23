@@ -278,9 +278,3 @@ pub(super) const PARTNER_NOT_ASKED: [&str; 3] = [
 pub(super) fn not_asked(e: &partner_book::PartnerErr) -> bool {
     matches!(e, partner_book::PartnerErr::Other(r) if super::code_of(r).is_some_and(|c| PARTNER_NOT_ASKED.contains(&c)))
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-}

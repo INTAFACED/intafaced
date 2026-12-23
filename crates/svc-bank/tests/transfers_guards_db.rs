@@ -154,6 +154,27 @@ impl Book {
         s.journal.push((key.to_owned(), tx.clone()));
         Ok(tx)
     }
+
+    fn slow(&self, key: &str) {
+        let mut s = self.slow.0.lock().unwrap();
+        *s = Slow {
+            key: Some(key.to_owned()),
+            reached: false,
+            open: false,
+        };
+    }
+    fn wait_reached(&self) {
+        let (lock, cv) = &*self.slow;
+        let mut s = lock.lock().unwrap();
+        while !s.reached {
+            s = cv.wait(s).unwrap();
+        }
+    }
+    fn open(&self) {
+        let (lock, cv) = &*self.slow;
+        lock.lock().unwrap().open = true;
+        cv.notify_all();
+    }
 }
 
 fn field(j: &Json, k: &str) -> String {
@@ -237,29 +258,6 @@ impl Ledger for Book {
     }
 }
 
-impl Book {
-    fn slow(&self, key: &str) {
-        let mut s = self.slow.0.lock().unwrap();
-        *s = Slow {
-            key: Some(key.to_owned()),
-            reached: false,
-            open: false,
-        };
-    }
-    fn wait_reached(&self) {
-        let (lock, cv) = &*self.slow;
-        let mut s = lock.lock().unwrap();
-        while !s.reached {
-            s = cv.wait(s).unwrap();
-        }
-    }
-    fn open(&self) {
-        let (lock, cv) = &*self.slow;
-        lock.lock().unwrap().open = true;
-        cv.notify_all();
-    }
-}
-
 struct Open;
 
 impl Freeze for Open {
@@ -276,7 +274,6 @@ struct Bank {
     store: Store,
     book: Book,
     partner: PartnerWiring,
-    spaces: svc_bank::spaces::Wiring,
     wiring: Wiring,
 }
 
@@ -336,7 +333,6 @@ fn bank(db: &TestDb, book: &Book, hold_days: Option<i64>) -> Bank {
         store: db.store(),
         book: book.clone(),
         partner: partner(),
-        spaces: spaces(book),
         wiring: wiring(hold_days),
     }
 }
@@ -603,6 +599,29 @@ fn completed(n: usize) -> Vec<Result<(), String>> {
     vec![Ok(()); n]
 }
 
+fn strand_setup(b: &Bank, ids: &[&str]) {
+    set_hold(b, BOB);
+    for id in ids {
+        b.book.fail_next("pay.recv.hold:");
+        b.pay(CY, BOB, id, "5", None);
+    }
+    let total = format_amount(amt("5") * i128::try_from(ids.len()).unwrap());
+    b.pay(BOB, ADA, "strand-spent", &total, None);
+    assert_eq!(b.book.available(BOB), "0");
+    b.sweep(now());
+    let rows = b.sql("SELECT refused_at IS NOT NULL FROM bank.received_holds ORDER BY created_at");
+    assert!(rows.iter().all(|r| r.get::<_, bool>(0)));
+}
+
+fn reachable(b: &Bank, id: &str) {
+    let pair = (state_of(b, id), b.book.held(BOB, id));
+    assert!(
+        pair == ("held".to_owned(), "5".to_owned())
+            || pair == ("lapsed".to_owned(), "0".to_owned()),
+        "{pair:?}"
+    );
+}
+
 #[test]
 fn pays_a_stranger_in_by_default_with_hold_the_payment_is_set_aside_listed_with_its_reason_and_date_and_accept_releases_it_once()
  {
@@ -866,27 +885,43 @@ fn a_payment_spent_before_it_could_be_set_aside_lapses_only_after_the_refusal_st
     assert!(b.sweep(now() + 9 * MINUTE).is_empty());
 }
 
-fn strand_setup(b: &Bank, ids: &[&str]) {
-    set_hold(b, BOB);
-    for id in ids {
-        b.book.fail_next("pay.recv.hold:");
-        b.pay(CY, BOB, id, "5", None);
-    }
-    let total = format_amount(amt("5") * i128::try_from(ids.len()).unwrap());
-    b.pay(BOB, ADA, "strand-spent", &total, None);
-    assert_eq!(b.book.available(BOB), "0");
-    b.sweep(now());
-    let rows = b.sql("SELECT refused_at IS NOT NULL FROM bank.received_holds ORDER BY created_at");
-    assert!(rows.iter().all(|r| r.get::<_, bool>(0)));
+#[test]
+fn a_hold_request_still_on_its_way_from_a_later_attempt_never_lands_in_a_hold_the_timer_has_lapsed()
+{
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    strand_setup(&b, &["strand-a"]);
+    let later = now() + 8 * MINUTE;
+    b.book.slow("pay.recv.hold:strand-a");
+    std::thread::scope(|s| {
+        let first = s.spawn(|| b.place_for("strand-a", later));
+        b.book.wait_reached();
+        b.sweep(later);
+        b.pay(ADA, BOB, "strand-a-in", "5", None);
+        b.book.open();
+        first.join().unwrap();
+    });
+    b.sweep(now() + 9 * MINUTE);
+    reachable(&b, "strand-a");
 }
 
-fn reachable(b: &Bank, id: &str) {
-    let pair = (state_of(b, id), b.book.held(BOB, id));
-    assert!(
-        pair == ("held".to_owned(), "5".to_owned())
-            || pair == ("lapsed".to_owned(), "0".to_owned()),
-        "{pair:?}"
-    );
+#[test]
+fn a_placer_that_read_the_row_before_the_timer_lapsed_it_never_posts_the_hold_after() {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    strand_setup(&b, &["strand-b0", "strand-b"]);
+    let later = now() + 8 * MINUTE;
+    b.book.slow("pay.recv.hold:strand-b0");
+    std::thread::scope(|s| {
+        let pass = s.spawn(|| b.sweep(later));
+        b.book.wait_reached();
+        b.place_for("strand-b", later);
+        assert_eq!(state_of(&b, "strand-b"), "lapsed");
+        b.pay(ADA, BOB, "strand-b-in", "10", None);
+        b.book.open();
+        pass.join().unwrap();
+    });
+    reachable(&b, "strand-b");
 }
 
 #[test]

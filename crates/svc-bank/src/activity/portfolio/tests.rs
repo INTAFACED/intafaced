@@ -18,13 +18,13 @@ use service_kit::time::Instant;
 use super::candles::{CloseSeries, CloseSource};
 use super::history::tests::{DAY, daily, day, main_history, savings_history};
 use super::history::{HistoryError, Holdings, HoldingsHistory};
+use super::service::PartnerHoldings;
 use super::service::{EntriesInput, Fail, FeeReads, Named, Service, SpaceLister, SummaryInput};
 use super::tickers::TickerSource;
 use super::valuation::{PriceBook, TickerQuote};
 use crate::activity::pages::{HistoryPages, Page, PageEntry, PageRequest};
 use crate::errors::Refusal;
 use crate::spaces::ports::{Ledger, LedgerAccount, LedgerBalance};
-use super::service::PartnerHoldings;
 
 const ALICE: &str = "11111111-1111-4111-8111-111111111111";
 const BOB: &str = "22222222-2222-4222-8222-222222222222";
