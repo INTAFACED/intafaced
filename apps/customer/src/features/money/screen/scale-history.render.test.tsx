@@ -514,7 +514,7 @@ it('draws a step between two prices at its true size, over a day and over a year
   const traded = (i: number) => i % 5 === 0 || i === 287;
   const today = draw(288, minutes, (i) => (traded(i) ? (i % 100 < 50 ? '4.5342' : '4.5795') : null));
   expect(today.share).toBeLessThan(20);
-  expect(today.labels).toEqual(['4.57950', '4.53420']);
+  expect(today.labels).toEqual(['4.5795', '4.5342']);
   const levels = ['4.6714', '4.6252', '4.5795', '4.5342'];
   const year = draw(365, day, (i) => levels[Math.floor(i / 122) + (i % 2)] ?? null);
   expect(year.said).toContain('Average, then last trade. Shade: every trade.');
