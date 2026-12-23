@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { useVenueRead } from '../../venue/shared-read';
+import { useAccountPollMs, useVenueRead } from '../../venue/shared-read';
 import { useVenueApi } from '../../venue/VenueKit';
 import { useBalance } from './desk-view';
 import { RefusalAlert, useApproveProtectionAgent, type Refusal } from './VenueProtect';
@@ -13,7 +13,8 @@ const AGENT_READ_MS = 15_000;
 
 export function useEntryExits(owner: string) {
   const venue = useVenueApi();
-  return useVenueRead((signal) => venue.entryExits(owner, signal), `entry-exits:${owner}`, READ_MS);
+  const pollMs = Math.max(READ_MS, useAccountPollMs(owner));
+  return useVenueRead((signal) => venue.entryExits(owner, signal), `entry-exits:${owner}`, pollMs, undefined, READ_MS);
 }
 
 export function EntryExits({ owner }: { owner: string }) {
