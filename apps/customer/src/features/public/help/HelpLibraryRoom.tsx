@@ -1,7 +1,7 @@
 import { Fragment, useRef } from 'react';
 import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
 import { SUPPORT_HELP_CENTRE_OFF } from '@intafaced/contracts/support-help-centre';
-import { DeadEnd, Icon, Key, Panel, Row, Rows } from '@intafaced/ui/app';
+import { DeadEnd, Icon, Key, Panel } from '@intafaced/ui/app';
 import { callAs, type ApiResult } from '../../../shared/api';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useResource } from '../../../shared/resource';

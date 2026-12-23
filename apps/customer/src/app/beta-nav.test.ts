@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
 import { APP_LINKS, appMenuLinks } from './app-links';
 import { leaveTo, navigate } from './location';
-import { findRoom, opensInPlace, resolveAlias, rooms } from './navigation';
+import { findRoom, resolveAlias, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
 import { moreCopy } from '../features/more/screen/copy';

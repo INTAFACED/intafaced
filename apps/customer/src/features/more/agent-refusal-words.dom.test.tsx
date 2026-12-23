@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TestSessionProvider } from '../session';
 import { BackgroundRunStart } from './AgentRun';
-import { AgentsSections } from './Agents';
+
 import { agentRefusal } from './AgentsCatalogue';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

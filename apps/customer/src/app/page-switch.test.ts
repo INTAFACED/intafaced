@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaRoomList, setBetaAccess } from './beta-volt';
 import { betaAddressRedirect, betaHidden, features, type FeatureStatus } from './feature-registry';
-import { APP_LINKS, appMenuLinks } from './app-links';
+import { appMenuLinks } from './app-links';
 import { rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { allServices, visibleSections } from '../features/more/screen/tiles';

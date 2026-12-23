@@ -9,7 +9,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { num } from '../../data/figures';
 import { parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
+import { Button, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
 import { type AgentTab } from './agents-room/AgentSectionTabs';
 export { AgentSectionTabs, type AgentTab } from './agents-room/AgentSectionTabs';

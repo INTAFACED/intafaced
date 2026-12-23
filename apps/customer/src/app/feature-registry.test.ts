@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms, searchRooms } from './navigation';
 import { matchPath } from './path-match';
 import { APP_LINKS, appMenuLinks, appTab } from './app-links';
