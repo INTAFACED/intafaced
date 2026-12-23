@@ -23,7 +23,6 @@ import {
 } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { describeLimits, limitsConfigured, offerLimitsFromEnv, offerLimitsPosture } from './merchant-limits.js';
-import { createLedgerClient } from './ledger-client.js';
 import { createIdentityCounterpartyState, unconfiguredCounterpartyState } from './counterparty-state.js';
 import type { MerchantStatus } from './merchant-programme.js';
 import { programmeVouch, reputationOnPublicDoor } from './merchant-programme.js';
@@ -92,7 +91,6 @@ const bus = await JetStreamEventBus.connect({
 
 const s2s = s2sFromEnv(env, 'svc-p2p');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
-const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, { s2s: s2sKey });
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
 
 const instrumentKeyProvider = createLocalTestKeyProvider(process.env);
@@ -108,7 +106,7 @@ const offerLimits = offerLimitsFromEnv(env);
 const limitPosture = describeLimits(offerLimits);
 
 const testReferencePrices = createLocalTestReferencePrices(process.env);
-const p2p: P2pService = new P2pService(sql, ledger, bus, {
+const p2p: P2pService = new P2pService(sql, bus, {
   instruments,
   feeBps: env.P2P_FEE_BPS,
   tradingEnabled: env.P2P_TRADING_ENABLED,
@@ -142,8 +140,6 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
     acceptances: new AdvertiserTermsAcceptances(sql),
     version: advertiserTermsVersion(env.P2P_ADVERTISER_TERMS_VERSION),
   }),
-  sellBalanceAtPost: env.LEDGER_CUSTODY_LAYER === 'on',
-  ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
   adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
   postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
   adMaxMethods: parseActiveOrderCap(env.P2P_AD_MAX_METHODS),
@@ -241,15 +237,6 @@ app.get('/ready', async () => ({
   ...instrumentKey,
 }));
 
-app.get('/internal/escrow-integrity', async (req, reply) => {
-  if (p2pInternalServiceOf(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s) === null) {
-    return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
-  }
-  const result = await p2p.escrowIntegrity();
-  if (!result.ok) reply.status(500);
-  return result;
-});
-
 app.get('/internal/moderation-backlog', async (req, reply) => {
   if (p2pInternalServiceOf(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s) === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
@@ -268,7 +255,6 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
 
 async function sweep(): Promise<SweepPassHanded | null> {
   try {
-    const settled = await p2p.sweepSettlements(100);
     const swept = await p2p.sweepDeadlines(undefined, 100);
     const notices = await p2p.sweepFiatSentNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'fiat_sent_notice' }, 'p2p buyer-paid notice sweep failed — sellers may not be told yet');
@@ -301,9 +287,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.info({ purged: purged.purged }, 'p2p purged payment details from closed trades past the retention window');
     }
 
-    for (const f of settled.failures) {
-      app.log.error({ ...f, sweep: 'settlement' }, 'p2p settlement failed — a decision is committed and the value is late');
-    }
     for (const f of notices.failures) {
       app.log.error(
         { ...f, sweep: 'fiat_sent_notice' },

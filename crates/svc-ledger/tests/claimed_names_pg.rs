@@ -110,7 +110,7 @@ fn a_shared_secret_caller_posting_a_recipe_it_holds_no_grant_for_is_refused() {
     let Some((_db, k)) = production() else { return };
     seed(&k);
     let (status, body) = k.shared(
-        "svc-p2p",
+        "svc-agents",
         "/trpc/post",
         &sweep("test:claimed-names:sweep-1"),
     );
@@ -128,7 +128,7 @@ fn the_service_that_holds_the_grant_still_posts_it_under_the_shared_secret() {
     let Some((_db, k)) = production() else { return };
     seed(&k);
     let (status, body) = k.shared(
-        "svc-identity",
+        "svc-campaigns",
         "/trpc/post",
         &sweep("test:claimed-names:sweep-2"),
     );

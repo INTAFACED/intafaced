@@ -1,6 +1,6 @@
 // The one test world: what each journey file changes in the world every journey shares, declared and checked.
 //
-// Every journey runs against one stack: one TEST market maker and its books, one platform-wide posting freeze, services
+// Every journey runs against one stack: one set of order books, one platform-wide posting freeze, services
 // that a journey may restart with a setting switched, platform gates set at runtime, and the stack's own global tools.
 // A journey that changes one of these and leaves it changed breaks whichever journey runs next, and which one that is
 // changes from run to run (failure it prevents: J-copy-bots-otc-30 #1 left a TEST bid resting on BTC/USDT, J-ops-console-08
@@ -10,7 +10,7 @@
 // So each journey file says, in a line near its top, which shared parts it changes:
 //
 //   // World: none
-//   // World: book, market, restart
+//   // World: book, restart
 //
 // and this scan finds what the file (and every journey helper it calls) actually does, and fails a file whose line
 // leaves out anything it does, or that has no line. Declaring more than it does is allowed: it only costs speed.
@@ -30,11 +30,9 @@ export { WORLD, declaredWorld };
 const PER_ACCOUNT = {
   'local-test-gates.mjs': new Set(['verify', 'status', 'kyc-reject']),
   'local-test-stack.mjs': new Set(['fund']),
-  'local-test-market.mjs': new Set(['status']),
   'local-test-chain.mjs': new Set(['status', 'fund']),
 };
 const RESTARTS = new Set(['restart', 'stop', 'start', 'second-worker']);
-const MARKET_READS = new Set(['status']);
 
 const BOOK_ROUTE = String.raw`\/api\/(?:v1\/(?:orders|futures\/orders|algo|bots\/|positions)|trade\/trpc\/algo\.create)`;
 const ROUTE_AT = String.raw`['"\x60](?:\$\{[^}\n]{1,80}\}|https?:\/\/[^'"\x60\s\/]{1,80})?` + BOOK_ROUTE;
@@ -62,9 +60,7 @@ export function directWorld(src) {
     const [, , script, , , literal] = m;
     const sub = literal ?? null;
     if (sub && PER_ACCOUNT[script]?.has(sub)) continue;
-    if (script === 'local-test-market.mjs') {
-      if (sub === null || !MARKET_READS.has(sub)) found.add('market');
-    } else if (script === 'local-test-chain.mjs') {
+    if (script === 'local-test-chain.mjs') {
       if (sub === null || sub === 'gate') found.add('gates');
       if (sub !== 'gate') found.add('restart');
     } else if (script === 'local-test-gates.mjs') {

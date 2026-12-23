@@ -743,7 +743,6 @@
       "src/action-approval-policy-router.test.ts": 2207,
       "src/action-approval-same-person-router.test.ts": 1883,
       "src/affiliates/accrual-store-one-per-hop.test.ts": 6541,
-      "src/affiliates/payout-receipt-proof.test.ts": 4385,
       "src/affiliates/producer-accrue.test.ts": 2383,
       "src/affiliates/producer-payout.test.ts": 1948,
       "src/affiliates/referral-attach.test.ts": 8937,

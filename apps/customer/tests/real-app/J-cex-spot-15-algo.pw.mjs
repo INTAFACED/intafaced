@@ -1,4 +1,4 @@
-// World: book, market, restart
+// World: book, restart
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';

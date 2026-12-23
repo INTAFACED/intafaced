@@ -945,6 +945,38 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(desk.outerHTML).toBe(beforeHtml);
   });
 
+  // Catches: Enter opening Help for a market's name typed right after the page loads, because "Open Help" stood alone first and stayed the chosen row once the markets came; only the late order of two answers shows it.
+  it('puts the market that was typed before "Open Help" when the markets come late, and chooses it', async () => {
+    const world = fetcher.getMockImplementation()!;
+    let late = true;
+    fetcher.mockImplementation(async (url: string) =>
+      late && String(url).includes('venue/market-states') ? new Response('{}', { status: 503 }) : world(url),
+    );
+    const poller = createPoller({ now: () => FIXED_NOW, elapsed: () => 0 });
+    setDefaultPoller(poller);
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey();
+    await typeInFinder('sol');
+    const rows = () => [...dialog()!.querySelectorAll('[role="option"]')];
+    const chosen = () => rows().findIndex((row) => row.getAttribute('aria-selected') === 'true');
+    await vi.waitFor(() => expect(rows().map((row) => row.getAttribute('aria-label'))).toEqual(['Open Help']));
+    expect(chosen()).toBe(-1);
+    expect(dialog()!.textContent).toContain('Markets can’t be searched right now');
+    expect(dialog()!.textContent).not.toContain('No results');
+
+    late = false;
+    await act(async () => poller.refresh('venue-market-states'));
+    await vi.waitFor(() => expect(rows().length).toBeGreaterThan(1));
+    expect(rows()[0]!.getAttribute('aria-label')).toBe('SOL-PERP');
+    expect(chosen()).toBe(0);
+  });
+
   // Catches: a search that finds nothing without saying so in words a screen reader announces, or our example sentences listed as if they were results, so pressing a "result" goes nowhere.
   it('says plainly that nothing was found, and offers sentences to try beside the results', async () => {
     await act(async () => {

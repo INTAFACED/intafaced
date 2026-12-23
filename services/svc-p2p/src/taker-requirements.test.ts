@@ -3,14 +3,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { formatAmount, MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import type { TakerRequirements } from './taker-requirements.js';
 import { parseAdContentRules } from './ad-content-rules.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -34,16 +34,17 @@ async function refusal(p: Promise<unknown>): Promise<P2pError> {
 describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, J-p2p-03 #5)', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: MemoryLedger;
   let instruments!: InstrumentService;
 
+  let running!: P2pService;
+  const deals = testDeals(() => running);
   const service = (adMaxMethods: number | null | undefined = 2) =>
-    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    (running = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       adMaxMethods,
       adContentRules: parseAdContentRules(JSON.stringify({ messenger: ['telegram'] })),
-    });
+    }));
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -52,7 +53,6 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
     for (const methodId of ['sepa', 'wise', 'revolut']) {
       await instruments.registerMethodSchema({
@@ -71,9 +71,6 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
         instrumentId: crypto.randomUUID(),
       });
     }
-    await ledger.post(
-      recipes.deposit({ userId: MAKER, assetId: ASSET, amount: parseAmount('500'), rail: 'test', railRef: `${MAKER}:fund` }),
-    );
   });
 
   afterAll(async () => {
@@ -98,16 +95,17 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
       ...extra,
     });
 
-  const take = (p2p: P2pService, offerId: string, tier = 'basic') =>
-    p2p.takeOffer({ tradeId: crypto.randomUUID(), offerId, takerId: TAKER, amount: parseAmount('20'), method: 'sepa', tier });
+  const take = (_p2p: P2pService, offerId: string, tier = 'basic') =>
+    deals.take({ tradeId: crypto.randomUUID(), offerId, takerId: TAKER, amount: parseAmount('20'), method: 'sepa', tier });
 
   const offerCount = async () => Number((await sql<{ n: string }[]>`SELECT count(*) AS n FROM p2p.offers`)[0]!.n);
   const tradeCount = async () => Number((await sql<{ n: string }[]>`SELECT count(*) AS n FROM p2p.p2p_trades`)[0]!.n);
   const escrowOf = async (userId: string) =>
     formatAmount(
-      (await ledger.balances('user', userId))
-        .filter((b) => b.account.kind === 'escrow' && b.account.assetId === ASSET)
-        .reduce((acc, b) => acc + b.amount, 0n),
+      parseAmount(
+        (await sql<{ held: string }[]>`SELECT coalesce(sum(amount), 0)::text AS held FROM p2p.p2p_trades WHERE seller_id = ${userId}`)[0]!
+          .held,
+      ),
     );
 
   it('an ad listing more methods than the cap refuses with the cap and posts nothing; at the cap it posts', async () => {

@@ -5,8 +5,6 @@ import { DEFAULT_AFFILIATE_FEE_SOURCE_MODULE, type CommissionRow } from './commi
 
 export const IDENTITY_ACCRUALS_LIMIT_UNSET = 'identity.accruals_limit_unset' as const;
 const ACCRUALS_LIMIT_MAX = 500;
-const RETRY_FIRST_SECONDS = 30;
-const RETRY_MAX_SECONDS = 3600;
 const AFFILIATE_ACCRUAL_CONFLICT = 'affiliate.accrual.conflict' as const;
 
 export class AccrualsLimitUnsetError extends Error {
@@ -115,28 +113,17 @@ export type CommissionPayout =
   | { readonly status: 'held'; readonly reason: string }
   | { readonly status: 'paid'; readonly txId: string };
 
-export type UnpaidCommission = Exclude<CommissionPayout, { status: 'paid' }> & { readonly reason: string };
-
 export type AccrualRecord = CommissionRow & { readonly payout: CommissionPayout };
-
-export type AccrualKey = Pick<CommissionRow, 'feeEventId' | 'hop'>;
 
 export type UnpaidAccrual = CommissionRow & {
   readonly payout: Exclude<CommissionPayout, { status: 'paid' }>;
-  readonly attempts: number;
-  readonly nextAttemptAt: Date | null;
 };
 
-export type AccrualOrigin = 'fee' | 'operator';
-
-const OPERATOR_HOLD = { status: 'held', reason: 'affiliate.payout.approval_required' } as const;
+const NO_PAYOUT = { status: 'held', reason: 'ledger.custody_layer_off' } as const;
 
 export interface AccrualStore {
-  saveRows(rows: readonly CommissionRow[], origin?: AccrualOrigin): Promise<number>;
+  saveRows(rows: readonly CommissionRow[]): Promise<number>;
   listByFeeEvent(feeEventId: string): Promise<readonly AccrualRecord[]>;
-  markPaid(key: AccrualKey, txId: string): Promise<void>;
-  markUnpaid(key: AccrualKey, state: UnpaidCommission): Promise<void>;
-  claimDue(limit: number): Promise<readonly AccrualKey[]>;
   listUnpaid(limit: number): Promise<{ readonly total: number; readonly rows: readonly UnpaidAccrual[] }>;
   listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]>;
 }
@@ -156,15 +143,12 @@ const AccrualRowSchema = z.object({
 
 type AccrualRow = z.infer<typeof AccrualRowSchema>;
 
-const AccrualKeyRows = z.array(z.object({ fee_event_id: z.string(), hop: z.number() }));
-
 const PayoutColumns = z.discriminatedUnion('payout_status', [
   z.object({ payout_status: z.literal('owed'), payout_reason: z.string().nullable() }),
   z.object({ payout_status: z.literal('held'), payout_reason: z.string() }),
   z.object({ payout_status: z.literal('paid'), payout_tx_id: z.string() }),
 ]);
 
-const UnpaidColumns = z.object({ payout_attempts: z.number(), payout_next_attempt_at: z.date().nullable() });
 const CountRow = z.tuple([z.object({ total: z.number() })]);
 
 function payoutOf(p: z.infer<typeof PayoutColumns>): CommissionPayout {
@@ -195,89 +179,47 @@ function toRow(r: AccrualRow): CommissionRow {
   };
 }
 
-type MemoryAccrual = { row: CommissionRow; payout: CommissionPayout; attempts: number; nextAttemptAt: Date | null };
-
 export class MemoryAccrualStore implements AccrualStore {
-  private readonly held: MemoryAccrual[] = [];
+  private readonly held: UnpaidAccrual[] = [];
 
-  async saveRows(rows: readonly CommissionRow[], origin: AccrualOrigin = 'fee'): Promise<number> {
+  async saveRows(rows: readonly CommissionRow[]): Promise<number> {
     if (rows.length === 0) return 0;
     assertBatchSelfConsistent(rows);
     const toInsert: CommissionRow[] = [];
     for (const r of rows) {
-      const existingForEvent = this.held.map((x) => x.row).filter((x) => x.feeEventId === r.feeEventId);
+      const existingForEvent = this.held.filter((x) => x.feeEventId === r.feeEventId);
       assertRowCompatibleWithExisting(r, existingForEvent);
       if (existingForEvent.some((x) => x.hop === r.hop)) continue;
       toInsert.push(r);
     }
-    for (const row of toInsert) {
-      this.held.push(
-        origin === 'operator'
-          ? { row, payout: OPERATOR_HOLD, attempts: 0, nextAttemptAt: null }
-          : { row, payout: { status: 'owed', reason: null }, attempts: 0, nextAttemptAt: new Date(0) },
-      );
-    }
+    this.held.push(...toInsert.map((row) => ({ ...row, payout: NO_PAYOUT })));
     return toInsert.length;
   }
 
   async listByFeeEvent(feeEventId: string): Promise<readonly AccrualRecord[]> {
-    return this.held.filter((x) => x.row.feeEventId === feeEventId).map((x) => ({ ...x.row, payout: x.payout }));
+    return this.held.filter((x) => x.feeEventId === feeEventId);
   }
 
   async listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]> {
     const published = publishedAccrualsLimit(limit);
     return this.held
-      .map((x) => x.row)
-      .filter((r) => r.beneficiaryId === beneficiaryId)
-      .slice(0, published);
-  }
-
-  private at(key: AccrualKey): MemoryAccrual | undefined {
-    return this.held.find((x) => x.row.feeEventId === key.feeEventId && x.row.hop === key.hop);
-  }
-
-  async markPaid(key: AccrualKey, txId: string): Promise<void> {
-    const found = this.at(key);
-    if (found) found.payout = { status: 'paid', txId };
-  }
-
-  async markUnpaid(key: AccrualKey, state: UnpaidCommission): Promise<void> {
-    const found = this.at(key);
-    if (found && found.payout.status !== 'paid' && found.nextAttemptAt !== null) found.payout = state;
-  }
-
-  async claimDue(limit: number): Promise<readonly AccrualKey[]> {
-    const now = Date.now();
-    const due = this.held
-      .filter((x) => x.payout.status !== 'paid' && x.nextAttemptAt !== null && x.nextAttemptAt.getTime() <= now)
-      .slice(0, limit);
-    for (const x of due) {
-      x.nextAttemptAt = new Date(now + 1000 * Math.min(RETRY_FIRST_SECONDS * 2 ** x.attempts, RETRY_MAX_SECONDS));
-      x.attempts += 1;
-    }
-    return due.map((x) => ({ feeEventId: x.row.feeEventId, hop: x.row.hop }));
+      .filter((x) => x.beneficiaryId === beneficiaryId)
+      .slice(0, published)
+      .map(({ payout: _payout, ...row }) => row);
   }
 
   async listUnpaid(limit: number): Promise<{ readonly total: number; readonly rows: readonly UnpaidAccrual[] }> {
-    const open = this.held.flatMap((x) =>
-      x.payout.status === 'paid' ? [] : [{ ...x.row, payout: x.payout, attempts: x.attempts, nextAttemptAt: x.nextAttemptAt }],
-    );
-    return {
-      total: open.length,
-      rows: open.slice(0, limit),
-    };
+    return { total: this.held.length, rows: this.held.slice(0, limit) };
   }
 }
 
 export class SqlAccrualStore implements AccrualStore {
   constructor(private readonly sql: Sql) {}
 
-  async saveRows(rows: readonly CommissionRow[], origin: AccrualOrigin = 'fee'): Promise<number> {
+  async saveRows(rows: readonly CommissionRow[]): Promise<number> {
     if (rows.length === 0) return 0;
     assertBatchSelfConsistent(rows);
     const feeEventIds = [...new Set(rows.map((r) => r.feeEventId))];
-
-    const operator = origin === 'operator';
 
     return this.sql.begin(async (tx) => {
       const existingByEvent = new Map<string, CommissionRow[]>();
@@ -310,13 +252,12 @@ export class SqlAccrualStore implements AccrualStore {
           INSERT INTO affiliate_commission_accruals (
             fee_event_id, beneficiary_id, payer_id, hop, rate,
             fee_amount, commission_amount, asset, accrued_at, source_module,
-            payout_status, payout_reason, payout_next_attempt_at
+            payout_status, payout_reason
           ) VALUES (
             ${r.feeEventId}, ${r.beneficiaryId}, ${r.payerId}, ${r.hop}, ${r.rate},
             ${r.feeAmount}, ${r.commissionAmount}, ${r.asset}, ${r.accruedAt},
             ${r.sourceModule},
-            ${operator ? OPERATOR_HOLD.status : 'owed'}, ${operator ? OPERATOR_HOLD.reason : null},
-            CASE WHEN ${operator} THEN NULL ELSE now() END
+            ${NO_PAYOUT.status}, ${NO_PAYOUT.reason}
           )
           ON CONFLICT DO NOTHING
           RETURNING id
@@ -352,46 +293,6 @@ export class SqlAccrualStore implements AccrualStore {
     return rows.map(toRecord);
   }
 
-  async markPaid(key: AccrualKey, txId: string): Promise<void> {
-    await this.sql`
-      UPDATE affiliate_commission_accruals
-         SET payout_status = 'paid', payout_tx_id = ${txId}, payout_reason = NULL
-       WHERE fee_event_id = ${key.feeEventId} AND hop = ${key.hop} AND payout_status <> 'paid'
-    `;
-  }
-
-  async markUnpaid(key: AccrualKey, state: UnpaidCommission): Promise<void> {
-    await this.sql`
-      UPDATE affiliate_commission_accruals
-         SET payout_status = ${state.status}, payout_reason = ${state.reason}
-       WHERE fee_event_id = ${key.feeEventId} AND hop = ${key.hop}
-         AND payout_status <> 'paid' AND payout_next_attempt_at IS NOT NULL
-    `;
-  }
-
-  async claimDue(limit: number): Promise<readonly AccrualKey[]> {
-    const rows = AccrualKeyRows.parse(
-      await this.sql`
-        WITH due AS (
-          SELECT id FROM affiliate_commission_accruals
-           WHERE payout_status <> 'paid' AND payout_next_attempt_at <= now()
-           ORDER BY payout_next_attempt_at
-           LIMIT ${limit}
-           FOR UPDATE SKIP LOCKED
-        )
-        UPDATE affiliate_commission_accruals a
-           SET payout_attempts = a.payout_attempts + 1,
-               payout_next_attempt_at = now() + make_interval(
-                 secs => LEAST(${RETRY_FIRST_SECONDS}::int * power(2, LEAST(a.payout_attempts, 10)), ${RETRY_MAX_SECONDS}::int)
-               )
-          FROM due
-         WHERE a.id = due.id
-        RETURNING a.fee_event_id, a.hop
-      `,
-    );
-    return rows.map((r) => ({ feeEventId: r.fee_event_id, hop: r.hop }));
-  }
-
   async listUnpaid(limit: number): Promise<{ readonly total: number; readonly rows: readonly UnpaidAccrual[] }> {
     const [[count], rows] = await Promise.all([
       this.sql`SELECT count(*)::int AS total FROM affiliate_commission_accruals WHERE payout_status <> 'paid'`.then((r) =>
@@ -400,7 +301,7 @@ export class SqlAccrualStore implements AccrualStore {
       this.sql`
         SELECT fee_event_id, beneficiary_id, payer_id, hop, rate,
                fee_amount, commission_amount, asset, accrued_at, source_module,
-               payout_status, payout_reason, payout_tx_id, payout_attempts, payout_next_attempt_at
+               payout_status, payout_reason, payout_tx_id
           FROM affiliate_commission_accruals
          WHERE payout_status <> 'paid'
          ORDER BY accrued_at ASC, fee_event_id, hop
@@ -411,10 +312,7 @@ export class SqlAccrualStore implements AccrualStore {
       total: count.total,
       rows: rows.flatMap((r) => {
         const { payout, ...row } = toRecord(r);
-        const extra = UnpaidColumns.parse(r);
-        return payout.status === 'paid'
-          ? []
-          : [{ ...row, payout, attempts: extra.payout_attempts, nextAttemptAt: extra.payout_next_attempt_at }];
+        return payout.status === 'paid' ? [] : [{ ...row, payout }];
       }),
     };
   }

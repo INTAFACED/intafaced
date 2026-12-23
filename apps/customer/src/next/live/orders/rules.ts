@@ -407,8 +407,22 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   const exitAt = (kind: ExitLeg[0]) => exits.find(([one]) => one === kind)?.[1] ?? null;
   const resultAt = (at: string | null) => (at === null ? null : exitResultAt(at, basis));
   const atStop = resultAt(exitAt('stop_loss'));
-  /** The contract's figure is the whole position with its fees. Without a rate, or beside what is held already, that isn't known here. */
-  const whole = (one: ReturnType<typeof resultAt>) => (one?.afterFees && !held ? one.money : null);
+  const atTarget = resultAt(exitAt('take_profit'));
+  /** What this order alone makes there, both of its fees paid. Without a rate that isn't known. */
+  const own = (one: ReturnType<typeof resultAt>) => (one?.afterFees ? one.money : null);
+  const sum = held ? stillOf(f.soFar, held) : null;
+  const out = wayOutBps(f);
+  /** With what is held already, each part closed where it is guarded. Null as long as one of them has no guard. */
+  const together = (role: ExitLeg[0], one: ReturnType<typeof resultAt>): { whole: string | null; rest?: string } => {
+    const [alone, before] = [own(one), held ? guardedAt(held, f, role) : null];
+    if (!held || !sum || alone === null || before === null) return { whole: held ? null : alone };
+    const rest = out === null ? null : leaves({ side: held.side, entryPrice: price! }, size!, exitAt(role)!, out);
+    return {
+      whole: str(sumOf([dec(sum.net)!, before, dec(alone)!])),
+      ...(sum.parted && rest !== null ? { rest: str(add(before, rest)) } : {}),
+    };
+  };
+  const [stopped, reachedIt] = [together('stop_loss', atStop), together('take_profit', atTarget)];
   const now = short(f);
   /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
   const less = (from: string | null, by: string | null) =>
@@ -432,8 +446,12 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     liquidation: { before: preview.liquidation.before, after: liquidation },
     ...(never ? { noLiquidationAfter: true } : {}),
-    ifStop: whole(atStop),
-    ifTarget: whole(resultAt(exitAt('take_profit'))),
+    ifStop: stopped.whole,
+    ifTarget: reachedIt.whole,
+    ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
+    ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
+    ...(stopped.rest ? { restIfStop: stopped.rest } : {}),
+    ...(reachedIt.rest ? { restIfTarget: reachedIt.rest } : {}),
     after: {
       equity: less(now.equity, fee),
       free: less(now.free, cost),

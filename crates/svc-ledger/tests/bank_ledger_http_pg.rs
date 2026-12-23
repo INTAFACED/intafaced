@@ -72,7 +72,7 @@ fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-bank", "svc-p2p"],
+            services: &["svc-bank", "svc-agents"],
             custody_on,
         },
     ));
@@ -605,7 +605,7 @@ fn inputs_a_recipe_refuses_and_another_services_call_are_refused_before_the_book
         ("recipe", s("loanCollateralLock")),
         ("input", collateral_input("0.5", 0)),
     ]);
-    let (status, reply) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
+    let (status, reply) = k.keyed("svc-agents", "/trpc/postRecipe", &body);
     assert_eq!(status, 403, "{}", reply.compact());
     assert_eq!(k.rows(&lock_key(LOAN, 0)), 0);
     assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "BTC")), "1");

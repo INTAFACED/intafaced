@@ -503,10 +503,6 @@ services:
       IDENTITY_CLOSURE_TRADE_URL: http://svc-trade:4004
       IDENTITY_CLOSURE_P2P_URL: http://svc-p2p:4007
       IDENTITY_CLOSURE_PAY_URL: http://svc-pay:4006
-      # ops.affiliates: payout posts sweepFeesToRewards + rewardPay. Without this,
-      # compose identity refuses affiliate.payout.ledger_unwired (env stays optional
-      # and undefaulted — unset is still a legible refuse, not a localhost invent).
-      LEDGER_URL: http://svc-ledger:4001
       # Claim merchant email invites once the mailbox is confirmed. Unset leaves
       # them pending. No depends_on svc-pay: pay already waits for identity, and
       # a down pay must not block sign-in. The next confirmed session retries.
@@ -516,8 +512,6 @@ services:
     healthcheck: *healthcheck
     depends_on:
       <<: [*needs-schema, *needs-bus]
-      svc-ledger:
-        condition: service_healthy
 
   svc-token:
     <<: *app
@@ -914,7 +908,6 @@ services:
       # 4007: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4007'
       DATABASE_URL: postgres://svc_p2p:${SVC_P2P_DB_PASSWORD:-svc_p2p}@postgres:5432/intafaced
-      LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       # p2p.merchants — host `.env` must reach the container. Empty ceilings stay
       # unset (env.ts maps "" → omitted). Never seed a magnitude or `unlimited`.
@@ -959,10 +952,6 @@ services:
     healthcheck: *healthcheck
     depends_on:
       <<: [*needs-schema, *needs-bus]
-      # This one is a boot dependency, not a nicety: the settlement sweep runs
-      # ONCE before the HTTP listener opens, and it posts to the ledger.
-      svc-ledger:
-        condition: service_healthy
 
   # ── Phase 5 · SURFACES ─────────────────────────────────────
 
@@ -1506,10 +1495,6 @@ services:
       OPS_RESTORE_ARCHIVE_URL: ${OPS_RESTORE_ARCHIVE_URL:-}
       # Owner storage target for restored data. Blank → restore.start and restore.finalize refuse ops.restore_target_unset.
       OPS_RESTORE_TARGET: ${OPS_RESTORE_TARGET:-}
-      # Staff holds on funds: the owner-named account a confirmed hold moves to, and the longest hold expiry in hours.
-      # Blank → confirm refuses owner.decision and an expiry refuses ops.hold_expiry_unset. Never invent either.
-      OPS_STAFF_HOLD_CONFIRM_ACCOUNT: ${OPS_STAFF_HOLD_CONFIRM_ACCOUNT:-}
-      OPS_STAFF_HOLD_EXPIRY_MAX_HOURS: ${OPS_STAFF_HOLD_EXPIRY_MAX_HOURS:-}
       # Home's owner values (public home.config): the work list's cap (1-50) and order of kinds, and the header search's
       # help result cap (1-20). Blank → Home refuses home.work_list_cap_unset and Help says no limit is set. Never invent.
       OPS_HOME_WORK_LIST_CAP: ${OPS_HOME_WORK_LIST_CAP:-}
