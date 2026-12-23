@@ -815,6 +815,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey();
     await typeInFinder('one-click');
     expect(names()).not.toContain('Turn on one-click trading');
+    await typeInFinder('');
     await draw(true);
     await typeInFinder('one-click');
     expect(names()[0]).toBe('Turn on one-click trading');
