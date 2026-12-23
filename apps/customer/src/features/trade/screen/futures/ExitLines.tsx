@@ -32,7 +32,7 @@ import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { PointedPrice, type PointedAnswer } from './PointedPrice';
 import type { StartTrade } from './PointedTrade';
-import { useRiskAmount } from './risk-amount';
+import { useStartAt } from './use-start-at';
 import { firstExit, pointedExit, sideAt, targetSize } from './point-price';
 import { deskName } from '../../venue/desk-name';
 
@@ -66,6 +66,8 @@ export interface ExitLinesProps {
   host: ChartOrderHost | null;
   market: VenueMarket;
   owner: string;
+  /** Where the ticket keeps the order typed for this market. */
+  ticketPlace?: string;
   position: VenuePosition | null;
   openOrders: readonly VenueOrder[];
   basis: FeeBasis | null;
@@ -82,6 +84,7 @@ export function ExitLines({
   host,
   market,
   owner,
+  ticketPlace = '',
   position,
   openOrders: listed,
   basis,
@@ -95,7 +98,7 @@ export function ExitLines({
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const summit = useSummit();
-  const [risk] = useRiskAmount();
+  const startAt = useStartAt(owner, ticketPlace, market, startTrade);
   const onComputer = useAppProduct() === 'desktop';
   const tag = onComputer && position ? entryOf?.(position) : undefined;
   const bar = useOpenBar(summit ? host : null);
@@ -352,13 +355,8 @@ export function ExitLines({
     const at = { price, lot: market.lotSize };
     const now = pointedExit(position, openOrders, side, at);
     const tone = side === 'target' ? 'buy' : 'sell';
-    const add =
-      side === 'stop' && startTrade
-        ? {
-            words: t('Point add', { risk: displayAmount(risk), asset: market.quoteAsset }),
-            act: () => startTrade(position.side === 'long' ? 'buy' : 'sell', { risk, stop: price }),
-          }
-        : null;
+    const adds = side === 'stop' && mark ? startAt('add', position.side === 'long' ? 'buy' : 'sell', price, mark) : null;
+    const add = adds?.act ? { words: adds.words, act: adds.act } : null;
     const half = side === 'target' ? targetSize(position, openOrders, { ...at, share: 'half' }) : null;
     const also = half === null ? add : { words: t('Point half'), act: () => ask({ kind: 'take', to: price, share: 'half' }) };
     const order = now.does === 'move' ? now.order : null;

@@ -455,34 +455,6 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
     expect((await closed.listMyFollows(principal(), 50))[0]?.relationshipState).toBe('DETACHED');
     await app.close();
   });
-
-  it('copy.settleFeeShare refuses blank §8 fee rates — never invents leader_share_bps', async () => {
-    const copy = new CopyService(new MemoryLedger(), {
-      feeShareLaw: { published: false },
-      jurisdictionLaw: publishedJur,
-    });
-    const follow = await copy.follow(principal(), {
-      leaderId: LEADER,
-      region: 'DE',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: '2099-12-01T00:00:00.000Z',
-    });
-    const { app } = await mountTrpc({ copy });
-
-    const { statusCode, body } = await postTrpc(app, 'copy.settleFeeShare', {
-      followId: follow.followId,
-      fillId: 'fill-blank-rate',
-      assetId: 'USDT',
-      followerFillNotional: '1000',
-      protocolFeeBps: 10,
-    });
-
-    expect(statusCode).toBe(412);
-    expect(body.error!.message).toMatch(/leader fee share/i);
-    await app.close();
-  });
 });
 
 describe('D30 public doors — copy.placeMirror refuse-closed on mounted tRPC', () => {

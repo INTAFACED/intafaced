@@ -62,7 +62,9 @@ let resting: unknown[] = [];
 let defaults = {};
 /** What the exchange says each market may open. A market that isn't here has no answer yet. */
 let rooms: Record<string, { margin: string; size: string }> = {};
-let desk: DeskParts | null = null;
+let equity: string | null = null;
+let status: VenueUp = STATUS;
+let desk: DeskParts;
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const run = vi.fn();
@@ -92,6 +94,8 @@ beforeEach(() => {
   defaults = {};
   rooms = {};
   books['xyz:NVDA-PERP'] = { bid: '179', ask: '180' };
+  equity = null;
+  status = STATUS;
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
   books['SOL-PERP'] = { bid: '99', ask: '100' };
@@ -164,7 +168,8 @@ function show(symbol = 'BTC-PERP') {
           if (key.startsWith('best:')) return { data: bookRead(key.slice('best:'.length)), failure: null, reload: vi.fn() };
           const room = key.startsWith('room:') ? rooms[key.slice(key.indexOf(':', 'room:'.length) + 1)] : undefined;
           if (room) return read({ symbol, leverageBps: 100000, markPrice: '180', buy: room, sell: room });
-          if (key.startsWith('lev:')) return read({ symbol, leverageBps: 100000, marginMode: 'isolated' });
+          if (key.startsWith('perps-account-summary:0x') && equity) return read({ asset: 'USDC-PERP', equity, free: '1000' });
+          if (key.startsWith('lev:')) return read({ symbol: key.split(':')[2], leverageBps: 100000, marginMode: 'isolated' });
           return { data: null, failure: null, reload: vi.fn() };
         }}
       >
@@ -172,9 +177,12 @@ function show(symbol = 'BTC-PERP') {
           <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
             <TicketDefaultsProvider value={{ record: { status: 'signed-out', value: defaults }, change: vi.fn() }}>
               <VenueFuturesDesk
-                mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+                mode={{ mode: 'on', status, reload: vi.fn() }}
                 symbol={symbol}
-                frame={(parts: DeskParts) => (desk = parts).ticket}
+                frame={(parts: DeskParts) => {
+                  desk = parts;
+                  return parts.ticket;
+                }}
               />
             </TicketDefaultsProvider>
           </DeskViewProvider>
@@ -392,7 +400,7 @@ describe('a market with a margin account of its own, NVDA (#16788)', () => {
   // Catches: the same order by a price picked on the book, a key or ⌘K, which open the review without the ticket's own button.
   it('a review opened without the button waits too, and says why', async () => {
     show('xyz:NVDA-PERP');
-    await act(async () => void desk!.toTicketOn(desk!.market)('buy', { price: '180', size: '0.05' }));
+    await act(async () => void desk.toTicketOn(desk.market)('buy', { price: '180', size: '0.05' }));
     const confirm = () => [...review()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open long')!;
     expect([confirm().disabled, review()!.textContent!.includes('Margin available: the venue has not answered')]).toEqual([true, true]);
     rooms['xyz:NVDA-PERP'] = { margin: '0', size: '0' };
@@ -646,5 +654,81 @@ describe('a mistake', () => {
     expect(explained(exit('stop_loss'))).toBe('A long’s stop loss sits below its entry, 90,000.');
     await press('Short');
     expect(explained(exit('stop_loss'))).toBeNull();
+  });
+});
+
+describe('a stop picked on the chart', () => {
+  beforeEach(() => {
+    status = { ...STATUS, builder: { address: `0x${'b'.repeat(40)}`, feeBps: '0' } } as VenueUp;
+  });
+  const pick = (stop: string, side: 'buy' | 'sell' = 'buy', risk = '50') =>
+    act(async () => void desk.toTicketOn(MARKETS[0]!)(side, { size: '', take: { risk, stop, target: null, pointed: true } }));
+  const inTicket = () => [price().value, size().value, exit('take_profit').value, exit('stop_loss').value];
+  const asked = () => preview.mock.lastCall?.[1] as { type: string; side: string; price: string; amount: string } | undefined;
+  const back = () => press('Back', review()!);
+
+  // Catches: a limit order typed by hand turned into a market order of another size by one press on the chart; both are valid orders.
+  it('goes into the order that was typed, and leaves the rest of it as it is', async () => {
+    show();
+    await type(price(), '88000');
+    await type(size(), '0.02');
+    await type(exit('take_profit'), '95000');
+    await type(exit('stop_loss'), '80000');
+    await pick('85000');
+    expect(asked()).toMatchObject({ type: 'limit', side: 'buy', price: '88000', amount: '0.02' });
+    await back();
+    expect(inTicket()).toEqual(['88000', '0.02', '95000', '85000']);
+    expect(size().readOnly).toBe(false);
+  });
+
+  // Catches: the same press throwing the typed price away when only the size was still open.
+  it('sizes a typed order that has no size yet from the risk, at the price that was typed', async () => {
+    show();
+    await type(price(), '88000');
+    await pick('85000');
+    // 50 lost over 3,000 and the fees both ways, down to the step of 0.001.
+    expect(asked()).toMatchObject({ type: 'limit', price: '88000', amount: '0.016' });
+    await back();
+    expect(inTicket()).toEqual(['88000', '0.016', '', '85000']);
+  });
+
+  // Catches: a stop forced onto an order that can't take it, which turns that order around or drops what makes it one.
+  it.each(['the other side', 'reduce-only'])('changes nothing about a typed order that takes no stop there: %s', async (why) => {
+    show();
+    await type(price(), '88000');
+    await type(size(), '0.02');
+    if (why === 'reduce-only') await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await pick(why === 'reduce-only' ? '85000' : '95000', why === 'reduce-only' ? 'buy' : 'sell');
+    expect([sideOn(), ...inTicket()]).toEqual(['Long', '88000', '0.02', '', '']);
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  // Catches: a size box that can't be typed in any more after a size came from a stop, not even in a cleared ticket.
+  it('with nothing typed it opens a trade sized from the risk, and one key or Clear makes the size box free again', async () => {
+    show();
+    await pick('85000');
+    expect(asked()).toMatchObject({ type: 'market', amount: '0.009' });
+    await back();
+    expect([size().value, size().readOnly]).toEqual(['0.009', true]);
+    await press('Type my own size');
+    expect([size().value, size().readOnly, exit('stop_loss').value]).toEqual(['0.009', false, '85000']);
+    await press('Clear');
+    await pick('85000');
+    await back();
+    await press('Clear');
+    expect([size().value, size().readOnly]).toEqual(['', false]);
+  });
+
+  // Catches: a percentage taken of what is free instead of the whole account, or refused without a word about why.
+  it('a risk of 1% is a part of the whole account value, and says so while that is not read', async () => {
+    show();
+    await pick('85000', 'buy', '1%');
+    expect(preview).not.toHaveBeenCalled();
+    equity = '5000';
+    show();
+    await act(async () => {});
+    expect(asked()).toMatchObject({ type: 'market', amount: '0.009' });
+    expect(line('risk-loss').textContent).toContain('50');
+    expect(review()!.textContent).toContain('1% of your account value, 5,000 USDC, is 50 USDC.');
   });
 });

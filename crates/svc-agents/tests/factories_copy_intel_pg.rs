@@ -132,6 +132,7 @@ impl World {
         let mut m = Metering::unwired(FEE, 60);
         m.enabled = true;
         m.ledger = Box::new(book.clone());
+        m.payment = Box::new(support::TestPartner(|_: &str, _: &str, _| true));
         m.bus = Box::new(Events::default());
         Some(World {
             db,
@@ -461,7 +462,7 @@ fn does_not_settle_again_when_close_throws_after_the_charge() {
     assert_eq!(s(&metering, "sessionClosed"), Json::Bool(false));
     assert_eq!(opened.get(), 1);
     let booked = w.book.0.lock().unwrap().clone();
-    assert_eq!(booked.len(), 1, "charged once");
+    assert_eq!(booked.len(), 2, "earned once and collected once");
     let charged: String =
         w.db.client()
             .query_one(
@@ -587,7 +588,7 @@ fn an_open_plane_reads_writes_and_settles_the_board() {
             .as_deref()
             .is_some_and(|t| t == "trade.order" || t == "ledger.post" || t.contains("fee"))
     }));
-    assert_eq!(w.book.0.lock().unwrap().len(), 1);
+    assert_eq!(w.book.0.lock().unwrap().len(), 2);
 }
 
 #[test]
@@ -840,6 +841,7 @@ fn mounted_door(w: &World, port: Option<Box<dyn LeaderFixtures>>, live: LivePlan
     let mut m = Metering::unwired(FEE, 60);
     m.enabled = true;
     m.ledger = Box::new(w.book.clone());
+    m.payment = Box::new(support::TestPartner(|_: &str, _: &str, _| true));
     m.bus = Box::new(Events::default());
     let mut gateway = GatewaySlice::unwired(FEE);
     gateway.gateway = Arc::new(Gateway::new(
@@ -1093,7 +1095,11 @@ fn confirmed_settle_followed_by_close_failure_preserves_original_result_without_
     assert_eq!(s(&settlements[0], "amount"), Json::str("1.25"));
     assert_eq!(s(&settlements[0], "settled"), Json::Bool(true));
 
-    assert_eq!(w.book.0.lock().unwrap().len(), 1, "charged once");
+    assert_eq!(
+        w.book.0.lock().unwrap().len(),
+        2,
+        "earned once and collected once"
+    );
     assert_eq!(
         w.db.count("SELECT last_value FROM agents.test_close_attempts"),
         1,
@@ -1109,8 +1115,8 @@ fn confirmed_settle_followed_by_close_failure_preserves_original_result_without_
     let retry = settle::settle_window(&w.m, w.store.pool().unwrap(), &session, "w1", NOW).unwrap();
     assert!(!retry.settled);
     assert_eq!(retry.amount, parse_amount("1.25").unwrap());
-    assert_eq!(retry.charge_tx_id.as_deref(), Some("tx-1"));
-    assert_eq!(w.book.0.lock().unwrap().len(), 1);
+    assert_eq!(retry.charge_tx_id.as_deref(), Some("tx-2"));
+    assert_eq!(w.book.0.lock().unwrap().len(), 2);
 }
 
 #[derive(Clone)]
@@ -1193,13 +1199,17 @@ fn ambiguous_settlement_lost_ack_preserves_unknown_outcome_and_recovers_original
     assert_eq!(recovered[0].charge_key, key);
     assert_eq!(recovered[0].asset_id, FEE);
     assert_eq!(recovered[0].amount, parse_amount("1.25").unwrap());
-    assert_eq!(recovered[0].charge_tx_id.as_deref(), Some("tx-1"));
-    assert_eq!(w.book.0.lock().unwrap().len(), 1, "booked once in ledger");
+    assert_eq!(recovered[0].charge_tx_id.as_deref(), Some("tx-2"));
+    assert_eq!(
+        w.book.0.lock().unwrap().len(),
+        2,
+        "earned once and collected once"
+    );
 
     let calls_before = ledger.calls.load(Ordering::SeqCst);
     let replay = settle::settle_window(&w.m, w.store.pool().unwrap(), &session, "w1", NOW).unwrap();
     assert!(!replay.settled);
-    assert_eq!(replay.charge_tx_id.as_deref(), Some("tx-1"));
+    assert_eq!(replay.charge_tx_id.as_deref(), Some("tx-2"));
     assert_eq!(replay.asset_id, FEE);
     assert_eq!(replay.charge_key, key);
     assert_eq!(ledger.calls.load(Ordering::SeqCst), calls_before);

@@ -18,6 +18,7 @@ export function PointedRisk({
   value,
   reviewed,
   fresh,
+  says,
   onType,
   onAsk,
 }: {
@@ -26,6 +27,8 @@ export function PointedRisk({
   reviewed: string;
   /** Not touched yet: the first key typed replaces the amount. */
   fresh: boolean;
+  /** What a percentage of the account comes to. */
+  says: string | null;
   onType: (risk: string) => void;
   onAsk: () => void;
 }) {
@@ -36,6 +39,7 @@ export function PointedRisk({
   return (
     <Field
       label={t('Risk amount', { asset })}
+      hint={pending ? undefined : (says ?? undefined)}
       type="text"
       inputMode="decimal"
       autoComplete="off"

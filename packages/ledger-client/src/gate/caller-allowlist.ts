@@ -12,7 +12,6 @@ const g = (module: string, cite: string): RecipeGrant => ({ module, cite });
 // A service with an empty row posts nothing. It stays named, so the recorded cases show every refusal.
 export const LEDGER_POST_ALLOWLIST = {
   'svc-agents': {
-    feeCharge: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
     chargeEarn: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
     chargeCollect: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
   },
@@ -49,25 +48,6 @@ export const LEDGER_POST_ALLOWLIST = {
     feeShareBudgetFund: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     feeShareOwe: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     ownFundsMove: g('treasury', 'services/svc-trade/src/builder-fee/own-funds-sweep.ts'),
-    feeCharge: g('trade', 'services/svc-trade/src/spot/fee-ifc.ts'),
-    futuresFundingPay: g('trade', 'services/svc-trade/src/futures/funding-settlement.ts'),
-    futuresMarginAdd: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
-    futuresMarginLock: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
-    futuresMarginRelease: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
-    futuresOrderMarginApply: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
-    futuresOrderMarginHold: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
-    futuresOrderMarginRelease: g('trade', 'services/svc-trade/src/futures/matched-orders.ts'),
-    futuresRealizeLoss: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
-    futuresRealizeProfit: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
-    marketMakerMakerFill: g('trade', 'services/svc-trade/src/otc/settle.ts'),
-    marketMakerOrderHold: g('trade', 'services/svc-trade/src/otc/settle.ts'),
-    marketMakerOrderHoldRelease: g('trade', 'services/svc-trade/src/spot/trade-service/hold-release.ts'),
-    orderHold: g('trade', 'services/svc-trade/src/otc/settle.ts'),
-    orderHoldRelease: g('trade', 'services/svc-trade/src/spot/trade-service/hold-release.ts'),
-    rewardPay: g('token', 'services/svc-trade/src/copy/fee-share.ts'),
-    sweepFeesToRewards: g('token', 'services/svc-trade/src/copy/fee-share.ts'),
-    tradeFill: g('trade', 'services/svc-trade/src/spot/trade-service/fills.ts'),
-    tradeFillMakerRebate: g('trade', 'services/svc-trade/src/spot/trade-service/fills.ts'),
   },
 } as const satisfies Record<string, Grants>;
 

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import {
   copyLawResidual,
   copyLawStatusLine,
@@ -12,7 +13,7 @@ import {
   UNPUBLISHED_COPY_FEE_SHARE_LAW,
   UNPUBLISHED_COPY_JURISDICTION_LAW,
 } from './fee-share-law.js';
-import { refusePnlLinkedCopyFee } from './fee-share.js';
+import { attributeCopyFeeShare, refusePnlLinkedCopyFee, type FeeShareAttributionInput } from './fee-share.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL, CopyError } from './errors.js';
 
 const COPY_DIR = dirname(fileURLToPath(import.meta.url));
@@ -227,5 +228,50 @@ describe('blank leader_share_bps pin — never invent a default', () => {
     expect(refused).toBeInstanceOf(CopyError);
     expect((refused as CopyError).code).toBe('trade.copy_pnl_fee_forbidden');
     expect((refused as Error).message).toMatch(/does not charge a fee on profit/);
+  });
+});
+
+describe('what a lead trader is owed of one real fee', () => {
+  const law = { published: true, leaderShareBps: 5_000, earningsCapPerFollower: '10', decayRoundTrips: 3, decayShareBps: 1_000 } as const;
+  const share = (over: Partial<FeeShareAttributionInput>) =>
+    attributeCopyFeeShare({
+      law,
+      fillId: 'fill-1',
+      leaderId: 'leader',
+      followerId: 'follower',
+      assetId: 'USDT',
+      followerFillNotional: parseAmount('1000'),
+      protocolFeeBps: 10,
+      fillFeeAmount: parseAmount('1'),
+      roundTripsThisPeriod: 0,
+      earningsPaidThisPeriod: 0n,
+      feeShareKilled: false,
+      ...over,
+    });
+
+  it.each([
+    ['half of the fee', { fee: '1', trips: 0, paid: '0' }, { bps: 5_000, owed: '0.5', skipped: null }],
+    ['of the fee paid, never of the size', { fee: '0.7', trips: 2, paid: '0' }, { bps: 5_000, owed: '0.35', skipped: null }],
+    ['the lower share from the third round trip on', { fee: '1', trips: 3, paid: '0' }, { bps: 1_000, owed: '0.1', skipped: null }],
+    ['only what the cap leaves', { fee: '1', trips: 0, paid: '9.8' }, { bps: 5_000, owed: '0.2', skipped: null }],
+    ['nothing once the cap is reached', { fee: '1', trips: 0, paid: '10' }, { bps: 5_000, owed: '0', skipped: 'cap_reached' }],
+    ['rounded down', { fee: '0.000000000000000003', trips: 0, paid: '0' }, { bps: 5_000, owed: '0.000000000000000001', skipped: null }],
+    ['nothing of too small a fee', { fee: '0.000000000000000001', trips: 0, paid: '0' }, { bps: 5_000, owed: '0', skipped: 'zero_share' }],
+  ])('%s', (_name, given, want) => {
+    const got = share({
+      fillFeeAmount: parseAmount(given.fee),
+      roundTripsThisPeriod: given.trips,
+      earningsPaidThisPeriod: parseAmount(given.paid),
+    });
+    expect({ bps: got.appliedShareBps, owed: formatAmount(got.cappedLeaderShare), skipped: got.skippedReason }).toEqual(want);
+  });
+
+  it.each([
+    ['a share the owner has not set', { law: UNPUBLISHED_COPY_FEE_SHARE_LAW }, 'trade.copy_fee_share_blank'],
+    ['a stopped share', { feeShareKilled: true }, 'trade.copy_fee_share_killed'],
+    ['a fee nobody recorded', { fillFeeAmount: undefined }, 'trade.copy_settle_refused'],
+    ['a fee below zero', { fillFeeAmount: -1n }, 'trade.copy_settle_refused'],
+  ])('refuses %s', (_name, over, code) => {
+    expect(() => share(over)).toThrow(expect.objectContaining({ code }));
   });
 });
