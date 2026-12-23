@@ -137,6 +137,12 @@ function capOf(slip: string | undefined, capBps: string | null): string | null {
   return compare(bps, dec(capBps) ?? ZERO) < 0 ? str(bps) : capBps;
 }
 
+/** Whether a price is worse than another for whoever trades on this side. */
+const further = (side: 'buy' | 'sell', price: string, than: string): boolean => {
+  const [one, other] = [dec(price) ?? ZERO, dec(than) ?? ZERO];
+  return side === 'buy' ? one > other : one < other;
+};
+
 /** The leverage this trade would use: the draft's own when it says one, set before the order goes. */
 export function leverageFor(
   draft: Pick<Open, 'leverage'>,
@@ -202,8 +208,19 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   let price: string | null = null;
   if (draft.kind === 'market') {
     const cap = capOf(draft.slip, f.capBps);
-    price = best && cap !== null ? slippageLimit(side, best, cap, market.tickSize) : null;
-    if (price === null) stops('market', 'next.no_price', `There is no price to trade ${coin} at right now.`);
+    const usual = best && cap !== null ? slippageLimit(side, best, cap, market.tickSize) : null;
+    const now = side === 'buy' ? best?.ask : best?.bid;
+    if (usual === null || !now) stops('market', 'next.no_price', `There is no price to trade ${coin} at right now.`);
+    else if (draft.price === undefined) price = usual;
+    else if (!above(draft.price)) stops('price', 'next.price_missing', 'Set a price above zero.');
+    else if (!onStep(draft.price, priceStepOf(market, draft.price)))
+      stops('price', 'next.price_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, draft.price))}.`);
+    else {
+      const own = canonical(draft.price);
+      if (further(side, now, own))
+        stops('price', 'next.past_worst', `${coin} is at ${shown(now)} now, past the worst price for this trade, ${shown(own)}.`);
+      else price = further(side, own, usual) ? usual : own;
+    }
   } else if (!above(draft.price)) stops('price', 'next.price_missing', 'Set a price above zero.');
   else if (!onStep(draft.price!, priceStepOf(market, draft.price!)))
     stops('price', 'next.price_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, draft.price!))}.`);
