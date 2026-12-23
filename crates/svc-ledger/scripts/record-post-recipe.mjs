@@ -1707,8 +1707,8 @@ for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
 }
 
 const PAY_CALLERS = [
-  { kind: 'bound', service: 'svc-pay' },
   { kind: 'bound', service: 'svc-bank' },
+  { kind: 'bound', service: 'svc-pay' },
   { kind: 'legacy', claimed: 'svc-pay' },
   { kind: 'legacy', claimed: null },
   null,
@@ -2133,6 +2133,26 @@ const NO_SERVICE_POSTS = new Set([
   'orderHoldRelease',
   'tradeFill',
   'tradeFillMakerRebate',
+  'depositReverse',
+  'withdrawReturned',
+  'paymentCapture',
+  'paymentRefund',
+  'paymentRefundReverse',
+  'merchantFeeEarn',
+  'partnerFeeEarn',
+  'merchantSettlement',
+  'merchantProceedsPayoutHold',
+  'merchantProceedsPayoutSettle',
+  'merchantProceedsPayoutReverse',
+  'chargebackOpen',
+  'chargebackShortfall',
+  'chargebackWon',
+  'chargebackShortfallRecovered',
+  'fxConversionHold',
+  'fxConversionRelease',
+  'fxConversion',
+  'fxConversionReverse',
+  'fxConversionLateFill',
 ]);
 
 function recording(recipes, bodies, callers = CALLERS) {

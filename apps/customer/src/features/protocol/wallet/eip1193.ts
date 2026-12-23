@@ -1,4 +1,5 @@
 import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
+import { isHashed, signsExactly, type HashedAction } from './hashed-action';
 
 export { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider };
 export { type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
@@ -24,7 +25,7 @@ export type SignResult =
     };
 
 export type SignRequest =
-  | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string }
+  | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string; hashed?: HashedAction }
   | { kind: 'message'; message: string }
   | {
       kind: 'transaction';
@@ -73,7 +74,7 @@ export async function runSignRequest(
   });
   const call = (async (): Promise<SignResult> => {
     try {
-      const refused = refuseReason(request);
+      const refused = refuseReason(request) ?? (await hashedMismatch(request));
       if (refused) return { status: 'failed', reason: 'invalid_request', message: `${refused} Nothing was signed or sent.` };
       const wrongChain: SignResult = {
         status: 'failed',
@@ -86,6 +87,7 @@ export async function runSignRequest(
       if (request.kind === 'typedData') {
         const domainChain = request.typedData.domain.chainId;
         if (
+          !hashedActionOf(request) &&
           domainChain !== undefined &&
           parseChainId(typeof domainChain === 'string' && /^\d+$/.test(domainChain) ? Number(domainChain) : domainChain) !== configuredChain
         )
@@ -155,7 +157,10 @@ export interface SheetFact {
     | 'priorityFee'
     | 'nonce'
     | 'gasLimit'
-    | 'arrivesOn';
+    | 'arrivesOn'
+    | 'opensSubAccount'
+    | 'intoSubAccount'
+    | 'outOfSubAccount';
   value: string;
   own?: boolean;
 }
@@ -242,6 +247,19 @@ export function refuseReason(request: SignRequest): string | null {
   return null;
 }
 
+/** What the person is told a hash stands for. Null when the typed data says itself what it does. */
+export function hashedActionOf(request: SignRequest): HashedAction | null {
+  return request.kind === 'typedData' && request.hashed && isHashed(request.typedData) ? request.hashed : null;
+}
+
+/** Why a hash the person can't read isn't signed: it has to be the hash of exactly the action they are told. */
+export async function hashedMismatch(request: SignRequest): Promise<string | null> {
+  const action = hashedActionOf(request);
+  if (request.kind !== 'typedData' || !action) return null;
+  const exact = await signsExactly(request.typedData, action).catch(() => false);
+  return exact ? null : 'The signature is not for the action shown.';
+}
+
 export function describeRequest(request: SignRequest, account?: string): SheetFact[] {
   if (request.kind === 'message') return [{ label: 'message', value: request.message }];
   if (request.kind === 'transaction') {
@@ -268,6 +286,17 @@ export function describeRequest(request: SignRequest, account?: string): SheetFa
     ];
   }
   const { domain, primaryType } = request.typedData;
+  const hashed = hashedActionOf(request);
+  if (hashed)
+    return [
+      ...(hashed.kind === 'open_sub_account'
+        ? [{ label: 'opensSubAccount' as const, value: hashed.name }]
+        : [
+            { label: 'amount' as const, value: `${hashed.usdc} USDC` },
+            { label: hashed.direction === 'in' ? ('intoSubAccount' as const) : ('outOfSubAccount' as const), value: hashed.subAccount },
+          ]),
+      { label: 'domain', value: JSON.stringify(domain) },
+    ];
   const facts: SheetFact[] = [{ label: 'action', value: primaryType }];
   facts.push({ label: 'domain', value: JSON.stringify(domain) });
   const { leaves } = walkTyped(request.typedData);

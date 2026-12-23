@@ -210,7 +210,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     body: () =>
       [
         explorer('lead'),
-        ...EXPLORER_ROUTES.map((route) => `- ${explorer(`route.${route.id}`)}: ${code(`${route.method} ${route.path.split('?')[0]}`)}`),
+        ...EXPLORER_ROUTES.map((route) => `- ${explorer(`route.${route.id}`)}: ${code(`${route.method} ${route.path}`)}`),
         explorer('keyHint'),
       ].join('\n\n'),
   },

@@ -2515,6 +2515,11 @@ export class UserVenueDoor {
     return destination;
   }
 
+  /** The same check that `prepare` makes for the owner's own actions, for a caller that asks the person for something first. */
+  async assertOwnerConnected(principal: Principal, owner: string, intent: VenueIntent): Promise<void> {
+    await this.assertWalletConnectionLive({ userId: principal.userId, owner, intent });
+  }
+
   private async assertWalletConnectionLive(req: {
     userId: string;
     owner: string;

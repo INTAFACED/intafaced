@@ -357,7 +357,6 @@ const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly prefix:
   { path: '/api/console-mode', prefix: true },
   { path: '/api/ledger-freeze', prefix: true },
   { path: '/api/kill-switch', prefix: true },
-  { path: '/api/pay-halts', prefix: true },
   { path: '/api/trade-ops/kill-switch', prefix: true },
   { path: '/api/accounts', prefix: false },
 ];

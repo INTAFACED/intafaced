@@ -4,6 +4,7 @@
  */
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
+import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Refused, Who } from '../plug';
 import { createAccess, type Allow } from './access';
 import { cell } from './cell';
@@ -14,7 +15,8 @@ import * as market from './market';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay } from './say';
-import { api, firstStep, userId, walletNow } from './services';
+import { api, firstStep, owner, read, userId, venueStatus, walletNow } from './services';
+import { createShared } from './shared';
 import { derive } from './store';
 import { trades } from './trades';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
@@ -36,6 +38,7 @@ const orders = createOrders({
   watchActing: walletNow.watch,
   moved: reloadAllVenueReads,
   standing,
+  whole: account.whole,
   depth: market.depth,
   offer: (what) => offer(what),
   soFar: (one) => {
@@ -118,6 +121,16 @@ const say = createSay({
   },
 });
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
+const shared = createShared({
+  step: firstStep,
+  venue: () => venueApi(api.read()),
+  venueId: derive((get) => get(venueStatus).up?.venue.id ?? null),
+  owner,
+  markets: (get) => get(account.ownListing),
+  positions: account.heldPositions,
+  best: market.best,
+  read,
+});
 const LATER = 'Not read here yet.';
 
 const plug: Plug = {
@@ -148,6 +161,7 @@ const plug: Plug = {
   dangers: risk.dangers,
   dangersWith: risk.dangersWith,
   leaving: risk.leaving,
+  shared,
   holds: orders.holds,
   told: orders.told,
   watchlist,
@@ -168,6 +182,8 @@ const CHANGE = never<never>(LATER);
 
 /** Opens the contract for whoever is signed in. `stop` ends everything it started. */
 export function openPlug(): { plug: Plug; stop(): void } {
+  // A link to somebody's trade leaves the address before anything else reads it.
+  watchSharedTrades();
   const stops = [startWallet(), access.start(), orders.start()];
   return {
     plug,

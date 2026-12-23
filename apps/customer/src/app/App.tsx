@@ -5,7 +5,6 @@ import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, opensInPlace, resolveAlias, roomAtAddress, roomDescription, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
-import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
 import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
@@ -20,7 +19,6 @@ import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom'
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
-import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
@@ -212,9 +210,8 @@ export function App() {
     else if (room.area === 'public') quiet(loadPublic);
     else if (room.area === 'web3') quiet(loadProtocol);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
-    if (isMerchantArea(path)) quiet(preloadMerchantChrome);
   });
-  const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
+  const ribbon = dev && hidden && !devFeatures ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} path={path} />;
   const framedFallback = (
     <Shell door={room?.door} path={path}>

@@ -261,7 +261,6 @@ describe('the machine-readable files', () => {
     for (const page of DOCS_PAGES) expect(files[`${page.slug}.md`]!.startsWith(`# ${page.title}\n`)).toBe(true);
     for (const route of REST_REFERENCE) expect(files['reference.md']).toContain(routeLine(route));
     for (const scope of ['trade:read', 'trade:write', 'trade:withdraw']) expect(files['permissions.md']).toContain(scope);
-    for (const href of ['/developers/status', '/developers/changelog', '/pay/developer/webhooks'])
-      expect(files['llms.txt']).toContain(href);
+    for (const href of ['/developers/status', '/developers/changelog']) expect(files['llms.txt']).toContain(href);
   });
 });

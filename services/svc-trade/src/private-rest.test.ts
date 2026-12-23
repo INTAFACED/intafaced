@@ -449,11 +449,16 @@ describe('private REST — mount boundary + order write path', () => {
 
   it('refuses a self-asserted principal, however privileged it claims to be', async () => {
     let read = false;
+    let placed = false;
     const app = await build(
       deps({
         openOrders: async () => {
           read = true;
           return [];
+        },
+        placeOrder: async () => {
+          placed = true;
+          return open;
         },
       }),
     );
@@ -473,6 +478,7 @@ describe('private REST — mount boundary + order write path', () => {
       payload: { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', price: '100', clientOrderId: 'auth-check' },
     });
     expect(placeRes.statusCode).toBe(401);
+    expect(placed).toBe(false);
     await app.close();
   });
 

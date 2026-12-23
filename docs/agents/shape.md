@@ -17,7 +17,7 @@ Every call from the app to a service, or from one service to another, is one rec
 
 Every room lives in `apps/customer/src/features/<area>/`, with its screens, calls and words together. A screen whose id is in `apps/customer/src/app/screens.ts` is that feature's `screen/` folder.
 
-Other code imports a feature only through `features/<area>/index.ts`. Copy `apps/customer/src/features/pay/index.ts`: it holds only re-exports and types. A lazy loader lives in a file of its own inside the feature, such as `features/trade/loaders.ts`.
+Other code imports a feature only through `features/<area>/index.ts`. Copy `apps/customer/src/features/money/index.ts`: it holds only re-exports and types. A lazy loader lives in a file of its own inside the feature, such as `features/trade/loaders.ts`.
 
 ## 3. Each piece of state has one owner
 
