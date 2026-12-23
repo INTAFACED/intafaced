@@ -52,6 +52,7 @@ import { ordersRecordsCopy } from './orders-records-copy';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
 import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -166,6 +167,7 @@ export function VenueOrdersPanel({
   order?: string | null;
   records?: OrdersLayout;
 }) {
+  useAlikeNames();
   const { t } = venueOrdersCopy.useCopy();
   const o = ordersCopy.useCopy().t;
   const url = new URL(path, location.origin);

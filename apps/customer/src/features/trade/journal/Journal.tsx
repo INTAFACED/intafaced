@@ -23,6 +23,7 @@ import { JournalTrades, tradeFromPath } from './JournalTrades';
 import { TradeReplay } from './TradeReplay';
 import { JournalCoach } from './JournalCoach';
 import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type View = 'trades' | 'equity' | 'coach';
 const VIEWS: readonly View[] = ['trades', 'equity', 'coach'];
@@ -33,6 +34,7 @@ const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 export type JournalLayout = { readonly read: JournalRead; readonly side: HTMLElement | null };
 
 export function JournalView({ owner, path, records }: { owner: string; path: string; records?: JournalLayout }) {
+  useAlikeNames();
   const params = new URL(path, 'http://journal.invalid').searchParams;
   const first: View = VIEWS.find((v) => v !== 'trades' && v === params.get('view')) ?? 'trades';
   const replay = params.get('replay');
