@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/money-math';
 import type { Standing } from './standing';
 import type { VenueRow } from './where-it-sits';
@@ -85,8 +86,9 @@ export function allocateStanding(
       const value = parseAmount(row.valueUsd);
       if (value <= 0n) continue;
       const price = parseAmount(row.priceUsd);
+      const coin = coinName(row.asset);
       total += value;
-      coinTotals.set(row.asset, (coinTotals.get(row.asset) ?? 0n) + value);
+      coinTotals.set(coin, (coinTotals.get(coin) ?? 0n) + value);
 
       let locked: Amount = 0n;
       let earn: Amount = 0n;
@@ -116,8 +118,8 @@ export function allocateStanding(
       lockedTotal += locked;
 
       if (kinds !== null) {
-        addToClass(classOf(row.asset, kinds), row.asset, value - earn);
-        addToClass('earn', row.asset, earn);
+        addToClass(classOf(coin, kinds), coin, value - earn);
+        addToClass('earn', coin, earn);
       }
     }
   }

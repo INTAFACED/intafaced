@@ -20,6 +20,43 @@ const PRICES = {
 const sumUsd = (rows: ReadonlyArray<{ valueUsd: string }>) => rows.reduce((t, r) => t + parseAmount(r.valueUsd), 0n);
 
 describe('allocateStanding (J-portfolio-06 #1)', () => {
+  it('is one USDC, a dollar coin, for the spot and futures dollars the exchange keeps under two names (#16868)', () => {
+    const row = (asset: string, total: string, locked: string): VenueRow => ({
+      asset,
+      free: total,
+      locked,
+      total,
+      withdrawable: total,
+      orders: [],
+      split: { inOrders: locked, collateral: '0', stake: '0' },
+    });
+    const parts: PartInput[] = [
+      {
+        id: 'venue',
+        label: 'TEST venue',
+        test: true,
+        read: {
+          state: 'read',
+          asOf: '2026-11-24T12:00:00.000Z',
+          rows: [
+            { asset: 'USDC', amount: '100' },
+            { asset: 'USDC-PERP', amount: '300' },
+          ],
+        },
+      },
+    ];
+    const alloc = allocateStanding(standing(parts, PRICES, 'USD'), [row('USDC', '100', '0'), row('USDC-PERP', '300', '40')], new Map());
+
+    expect(alloc.coins).toEqual([{ asset: 'USDC', valueUsd: '400', share: '1' }]);
+    expect(alloc.classes.map((one) => [one.class, one.valueUsd, one.assets.map((coin) => coin.asset)])).toEqual([
+      ['stablecoin', '400', ['USDC']],
+    ]);
+    expect(alloc.types.map((one) => [one.type, one.valueUsd])).toEqual([
+      ['available', '360'],
+      ['locked', '40'],
+    ]);
+  });
+
   it('groups by coin, class and type with USDT as stablecoin, venue stake and vault under earn, and exact sums to the total', () => {
     const venueRows: VenueRow[] = [
       {
