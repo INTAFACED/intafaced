@@ -336,7 +336,7 @@ it.each(['long sol risk 200 stop 88.125', 'long btc 0.125 stop 44200'])('reads t
   expect(ask(typed).note ?? '').not.toContain('write it without the dot');
 });
 
-// Catches: an address or a key on its way to the help search, and an everyday question kept from it.
+// Catches: an address or a key kept among the recent searches, and an everyday question kept out of them.
 it('tells an address, a key and a seed phrase from a question', () => {
   const words = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
   for (const secret of [
@@ -363,7 +363,7 @@ it('tells an address, a key and a seed phrase from a question', () => {
     expect([question, isPersonalText(question)]).toEqual([question, false]);
 });
 
-// Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase through to the help search.
+// Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase into the recent searches.
 it('finds every phrase of twelve words drawn from the list seed phrases come from', () => {
   let seed = 16_794;
   const next = () => english[(seed = (seed * 48_271) % 2_147_483_647) % english.length]!;

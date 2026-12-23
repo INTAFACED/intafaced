@@ -4,8 +4,9 @@ import '@intafaced/ui/app/rooms/help.css';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { NO_FIGURE } from '../../../shared/money';
 import { helpHref } from '../help-guards';
+import { usePublishedAnswers } from '../published-help';
 import { helpCategoryHref, helpSectionHref } from '../help-library';
-import { answerOf, topicIcon, usePublishedAnswers, useTopics, type Answer, type Topic } from './help-answers';
+import { answerOf, topicIcon, useTopics, type Answer, type Topic } from './help-answers';
 import { helpDeskCopy as copy } from './help-desk-copy';
 import { helpHomeCopy } from './help-home-copy';
 

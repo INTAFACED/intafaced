@@ -1,5 +1,6 @@
 export { helpHref } from './help-guards';
 export { helpCategoryHref } from './help-library';
+export { matchHelp } from './help-match';
 export { useTopics, type Topic } from './help/help-answers';
 export { kbArticleText, kbMinutes, kbPlainText } from './kb-text';
 export { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
