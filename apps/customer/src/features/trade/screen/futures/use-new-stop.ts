@@ -21,7 +21,7 @@ export function useNewStop(owner: string) {
       const created = await connected(() => venue.createProtection(input));
       if (!created.ok) return { ok: false, by: 'door', message: created.message, code: created.code ?? null };
       if (created.data.restsOn !== 'venue') return { ok: false, by: 'door', message: t('Stop not on venue'), code: null };
-      const answer = await sign(created.data, exitSignatures).catch(() => null);
+      const answer = await sign(created.data, { intent: null, signatures: exitSignatures }).catch(() => null);
       if (answer === null || answer.kind === 'unknown') {
         exitUnanswered(input, created.data.prepared);
         return { ok: false, by: 'unknown', at: input.triggerPrice ?? '' };

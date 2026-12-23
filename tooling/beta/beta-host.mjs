@@ -66,7 +66,6 @@ export function betaPaths(home = os.homedir()) {
     served: path.join(root, 'served.json'),
     moveNow: path.join(root, 'move-now'),
     backTo: path.join(root, 'back-to.json'),
-    keep: path.join(root, 'keep.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
   };
@@ -823,20 +822,6 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
-const KEEP_MAX_H = 30;
-
-export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
-  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(paths.keep, `${JSON.stringify({ sha, until, by, at: now.toISOString() })}\n`);
-}
-
-function keptFor(keep, refused, now) {
-  if (!keep?.sha || keep.sha === refused) return null;
-  const until = Math.min(Date.parse(keep.until ?? ''), Date.parse(keep.at ?? '') + KEEP_MAX_H * 3_600_000);
-  if (!Number.isFinite(until) || until <= now) return null;
-  return { sha: keep.sha, until: new Date(until).toISOString(), by: keep.by ?? null };
-}
-
 function holdFor({ held = null, ask = null, asked = false, main, served }) {
   if (ask?.sha) {
     const bad = ask.bad ?? served ?? null;
@@ -996,26 +981,19 @@ export async function round(paths = betaPaths(), io = {}) {
     : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   let held = hold.held;
-  const keepAsk = readJson(paths.keep, null);
-  let kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
-  const askedTo = held?.sha ?? kept?.sha ?? null;
+  const askedTo = held?.sha ?? null;
   const askGate = askedTo && askedTo !== head ? gateWith(askedTo) : null;
-  const stayWhy = askGate && !askGate.ok ? `${held ? 'back' : 'keep'} to ${askedTo.slice(0, 9)} is refused: ${askGate.why}` : null;
+  const stayWhy = askGate && !askGate.ok ? `back to ${askedTo.slice(0, 9)} is refused: ${askGate.why}` : null;
   if (stayWhy) {
     log(paths, stayWhy);
     held = null;
-    kept = null;
   }
-  if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
-  const target = stayWhy ? head : held ? held.sha : kept ? kept.sha : judged;
-  const keptWhy = kept
-    ? `kept on ${kept.sha.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
-    : null;
+  const target = stayWhy ? head : held ? held.sha : judged;
   const heldWhy = held
     ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
     : null;
   const due = moveNow(paths, { updatedAt: prev.updatedAt, asked, now: now() });
-  const slot = held ? { due: true, why: heldWhy } : kept ? { due: head !== kept.sha, why: keptWhy } : due;
+  const slot = held ? { due: true, why: heldWhy } : due;
   const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
   const waits = head !== target && !slot.due && target !== refused?.sha ? target : null;
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
@@ -1031,15 +1009,13 @@ export async function round(paths = betaPaths(), io = {}) {
     ? stayWhy
     : held
       ? heldWhy
-      : kept
-        ? keptWhy
-        : step === 'update'
-          ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
-          : head === target
-            ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
-            : refused
-              ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
-              : slot.why;
+      : step === 'update'
+        ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
+        : head === target
+          ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
+          : refused
+            ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
+            : slot.why;
   const record = () =>
     fs.writeFileSync(
       paths.served,
@@ -1062,7 +1038,6 @@ export async function round(paths = betaPaths(), io = {}) {
       why,
       ...(refused ? { refused } : {}),
       ...(held ? { held } : {}),
-      ...(kept ? { kept } : {}),
       ...(waits ? { waits } : {}),
       ...(Number.isFinite(took) ? { took } : {}),
     });
@@ -1310,11 +1285,7 @@ function passLoop(paths, { script, args, every }) {
 
 export const DOWN_RETRY_MS = 60_000;
 
-export const nextRoundIn = (status, everyMin, now = Date.now()) => {
-  if (status?.state === 'down') return DOWN_RETRY_MS;
-  const keptMs = Date.parse(status?.kept?.until ?? '') - now;
-  return keptMs > 0 ? Math.min(everyMin * 60_000, keptMs + 1000) : everyMin * 60_000;
-};
+export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
 
 const DOWN_PASS_EVERY_MS = 60_000;
 
@@ -1394,14 +1365,7 @@ export function provenLook(ask = ghConditional) {
   };
 }
 
-function askWaiting(paths, since) {
-  if (fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo)) return true;
-  try {
-    return fs.statSync(paths.keep).mtimeMs >= since - 1000;
-  } catch {
-    return false;
-  }
-}
+const askWaiting = (paths) => fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo);
 
 /** A version that waited for testers moves as soon as nobody is using the app. */
 export function quietNow(paths, now = Date.now()) {
@@ -1411,11 +1375,11 @@ export function quietNow(paths, now = Date.now()) {
 
 async function waitForRound(
   paths,
-  { ms, since, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
+  { ms, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
 ) {
   const until = clock() + ms;
   let lookAt = clock();
-  while (clock() < until && !askWaiting(paths, since)) {
+  while (clock() < until && !askWaiting(paths)) {
     if (clock() >= lookAt) {
       if (await finished()) return;
       lookAt = clock() + RUNS_LOOK_MS;
@@ -1434,7 +1398,6 @@ async function serve(paths) {
   downLoop(paths);
   const proven = provenLook();
   for (;;) {
-    const roundStart = Date.now();
     await proven.mark();
     try {
       await round(paths);
@@ -1481,7 +1444,6 @@ async function serve(paths) {
     }
     await waitForRound(paths, {
       ms: nextRoundIn(readJson(paths.status, null), everyMin),
-      since: roundStart,
       finished: async () => quietNow(paths) || proven.finished(),
     });
   }
@@ -1640,24 +1602,6 @@ async function main(argv) {
   if (cmd === 'move') {
     askMove(paths);
     console.log(`asked: the supervisor moves the beta to main within 15 seconds (${paths.moveNow}); status: beta-host.mjs status`);
-    return;
-  }
-  if (cmd === 'keep') {
-    const s = readJson(paths.status, {}) ?? {};
-    const [want, when, by] = rest;
-    if (!want || !when) throw new Error('keep <sha> <until> [<by>]: name a commit on main and an ISO time (or now)');
-    if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
-    const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
-    const sha = r.stdout.trim();
-    if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
-    if (sha !== s.sha && git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
-      throw new Error(`${sha.slice(0, 9)} is not on main: the beta keeps only a commit main has had`);
-    const until = when === 'now' ? new Date().toISOString() : when;
-    if (!Number.isFinite(Date.parse(until))) throw new Error(`${until} is not a time`);
-    askKeep(paths, { sha, until, by: by ?? null });
-    console.log(
-      `asked: the beta keeps ${sha.slice(0, 9)} until ${until} (at most ${KEEP_MAX_H} h; ${paths.keep}); status: beta-host.mjs status`,
-    );
     return;
   }
   if (cmd === 'back') {

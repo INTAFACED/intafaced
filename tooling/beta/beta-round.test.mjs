@@ -11,7 +11,6 @@ import {
   BETA_SLOT,
   READY_WAIT_MS,
   askBack,
-  askKeep,
   askMove,
   betaPaths,
   ensureAnvil,
@@ -643,7 +642,7 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), true);
 });
 
-test('#14660: `back` and `keep` to a version that did not pass everything are refused: the ask ends and the beta stays', async () => {
+test('#14660: `back` to a version that did not pass everything is refused: the ask ends and the beta stays', async () => {
   const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]));
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
@@ -657,16 +656,6 @@ test('#14660: `back` and `keep` to a version that did not pass everything are re
   assert.equal(back.why, 'back to aaaaaaaaa is refused: real-app-journeys.yml ended failure on aaaaaaaaa (run 6)');
   assert.equal(fs.existsSync(paths.backTo), false, 'the ask is used once');
   assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'no hold kept');
-
-  const other = home();
-  fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, new Date('2026-11-23T08:00:00Z'));
-  const keep = await round(other, fakes(other, { head: OLD, target: OLD, gate: no }).io);
-  assert.equal(keep.sha, OLD);
-  assert.equal(keep.kept ?? null, null);
-  assert.equal(keep.why, 'keep to ccccccccc is refused: real-app-journeys.yml ended failure on ccccccccc (run 6)');
-  assert.equal(fs.existsSync(other.keep), false, 'the keep is removed');
-  assert.match(fs.readFileSync(other.log, 'utf8'), /keep to ccccccccc is refused/);
 });
 
 const invite = (paths, used = '2026-11-23T08:30:00Z') => {
@@ -844,10 +833,6 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
   assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
-  const now = Date.parse('2026-12-22T18:20:00Z');
-  const kept = (until) => nextRoundIn({ state: 'up', kept: { until } }, 30, now);
-  assert.equal(kept('2026-12-22T18:25:00Z'), 5 * 60_000 + 1000, 'the beta moves on as soon as a keep runs out');
-  assert.deepEqual([kept('2026-12-22T19:25:00Z'), kept('2026-12-22T18:19:00Z')], [30 * 60_000, 30 * 60_000]);
 });
 
 const portOpen = (port) =>
@@ -1081,12 +1066,4 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
     }
     docker.cleanup();
   }
-});
-
-test('a keep on a version that failed its check is not honoured', async () => {
-  const paths = home();
-  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: { sha: THIRD, reason: 'x' } }));
-  askKeep(paths, { sha: THIRD, until: '2026-11-24T10:00:00Z' }, new Date('2026-11-23T08:00:00Z'));
-  assert.equal((await round(paths, fakes(paths).io)).sha, NEW);
 });
