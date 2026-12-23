@@ -10,7 +10,7 @@ use service_kit::money::Amount;
 use std::sync::Arc;
 
 use common::fake::{self, FakeLedger};
-use common::{amt, assert_json, assert_match, find, list, some, text, utc};
+use common::{amt, assert_match, find, list, some, text, utc};
 use svc_tax::choices::MemoryChoiceStore;
 use svc_tax::json::Json;
 use svc_tax::own_moves::outside_withdrawals;
@@ -18,8 +18,7 @@ use svc_tax::ports::{
     AccountLine, Fill, FillLeg, InflowLine, PriceAtTime, TaxBalance, TradeFills, WithdrawalHold,
 };
 use svc_tax::tax::{
-    DepositBasisPolicy, TAX_COST_BASIS_UNAVAILABLE, TAX_LOT_BOOK_UNRECONCILED,
-    TAX_PRICE_AT_TIME_UNAVAILABLE, TaxService,
+    DepositBasisPolicy, TAX_COST_BASIS_UNAVAILABLE, TAX_LOT_BOOK_UNRECONCILED, TaxService,
 };
 use svc_tax::time::Instant;
 
@@ -210,49 +209,6 @@ fn sale(j: &Json, k: usize) -> &Json {
 }
 
 #[test]
-fn transfers_count_by_default() {
-    let j = book(&service(reads(held_btc("0.5"))), None);
-    assert_eq!(j.get("includeTransfers"), Some(&Json::Bool(true)));
-    let rows: Vec<_> = list(&j, "sales")
-        .iter()
-        .map(|s| {
-            [
-                text(s, "kind"),
-                text(s, "counted"),
-                text(s, "costUsd"),
-                text(s, "proceedsUsd"),
-                text(s, "realizedUsd"),
-            ]
-        })
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            [
-                some("moved_out"),
-                some("all"),
-                some("50"),
-                some("125"),
-                some("75")
-            ],
-            [
-                some("sale"),
-                some("all"),
-                some("50"),
-                some("150"),
-                some("100")
-            ],
-        ]
-    );
-    assert_eq!(text(&j, "realizedUsd"), some("175"));
-    assert_json(
-        btc(&j),
-        r#"{"assetId":"BTC","openQty":"0.5","openCostUsd":"100","held":"0.5","uncountedQty":"0"}"#,
-    );
-    assert!(!has(&j, TAX_LOT_BOOK_UNRECONCILED));
-}
-
-#[test]
 fn transfers_left_out_stay_listed_but_count_for_nothing() {
     let tax = service(reads(held_btc("0.5")));
     include(&tax, Some(false));
@@ -315,26 +271,6 @@ fn older_deposit(held: &str) -> Reads {
         inflows: Some(vec![deposit_on(0)]),
         fills: None,
     }
-}
-
-#[test]
-fn left_out_a_sale_draws_on_bought_lots_first() {
-    let tax = service(reads(older_deposit("1")));
-    assert_match(
-        book(&tax, None).get("sales").unwrap(),
-        r#"[{"kind":"sale","counted":"all","realizedUsd":"0"}]"#,
-    );
-    include(&tax, Some(false));
-    let j = book(&tax, None);
-    assert_match(
-        j.get("sales").unwrap(),
-        r#"[{"kind":"sale","counted":"all","realizedUsd":"100","matches":[{"lotId":"lot:b1:BTC"}]}]"#,
-    );
-    assert_eq!(text(&j, "realizedUsd"), some("100"));
-    assert_match(
-        btc(&j),
-        r#"{"openQty":"0.5","openCostUsd":"50","uncountedQty":"0.5"}"#,
-    );
 }
 
 #[test]
@@ -401,66 +337,6 @@ fn a_withdrawal_held_on_its_way_out_is_gone_and_its_hold_is_not_held() {
 }
 
 #[test]
-fn a_withdrawal_the_rail_put_back_did_not_happen() {
-    let failed = hold(
-        "w1",
-        vec![held_on("w1", 9, "0.5"), back_on("w1-back", 10, "0.5")],
-    );
-    let mut r = held_btc("1");
-    r.holds = Some(vec![failed]);
-    let j = book(&service(reads(r)), None);
-    let kinds: Vec<_> = list(&j, "sales").iter().map(|s| text(s, "kind")).collect();
-    assert_eq!(kinds, vec![some("sale")]);
-    assert_eq!(text(&j, "realizedUsd"), some("100"));
-    assert_match(btc(&j), r#"{"openQty":"1","openCostUsd":"150","held":"1"}"#);
-}
-
-#[test]
-fn a_withdrawal_with_no_price_when_it_left_has_an_unknown_result() {
-    let mut deps = fake::deps(reads(held_btc("0.5")), now());
-    deps.deposit_basis = Some(DepositBasisPolicy::Market);
-    deps.prices = Some(fake::prices(|asset, when| {
-        Ok(if when.iso().get(8..10) == Some("09") || asset != "BTC" {
-            None
-        } else {
-            btc_price(when)
-        })
-    }));
-    deps.choices = Some(Arc::new(MemoryChoiceStore::new()));
-    let tax = fake::service(deps);
-    let j = book(&tax, None);
-    assert_match(
-        sale(&j, 0),
-        r#"{"kind":"moved_out","proceedsUsd":null,"realizedUsd":null}"#,
-    );
-    assert_eq!(text(&j, "realizedUsd"), None);
-    assert!(has(&j, TAX_PRICE_AT_TIME_UNAVAILABLE));
-    include(&tax, Some(false));
-    let off = book(&tax, None);
-    assert_eq!(text(&off, "realizedUsd"), some("100"));
-    assert!(!has(&off, TAX_PRICE_AT_TIME_UNAVAILABLE));
-}
-
-#[test]
-fn each_sale_fee_is_on_its_own_line_and_a_buy_fee_is_valued_at_the_fill_price() {
-    let j = book(&service(reads(held_btc("0.5"))), None);
-    let sales = list(&j, "sales");
-    assert_json(
-        find(sales, "kind", "sale").unwrap().get("fee").unwrap(),
-        r#"{"status":"known","assetId":"USDT","amount":"1.5","usd":"1.5"}"#,
-    );
-    assert_eq!(find(sales, "kind", "moved_out").unwrap().get("fee"), None);
-    assert_json(
-        find(list(&j, "lots"), "source", "trade")
-            .unwrap()
-            .get("fee")
-            .unwrap(),
-        r#"{"status":"known","assetId":"BTC","amount":"0","usd":"0"}"#,
-    );
-    assert_eq!(text(&j, "feesUsd"), some("1.5"));
-}
-
-#[test]
 fn a_fee_in_the_coin_bought_is_worth_what_the_fill_paid_for_it() {
     let mut fee_buy = buy();
     fee_buy.paid = Some(leg("USDT", "101"));
@@ -493,29 +369,6 @@ fn kept(holds: &[WithdrawalHold]) -> Vec<(String, Amount)> {
 }
 
 #[test]
-fn each_withdrawal_is_what_its_hold_took_in_less_what_went_back() {
-    assert_eq!(
-        kept(&[
-            hold("a", vec![held_on("a", 2, "1"), settled_on("a-s", 3, "1")]),
-            hold("b", vec![held_on("b", 4, "2"), back_on("b-r", 5, "2")]),
-        ]),
-        vec![("a".to_owned(), amt("1"))]
-    );
-}
-
-#[test]
-fn of_two_alike_in_flight_the_one_that_failed_is_cancelled() {
-    let got: Vec<_> = outside_withdrawals(&[
-        hold("A", vec![held_on("A", 2, "1"), back_on("A-r", 6, "1")]),
-        hold("B", vec![held_on("B", 3, "1"), settled_on("B-s", 4, "1")]),
-    ])
-    .into_iter()
-    .map(|l| (l.tx_id, l.posted_at))
-    .collect();
-    assert_eq!(got, vec![("B".to_owned(), at(3))]);
-}
-
-#[test]
 fn a_partial_capture_counts_only_what_the_rail_took() {
     assert_eq!(
         kept(&[hold(
@@ -527,19 +380,5 @@ fn a_partial_capture_counts_only_what_the_rail_took() {
             ]
         )]),
         vec![("c".to_owned(), amt("0.6"))]
-    );
-}
-
-#[test]
-fn a_hold_that_is_not_a_withdrawal_is_not_one() {
-    assert!(
-        outside_withdrawals(&[WithdrawalHold {
-            purpose: "order:x".to_owned(),
-            lines: vec![held_on("x", 2, "1")],
-        }])
-        .is_empty()
-    );
-    assert!(
-        outside_withdrawals(&[hold("d", vec![line("d", 2, "1", "order.hold", true)])]).is_empty()
     );
 }

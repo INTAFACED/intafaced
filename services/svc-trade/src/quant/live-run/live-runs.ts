@@ -24,6 +24,7 @@ import { isExplicitDevOrTest } from '@intafaced/config';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
 import { agentValidUntil } from '../../venue/server-agent-keys.js';
+import { refusedWords } from '../../venue/door-refusal.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
@@ -886,7 +887,7 @@ export class LiveRuns {
     const state = outcome.definite ? (outcome.accepted ? 'accepted' : 'refused') : 'unknown';
     await this.deps.store.setOrderState(r.userId, r.runId, order.seq, state);
     if (outcome.definite && !outcome.accepted)
-      fail('quant.order_rejected', `the venue refused the order: ${outcome.refusal.detail}`, 422, { venueCode: outcome.refusal.code });
+      fail('quant.order_rejected', refusedWords('the venue', 'the order', outcome.refusal), 422, { venueCode: outcome.refusal.code });
     return { ...order, state };
   }
 

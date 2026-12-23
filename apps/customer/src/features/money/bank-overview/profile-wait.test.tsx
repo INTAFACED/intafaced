@@ -5,9 +5,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider, useProfiles, type Profiles } from '../../session';
 import type { ApiClient } from '../../../shared/api';
-import { OnboardingBanner } from './OnboardingBanner';
 import { useBankRecord } from '../components';
-import { BANK_ACCOUNTS_PROFILE } from '@intafaced/contracts/bank-accounts-procedures';
+import { BANK_CURRENCIES_LIST } from '@intafaced/contracts/bank-currencies-procedures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -30,14 +29,13 @@ const api: ApiClient = {
 let profiles: Profiles | null = null;
 
 function Profile() {
-  useBankRecord(BANK_ACCOUNTS_PROFILE, { profile: profiles?.active ?? 'personal' });
+  useBankRecord(BANK_CURRENCIES_LIST, { profile: profiles?.active ?? 'personal' });
   return null;
 }
 function App() {
   profiles = useProfiles(api, USER);
   return (
     <TestSessionProvider value={{ api, userId: USER, mode: profiles.business ? 'Business' : 'Personal', profiles }}>
-      <OnboardingBanner />
       <Profile />
     </TestSessionProvider>
   );
@@ -82,7 +80,7 @@ it('holds every profile-carrying bank read while a stored business is unproved, 
   );
   await settle();
   expect(profiles?.unproved).toBe(false);
-  expect(reads.map((r) => r.path).sort()).toEqual(['accounts.profile', 'bankAccount.onboarding']);
+  expect(reads.map((r) => r.path).sort()).toEqual(['currencies.list']);
   for (const read of reads) expect(read.input, read.path).toEqual({ profile: BUSINESS });
 });
 
@@ -92,6 +90,6 @@ it('asks as Personal at once when Personal is the stored choice', async () => {
   await act(async () => root!.render(<App />));
   await settle();
   expect(profiles?.unproved).toBe(false);
-  expect(reads.map((r) => r.path).sort()).toEqual(['accounts.profile', 'bankAccount.onboarding']);
+  expect(reads.map((r) => r.path).sort()).toEqual(['currencies.list']);
   for (const read of reads) expect(read.input, read.path).toEqual({ profile: 'personal' });
 });

@@ -12,7 +12,6 @@ import {
   PAY_TRANSFER_DETAIL,
   allReads,
   narrowDesk,
-  readSpecFor,
 } from './catalog';
 import { inputFor, readData } from './model';
 import type { DeskView, OpsDeskId, ReadData, ReadOutcome, ReadSpec } from './types';
@@ -102,12 +101,6 @@ export async function loadCustomerEntries(
     new Date(),
   );
   return { entries: entries!, check: check! };
-}
-
-export async function loadPage(ctx: FounderCallContext, deskId: OpsDeskId, readId: string, cursor: string): Promise<ReadOutcome | null> {
-  const spec = readSpecFor(deskId, readId);
-  if (spec === undefined || spec.cursorKey === undefined) return null;
-  return loadRead(ctx, { ...spec, input: { ...spec.input, cursor } });
 }
 
 export async function loadReads(

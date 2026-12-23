@@ -58,11 +58,4 @@ describe('account, security, verification and order-record rooms sit on the desk
       expect(host.querySelector(OLD_WRAPPER)).toBeNull();
     },
   );
-
-  it('the money room /approveAddress draws with no old wrapper around it', async () => {
-    act(() => root.render(<LegacyRoom area="money" path="/approveAddress" />));
-    const room = await drawn();
-    expect(room.closest('.desk-room')).not.toBeNull();
-    expect(room.closest(OLD_WRAPPER)).toBeNull();
-  });
 });

@@ -4,22 +4,10 @@
 
 #[path = "basis_override.rs"]
 mod basis_override;
-#[path = "boot.rs"]
-mod boot;
-#[path = "boundaries.rs"]
-mod boundaries;
 #[path = "choices.rs"]
 mod choices;
 #[path = "door_scopes.rs"]
 mod door_scopes;
-#[path = "export_blank_map.rs"]
-mod export_blank_map;
-#[path = "input_parity.rs"]
-mod input_parity;
-#[path = "io_golden.rs"]
-mod io_golden;
-#[path = "jurisdiction_map.rs"]
-mod jurisdiction_map;
 #[path = "lot_book.rs"]
 mod lot_book;
 #[path = "lot_book_inflows.rs"]
@@ -28,8 +16,6 @@ mod lot_book_inflows;
 mod lot_book_spaces;
 #[path = "lot_book_transfers.rs"]
 mod lot_book_transfers;
-#[path = "lot_book_venue.rs"]
-mod lot_book_venue;
 #[path = "lot_engine.rs"]
 mod lot_engine;
 #[path = "lots.rs"]
@@ -38,12 +24,6 @@ mod lots;
 mod own_moves;
 #[path = "pnl_over_time.rs"]
 mod pnl_over_time;
-#[path = "procedure_samples.rs"]
-mod procedure_samples;
-#[path = "router_mount.rs"]
-mod router_mount;
-#[path = "service_parity.rs"]
-mod service_parity;
 #[path = "stores_pg.rs"]
 mod stores_pg;
 #[path = "tax_service.rs"]

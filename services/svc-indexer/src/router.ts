@@ -38,6 +38,7 @@ import {
   type AddressPageSource,
   type AddressTransferFact,
   type ExplorerAddressSource,
+  type NativeMoveFact,
 } from './explorer/address.js';
 import { StateUnavailableError } from './chain/evm/address-state.js';
 import type { FindTx } from './explorer/search-networks.js';
@@ -178,6 +179,10 @@ function transferRow({ token, from, to, amount }: AddressTransferFact, address: 
   };
 }
 
+function nativeRow({ from, to, amount }: NativeMoveFact, address: string) {
+  return { from, to, amount: amount.toString(), direction: directionOf({ from, to }, address) };
+}
+
 function poolRow(chainId: number, pool: PoolFact): Pool {
   return {
     chainId,
@@ -303,9 +308,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
                 status: 'success' as const,
                 revertReason: null,
                 transfers: row.transfers.map((transfer) => transferRow(transfer, address)),
-                native: [],
+                native: row.native.map((move) => nativeRow(move, address)),
               })),
-              traced: false,
               asOf: new Date().toISOString(),
             };
           }
@@ -332,12 +336,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
               status: row.status,
               revertReason: row.revertReason,
               transfers: row.transfers.map((transfer) => transferRow(transfer, address)),
-              native: row.native.map((move) => ({
-                from: move.from,
-                to: move.to,
-                amount: move.amount.toString(),
-                direction: directionOf(move, address),
-              })),
+              native: row.native.map((move) => nativeRow(move, address)),
             })),
             nextCursor: page.nextCursor,
             traced,

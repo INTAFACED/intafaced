@@ -47,7 +47,6 @@ const messages = {
   'Log in': 'Log in',
   'Sign up': 'Sign up',
   'Hidden from customers: {reason}': 'Hidden from customers: {reason}',
-  'Waits for: {reason}': 'Waits for: {reason}',
   '{page} is not offered in this beta, so this page opened instead.': '{page} is not offered in this beta, so this page opened instead.',
   '{page} is no longer in the app, so this page opened instead.': '{page} is no longer in the app, so this page opened instead.',
   'That page': 'That page',
@@ -67,7 +66,6 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
   es: {
     'Public navigation': 'Navegación pública',
     'Skip to content': 'Ir al contenido',
-    'Waits for: {reason}': 'A la espera de: {reason}',
     '{page} is not offered in this beta, so this page opened instead.':
       '{page} no se ofrece en esta beta, así que se abrió esta página en su lugar.',
     '{page} is no longer in the app, so this page opened instead.':
@@ -106,7 +104,6 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
   fr: {
     'Public navigation': 'Navigation publique',
     'Skip to content': 'Aller au contenu',
-    'Waits for: {reason}': 'En attente de : {reason}',
     '{page} is not offered in this beta, so this page opened instead.':
       '{page} n’est pas proposée dans cette bêta, cette page s’est donc ouverte à la place.',
     '{page} is no longer in the app, so this page opened instead.':

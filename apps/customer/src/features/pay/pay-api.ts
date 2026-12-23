@@ -1,5 +1,4 @@
 import type { P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
-import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import {
   P2P_ACCESS_ELIGIBILITY,
   P2P_CHAT_MESSAGES_LIST,
@@ -56,13 +55,10 @@ import {
 } from '@intafaced/contracts/p2p-procedures';
 import { payRefusal } from './copy';
 import { z } from 'zod';
-import type { ApiClient, ApiResult, AppProcedure } from '../../shared/api';
-import type { ProcedureInput } from '@intafaced/contracts/procedure';
+import type { ApiClient, ApiResult } from '../../shared/api';
 import { parseAmount } from '../../shared/money';
 import { createMoneyClient } from '../money';
-import { createMerchantRefundApi } from './merchant-refund-api';
 import * as s from './schemas';
-import { checkoutOpenInputSchema, webhookDisabledSchema } from '@intafaced/contracts/customer-pay-schemas';
 import { shareCopy } from './personal/p2p-share-copy';
 import {
   isOwnOffer,
@@ -81,31 +77,8 @@ import {
   type JournalLocks,
 } from '../../shared/minimal-original-journal';
 import { P2P_DISPUTES_GET, P2P_DISPUTES_OPEN, P2P_DISPUTES_APPEND_EVIDENCE } from '@intafaced/contracts/p2p-disputes-procedures';
-import { PAY_MERCHANT_ME } from '@intafaced/contracts/pay-merchant-procedures';
-import { PAY_RESOLVE_LINK } from '@intafaced/contracts/pay-resolve-link-procedures';
-import { PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN } from '@intafaced/contracts/pay-checkout-procedures';
-import {
-  IDENTITY_API_KEYS_REVOKE,
-  IDENTITY_API_KEYS_CREATE,
-  IDENTITY_API_KEYS_LIST,
-} from '@intafaced/contracts/identity-api-keys-procedures';
-import { BANK_TRANSFERS_QUOTE, BANK_TRANSFERS_SENT, BANK_TRANSFERS_TO_USER } from '@intafaced/contracts/bank-transfers-procedures';
-import { callAs } from '../../shared/api';
 
-export type PayBusinessAuthority = {
-  verified: true;
-  companyId: string;
-  companyName: string;
-  userId: string;
-  merchantId: string;
-  scopes: readonly string[];
-  confirmable?: readonly ('pay:refund' | 'pay:payout')[];
-};
-
-export type PayRecord = AppProcedure & { readonly module: 'pay' };
-type PayScope = 'pay:write' | 'pay:refund' | 'pay:payout';
-
-type PayOriginal = { status: 'uncertain'; reference?: string; path?: string; priceId?: string };
+type PayOriginal = { status: 'uncertain'; reference?: string };
 function decodePayOriginal(raw: string): PayOriginal {
   if (raw === 'pending' || raw === 'uncertain') return { status: 'uncertain' };
   const parsed: unknown = JSON.parse(raw);
@@ -113,9 +86,7 @@ function decodePayOriginal(raw: string): PayOriginal {
   const value = parsed as Record<string, unknown>;
   if (
     value.status !== 'uncertain' ||
-    Object.keys(value).some((key) => !['status', 'reference', 'path', 'priceId'].includes(key)) ||
-    ('path' in value && !['crypto_invoice', 'card', 'card_mandate'].includes(value.path as string)) ||
-    ('priceId' in value && !s.id.safeParse(value.priceId).success) ||
+    Object.keys(value).some((key) => !['status', 'reference'].includes(key)) ||
     ('reference' in value && (typeof value.reference !== 'string' || !value.reference || value.reference.length > 200))
   )
     throw new Error('Invalid Pay original');
@@ -176,7 +147,7 @@ export function createPayMutationGuard(storage?: JournalStorage, requirePersiste
   }
   const unavailable = (key: string, reason: JournalProblem) => {
     problems.set(key, reason);
-    return payRefusal(key.endsWith(':send') ? 'recoveryStorageBody' : 'deviceRecoveryStorageIsUnavailableEnableSession', {
+    return payRefusal('deviceRecoveryStorageIsUnavailableEnableSession', {
       code: 'pay.recovery_journal_unavailable',
       reason: 'not_supported',
     });
@@ -238,7 +209,6 @@ export function createPayMutationGuard(storage?: JournalStorage, requirePersiste
     reference?: string,
     isCurrent?: () => boolean,
     recoveryCurrent = isCurrent ?? (() => true),
-    recovery?: { path?: string; priceId?: string },
   ): Promise<ApiResult<T>> {
     if (isCurrent && !isCurrent()) return sendContextChanged();
     const coordinated = await journal(key).coordinate(async (lease): Promise<ApiResult<T>> => {
@@ -252,8 +222,6 @@ export function createPayMutationGuard(storage?: JournalStorage, requirePersiste
       const record = JSON.stringify({
         status: 'uncertain',
         ...(reference ? { reference } : {}),
-        ...(recovery?.path ? { path: recovery.path } : {}),
-        ...(recovery?.priceId ? { priceId: recovery.priceId } : {}),
       });
       const saved = lease.writeExact(null, record);
       if (!saved.ok) return unavailable(key, saved.reason);
@@ -475,82 +443,7 @@ export function createPersonalPayApi(
     a.status === b.status &&
     a.terms === b.terms &&
     JSON.stringify(a.methods) === JSON.stringify(b.methods);
-  async function spaces(signal?: AbortSignal) {
-    const denied = signedIn();
-    if (denied) return denied;
-    const result = await api.call(BANK_SPACES_LIST, { limit: 200 }, { signal });
-    if (!result.ok) return result;
-    const payable = result.data.filter((space) => space.ledgerAccount !== null || space.heldAt !== null);
-    if (
-      payable.some(
-        (space) =>
-          space.ledgerAccount !== null &&
-          (space.ledgerAccount.assetId !== space.assetId ||
-            (space.kind === 'primary'
-              ? space.ledgerAccount.ownerType !== 'user' || space.ledgerAccount.ownerId !== userId
-              : space.ledgerAccount.ownerType !== 'subaccount' || space.ledgerAccount.ownerId !== space.id)),
-      )
-    )
-      return payRefusal('theSourceAccountProjectionDoesNotMatch', { code: 'pay.source_projection_invalid', reason: 'invalid_response' });
-    return { ok: true as const, data: payable };
-  }
   return {
-    spaces,
-    quote: (input: { assetId: string; amount: string }, signal?: AbortSignal) =>
-      signedIn() ? Promise.resolve(signedIn()!) : api.call(BANK_TRANSFERS_QUOTE, input, { signal }),
-    async send(input: z.infer<typeof s.sendInput>, isCurrent?: () => boolean, recoveryCurrent?: () => boolean) {
-      if (isCurrent && !isCurrent()) return sendContextChanged();
-      const denied = signedIn();
-      if (denied) return denied;
-      const key = `${userId}:send`;
-      if (guard.status(key))
-        return guard.problem(key)
-          ? payRefusal('recoveryStorageBody', { code: 'pay.recovery_journal_unavailable', reason: 'not_supported' })
-          : payRefusal('theOriginalActionHasNotBeenConfirmed', { code: 'pay.operation_unresolved', reason: 'uncertain' });
-      const parsed = s.sendInput.safeParse(input);
-      if (!parsed.success) return payRefusal('invalidSendInput', { code: 'pay.input_invalid', reason: 'error' });
-      if (parsed.data.toUserId === userId)
-        return payRefusal('chooseAnotherRecipientAccount', { code: 'pay.recipient_self', reason: 'error' });
-      const sources = await spaces();
-      if (isCurrent && !isCurrent()) return sendContextChanged();
-      if (!sources.ok) return sources;
-      const source = sources.data.find((space) => space.id === parsed.data.fromSpaceId);
-      if (!source) return payRefusal('selectOneOfYourOwnSourceSpaces', { code: 'pay.source_invalid' });
-      if (source.lockedUntil && Date.parse(source.lockedUntil) > Date.now())
-        return payRefusal('thisSpaceIsLockedChooseAnUnlocked', { code: 'pay.source_locked' });
-      if (parseAmount(parsed.data.amount) > parseAmount(source.balance))
-        return payRefusal('theAmountExceedsTheSourceSLedger', { code: 'pay.amount_exceeds_balance', reason: 'error' });
-      return guard.run(
-        `${userId}:send`,
-        () =>
-          callAs(
-            api,
-            BANK_TRANSFERS_TO_USER,
-            parsed.data,
-            s.sendOutput.refine(
-              (data) => parseAmount(data.amount) === parseAmount(parsed.data.amount),
-              'The confirmed amount does not match the reviewed amount',
-            ),
-          ),
-        parsed.data.transferId,
-        isCurrent,
-        recoveryCurrent,
-      );
-    },
-    unsettledSend: () => guard.reference(`${userId}:send`),
-    settleSend: (isCurrent: () => boolean) =>
-      guard.checkOriginal(
-        `${userId}:send`,
-        async (original) => {
-          const unresolved = () =>
-            payRefusal('theOriginalActionHasNotBeenConfirmed', { code: 'pay.operation_unresolved', reason: 'uncertain' });
-          if (!original.reference) return unresolved();
-          const read = await api.call(BANK_TRANSFERS_SENT, { transferId: original.reference });
-          if (!read.ok) return read;
-          return read.data.status === 'completed' ? read : unresolved();
-        },
-        isCurrent,
-      ),
     offers: (input: { asset?: string; fiatCurrency?: string; side?: 'buy' | 'sell'; limit: number }, signal?: AbortSignal) =>
       signedIn() ? Promise.resolve(signedIn()!) : api.call(P2P_OFFERS_LIST, input, { signal }),
     offerPage: (input: s.BoardQuery & { makerId?: string; limit: number; cursor?: string | null }, signal?: AbortSignal) =>
@@ -1046,233 +939,3 @@ export function createPersonalPayApi(
   };
 }
 export type PersonalPayApi = ReturnType<typeof createPersonalPayApi>;
-
-export function createBusinessPayApi(
-  api: ApiClient,
-  userId: string | null,
-  authority: PayBusinessAuthority | null,
-  guard = payMutationGuard(),
-  refundPorts?: JournalPorts,
-) {
-  function access(scope: string) {
-    if (!authority || !authority.verified || !authority.companyId || !authority.companyName || authority.userId !== userId || !userId)
-      return payRefusal('aVerifiedBusinessAccountAndCompanyMembership', { code: 'pay.business_authority_missing' });
-    if (!authority.scopes.includes(scope) && !(authority.confirmable as readonly string[] | undefined)?.includes(scope))
-      return payRefusal('thisBusinessAccountDoesNotHoldPermission', { code: 'pay.business_permission_missing' }, { scope: scope });
-    return null;
-  }
-  async function merchant(signal?: AbortSignal) {
-    const denied = access('pay:read');
-    if (denied) return denied;
-    const result = await api.call(PAY_MERCHANT_ME, undefined, { signal });
-    if (!result.ok) return result;
-    if (!result.data || result.data.id !== authority!.merchantId || result.data.userId !== userId)
-      return payRefusal('theMerchantRecordDoesNotMatchThe', { code: 'pay.business_merchant_mismatch' });
-    if (result.data.status !== 'active' || result.data.kybStatus !== 'approved')
-      return payRefusal('theMerchantMustBeActiveAndIts', { code: 'pay.business_merchant_inactive' });
-    return { ok: true as const, data: result.data };
-  }
-  async function ownRead<T>(send: () => Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
-    const checked = await merchant(signal);
-    if (!checked.ok) return checked;
-    const result = await send();
-    if (result.ok) {
-      const rows: unknown[] = Array.isArray(result.data) ? result.data : [result.data];
-      if (rows.some((row) => row && typeof row === 'object' && 'merchantId' in row && row.merchantId !== authority!.merchantId))
-        return payRefusal('theReturnedRecordBelongsToAnotherMerchant', {
-          code: 'pay.merchant_projection_mismatch',
-          reason: 'invalid_response',
-        });
-    }
-    return result;
-  }
-  function queryRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, signal?: AbortSignal) {
-    return ownRead(() => api.call(record, input, { signal }), signal);
-  }
-  const ownOutcome = (data: unknown) =>
-    !data || typeof data !== 'object' || !('merchantId' in data) || data.merchantId === authority!.merchantId;
-  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
-    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
-    return ownMutation(record.path, send, input, scope, operation, reference);
-  }
-  async function ownMutation<T>(
-    procedure: string,
-    send: (body: unknown) => Promise<ApiResult<T>>,
-    input: unknown,
-    scope: PayScope,
-    operation: string,
-    reference?: string,
-  ): Promise<ApiResult<T>> {
-    const denied = access(scope);
-    if (denied) return denied;
-    const checked = await merchant();
-    if (!checked.ok) return checked;
-    const lockId = `${userId}:${operation}`;
-    if (procedure !== 'subscription.create' && procedure !== 'merchant.createLink') return guard.run(lockId, () => send(input), reference);
-    const fields = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-    const sendAttempt = async (attemptId: string, path?: string, priceId?: string): Promise<ApiResult<T>> => {
-      const result = await send({
-        ...fields,
-        ...(path ? { path } : {}),
-        ...(priceId ? { priceId } : {}),
-        idempotencyKey: `${lockId}:${attemptId}`,
-      });
-      if (!result.ok && ['pay.idempotency_conflict', 'pay.subscription_mandate_open'].includes(result.code ?? ''))
-        return {
-          ...result,
-          message:
-            procedure === 'merchant.createLink'
-              ? 'A request to create this link is already recorded with different details. Open Payment links to check it.'
-              : 'A subscription request for this mandate is already recorded. Open Subscriptions to check it.',
-        };
-      return result;
-    };
-    if (guard.status(lockId) === 'uncertain') {
-      const held = guard.original(lockId);
-      if (held?.status === 'present') {
-        const attemptId = held.value.reference;
-        if (!attemptId) {
-          return payRefusal('theOriginalActionHasNotBeenConfirmed', { code: 'pay.operation_unresolved', reason: 'uncertain' });
-        }
-        const replayed = await sendAttempt(attemptId, held.value.path, held.value.priceId);
-        const heldOpen = !replayed.ok && (replayed.reason === 'uncertain' || replayed.reason === 'aborted');
-        if (!heldOpen) await guard.resolve(lockId, held.raw);
-        return replayed;
-      }
-    }
-    let attemptId: string;
-    try {
-      attemptId = globalThis.crypto.randomUUID();
-    } catch {
-      return payRefusal('deviceRecoveryStorageIsUnavailableEnableSession', {
-        code: 'pay.recovery_journal_unavailable',
-        reason: 'not_supported',
-      });
-    }
-    if (!attemptId || attemptId.length > 200) {
-      return payRefusal('deviceRecoveryStorageIsUnavailableEnableSession', {
-        code: 'pay.recovery_journal_unavailable',
-        reason: 'not_supported',
-      });
-    }
-    const path = 'path' in fields && typeof fields.path === 'string' ? fields.path : undefined;
-    const priceId = 'priceId' in fields && typeof fields.priceId === 'string' ? fields.priceId : undefined;
-    return guard.run(lockId, () => sendAttempt(attemptId), attemptId, undefined, undefined, { path, priceId });
-  }
-  return {
-    merchant,
-    queryRecord,
-    mutateRecord,
-    refund: createMerchantRefundApi({ api, userId, authority, access, merchant, ports: refundPorts }),
-    access,
-    guard,
-    authority,
-    async keys(signal?: AbortSignal) {
-      const checked = await merchant(signal);
-      if (!checked.ok) return checked;
-      return api.call(IDENTITY_API_KEYS_LIST, { limit: 200 }, { signal });
-    },
-    async createSandboxKey(name: string, scopes: string[]) {
-      const denied = access('pay:read');
-      if (denied) return denied;
-      if (
-        !name.trim() ||
-        !scopes.length ||
-        scopes.some((scope) => !authority!.scopes.includes(scope) || !['pay:read', 'pay:write', 'pay:refund'].includes(scope))
-      )
-        return payRefusal('chooseOnlyPayPermissionsHeldByThis', { code: 'pay.key_permission_invalid' });
-      const checked = await merchant();
-      if (!checked.ok) return checked;
-      return guard.run(`${userId}:sandbox-key-create`, () => api.call(IDENTITY_API_KEYS_CREATE, { name, scopes, mode: 'sandbox' }));
-    },
-    async revokeKey(keyId: string) {
-      const checked = await merchant();
-      if (!checked.ok) return checked;
-      return guard.run(`${userId}:key:${keyId}`, () => api.call(IDENTITY_API_KEYS_REVOKE, { keyId }));
-    },
-    async webhookEndpoints(signal?: AbortSignal) {
-      const checked = await merchant(signal);
-      if (!checked.ok) return checked;
-      const queryString = new URLSearchParams({ merchantId: authority!.merchantId, limit: '200' });
-      return api.plain('pay', `/v1/webhook-endpoints?${queryString}`, z.array(s.webhookSchema), { signal });
-    },
-    async webhookDeliveries(signal?: AbortSignal) {
-      const checked = await merchant(signal);
-      if (!checked.ok) return checked;
-      const queryString = new URLSearchParams({ merchantId: authority!.merchantId, limit: '200' });
-      return api.plain('pay', `/v1/webhook-deliveries?${queryString}`, z.array(s.webhookDeliverySchema), { signal });
-    },
-    async registerWebhook(url: string, idempotencyKey: string) {
-      const denied = access('pay:write');
-      if (denied) return denied;
-      const checked = await merchant();
-      if (!checked.ok) return checked;
-      const parsed = z
-        .string()
-        .url()
-        .refine((value) => {
-          const address = new URL(value);
-          return (
-            !address.username &&
-            !address.password &&
-            (address.protocol === 'https:' ||
-              (address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)))
-          );
-        }, 'Use HTTPS or a localhost development URL with no embedded credentials.')
-        .safeParse(url);
-      if (!parsed.success) return payRefusal('invalidWebhookUrl', { code: 'pay.webhook_url_invalid', reason: 'error' });
-      return guard.run(`${userId}:webhook-create`, () =>
-        api.scopedRest('pay', '/v1/webhook-endpoints', s.webhookSchema.extend({ secret: z.string() }), {
-          method: 'POST',
-          body: { merchantId: authority!.merchantId, url: parsed.data },
-          idempotencyKey,
-        }),
-      );
-    },
-    async manageWebhook(endpointId: string, action: 'disable' | 'enable', idempotencyKey: string) {
-      const denied = access('pay:write');
-      if (denied) return denied;
-      const checked = await merchant();
-      if (!checked.ok) return checked;
-      return action === 'disable'
-        ? guard.run(`${userId}:webhook:${endpointId}`, () =>
-            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, webhookDisabledSchema, {
-              method: 'DELETE',
-              query: { merchantId: authority!.merchantId },
-            }),
-          )
-        : guard.run(`${userId}:webhook:${endpointId}`, () =>
-            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}/enable`, s.webhookSchema, {
-              method: 'POST',
-              query: { merchantId: authority!.merchantId },
-              idempotencyKey,
-            }),
-          );
-    },
-  };
-}
-export type BusinessPayApi = ReturnType<typeof createBusinessPayApi>;
-
-export function createCheckoutApi(api: ApiClient, guard = payMutationGuard()) {
-  return {
-    resolve: (token: string, signal?: AbortSignal) => api.call(PAY_RESOLVE_LINK, { token }, { signal }),
-    status: (sessionToken: string, signal?: AbortSignal) => api.call(PAY_CHECKOUT_STATUS, { sessionToken }, { signal }),
-    async open(
-      link: z.infer<typeof s.resolvedLinkSchema>,
-      token: string,
-      input: { geoCountry: string; method: string; amount?: string; assetId?: string },
-    ) {
-      const parsed = checkoutOpenInputSchema.safeParse({
-        token,
-        geoCountry: input.geoCountry,
-        method: input.method,
-        ...(link.amount === null ? { amount: input.amount } : {}),
-        ...(link.currency === null ? { assetId: input.assetId } : {}),
-      });
-      if (!parsed.success || (link.amount === null && !parsed.data?.amount) || (link.currency === null && !parsed.data?.assetId))
-        return payRefusal('enterTheRequiredCountryPaymentMethodAmount', { code: 'pay.checkout_input_invalid', reason: 'error' });
-      return guard.run('checkout:open', () => api.call(PAY_CHECKOUT_OPEN, parsed.data));
-    },
-    guard,
-  };
-}

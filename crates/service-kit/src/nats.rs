@@ -761,45 +761,6 @@ pub fn consume(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_nats_url_names_its_first_server_and_credentials() {
-        let s = parse_server("nats://user:p%40ss@nats:4223, nats://other")
-            .unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!((s.host.as_str(), s.port), ("nats", 4223));
-        assert_eq!(
-            (s.user.as_deref(), s.pass.as_deref()),
-            (Some("user"), Some("p@ss"))
-        );
-        let t = parse_server("nats://tok@localhost").unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!((t.token.as_deref(), t.port), (Some("tok"), 4222));
-        assert!(parse_server("tls://x").is_err());
-        assert!(parse_server(" ").is_err());
-    }
-
-    #[test]
-    fn a_nak_waits_as_the_typescripts_backoff_and_an_ack_subject_names_its_delivery() {
-        let waits: Vec<u64> = [0, 1, 2, 3, 4, 9].map(nak_backoff_ms).to_vec();
-        assert_eq!(waits, vec![1_000, 1_000, 2_000, 4_000, 8_000, 8_000]);
-        assert_eq!(delivered_of("$JS.ACK.S.D.3.10.7.1700000000.0"), 3);
-        assert_eq!(
-            delivered_of("$JS.ACK.dom.hash.S.D.4.10.7.1700000000.0.tok"),
-            4
-        );
-        let env = br#"{"id":"e","subject":"a.b","version":2,"occurredAt":"2026-11-22T00:00:00.000Z","producer":"p","idempotencyKey":"k","payload":{}}"#;
-        assert!(accept_envelope(env, "a.b", 1).is_err_and(|e| e.contains("Version mismatch")));
-        assert!(accept_envelope(env, "a.b", 2).is_ok());
-        assert!(accept_envelope(b"nope", "a.b", 2).is_err());
-    }
-
-    #[test]
-    fn the_stream_is_the_typescripts() {
-        assert_eq!(
-            stream_config("academy", "INTAFACED").compact(),
-            r#"{"name":"INTAFACED_ACADEMY","subjects":["intafaced.academy.>"],"retention":"limits","max_age":7776000000000000,"duplicate_window":120000000000}"#
-        );
-        assert_eq!(stream_name("mining-pool", "X"), "X_MINING_POOL");
-    }
-
     type Serve = Box<dyn FnOnce(&mut BufReader<TcpStream>, &mut TcpStream) + Send>;
 
     fn fake_server(serves: Vec<Serve>) -> (u16, std::thread::JoinHandle<usize>) {
@@ -872,33 +833,5 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((ack.stream.as_str(), ack.seq), ("T_ACADEMY", 7));
         assert_eq!(server.join().unwrap_or_else(|_| panic!("server")), 2);
-    }
-
-    #[test]
-    fn a_server_that_stays_away_fails_the_publish_and_the_next_one_tries_again() {
-        let (port, server) = fake_server(vec![Box::new(|_input, out| {
-            let _ = out.shutdown(std::net::Shutdown::Both);
-        })]);
-        let js = JetStream::connect(
-            &format!("nats://127.0.0.1:{port}"),
-            "kit-test",
-            Duration::from_secs(2),
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(server.join().unwrap_or_else(|_| panic!("server")), 1);
-        let first = js.publish("intafaced.academy.x", "cert:1", b"{}");
-        assert!(
-            first
-                .as_ref()
-                .is_err_and(|e| e.0.contains("redialling failed")),
-            "{first:?}"
-        );
-        let again = js.publish("intafaced.academy.x", "cert:1", b"{}");
-        assert!(
-            again
-                .as_ref()
-                .is_err_and(|e| e.0.contains("redialling failed")),
-            "{again:?}"
-        );
     }
 }

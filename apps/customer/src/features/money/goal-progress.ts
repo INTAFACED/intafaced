@@ -14,16 +14,3 @@ export function goalShare(balance: string, target: string | null): Share | null 
     return null;
   }
 }
-
-export function movementShares(inflow: string, outflow: string): { inflow: number; outflow: number } | null {
-  try {
-    const into = parseAmount(inflow);
-    const out = parseAmount(outflow);
-    if (into < 0n || out < 0n) return null;
-    const widest = into > out ? into : out;
-    if (widest === 0n) return null;
-    return { inflow: Number((into * 10_000n) / widest), outflow: Number((out * 10_000n) / widest) };
-  } catch {
-    return null;
-  }
-}
