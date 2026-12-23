@@ -163,13 +163,14 @@ function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scrip
  */
 export function frontChunks(): Rolldown.CodeSplittingGroup[] {
   let starts: { old: Set<string>; next: Set<string> } | null = null;
-  const reach = (from: string, ctx: Rolldown.ChunkingContext) => {
+  const reach = (from: string, ctx: Rolldown.ChunkingContext, later = false) => {
     const seen = new Set<string>();
     const queue = [from];
     for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
       if (seen.has(id)) continue;
       seen.add(id);
-      queue.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+      const info = ctx.getModuleInfo(id);
+      queue.push(...(info?.importedIds ?? []), ...((later && info?.dynamicallyImportedIds) || []));
     }
     return seen;
   };
@@ -191,9 +192,10 @@ export function frontChunks(): Rolldown.CodeSplittingGroup[] {
       }
       // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
       if (roots.size < 4) return null;
-      const set = (name: string) => (roots.has(name) ? reach(roots.get(name)!, ctx) : new Set<string>());
-      // the page's own start and the door that asks the server run without the old front too
-      starts = { old: set('old'), next: new Set([...set('next'), ...set('page'), ...set('door')]) };
+      const set = (name: string, later = false) => (roots.has(name) ? reach(roots.get(name)!, ctx, later) : new Set<string>());
+      // The page's own start and the door that asks the server run without the old front too. So does whatever the new front
+      // fetches later: a file of its own that leaned on the old front's start would draw the old front over it.
+      starts = { old: set('old'), next: new Set([...set('next', true), ...set('page'), ...set('door')]) };
     }
     return starts.old.has(id) ? starts.next.has(id) : null;
   };

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, bootScript, homeBoot } from './boot';
+import { BOOT_SCRIPT, bootScript, frontChunks, homeBoot } from './boot';
 import { ASKING, FRONT_MEMORY, frontKeeper, remembersNext } from './front';
 import type { Session } from '../features/session/session-restore';
 import { savePreferences } from '../shared/preferences';
@@ -268,4 +268,33 @@ describe('the build plugin', () => {
     expect(page + emitted[0]!.source).not.toContain('next.');
     expect(() => build('<link rel="stylesheet" href="/assets/old.css">')).toThrow(/old styles/);
   });
+});
+
+// Catches: the new front fetches something later (the wallet we made for a person), that file shares a part with the old
+// front's start, and loading it draws the old front over the new one.
+it('keeps what the new front fetches later out of the file that starts the old front', () => {
+  const graph: Record<string, { now?: string[]; later?: string[] }> = {
+    '/src/main.tsx': { later: ['/src/app/old-front.tsx', '/src/app/next-door.ts'] },
+    '/src/app/old-front.tsx': { now: ['/src/old-screen.tsx', '/src/wallet-part.ts'] },
+    '/src/app/next-door.ts': { later: ['/src/next/boot.tsx'] },
+    '/src/next/boot.tsx': { later: ['/src/made-wallet.ts'] },
+    '/src/made-wallet.ts': { now: ['/src/wallet-part.ts'] },
+    '/src/old-screen.tsx': {},
+    '/src/wallet-part.ts': {},
+  };
+  const leadsTo = (id: string, how: 'now' | 'later') => Object.keys(graph).filter((from) => graph[from]![how]?.includes(id));
+  const getModuleInfo = (id: string) => ({
+    importedIds: graph[id]!.now ?? [],
+    dynamicallyImportedIds: graph[id]!.later ?? [],
+    importers: leadsTo(id, 'now'),
+    dynamicImporters: leadsTo(id, 'later'),
+  });
+  const [shared, old] = frontChunks().map(
+    ({ name }) =>
+      (id: string) =>
+        (name as (...asked: unknown[]) => unknown)(id, { getModuleInfo }),
+  );
+  expect(shared!('/src/wallet-part.ts')).toBe('both-fronts');
+  expect(old!('/src/wallet-part.ts')).toBeNull();
+  expect(old!('/src/old-screen.tsx')).toBe('entry-core');
 });

@@ -2,7 +2,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenueApi } from '../venue-api';
 import { createVenueActions, type Acting } from './send-action';
-import { deskMemory, shownOnDesk } from './send-memory';
+import { deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
 import { holdBook, type Held } from './unanswered';
 
 const partial = <T>(x: Partial<T>): T => x as T;
@@ -64,7 +64,12 @@ const order = (draft: string, reduceOnly = false): OrderIntent => ({
   builderFee: null,
 });
 
-function desk({ venue, api, sign }: World) {
+const desk = (world: World) =>
+  through(
+    world,
+    deskMemory(() => ({ owner: OWNER, api: world.api as never, venue: world.venue, say: (words) => words })),
+  );
+function through({ venue, sign }: World, memory: SendMemory) {
   const acting = partial<Acting>({
     owner: OWNER,
     venue,
@@ -73,10 +78,7 @@ function desk({ venue, api, sign }: World) {
     session: () => null,
     say: (words: string) => words,
   } as never);
-  return createVenueActions(
-    () => acting,
-    deskMemory(() => ({ owner: OWNER, api: api as never, venue, say: (words) => words })),
-  );
+  return createVenueActions(() => acting, memory);
 }
 
 /** An order our service made ready itself: it then waits for the date or the exits. */
@@ -219,5 +221,24 @@ describe('today’s desk and the new front share one memory of an order without 
     world.at.road = 'answers';
     expect(await actions.run(order('next'))).toMatchObject({ kind: 'outcome' });
     expect(holdBook(OWNER).unsaid('next', { market: 'BTC-PERP', does: 'open', review: '' })).toMatchObject({ reached: true });
+  });
+
+  // Catches: a new kind of plan in the new front that sends an order without having asked, or without having written it down.
+  it('gives a plan leave only while it holds the market, and lets nothing out that isn’t written down', async () => {
+    const world = exchange();
+    const [holding, written] = [new Set<string>(), new Set<string>()];
+    const words = 'Review this first.';
+    const plan = planMemory({ holds: (market) => holding.has(market), wroteDown: (key) => written.has(key), words });
+    const refused = { kind: 'refused', code: 'trade.venue_order_not_asked', message: words };
+    for (const memory of [plan, noOrders(words)]) {
+      expect(await through(world, memory).run(order('a'))).toMatchObject(refused);
+      expect(await through(world, memory).sendPrepared(...(await prepared(world, 'a')))).toMatchObject(refused);
+    }
+    expect(world.sign).not.toHaveBeenCalled();
+    holding.add('BTC-PERP');
+    expect(await through(world, plan).run(order('b'))).toMatchObject(refused);
+    expect(world.submit).not.toHaveBeenCalled();
+    const onSigned = () => void written.add(order('b').clientOrderKey);
+    expect(await through(world, plan).run(order('b'), { onSigned })).toMatchObject({ kind: 'outcome' });
   });
 });

@@ -1,0 +1,721 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createVenueActions, type OrderIntent } from '../../../features/trade/plain';
+import { deskMemory } from '../../../features/trade/venue/send-memory';
+import type { Draft, Reviewed } from '../../plug';
+import { createOrders, type OrdersDeps } from './engine';
+import { cents } from './words';
+
+const OWNER = '0x00000000000000000000000000000000000000a1';
+const T0 = Date.parse('2026-12-13T00:00:00.000Z');
+const ok = <T>(data: T) => ({ ok: true as const, data });
+const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
+
+interface Intent {
+  kind: string;
+  side: 'buy' | 'sell';
+  type: string;
+  price: string;
+  amount: string;
+  reduceOnly: boolean;
+  clientOrderKey: string;
+  actionKey?: string;
+  trigger?: { price: string; source: string; role: string } | null;
+  orders: [Intent, ...Intent[]];
+}
+type Turn = (lock: { name: string } | null) => Promise<unknown>;
+type Ask = { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' };
+
+/** An exchange with our service in front of it: every order it holds, and what the way back to the browser does. */
+function world() {
+  const held = new Map<string, { id: string; intent: Intent; stop: string | null }>();
+  const prepared = new Map<string, { intent: Intent; signed: boolean; withdrawn: boolean; accepted: boolean }>();
+  const box = new Map<string, string>();
+  const state = {
+    submits: 0,
+    way: 'open' as 'open' | 'cut before' | 'cut after' | 'exchange silent',
+    settle: true,
+    reads: true,
+    account: true,
+    ask: '3000',
+    askAt: 0,
+    exitsWithEntry: true,
+    stopRefused: false,
+    preview: null as null | { code: string; message: string },
+    position: null as null | { side: 'long' | 'short'; size: string },
+    storage: true,
+  };
+  const stamp = (at = Date.now()) => new Date(at).toISOString();
+  const as = <T>(value: T, at = Date.now()) => ok({ venueId: 'sim', value, asOf: stamp(at) });
+  const market = {
+    symbol: 'ETH-PERP',
+    kind: 'perpetual',
+    baseAsset: 'ETH',
+    quoteAsset: 'USDC',
+    status: 'open',
+    tickSize: '0.1',
+    lotSize: '0.01',
+    minOrderNotional: '10',
+    maxLeverageBps: 500_000,
+    marginModes: ['cross', 'isolated'],
+    orderTypes: ['market', 'limit'],
+    timeInForce: ['GTC', 'IOC'],
+    triggerSources: ['mark'],
+    marginAssets: ['USDC'],
+    mark: { known: true, value: '3000' },
+    takerFeeBps: { known: false },
+    makerFeeBps: { known: false },
+    initialMarginBps: null,
+    maintenanceMarginBps: null,
+  };
+  const legsOf = (intent: Intent): [Intent, ...Intent[]] => (intent.kind === 'place_orders' ? intent.orders : [intent]);
+  const apply = (key: string) => {
+    const row = prepared.get(key)!;
+    row.accepted = true;
+    const [entry, ...exits] = legsOf(row.intent);
+    held.set(key, { id: key, intent: entry, stop: state.stopRefused ? null : (exits[0]?.trigger?.price ?? null) });
+    if (entry.kind === 'place_order' && entry.type === 'market')
+      state.position = entry.reduceOnly ? null : { side: entry.side === 'buy' ? 'long' : 'short', size: entry.amount };
+  };
+  const orderOf = (intent: Intent, over = {}) => ({
+    venueOrderId: '1',
+    venueClientOrderId: intent.clientOrderKey,
+    symbol: 'ETH-PERP',
+    side: intent.side,
+    type: intent.type,
+    timeInForce: 'IOC',
+    price: intent.price,
+    amount: intent.amount,
+    filled: intent.trigger ? '0' : intent.amount,
+    remaining: intent.trigger ? intent.amount : '0',
+    averagePrice: '3000',
+    status: intent.trigger ? 'open' : 'filled',
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: intent.reduceOnly,
+    trigger: intent.trigger ? { ...intent.trigger, state: 'waiting', triggeredAt: null, failure: null } : null,
+    ...over,
+  });
+  const answer = (key: string) => {
+    const legs = legsOf(prepared.get(key)!.intent);
+    const taken = (intent: Intent) => ({ definite: true, accepted: true, venueRef: '1', order: orderOf(intent), asOf: stamp() });
+    const turnedDown = {
+      definite: true,
+      accepted: false,
+      refusal: { venueId: 'sim', code: 'bad', detail: 'no stop today' },
+      asOf: stamp(),
+    };
+    if (legs.length === 1) return taken(legs[0]);
+    return {
+      ...taken(legs[0]),
+      order: null,
+      legs: [taken(legs[0]), ...legs.slice(1).map((leg: Intent) => (state.stopRefused ? turnedDown : taken(leg)))],
+    };
+  };
+  const read = <T>(value: () => T, at?: () => number) =>
+    vi.fn(async () =>
+      state.reads ? as(value(), at?.()) : { ok: false as const, reason: 'error' as const, message: 'It could not be read.' },
+    );
+  const venue = {
+    markets: read(() => [market]),
+    bestPrices: vi.fn(async () =>
+      ok({
+        venueId: 'sim',
+        value: { symbol: 'ETH-PERP', bid: '2999.9', ask: state.ask },
+        asOf: stamp(Date.now() - state.askAt),
+        slippageCapBps: { known: true, value: '50' },
+      }),
+    ),
+    positions: read(() =>
+      state.position
+        ? [
+            {
+              symbol: 'ETH-PERP',
+              side: state.position.side,
+              size: state.position.size,
+              entryPrice: '3000',
+              markPrice: '3000',
+              liquidationPrice: { known: false },
+              unrealisedPnl: '0',
+              marginMode: 'cross',
+              leverageBps: 50_000,
+              margin: '100',
+            },
+          ]
+        : [],
+    ),
+    openOrders: read(() =>
+      state.position
+        ? [...held.values()].flatMap(({ id, intent, stop }) =>
+            stop
+              ? [
+                  orderOf({
+                    ...intent,
+                    side: 'sell',
+                    reduceOnly: true,
+                    clientOrderKey: `${id}:stop`,
+                    trigger: { price: stop, source: 'mark', role: 'stop_loss' },
+                  }),
+                ]
+              : [],
+          )
+        : [],
+    ),
+    entryExits: vi.fn(async () => ok({ exits: [] })),
+    accountSummary: vi.fn(async () =>
+      state.account
+        ? as({ equity: '10000', free: '10000', usedMargin: '0', crossAvailable: { known: true, value: '10000' } })
+        : { ok: false as const, reason: 'error' as const, message: 'It could not be read.' },
+    ),
+    feeTier: vi.fn(async () =>
+      as({ account: { perpetual: { takerFeeBps: { known: true, value: '4.5' }, makerFeeBps: { known: true, value: '1.5' } } } }),
+    ),
+    leverage: read(() => ({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'cross' })),
+    protectionAgent: vi.fn(async () => ok({ approved: true })),
+    builderFeeApproval: vi.fn(async () => as('1')),
+    preview: vi.fn(async () => (state.preview ? { ok: false as const, reason: 'refused' as const, ...state.preview } : ok({}))),
+    orderByClientId: vi.fn(async (_owner: string, id: string) => {
+      if (!state.settle) return lost;
+      const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
+      return as(row ? orderOf(row.intent) : null);
+    }),
+    prepare: vi.fn(async ({ intent, actionKey }: { intent: Intent; actionKey: string }) => {
+      const key = intent.actionKey ?? intent.clientOrderKey ?? actionKey;
+      if (!prepared.has(key)) prepared.set(key, { intent, signed: false, withdrawn: false, accepted: false });
+      const row = prepared.get(key)!;
+      const id = intent.clientOrderKey ? idOf(intent.clientOrderKey) : null;
+      return ok({
+        actionKey: key,
+        reused: false,
+        signed: row.signed,
+        lastOutcome: null,
+        prepared: {
+          digest: `0x${key}`,
+          nonce: '1',
+          venueClientOrderId: id,
+          typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+          signer: { role: 'owner', address: OWNER },
+        },
+      });
+    }),
+    submit: vi.fn(async (key: string) => {
+      state.submits += 1;
+      if (state.way === 'cut before') return lost;
+      const row = prepared.get(key)!;
+      if (row.withdrawn)
+        return ok({
+          outcome: {
+            definite: true,
+            accepted: false,
+            refusal: { venueId: 'sim', code: 'order_final', detail: 'withdrawn' },
+            asOf: stamp(),
+          },
+        });
+      row.signed = true;
+      if (state.way === 'exchange silent') return lost;
+      apply(key);
+      return state.way === 'cut after' ? lost : ok({ outcome: answer(key) });
+    }),
+  };
+  const api = {
+    call: vi.fn(async (record: { name: string }, input: { actionKey: string }) => {
+      if (record.name !== 'trade.venueAction.settle') return ok({ today: null, cooling: null });
+      if (!state.settle) return lost;
+      const row = prepared.get(input.actionKey)!;
+      if (!row.signed) {
+        row.withdrawn = true;
+        return ok({ state: 'never_sent', detail: null });
+      }
+      // The service knows until when the exchange would still take the signature.
+      return ok({ state: row.accepted ? 'accepted' : Date.now() > T0 + 2 * 86_400_000 ? 'lapsed' : 'waiting', detail: null });
+    }),
+  };
+  const status = {
+    venue: { id: 'sim' },
+    chainId: 1,
+    tradesSignedBy: 'owner_wallet',
+    builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+    closeSlippageBps: 1000,
+  };
+  /** The browser's own locks: several may share one, and nobody shares one that is held alone. */
+  const taken = new Map<string, number>();
+  const locks = {
+    request: async (name: string, a: Turn | Ask, b?: Turn) => {
+      const run = b ?? (a as Turn);
+      const { ifAvailable = false, mode = 'exclusive' }: Ask = b ? (a as Ask) : {};
+      const free = () => (mode === 'shared' ? (taken.get(name) ?? 0) >= 0 : (taken.get(name) ?? 0) === 0);
+      if (!free() && ifAvailable) return run(null);
+      while (!free()) await Promise.resolve();
+      const mine = mode === 'shared' ? 1 : -1;
+      taken.set(name, (taken.get(name) ?? 0) + mine);
+      try {
+        return await run({ name });
+      } finally {
+        taken.set(name, (taken.get(name) ?? 0) - mine);
+      }
+    },
+  };
+  const storage = {
+    getItem: (k: string) => box.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (!state.storage) throw new Error('full');
+      box.set(k, v);
+    },
+    removeItem: (k: string) => void box.delete(k),
+    key: (i: number) => [...box.keys()][i] ?? null,
+    get length() {
+      return box.size;
+    },
+  };
+  const acting = () => ({
+    owner: OWNER,
+    venue,
+    sign: async () => ({ status: 'signed', signature: '0x1' }),
+    connect: async () => ({ ok: true }),
+    session: () => null,
+    say: (w: string) => w,
+  });
+  const deps = (): OrdersDeps =>
+    ({
+      api: () => api,
+      venue: () => venue,
+      status: () => ({ ...status, exitsWithEntry: state.exitsWithEntry }),
+      acting,
+      box: storage,
+      locks,
+      depth: () => ({
+        bids: [{ price: '2999.9', size: '50' }],
+        asks: [
+          { price: '3000', size: '0.25' },
+          { price: '3001', size: '50' },
+        ],
+      }),
+    }) as never;
+  /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
+  const tab = (over: Partial<OrdersDeps> = {}) => createOrders({ ...deps(), ...over });
+  /** Today's desk in the same browser, with its own way to send and the same memory. */
+  const desk = () => {
+    vi.stubGlobal('navigator', { locks });
+    const memory = deskMemory(() => ({ owner: OWNER, api, venue, say: (words: string) => words }) as never, storage);
+    const actions = createVenueActions(acting as never, memory);
+    return { press: (draft: string) => actions.run(deskBuy(draft)) };
+  };
+  return { state, held, market, venue, api, box, tab, desk };
+}
+let idOf: (key: string) => string;
+
+const buy = (over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
+  do: 'open',
+  market: 'ETH-PERP',
+  side: 'long',
+  size: { in: 'base', amount: '0.5' },
+  kind: 'market',
+  stop: '2900',
+  target: 'none',
+  ...over,
+});
+const deskBuy = (draft: string): OrderIntent => ({
+  kind: 'place_order',
+  symbol: 'ETH-PERP',
+  side: 'buy',
+  type: 'market',
+  amount: '0.5',
+  price: '3015',
+  timeInForce: 'IOC',
+  reduceOnly: false,
+  clientOrderKey: `order:desk:eth:${draft}`,
+  builderFee: null,
+});
+async function reviewed(tab: ReturnType<ReturnType<typeof world>['tab']>, draft: Draft = buy()): Promise<Reviewed> {
+  const made = await tab.review(draft);
+  if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);
+  return made;
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ now: T0 });
+  const { venueClientOrderId } = await import('@intafaced/venue-contracts');
+  idOf = (key) => venueClientOrderId('sim', key);
+  return () => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  };
+});
+
+describe('one confirmation is one order', () => {
+  it('sends the order and its stop as one signed action, and says that it is protected', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(made.words).toContain('Stop at 2,900');
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true });
+    expect([...w.held.values()]).toMatchObject([{ stop: '2900' }]);
+    expect(w.state.submits).toBe(1);
+  });
+
+  it('sends one order for five presses, and for the same review pressed again later', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    const answers = await Promise.all(Array.from({ length: 5 }, () => tab.send(made)));
+    answers.push(await tab.send(made));
+    expect(new Set(answers.map((one) => JSON.stringify(one))).size).toBe(1);
+    expect(w.state.submits).toBe(1);
+  });
+
+  it('sends one order when two tabs confirm at once, and when the second one confirms its older review', async () => {
+    const w = world();
+    const [a, b] = [w.tab(), w.tab()];
+    const [one, two, three] = [await reviewed(a), await reviewed(b), await reviewed(b)];
+    const results = (await Promise.all([a.send(one), b.send(two)])).map((answer) => answer.result).sort();
+    expect(results).toEqual(['accepted', 'refused']);
+    expect(await b.send(three)).toMatchObject({ result: 'refused', code: 'next.turn_passed' });
+    expect(w.state.submits).toBe(1);
+  });
+
+  it('sends nothing that no review made: a copy, a changed copy, an invented one', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    for (const forged of [{ ...made }, { ...made, id: 'invented' }, JSON.parse(JSON.stringify(made))] as Reviewed[])
+      expect(await tab.send(forged)).toMatchObject({ result: 'refused', code: 'next.not_reviewed' });
+    expect(() => ((made.draft as { stop: string }).stop = 'none')).toThrow();
+    expect(w.state.submits).toBe(0);
+  });
+
+  it('sends what was reviewed, whatever the screen does to its draft afterwards', async () => {
+    const w = world();
+    const tab = w.tab();
+    const draft = buy() as Extract<Draft, { do: 'open' }>;
+    const made = await reviewed(tab, draft);
+    Object.assign(draft, { side: 'short', stop: 'none' });
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', protected: true });
+    expect([...w.held.values()]).toMatchObject([{ intent: { side: 'buy', amount: '0.5' }, stop: '2900' }]);
+  });
+});
+
+describe('an answer that is missing', () => {
+  // Catches: "Trade again" after a lost answer, which is how one wish becomes two positions.
+  it.each([
+    ['cut before', 0, 'never reached the exchange'],
+    ['cut after', 1, 'did reach the exchange'],
+  ] as const)('%s: holds the market through a reload, then says what became of it', async (way, orders, words) => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = way;
+    w.state.settle = false;
+    const made = await reviewed(tab);
+    expect(await tab.send(made)).toMatchObject({ result: 'unanswered' });
+    expect(await tab.send(made)).toMatchObject({ result: 'unanswered' });
+
+    const reloaded = w.tab();
+    const stop = startIn(reloaded);
+    expect(reloaded.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(await reloaded.review(buy())).toMatchObject({ refused: 'next.held' });
+    // Time proves nothing: a week later nobody has answered, and the market is still held.
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.setSystemTime(T0 + 7 * 86_400_000);
+    expect(await reloaded.review(buy())).toMatchObject({ refused: 'next.held' });
+
+    w.state.settle = true;
+    w.state.way = 'open';
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    expect(reloaded.told.read()).toMatchObject({ value: [{ words: expect.stringContaining(words) }] });
+    expect(w.held.size).toBe(orders);
+    expect(w.state.submits).toBe(1);
+    stop();
+  });
+
+  it('stays held while the exchange itself is silent, and ends only when its own deadline for the signature is over', async () => {
+    const w = world();
+    const tab = w.tab();
+    const stop = startIn(tab);
+    w.state.way = 'exchange silent';
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tab.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+    vi.setSystemTime(T0 + 2 * 86_400_000 + 1_000);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(tab.holds.read()).toMatchObject({ value: [] });
+    stop();
+  });
+
+  it('is shown as soon as the wallet is known, which after a reload is later than the page', async () => {
+    const w = world();
+    w.state.way = 'cut after';
+    const first = w.tab();
+    await first.send(await reviewed(first));
+    vi.stubGlobal('window', new EventTarget());
+    let owner: string | null = null;
+    let known = () => {};
+    const reloaded = w.tab({ acting: () => ({ owner }) as never, watchActing: (changed) => ((known = changed), () => undefined) });
+    const stop = reloaded.start();
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    owner = OWNER;
+    known();
+    expect(reloaded.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+    stop();
+  });
+
+  it('sends nothing when the browser can keep no note of it, or can no longer read its notes', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.state.storage = false;
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.no_memory' });
+    w.state.storage = true;
+    w.box.set(`if.venue.unanswered.${OWNER}.x`, '{"half":');
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.no_memory' });
+    expect(w.state.submits).toBe(0);
+  });
+
+  it('always answers: that nothing went out, or that nobody knows, when something here breaks', async () => {
+    const w = world();
+    const breaks = () => {
+      throw new Error('broken');
+    };
+    const before = w.tab({ locks: { request: async () => breaks() } as never });
+    expect(await before.send(await reviewed(before))).toMatchObject({ result: 'refused', code: 'next.failed' });
+    expect(w.state.submits).toBe(0);
+    const after = w.tab({ moved: breaks });
+    expect(await after.send(await reviewed(after))).toMatchObject({ result: 'unanswered' });
+    expect(w.state.submits).toBe(1);
+  });
+});
+
+describe('one person on both fronts', () => {
+  // Catches: an order lost on today's desk goes out a second time from the new front.
+  it('holds an order that today’s desk lost, says once that it arrived, and only then takes another', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = 'cut after';
+    expect(await w.desk().press('a')).toMatchObject({ kind: 'unknown' });
+    w.state.way = 'open';
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.held' });
+    const stop = startIn(tab);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(tab.told.read()).toMatchObject({ value: [{ reached: true, words: expect.stringContaining('bought 0.5') }] });
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.arrived' });
+    expect(w.held.size).toBe(1);
+    expect(await tab.review(buy())).toHaveProperty('words', expect.stringContaining('Buy 0.5'));
+    stop();
+  });
+
+  // Catches: the other way round, also after a reload of the page.
+  it('leaves an order that the new front lost to today’s desk, which sends no second one', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = 'cut after';
+    const made = await reviewed(tab);
+    expect((await Promise.all([tab.send(made), tab.send(made), tab.send(made)])).map((one) => one.result)).toEqual(
+      Array(3).fill('unanswered'),
+    );
+    w.state.settle = false;
+    expect(await w.desk().press('a')).toMatchObject({ kind: 'refused', code: 'trade.venue_order_unanswered' });
+    w.state.settle = true;
+    expect(await w.desk().press('a')).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
+    expect(w.held.size).toBe(1);
+    expect(w.state.submits).toBe(1);
+  });
+
+  it('closes the whole position whatever has no answer: that can never do more than close it', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = 'cut after';
+    await w.desk().press('a');
+    w.state.way = 'open';
+    const close = { do: 'close', market: 'ETH-PERP', kind: 'market' } as const;
+    expect(await tab.review({ ...close, share: '0.5' })).toMatchObject({ refused: 'next.held' });
+    expect(await tab.send(await reviewed(tab, { ...close, share: '1' }))).toMatchObject({ result: 'accepted' });
+    expect(w.state.position).toBeNull();
+  });
+});
+
+describe('what isn’t known', () => {
+  it('is no zero, and no order rests on an account that couldn’t be read', async () => {
+    const w = world();
+    w.state.account = false;
+    const tab = w.tab();
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.account_unread' });
+    expect(tab.preview(buy())).toMatchObject({
+      before: { equity: null, free: null, marginUsed: null },
+      after: { equity: null, free: null },
+    });
+  });
+
+  it('is asked for: the account’s own fee, and what this size costs in the book', async () => {
+    const { preview } = await reviewed(world().tab());
+    // 0.25 at 3,000 and 0.25 at 3,001; 4.5 for the exchange and 1 for us in 10,000, of the worst price this order may reach
+    expect(preview).toMatchObject({ price: '3000.5', slippage: '0.25', feeParts: { venue: '0.678375', platform: '0.15075' } });
+    expect(preview.inAndOut).toEqual({ total: '1.95011', spread: '0.05', slippage: '0.25', fees: '1.65011' });
+  });
+});
+
+describe('what a review may not become', () => {
+  it('is too old after half a minute', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    vi.setSystemTime(made.until);
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.review_old' });
+    expect(w.state.submits).toBe(0);
+  });
+
+  it('is off when the price has eaten half of the way to its worst price, or the account changed', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.state.ask = '3009';
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.price_moved' });
+    w.state.ask = '3000';
+    const again = await reviewed(tab);
+    w.state.position = { side: 'long', size: '1' };
+    expect(await tab.send(again)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(w.state.submits).toBe(0);
+  });
+
+  it('is never a market order on a price older than fifteen seconds', async () => {
+    const w = world();
+    w.state.askAt = 16_000;
+    expect(await w.tab().review(buy())).toMatchObject({ refused: 'next.no_price' });
+  });
+});
+
+describe('the stop its owner asked for', () => {
+  it('never leaves without it: an exchange that takes no stop with the order gets no order', async () => {
+    const w = world();
+    w.state.exitsWithEntry = false;
+    expect(await w.tab().review(buy())).toMatchObject({ refused: 'next.stop_not_together' });
+    expect(w.state.submits).toBe(0);
+  });
+
+  it('never says less than it can cost: the words round a loss up, like its figure', async () => {
+    const { preview, words } = await reviewed(world().tab());
+    const loss = cents(preview.ifStop!);
+    expect(loss).toMatch(/^-/);
+    expect(words).toContain(`you lose about ${loss.replace('-', '')} USDC`);
+  });
+
+  it('says that fees are missing when nobody can say what this person pays', async () => {
+    const w = world();
+    w.venue.feeTier = vi.fn(async () => lost) as never;
+    const { preview, words } = await reviewed(w.tab());
+    expect(words).toContain('before fees');
+    expect(words).not.toContain('fees included');
+    expect(preview.ifStop).toBeNull();
+  });
+
+  it('says what the whole position makes at a stop that moves, with the fees in and out', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const draft = { do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' } as const;
+    const { preview, words } = await reviewed(tab, draft);
+    expect(words).toContain('Move the stop of your ETH long from 2,900 to 2,950.');
+    expect(preview.ifStop).toBe('-26.63625');
+    w.venue.feeTier = vi.fn(async () => lost) as never;
+    expect((await reviewed(w.tab(), draft)).preview.ifStop).toBeNull();
+  });
+
+  it('says what this order alone loses at its stop when there is a position already', async () => {
+    const tab = world().tab();
+    await tab.send(await reviewed(tab));
+    const { preview, words } = await reviewed(tab);
+    expect(words).toContain('this order loses about');
+    expect(preview.ifStop).toBeNull();
+  });
+
+  it('opens nothing and closes nothing while the market only takes cancels', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    w.market.status = 'cancel_only';
+    const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
+    for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
+  });
+
+  it('says so in the review when there is none', async () => {
+    expect((await reviewed(world().tab(), buy({ stop: 'none' }))).words).toContain('It has no stop.');
+  });
+
+  it.each([
+    [{ stop: '3100' }, 'trade.protection_wrong_side'],
+    [{ stop: '2900.05' }, 'trade.exit.off_step'],
+    [{ size: { in: 'base', amount: '0.505' } }, 'next.size_step'],
+    [{ size: { in: 'quote', amount: '5' } }, 'trade.below_min_notional'],
+    [{ size: { in: 'risk', amount: '2' }, stop: '2999' }, 'next.fees_eat_risk'],
+    [{ when: '3100' }, 'next.not_here'],
+    [{ closesOnly: true }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1' } }, 'next.not_here'],
+    [{ size: { in: 'free', amount: '1' }, stop: 'none' }, 'next.not_here'],
+  ] as const)('refuses %j with %s', async (over, code) => {
+    expect(
+      await world()
+        .tab()
+        .review(buy(over as never)),
+    ).toMatchObject({ refused: code, words: expect.stringMatching(/\.$/) });
+  });
+
+  it('passes on what our service refuses, in its words', async () => {
+    const w = world();
+    w.state.preview = { code: 'identity.account_frozen', message: 'your account is frozen' };
+    expect(await w.tab().review(buy())).toEqual({ refused: 'identity.account_frozen', words: 'Your account is frozen.' });
+  });
+});
+
+describe('a close', () => {
+  it('goes out although nothing can be read any more: it can only make the position smaller', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    await tab.review({ do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
+    w.state.reads = false;
+    const made = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
+    expect(made.words).toContain("can't be read right now");
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect([...w.held.values()].at(-1)).toMatchObject({ intent: { reduceOnly: true, side: 'sell', amount: '0.25' } });
+  });
+});
+
+// The invariant: whatever is pressed, in whatever tab, with the way back cut at random, the exchange never holds more
+// orders than there were reviews that somebody confirmed and that weren't refused.
+it('never makes more orders than confirmed reviews, in 40 random evenings', async () => {
+  let seed = 7;
+  const dice = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+  for (let evening = 0; evening < 40; evening += 1) {
+    const w = world();
+    let tabs = [w.tab(), w.tab()];
+    let maybe = 0;
+    for (let press = 0; press < 8; press += 1) {
+      w.state.way = (['open', 'cut before', 'cut after', 'exchange silent'] as const)[dice(4)]!;
+      w.state.settle = dice(3) > 0;
+      if (dice(3) === 0) {
+        // Today's desk presses in between, with an order of its own.
+        const { kind } = await w.desk().press(`${evening}-${press}`);
+        if (kind !== 'refused') maybe += 1;
+        continue;
+      }
+      const tab = tabs[dice(2)]!;
+      const made = await tab.review(
+        dice(4) === 0 && w.state.position ? { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } : buy(),
+      );
+      if ('refused' in made) {
+        const stop = startIn(tab);
+        await vi.advanceTimersByTimeAsync(4_000);
+        stop();
+        continue;
+      }
+      const sends = await Promise.all([tab.send(made), tab.send(made), tabs[dice(2)]!.send(made)]);
+      if (sends[0]!.result !== 'refused') maybe += 1;
+      if (dice(3) === 0) tabs = [w.tab(), w.tab()];
+    }
+    expect(w.held.size, `evening ${evening}`).toBeLessThanOrEqual(maybe);
+    for (const one of w.held.values())
+      if (!one.intent.reduceOnly && !one.id.startsWith('order:desk')) expect(one.stop, `evening ${evening}`).toBe('2900');
+  }
+});
+
+function startIn(tab: ReturnType<ReturnType<typeof world>['tab']>) {
+  vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
+  return tab.start();
+}
