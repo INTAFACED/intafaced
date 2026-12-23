@@ -37,7 +37,8 @@ export async function openToTrade(page, who, privateKey) {
   const next = person(page)
     .getByRole('button')
     .filter({ hasNotText: /^(Sign out|Waiting for your wallet)$/ });
-  const ready = person(page).filter({ hasText: 'You can trade.' });
+  // As written: "Still checking that you can trade." is no yes.
+  const ready = person(page).filter({ hasText: /\bYou can trade\./ });
   // The wallet, trading in this tab, our fee and the stops: a fifth question would be a new one, or one that comes back.
   for (let asked = 0; asked < 5; asked += 1) {
     await expect(ready.or(next).first(), 'the page says that this person can trade, or what comes first').toBeVisible({ timeout: 30_000 });

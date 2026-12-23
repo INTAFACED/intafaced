@@ -31,8 +31,9 @@ import {
 
 // The new front (apps/customer/src/next) in a real browser, before it replaces today's screens: a person gets it only by the
 // server's word, places an order with its stop, changes it and closes it, and sees the amounts the exchange itself has on record.
-// The TEST exchange takes orders the way Hyperliquid does: a trading session's key signs them, and an order and its stop leave
-// in one signed action. Every walk has a wallet of its own, so each stands alone and can be run again. Every figure is TEST.
+// The TEST exchange takes orders the way Hyperliquid does: a trading session's key signs them, an order and its stop leave in one
+// signed action, and a stop looks at the mark price. Every walk has a wallet of its own, so each stands alone and can be run
+// again. Every figure is TEST.
 const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
 const START = '1000';
 const run = journeyState(`next-front-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
@@ -55,6 +56,8 @@ test.beforeAll(async ({ browser }) => {
     }
   }
   expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
+  for (const symbol of ['BTC-PERP', 'ETH-PERP'])
+    expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
   restartWithSetting('identity', FRONT, run.read().listed.userId);
 });
@@ -276,7 +279,7 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
 
   // The person's connection loses these reads, and only these. The page starts again with nothing of them kept.
   let lost = 0;
-  await page.route(/\/api\/v1\/venue\/(account-summary|positions|open-orders)\b/, (route) => {
+  await page.route(/\/api\/v1\/venue\/(account-summary|positions|orders\/open)\b/, (route) => {
     lost += 1;
     return route.abort('connectionreset');
   });
