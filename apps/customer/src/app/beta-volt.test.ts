@@ -149,10 +149,6 @@ describe("the beta's menus", () => {
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/notice');
     expect(searchRooms('notices', 'Personal').map((room) => room.path)).toContain('/notice');
     expect(isHiddenPath('/app')).toBe(false);
-    for (const blockedPath of ['/lab', '/partner']) {
-      expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('public-extras');
-      expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
-    }
   });
 
   it('shows Person-to-person offers (/p2p) and orders (/uc/order) on the beta while keeping the remaining P2P rooms blocked (J-p2p-21)', () => {
@@ -214,7 +210,7 @@ describe("the beta's menus", () => {
     expect(isHiddenPath('/developers/apps')).toBe(false);
   });
 
-  it('shows Official channels (/help/official-channels) on the beta while keeping the Rulebook blocked (J-identity-13 #1)', () => {
+  it('shows Official channels (/help/official-channels) on the beta (J-identity-13 #1)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
     expect(shownRooms.has('/help/official-channels')).toBe(true);
@@ -224,8 +220,6 @@ describe("the beta's menus", () => {
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/help');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
     expect(searchRooms('help', 'Personal').map((room) => room.path)).toContain('/help');
-    expect(betaOffFeatureFor('/rulebook')?.id).toBe('owner-blank-pages');
-    expect(isHiddenPath('/rulebook')).toBe(true);
   });
 
   it('shows Platform status (/status) on the beta, the page J-cex-spot-14 #2 to #5 open (#11178)', () => {
@@ -251,7 +245,6 @@ describe("the beta's menus", () => {
     const allRooms = allServices().flatMap((group) => group.rooms.map((room) => room.path));
     for (const path of ['/trade/journal', '/trade/risk/rules', '/help']) expect(allRooms, path).toContain(path);
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
-    expect(betaOffFeatureFor('/rulebook')?.id).toBe('owner-blank-pages');
   });
 
   it("keep the app's four places on rooms the beta shows", () => {
@@ -317,7 +310,7 @@ describe('beta-screens.json, the rooms the launch walks showed (scripts/beta-scr
       suites: [
         {
           specs: [shot('J-a-01 #1 opens the desk', ['/trade/spot/BTC-USDT', '/nowhere'])],
-          suites: [{ specs: [shot('J-b-02 #3 later work', ['/learn']), shot('J-home-ia-02 #1 every door', ['/bank/earn'])] }],
+          suites: [{ specs: [shot('J-b-02 #3 later work', ['/more']), shot('J-home-ia-02 #1 every door', ['/bank/earn'])] }],
         },
       ],
     };
@@ -354,7 +347,7 @@ describe('beta-screens.json, the rooms the launch walks showed (scripts/beta-scr
 
   it('keeps a room shown without a step through a newer report, and never one the proof count holds (#14446)', () => {
     const kept = (betaScreens as { shownWithoutStep?: Record<string, string> }).shownWithoutStep ?? {};
-    expect(Object.keys(kept)).toEqual(['/account/investing', '/academy/:slug', '/learn', '/money/move']);
+    expect(Object.keys(kept)).toEqual(['/account/investing', '/money/move']);
     for (const route of Object.keys(kept)) expect(betaScreens.rooms).toContain(route);
     const rooms4 = roomsOf as (...args: unknown[]) => string[];
     const screens = new Map([['/bank/spaces', new Set(['J-a-01'])]]);

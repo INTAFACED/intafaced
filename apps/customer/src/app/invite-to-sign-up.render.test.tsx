@@ -52,13 +52,9 @@ async function open(path: string) {
 const sheet = () => host.querySelector('[data-testid="sheet"]')?.textContent;
 
 describe('an invitation reaches the sign-up sheet', () => {
-  // Catches: the app opening sign-up without the invitation, so the person who invited is never credited; the page's link and the form each have their own test and nothing ties the two.
-  it('when a visitor presses "Create account" on the invitation page', async () => {
+  // Catches: a friend's link opening sign-up without the invitation, so the person who invited is never credited; the link names it `token` and the form `invite`, and nothing ties the two.
+  it("when a visitor opens a friend's link", async () => {
     await open(`/invite?token=${invite}`);
-    expect(sheet()).toBeUndefined();
-    await act(async () =>
-      host.querySelector('a[href^="/register"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
-    );
     expect(sheet()).toBe(invite);
   });
 

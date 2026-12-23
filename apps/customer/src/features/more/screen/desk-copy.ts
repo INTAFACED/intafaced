@@ -8,8 +8,6 @@ export const moreDeskCopy = defineCopy('more-desk', {
   Areas: 'Areas',
   Pages: 'Pages',
   'Pages count': { one: '{count} page', other: '{count} pages' },
-  'Rooms waiting': 'Rooms waiting',
-  'Rooms waiting sub': 'Parked or not answering',
   Unread: 'Unread',
   'Unknown yet': 'The count is unknown',
   'Rooms by area': 'Rooms by area',

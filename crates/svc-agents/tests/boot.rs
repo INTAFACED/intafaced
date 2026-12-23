@@ -86,7 +86,6 @@ fn compose_runs_the_rust_binary_on_4008_after_its_own_migrations() {
 fn the_outside_services_are_pinned_once_and_never_guessed() {
     let b = block("svc-agents");
     for (key, line) in [
-        ("ACADEMY_URL", "ACADEMY_URL: http://svc-academy:4016"),
         ("IDENTITY_URL", "IDENTITY_URL: http://svc-identity:4002"),
         ("LEDGER_URL", "LEDGER_URL: http://svc-ledger:4001"),
     ] {
@@ -96,9 +95,7 @@ fn the_outside_services_are_pinned_once_and_never_guessed() {
     assert!(!b.contains("localhost:4001"));
     let env = live(ENV_RS);
     assert!(env.contains("o.url(\"LEDGER_URL\");"));
-    assert!(env.contains(
-        "for k in [\"IDENTITY_URL\", \"ACADEMY_URL\", \"SUPPORT_URL\", \"TRADE_URL\"] {"
-    ));
+    assert!(env.contains("for k in [\"IDENTITY_URL\", \"SUPPORT_URL\", \"TRADE_URL\"] {"));
     assert!(!env.contains("localhost:4001") && !env.contains("localhost:4002"));
     let main = live(MAIN_RS);
     assert!(main.contains("&str_of(\"LEDGER_URL\")"));

@@ -142,7 +142,6 @@ it('offers every room in search, and only the detail pages, aliases and Team des
   for (const query of ['deposit', 'withdraw', 'bank', 'futures', 'person-to-person', 'learn', 'bill pay', 'notices', ''])
     for (const room of searchRooms(query, 'Personal')) expect(isHiddenPath(room.path), `${query}: ${room.path}`).toBe(false);
   const paths = (query: string) => searchRooms(query, 'Personal').map((room) => room.path);
-  expect(paths('academy')).not.toContain('/academy/:slug');
   expect(paths('bank')).toContain('/bank');
   expect(paths('')).toEqual(
     expect.arrayContaining([
@@ -156,7 +155,6 @@ it('offers every room in search, and only the detail pages, aliases and Team des
     ]),
   );
   expect(paths('notices')).toContain('/notice');
-  expect(paths('partners')).toContain('/partner');
   expect(paths('activity')).toContain('/money/activity');
   expect(paths('markets')).toContain('/trade');
   const everything = paths('');
@@ -165,7 +163,6 @@ it('offers every room in search, and only the detail pages, aliases and Team des
   expect(everything).not.toContain('/bank/business');
   expect(everything).not.toContain('/notice/:id');
   expect(everything).not.toContain('/ops');
-  expect(everything).not.toContain('/about-us');
   expect(everything).not.toContain('/invite');
 });
 
@@ -253,7 +250,6 @@ describe('route table', () => {
   });
   // Catches: an in-place room losing its alias target or resolving to the wrong room, so a deleted address draws nothing or the old page; the room table is plain data and no type ties inPlace to a reachable alias.
   it("opens a deleted address's target in place, keeping its own address (beta blueprint, issue 15059)", () => {
-    expect(opensInPlace('/platform')).toBe('/home');
     expect(opensInPlace('/uc/trade')).toBe('/view');
     expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
     expect(opensInPlace('/cannot-sign-in')).toBe('/findPwd?at=locked-out');
@@ -265,7 +261,6 @@ describe('route table', () => {
     expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
-    expect(opensInPlace('/learn')).toBe('/help?at=learn');
     expect(opensInPlace('/app')).toBe('/help?at=app');
     expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');

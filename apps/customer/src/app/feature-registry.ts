@@ -174,36 +174,6 @@ export const features: readonly Feature[] = [
       '2026-11-24, Real-app journeys run 11600 (J-agents-08 #1 to #7) and run 11739 (J-agents-21 #1 to #19 passed on the real stack with proof v2 FAITHFUL and SHOWN pictures).',
   },
   {
-    id: 'quant',
-    label: 'Shared backtest',
-    paths: ['/quant/share/:token'],
-    status: 'blocked',
-    reason: 'Not a first-release customer path, or service/data not ready',
-    unlock: 'per feature',
-    waitsFor: 'a later release: algo trading is not part of the first one',
-    tab: 'more',
-  },
-  {
-    id: 'learn',
-    label: 'Learn and its lessons',
-    paths: ['/learn', '/academy/:slug'],
-    status: 'live',
-    reason: 'Learn lists the courses svc-academy publishes, and each card opens its lesson in the reader',
-    unlock: 'already live',
-    tab: 'more',
-    checked:
-      '2026-12-07, Real-app journeys run 47815523742 on main 10d700d6a: learn.pw.mjs signed up, listed the stack’s published courses on /learn and opened a lesson at /academy/:slug.',
-  },
-  {
-    id: 'mining',
-    label: 'Mining',
-    paths: ['/mining', '/mining/workers', '/mining/rewards', '/mining/status'],
-    status: 'blocked',
-    reason: "Its main action, connecting a rig to the pool, can't finish: the beta does not run the mining pool service",
-    unlock: 'the beta runs the mining pool service and a rig connects there',
-    tab: 'more',
-  },
-  {
     id: 'strategy-subaccounts',
     label: 'Strategy subaccounts (section of Account)',
     paths: [],
@@ -222,15 +192,6 @@ export const features: readonly Feature[] = [
     tab: 'public',
     checked:
       '2026-11-24, Real-app journeys run 11739 (J-cex-spot-10 #10 passed on the real stack with proof v2 FAITHFUL and SHOWN picture).',
-  },
-  {
-    id: 'public-extras',
-    label: 'Lab, Partner',
-    paths: ['/lab', '/lab/detail/:id', '/bzb', '/partner'],
-    status: 'blocked',
-    reason: 'No service behind them; what the Lab holds is an owner decision',
-    unlock: 'per feature; the Lab when the owner records what it holds',
-    tab: 'public',
   },
   {
     id: 'official-channels',
@@ -254,25 +215,6 @@ export const features: readonly Feature[] = [
     tab: 'public',
     checked:
       '2026-11-27, Real-app journeys run 12722 on main (J-cex-spot-14 #2, #3, #4 and #5 passed on the real stack; their only hidden path was /status).',
-  },
-  {
-    id: 'security-page',
-    label: 'Security page',
-    paths: ['/security'],
-    status: 'blocked',
-    reason:
-      'Off until the owner approves its public text (NOTIFY_SECURITY_PAGE_ON), so the page says it is not published; once on, it lists only the protections whose live check passes, and no check reports yet',
-    unlock: 'the owner approves the page text and turns it on, and each protection’s check reports its reading',
-    tab: 'public',
-  },
-  {
-    id: 'owner-blank-pages',
-    label: 'Trading rulebook',
-    paths: ['/rulebook'],
-    status: 'blocked',
-    reason: 'Owner value not set: the published rulebook, so the page says it is blank or shows TEST text',
-    unlock: 'the owner publishes the rulebook',
-    tab: 'public',
   },
   {
     id: 'mule-policy',

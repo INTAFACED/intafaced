@@ -30,8 +30,6 @@ import { registerMerchantWatchMetricsRoutes } from './agents/merchant-watch-metr
 import { registerPublicPayRest } from './public-rest.js';
 import { createPayRouter } from './router.js';
 import { createWithdrawalApprovalRouter } from './withdrawals/approvals/router.js';
-import { createSandboxFundsRouter } from './developer-sandbox-funds/router.js';
-import { loadSandboxFundSettings } from './developer-sandbox-funds/settings.js';
 import { createWorkItemsRouter, payoutWaitingFromSql } from './work-items.js';
 import { createAllowlistRouter } from './withdrawals/allowlist/router.js';
 import { createTravelRuleCustomerRouter } from './travel-rule/customer-router.js';
@@ -119,7 +117,6 @@ export function createReplayPayRouter() {
       stub('merchantTerms'),
     ),
     createWithdrawalApprovalRouter(stub('withdrawalApprovals')),
-    createSandboxFundsRouter({ sql, settings: loadSandboxFundSettings(ENV) }),
     createWorkItemsRouter(payoutWaitingFromSql(sql)),
     createAllowlistRouter(stub('allowlist')),
     createTravelRuleCustomerRouter(new TravelRuleService({ sql, cipher: travelRuleCipher })),

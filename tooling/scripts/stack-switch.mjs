@@ -51,25 +51,31 @@ export function buildMarks(repo) {
     for (const name of Object.keys(dependencies)) if (packages().has(name)) withPackages(packages().get(name), seen);
     return seen;
   };
+  const built = (dir) => [...withPackages(dir)].map((at) => hashOf(`${at}/dist`) + hashOf(`${at}/package.json`));
   const mark = (...parts) => crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
   const settings = (name) => hashOf(`tooling/scripts/local-stack-services/${name}.mjs`);
   const tables = (at) => sqlFiles(path.join(repo, at)).sort().join('\n');
   return {
     service: (name) =>
       once(`service ${name}`, () =>
-        mark(
-          settings(name),
-          tables(`services/svc-${name}/drizzle`),
-          hashOf('pnpm-lock.yaml'),
-          ...[...withPackages(`services/svc-${name}`)].map((dir) => hashOf(`${dir}/dist`) + hashOf(`${dir}/package.json`)),
-        ),
+        mark(settings(name), tables(`services/svc-${name}/drizzle`), hashOf('pnpm-lock.yaml'), ...built(`services/svc-${name}`)),
       ),
     rust: (name) =>
       once(`rust ${name}`, () =>
         mark(settings(name), tables(`crates/svc-${name}/migrations`), hashOf(`crates/svc-${name}/dist/stack-bin-inputs.sha256`)),
       ),
-    /** The stack's own servers: the Customer and invitation sites, the TEST venue and its neighbours. */
-    script: () => once('script', () => mark(hashOf('tooling/scripts'), hashOf('apps/customer/deployment'))),
+    /**
+     * The stack's own servers: the Customer and invitation sites, the TEST venue and its neighbours. `runsOn`: the packages whose built
+     * files one of them loads. The TEST venue answers from its adapter, and kept the old one after a version that changed it (#16826).
+     */
+    script: (runsOn = []) =>
+      once(`script ${runsOn}`, () =>
+        mark(
+          hashOf('tooling/scripts'),
+          hashOf('apps/customer/deployment'),
+          ...(runsOn.length ? [hashOf('pnpm-lock.yaml'), ...runsOn.flatMap(built)] : []),
+        ),
+      ),
   };
 }
 

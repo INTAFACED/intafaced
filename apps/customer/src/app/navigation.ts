@@ -7,7 +7,6 @@ import { tradeRooms } from './rooms/trade';
 import { payRooms } from './rooms/pay';
 import { moreRooms } from './rooms/more';
 import { personRooms } from './rooms/person';
-import { teamRooms } from './rooms/team';
 import { web3Rooms } from './rooms/web3';
 import { goneRoomAt, goneRoomUnder, goneRooms } from './gone-rooms';
 
@@ -21,7 +20,6 @@ export const rooms: readonly Room[] = [
   ...payRooms,
   ...moreRooms,
   ...personRooms,
-  ...teamRooms,
   ...web3Rooms,
 ];
 
@@ -78,13 +76,13 @@ function roomHref(candidate: string | null | undefined, refused: readonly Room['
   }
 }
 export function customerRoomHref(candidate: string | null | undefined): string | undefined {
-  return roomHref(candidate, ['team', 'web3']);
+  return roomHref(candidate, ['web3']);
 }
 export function inboxRoomHref(candidate: string | null | undefined): string | undefined {
-  return roomHref(candidate, ['team']);
+  return roomHref(candidate, []);
 }
 export function isSignInDestination(room: Room): boolean {
-  return room.area === 'public' ? room.returnAfterSignIn === true : !['team', 'web3'].includes(room.area);
+  return room.area === 'public' ? room.returnAfterSignIn === true : room.area !== 'web3';
 }
 
 export function safeReturnTo(candidate: string | null | undefined): string {
@@ -108,7 +106,7 @@ export function roomPath(room: Room, locale: UiLocale = currentPreferences().lan
 export function doorLabel(door: Door, locale: UiLocale = currentPreferences().language): string {
   return navigationCopy.forLocale(locale).t(door);
 }
-const publicSearchable = new Set(['/help', '/status', '/notice', '/lab', '/fees', '/rulebook', '/app', '/partner', '/developers']);
+const publicSearchable = new Set(['/help', '/status', '/notice', '/fees', '/app', '/developers']);
 export function searchRooms(query: string, mode: 'Personal' | 'Business', locale: UiLocale = currentPreferences().language): Room[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const whole = words.join(' ');
@@ -123,7 +121,6 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
     (room) =>
       !room.hidden &&
       (!room.alias || room.searchable === true) &&
-      room.area !== 'team' &&
       (room.area !== 'public' || publicSearchable.has(room.path)) &&
       !isHiddenPath(room.path) &&
       (!room.business || mode === 'Business') &&
