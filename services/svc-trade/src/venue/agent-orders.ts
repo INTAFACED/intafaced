@@ -36,6 +36,7 @@ import { agentKeyFor } from './agent-key.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { dailyLossOf, startOfUtcDay } from './daily-loss.js';
+import { refusedWords } from './door-refusal.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
 const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read', 'trade:write']);
@@ -59,7 +60,7 @@ export class AgentVenueRefusal extends Error {
     readonly venueName: string,
     readonly actionKey: string,
   ) {
-    super(`${venueName} refused the order: ${refusal.detail}`);
+    super(refusedWords(venueName, 'the order', refusal));
     this.name = 'AgentVenueRefusal';
   }
 }

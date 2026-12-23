@@ -454,7 +454,7 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     const open = await startedSteps(page);
     expect(statuses(open)).toEqual({ register: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' });
     expect(open.secure.href).toBe('/uc/safe');
-    expect(open.deposit.href).toBe('/uc/recharge');
+    expect(open.deposit.href).toBe('/wallet/venue');
     expect(open.trade.href).toBe('/trade/buy');
     expect(open.alert.href).toBe('/notifications?view=alerts');
     // Identity verification is not among them: no step of the tile is it, and none leads to Verification.
@@ -507,7 +507,8 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     // A sign-in of its own for the calls that follow: the one above may have run out by now.
     const trader = await api(fresh);
     const alert = await trader.post('/api/notify/trpc/notify.createAlert', {
-      marketId: 'BTC-USDT',
+      kind: 'price',
+      market: { kind: 'venue', symbol: 'BTC-PERP' },
       direction: 'above',
       targetPrice: '10000000',
     });

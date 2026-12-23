@@ -267,9 +267,10 @@ export function ActivityBoard({
           {t('Wallet unlisted', { networks: read.elsewhere.join(', ') })}
         </p>
       ) : null}
-      {read.covered?.map(({ network, coins, since }) => (
+      {read.covered?.map(({ network, coins, since, partly }) => (
         <p key={network} className="app-pline" data-testid="money-wallet-covered">
           {t('Wallet coins since', { network, coins, day: dayOf(since, timeZone, now) })}
+          {partly ? ` ${t('Wallet coin partly', { asset: partly })}` : null}
         </p>
       ))}
     </>

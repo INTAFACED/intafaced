@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { IncomingRows } from './IncomingPayments';
+import { IncomingRows } from './add-money/IncomingPayments';
 import { type IncomingLine } from './contracts';
 
 const line = (patch: Partial<IncomingLine> = {}): IncomingLine => ({

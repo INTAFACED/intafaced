@@ -70,15 +70,15 @@ describe('the step-up signed by this device', () => {
 
     rememberStepUpBegin({
       challengeId,
-      scope: 'bank.step_up.ramps.setWithdrawDestination',
+      scope: 'pay.step_up.payoutDestination.set',
       payloadHash: 'a'.repeat(64),
       device: { required: true, keyId, alg: HYBRID_ALG },
     });
     const signed = await signStepUpComplete({ challengeId, totpCode: '123456' }, sign);
     expect(signed).toEqual({ challengeId, totpCode: '123456', deviceApproval: approval });
-    expect(asked).toEqual([{ keyId, challengeId, scope: 'bank.step_up.ramps.setWithdrawDestination', payloadHash: 'a'.repeat(64) }]);
+    expect(asked).toEqual([{ keyId, challengeId, scope: 'pay.step_up.payoutDestination.set', payloadHash: 'a'.repeat(64) }]);
     expect(
-      deviceApprovalMessage({ keyId, challengeId, scope: 'bank.step_up.ramps.setWithdrawDestination', payloadHash: 'a'.repeat(64) }),
+      deviceApprovalMessage({ keyId, challengeId, scope: 'pay.step_up.payoutDestination.set', payloadHash: 'a'.repeat(64) }),
     ).toContain(`challenge:${challengeId}`);
   });
 

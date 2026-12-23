@@ -2,8 +2,9 @@ import { createPublicClient, http, numberToHex, type Hex, type PublicClient } fr
 import { z } from 'zod';
 import { ChainUnavailableError, classifyChainError, rpcUrlForShow } from '../chain/evm/availability.js';
 import { TokenMetaReader } from '../chain/evm/token-meta.js';
-import { ERC20_TRANSFER_TOPIC, transferOf, type AddressTransferFact, type TokenFact } from './address.js';
+import { ERC20_TRANSFER_TOPIC, transferOf, type AddressTransferFact, type NativeMoveFact, type TokenFact } from './address.js';
 import type { ExplorerTxCursor } from './tx.js';
+import { CALLS_PER_REQUEST, WalletCoinReader } from './wallet-coin.js';
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const FRESH_MS = 10_000;
@@ -29,6 +30,14 @@ const networkSchema = z.strictObject({
     .array(z.strictObject({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), symbol: z.string().min(1).max(32) }))
     .min(1)
     .max(16),
+  /** The network's own coin, and a node that still knows every wallet's balance at each block since `startHeight`. */
+  coin: z
+    .strictObject({
+      symbol: z.string().min(1).max(32),
+      rpcUrl: z.url({ protocol: /^https?$/ }),
+      readsPerSecond: z.number().positive().max(1_000),
+    })
+    .optional(),
 });
 
 /** A network that isn't followed block by block: its node is asked what one wallet sent and received, in the coins named here. */
@@ -62,6 +71,7 @@ interface TxPlace {
 
 export interface WalletTx extends TxPlace {
   readonly transfers: readonly AddressTransferFact[];
+  readonly native: readonly NativeMoveFact[];
 }
 
 interface WalletLog {
@@ -79,6 +89,8 @@ export interface WalletPage {
   readonly rows: readonly WalletTx[];
   readonly nextCursor: ExplorerTxCursor | null;
   readonly asOfHeight: number;
+  /** False: the network's own coin wasn't looked for, or a contract moved some of it that isn't in `rows`. */
+  readonly traced: boolean;
   readonly coverage: { readonly tokens: readonly string[]; readonly since: number };
 }
 
@@ -128,6 +140,7 @@ export class WalletNetworkReader {
   readonly #network: WalletNetwork;
   readonly #client: PublicClient;
   readonly #meta: TokenMetaReader;
+  readonly #coin: WalletCoinReader | null;
   readonly #now: () => number;
   readonly #answers = new Map<string, { at: number; page: Promise<WalletPage> }>();
   /** What a wallet moved in one stretch of `logRange` blocks, up to and with block `to`. */
@@ -135,13 +148,25 @@ export class WalletNetworkReader {
   #logsKept = 0;
   #facts: Promise<Facts> | null = null;
 
-  constructor(network: WalletNetwork, now: () => number = Date.now) {
+  constructor(network: WalletNetwork, now: () => number = Date.now, coinUnread: (reason: string) => void = () => undefined) {
     this.chainId = network.chainId;
     this.#network = network;
     this.#now = now;
     const fetchFn = pacedFetch(network.readsPerSecond);
     this.#client = createPublicClient({ transport: http(network.rpcUrl, { timeout: REQUEST_TIMEOUT_MS, retryCount: 0, fetchFn }) });
     this.#meta = new TokenMetaReader(this.#client, network.rpcUrl);
+    this.#coin = network.coin ? this.#coinReader(network.coin, coinUnread) : null;
+  }
+
+  #coinReader({ rpcUrl, readsPerSecond }: NonNullable<WalletNetwork['coin']>, unread: (reason: string) => void): WalletCoinReader {
+    const batch = { batchSize: CALLS_PER_REQUEST, wait: 0 };
+    const fetchFn = pacedFetch(readsPerSecond);
+    return new WalletCoinReader({
+      client: createPublicClient({ transport: http(rpcUrl, { timeout: REQUEST_TIMEOUT_MS, retryCount: 0, fetchFn, batch }) }),
+      chainId: this.chainId,
+      startHeight: this.#network.startHeight,
+      failed: (err) => unread(classifyChainError(err, 'old balances', rpcUrl).message),
+    });
   }
 
   /** One answer, a failed one too, serves everybody who asks for the same page within `FRESH_MS`. */
@@ -164,29 +189,42 @@ export class WalletNetworkReader {
     const { startHeight, logRange } = this.#network;
     const head = Number(await this.#ask('head', () => this.#client.request({ method: 'eth_blockNumber' })));
     if (!Number.isSafeInteger(head) || head < startHeight) throw this.#malformed(`head ${head} is below the first block to read`);
-    const facts = await this.#known(head);
-    const before = ({ place }: WalletLog) =>
+    const [facts, coin] = await Promise.all([this.#known(head), this.#coin?.read(address, head) ?? null]);
+    const before = ({ place }: { place: TxPlace }) =>
       !cursor || place.blockHeight < cursor.height || (place.blockHeight === cursor.height && place.index < cursor.index);
-    const byTx = new Map<string, { place: TxPlace; logs: WalletLog[] }>();
+    const byTx = new Map<string, { place: TxPlace; logs: WalletLog[]; native: NativeMoveFact[] }>();
+    const txAt = (place: TxPlace) => {
+      const tx = byTx.get(place.hash) ?? { place, logs: [], native: [] };
+      byTx.set(place.hash, tx);
+      return tx;
+    };
+    const moves = coin?.moves.filter(before) ?? [];
     const newest = Math.floor(Math.min(head, cursor?.height ?? head) / logRange);
     for (let stretch = newest; stretch >= Math.floor(startHeight / logRange) && byTx.size <= limit; stretch--) {
-      for (const log of (await this.#stretch(address, stretch, { head, facts })).filter(before)) {
-        const tx = byTx.get(log.place.hash);
-        if (tx) tx.logs.push(log);
-        else byTx.set(log.place.hash, { place: log.place, logs: [log] });
-      }
+      for (const log of (await this.#stretch(address, stretch, { head, facts })).filter(before)) txAt(log.place).logs.push(log);
+      for (const { place, move } of moves) if (Math.floor(place.blockHeight / logRange) === stretch) txAt(place).native.push(move);
     }
     const all = [...byTx.values()].sort((a, b) => b.place.blockHeight - a.place.blockHeight || b.place.index - a.place.index);
-    const rows = all.slice(0, limit).map(({ place, logs }): WalletTx => ({
+    const rows = all.slice(0, limit).map(({ place, logs, native }): WalletTx => ({
       ...place,
       transfers: logs.sort((a, b) => a.logIndex - b.logIndex).map(({ transfer }) => transfer),
+      native,
     }));
     const last = rows.at(-1);
     return {
       rows,
       nextCursor: all.length > limit && last ? { height: last.blockHeight, index: last.index, hash: last.hash } : null,
-      asOfHeight: head,
-      coverage: { tokens: [...new Set(this.#network.tokens.map((token) => token.symbol))], since: facts.since },
+      asOfHeight: Math.min(head, coin?.to ?? head),
+      traced: coin?.whole ?? false,
+      coverage: {
+        tokens: [
+          ...new Set([
+            ...(coin && this.#network.coin ? [this.#network.coin.symbol] : []),
+            ...this.#network.tokens.map((token) => token.symbol),
+          ]),
+        ],
+        since: facts.since,
+      },
     };
   }
 

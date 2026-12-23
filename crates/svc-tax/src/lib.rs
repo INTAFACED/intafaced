@@ -31,13 +31,3 @@ pub mod wire;
 pub use service_kit::{edge, http, json, money, posture, s2s, telemetry, time, zod};
 
 pub const SERVICE: &str = "svc-tax";
-
-#[cfg(test)]
-mod tests {
-    use super::SERVICE;
-
-    #[test]
-    fn names_the_service_it_replaces() {
-        assert_eq!(SERVICE, "svc-tax");
-    }
-}

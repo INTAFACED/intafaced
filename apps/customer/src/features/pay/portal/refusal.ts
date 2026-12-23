@@ -83,7 +83,7 @@ const titles: Record<RefusalReason, PlainKey> = {
   uncertain: 'tUncertain',
 };
 
-export const codeOf = (result: Failed) => {
+const codeOf = (result: Failed) => {
   const raw = result.code ?? '';
   if (raw.startsWith('pay.')) return raw;
   const m = /^(pay\.[a-z0-9_]+)/.exec(result.message);
@@ -99,14 +99,8 @@ export function registerRefusals(map: Record<string, () => string>): void {
     registered.set(code, words);
   }
 }
-export function registerNotLive(map: Record<string, () => string>): void {
-  for (const [code, words] of Object.entries(map)) notLive.set(code, words);
-}
 export function notLiveReason(result: Failed): string {
   return notLive.get(codeOf(result))?.() ?? reason('reasonService');
-}
-export function knownRefusalCodes(): string[] {
-  return [...Object.keys(byCode), ...registered.keys()];
 }
 
 export function isNotLive(result: Failed): boolean {

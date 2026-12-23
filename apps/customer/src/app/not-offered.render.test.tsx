@@ -72,11 +72,11 @@ async function open(path: string, rest: () => Promise<unknown> = () => new Promi
 
 describe('an address the beta does not offer says so (#15209)', () => {
   // Catches: a hidden address on the beta landing on another page with no word; App's redirect and the note are separate and no type ties them.
-  it('the repeat-buy address names its page and that the beta does not offer it, instead of landing on Home with no word', async () => {
+  it('the risk-control address names its page and that the beta does not offer it, instead of landing on another page with no word', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    const note = await open('/portfolio/BTC/repeat-buy');
-    expect(location.pathname).not.toBe('/portfolio/BTC/repeat-buy');
-    expect(note?.textContent).toBe('Repeat buy is not offered in this beta, so this page opened instead.');
+    const note = await open('/trade/risk');
+    expect(location.pathname).not.toBe('/trade/risk');
+    expect(note?.textContent).toBe('Risk control is not offered in this beta, so this page opened instead.');
   });
 
   // Catches: the not-offered note showing on a page the beta does offer, telling a trader a room is missing when it is not.
@@ -86,10 +86,10 @@ describe('an address the beta does not offer says so (#15209)', () => {
     expect(location.pathname).toBe('/more');
   });
 
-  // Catches: the beta's redirect leaking into every other build, so the full app sends the repeat-buy address away too.
+  // Catches: the beta's redirect leaking into every other build, so the full app sends the risk-control address away too.
   it('outside the beta the address keeps its room and no note shows', async () => {
-    expect(await open('/portfolio/BTC/repeat-buy')).toBeNull();
-    expect(location.pathname).toBe('/portfolio/BTC/repeat-buy');
+    expect(await open('/trade/risk')).toBeNull();
+    expect(location.pathname).toBe('/trade/risk');
   });
 
   // Catches: an old link or notification to a room that left the app ending on "Not found"; the rows are data and no type ties them to the room table.
@@ -99,6 +99,9 @@ describe('an address the beta does not offer says so (#15209)', () => {
     ['/agents/runs/42', '/agents', 'Agent run'],
     ['/chain/tx/0xabc', '/home', 'Chain'],
     ['/wallet/receive', '/wallet', 'Wallet'],
+    ['/uc/recharge?asset=BTC&network=btc', '/home', 'Deposit'],
+    ['/pay/request/r1', '/home', 'Payment request'],
+    ['/uc/withdraw/address', '/home', 'Addresses'],
     ['/rulebook', '/help', 'Trading rulebook'],
   ] as const;
   it.each(LEFT)('%s, whose room left the app, opens %s on the beta and names the room', async (from, to, title) => {
@@ -117,6 +120,8 @@ describe('an address the beta does not offer says so (#15209)', () => {
   it('every address of a room that left opens a page the app has, and one the beta shows', () => {
     for (const { path, gone } of goneRooms) expect(roomAtAddress(path.replace(/:\w+|\*/g, 'x1'))?.gone, path).toBe(gone);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    // One of them, the developer room, is shown to a business only.
+    setBetaAccess({ business: true, venue: true });
     for (const { path, gone } of goneRooms) {
       const old = path.replace(/:\w+|\*/g, 'x1');
       expect(findRoom(old)?.gone, old).toBe(gone);

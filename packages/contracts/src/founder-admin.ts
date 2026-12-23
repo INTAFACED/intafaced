@@ -250,7 +250,6 @@ export const FOUNDER_MERCHANT_SECTIONS = [
   'customers',
   'links',
   'invoices',
-  'subscriptions',
   'team',
   'apiKeys',
   'webhooks',
@@ -471,22 +470,6 @@ const invoiceItemSchema = z
   })
   .strict();
 
-const subscriptionItemSchema = z
-  .object({
-    id: z.string().guid(),
-    mandateId: z.string().guid(),
-    merchantId: payMerchantIdSchema,
-    customerId: z.string().min(1).max(200),
-    status: z.enum(['active', 'paused', 'cancelled', 'completed']),
-    path: z.string().min(1).max(64),
-    nextRunAt: payTimestampSchema,
-    createdAt: payTimestampSchema,
-    cancelledAt: payTimestampSchema.nullable(),
-    pausedAt: payTimestampSchema.nullable(),
-    stallReason: z.string().min(1).max(64).nullable(),
-  })
-  .strict();
-
 const teamItemSchema = z
   .object({
     memberId: z.string().guid().nullable(),
@@ -597,7 +580,6 @@ export const founderMerchantSectionSchema = z.discriminatedUnion('section', [
   pageOf('customers', customerItemSchema),
   pageOf('links', linkItemSchema),
   pageOf('invoices', invoiceItemSchema),
-  pageOf('subscriptions', subscriptionItemSchema),
   pageOf('team', teamItemSchema),
   z
     .object({

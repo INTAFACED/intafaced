@@ -1,18 +1,12 @@
 import type { VenueOrderRead } from '@/lib/trade-ops/order-read';
-import { venueStatusLabel } from '@/lib/trade-ops/order-read';
-
-const SENT: Record<VenueOrderRead['sent'], string> = {
-  accepted: 'The venue took the order',
-  refused: 'The venue refused the order: it never held it',
-  unknown: 'No definite answer from the venue: the send is not known',
-};
+import { venueSentLabel, venueStatusLabel } from '@/lib/trade-ops/order-read';
 
 export function VenueOrderReadView({ read }: { read: VenueOrderRead }) {
   const o = read.order;
   const rows: Array<{ label: string; value: string; testId?: string; mono?: boolean }> = [
     { label: 'Status', value: o ? venueStatusLabel(o.status) : 'Not on the venue', testId: 'venue-read-status' },
     { label: 'Status (venue)', value: o ? o.status : 'none', mono: true },
-    { label: 'Our send', value: SENT[read.sent] },
+    { label: 'Our send', value: venueSentLabel(read) },
     ...(o
       ? [
           { label: 'Market', value: o.symbol },

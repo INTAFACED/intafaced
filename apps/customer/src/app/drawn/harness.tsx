@@ -109,6 +109,8 @@ export async function renderPart(part: Part): Promise<string> {
     let still = 0;
     for (let i = 0; i < 1500 && still < 8; i++) {
       await tick();
+      // A page is quiet while a part of it still loads, and reading it then misses that part.
+      await act(async () => vi.dynamicImportSettled());
       const now = host.innerHTML;
       still =
         inFlight === 0 && now === last && !host.querySelector('.room-loading, .loading--room, .app-skel[aria-busy="true"]') ? still + 1 : 0;

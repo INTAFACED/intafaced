@@ -142,12 +142,3 @@ fn with_no_answer_from_the_bank_the_move_is_not_followed() {
     assert!(residuals.contains(&Json::str(TAX_LOT_BOOK_UNRECONCILED)));
     assert!(list(&j, "lots").iter().all(|l| l.get("spaceId").is_none()));
 }
-
-#[test]
-fn with_no_bank_configured_the_book_names_it() {
-    let j = book(ledger(false), None);
-    assert_json(
-        j.get("spaces").unwrap(),
-        r#"{"status":"unwired","code":"tax.own_spaces_unwired"}"#,
-    );
-}

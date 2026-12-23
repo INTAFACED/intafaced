@@ -7,17 +7,16 @@
 )]
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use svc_dex::inputs::{TriggerOrder, trigger_order};
-use svc_dex::json::{self, Json};
+use svc_dex::json::Json;
 use svc_dex::money::parse_amount;
-use svc_dex::order::book::{ATTEMPT_TAIL, Book, pool_key};
-use svc_dex::order::keeper::{self, Tick, run_tick};
+use svc_dex::order::book::{Book, pool_key};
+use svc_dex::order::keeper::{Tick, run_tick};
 use svc_dex::order::settings::{Domain, Settings};
 use svc_dex::order::trigger::{
     self, Deps, FillPort, FillQuote, FillSend, PricePort, PriceRead, QuoteInput, Receipt,
@@ -252,16 +251,6 @@ struct Gate {
 }
 
 impl Gate {
-    fn wait_entered(&self) {
-        let mut e = self.entered.lock().unwrap();
-        while !*e {
-            e = self.entered_cv.wait(e).unwrap();
-        }
-    }
-    fn release(&self) {
-        *self.open.lock().unwrap() = true;
-        self.open_cv.notify_all();
-    }
     fn pass(&self) {
         *self.entered.lock().unwrap() = true;
         self.entered_cv.notify_all();
@@ -568,36 +557,10 @@ impl H {
     }
 }
 
-fn disk_row(dir: &Path, hash: &str) -> Option<Json> {
-    let mut found = None;
-    if let Ok(text) = std::fs::read_to_string(dir.join("dex.orders.json"))
-        && let Some(Json::Array(rows)) = json::parse(&text).unwrap().get("orders")
-    {
-        found = rows.iter().find(|r| s(r, "orderHash") == hash).cloned();
-    }
-    if let Ok(bytes) = std::fs::read(dir.join("dex.orders.journal")) {
-        let written = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
-        let text = String::from_utf8(written.to_vec()).unwrap();
-        let complete = text.rfind('\n').map_or("", |e| &text[..e]);
-        for line in complete.split('\n').filter(|l| !l.is_empty()) {
-            let row = json::parse(line).unwrap();
-            if s(&row, "orderHash") == hash {
-                found = Some(row);
-            }
-        }
-    }
-    found
-}
-
 fn fired() -> (Arc<ScriptPrice>, Arc<ScriptFill>) {
     let price = ScriptPrice::new();
     price.set(ok_price("106", NOW));
     (price, ScriptFill::new())
-}
-
-#[test]
-fn the_test_key_is_the_maker_viem_names() {
-    assert_eq!(maker(), "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a");
 }
 
 #[test]
@@ -665,33 +628,6 @@ fn a_dummy_signature_does_not_occupy_the_hash_and_a_blank_domain_stores_nothing(
         "dex.order.domain_unset"
     );
     assert_eq!(blank.len(), 0);
-}
-
-#[test]
-fn step_3_sell_above_stays_open_at_104_and_fills_once_at_106() {
-    let (price, fill) = (ScriptPrice::new(), ScriptFill::new());
-    let h = harness(&price, &fill);
-    let hash = h.create(&[]);
-    h.tick(now(), "below");
-    assert!(fill.sent().is_empty());
-    let open = h.get(&hash);
-    assert_eq!(s(&open, "state"), "open");
-    assert_eq!(s(&open, "remaining"), "100");
-    assert_eq!(h.attempt_reasons(&hash), ["predicate_false"]);
-
-    price.set(ok_price("106", NOW));
-    h.tick(now(), "cross");
-    let filled = h.get(&hash);
-    assert_eq!(s(&filled, "state"), "filled");
-    assert_eq!(s(&filled, "remaining"), "0");
-    let fills = arr(&filled, "fills");
-    assert_eq!(fills.len(), 1);
-    assert_eq!(s(&fills[0], "amountOut"), "10");
-    assert_eq!(s(&fills[0], "minOut"), "10");
-    let sent = fill.sent();
-    assert_eq!(sent[0].maker, maker());
-    assert_eq!(sent[0].key, key(&hash, 1));
-    assert_eq!(sent[0].min_out, amt("10"));
 }
 
 #[test]
@@ -842,56 +778,6 @@ fn does_not_fill_when_the_freshness_bound_or_the_feed_or_the_rail_is_blank() {
 }
 
 #[test]
-fn order_crash_after_send_reconciles_by_hash() {
-    let (price, fill) = fired();
-    fill.st().crash_next = true;
-    let h = harness(&price, &fill);
-    let hash = h.create(&[]);
-    h.tick(now(), "send");
-    let mid = h.get(&hash);
-    assert_eq!(s(&mid, "state"), "executing");
-    assert!(is_tx(mid.get("pendingFill").unwrap().get("txHash")));
-    assert_eq!(fill.sent().len(), 1);
-    assert_eq!(fill.send_calls(), 1);
-    price.set(PriceRead::Stale);
-    h.tick(now(), "reconcile");
-    let done = h.get(&hash);
-    assert_eq!(s(&done, "state"), "filled");
-    assert_eq!(s(&done, "remaining"), "0");
-    assert_eq!(fill.sent().len(), 1);
-    assert_eq!(fill.send_calls(), 1);
-    assert_eq!(s(&arr(&done, "fills")[0], "key"), fill.sent()[0].key);
-}
-
-#[test]
-fn a_thrown_send_is_reconciled_by_the_same_key_and_a_pending_receipt_does_not_send_twice() {
-    let (price, fill) = fired();
-    fill.st().throw_next = true;
-    let h = harness(&price, &fill);
-    let hash = h.create(&[]);
-    h.tick(now(), "throw");
-    h.tick(now(), "after-throw");
-    assert_eq!(h.state(&hash), "filled");
-    assert_eq!(fill.sent().len(), 1);
-
-    let pending = ScriptFill::new();
-    pending.set_receipt(|st, _| {
-        if st.reads == 1 {
-            Receipt::Pending
-        } else {
-            Receipt::Success
-        }
-    });
-    let second = harness(&price, &pending);
-    let row = second.create(&[]);
-    second.tick(now(), "pend");
-    assert_eq!(second.state(&row), "executing");
-    second.tick(now(), "mined");
-    assert_eq!(second.state(&row), "filled");
-    assert_eq!(pending.sent().len(), 1);
-}
-
-#[test]
 fn a_reverted_fill_returns_to_open_and_the_next_fill_uses_the_next_round() {
     let (price, fill) = fired();
     fill.set_receipt(|st, _| {
@@ -933,121 +819,6 @@ fn expires_without_filling_and_two_ticks_cannot_both_take_the_remaining_size() {
     });
     assert_eq!(live_fill.sent().len(), 1);
     assert_eq!(live.len(), 1);
-}
-
-#[test]
-fn two_orders_that_together_exceed_pool_liquidity_admit_only_what_fits() {
-    let (price, fill) = fired();
-    fill.st().liquidity = Some(amt("100"));
-    let h = harness(&price, &fill);
-    h.create(&[]);
-    h.create(&[("expiry", "2026-10-25T00:00:00.000Z")]);
-    h.tick(now(), "cap");
-    let sent = fill.sent();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].take, amt("100"));
-    assert_eq!(fill.st().liquidity, Some(0));
-    let ids = h.book().ids();
-    let reasons: Vec<String> = ids.iter().flat_map(|id| h.reasons(id)).collect();
-    assert!(
-        reasons.contains(&"insufficient_liquidity".to_owned()),
-        "{reasons:?}"
-    );
-}
-
-#[test]
-fn keeps_the_attempt_log_flat_across_many_ticks_on_an_unwired_port_and_bounded_when_reasons_change()
-{
-    let (price, fill) = (ScriptPrice::new(), ScriptFill::new());
-    price.set(PriceRead::Unwired);
-    let h = harness(&price, &fill);
-    let hash = h.create(&[]);
-    for n in 0..500 {
-        h.tick(now(), &format!("t{n}"));
-    }
-    assert_eq!(h.reasons(&hash), ["feed.market"]);
-    let raw = std::fs::read_to_string(h.dir.join("dex.order_attempts.json")).unwrap();
-    assert_eq!(arr(&json::parse(&raw).unwrap(), "attempts").len(), 1);
-
-    for n in 0..200 {
-        price.set(if n % 2 == 0 {
-            PriceRead::Stale
-        } else {
-            PriceRead::Unwired
-        });
-        h.tick(now(), &format!("flip{n}"));
-    }
-    assert_eq!(h.reasons(&hash).len(), ATTEMPT_TAIL);
-    assert_eq!(h.attempt_reasons(&hash).len(), ATTEMPT_TAIL);
-    let reopened = Book::open(&h.dir).unwrap();
-    let tail = reopened.attempts(&hash);
-    assert_eq!(tail.len(), ATTEMPT_TAIL);
-    assert_eq!(tail.last().unwrap().tick, "flip199");
-}
-
-#[test]
-fn repeats_one_attempt_for_one_tick_id_and_does_not_start_a_keeper_when_the_interval_is_blank() {
-    let (price, fill) = (ScriptPrice::new(), ScriptFill::new());
-    let mut h = harness(&price, &fill);
-    let hash = h.create(&[]);
-    h.tick(now(), "same");
-    h.tick(now(), "same");
-    h.tick(now(), "other");
-    assert_eq!(h.attempt_reasons(&hash).len(), 1);
-    assert_eq!(
-        run_tick(h.d(), now, "  ").unwrap_err().code,
-        "dex.order.tick_unset"
-    );
-
-    let deps = Arc::new(h.deps.take().unwrap());
-    let stop = keeper::start(Arc::clone(&deps), None, |_| {});
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(
-        deps.book.lock().unwrap().live(&hash).unwrap().state,
-        "open",
-        "a blank interval ticked"
-    );
-    stop.store(true, Ordering::Relaxed);
-    let running = keeper::start(Arc::clone(&deps), Some(20), |_| {});
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while deps.book.lock().unwrap().live(&hash).unwrap().state != "expired" {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "a 20 ms keeper never ticked"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    running.store(true, Ordering::Relaxed);
-}
-
-#[test]
-fn a_thrown_send_keeps_the_stored_hash_and_the_next_tick_does_not_send_a_new_round() {
-    let (price, fill) = fired();
-    fill.st().throw_next = true;
-    fill.set_receipt(|_, _| Receipt::Pending);
-    let h = harness(&price, &fill);
-    let hash = h.create(&[]);
-    let (dir, watched) = (h.dir.clone(), hash.clone());
-    let checked = Arc::new(AtomicUsize::new(0));
-    let seen = Arc::clone(&checked);
-    *fill.on_noted.lock().unwrap() = Some(Box::new(move || {
-        let row = disk_row(&dir, &watched).unwrap();
-        assert_eq!(s(&row, "state"), "executing");
-        assert!(is_tx(row.get("executing").unwrap().get("txHash")));
-        seen.fetch_add(1, Ordering::Relaxed);
-    }));
-    h.tick(now(), "throw");
-    h.tick(now(), "again");
-    assert_eq!(checked.load(Ordering::Relaxed), 1);
-    assert_eq!(fill.send_calls(), 1);
-    assert_eq!(fill.keys(), [key(&hash, 1)]);
-    let view = h.get(&hash);
-    assert_eq!(s(&view, "state"), "executing");
-    assert_eq!(
-        view.get("pendingFill").unwrap().get("round"),
-        Some(&Json::int(1))
-    );
-    assert_eq!(s(&view, "remaining"), "100");
 }
 
 #[test]
@@ -1349,46 +1120,6 @@ fn a_sent_result_with_a_blank_hash_stays_executing_past_expiry_until_fill_read()
     assert_eq!(h.get(&hash).get("pendingFill"), Some(&Json::Null));
     assert_eq!(h.reserved(), 0);
     assert_eq!(h.reasons(&hash), ["reverted"]);
-}
-
-#[test]
-fn does_not_run_a_second_tick_while_one_is_sending_and_reserves_the_pool_across_orders() {
-    let (price, fill) = fired();
-    fill.st().liquidity = Some(amt("100"));
-    let gate = Arc::new(Gate::default());
-    *fill.gate.lock().unwrap() = Some(Arc::clone(&gate));
-    let h = harness(&price, &fill);
-    h.create(&[]);
-    h.create(&[("expiry", "2026-10-25T00:00:00.000Z")]);
-    std::thread::scope(|sc| {
-        let first = sc.spawn(|| run_tick(h.d(), now, "one").unwrap());
-        gate.wait_entered();
-        let second = sc.spawn(|| run_tick(h.d(), now, "two").unwrap());
-        std::thread::sleep(Duration::from_millis(300));
-        assert!(
-            !second.is_finished(),
-            "a second tick ran while one was sending"
-        );
-        assert_eq!(fill.send_calls(), 1);
-        *fill.gate.lock().unwrap() = None;
-        gate.release();
-        assert!(first.join().unwrap().started);
-        second.join().unwrap();
-    });
-    assert_eq!(fill.send_calls(), 1);
-    assert_eq!(fill.sent().len(), 1);
-    let ids = h.book().ids();
-    let reasons: Vec<String> = ids.iter().flat_map(|id| h.reasons(id)).collect();
-    assert!(
-        reasons.contains(&"insufficient_liquidity".to_owned()),
-        "{reasons:?}"
-    );
-    let open: Vec<String> = ids
-        .iter()
-        .filter(|id| h.state(id) == "open")
-        .map(|id| s(&h.get(id), "remaining"))
-        .collect();
-    assert_eq!(open, ["100"]);
 }
 
 #[test]

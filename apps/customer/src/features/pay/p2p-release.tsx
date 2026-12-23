@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { num } from '../../data/figures';
-import { formatDateTime } from './portal/ui/format';
+import { dateTimeShort } from './p2p-format';
 import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
 import { Checkbox } from '@intafaced/ui/lit';
@@ -36,7 +36,7 @@ export function ReleaseAction({
   onConfirmed: () => void;
   disabled: boolean;
 }) {
-  const { t, requestedLocale } = releaseCopy.useCopy();
+  const { t } = releaseCopy.useCopy();
   const [checks, setChecks] = useState<Record<Check, boolean>>(unticked);
   const [approval, setApproval] = useState<string | undefined>(undefined);
   const [order, setOrder] = useState(trade.id);
@@ -85,7 +85,7 @@ export function ReleaseAction({
           <ReleaseChecklist trade={trade} checks={checks} onChange={setChecks} />
           {approval === undefined && coveredUntil ? (
             <p className="lt-muted" role="status" data-testid="order-release-covered">
-              {t('stepUpCovered', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}
+              {t('stepUpCovered', { time: dateTimeShort(coveredUntil) })}
             </p>
           ) : approval === undefined ? (
             <StepUpConfirm

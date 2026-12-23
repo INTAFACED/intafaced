@@ -4,15 +4,15 @@ import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-do
 import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice } from './decimal.js';
 import { priceFromTicker, priceFromTickerSide } from './trade-http-mark.js';
-import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkQuote, type MarkSource } from './types.js';
+import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkListing, type MarkQuote, type MarkSource } from './types.js';
 import type { CandleReader } from './waits.js';
 
-export type VenueListing = 'listed' | 'unlisted' | 'unavailable';
-
 export type VenueMarkSource = MarkSource & {
-  listing(symbol: string): Promise<VenueListing>;
+  listing(symbol: string): Promise<MarkListing>;
   readonly candles: CandleReader;
 };
+
+export type VenueHttpMarkSource = VenueMarkSource & Required<Pick<MarkSource, 'quoteBook'>>;
 
 export const darkVenueMarks: VenueMarkSource = {
   kind: 'dark',
@@ -53,7 +53,7 @@ function venueMarkOf(row: VenueTickerRow): string | null {
   return priceFromTicker(row)?.price ?? null;
 }
 
-export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueMarkSource {
+export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueHttpMarkSource {
   const doFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 3_000;
   const listCacheMs = options.listCacheMs ?? 60_000;
@@ -73,7 +73,7 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueM
     return { kind: 'ok', body };
   }
 
-  async function listing(symbol: string): Promise<VenueListing> {
+  async function listing(symbol: string): Promise<MarkListing> {
     const now = Date.now();
     if (!listed || now - listed.at >= listCacheMs) {
       const read = await get('/api/v1/venue/market-states');

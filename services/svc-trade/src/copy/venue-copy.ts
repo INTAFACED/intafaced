@@ -8,6 +8,7 @@ import {
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueOrder,
+  type VenueRefusal,
   VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
@@ -15,6 +16,7 @@ import { z } from 'zod';
 import type { AlgoQuotedMark } from '../algo/types.js';
 import type { AgentAccountRecord, AgentAccountStore } from '../venue/agent-account-store.js';
 import { AgentVenueRefusal, type AgentOrders } from '../venue/agent-orders.js';
+import { refusedWords } from '../venue/door-refusal.js';
 import type { PreparedActionStore, StoredVenueAction } from '../venue/prepared-action-store.js';
 import { marketProtectionBound } from '../venue/user-venue-door.js';
 import type { PlaceFollowerOrderInput } from './auto-mirror-place.js';
@@ -43,8 +45,8 @@ import type { VenueCopyFill } from './venue-fee-share.js';
 export class VenueCopyRefusal extends Error {
   readonly code: string;
   readonly unavailable: boolean;
-  constructor(refusal: { code: string; detail: string }, venueName: string) {
-    super(`${venueName} refused the close: ${refusal.detail}`);
+  constructor(refusal: VenueRefusal, venueName: string) {
+    super(refusedWords(venueName, 'the close', refusal));
     this.name = 'VenueCopyRefusal';
     this.code = `trade.venue.${refusal.code}`;
     this.unavailable = refusal.code === 'venue_down';
