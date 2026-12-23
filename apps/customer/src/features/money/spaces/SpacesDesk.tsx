@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pane, Stats, Workspace, useAppProduct } from '@intafaced/ui/app';
 import { NO_FIGURE } from '../../../shared/money';
 import type { Space } from '../client';
+import { VerifyFirstPane } from '../../../shared/verify-first-pane';
 import { spacesDeskCopy } from './spaces-desk-copy';
 import '@intafaced/ui/app/rooms/money.css';
 
@@ -36,11 +37,13 @@ export function SpacesDesk({
   overview,
   nav,
   spaces,
+  verifyFirst,
   selected,
   listTitle,
   listTools,
   createWhy,
   list,
+  plan,
   pots,
   unnamedTitle,
   unnamedLede,
@@ -53,11 +56,13 @@ export function SpacesDesk({
   overview: ReactNode;
   nav: ReactNode;
   spaces: readonly Space[] | null | undefined;
+  verifyFirst: { code?: string } | null;
   selected: ReactNode;
   listTitle: ReactNode;
   listTools: ReactNode;
   createWhy: ReactNode;
   list: ReactNode;
+  plan: ReactNode;
   pots: ReactNode;
   unnamedTitle: string;
   unnamedLede: string;
@@ -71,25 +76,32 @@ export function SpacesDesk({
         label={title}
         sideLabel={unnamedTitle}
         side={
-          <>
-            <Pane title={unnamedTitle}>
-              <p className="money-bank__lede">{unnamedLede}</p>
-              <div className="money-bank__rows">{unnamed}</div>
-            </Pane>
-            <div className="money-bank__part">{sorter}</div>
-            <div className="money-bank__part">{savings}</div>
-          </>
+          verifyFirst ? undefined : (
+            <>
+              <Pane title={unnamedTitle}>
+                <p className="money-bank__lede">{unnamedLede}</p>
+                <div className="money-bank__rows">{unnamed}</div>
+              </Pane>
+              <div className="money-bank__part">{sorter}</div>
+              <div className="money-bank__part">{savings}</div>
+            </>
+          )
         }
       >
         <Pane title={title} level={1} sub={description} tools={overview}>
           {nav ? <div className="money-bank__nav">{nav}</div> : null}
-          <SpaceFacts spaces={spaces} />
+          {verifyFirst ? null : <SpaceFacts spaces={spaces} />}
         </Pane>
         <div className="money-bank__part">{selected}</div>
-        <Pane title={listTitle} tools={<div className="money-bank__tools">{listTools}</div>} flush>
-          {createWhy}
-          <div className="money-bank__table">{list}</div>
-        </Pane>
+        {verifyFirst ? (
+          <VerifyFirstPane code={verifyFirst.code} />
+        ) : (
+          <Pane title={listTitle} tools={<div className="money-bank__tools">{listTools}</div>} flush>
+            {createWhy}
+            <div className="money-bank__table">{list}</div>
+          </Pane>
+        )}
+        {plan}
         <div className="money-bank__part">{pots}</div>
       </Workspace>
     </div>

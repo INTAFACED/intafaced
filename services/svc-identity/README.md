@@ -27,7 +27,7 @@ Set `IDENTITY_FOUNDER_NITRO_USER_ID` and `IDENTITY_FOUNDER_PHANTOM_USER_ID` to t
 
 ## Events
 
-Publishes `intafaced.identity.user.created`, `intafaced.identity.kyc.approved` and `intafaced.identity.rank.updated` (on rank change only, not per XP award). Consumes `intafaced.blueprint.blueprint.created` / `.deleted` and `intafaced.identity.xp.earned`.
+Publishes `intafaced.identity.user.created`, `intafaced.identity.kyc.approved` and `intafaced.identity.rank.updated` (on rank change only, not per XP award). Consumes `intafaced.identity.xp.earned`.
 
 ## Ledger
 

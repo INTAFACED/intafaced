@@ -56,29 +56,6 @@ export async function judgeAgain({ repo, sha, get, post, tries = 1, sleep = (ms)
   }
 }
 
-export async function sweep({ repo, base, paused, get, post, log = console.log }) {
-  const pulls = [];
-  for (let page = 1; page <= 10; page++) {
-    const p = await get(`/repos/${repo}/pulls?state=open&base=${base}&per_page=100&page=${page}`);
-    if (!Array.isArray(p)) throw new Error('the open pull requests: not a list');
-    pulls.push(...p);
-    if (p.length < 100) break;
-    if (page === 10) throw new Error('more than 1,000 open pull requests, not whole');
-  }
-  const live = pulls.filter((p) => !p.draft);
-  const results = await Promise.allSettled(live.map((p) => judgeAgain({ repo, sha: p.head.sha, get, post })));
-  let failed = 0;
-  results.forEach((r, i) => {
-    if (r.status === 'fulfilled') log(`#${live[i].number}: ${r.value}`);
-    else {
-      failed++;
-      console.error(`::error title=Not swept::#${live[i].number}: ${r.reason?.message ?? r.reason}`);
-    }
-  });
-  log(`FACTORY ${paused ? 'pause' : 'run'}: ${live.length} open pull requests swept, ${failed} could not be`);
-  return failed === 0;
-}
-
 function apiFor(token) {
   const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' };
   return {
@@ -100,18 +77,13 @@ function apiFor(token) {
 }
 
 async function main() {
-  const { REPO, GH_TOKEN, BASE = 'main' } = process.env;
+  const { REPO, GH_TOKEN } = process.env;
   if (!REPO || !GH_TOKEN) throw new Error('factory-switch needs REPO and GH_TOKEN');
   if (process.argv.includes('--again')) {
     console.log(await judgeAgain({ repo: REPO, sha: process.env.SHA, ...apiFor(GH_TOKEN), tries: 280 }));
     return;
   }
   const problem = await switchProblem({ repo: REPO, token: GH_TOKEN });
-  if (process.argv.includes('--sweep')) {
-    const { get, post } = apiFor(GH_TOKEN);
-    if (!(await sweep({ repo: REPO, base: BASE, paused: Boolean(problem), get, post }))) process.exit(1);
-    return;
-  }
   if (problem) {
     console.error(`::error title=${problem.title}::${problem.why}`);
     process.exit(1);

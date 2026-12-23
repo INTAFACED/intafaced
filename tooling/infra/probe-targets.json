@@ -36,10 +36,6 @@
     "labels": { "service": "svc-bank", "__param_module": "http_2xx" }
   },
   {
-    "targets": ["http://svc-blueprint:4011/health"],
-    "labels": { "service": "svc-blueprint", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-campaigns:4024/health"],
     "labels": { "service": "svc-campaigns", "__param_module": "http_2xx" }
   },

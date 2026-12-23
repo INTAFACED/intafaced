@@ -116,7 +116,6 @@ export class P2pErasure {
           'who has looked at your payment instruments (`instruments.accessLog`)',
           'identity, KYC records and sessions (svc-identity)',
           'ledger entries for escrow movements (svc-ledger)',
-          'blueprint (blueprint.export)',
           'block/RFQ quotes (rfq.quote / rfq.accept / rfq.expire — firm quotes, not book fills)',
         ],
       };

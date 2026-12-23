@@ -53,7 +53,6 @@ const PROFILED = new Set([
   'market',
   'notify',
   'agents',
-  'blueprint',
   'quant',
   'tax',
   'mining-pool',

@@ -7,9 +7,10 @@ import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
+import type { ConvertPair } from '../../venue-convert-api';
 import { lazyPart, STAY_ON_PAGE } from '../../../../shared/lazy-room';
 import { usePreferences } from '../../../../shared/preferences';
-import { useMediaQuery, useWhenSet } from '../../../../shared/outside';
+import { useWhenSet } from '../../../../shared/outside';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
@@ -27,7 +28,8 @@ import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
 import { TradeDesk } from './TradeDesk';
-import { VisitorAside } from './VisitorDesk';
+import { HoursAndFacts, MarketAside, PriceAndBook, useTicketMarket } from './VisitorDesk';
+import { HourTable } from './VisitorMarket';
 import { NothingYet, TradeHead, TradePage } from './TradePage';
 import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
@@ -37,6 +39,7 @@ import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
 import { PracticeMark } from '../../../../shared/PracticeMark';
 
 const PAIRS_POLL_MS = 15_000;
+const NO_PAIRS: readonly ConvertPair[] = [];
 const MoveMoney = lazyPart(() => import('../../../money').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 const HREF: Record<TradeTab, string> = { buy: '/trade/buy', sell: '/trade/buy?side=sell', convert: '/trade/convert' };
 type PairsRead = ReturnType<typeof usePairs>;
@@ -116,7 +119,9 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   const [kept, setKept] = useState<string | null>(null);
   const step = useRef('form');
   const desktop = useAppProduct() === 'desktop';
-  const wide = useMediaQuery('(min-width: 2000px)');
+  const [inTicket, setInTicket] = useState<{ asset: string; side: 'buy' | 'sell' } | null>(null);
+  const chosen = (owner ? inTicket?.asset : null) ?? coin?.asset ?? asked.asset;
+  const market = useTicketMarket(pairs.data?.pairs ?? NO_PAIRS, chosen);
   const onTab = (next: TradeTab, asset?: string) => {
     setTab(next);
     const url = new URL(HREF[next], window.location.origin);
@@ -138,7 +143,6 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   };
   const shared = { status, tab, onTab, open, onClose: () => setOpen(false), onOpen: () => setOpen(true) };
   if (desktop) {
-    const chosen = coin?.asset ?? asked.asset;
     const ticket =
       owner && pairs.data?.pairs.length ? (
         <DockTicket
@@ -150,6 +154,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           asked={coin ? { asset: coin.asset, from: null, to: null } : asked}
           stepRef={step}
           kept={kept}
+          onAsset={(asset, side) => setInTicket({ asset, side })}
         />
       ) : open ? (
         <NotReady {...shared} dock owner={owner} pairs={pairs} />
@@ -165,15 +170,25 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
             <div className="tk-side">
               {ticket}
               {open ? null : <Reopen onOpen={() => onOpen()} />}
-              {wide ? (
+              {market ? (
                 <div className="tk-aside">
-                  <VisitorAside chosen={chosen} side={tab === 'sell' ? 'sell' : 'buy'} />
+                  <MarketAside market={market} side={owner && inTicket ? inTicket.side : tab === 'sell' ? 'sell' : 'buy'} facts={!owner} />
                 </div>
               ) : null}
             </div>
           }
         >
-          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} verb={tab} />
+          <TradeDesk
+            owner={owner}
+            status={status}
+            pairs={pairs.data?.pairs ?? []}
+            chosen={chosen}
+            onOpen={onOpen}
+            verb={tab}
+            market={market ? <PriceAndBook market={market} /> : null}
+            hours={!market ? null : owner ? <HoursAndFacts market={market} /> : <HourTable market={market} />}
+            shown={market?.base ?? null}
+          />
         </Workspace>
       </DeskSessionScope>
     );
@@ -280,6 +295,7 @@ function DockTicket({
   pairs,
   asked,
   onTab,
+  onAsset,
   ...rest
 }: Shared & {
   owner: string;
@@ -288,6 +304,7 @@ function DockTicket({
   asked: Asked;
   stepRef: RefObject<string>;
   kept: string | null;
+  onAsset: (asset: string, side: 'buy' | 'sell') => void;
 }) {
   const [asset, setAsset] = useState(
     asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
@@ -302,7 +319,10 @@ function DockTicket({
       owner={owner}
       pairs={pairs}
       asked={asked}
-      onBase={setAsset}
+      onBase={(base, side) => {
+        setAsset(base);
+        onAsset(base, side);
+      }}
       onTab={(next, chosen) => {
         if (chosen) setAsset(chosen);
         onTab(next, chosen);
@@ -449,7 +469,7 @@ function Trading({
   asked: Asked;
   stepRef?: RefObject<string>;
   kept?: string | null;
-  onBase?: (asset: string) => void;
+  onBase?: (asset: string, side: 'buy' | 'sell') => void;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
@@ -480,7 +500,9 @@ function Trading({
     t,
   });
   const { conversion } = trade;
-  useWhenSet(trade.pair?.base ?? null, (base) => onBase?.(base));
+  useWhenSet(trade.pair && `${trade.pair.base} ${trade.side}`, () => {
+    if (trade.pair) onBase?.(trade.pair.base, trade.side);
+  });
   const [aside, setAside] = useState<Aside>({ at: 'form' });
   const [depositing, setDepositing] = useState(false);
   const toForm = () => setAside({ at: 'form' });

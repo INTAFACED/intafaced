@@ -1,6 +1,6 @@
 # The lit kit (`@intafaced/ui/lit`)
 
-The parts today's screens are drawn with. It is no look to keep: each product gets its own design system (`.claude/rules/design.md`). Fix faults here, and build nothing new on it. A room reads `--lit-*` roles, never `--if-*` or `--color-*`. Names are declared in `contracts.ts`.
+How the parts of today's screens work. It says nothing about how a new screen looks (`.claude/rules/design.md`): fix faults here, and build nothing new on it. A room of today's reads `--lit-*` roles, never `--if-*` or `--color-*`. Names are declared in `contracts.ts`.
 
 - No copy in the kit: every word arrives as a prop from the i18n catalogue or the legal text registry. Money arrives as decimal strings, formatted by `packages/i18n`.
 - Light-dependent roles (rims, corner glow) are colours; the component draws the gradient, because a custom property resolves where declared. Image roles (`field`, `glass-bg`, `primary-bg`, `secondary-bg`) only with the `background` shorthand.

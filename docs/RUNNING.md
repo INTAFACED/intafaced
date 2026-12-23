@@ -33,4 +33,4 @@ Opt-in: `docker compose -f docker-compose.apps.yml -f docker-compose.outreach.ym
 - svc-trade must wait on svc-matching and svc-identity or exits `NatsError: stream not found`; svc-p2p's startup sweep posts to the ledger, so it depends on svc-ledger.
 - `EDGE_PRINCIPAL_SECRET` and `INTERNAL_SERVICE_SECRET` must be identical fleet-wide, or the stack reports healthy and 401s everything.
 - `DATABASE_URL` in `.env` is for host processes; containers get theirs from compose. Each service migrates as its own role, never `intafaced_ops`.
-- `svc-protocol` `/ready` 503 without `PROTOCOL_RPC_URL` and `svc-blueprint` `engine.usable: false` are expected.
+- `svc-protocol` `/ready` 503 without `PROTOCOL_RPC_URL` is expected.

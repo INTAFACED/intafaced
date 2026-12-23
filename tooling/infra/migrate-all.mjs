@@ -7,7 +7,6 @@ const SERVICES = [
   ['svc-trade', 'trade'],
   ['svc-pay', 'pay'],
   ['svc-p2p', 'p2p'],
-  ['svc-blueprint', 'blueprint'],
   ['svc-protocol', 'protocol'],
   ['svc-indexer', 'indexer'],
   ['svc-notify', 'notify'],

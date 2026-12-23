@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Coin, ErrLine, Key, Pane, PaneEmpty, PaneRow, Stats, TextKey, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
 import { OffReference } from '../../../../shared/OffReference';
@@ -34,6 +34,9 @@ export function TradeDesk({
   chosen,
   onOpen,
   verb,
+  market,
+  hours,
+  shown,
 }: {
   owner: string | null;
   status: VenueUp;
@@ -41,18 +44,25 @@ export function TradeDesk({
   chosen: string | null;
   onOpen: OpenCoin;
   verb: Verb;
+  market: ReactNode;
+  hours: ReactNode;
+  shown: string | null;
 }) {
   const { t } = venueTradeCopy.useCopy();
   if (!owner)
     return (
       <>
-        <DeskPrices pairs={pairs} balances={null} chosen={chosen} onOpen={onOpen} verb={verb} />
+        <DeskPrices pairs={pairs} balances={null} chosen={chosen} shown={shown} onOpen={onOpen} verb={verb} />
+        {market}
         <Pane title={t('Your orders')} testId="trade-empty">
           <PaneEmpty>{t('Connect to see orders')}</PaneEmpty>
         </Pane>
+        {hours}
       </>
     );
-  return <OwnedDesk owner={owner} status={status} pairs={pairs} chosen={chosen} onOpen={onOpen} verb={verb} />;
+  return (
+    <OwnedDesk owner={owner} status={status} pairs={pairs} chosen={chosen} onOpen={onOpen} verb={verb} market={market} hours={hours} />
+  );
 }
 
 function OwnedDesk({
@@ -62,6 +72,8 @@ function OwnedDesk({
   chosen,
   onOpen,
   verb,
+  market,
+  hours,
 }: {
   owner: string;
   status: VenueUp;
@@ -69,6 +81,8 @@ function OwnedDesk({
   chosen: string | null;
   onOpen: OpenCoin;
   verb: Verb;
+  market: ReactNode;
+  hours: ReactNode;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const convert = useConvertApi();
@@ -90,6 +104,7 @@ function OwnedDesk({
     <>
       <AccountStrip owner={owner} account={account} open={open} conversions={conversions} />
       <DeskPrices pairs={pairs} balances={balances} chosen={chosen} onOpen={onOpen} verb={verb} />
+      {market}
       {empty ? (
         <Pane
           title={
@@ -141,6 +156,7 @@ function OwnedDesk({
         <DeskConversions read={history} rows={conversions} />
         <DeskWaiting rows={conversions} open={open} pairs={pairs} cancel={cancel} />
       </PaneRow>
+      {hours}
       {cancel.review}
     </>
   );
@@ -220,6 +236,7 @@ export function DeskPrices({
   onOpen,
   verb,
   visitor = false,
+  shown = chosen,
 }: {
   pairs: readonly Pick<ConvertPair, 'symbol' | 'base' | 'quote'>[];
   balances: readonly VenueBalance[] | null;
@@ -227,6 +244,7 @@ export function DeskPrices({
   onOpen: OpenCoin;
   verb: Verb;
   visitor?: boolean;
+  shown?: string | null;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const { hidden, own } = useOwnFigures();
@@ -274,7 +292,7 @@ export function DeskPrices({
             const line = lines.status === 'ready' ? lines.data[symbol] : undefined;
             const picked = chosen === base;
             return (
-              <tr key={base} aria-current={picked || undefined} data-picked={picked || undefined}>
+              <tr key={base} aria-current={shown === base || undefined} data-picked={picked || undefined}>
                 <th scope="row">
                   <span className="tk-coin">
                     <Coin asset={base} />

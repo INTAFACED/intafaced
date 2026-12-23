@@ -169,7 +169,6 @@ import * as m_bank_split_pay_procedures from './bank-split-pay-procedures.js';
 import * as m_bank_statements_procedures from './bank-statements-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
-import * as m_blueprint_procedures from './blueprint-procedures.js';
 import * as m_campaigns_catalogue_procedures from './campaigns-catalogue-procedures.js';
 import * as m_campaigns_ops_procedures from './campaigns-ops-procedures.js';
 import * as m_campaigns_participation_procedures from './campaigns-participation-procedures.js';
@@ -1664,22 +1663,6 @@ const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_procedures.BANK_TRANSFERS_CANCEL,
   m_bank_transfers_procedures.BANK_TRANSFERS_RESUME,
   m_bank_transfers_procedures.BANK_TRANSFERS_PAUSE,
-];
-
-const part_blueprint_procedures: readonly ProcedureRecord[] = [
-  m_blueprint_procedures.BLUEPRINT_HEALTH,
-  m_blueprint_procedures.BLUEPRINT_ONBOARD,
-  m_blueprint_procedures.BLUEPRINT_ME,
-  m_blueprint_procedures.BLUEPRINT_CARD,
-  m_blueprint_procedures.BLUEPRINT_CARD_OF,
-  m_blueprint_procedures.BLUEPRINT_SHARES_CREATE,
-  m_blueprint_procedures.BLUEPRINT_SHARES_LIST,
-  m_blueprint_procedures.BLUEPRINT_SHARES_REVOKE,
-  m_blueprint_procedures.BLUEPRINT_SHARES_OPENERS,
-  m_blueprint_procedures.BLUEPRINT_SET_VISIBILITY,
-  m_blueprint_procedures.BLUEPRINT_MENTORS,
-  m_blueprint_procedures.BLUEPRINT_EXPORT,
-  m_blueprint_procedures.BLUEPRINT_ERASE,
 ];
 
 const part_campaigns_catalogue_procedures: readonly ProcedureRecord[] = [
@@ -3984,7 +3967,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_statements_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
-  ...part_blueprint_procedures,
   ...part_campaigns_catalogue_procedures,
   ...part_campaigns_ops_procedures,
   ...part_campaigns_participation_procedures,

@@ -261,7 +261,7 @@ export function CostLadder({ market, side, compact = false }: { market: MarketRo
   const book = read.status === 'ready' ? read.data.value : null;
   const levels = book ? (side === 'buy' ? book.asks : book.bids) : [];
   return (
-    <Pane flush title={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} sub={t('Cost sub')} testId="visitor-cost">
+    <Pane flush title={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} sub={t(compact ? 'Cost sub short' : 'Cost sub')} testId="visitor-cost">
       {read.status === 'loading' ? (
         <Skel rows={4} label={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} />
       ) : !book ? (
