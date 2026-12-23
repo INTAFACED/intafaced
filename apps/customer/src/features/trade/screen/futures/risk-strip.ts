@@ -187,6 +187,22 @@ const ceilLots = (value: Scaled, lot: Scaled): Scaled => {
   return whole * lot;
 };
 
+/** What one unit loses from this entry down to this stop, fees both ways, each rounded up. Null while a fee isn't known. */
+function lossPerUnit(entry: Scaled, stop: Scaled, long: boolean, fees: RiskFees): Scaled | null {
+  const [venueIn, venueOut, builder] = [dec(fees.venueInBps), dec(fees.venueOutBps), dec(fees.builderBps)];
+  if (venueIn === null || venueOut === null || builder === null) return null;
+  const distance = long ? sub(entry, stop) : sub(stop, entry);
+  return add(add(distance, feeAt(entry, add(venueIn, builder))), feeAt(stop, add(venueOut, builder)));
+}
+
+/** What this size loses at the stop when it fills at this entry, rounded up. Null when a part of it isn't known. */
+export function lossAtStop(input: { size: string; entry: string; stop: string; side: 'buy' | 'sell'; fees: RiskFees }): string | null {
+  const [size, entry, stop] = [dec(input.size), dec(input.entry), dec(input.stop)];
+  if (size === null || entry === null || stop === null) return null;
+  const perUnit = lossPerUnit(entry, stop, input.side === 'buy', input.fees);
+  return perUnit === null || perUnit <= ZERO ? null : str(mul(size, perUnit, 'ceil'));
+}
+
 export function sizeFromRisk(input: {
   risk: string;
   entry: string | null;
@@ -210,13 +226,9 @@ export function sizeFromRisk(input: {
   const mark = dec(input.mark);
   if (mark !== null && mark > ZERO && wrong(mark)) return { ok: false, reason: 'stop_wrong_side', against: 'mark', price: str(mark) };
   if (wrong(entry)) return { ok: false, reason: 'stop_wrong_side', against: 'entry', price: str(entry) };
-  const venueIn = dec(input.fees.venueInBps);
-  const venueOut = dec(input.fees.venueOutBps);
-  const builder = dec(input.fees.builderBps);
-  if (builder === null) return { ok: false, reason: 'fee_unpublished' };
-  if (venueIn === null || venueOut === null) return { ok: false, reason: input.fees.venueUnread ? 'fee_unread' : 'fee_unpublished' };
-  const distance = long ? sub(entry, stop) : sub(stop, entry);
-  const perUnit = add(add(distance, feeAt(entry, add(venueIn, builder))), feeAt(stop, add(venueOut, builder)));
+  if (dec(input.fees.builderBps) === null) return { ok: false, reason: 'fee_unpublished' };
+  const perUnit = lossPerUnit(entry, stop, long, input.fees);
+  if (perUnit === null) return { ok: false, reason: input.fees.venueUnread ? 'fee_unread' : 'fee_unpublished' };
   const lots = div(div(risk, perUnit, 'floor'), lot, 'floor') / SCALE;
   const size = lots * lot;
   const minNotional = dec(input.minNotional);
