@@ -13,32 +13,25 @@ export const WAIT_SENTENCE_LONGEST = 200;
 const positive = z
   .string()
   .max(64)
-  .regex(/^\d+(\.\d+)?$/)
-  .refine((value) => /[1-9]/.test(value));
+  .regex(/^(\d*[1-9]\d*(\.\d+)?|\d+\.\d*[1-9]\d*)$/);
 const symbol = z.string().min(1).max(64);
 const holding = z.enum(['long', 'short']);
 
-export const waitPlanSchema = z.discriminatedUnion('do', [
+const order = z.object({ do: z.literal('order'), symbol, side: z.enum(['buy', 'sell']), price: positive.optional() }).strict();
+
+/** An order names its size either in coins or in dollars. */
+export const waitPlanSchema = z.union([
   z.object({ do: z.literal('close'), symbol, side: holding, percent: z.number().int().min(1).max(100) }).strict(),
   z.object({ do: z.literal('stop'), symbol, side: holding, price: positive }).strict(),
-  z
-    .object({
-      do: z.literal('order'),
-      symbol,
-      side: z.enum(['buy', 'sell']),
-      size: positive.optional(),
-      value: positive.optional(),
-      price: positive.optional(),
-    })
-    .strict()
-    .refine((order) => (order.size === undefined) !== (order.value === undefined), 'an order names its size in coins or in dollars'),
+  order.extend({ size: positive }),
+  order.extend({ value: positive }),
 ]);
 export type WaitPlan = z.infer<typeof waitPlanSchema>;
 
 export const waitDraftSchema = z
   .object({
     /** The words the person typed. */
-    sentence: z.string().trim().min(1).max(WAIT_SENTENCE_LONGEST),
+    sentence: z.string().max(WAIT_SENTENCE_LONGEST).regex(/\S/),
     /** The candle whose close decides. Null: the price only has to be reached. */
     frame: z.enum(WAIT_FRAMES).nullable(),
     plan: waitPlanSchema,

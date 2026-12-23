@@ -35,9 +35,10 @@ export function waitExamples(ask: WaitAsk, { top, t }: AnswerWorld): AnswerRow[]
 function planOf(ask: DeskAsk): WaitPlan | null {
   if (ask.kind === 'close' && ask.side) return { do: 'close', symbol: ask.symbol, side: ask.side, percent: ask.percent };
   if (ask.kind === 'stop' && ask.price) return { do: 'stop', symbol: ask.symbol, side: ask.side, price: ask.price };
-  if (ask.kind !== 'order' || !(ask.size || ask.value)) return null;
-  const { kind: _, ...order } = ask;
-  return { do: 'order', ...order };
+  if (ask.kind !== 'order') return null;
+  const { symbol, side, size, value, price } = ask;
+  const order = { do: 'order' as const, symbol, side, ...(price ? { price } : {}) };
+  return size ? { ...order, size } : value ? { ...order, value } : null;
 }
 
 /** An order that waits is read by the same code as the order itself, in the world as it would be then. */

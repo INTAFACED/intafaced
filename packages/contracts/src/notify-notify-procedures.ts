@@ -440,8 +440,25 @@ export const NOTIFY_CREATE_WAIT = defineProcedure({
     expiresAt: z.string().datetime({ offset: true }).optional(),
     wait: waitDraftSchema,
   }),
+  checks: { position_has_size: { at: 'input.wait', says: 'a plan for a position names how much the person held' } },
   output: z.object({ alert: priceAlertOutput }),
   samples: [
+    {
+      verdict: 'refuse',
+      by: 'position_has_size',
+      input: {
+        symbol: 'BTC-PERP',
+        direction: 'below',
+        targetPrice: '44000',
+        wait: {
+          sentence: 'if btc closes the hour below 44k, close half',
+          frame: '1h',
+          plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+          owner: '0x1111111111111111111111111111111111111111',
+          held: null,
+        },
+      },
+    },
     {
       verdict: 'accept',
       input: {
