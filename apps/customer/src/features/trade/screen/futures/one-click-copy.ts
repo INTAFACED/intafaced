@@ -1,6 +1,7 @@
 import { defineCopy } from '../../../../shared/i18n';
 
 export const oneClickCopy = defineCopy('trade.futures.venue.one_click', {
+  'One-click': 'One-click',
   'One-click trading': 'One-click trading',
   'One-click on': 'When the key says “now”, one press sends a limit order of up to ${max}. Otherwise it opens the review.',
   'Waits for session': 'On, once your trading session has started. Until then orders open their review.',

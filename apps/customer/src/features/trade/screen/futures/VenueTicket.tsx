@@ -1986,6 +1986,18 @@ export function Ticket({
         : (doesNow ?? (side === 'buy' ? t('Review long') : t('Review short')))}
     </Button>
   );
+  const reduceOnlyBox = waiting ? null : (
+    <Checkbox
+      checked={reduceOnly}
+      onCheckedChange={(on) => {
+        edit({ reduceOnly: on });
+        clearChecks();
+      }}
+      data-pdt-least="exits"
+    >
+      {p('Reduce-only')}
+    </Checkbox>
+  );
   const orderExtras = (
     <>
       <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={(next) => edit({ label: next })} />
@@ -2453,17 +2465,12 @@ export function Ticket({
             ) : null}
           </>
         )}
-        {waiting ? null : (
-          <Checkbox
-            checked={reduceOnly}
-            onCheckedChange={(on) => {
-              edit({ reduceOnly: on });
-              clearChecks();
-            }}
-            data-pdt-least="exits"
-          >
-            {p('Reduce-only')}
-          </Checkbox>
+        {desktop ? (
+          <OneClickSwitch oneClick={oneClick} waits={oneClickWaits}>
+            {reduceOnlyBox}
+          </OneClickSwitch>
+        ) : (
+          reduceOnlyBox
         )}
         {type === 'limit' && view.orders && !waiting ? (
           <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
@@ -2571,7 +2578,6 @@ export function Ticket({
           </p>
         ) : null}
         <PricesAway away={away} id={awayId} />
-        {desktop ? <OneClickSwitch oneClick={oneClick} waits={oneClickWaits} /> : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}

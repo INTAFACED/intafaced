@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { PERP_ONE_CLICK_MAX_QUOTE } from '@intafaced/contracts/trade-instant-preferences';
 import { Button, Switch } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -9,25 +10,44 @@ import { oneClickCopy } from './one-click-copy';
 const WAITS = { session: 'Waits for session', fee: 'Waits for fee', limits: 'Waits for limits' } as const;
 
 /** `waits`: what still opens every review although the switch is on. */
-export function OneClickSwitch({ oneClick, waits }: { oneClick: InstantControl; waits: keyof typeof WAITS | null }) {
+export function OneClickSwitch({
+  oneClick,
+  waits,
+  children,
+}: {
+  oneClick: InstantControl;
+  waits: keyof typeof WAITS | null;
+  /** What shares its row, so that the switch takes no height from the ticket. */
+  children: ReactNode;
+}) {
   const { t } = oneClickCopy.useCopy();
   const said = flowCopy.useCopy().t;
   const { asking, saving, note, press, accept, keepOff } = useInstantSwitch(oneClick);
-  if (oneClick.state.status === 'signed-out') return null;
+  if (oneClick.state.status === 'signed-out') return children;
   const max = displayAmount(PERP_ONE_CLICK_MAX_QUOTE);
   const on = oneClick.on ? (waits ? t(WAITS[waits]) : t('One-click on', { max })) : null;
   const line = note ?? (oneClick.state.status === 'failed' ? said('Instant unreadable') : on);
+  const row = (
+    <div className={children ? 'lt-row' : 'xd-switch-row'}>
+      <span aria-hidden="true">{t('One-click')}</span>
+      <Switch
+        label={t('One-click trading')}
+        checked={oneClick.on}
+        disabled={oneClick.state.status !== 'ready' || saving}
+        onChange={press}
+      />
+    </div>
+  );
   return (
     <div data-testid="venue-one-click" data-on={oneClick.on ? 'true' : 'false'}>
-      <div className="xd-switch-row">
-        <span aria-hidden="true">{t('One-click trading')}</span>
-        <Switch
-          label={t('One-click trading')}
-          checked={oneClick.on}
-          disabled={oneClick.state.status !== 'ready' || saving}
-          onChange={press}
-        />
-      </div>
+      {children ? (
+        <div className="lt-row lt-row-between">
+          {children}
+          {row}
+        </div>
+      ) : (
+        row
+      )}
       {line === null ? null : (
         <p className={note ? 'lt-note lt-note-bad' : 'lt-note'} role={note ? 'alert' : 'status'}>
           {line}
