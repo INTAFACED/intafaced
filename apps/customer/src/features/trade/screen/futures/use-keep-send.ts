@@ -3,8 +3,9 @@ import { displayAmount } from '../../../../shared/money';
 import type { OrderIntent, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import { deskName } from '../../venue/desk-name';
 import type { ReviewCheck, ReviewRead } from '../../venue/use-send-review';
-import { heldKeys, outcomeText, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { heldKeys, orderPrice, outcomeText, useVenueApi, word, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
+import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { useSessionRefused } from '../../venue/VenueSession';
 import { sendOneCancel } from './cancel-one';
 import { closeOrder } from './close-order';
@@ -15,7 +16,9 @@ import type { CloseQuote } from './FlattenReviewSheet';
 import { closesNow, partClosed, type KeptSize } from './keep-size';
 import { keepSizeCopy } from './keep-size-copy';
 import { smallestWords, underSmallestOrder } from './smallest-order';
+import type { CancelTerms } from './stop-cover';
 import { futuresVenueCopy } from './venue-copy';
+import { waitsToOpen } from './waiting-orders';
 
 export type KeepAsk = Pick<KeptSize, 'symbol' | 'side'> & { readonly keep: string };
 export interface KeepLeg {
@@ -27,6 +30,8 @@ export interface KeepLeg {
   readonly quote: CloseQuote | null;
   /** Its own stop and target. They go only once the whole position is closed. */
   readonly exits: readonly VenueOrder[];
+  /** What could open this coin again. It goes before the close, so nothing can fill while the close is on its way. */
+  readonly opens: readonly VenueOrder[];
 }
 export interface KeepReview {
   readonly legs: readonly KeepLeg[];
@@ -45,13 +50,23 @@ const exitsOf = (position: VenuePosition, orders: readonly VenueOrder[]) =>
   (['stop_loss', 'take_profit'] as const)
     .flatMap((role) => restingExits(position, orders, role))
     .filter((one) => one.venueClientOrderId !== null);
+const opensOn = (symbol: string, orders: readonly VenueOrder[]) => orders.filter((one) => one.symbol === symbol && waitsToOpen(one));
 const idsOf = (orders: readonly VenueOrder[]) =>
   orders
-    .map((one) => one.venueClientOrderId!.toLowerCase())
+    .map((one) => (one.venueClientOrderId ?? one.venueOrderId ?? '').toLowerCase())
     .sort()
     .join();
 const isOpen = (one: VenuePosition) => (dec(one.size) ?? ZERO) > ZERO;
 const neverLeft = ({ kind }: ActionResult) => kind === 'refused' || kind === 'rejected' || kind === 'wallet_failed';
+const cancelled = (answer: ActionResult | null) =>
+  answer?.kind === 'outcome' && answer.outcome.accepted && answer.outcome.legs?.[0]?.accepted !== false;
+
+/** What is left of orders that had to go. `gone` left before their cancel was taken, so any of them may have filled. */
+interface AfterCancel {
+  readonly left: readonly VenueOrder[] | null;
+  readonly gone: readonly VenueOrder[];
+}
+const NOTHING_LEFT: AfterCancel = { left: [], gone: [] };
 
 /** Closes what a typed size leaves over, for several positions behind one review. */
 export function useKeepSend({
@@ -99,7 +114,8 @@ export function useKeepSend({
     }
     const intent = await closeOrder(venue, { owner, position, market, amount: closes, closeSlippageBps: status.closeSlippageBps ?? null });
     const quote = await quoteOf(venue, owner, intent);
-    return { ask, market, position, intent, part, quote, exits: part === 100 ? exitsOf(position, now.orders) : [] };
+    const [exits, opens] = part === 100 ? [exitsOf(position, now.orders), opensOn(ask.symbol, now.orders)] : [[], []];
+    return { ask, market, position, intent, part, quote, exits, opens };
   }
 
   async function read(asks: readonly KeepAsk[]): Promise<ReviewRead<KeepReview>> {
@@ -117,51 +133,89 @@ export function useKeepSend({
   async function check({ legs }: KeepReview): Promise<ReviewCheck> {
     const now = await account();
     if (!now) return { why: t('Unread') };
-    const same = legs.every(({ position: was, part, exits }) => {
+    const same = legs.every(({ position: was, part, exits, opens }) => {
       const is = now.positions.find((one) => one.symbol === was.symbol && one.side === was.side);
-      return is !== undefined && samePrice(is.size, was.size) && (part < 100 || idsOf(exitsOf(is, now.orders)) === idsOf(exits));
+      if (is === undefined || !samePrice(is.size, was.size)) return false;
+      return part < 100 || (idsOf(exitsOf(is, now.orders)) === idsOf(exits) && idsOf(opensOn(is.symbol, now.orders)) === idsOf(opens));
     });
     return same ? 'same' : 'changed';
   }
 
-  /** The venue may drop these itself once the position is closed, so only what still rests is cancelled. */
-  async function cancelExits(exits: readonly VenueOrder[]): Promise<boolean> {
-    const ids = new Set(exits.map((one) => one.venueClientOrderId));
+  /** The venue may drop some of these itself, a stop once its position is closed, so only what still rests is cancelled. */
+  async function cancelAll(orders: readonly VenueOrder[], terms: CancelTerms): Promise<AfterCancel> {
+    if (orders.length === 0) return NOTHING_LEFT;
+    const idOf = (one: VenueOrder) => one.venueClientOrderId ?? one.venueOrderId;
+    const ids = new Set(orders.map(idOf));
     const resting = async () => {
-      const orders = await venue.openOrders(owner).catch(() => null);
-      return orders?.ok ? orders.data.value.filter((one) => ids.has(one.venueClientOrderId)) : null;
+      const now = await venue.openOrders(owner).catch(() => null);
+      return now?.ok ? now.data.value.filter((one) => ids.has(idOf(one))) : null;
     };
     const keysHeld = heldKeys(owner);
-    for (const order of (await resting()) ?? exits) {
-      const key = keysHeld.get(order.venueClientOrderId!);
-      await sendOneCancel({ run, owner, order, key, cancelsPerAction: status.cancelsPerAction ?? 0, terms: { removesStop: true } });
+    const taken = new Set<string | null>();
+    for (const order of (await resting()) ?? orders) {
+      const key = keysHeld.get(order.venueClientOrderId ?? '');
+      const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction: status.cancelsPerAction ?? 0, terms });
+      if (cancelled(answer)) taken.add(idOf(order));
     }
-    return (await resting())?.length === 0;
+    const left = await resting();
+    if (left === null) return { left, gone: [] };
+    const missed = orders.filter((one) => !taken.has(idOf(one)) && !left.some((now) => idOf(now) === idOf(one)));
+    const filledNone = await Promise.all(missed.map(endedUnfilled));
+    return { left, gone: missed.filter((_one, i) => !filledNone[i]) };
+  }
+  async function endedUnfilled({ venueClientOrderId: id, filled: before }: VenueOrder): Promise<boolean> {
+    const back = id === null ? null : await venue.orderByClientId(owner, id).catch(() => null);
+    const now = back?.ok ? back.data.value : null;
+    return now != null && SETTLED_STATUSES.includes(now.status) && samePrice(now.filled, before);
+  }
+
+  const named = (orders: readonly VenueOrder[]) =>
+    orders
+      .map((one) =>
+        t('Order named', {
+          side: word(v, 'side', one.side),
+          amount: shown(displayAmount(one.remaining)),
+          symbol: nameOf(one.symbol),
+          price: displayAmount(orderPrice(one)),
+        }),
+      )
+      .join(', ');
+  function opensSaid(symbol: string, { left, gone }: AfterCancel): string | null {
+    const words = { symbol: nameOf(symbol) };
+    if (left === null) return t('Said opens unread', words);
+    const said = [
+      ...(left.length > 0 ? [t('Said opens stay', { ...words, orders: named(left) })] : []),
+      ...(gone.length > 0 ? [t('Said opens filled', { ...words, orders: named(gone) })] : []),
+    ];
+    return said.length > 0 ? said.join(' ') : null;
   }
 
   async function send({ legs }: KeepReview): Promise<readonly KeepSaid[]> {
     const said: KeepSaid[] = [];
-    for (const { position, intent, part, exits } of legs) {
+    for (const { position, intent, part, exits, opens } of legs) {
       const { symbol } = position;
+      const reopens = await cancelAll(opens, {});
       const answer = await sendClose(run, owner, { position, intent, part, sentBefore: false });
       const filled = answer.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order?.status === 'filled';
-      const exitsStay = filled && exits.length > 0 && !(await cancelExits(exits));
+      const mayHoldMore = reopens.gone.length > 0;
+      const exitsStay = filled && !mayHoldMore && (await cancelAll(exits, { removesStop: true })).left?.length !== 0;
       const outcome = f('Close sent', {
         amount: shown(displayAmount(intent.amount)),
         asset: nameOf(symbol),
         outcome: outcomeText(v, answer),
       });
       const unanswered = answer.kind === 'unknown' || answer.kind === 'waiting';
-      const stopKept = unanswered && restingExits(position, exits, 'stop_loss').length > 0;
+      const stopKept = (unanswered || (filled && mayHoldMore)) && restingExits(position, exits, 'stop_loss').length > 0;
+      const waits = opensSaid(symbol, reopens);
       said.push({
         symbol,
-        good: filled && !exitsStay,
+        good: filled && !exitsStay && waits === null,
         again: !filled && !unanswered,
-        text: exitsStay
-          ? t('Said exits stay', { symbol: nameOf(symbol) })
-          : stopKept
-            ? `${outcome} ${t('Said stop kept', { symbol: nameOf(symbol) })}`
-            : outcome,
+        text: [
+          exitsStay ? t('Said exits stay', { symbol: nameOf(symbol) }) : outcome,
+          ...(stopKept ? [t('Said stop kept', { symbol: nameOf(symbol) })] : []),
+          ...(waits === null ? (filled || opens.length === 0 ? [] : [t('Said opens went', { symbol: nameOf(symbol) })]) : [waits]),
+        ].join(' '),
       });
       onDone();
       if (sessionRefused(answer) || neverLeft(answer)) break;
