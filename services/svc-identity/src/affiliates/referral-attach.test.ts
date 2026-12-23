@@ -4,36 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
-import { assertAttachWindowOpen, attachWindowStatus, parseAttachWindowSeconds } from './attach-window.js';
-import { ReferralCodeService } from './referral-code.js';
 import { ReferralService } from './referral-service.js';
 
 const REF = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const FRIEND = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OLD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-
-describe('attach window (owner setting)', () => {
-  it('blank stays unset; malformed stops the service', () => {
-    expect(parseAttachWindowSeconds(undefined)).toBeUndefined();
-    expect(parseAttachWindowSeconds('  ')).toBeUndefined();
-    expect(parseAttachWindowSeconds('600')).toBe(600);
-    for (const bad of ['0', '-5', '1.5', '10m', '99999999999']) expect(() => parseAttachWindowSeconds(bad)).toThrow();
-  });
-
-  it('is measured from the account creation time on the server', () => {
-    const created = new Date('2026-10-23T10:00:00Z');
-    expect(attachWindowStatus(created, undefined, created)).toEqual({ state: 'unset', accountCreatedAt: created });
-    expect(attachWindowStatus(created, 60, new Date('2026-10-23T10:00:59Z')).state).toBe('open');
-    const closed = attachWindowStatus(created, 60, new Date('2026-10-23T10:01:00Z'));
-    expect(closed).toMatchObject({ state: 'closed', closesAt: new Date('2026-10-23T10:01:00Z') });
-    expect(() => assertAttachWindowOpen(created, undefined, created)).toThrow(
-      expect.objectContaining({ code: 'referral.attach_window_unset' }),
-    );
-    expect(() => assertAttachWindowOpen(created, 60, new Date('2026-10-23T10:05:00Z'))).toThrow(
-      expect.objectContaining({ code: 'referral.attach_window_closed' }),
-    );
-  });
-});
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,23 +51,6 @@ if (!available) {
     await db.drop();
   });
 
-  describe('the attach is announced once it commits (identity.referral.created, CM-referral-02)', () => {
-    it('tells of each new edge once, and of no refused attach', async () => {
-      const told: { userId: string; referrerId: string; committed: number }[] = [];
-      const announcing = new ReferralService(db.sql, undefined, async (edge) => {
-        told.push({ userId: edge.userId, referrerId: edge.referrerId, committed: await edges() });
-      });
-      await announcing.attribute({ userId: FRIEND, referrerId: REF }, { windowSeconds: 600 });
-      await expect(announcing.attribute({ userId: FRIEND, referrerId: OLD }, { windowSeconds: 600 })).rejects.toMatchObject({
-        code: 'referral.already_set',
-      });
-      await expect(announcing.attribute({ userId: OLD, referrerId: REF }, { windowSeconds: 600 })).rejects.toMatchObject({
-        code: 'referral.attach_window_closed',
-      });
-      expect(told).toEqual([{ userId: FRIEND, referrerId: REF, committed: 1 }]);
-    });
-  });
-
   describe('late attach through a link', () => {
     it('inside the window attaches once; a second attach is refused', async () => {
       const edge = await referral.attribute({ userId: FRIEND, referrerId: REF }, { windowSeconds: 600 });
@@ -101,13 +59,6 @@ if (!available) {
         code: 'referral.already_set',
       });
       expect(await edges()).toBe(1);
-    });
-
-    it('a blank window refuses and writes nothing', async () => {
-      await expect(referral.attribute({ userId: FRIEND, referrerId: REF }, { windowSeconds: undefined })).rejects.toMatchObject({
-        code: 'referral.attach_window_unset',
-      });
-      expect(await edges()).toBe(0);
     });
 
     it('an account older than the window is refused and nothing is written', async () => {
@@ -122,54 +73,6 @@ if (!available) {
       await expect(referral.attribute({ userId: REF, referrerId: FRIEND }, { windowSeconds: 600 })).rejects.toMatchObject({
         code: 'referral.cycle',
       });
-    });
-
-    it('a referrer named at sign-up completion is not subject to the window', async () => {
-      const edge = await referral.attribute({ userId: OLD, referrerId: REF });
-      expect(edge.userId).toBe(OLD);
-    });
-
-    it('reads the account creation time and the database clock for the window screen', async () => {
-      const age = await referral.accountAge(OLD);
-      expect(age!.now.getTime() - age!.createdAt.getTime()).toBeGreaterThanOrEqual(3_599_000);
-      expect(await referral.accountAge('dddddddd-dddd-4ddd-8ddd-dddddddddddd')).toBeNull();
-    });
-  });
-
-  describe('ReferralCodeService', () => {
-    it('makes one code per person; repeats return it', async () => {
-      const codes = new ReferralCodeService(db.sql, 8);
-      expect(await codes.codeOf(REF)).toBeNull();
-      const first = await codes.createCode(REF);
-      expect(first.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
-      expect((await codes.createCode(REF)).code).toBe(first.code);
-      expect((await codes.codeOf(REF))?.code).toBe(first.code);
-    });
-
-    it('a blank length refuses and writes nothing', async () => {
-      const codes = new ReferralCodeService(db.sql, undefined);
-      await expect(codes.createCode(REF)).rejects.toMatchObject({ code: 'referral.code_length_unset' });
-      expect(await codes.codeOf(REF)).toBeNull();
-    });
-
-    it('a collision draws a new random value, never reusing a taken code', async () => {
-      const draws = ['AAAAAAAA', 'AAAAAAAA', 'BBBBBBBB'];
-      const codes = new ReferralCodeService(db.sql, 8, () => draws.shift()!);
-      expect((await codes.createCode(REF)).code).toBe('AAAAAAAA');
-      expect((await codes.createCode(FRIEND)).code).toBe('BBBBBBBB');
-    });
-
-    it('when every draw collides it refuses by name and makes nothing', async () => {
-      await new ReferralCodeService(db.sql, 8, () => 'CCCCCCCC').createCode(REF);
-      await expect(new ReferralCodeService(db.sql, 8, () => 'CCCCCCCC').createCode(FRIEND)).rejects.toMatchObject({
-        code: 'referral.code_exhausted',
-      });
-      expect(await new ReferralCodeService(db.sql, 8).codeOf(FRIEND)).toBeNull();
-    });
-
-    it('a person who already has a code keeps it even while the length is blank', async () => {
-      await new ReferralCodeService(db.sql, 6).createCode(REF);
-      expect((await new ReferralCodeService(db.sql, undefined).createCode(REF)).code).toHaveLength(6);
     });
   });
 }

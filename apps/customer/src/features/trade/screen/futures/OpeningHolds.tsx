@@ -71,6 +71,8 @@ export function useOpeningHolds({
   );
   return {
     ticks,
+    /** Something here has to be ticked, or was. */
+    asks: needsTier || needsLoss || coolWarn !== null || tradesWarn !== null,
     waits:
       tier === 'unread' ||
       (needsTier && !tierTick.accepted) ||

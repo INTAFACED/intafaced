@@ -29,8 +29,8 @@ import { shownStamp } from './clock.mjs';
 // Numbers: the agent's own cap is 1 USDT per session; the person sets 0.012 per call, 0.02 per session and 5 a month.
 // One run's worst case on the stack's test engine is just over 0.01024 USDT (2048 output tokens at 5 per million, plus
 // its input at 1 per million), so one fits the per-call cap and two together pass the per-session cap.
-// A lower limit counts at once. A higher one (#2, #6) counts only after the person confirms it with their TEST passkey,
-// held by the browser's virtual authenticator, so this file runs on the passkey origin.
+// A lower limit counts at once. An agent's first limits, and a higher one (#2, #6), count only after the person confirms
+// them with their TEST passkey, held by the browser's virtual authenticator, so this file runs on the passkey origin.
 // #7's blank rate: svc-agents is restarted with the stack's LOCAL TEST rates off (LOCAL_STACK_AGENTS_RATES=off) in a
 // try/finally, so the refusal runs in the app with the rate named.
 /**
@@ -113,14 +113,14 @@ async function atPartner(who, usdt) {
   return who;
 }
 /**
- * Confirms a higher limit with the person's passkey: the page shows `change`, and `unchanged` reads that nothing is stored
- * before they confirm.
+ * Confirms limits with the person's passkey: the page shows `changes`, and `unchanged` reads that nothing is stored before
+ * they confirm.
  */
-async function confirmHigher(page, change, unchanged) {
+async function confirmLimits(page, changes, unchanged) {
   const asked = main(page).getByTestId('own-agent__looser');
-  await expect(asked.getByRole('listitem')).toHaveText([change]);
+  await expect(asked.getByRole('listitem')).toHaveText(changes);
   await unchanged();
-  await test.info().attach('a higher limit waits', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+  await test.info().attach('limits wait', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   await asked.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   await expect(asked).toHaveCount(0);
 }
@@ -137,27 +137,33 @@ async function setAgentCap(page, cap, whenAsked = null) {
   await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
 }
 
+/** The journey's limits (0.012 per call, 0.02, 5 a month) as the first ones of a new agent, which the person confirms once. */
+async function firstLimits(page, who, name) {
+  const field = (label) => limits(page).getByRole('textbox', { name: label });
+  await field(/^Per call/).fill('0.012');
+  await field(/^Per session/).fill('0.02');
+  await field(/^Per month/).fill('5');
+  await limits(page).getByRole('button', { name: 'Save limits' }).click();
+  await confirmLimits(page, ['Per call: 0.012 USDT', 'Per session: 0.02 USDT', 'Per month: 5 USDT'], async () => {
+    const [agent] = (await ownRead(who, 'list', { limit: 50 })).filter((row) => row.name === name);
+    expect(await ownRead(who, 'limits.get', { id: agent.id })).toMatchObject({ limits: null });
+  });
+  await expect(limits(page).getByRole('status')).toHaveText('Limits saved.');
+}
 /**
- * A fresh TEST person's own agent, opened on Limits with the journey's caps saved (0.012 per call, 0.02, 5 a month).
- * `signedIn` keeps the browser's sign-in as it is (a step that already signed in and set up more).
+ * A fresh TEST person's own agent, opened on Limits with the journey's limits saved.
+ * `signedIn` keeps the browser as it is: a step that already signed in and gave the person a passkey.
  */
 async function ownAgentWithLimits(page, who, { signedIn = false } = {}) {
-  if (!signedIn) await signIn(page, who);
+  if (!signedIn) {
+    await browserHoldsPasskey(page, (await testPasskey(await api(who))).saved());
+    await signIn(page, who);
+  }
   await createOwnAgent(page);
   await page.goto('/agents');
   await main(page).getByRole('link', { name: OWN_AGENT, exact: true }).click(UNBUILT);
   await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
-  await limits(page)
-    .getByRole('textbox', { name: /^Per call/ })
-    .fill('0.012');
-  await limits(page)
-    .getByRole('textbox', { name: /^Per session/ })
-    .fill('0.02');
-  await limits(page)
-    .getByRole('textbox', { name: /^Per month/ })
-    .fill('5');
-  await limits(page).getByRole('button', { name: 'Save limits' }).click();
-  await expect(limits(page).getByRole('status')).toHaveText('Limits saved.');
+  await firstLimits(page, who, OWN_AGENT);
 }
 /**
  * The person's own bank spaces through Edge. Moving USDT from the main space into a savings pot is a real outflow: it
@@ -245,11 +251,7 @@ test(`${J} #2 sets a per-call, a per-session and a per-period cap: the lower of 
   const ownRuns = async (status) =>
     (await ownRead(agents.account(), 'runs', { id: agent.id, limit: 50 })).filter((row) => row.status === status);
   const field = (name) => limits(page).getByRole('textbox', { name });
-  await field(/^Per call/).fill('0.012');
-  await field(/^Per session/).fill('0.02');
-  await field(/^Per month/).fill('5');
-  await limits(page).getByRole('button', { name: 'Save limits' }).click();
-  await expect(limits(page).getByRole('status')).toHaveText('Limits saved.');
+  await firstLimits(page, agents.account(), OWN_AGENT);
   // The agent's own stored cap is 1 per session; the person's 0.02 is lower, so 0.02 applies.
   await expect(limits(page).getByTestId('agent-cap')).toHaveText('The agent’s own cap per session: 1 USDT.');
   await expect(limits(page).getByTestId('effective-per-session')).toHaveText('0.02 USDT applies');
@@ -307,7 +309,7 @@ test(`${J} #2 sets a per-call, a per-session and a per-period cap: the lower of 
   // Raised back to 1, which the person confirms, their 0.02 is the lower again, and a run whose worst case is within it is
   // admitted.
   await setAgentCap(page, '1', () =>
-    confirmHigher(page, 'Spend cap per session: from 0.01 USDT to 1 USDT', async () =>
+    confirmLimits(page, ['Spend cap per session: from 0.01 USDT to 1 USDT'], async () =>
       expect(await stored()).toMatchObject({ agentCap: '0.01', effectivePerSession: '0.01' }),
     ),
   );
@@ -529,7 +531,9 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   // second TEST person with 0.005 USDT at the partner, the same kind of agent and limits: one run's worst case is above
   // the balance.
   const poor = await partnerPerson(page, 'ag02p', '0.005');
-  await ownAgentWithLimits(page, poor);
+  await signIn(page, poor);
+  await addPasskey(page);
+  await ownAgentWithLimits(page, poor, { signedIn: true });
   await expect(main(page).getByRole('form', { name: 'Payment method' }).getByTestId('payment-method')).toContainText(
     'No payment method chosen',
   );
@@ -763,14 +767,13 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // A fourth TEST person with 1 USDT at the TEST partner bank and the same agent, with 0.1 per session so two runs fit
   // one session at once.
   const capped = await partnerPerson(page, 'ag02h', '1');
-  await browserHoldsPasskey(page, (await testPasskey(await api(capped))).saved());
   await ownAgentWithLimits(page, capped);
   const [agent] = (await ownRead(capped, 'list', { limit: 50 })).filter((row) => row.name === OWN_AGENT);
   await limits(page)
     .getByRole('textbox', { name: /^Per session/ })
     .fill('0.1');
   await limits(page).getByRole('button', { name: 'Save limits' }).click();
-  await confirmHigher(page, 'Per session: from 0.02 USDT to 0.1 USDT', async () =>
+  await confirmLimits(page, ['Per session: from 0.02 USDT to 0.1 USDT'], async () =>
     expect(await ownRead(capped, 'limits.get', { id: agent.id })).toMatchObject({ limits: { perSession: '0.02' } }),
   );
   await expect(limits(page).getByRole('status')).toHaveText('Limits saved.');
@@ -844,7 +847,7 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // what it cost keeps the month at or under the limit.
   const roomy = fromUnits(toUnits(afterAlert.spent) + toUnits('0.02'));
   await saveHardLimit(roomy, () =>
-    confirmHigher(page, `Hard limit for the month: from ${tight} USDT to ${roomy} USDT`, async () =>
+    confirmLimits(page, [`Hard limit for the month: from ${tight} USDT to ${roomy} USDT`], async () =>
       expect(await usageLimits()).toMatchObject({ hardLimit: tight }),
     ),
   );
@@ -956,17 +959,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
   await page.goto('/agents');
   await main(page).getByRole('link', { name: SECOND, exact: true }).click();
   await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
-  await limits(page)
-    .getByRole('textbox', { name: /^Per call/ })
-    .fill('0.012');
-  await limits(page)
-    .getByRole('textbox', { name: /^Per session/ })
-    .fill('0.02');
-  await limits(page)
-    .getByRole('textbox', { name: /^Per month/ })
-    .fill('5');
-  await limits(page).getByRole('button', { name: 'Save limits' }).click();
-  await expect(limits(page).getByRole('status')).toHaveText('Limits saved.');
+  await firstLimits(page, user, SECOND);
   await runAndClose(page);
 
   // Exact sums in scaled units, never floats: each cell is a decimal string such as "0.00012345 USDT".

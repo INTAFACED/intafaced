@@ -8,6 +8,7 @@ import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type Ven
 import { AsOfLine, Known, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 import { PracticeMark } from '../../../shared/PracticeMark';
+import { useKeyboardStart, useStood } from './keyboard-start';
 import { PricesAway } from './PricesAway';
 import { usePricesAway } from './prices-away';
 import { moneyUnit } from './own-step';
@@ -92,6 +93,8 @@ export function ReviewDialog({
   ring = null,
   onRingEnd,
   priceExpired,
+  byKey = false,
+  warned = false,
   onFeeApproved,
   onConfirm,
   onClose,
@@ -114,6 +117,9 @@ export function ReviewDialog({
   ring?: 'buy' | 'sell' | null;
   onRingEnd?: () => void;
   priceExpired?: () => boolean;
+  /** Enter on a typed line opened it, so the next Enter sends, as soon as nothing in it has to be read or ticked first (`warned`). */
+  byKey?: boolean;
+  warned?: boolean;
   onFeeApproved?: () => void;
   onConfirm: () => void;
   onClose: () => void;
@@ -160,6 +166,15 @@ export function ReviewDialog({
     if ((await approve()) && open.current) onFeeApproved?.();
   }
 
+  const blocked =
+    approved === null ||
+    busy ||
+    confirmDisabled ||
+    away !== null ||
+    (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed');
+  const stood = useStood(byKey);
+  const start = useKeyboardStart(byKey, stood && !blocked && !warned && approved === true);
+
   const actions = (
     <>
       {approved === false ? (
@@ -173,13 +188,8 @@ export function ReviewDialog({
       <div className="lt-row">
         <Button
           tone={approved === false ? 'secondary' : 'primary'}
-          disabled={
-            approved === null ||
-            busy ||
-            confirmDisabled ||
-            away !== null ||
-            (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-          }
+          disabled={blocked}
+          {...start.send}
           onClick={() => void confirm()}
           data-lit-ring={ring ?? undefined}
           onAnimationEnd={(e) => {
@@ -208,7 +218,7 @@ export function ReviewDialog({
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
     >
-      <div data-testid="venue-review" data-order-first={orderFirst || undefined} className="lt-stack">
+      <section data-testid="venue-review" data-order-first={orderFirst || undefined} className="lt-stack" {...start.review}>
         {!orderFirst && beforeConfirm ? actions : null}
         <dl className="lt-kv">
           {orderFirst ? extra : null}
@@ -270,7 +280,7 @@ export function ReviewDialog({
         <AsOfLine asOf={preview.asOf} />
         {!orderFirst && beforeConfirm ? null : actions}
         {after}
-      </div>
+      </section>
     </Sheet>
   );
 }

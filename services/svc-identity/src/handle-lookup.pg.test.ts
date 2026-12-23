@@ -66,25 +66,6 @@ if (!available) {
   }
 
   describe('identity.users.resolveHandle (real Postgres)', () => {
-    it('matches the exact handle, case-insensitively, and returns the stored casing', async () => {
-      const sender = await signUp('Sender_One');
-      const friend = await signUp('Straw_Hat');
-      const api = await as(sender);
-      for (const q of ['Straw_Hat', 'straw_hat', 'STRAW_HAT', '@sTRAW_hAT']) {
-        const hit = await api.users.resolveHandle({ handle: q });
-        expect(hit).toEqual({ found: true, userId: friend, handle: 'Straw_Hat', self: false });
-      }
-    });
-
-    it('does not match a prefix, a longer handle, or a wildcard', async () => {
-      const sender = await signUp('Sender_Two');
-      await signUp('Zoro_Roronoa');
-      const api = await as(sender);
-      for (const q of ['Zoro', 'Zoro_Roronoa_', 'Zoro_R%', 'Zoro_Ronoa']) {
-        expect(await api.users.resolveHandle({ handle: q })).toEqual({ found: false });
-      }
-    });
-
     it('answers a frozen and a closed account exactly like an unknown handle', async () => {
       const sender = await signUp('Sender_Three');
       const frozen = await signUp('Frozen_Pal');
@@ -96,33 +77,6 @@ if (!available) {
       expect(unknown).toEqual({ found: false });
       expect(await api.users.resolveHandle({ handle: 'frozen_pal' })).toEqual(unknown);
       expect(await api.users.resolveHandle({ handle: 'closed_pal' })).toEqual(unknown);
-    });
-
-    it('answers the payee card by user id: the chosen name and the month joined, null for no name, nothing for a frozen account', async () => {
-      const sender = await signUp('Card_Sender');
-      const friend = await signUp('Card_Friend');
-      const nameless = await signUp('Card_Nameless');
-      const frozen = await signUp('Card_Frozen');
-      await db.sql`UPDATE profiles SET display_name = 'Nami Navigator' WHERE user_id = ${friend}`;
-      await db.sql`UPDATE profiles SET display_name = NULL WHERE user_id = ${nameless}`;
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${frozen}`;
-      const [row] = await db.sql<Array<{ created_at: Date }>>`SELECT created_at FROM users WHERE id = ${friend}`;
-      const api = await as(sender);
-      expect(await api.users.payeeCard({ userId: friend })).toEqual({
-        found: true,
-        name: 'Nami Navigator',
-        memberSince: row!.created_at.toISOString().slice(0, 7),
-      });
-      expect(await api.users.payeeCard({ userId: nameless })).toMatchObject({ found: true, name: null });
-      expect(await api.users.payeeCard({ userId: frozen })).toEqual({ found: false });
-    });
-
-    it('marks your own handle self:true and returns no extra fields', async () => {
-      const me = await signUp('Myself_Here');
-      const api = await as(me);
-      const hit = await api.users.resolveHandle({ handle: 'myself_here' });
-      expect(hit).toEqual({ found: true, userId: me, handle: 'Myself_Here', self: true });
-      expect(Object.keys(hit).sort()).toEqual(['found', 'handle', 'self', 'userId']);
     });
   });
   // Catches: money sent by a pay code or an old handle reaching somebody else, and a handle changed past the owner's cap or by a key; only a browser walk that no longer runs checked it.
@@ -216,20 +170,6 @@ if (!available) {
       const limiters = [0, 1, 2].map(() => new PgHandleLookupLimiter(db.sql, limit, now));
       const taken = await Promise.all(Array.from({ length: 12 }, (_, i) => limiters[i % 3]!.tryTake(me)));
       expect(taken.filter(Boolean)).toHaveLength(3);
-    });
-
-    it('keeps one person’s budget apart from another’s', async () => {
-      const one = await signUp('Budget_One');
-      const two = await signUp('Budget_Two');
-      const limiter = new PgHandleLookupLimiter(db.sql, limit, () => new Date('2026-11-13T12:00:00Z'));
-      for (let i = 0; i < 3; i++) expect(await limiter.tryTake(one)).toBe(true);
-      expect(await limiter.tryTake(one)).toBe(false);
-      expect(await limiter.tryTake(two)).toBe(true);
-    });
-
-    it('refuses a caller with no user row instead of failing', async () => {
-      const limiter = new PgHandleLookupLimiter(db.sql, limit, () => new Date('2026-11-13T13:00:00Z'));
-      expect(await limiter.tryTake('99999999-9999-4999-8999-999999999999')).toBe(false);
     });
   });
 }

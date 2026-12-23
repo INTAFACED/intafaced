@@ -5,6 +5,7 @@ import { shownOnDesk } from '../../venue/send-memory';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import type { CloseQuote } from './FlattenReviewSheet';
+import { parseAmount } from '../../../../shared/money';
 
 const QUOTE_MAX_MS = 3_000;
 
@@ -78,6 +79,18 @@ export const lostClosesOf = (owner: string, row: Row): readonly LostClose[] => l
 function putLost(owner: string, row: Row, next: readonly LostClose[]): void {
   if (next.length > 0) lostCloses.set(rowOf(owner, row), next);
   else lostCloses.delete(rowOf(owner, row));
+  for (const watcher of lostWatchers) watcher();
+}
+
+/**
+ * The venue lists every position this owner has open. A lost close whose position is not among them was asked for one that is gone, so
+ * it ends here: a new position on the same market and side is closed by its own size.
+ */
+export function endLostClosesOfGone(owner: string, open: readonly VenuePosition[]): void {
+  const held = new Set(open.filter((one) => parseAmount(one.size) > 0n).map((one) => rowOf(owner, one)));
+  const gone = [...lostCloses.keys()].filter((key) => key.startsWith(`${owner}:`.toLowerCase()) && !held.has(key));
+  if (gone.length === 0) return;
+  for (const key of gone) lostCloses.delete(key);
   for (const watcher of lostWatchers) watcher();
 }
 

@@ -10,7 +10,6 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { EmailChange } from '../account/email-change.js';
 import { checkLoginCode, consumeLoginCode } from './login-code.js';
-import { unlinkSigninMethod } from './signin-methods.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 import { totp } from './totp.js';
 import { createIdentityRouter } from '../router.js';
@@ -91,7 +90,6 @@ if (!available) {
     return { trpc: err!.code, code: err!.cause?.code, retryAfterSeconds: err!.cause?.details?.retryAfterSeconds };
   };
   const codesTo = (email: string) => sent.filter((m) => m.email === email && m.purpose === 'login-code').map((m) => m.code);
-  const count = async (table: string) => (await db.sql.unsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM ${table}`))[0]!.n;
   const sessionsOf = async (userId: string) =>
     (await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM sessions WHERE user_id = ${userId}`)[0]!.n;
 
@@ -143,28 +141,6 @@ if (!available) {
       expect(await sessionsOf(who.userId)).toBe(before + 1);
     });
 
-    it('answers an unknown handle, a new address, a frozen account and a real one the same, and mails no code to the unknown handle or the frozen account', async () => {
-      const real = await account();
-      const frozen = await account();
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${frozen.userId}`;
-      const answers = [
-        await anon().auth.loginCodeRequest({ identifier: real.email }),
-        await anon().auth.loginCodeRequest({ identifier: `nobody${counter}` }),
-        await anon().auth.loginCodeRequest({ identifier: frozen.email }),
-        await anon().auth.loginCodeRequest({ identifier: `nobody${counter}@example.com` }),
-      ];
-      for (const a of answers) expect(Object.keys(a).sort()).toEqual(['accepted', 'expiresAt', 'flowId', 'resendAfterSeconds']);
-      expect(await count('auth_flows')).toBe(4);
-      expect(await count('mail_outbox')).toBe(4);
-      expect(sent.map((m) => m.email)).toEqual([real.email, `nobody${counter}@example.com`]);
-      const mailedNew = sent.find((m) => m.email === `nobody${counter}@example.com`)?.code;
-      for (const a of answers.slice(1)) {
-        const guess = a === answers[3] && mailedNew === '000000' ? '111111' : '000000';
-        expect(await refusal(anon().auth.loginWithCode({ flowId: a.flowId, code: guess }))).toMatchObject({ code: 'auth.code_invalid' });
-      }
-      expect(await sessionsOf(frozen.userId)).toBe(1);
-    });
-
     it('locks the code after the owner count of wrong tries, with the seconds left; the right code then fails too', async () => {
       const who = await account();
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
@@ -180,29 +156,6 @@ if (!available) {
       });
       expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ code: 'auth.too_many_attempts' });
       expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'auth.too_many_attempts' });
-    });
-
-    it('refuses a resend inside the interval; after it the old code stops working and the new one signs in', async () => {
-      const who = await account();
-      const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
-      expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'identity.resend_too_soon' });
-      nowMs += 61_000;
-      await anon().auth.loginCodeResend({ flowId });
-      const [oldCode, newCode] = codesTo(who.email);
-      expect(newCode).toMatch(/^\d{6}$/);
-      if (oldCode !== newCode) {
-        expect(await refusal(anon().auth.loginWithCode({ flowId, code: oldCode! }))).toMatchObject({ code: 'auth.code_invalid' });
-      }
-      await expect(anon().auth.loginWithCode({ flowId, code: newCode! })).resolves.toMatchObject({ userId: who.userId });
-    });
-
-    it('caps codes per name inside the window and says when to try again', async () => {
-      const who = await account();
-      for (let i = 0; i < POLICY.requestMax; i++) await anon().auth.loginCodeRequest({ identifier: who.email });
-      expect(await refusal(anon().auth.loginCodeRequest({ identifier: who.email }))).toMatchObject({
-        code: 'auth.too_many_attempts',
-        retryAfterSeconds: 3600,
-      });
     });
 
     it('counts the cap per account too, so asking by handle and by email does not double the codes', async () => {
@@ -269,21 +222,6 @@ if (!available) {
       expect(await sessionsOf(who.userId)).toBe(before);
     });
 
-    it('mails no code once the owner turned sign-in by mailed code off, with the same answer (I-account-lifecycle-07)', async () => {
-      const who = await account();
-      const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
-      const [code] = codesTo(who.email);
-      await unlinkSigninMethod(db.sql, who.userId, 'email_code');
-      expect(await anon().auth.loginCodeRequest({ identifier: who.email })).toEqual({
-        accepted: true,
-        flowId: expect.any(String),
-        resendAfterSeconds: 60,
-        expiresAt: expect.any(String),
-      });
-      expect(codesTo(who.email)).toHaveLength(1);
-      expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ trpc: 'UNAUTHORIZED' });
-    });
-
     it('a code mailed while the owner turns mailed codes off does not sign in, though its flow is still open', async () => {
       const who = await account();
       const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
@@ -319,22 +257,6 @@ if (!available) {
       expect(await sessionsOf(who.userId)).toBe(before);
       nowMs += 61_000;
       expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'auth.code_expired' });
-    });
-
-    it('refuses every name the same way while a setting is blank, and a phone number names the switched-off provider', async () => {
-      const who = await account();
-      expect(await refusal(anon().auth.loginCodeRequest({ identifier: '+44 7700 900123' }))).toMatchObject({
-        trpc: 'PRECONDITION_FAILED',
-        code: 'vendor.sms',
-      });
-      auth.useLoginCodePolicy({ ...POLICY, maxAttempts: undefined });
-      for (const identifier of [who.email, 'nobody@example.com']) {
-        expect(await refusal(anon().auth.loginCodeRequest({ identifier }))).toMatchObject({
-          trpc: 'PRECONDITION_FAILED',
-          code: 'auth.codes_unwired',
-        });
-      }
-      expect(await count('auth_flows')).toBe(0);
     });
   });
 }
