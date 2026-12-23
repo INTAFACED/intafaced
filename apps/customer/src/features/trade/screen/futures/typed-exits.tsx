@@ -8,7 +8,9 @@ import { heldRowId, useCloseMany, type HeldRow } from '../../positions/close-man
 import { positionsCopy } from '../../positions/positions-copy';
 import type { VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import { deskName } from '../../venue/desk-name';
+import { TypedLine, useKeyboardRest } from '../../venue/keyboard-start';
 import { useVenueAccount, useVenueActions, type RunAction } from '../../venue/VenueKit';
+import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import { BreakevenReview } from './BreakevenReview';
 import { reverseWorstPrice } from './close-prices';
@@ -16,6 +18,8 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { useBreakeven } from './use-breakeven';
 import { ProtectDialog, ReverseDialog } from './VenueProtect';
 import { stopKindOn } from './venue-protect-logic';
+import { waitsToOpen } from './waiting-orders';
+import { OrdersThatStay } from './WaitingOrdersRow';
 
 /** "stop to entry", alone or behind "half off": the desk's own break-even, with its review and its answer in one window. */
 export function BreakevenTyped({
@@ -44,6 +48,7 @@ export function BreakevenTyped({
     closeSlippageBps,
   });
   const { review } = breakeven;
+  const rest = useKeyboardRest();
   const [asked] = useState({ symbol, closes });
   const open = () => breakeven.run(asked.symbol, 'typed', asked.closes);
   useWhenSet(asked, open);
@@ -63,13 +68,15 @@ export function BreakevenTyped({
       closeLang={languageFor('closeDialog')}
       testId="breakeven-typed"
     >
-      {note ? (
-        <BreakevenAnswer note={note} openOrders={null} again={open} />
-      ) : (
-        <p className="lt-quiet" role={review.problem ? 'alert' : 'status'}>
-          {review.problem ?? t(sending ? 'Typed sending' : 'Typed reading')}
-        </p>
-      )}
+      <section className="lt-stack" {...rest}>
+        {note ? (
+          <BreakevenAnswer note={note} openOrders={null} again={open} />
+        ) : (
+          <p className="lt-quiet" role={review.problem ? 'alert' : 'status'}>
+            {review.problem ?? t(sending ? 'Typed sending' : 'Typed reading')}
+          </p>
+        )}
+      </section>
     </Sheet>
   );
 }
@@ -153,14 +160,24 @@ export function CloseManyTyped({
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
   const venue = { id: status.venue.id, name: status.venue.displayName };
+  const [cancelling, setCancelling] = useState<{ asked: CancelAsk; market: VenueMarket } | null>(null);
+  const { data: orders, failure: ordersUnread } = account.openOrders;
+  const marketOf = (symbol: string) => perps.find((market) => market.symbol === symbol);
+  const opensAgain = orders?.value.filter((order) => waitsToOpen(order) && marketOf(order.symbol) && !ask.spares.includes(order.symbol));
+  const coinsOf = [...new Set(opensAgain?.map((order) => deskName(marketOf(order.symbol)!.baseAsset)))].join(', ');
+  const cancelThose = (ids: readonly string[]) => {
+    const market = opensAgain?.[0] && marketOf(opensAgain[0].symbol);
+    if (market) setCancelling({ asked: { kind: 'cancel', name: coinsOf, ids }, market });
+  };
   const title = t(ask.keeps === null ? 'closeAllTitle' : 'closeSomeTitle');
+  const rest = useKeyboardRest();
   const closes = useCloseMany({
     owner,
     run,
     deskVenueId: venue.id,
     venues: [venue],
     held: heldOn(venue, account.positions.data?.value ?? null),
-    marketOf: (_venueId, symbol) => perps.find((market) => market.symbol === symbol),
+    marketOf: (_venueId, symbol) => marketOf(symbol),
     builder: status.builder,
     closeSlippageBps: status.closeSlippageBps ?? null,
     words: {
@@ -172,6 +189,13 @@ export function CloseManyTyped({
       approve: (on, fee) => t('closeAllApprove', { venue: on.name, fee }),
     },
     testId: 'typed-close-many',
+    stays: {
+      reading: orders === null,
+      says:
+        opensAgain || ordersUnread ? (
+          <OrdersThatStay orders={opensAgain ?? null} coins={coinsOf} onCancel={(status.cancelsPerAction ?? 0) < 1 ? null : cancelThose} />
+        ) : null,
+    },
     onDone: account.reload,
   });
   useWhenSet(ask, ({ legs }) => closes.open(legs.map((leg) => heldRowId({ venue, position: leg }))));
@@ -179,7 +203,26 @@ export function CloseManyTyped({
   if (closes.reviewing && !reviewed) setReviewed(true);
   const wavedAway = reviewed && !closes.reviewing && closes.stage === 'idle' && !closes.answering;
   useWhenSet(wavedAway ? true : null, onClose);
-  if (closes.reviewing) return closes.view;
+  if (closes.reviewing)
+    return (
+      <>
+        {closes.view}
+        {cancelling ? (
+          <TypedLine.Provider value={false}>
+            <CancelAsked
+              status={status}
+              market={cancelling.market}
+              markets={perps}
+              owner={owner}
+              run={run}
+              account={account}
+              asked={cancelling.asked}
+              onClose={() => setCancelling(null)}
+            />
+          </TypedLine.Provider>
+        ) : null}
+      </>
+    );
   return (
     <Sheet
       open
@@ -190,7 +233,9 @@ export function CloseManyTyped({
       closeLang={languageFor('closeDialog')}
       testId="typed-close-many"
     >
-      <div className="lt-stack">{closes.view}</div>
+      <section className="lt-stack" {...rest}>
+        {closes.view}
+      </section>
     </Sheet>
   );
 }

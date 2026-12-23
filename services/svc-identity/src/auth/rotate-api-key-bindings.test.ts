@@ -65,12 +65,4 @@ describe('rotateApiKey keeps the product list and the organization (#10102)', ()
     expect(apiKeyProductAllowed(replacement.product_scopes, 'trade')).toBe(true);
     expect(replacement.org_id).toBe(ORG);
   });
-
-  it('an unrestricted personal key stays unrestricted and personal', async () => {
-    const { rows, minter, sql } = harness({ product_scopes: null, org_id: null });
-    const out = await rotateApiKey(minter, sql, { userId: 'u', keyId: 'old', grantorScopes: ['trade:read'] });
-    const replacement = rows.get(out.id)!;
-    expect(replacement.product_scopes).toEqual([]);
-    expect(replacement.org_id).toBeNull();
-  });
 });

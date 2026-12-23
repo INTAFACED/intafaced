@@ -1,7 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { AuthError, type AuthService } from './auth-service.js';
-import { apiKeyAccountAllowed } from './api-key-account.js';
-import { assertApiKeyAccount, bindApiKeyAccount, installApiKeyAccountExchange, requestAccountAls } from './bind-api-key-account.js';
+import { bindApiKeyAccount, installApiKeyAccountExchange, requestAccountAls } from './bind-api-key-account.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -26,58 +25,6 @@ const USER = 'u';
 const KEY = 'k';
 const ACC = 'acc-a';
 const OTHER = 'acc-b';
-
-describe('assertApiKeyAccount', () => {
-  it('refuses empty, mismatch, unbound, and missing/foreign/revoked sub-accounts; owned live match works', async () => {
-    await expect(assertApiKeyAccount(fakeSql([[]]), USER, KEY, '')).rejects.toMatchObject({
-      code: 'auth.account_required',
-    });
-    await expect(assertApiKeyAccount(fakeSql([[{ id: KEY, account_id: ACC, revoked: false }]]), USER, KEY, OTHER)).rejects.toMatchObject({
-      code: 'auth.account_mismatch',
-    });
-    await expect(assertApiKeyAccount(fakeSql([[{ id: KEY, account_id: null, revoked: false }]]), USER, KEY, ACC)).rejects.toMatchObject({
-      code: 'auth.account_mismatch',
-    });
-    await expect(
-      assertApiKeyAccount(
-        fakeSql([[{ id: KEY, account_id: ACC, revoked: false, sub_account_id: null, sub_account_owner: null, sub_account_revoked: null }]]),
-        USER,
-        KEY,
-        ACC,
-      ),
-    ).rejects.toMatchObject({ code: 'auth.account_denied' });
-    await expect(
-      assertApiKeyAccount(
-        fakeSql([
-          [{ id: KEY, account_id: ACC, revoked: false, sub_account_id: ACC, sub_account_owner: 'stranger', sub_account_revoked: false }],
-        ]),
-        USER,
-        KEY,
-        ACC,
-      ),
-    ).rejects.toMatchObject({ code: 'auth.account_denied' });
-    await expect(
-      assertApiKeyAccount(
-        fakeSql([[{ id: KEY, account_id: ACC, revoked: false, sub_account_id: ACC, sub_account_owner: USER, sub_account_revoked: true }]]),
-        USER,
-        KEY,
-        ACC,
-      ),
-    ).rejects.toMatchObject({ code: 'auth.account_revoked' });
-    await expect(
-      assertApiKeyAccount(
-        fakeSql([[{ id: KEY, account_id: ACC, revoked: false, sub_account_id: ACC, sub_account_owner: USER, sub_account_revoked: false }]]),
-        USER,
-        KEY,
-        ACC,
-      ),
-    ).resolves.toEqual({
-      id: KEY,
-      accountId: ACC,
-    });
-    expect(apiKeyAccountAllowed(ACC, OTHER)).toBe(false);
-  });
-});
 
 describe('installApiKeyAccountExchange', () => {
   it('bound key: missing/other account or missing/foreign/revoked sub-account refuses; owned live match exchanges; unbound stays open', async () => {

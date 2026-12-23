@@ -527,10 +527,17 @@ interface FillPart {
 export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   venue: UserVenueDescriptor;
   readonly switches: SimSwitches;
+  private subAccountVolumeRule: UserVenueSubAccountOpening['volumeRule'] = null;
   private readonly stakingTest = { rewardRateUnpublished: false, tiersUnpublished: false };
 
   declareAgentPermissionReach(reach: AgentPermissionReach): void {
     this.venue = { ...this.venue, agentPermissionReach: reach };
+  }
+  /** TEST: the volume this venue asks for before it opens a sub-account, and what it counts for every owner. */
+  declareSubAccountVolume(rule: UserVenueSubAccountOpening['volumeRule']): void {
+    const { subAccountVolume: _dropped, ...rest } = this.venue;
+    this.venue = rule ? { ...rest, subAccountVolume: formatAmount(rule.neededVolume) } : rest;
+    this.subAccountVolumeRule = rule;
   }
   declareAmendsInPlace(on: boolean): void {
     const { amendsInPlace: _dropped, ...rest } = this.venue;
@@ -3347,7 +3354,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
     this.up();
     this.mainOnly(account);
-    return this.asOf({ volumeRule: null });
+    return this.asOf({ volumeRule: this.subAccountVolumeRule });
   }
 
   private isOpen(state: AccountState): boolean {

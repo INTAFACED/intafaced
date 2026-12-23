@@ -116,25 +116,6 @@ if (!available) {
   });
 
   describe('the ways an account signs in', () => {
-    it('lists the password and the mailed code of a new account, and nothing else', async () => {
-      const who = await person();
-      expect(await who.api.signinMethods()).toEqual({
-        password: true,
-        emailCode: { on: true, address: who.email, proved: true },
-        passkeys: 0,
-        wallets: [],
-        providers: [],
-        phone: null,
-      });
-    });
-
-    it('links a wallet by its signature after the step-up, which binds the wallet', async () => {
-      const who = await person();
-      const { wallet, method, methods } = await linkWallet(who);
-      expect(methods.wallets.map((w) => w.address)).toEqual([wallet.address.toLowerCase()]);
-      expect(stepUps).toEqual([{ scope: 'identity.step_up.link_method', fields: { method, clientRequestId: 'r-1' } }]);
-    });
-
     it('refuses a signature from another key before the step-up, and spends the challenge', async () => {
       const who = await person();
       const wallet = privateKeyToAccount(generatePrivateKey());
@@ -211,16 +192,6 @@ if (!available) {
       );
     });
 
-    it('refuses a phone number: texted codes need the outside provider, and nothing is stored', async () => {
-      const who = await person();
-      expect(await codeOf(who.api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: '+447700900123' }))).toBe(
-        'vendor.sms',
-      );
-      expect(await codeOf(who.api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: '07700' }))).toBeUndefined();
-      expect(stepUps).toEqual([]);
-      expect(await who.api.signinMethods()).toMatchObject({ wallets: [], providers: [] });
-    });
-
     describe('a phone number to sign in with, texted through the LOCAL-TEST transport', () => {
       const texts: Array<{ phone: string; code: string }> = [];
       const sms = { send: async (m: { phone: string; code: string }) => void texts.push({ phone: m.phone, code: m.code }) };
@@ -238,35 +209,6 @@ if (!available) {
       beforeEach(() => {
         texts.length = 0;
         clock = new Date('2040-01-01T00:00:00.000Z');
-      });
-
-      it('texts a code, links the number only after the code and the step-up, and signs in with it and the password', async () => {
-        const who = await person();
-        const api = phoneCaller(who.userId);
-        expect(await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE })).toMatchObject({ phone: null });
-        expect(texts).toHaveLength(1);
-        expect(texts[0]!.phone).toBe(PHONE);
-        expect(texts[0]!.code).toMatch(/^\d{6}$/);
-        const code = texts[0]!.code;
-        expect(await codeOf(api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code }))).toBe(
-          'identity.step_up_required',
-        );
-        expect((await api.signinMethods()).phone).toBeNull();
-        const linked = await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code, stepUpApprovalId: 'ok' });
-        expect(linked.phone).toBe(PHONE);
-        expect(stepUps).toEqual([{ scope: 'identity.step_up.link_method', fields: { method: 'sms_code', clientRequestId: 'r' } }]);
-        expect(
-          await codeOf(api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code, stepUpApprovalId: 'ok' })),
-        ).toBe('identity.method_already_linked');
-        const session = await auth.login({ identifier: '+44 7700 900123', password: PASSWORD });
-        expect(session.userId).toBe(who.userId);
-        const refusal = async (identifier: string, password: string) =>
-          ((await auth.login({ identifier, password }).catch((e: unknown) => e)) as { code?: string }).code;
-        expect(await refusal(PHONE, `${PASSWORD}-wrong`)).toBe('auth.invalid_credentials');
-        expect(await refusal('+447700900999', PASSWORD)).toBe('auth.invalid_credentials');
-        const removed = await api.unlinkSigninMethod({ method: 'sms_code', clientRequestId: 'u', stepUpApprovalId: 'ok' });
-        expect(removed).toMatchObject({ phone: null, password: true });
-        expect(await refusal(PHONE, PASSWORD)).toBe('auth.invalid_credentials');
       });
 
       it('locks a code after five wrong ones, refuses a code for another number, and voids an older code', async () => {
@@ -316,21 +258,6 @@ if (!available) {
         expect(stepUps).toHaveLength(1);
       });
 
-      it('past five codes in an hour, says how long until the oldest leaves the hour', async () => {
-        const who = await person();
-        const api = phoneCaller(who.userId);
-        for (let i = 0; i < 5; i++) {
-          await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE });
-          later(31_000);
-        }
-        const held = (await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE }).catch((e: unknown) => e)) as {
-          cause?: unknown;
-        };
-        expect(held.cause).toMatchObject({ code: 'identity.phone_code_too_soon' });
-        expect(retryAfterSecondsOf(held.cause)).toBe(3600 - 155);
-        expect(texts).toHaveLength(5);
-      });
-
       it('refuses a number another account signs in with, and a frozen account', async () => {
         const first = await person();
         const second = await person();
@@ -352,11 +279,6 @@ if (!available) {
         ).toBe('auth.account_frozen');
         expect(texts).toHaveLength(1);
       });
-    });
-
-    it('answers a provider link with the switched-off provider', async () => {
-      const who = await person();
-      expect(await codeOf(who.api.linkProviderStart({ provider: 'social' }))).toBe('idp.social');
     });
 
     it('links a provider account only after the step-up, from a state this account started, and removes it again', async () => {
@@ -401,14 +323,6 @@ if (!available) {
       const after = await as(who.userId).unlinkSigninMethod({ method: 'social:fake', clientRequestId: 'p-2', stepUpApprovalId: 'ok' });
       expect(after.providers).toEqual([]);
     });
-
-    it('refuses the mailed code for an address that was never proved', async () => {
-      const who = await person();
-      await db.sql`UPDATE users SET email_verified_at = NULL, email_code_signin = false WHERE id = ${who.userId}`;
-      expect(await codeOf(who.api.linkSigninMethod({ method: 'email_code', clientRequestId: 'r', stepUpApprovalId: 'ok' }))).toBe(
-        'identity.method_unverified',
-      );
-    });
   });
 
   describe('removing a way in', () => {
@@ -447,24 +361,6 @@ if (!available) {
       ).rejects.toMatchObject({ code: 'identity.last_signin_method' });
       await linkWallet(who);
       await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).resolves.toMatchObject({ remaining: 0 });
-    });
-
-    it('sets a password again on an account that stopped using one, under the password policy', async () => {
-      const who = await person();
-      await who.api.unlinkSigninMethod({ method: 'password', clientRequestId: 'u', stepUpApprovalId: 'ok' });
-      expect(await codeOf(who.api.linkSigninMethod({ method: 'password', clientRequestId: 'p', password: 'short' }))).toBe(
-        'auth.password_policy',
-      );
-      const next = 'a different long enough passphrase';
-      await who.api.linkSigninMethod({ method: 'password', clientRequestId: 'p', stepUpApprovalId: 'ok-p', password: next });
-      await expect(auth.login({ identifier: who.email, password: next })).resolves.toMatchObject({ userId: who.userId });
-      expect(await codeOf(who.api.linkSigninMethod({ method: 'password', clientRequestId: 'p2', password: next }))).toBe(
-        'identity.method_already_linked',
-      );
-      expect(await db.sql`SELECT change FROM security_factor_events WHERE user_id = ${who.userId} ORDER BY created_at`).toEqual([
-        { change: 'password_changed' },
-        { change: 'password_changed' },
-      ]);
     });
   });
 

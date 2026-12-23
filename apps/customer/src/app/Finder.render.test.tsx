@@ -16,6 +16,8 @@ import { useOneClickPressed } from '../shared/one-click-press';
 import { TopSearch, useHeldSearch } from './TopSearch';
 import { useLocation } from './location';
 import { VenueOwnerContext } from '../features/trade/venue/VenueKit';
+import { TestVenueProvider } from '../features/trade/venue/venue.testkit';
+import { takeDeskAsk } from '../shared/desk-ask';
 import Activity from '../features/money/screen/Activity';
 
 const FIXED_NOW = 1_797_206_400_000;
@@ -1117,5 +1119,89 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await settle(() => expect(dialog()!.textContent).toContain('Connect your trading wallet'));
     await typeInFinder('scalpx');
     await settle(() => expect(dialog()!.textContent).toContain('No results for "scalpx"'));
+  });
+
+  describe('Enter on a line whose price is still being read', () => {
+    const LINE = 'long eth risk $20 stop 3000';
+    const read = <T,>(value: T) => ({ data: value, failure: null, reload: () => undefined });
+    const dated = <T,>(value: T) => read({ asOf: '2026-12-14T00:00:00.000Z', value });
+    const known = (value: string) => ({ known: true, value });
+    const ETH = {
+      ...venueMarket('ETH-PERP', 'ETH'),
+      mark: known('3412'),
+      orderTypes: ['market', 'limit'],
+      makerFeeBps: known('1'),
+      takerFeeBps: known('3'),
+    };
+    async function draw(book: { bid: string; ask: string } | null) {
+      await act(async () =>
+        root.render(
+          <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+            <TestVenueProvider
+              owner={'0x' + 'ab'.repeat(20)}
+              account={{ balances: dated([]), positions: dated([]), openOrders: dated([]), fills: dated([]) }}
+              read={(_load: unknown, key: string | null) => {
+                if (key === 'venue-markets') return dated([ETH]);
+                if (key?.startsWith('best:') && book) return read({ ...dated(book).data, slippageCapBps: known('50') });
+                return read(null);
+              }}
+            >
+              <SearchHarness helpCap={null} />
+            </TestVenueProvider>
+          </TestSessionProvider>,
+        ),
+      );
+      await act(async () => undefined);
+    }
+    const says = () => dialog()?.querySelector('[data-testid="finder-say"]')?.textContent ?? '';
+    const press = (key: string) =>
+      act(async () => void searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    beforeEach(async () => {
+      const world = fetcher.getMockImplementation()!;
+      const status = {
+        enabled: true,
+        available: true,
+        venue: { id: 'venue-1', displayName: 'Primary venue', proofLevel: 'simulator' },
+        test: false,
+        chainId: 1,
+        builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0' },
+      };
+      fetcher.mockImplementation(async (url: string, init?: RequestInit) =>
+        String(url).includes('/venue/status') ? json(status) : world(url, init),
+      );
+      takeDeskAsk();
+      await draw(null);
+      await openViaKey();
+      await typeInFinder(LINE);
+      await vi.waitFor(async () => {
+        await act(async () => undefined);
+        expect(says()).toContain('Reading the price');
+      });
+    });
+
+    // Catches: an Enter pressed right after typing that is lost without a word, on every market whose price the desk hasn't read yet.
+    it('goes on by itself when the price is here, once', async () => {
+      await press('Enter');
+      await press('Enter');
+      expect(says()).toContain('This goes on by itself');
+      expect(takeDeskAsk()).toBeNull();
+      await draw({ bid: '3411', ask: '3412' });
+      expect(takeDeskAsk()).toMatchObject({ kind: 'order', symbol: 'ETH-PERP', side: 'buy', risk: '20', byKey: true });
+      expect(dialog()).toBeNull();
+    });
+
+    // Catches: that same Enter opening the review of a line that was changed since, or of one with a question still to answer.
+    it.each([
+      ['a changed line', () => typeInFinder('long eth risk $20 stop 3300')],
+      ['the same line, changed and put back', async () => (await typeInFinder(`${LINE}0`), typeInFinder(LINE))],
+      ['a line left with the arrow key', () => press('ArrowDown')],
+      ['a line that turned into a question', () => typeInFinder('long eth 3000')],
+    ])('never acts for %s', async (_name, change) => {
+      await press('Enter');
+      await change();
+      await draw({ bid: '3411', ask: '3412' });
+      expect(takeDeskAsk()).toBeNull();
+      expect(dialog()).not.toBeNull();
+    });
   });
 });

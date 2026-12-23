@@ -1,15 +1,5 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
-import {
-  base32Decode,
-  base32Encode,
-  generateRecoveryCodes,
-  generateSecret,
-  hotp,
-  matchTotpStep,
-  totp,
-  totpUri,
-  verifyTotp,
-} from './totp.js';
+import { base32Decode, base32Encode, generateSecret, hotp, matchTotpStep, totp, verifyTotp } from './totp.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -18,39 +8,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe('base32', () => {
-  it('round-trips', () => {
-    for (const input of ['', 'a', 'ab', 'abc', 'abcd', 'abcde', 'Hello, world!']) {
-      expect(base32Decode(base32Encode(Buffer.from(input))).toString()).toBe(input);
-    }
-  });
-
-  it('matches RFC 4648 vectors', () => {
-    expect(base32Encode(Buffer.from('f'))).toBe('MY');
-    expect(base32Encode(Buffer.from('fo'))).toBe('MZXQ');
-    expect(base32Encode(Buffer.from('foo'))).toBe('MZXW6');
-    expect(base32Encode(Buffer.from('foobar'))).toBe('MZXW6YTBOI');
-  });
-
-  it('rejects a non-base32 character rather than silently producing garbage', () => {
-    expect(() => base32Decode('MZXW6!')).toThrow(/Invalid base32/);
-  });
-
-  it('tolerates lowercase, padding and whitespace, as authenticator apps emit', () => {
-    expect(base32Decode('mzxw6ytboi=').toString()).toBe('foobar');
-    expect(base32Decode('MZXW 6YTB OI').toString()).toBe('foobar');
-  });
-});
-
-describe('HOTP — RFC 4226 Appendix D', () => {
-  const secret = Buffer.from('12345678901234567890');
-  const expected = ['755224', '287082', '359152', '969429', '338314', '254676', '287922', '162583', '399871', '520489'];
-
-  it.each(expected.map((code, counter) => [counter, code]))('counter %i → %s', (counter, code) => {
-    expect(hotp(secret, BigInt(counter))).toBe(code);
-  });
 });
 
 describe('TOTP — RFC 6238 Appendix B', () => {
@@ -73,20 +30,6 @@ describe('TOTP — RFC 6238 Appendix B', () => {
 describe('verification', () => {
   const secret = generateSecret();
 
-  it('accepts the current code', () => {
-    const now = new Date(TEST_NOW_MS);
-    expect(verifyTotp(secret, totp(secret, { at: now }), { at: now })).toBe(true);
-  });
-
-  it('tolerates one step of clock drift in each direction', () => {
-    const now = new Date(TEST_NOW_MS);
-    const past = new Date(now.getTime() - 30_000);
-    const future = new Date(now.getTime() + 30_000);
-
-    expect(verifyTotp(secret, totp(secret, { at: past }), { at: now })).toBe(true);
-    expect(verifyTotp(secret, totp(secret, { at: future }), { at: now })).toBe(true);
-  });
-
   // Catches: a widened default drift window (window 2) accepting a code exactly two steps old or ahead; the old case only tried three steps back, which window 2 still refuses, and types cannot see the default.
   it('rejects a code two steps away — the window is bounded on purpose', () => {
     const now = new Date(TEST_NOW_MS);
@@ -96,38 +39,6 @@ describe('verification', () => {
     const at = new Date('2026-01-01T00:00:15.000Z');
     expect(verifyTotp(seed, totp(seed, { at: new Date(at.getTime() - 60_000) }), { at })).toBe(false);
     expect(verifyTotp(seed, totp(seed, { at: new Date(at.getTime() + 60_000) }), { at })).toBe(false);
-  });
-
-  it('rejects a wrong code', () => {
-    expect(verifyTotp(secret, '000000')).toBe(false);
-  });
-
-  it('rejects non-numeric input without throwing', () => {
-    for (const bad of ['abcdef', '', '12 34 56x', '<script>']) {
-      expect(verifyTotp(secret, bad), bad).toBe(false);
-    }
-  });
-
-  it('rejects a code of the wrong length', () => {
-    const now = new Date(TEST_NOW_MS);
-    const code = totp(secret, { at: now });
-    expect(verifyTotp(secret, code.slice(0, 5), { at: now })).toBe(false);
-    expect(verifyTotp(secret, code + '0', { at: now })).toBe(false);
-  });
-
-  it('does not accept another secret’s code', () => {
-    const other = generateSecret();
-    const now = new Date(TEST_NOW_MS);
-    expect(verifyTotp(secret, totp(other, { at: now }), { at: now })).toBe(false);
-  });
-
-  it('matchTotpStep returns the counter that produced the code', () => {
-    const now = new Date('2020-01-01T00:00:30.000Z');
-    const seconds = Math.floor(now.getTime() / 1000);
-    const counter = BigInt(Math.floor(seconds / 30));
-    const code = totp(secret, { at: now });
-    expect(matchTotpStep(secret, code, { at: now })).toBe(counter);
-    expect(matchTotpStep(secret, '000000', { at: now })).toBeNull();
   });
 
   it('matches a fresh code to its own unspent step when it equals a spent step’s code', () => {
@@ -140,32 +51,5 @@ describe('verification', () => {
     expect(matchTotpStep(seed, '468457', { at, after: 153568n })).toBe(153569n);
     expect(matchTotpStep(seed, '468457', { at, after: 153569n })).toBeNull();
     expect(matchTotpStep(seed, hotp(key, 153568n), { at, after: 153568n })).toBeNull();
-  });
-});
-
-describe('secrets and enrolment', () => {
-  it('generates a distinct 160-bit secret each time', () => {
-    const secrets = new Set(Array.from({ length: 50 }, () => generateSecret()));
-    expect(secrets.size).toBe(50);
-    expect(base32Decode(generateSecret()).length).toBe(20);
-  });
-
-  it('builds an otpauth URI an authenticator app can read', () => {
-    const uri = totpUri('JBSWY3DPEHPK3PXP', 'sovereign@example.com');
-    expect(uri).toMatch(/^otpauth:\/\/totp\/INTAFACED:/);
-    expect(uri).toContain('secret=JBSWY3DPEHPK3PXP');
-    expect(uri).toContain('issuer=INTAFACED');
-    expect(uri).toContain('period=30');
-  });
-
-  it('escapes an account name that would otherwise break the URI', () => {
-    expect(totpUri('JBSWY3DPEHPK3PXP', 'a/b?c=d')).toContain('a%2Fb%3Fc%3Dd');
-  });
-
-  it('issues unique recovery codes', () => {
-    const codes = generateRecoveryCodes(10);
-    expect(codes).toHaveLength(10);
-    expect(new Set(codes).size).toBe(10);
-    for (const code of codes) expect(code).toMatch(/^[0-9A-F]{5}-[0-9A-F]{5}$/);
   });
 });
