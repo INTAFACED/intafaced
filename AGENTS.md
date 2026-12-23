@@ -12,8 +12,8 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3.
 5. **`main` stays protected and green.** Nobody pushes to it, bypasses a check or touches its ruleset. Whoever breaks it repairs it at once, and the beta takes only a version that passed everything.
 6. **Never skip, disable, quarantine or weaken a test or a safeguard, and never delete one to get a green light.** Fix a test that is wrong, and put the evidence in the pull request. A step about money that failed and then passed still counts as failed.
-7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. A merge is not a launch.
-8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A claim in a pull request comes with the output that shows it.
+7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. A merge is not a launch, and launch hardening has to pass before real money moves.
+8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A test stack holds only test data, never a real account or a real person's data. A claim in a pull request comes with the output that shows it.
 
 ## What the owner decided
 
@@ -33,6 +33,6 @@ You may push branches, open pull requests and delete files through one. One pull
 - Run the tests beside your change; CI runs the rest. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
 - Open the pull request ready, with squash auto-merge on. It lands by itself when CI and the one CI review pass; ask for no other review. A changed customer screen gets the label `design`, and somebody other than you looks at its pictures.
 - A red check: `node tooling/ci/why-red.mjs <PR>`. If it looks random, re-run it once; if it then passes, `node tooling/ci/open-flaky.mjs`. A step that moves a balance, sends a payment or handles an order is never waved through like that: find its cause first.
-- A new check has to pass on a good state and fail on a planted fault.
-- A 403 or 429 from GitHub means stop and wait for the reset it names.
+- A new check has to pass on a good state and fail on a planted fault, on every way in that it closes.
+- A 403 or 429 from GitHub means stop and wait for the reset it names; another account or token is no way around it.
 - A change that carries out a decision cites `project-state decision PR #N` on a line it adds.
