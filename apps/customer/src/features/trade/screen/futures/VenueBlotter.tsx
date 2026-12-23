@@ -14,6 +14,7 @@ import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
 import { lazyPart } from '../../../../shared/lazy-room';
+import { useHeldColumns } from '../../../../shared/held-columns';
 import { useWhenSet } from '../../../../shared/outside';
 import { usePractice } from '../../../../shared/practice';
 import { uiCopy } from '../../../../shared/ui-copy';
@@ -520,7 +521,9 @@ function PositionsTable({
     headAt: totalsAt,
     table: rowStop.at,
   });
-  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, rowStop.picked !== null || keeps.active);
+  const changing = rowStop.picked !== null || keeps.active;
+  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, changing);
+  const measureColumns = useHeldColumns(rowStop.at, changing);
   const pick = useRowPick(rowStop.picked ? [] : rows, symbolOf, symbolOf);
   const inView = useRowInView();
   const closeOf = (row: VenuePosition) => (
@@ -722,6 +725,7 @@ function PositionsTable({
       {...(summit ? still.holds : {})}
       {...rowStop.table}
       onKeyDownCapture={(event) => {
+        measureColumns();
         rowStop.table.onKeyDownCapture(event);
         if (!rowStop.picked) keeps.onKeyDownCapture(event);
       }}
