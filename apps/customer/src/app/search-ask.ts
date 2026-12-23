@@ -19,6 +19,8 @@ export { readNumber, type CoinWords };
 export type AskedAmount =
   { in: 'dollars'; amount: string } | { in: 'coins'; amount: string } | { in: 'either'; amount: string } | { in: 'share'; percent: number };
 export type AskedVenue = 'any' | 'futures' | 'spot';
+/** "My btc short": the side of the position that was named. Another one is never taken for it. */
+export type HeldSide = 'long' | 'short';
 
 export type SearchAsk =
   | {
@@ -30,8 +32,8 @@ export type SearchAsk =
       unread: readonly string[];
     }
   /** `every`: "all" or "everything" was said, and no side or coin that leaves some of it out. */
-  | { verb: 'close'; coin: string | null; percent: number; every?: true; unread: readonly string[] }
-  | { verb: 'stop'; coin: string | null; price: string | null; unread: readonly string[] }
+  | { verb: 'close'; coin: string | null; percent: number; side?: HeldSide; every?: true; unread: readonly string[] }
+  | { verb: 'stop'; coin: string | null; price: string | null; side?: HeldSide; unread: readonly string[] }
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
   | WaitAsk
@@ -425,18 +427,20 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
     }
   }
 
+  const said = (word: string) => pieces.some((piece) => piece.is === 'word' && piece.text === word);
+  const [long, short] = [said('long'), said('short')];
+  const named = long === short ? {} : { side: long ? ('long' as const) : ('short' as const) };
   switch (verb) {
     case 'cancel':
       return { verb, coin, side, unread };
     case 'close': {
-      const said = (set: ReadonlySet<string>) => pieces.some((piece) => piece.is === 'word' && set.has(piece.text));
-      const every = coin === null && percent === 100 && said(EVERYTHING) && !said(FUTURES_ONLY);
-      return { verb, coin, percent: percent ?? 100, ...(every ? { every } : {}), unread };
+      const every = coin === null && percent === 100 && [...EVERYTHING].some(said) && !long && !short;
+      return { verb, coin, percent: percent ?? 100, ...named, ...(every ? { every } : {}), unread };
     }
     case 'alert':
       return { verb, coin, price: amount?.amount ?? null, crosses, unread };
     case 'stop':
-      return { verb, coin, price: amount?.amount ?? null, unread };
+      return { verb, coin, price: amount?.amount ?? null, ...named, unread };
     case 'buy':
     case 'sell':
       return {

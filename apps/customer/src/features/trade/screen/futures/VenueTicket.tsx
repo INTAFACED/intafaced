@@ -309,7 +309,7 @@ export function Ticket({
   setSide: (s: 'buy' | 'sell') => void;
   chosenTif: VenueTimeInForce | null;
   chooseTif: (tif: VenueTimeInForce) => void;
-  approval?: ((cancel: () => void) => ReactNode) | null;
+  approval?: ((cancel: () => void, byKey: boolean) => ReactNode) | null;
   feeWait?: FeeWait | null;
   oneClick: ReturnType<typeof useInstantPlacement>;
   handle?: Ref<TicketHandle>;
@@ -1039,12 +1039,15 @@ export function Ticket({
     expiresAt !== null && !stated.sent && !stated.changedNow() && !sending.current && reviewed.current?.request === request.current;
   const asking =
     approval && (review || routed || splitReview)
-      ? approval(() => {
-          leaveRenewal();
-          setReview(null);
-          setRouted(null);
-          setSplitReview(null);
-        })
+      ? approval(
+          () => {
+            leaveRenewal();
+            setReview(null);
+            setRouted(null);
+            setSplitReview(null);
+          },
+          (review ?? routed)?.byKey === true,
+        )
       : null;
   const renewal = useReviewRenewal({
     shown: reviewShown,

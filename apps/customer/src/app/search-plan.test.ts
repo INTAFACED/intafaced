@@ -257,6 +257,43 @@ describe('a whole trade typed in one line', () => {
     expect(stops).toEqual([asPrice, asDistance].flatMap((text) => (text === null ? [] : [price(text)])));
   });
 
+  // Catches: “tp 1000”, meant as 1,000 away, sent as a target at a price of 1,000 that is never reached.
+  it.each([
+    ['short btc risk $200 stop 46000 tp 1000', ['46000', '46000'], ['1000', '43999']],
+    ['long btc risk $200 stop 44200 target 95000', ['44200', '44200'], ['95000', '140000']],
+    // A target on a long can't be under it, so only the distance is left. It is asked all the same.
+    ['long btc risk $200 stop 44200 target $1000', ['44200'], ['46000']],
+    ['short btc at 46000 risk $200 stop 47000 tp 900', ['47000', '47000'], ['900', '45100']],
+    // Both are read the same way: nobody writes one as a price and the other as a distance.
+    ['short btc risk $200 stop 900 tp 1000', ['45899'], ['43999']],
+  ])('asks whether the target in “%s” is a price or a distance', (typed, stops, targets) => {
+    const { choose, note } = ask(typed);
+    expect(choose).toBe(true);
+    expect(note).toContain('how far');
+    const asked = handed(typed).flatMap((one) => (one.kind === 'order' ? [one] : []));
+    expect(asked.map((one) => one.stop)).toEqual(stops.map(price));
+    expect(asked.map((one) => one.target)).toEqual(targets.map(price));
+  });
+
+  it('names the figures it asks about, and says how each row reads them', () => {
+    const one = ask('short btc risk $200 stop 46000 tp 1000');
+    expect(one.note).toBe('Is 1,000 the price of the target, or how far it goes from the entry? Choose one, nothing is chosen for you.');
+    expect(one.rows.map((row) => row.hint.split(' · ').at(-1))).toEqual(['1,000 as the price', '1,000 from the entry']);
+    const both = ask('long btc risk $200 stop 500 tp 100000');
+    expect(both.note).toContain('Are 500 and 100,000 the prices of the stop and the target, or how far they go from the entry?');
+    expect(both.rows.map((row) => row.hint.split(' · ').at(-1))).toEqual([
+      '500 and 100,000 as the prices',
+      '500 and 100,000 from the entry',
+    ]);
+    expect(ask('long btc risk $1 stop 44200 tp 1000').note).toContain('smallest order');
+    expect(ask('short btc risk $200 stop 46000 tp 100000').note).toBe('A target on a short goes below 44,999.00.');
+  });
+
+  it('asks nothing about a target that is a price, and asks for one where a name stands for two markets', () => {
+    expect(ask('short btc risk $200 stop 46000 tp 23000')).toMatchObject({ choose: false });
+    expect(ask('long gold risk $200 stop 3900 tp 60')).toMatchObject({ rows: [], note: expect.stringContaining('how far') });
+  });
+
   it('asks nothing about a stop that is far away and still a price', () => {
     expect(ask('long btc risk $200 stop 23000')).toMatchObject({ choose: false });
     expect(ask('long gold risk $200 stop 60')).toMatchObject({ rows: [], note: expect.stringContaining('how far') });
@@ -376,8 +413,10 @@ describe('the ways out, typed', () => {
     });
     expect(rows.slice(1).map((row) => row.act)).toMatchObject(legs.map((leg) => ({ ask: { kind: 'close', ...leg, percent: 100 } })));
     expect(choose).toBe(false);
-    for (const typed of ['close', 'close all long positions', 'close my positions'])
-      expect([typed, ask(typed, [LONG_BTC, SHORT_ETH]).choose]).toEqual([typed, true]);
+    for (const typed of ['close', 'close my positions']) expect([typed, ask(typed, [LONG_BTC, SHORT_ETH]).choose]).toEqual([typed, true]);
+    const longs = ask('close all long positions', [LONG_BTC, SHORT_ETH, LONG_SOL]);
+    expect(longs.choose).toBe(true);
+    expect(longs.rows.map((row) => row.key)).toEqual(['close:BTC-PERP:100', 'close:SOL-PERP:100']);
   });
 
   // Catches: a stop "at entry" that would sell at once, a flip to the side already held, and closing the one that had to stay.
@@ -386,6 +425,35 @@ describe('the ways out, typed', () => {
     expect(ask('flip btc to long', HELD)).toMatchObject({ rows: [], note: 'Your Bitcoin position is a long already.' });
     expect(ask('close everything except btc', [LONG_BTC])).toMatchObject({ rows: [], note: 'You have nothing open besides Bitcoin.' });
     expect(ask('flip btc', [SHORT_ETH]).note).toBe('You have no open Bitcoin position.');
+  });
+
+  // Catches: “nothing else is open” said while an order waits that opens a position again.
+  it('says which orders still wait when there is nothing to close, and offers to cancel those', () => {
+    const waits = (symbol: string, id: string, over: Partial<VenueOrder> = {}) =>
+      ({
+        symbol,
+        side: 'buy',
+        reduceOnly: false,
+        status: 'open',
+        remaining: '2',
+        price: '85',
+        venueClientOrderId: id,
+        ...over,
+      }) as VenueOrder;
+    const orders = [waits('SOL-PERP', '0x0a'), waits('BTC-PERP', '0x0b'), waits('ETH-PERP', '0x0c', { reduceOnly: true })];
+    const over = (positions: readonly VenuePosition[], read: readonly VenueOrder[] | null) => ({
+      account: { connected: true, owner: '0x1', hidden: false, positions, orders: read, spotFree: null },
+    });
+    const kept = ask('close everything except btc', [], over([LONG_BTC], orders));
+    expect(kept.note).toBe('You have nothing open besides Bitcoin. An order on SOL still waits, and can open a position.');
+    expect(kept.choose).toBe(true);
+    expect(kept.rows.map((row) => row.act)).toMatchObject([{ do: 'desk', ask: { kind: 'cancel', ids: ['0x0a'] } }]);
+    const none = ask('close all', [], over([], orders));
+    expect(none.note).toBe('You have no open positions. 2 orders on SOL, BTC still wait, and can open a position.');
+    expect(none.rows).toHaveLength(2);
+    expect(ask('close everything except btc', [], over([LONG_BTC], null)).note).toBe(
+      'You have nothing open besides Bitcoin. Reading your orders.',
+    );
   });
 
   // Catches: “stop to entry” offered here and refused by its own review, or a position left out without a word.

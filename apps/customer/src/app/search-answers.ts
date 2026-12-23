@@ -4,7 +4,7 @@ import { partOf, type EntryStopFacts, type TradeFacts, type VenueOrder, type Ven
 import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
-import type { AskedAmount, RiskAsk, SearchAsk } from './search-ask';
+import type { AskedAmount, HeldSide, RiskAsk, SearchAsk } from './search-ask';
 import type { ConvertAsk } from './search-convert';
 import { converts } from './search-convert-answers';
 import type { MarketView } from './search-markets';
@@ -140,11 +140,9 @@ export function answerAsk(typed: ActAsk | ConvertAsk, world: AnswerWorld): Answe
     case 'sell':
       return ask.coin && coinName ? trades({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
     case 'close':
-      return ask.every && !world.waitsFor
-        ? closesAll(closes(null, null, 100, world), world)
-        : closes(ask.coin, coinName, ask.percent, world);
+      return ask.every && !world.waitsFor ? closesAll(closes(ask, null, world), world, cancelRow) : closes(ask, coinName, world);
     case 'stop':
-      return stops(ask.coin, coinName, ask.price, world);
+      return stops(ask, coinName, world);
     case 'cancel':
       return cancels(ask.coin, coinName, ask.side, world);
     case 'alert':
@@ -163,7 +161,7 @@ export function answerAsk(typed: ActAsk | ConvertAsk, world: AnswerWorld): Answe
     case 'flip':
       return flips(ask, coinName, world);
     case 'closeRest':
-      return closesRest(ask, world);
+      return closesRest(ask, world, cancelRow);
     case 'forget':
       return forgets(ask, world);
     case 'saved':
@@ -481,9 +479,10 @@ function stopRow(position: VenuePosition, price: string | null, { markets, accou
   };
 }
 
-function stops(coin: string | null, coinName: string | null, price: string | null, world: AnswerWorld): Answer {
+function stops(ask: Extract<SearchAsk, { verb: 'stop' }>, coinName: string | null, world: AnswerWorld): Answer {
   const { t, here, markets } = world;
-  const every = heldIn(coin, coinName, world);
+  const { coin, price } = ask;
+  const every = heldIn(ask, coinName, world);
   if ('note' in every) return every;
   const inView = coin === null && price !== null ? every.filter((p) => coinOfMarket(markets, p.symbol)?.coin === here) : [];
   const held = inView.length ? inView : every;
@@ -511,16 +510,31 @@ function stops(coin: string | null, coinName: string | null, price: string | nul
   return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
 }
 
-function heldIn(coin: string | null, coinName: string | null, { t, account, markets }: AnswerWorld): VenuePosition[] | Answer {
+/** The positions a line is about: those of its coin, and of its side when it names one. */
+function heldIn(
+  { coin, side }: { coin: string | null; side?: HeldSide },
+  coinName: string | null,
+  { t, account, markets }: AnswerWorld,
+): VenuePosition[] | Answer {
   if (!account.connected) return answer([], t('No wallet'));
   if (account.positions === null) return answer([], t('Positions wait'));
-  const wanted = account.positions.filter((p) => held(p) && (coin === null || coinOfMarket(markets, p.symbol)?.coin === coin));
-  return wanted.length ? wanted : answer([], coinName ? t('No position', { coin: coinName }) : t('No positions'));
+  const mine = account.positions.filter((p) => held(p) && (coin === null || coinOfMarket(markets, p.symbol)?.coin === coin));
+  const wanted = side ? mine.filter((p) => p.side === side) : mine;
+  if (wanted.length) return wanted;
+  if (side && mine.length)
+    return answer(
+      [],
+      coinName
+        ? t('Other side held', { coin: coinName, side: t(side), held: t(side === 'long' ? 'short' : 'long') })
+        : t('No such side', { side: t(side) }),
+    );
+  return answer([], coinName ? t('No position', { coin: coinName }) : t('No positions'));
 }
 
-function closes(coin: string | null, coinName: string | null, percent: number, world: AnswerWorld): Answer {
+function closes(ask: Extract<SearchAsk, { verb: 'close' }>, coinName: string | null, world: AnswerWorld): Answer {
   const { t } = world;
-  const wanted = heldIn(coin, coinName, world);
+  const { percent } = ask;
+  const wanted = heldIn(ask, coinName, world);
   if ('note' in wanted) return wanted;
   const rows = wanted.flatMap((p) => closeRow(p, percent, world) ?? []);
   if (!rows.length) return answer([], t('Too small', { coin: coinName ?? '' }));

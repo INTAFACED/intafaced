@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { movedOn } from '../../../../shared/asked-now';
 import { askDesk, deskAskWaiting, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
+import { forgetDeviceSessionKeys } from '../../../../shared/device-session-key';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
@@ -81,6 +82,8 @@ const venue = {
   leverageBps: null as number | null,
   fees: true,
   ordersRead: true,
+  /** The trading session's own door, for a venue whose orders it signs. */
+  session: null as { rest: (path: string, schema: unknown, options?: { body?: unknown }) => Promise<unknown> } | null,
 };
 const OWN_FEES = { makerFeeBps: { known: true, value: '1' }, takerFeeBps: { known: true, value: '3' } };
 const BUSY: SharedRead<unknown>['failure'] = {
@@ -136,6 +139,7 @@ beforeEach(() => {
     leverageBps: null,
     fees: true,
     ordersRead: true,
+    session: null,
   });
   answered.mockClear();
   for (const sent of [run, submit, createProtection, sign, alertForm, breakeven]) sent.mockReset();
@@ -207,7 +211,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
           return held(null);
         }}
       >
-        <TestSessionProvider value={{ api: { call: answered }, userId: owner === null ? 'u1' : null }}>
+        <TestSessionProvider value={{ api: { call: answered, ...venue.session }, userId: owner === null || venue.session ? 'u1' : null }}>
           <AlertForm />
           <VenueFuturesDesk
             mode={{ mode: 'on', status: venue.status, reload: vi.fn() }}
@@ -609,6 +613,96 @@ describe('Enter on a typed trade, and Enter once more in its review', () => {
     await enter();
     expect(sent()).toEqual(NOTHING);
     expect(sheet()).not.toBeNull();
+  });
+});
+
+describe('a typed line that needs a trading session first, as after a reload', () => {
+  const TYPED: DeskAsk = { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', byKey: true };
+  const EVEN: DeskAsk = { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long', byKey: true };
+  const started = vi.fn();
+  const box = () => open('venue-session-start')?.closest('dialog') ?? null;
+  beforeEach(() => {
+    forgetDeviceSessionKeys();
+    started.mockReset();
+    let current: unknown = null;
+    let asked = '';
+    const prepared = {
+      venueId: 'hyperliquid',
+      signer: { role: 'owner', address: OWNER },
+      nonce: '1',
+      venueClientOrderId: null,
+      typedData: { domain: {}, types: {}, primaryType: 'Approve', message: {} },
+      digest: `0x${'cd'.repeat(32)}`,
+    };
+    const signed = { reused: false, signed: false, lastOutcome: null };
+    venue.session = {
+      rest: async (path, _schema, options) => {
+        if (path === '/venue/session') return { ok: true, data: { venueId: 'hyperliquid', owner: OWNER, current, asOf: ASOF } };
+        if (path !== '/venue/session/start') return { ok: false, reason: 'error', message: 'TEST not answered here' };
+        started(options?.body);
+        asked = String(Object(options?.body).agentAddress);
+        return { ok: true, data: { actionKey: 'session-key:1', sessionId: 's.1', prepared, ...signed } };
+      },
+    };
+    sign.mockResolvedValue({ status: 'signed', signature: '0xTEST' });
+    submit.mockImplementation(async () => {
+      current = { state: 'live', agentAddress: asked, actionKey: 'session-key:1', expiresAt: '2099-01-01T00:00:00.000Z' };
+      return { ok: true, data: { outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF } } };
+    });
+    venue.status = {
+      ...STATUS,
+      tradesSignedBy: 'session_key',
+      builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0' },
+    };
+    Object.assign(venue, { positions: [], orders: [], free: '5000', leverageBps: 100_000 });
+    desk();
+  });
+  const starts = async () => {
+    await pass(700);
+    expect(document.activeElement?.textContent).toBe('Start trading session');
+    await enter();
+    await act(async () => vi.dynamicImportSettled());
+    await pass(50);
+  };
+
+  // Catches: the second Enter closing the box that asks for the session, so that the line has to be typed again.
+  it('Enter in its box starts the session, and the order goes on to its review once', async () => {
+    await ask(TYPED);
+    for (let held = 0; held < 30; held++) {
+      await enter({ repeat: true });
+      await pass(33);
+    }
+    expect(started).not.toHaveBeenCalled();
+    await starts();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(box()).toBeNull();
+    expect(open('venue-review')).not.toBeNull();
+    await enter();
+    expect(run).not.toHaveBeenCalled();
+    await pass(700);
+    expect(document.activeElement?.textContent).toBe('Open long');
+    await act(async () => key('venue-review', 'Back').click());
+    await pass(90_000);
+    expect(open('venue-review')).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('“stop to entry” goes on in the same way', async () => {
+    venue.positions = [{ ...LONG, entryPrice: '55000' }];
+    breakeven.mockResolvedValue({ ok: false, message: 'TEST the desk asked for it' });
+    desk();
+    await ask(EVEN);
+    await starts();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(breakeven).toHaveBeenCalledTimes(1);
+    expect(open('breakeven-typed')?.textContent).toContain('TEST the desk asked for it');
+  });
+
+  it('chosen with the mouse, the keyboard isn’t on the start of a session', async () => {
+    await ask({ ...TYPED, byKey: undefined } as DeskAsk);
+    expect(box()).not.toBeNull();
+    await pass(2_000);
+    expect(document.activeElement?.textContent).not.toBe('Start trading session');
   });
 });
 
