@@ -41,6 +41,36 @@ function refuseWith(code: 'trade.convert_disabled' | 'trade.spot_disabled') {
 const refuse = refuseWith('trade.convert_disabled');
 const refuseAlgo = refuseWith('trade.spot_disabled');
 
+// The page for large amounts reads these three before it offers anything, and says from them that the desk is closed.
+const NO_DESK = 'OTC quotes are not available yet: the spread, minimum stake, and counterparty are not set.';
+const NO_OUTSIDE_MAKER = 'Sending this OTC trade to an outside maker is not available yet. Only the platform can be the counterparty.';
+const NO_REFERENCE_PRICE = 'A live OTC reference price is not available yet. The desk will not guess a price.';
+const closedDesk = () => ({
+  published: false,
+  statusLine: 'published=0 residual=otc_desk_law_unset',
+  residual: NO_DESK,
+  assets: null,
+  minTier: null,
+  makerRouting: { published: false as const, socket: 'socket.otc-maker-routing' as const, residual: NO_OUTSIDE_MAKER },
+  midFeed: {
+    wiring: 'flag_off' as const,
+    published: false as const,
+    socket: 'socket.otc-mid-feed' as const,
+    residual: NO_REFERENCE_PRICE,
+    bootMapAllowed: true as const,
+    liveObservationFeed: false as const,
+  },
+  residuals: {
+    deskLaw: NO_DESK,
+    assets: NO_DESK,
+    minTier: NO_DESK,
+    makerRouting: NO_OUTSIDE_MAKER,
+    midFeed: NO_REFERENCE_PRICE,
+  },
+});
+const noMakers = () => ({ published: false, makers: [], selectCap: null, emptyLabel: 'No providers set' });
+const noBounds = () => ({ convert: null, oneClickBuy: null });
+
 export const ownBookDoors = {
   algo: router({
     policy: mountRecord(TRADE_ALGO_POLICY, refuseAlgo, tradeRefusal),
@@ -62,9 +92,9 @@ export const ownBookDoors = {
     accept: mountRecord(TRADE_CONVERT_ACCEPT, refuse, tradeRefusal),
   }),
   otc: router({
-    makers: router({ list: mountRecord(TRADE_OTC_MAKERS_LIST, refuse, tradeRefusal) }),
-    deskStatus: mountRecord(TRADE_OTC_DESK_STATUS, refuse, tradeRefusal),
-    convertBounds: mountRecord(TRADE_OTC_CONVERT_BOUNDS, refuse, tradeRefusal),
+    makers: router({ list: mountRecord(TRADE_OTC_MAKERS_LIST, noMakers, tradeRefusal) }),
+    deskStatus: mountRecord(TRADE_OTC_DESK_STATUS, closedDesk, tradeRefusal),
+    convertBounds: mountRecord(TRADE_OTC_CONVERT_BOUNDS, noBounds, tradeRefusal),
     convertQuote: mountRecord(TRADE_OTC_CONVERT_QUOTE, refuse, tradeRefusal),
     settle: mountRecord(TRADE_OTC_SETTLE, refuse, tradeRefusal),
   }),
