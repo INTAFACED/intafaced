@@ -602,6 +602,42 @@
   align-items: center;
   gap: 0.5rem;
 }
+/* A size opens for typing in its own cell. The field stands over the figure, which keeps the column's place. The gap beside
+   the figure is too narrow for the arrow, so a changed size is only heavier; what it closes stands in the row in words. */
+.pd-stop-to[data-bad] {
+  color: var(--lit-warn-text);
+}
+.pd-size-to::before {
+  content: none;
+}
+.pd-size-edit {
+  position: relative;
+  display: block;
+  min-inline-size: 2.5rem;
+}
+.pd-size-edit > [aria-hidden] {
+  visibility: hidden;
+}
+.pd .pd-size-edit .lt-field {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: -0.125rem;
+  translate: 0 -50%;
+}
+.pd .pd-size-edit .lt-field > label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pd .pd-size-edit .lt-field > input {
+  inline-size: 100%;
+  block-size: 1.5rem;
+  min-block-size: 0;
+  padding: 0;
+  text-align: end;
+}
 /* The tabs' line says which coin is being moved and why a change was dropped, so it stays in sight when the list scrolls.
    Its ground is the panel's own, and it reaches the panel's edges because the table does. */
 .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {

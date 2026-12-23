@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import type { ProtectionRequest, TriggerMoveRequest, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
-import type { VenueAccount } from '../../venue/VenueKit';
+import type { ActionResult, RunAction, VenueAccount } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { PanelRowsProvider } from '../perps/panel-market';
 import { SummitMode } from '../summit/summit-context';
@@ -26,6 +26,8 @@ let picks: string[];
 const moves: TriggerMoveRequest[] = [];
 const stops: ProtectionRequest[] = [];
 let sent = 0;
+let runs: Parameters<RunAction>[0][];
+let filled: 'filled' | 'unfilled' | 'lost';
 let host: HTMLDivElement;
 let root: Root;
 
@@ -43,6 +45,9 @@ const api = {
   positions: () => read(positions),
   openOrders: () => read(orders),
   orderByClientId: () => read(null),
+  accountSummary: () => read({ asset: 'USDC', equity: '3000' }),
+  bestPrices: () => Promise.resolve({ ok: false, message: 'TEST no book' }),
+  preview: () => read({ venueFee: { known: true, value: { amount: '1', asset: 'USDC' } }, builderFee: { known: false, reason: 'TEST' } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
     return Promise.resolve({
@@ -102,7 +107,7 @@ beforeEach(async () => {
     trigger: { ...stop.trigger!, price },
   });
   orders = [rests('0xa', 'AAA-PERP', 'sell', '900'), rests('0xb', 'BBB-PERP', 'buy', '1100')];
-  [moves.length, stops.length, sent, answers, picks] = [0, 0, 0, [], []];
+  [moves.length, stops.length, sent, answers, picks, runs, filled] = [0, 0, 0, [], [], [], 'filled'];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -113,6 +118,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const run: RunAction = (intent) => {
+  runs.push(intent);
+  const said = (order: VenueOrder | null): Promise<ActionResult> =>
+    Promise.resolve({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: null, order, asOf: AT },
+      reused: false,
+      clientOrderId: '0xclose',
+      nonce: '1',
+    });
+  if (intent.kind === 'cancel_orders') {
+    orders = orders.filter((o) => o.venueClientOrderId !== intent.orders[0]!.venueClientOrderId);
+    return said(null);
+  }
+  if (filled === 'lost') return Promise.resolve({ kind: 'unknown', clientOrderId: '0xclose', nonce: '1' });
+  return said({ ...orders[0]!, trigger: null, status: filled === 'filled' ? 'filled' : 'canceled' });
+};
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function draw() {
   const now = <T,>(value: T) => ({ data: { venueId: 'v', asOf: AT, value }, failure: null, reload: () => {} });
@@ -132,12 +154,14 @@ async function draw() {
           <SummitMode.Provider value>
             <PanelRowsProvider value={{ market: 'AAA-PERP', pick: (symbol) => void picks.push(symbol), showAll: () => {} }}>
               <Blotter
-                status={{ venue: { id: 'v', displayName: 'TEST venue' }, builder: { feeBps: '1' }, test: true } as VenueUp}
+                status={
+                  { venue: { id: 'v', displayName: 'TEST venue' }, builder: { feeBps: '1' }, cancelsPerAction: 1, test: true } as VenueUp
+                }
                 market={markets[0]!}
                 perps={markets}
                 owner={owner}
                 account={account}
-                run={() => Promise.resolve({ kind: 'rejected' })}
+                run={run}
                 onBreakeven={() => {}}
                 breakevenBusy={false}
                 breakevenNote={() => null}
@@ -267,4 +291,87 @@ it('the keys do nothing from a field, and Esc sends nothing and puts the stop ba
   await press('ArrowUp');
   await press('Escape');
   expect([price(), moves.length, stops.length]).toEqual([null, 0, 0]);
+});
+
+const field = () => host.querySelector<HTMLInputElement>('.pd-size-edit input');
+const keepHead = () => host.querySelector('[data-testid="keep-size-head"]')?.textContent ?? null;
+const keepNote = () => host.querySelector('[data-testid="keep-size-note"]')?.textContent ?? null;
+const sizes = () => document.querySelector<HTMLElement>('[data-testid="keep-sizes-review"]');
+const closes = () => [...sizes()!.querySelectorAll('[data-line="closes"]')].map((one) => one.textContent);
+const placed = () => runs.flatMap((one) => (one.kind === 'place_order' ? [[one.symbol, one.side, one.amount, one.reduceOnly]] : []));
+async function typeSize(symbol: string, text: string) {
+  row(symbol).focus();
+  vi.spyOn(row(symbol), 'matches').mockImplementation(
+    (selector) => selector.includes(':focus-visible') || HTMLElement.prototype.matches.call(row(symbol), selector),
+  );
+  await press(text[0]!);
+  await fill(text);
+}
+async function fill(text: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    set.call(field()!, text);
+    field()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function confirmSizes() {
+  await pass(800);
+  const key = [...sizes()!.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm'))!;
+  await act(async () => {
+    key.click();
+    key.click();
+  });
+  await pass(50);
+}
+
+// Catches: a typed size closing the wrong side, the wrong coin or the amount kept instead of the amount over, or a second press sending
+// it twice. Each of those is a valid reduce-only order, so nothing else would refuse it.
+it('Tab types a size for the next position, and one review closes only what is over in each, once', async () => {
+  await draw();
+  await typeSize('AAA-PERP', '0.5');
+  await press('Tab');
+  expect(field()?.closest('tr')?.dataset.symbol).toBe('BBB-PERP');
+  await fill('50%');
+  await pass(50);
+  expect(keepHead()).toContain('2.0x → 1.2x');
+  await press('Enter');
+  await pass(50);
+  expect(closes()).toEqual(['−1.5 AAA', '−1 BBB']);
+  expect(runs).toEqual([]);
+  await confirmSizes();
+  expect(placed()).toEqual([
+    ['AAA-PERP', 'sell', '1.5', true],
+    ['BBB-PERP', 'buy', '1', true],
+  ]);
+  expect(orders).toHaveLength(2);
+});
+
+// Catches: a size above what is held going out as an order, or a typo taken for zero, which would close the whole position.
+it.each([
+  ['3', 'place a new order'],
+  ['0,5', 'Type a size'],
+])('"%s" sends nothing and says why', async (text, why) => {
+  await draw();
+  await typeSize('AAA-PERP', text);
+  await press('Enter');
+  await pass(50);
+  expect([keepHead()?.includes(why), sizes(), runs.length]).toEqual([true, null, 0]);
+});
+
+// Catches: the stop cancelled before the position is closed, or although it isn't: what is left would stand without one.
+it.each([
+  ['filled', true],
+  ['unfilled', false],
+  ['lost', false],
+] as const)('a size of 0 closes the position whole; its stop goes only after that close filled (%s)', async (answer, stopGoes) => {
+  filled = answer;
+  await draw();
+  await typeSize('AAA-PERP', '0');
+  await press('Enter');
+  await pass(50);
+  await confirmSizes();
+  expect(placed()).toEqual([['AAA-PERP', 'sell', '2', true]]);
+  expect(runs.map((one) => one.kind)).toEqual(stopGoes ? ['place_order', 'cancel_orders'] : ['place_order']);
+  expect(orders.some((o) => o.symbol === 'AAA-PERP')).toBe(!stopGoes);
+  expect(keepNote()?.includes('stop was left in place')).toBe(answer === 'lost');
 });

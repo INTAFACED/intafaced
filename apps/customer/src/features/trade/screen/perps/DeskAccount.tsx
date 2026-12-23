@@ -6,11 +6,11 @@ import { loadTradingAccountSheet } from '../..';
 import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
 import { useAccountHistoryOf } from '../../venue/account-history';
-import { useVenueRead } from '../../venue/shared-read';
 import { saidBy } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { VenueUp } from '../../venue-api';
-import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { useAccountSummary } from './account-summary';
+import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
 import { amountAtStep, moneyAtCent, moneyDownToCent } from '../../venue/own-step';
 import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
@@ -117,15 +117,6 @@ export function AccountInfo({
 export function AccountDailyLoss({ owner }: { owner: string | null }) {
   const read = useDailyLoss(owner, { terms: true });
   return <DeskDailyLoss view={read.status === 'ready' ? counted(read.data) : null} where="account" />;
-}
-
-export function useAccountSummary(owner: string | null) {
-  const venue = useVenueApi();
-  return useVenueRead(
-    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
-    `perps-account-summary:${owner ?? ''}`,
-    VENUE_POLL_MS,
-  );
 }
 
 export function useAccountHistory(owner: string | null, range: Range) {
