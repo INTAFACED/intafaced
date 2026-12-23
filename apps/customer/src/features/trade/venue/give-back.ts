@@ -26,7 +26,7 @@ export interface HeldMarket {
   readonly named: (actionKey: string) => void;
   /** It goes out in this step. From here on only its answer frees the market, also when the page closes. */
   readonly leaves: () => void;
-  /** `unsent`: it surely never went out, so its market is given back. One that left, or may have, never gives it back. */
+  /** `unsent`: it surely never went out, so its market is given back. One that left, or may have, never gives it back. Said once. */
   readonly over: (unsent: boolean) => void;
 }
 
@@ -44,6 +44,7 @@ export function holdMarket(
   if (markets.length === 0) return { named: () => undefined, leaves: () => undefined, over: () => undefined };
   let name = key;
   let isFree: (() => void) | null = null;
+  let isOver = false;
   const giveUp = () => {
     if (isFree) return;
     const one = { markets, free: new Promise<void>((resolve) => (isFree = resolve)) };
@@ -69,6 +70,8 @@ export function holdMarket(
     named: (actionKey) => void (name = actionKey),
     leaves: stopListening,
     over: (unsent) => {
+      if (isOver) return;
+      isOver = true;
       stopListening();
       if (unsent) giveUp();
       // What fails here costs the next press a short wait. It never sends anything.

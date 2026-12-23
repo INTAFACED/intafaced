@@ -8,6 +8,9 @@ const partial = <T>(x: Partial<T>): T => x as T;
 const OWNER = '0x1111111111111111111111111111111111111111';
 const TYPED = { domain: { name: 'TEST' }, types: {}, primaryType: 'Order', message: {} };
 const HELD_MS = 15_000;
+/** Our service looks this long for an action that it doesn't know. */
+const LOOKS_MS = 1_600;
+const UNKNOWN = { ok: false, reason: 'error', code: 'trade.venue_action_unknown', message: 'no action of yours' } as const;
 const UNREAD = { ok: false, reason: 'uncertain', message: 'no answer' } as const;
 const BUSY = { ok: false, reason: 'error', code: 'trade.venue_market_busy', message: 'another order is still waiting' } as const;
 
@@ -50,6 +53,7 @@ function service() {
     release: async (key: string) => {
       released.push(key);
       if (at.away > 0) return ((at.away -= 1), UNREAD);
+      if (!marketOf.has(key)) return sleep(LOOKS_MS).then(() => UNKNOWN);
       for (const [market, one] of held) if (one.key === key && one.until !== null) held.delete(market);
       return { ok: true, data: { state: 'free' } };
     },
@@ -143,6 +147,17 @@ describe('a market is free again at once when nothing was sent, and only then', 
     expect(world.sent).toEqual(['close:test:second']);
     expect(world.released).toEqual(['close:test:first']);
     expect(Date.now()).toBeLessThan(1_000);
+  });
+
+  // Catches: a close our service refused outright, after which the next press waits for a market that was never held.
+  it('one that our service refused to make ready gives nothing back, and the next press goes out without a wait', async () => {
+    world.at.submitted = 'answer lost';
+    await settled(world.row(close('open', 'ETH-PERP')));
+    expect(await settled(world.row(close('refused', 'ETH-PERP')))).toMatchObject({ kind: 'refused', code: BUSY.code });
+    const from = Date.now();
+    expect(await settled(world.all(close('again', 'ETH-PERP')))).toMatchObject({ kind: 'refused', code: BUSY.code });
+    expect(Date.now() - from).toBeLessThan(100);
+    expect(world.released).toEqual([]);
   });
 
   // Catches: the market taken after the person let go, by an answer that was still on its way, so that their next press is refused.

@@ -33,7 +33,7 @@ const principal: Principal = {
   sub: USER,
   userId: USER,
   sid: '33333333-3333-4333-8333-3333333e0917',
-  fam: 'TEST-signin',
+  fam: '44444444-4444-4444-8444-4444444e0917',
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
