@@ -125,13 +125,13 @@ async function confirmHigher(page, change, unchanged) {
   await expect(asked).toHaveCount(0);
 }
 /** Sets the agent's own cap per session on its Build page, where the person who built it stores it. */
-async function setAgentCap(page, cap, confirm = null) {
+async function setAgentCap(page, cap, whenAsked = null) {
   await (await pages(page)).getByRole('button', { name: 'Build', exact: true }).click();
   const builder = page.getByRole('form', { name: 'Agent builder' });
   await builder.getByRole('textbox', { name: /^Spend cap per session/ }).fill(cap);
-  if (confirm) {
+  if (whenAsked) {
     await builder.getByRole('button', { name: 'Save draft' }).click();
-    await confirm();
+    await whenAsked();
     await expect(draftSaved(builder)).toHaveCount(1);
   } else await saveDraft(builder);
   await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
@@ -816,10 +816,10 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // so a run it admits never takes the month past it. Set 0.01 above this month's spend, under one run's worst case
   // (just over 0.01024), the page shows that room and the next run is refused with the hard limit's own code, before
   // the engine, billing 0.
-  const saveHardLimit = async (value, confirm = async () => {}) => {
+  const saveHardLimit = async (value, whenAsked = async () => {}) => {
     await field(/^Hard limit for the month/).fill(value);
     await alertForm.getByRole('button', { name: 'Save alert and limit' }).click();
-    await confirm();
+    await whenAsked();
     await expect(alertForm.getByRole('status')).toHaveText('Alert and limit saved.');
   };
   const tight = fromUnits(toUnits(afterAlert.spent) + toUnits('0.01'));
