@@ -2,7 +2,8 @@
 import { memo } from 'react';
 import { chartValue } from '../../../shared/chart-value';
 import type { NightRow } from '../../night/answer';
-import type { Dec } from '../../night/sums';
+import { ONE, type Dec } from '../../night/sums';
+import { num } from '../../night/words';
 import { price } from './say';
 
 export const Prices = memo(function Prices({ values, mark }: { values: readonly number[] | undefined; mark?: Dec }) {
@@ -39,7 +40,7 @@ export function RulerHead() {
       {MARKS.map((ten) => (
         <span key={ten}>
           {ten === 0 ? '≤' : ten === MARKS.length - 1 ? '≥' : ''}
-          {(10 ** ten).toLocaleString('en-US')}%
+          {num(ONE * 10n ** BigInt(ten))}%
         </span>
       ))}
     </span>
