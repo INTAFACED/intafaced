@@ -7,7 +7,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKOUT, slotClaims, slotPorts } from './local-test-facts.mjs';
 import { JOURNEY_DIR, onlyReady, readyStack, realIo, refusal } from './journey-local.mjs';
-import { READS_PAST, withoutComments } from './journey-market-past.mjs';
 import { WORLD, declaredWorld, marketLive, stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +22,11 @@ const PREFIX = 'verify:';
 const RUN = 'pnpm local:stack verify';
 
 const USAGE = `usage: ${RUN} launch [<J-id> ...] [--only a,b] | doctor | drive <J-id> [#n ...] | look <path> [--sign-up] [--selector <css>] | map [<J-id> ...] | evidence | stop`;
+
+/** A walk's source without its comments: what it does, not what it says. */
+function withoutComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+}
 
 function parseArgs(argv) {
   const [cmd, ...rest] = argv;
@@ -130,7 +134,6 @@ function journeyIndex(files, read) {
       world: world instanceof Set ? [...world] : world,
       fresh: stackFresh(src),
       live: marketLive(src),
-      past: READS_PAST.test(plain),
       paths: pagePaths(src),
       states: namedStates(plain, titles),
       actors: actorsUsed(plain),
@@ -274,7 +277,6 @@ function stepNeeds(j, tests, found) {
   for (const t of tests) {
     const i = found.files.get(t.file);
     if (i.chain) needs.add('the TEST chain (an anvil binary)');
-    if (i.past) needs.add(`past trades (\`${RUN} launch ${j.id}\`)`);
     if (i.fresh) needs.add('a fresh stack');
     if (i.live) needs.add("the TEST market's own trades");
   }
@@ -344,10 +346,6 @@ function featureMarkdown(j, found, app = null) {
     if (i.chain)
       gotchas.push(
         `\`${f}\` uses the TEST chain: on a stack without one (launch prints \`chain: no anvil binary\`, the doctor's health shows \`svc-indexer absent (no TEST chain)\`) its chain steps fail; report that as the missing precondition.`,
-      );
-    if (i.past)
-      gotchas.push(
-        `\`${f}\` reads past trades (charts, candles, the tape): launch with \`${RUN} launch ${j.id}\` so the TEST chart history is written, or its steps fail on an empty chart.`,
       );
     if (i.fresh)
       gotchas.push(
@@ -434,7 +432,7 @@ function planDrive(id, steps, found) {
   }
   if (plain.length) parts.unshift(`${esc} #(?:${want.join('|')})\\b`);
   const grep = parts.length === 1 ? parts[0] : parts.map((p) => `(?:${p})`).join('|');
-  return { files, grep, steps: want, chained, past: files.filter((f) => found.files.get(f)?.past) };
+  return { files, grep, steps: want, chained };
 }
 
 const ESC = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
@@ -589,9 +587,7 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   add(
     same && Boolean(launch?.readiedAt),
     'readied',
-    same && launch?.readiedAt
-      ? `readied ${launch.readiedAt}${launch.history ? ', TEST chart history step run (a market that already had trades keeps its own)' : ''}`
-      : 'this stack was not readied by verify launch (gates, market, TEST content)',
+    same && launch?.readiedAt ? `readied ${launch.readiedAt}` : 'this stack was not readied by verify launch (gates, TEST content)',
     `${RUN} launch`,
   );
   return checks;
@@ -790,7 +786,6 @@ async function launch(opts, io) {
   const before = ourClaim();
   const hadStack = Boolean(before?.live);
   const prev = readJson(LAUNCH);
-  let files = null;
   if (opts.ids.length) {
     const index = loadIndex();
     const missing = opts.ids.filter((id) => !index.has(id));
@@ -798,7 +793,6 @@ async function launch(opts, io) {
       io.say(`${PREFIX} launch: no test is titled ${missing.join(', ')} #<n>`);
       return 2;
     }
-    files = [...new Set(opts.ids.flatMap((id) => [...index.get(id).files.keys()]))];
     const venue = launchVenue(
       opts.ids.flatMap((id) => [...index.get(id).files.values()]),
       process.env,
@@ -839,18 +833,13 @@ async function launch(opts, io) {
     stack,
     startedByUs,
     readiedAt: same ? prev.readiedAt : null,
-    history: same ? Boolean(prev.history) : false,
   };
   writeJson(LAUNCH, record);
-  const needHistory = files !== null && !record.history;
-  if (!record.readiedAt || needHistory) {
-    io.say(
-      `${PREFIX} launch: readying it as a journeys shard is readied (gates, TEST market, TEST content${files ? ', chart history when these journeys read it' : ''})`,
-    );
+  if (!record.readiedAt) {
+    io.say(`${PREFIX} launch: readying it as a journeys shard is readied (gates and TEST content)`);
     try {
-      const r = await readyStack(io, files);
+      await readyStack(io);
       record.readiedAt = new Date().toISOString();
-      record.history = record.history || r.history;
       writeJson(LAUNCH, record);
     } catch (e) {
       io.say(`${PREFIX} launch: the stack could not be readied: ${e.message}. Clean up: ${RUN} stop`);
@@ -888,13 +877,6 @@ async function drive(opts, io) {
   }
   const d = await doctor(io, { quiet: true });
   if (!d.ok) return 1;
-  const launchRec = readJson(LAUNCH);
-  if (plan.past.length && !launchRec?.history) {
-    io.say(
-      `${PREFIX} drive: ${plan.past.join(', ')} read past trades and this stack has not run the TEST chart history step. Fix: ${RUN} launch ${opts.id}`,
-    );
-    return 1;
-  }
   for (const c of plan.chained)
     io.say(`${PREFIX} drive: ${c.file} hands its TEST person from test to test, so its first ${c.tests} test(s), up to the step, run`);
   const label = `${opts.id}${opts.steps.length ? `-${opts.steps.map((n) => `s${n}`).join('-')}` : ''}`;

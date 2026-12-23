@@ -6,7 +6,7 @@ import type { Loadable } from './types';
 
 const INTERVAL_MS = 60_000;
 
-const candlesOf = (line: DayLine): VenueCandle[] =>
+export const candlesOf = (line: DayLine): VenueCandle[] =>
   line.openAt.map((openAt, i) => ({
     openAt,
     openPrice: line.open[i]!,
@@ -15,6 +15,20 @@ const candlesOf = (line: DayLine): VenueCandle[] =>
     closePrice: line.close[i]!,
     baseVolume: line.volume[i]!,
   }));
+
+type KeptLines = { asOf: number; lines: Record<string, DayLine> | null };
+
+/** The last day of every market the service keeps, in one read. `lines` is null where it keeps none. */
+export function keptDayLines(env: DataEnv): Source<KeptLines> {
+  const kept = env.poller.source('venue-day-lines', (signal) => env.api.call(TRADE_DAY_LINES, undefined, { signal }), {
+    intervalMs: INTERVAL_MS,
+  });
+  return combine([kept] as const, ([snap]): Loadable<KeptLines> => {
+    if (snap.status === 'refused') return { status: 'ready', asOf: 0, data: { asOf: 0, lines: null } };
+    if (snap.status !== 'ready') return snap;
+    return { status: 'ready', asOf: snap.asOf, data: { asOf: snap.asOf, lines: snap.data.kept ? snap.data.lines : null } };
+  });
+}
 
 /**
  * The last day of many markets at once. The service keeps them all, so one read draws a whole list. Where it keeps none,
@@ -27,16 +41,8 @@ export function dayLinesSource<T>(
   drawn: (candles: readonly VenueCandle[]) => T | null,
 ): Source<Record<string, T>> {
   if (symbols.length < 2) return own();
-  const kept = env.poller.source('venue-day-lines', (signal) => env.api.call(TRADE_DAY_LINES, undefined, { signal }), {
-    intervalMs: INTERVAL_MS,
-  });
-  const lines = combine([kept] as const, ([snap]): Loadable<{ asOf: number; lines: Record<string, DayLine> | null }> => {
-    if (snap.status === 'refused') return { status: 'ready', asOf: 0, data: { asOf: 0, lines: null } };
-    if (snap.status !== 'ready') return snap;
-    return { status: 'ready', asOf: snap.asOf, data: { asOf: snap.asOf, lines: snap.data.kept ? snap.data.lines : null } };
-  });
   return switchMap(
-    lines,
+    keptDayLines(env),
     (read) => (read.lines ? `kept:${read.asOf}` : 'own'),
     (read) => {
       if (!read.lines) return own();

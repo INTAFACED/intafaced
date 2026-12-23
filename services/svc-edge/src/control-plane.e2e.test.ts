@@ -135,7 +135,6 @@ describe('/admin/status — control-plane summary', () => {
     expect((body as { killMutateDualControl?: boolean }).killMutateDualControl).toBe(true);
     expect(body.outsideTheDoor.ws).toMatch(/socket\.ws-behind-the-edge|not through this edge/i);
     expect(body.outsideTheDoor.ledger).toMatch(/posting_freeze|admin\/ledger\/freeze/i);
-    expect(body.outsideTheDoor.matching).toBeTruthy();
     expect(body.disabledModules).not.toContain('ws');
     expect(body.enforceableModules).toContain('trade');
     expect(body.enforceableModules).not.toContain('ws');

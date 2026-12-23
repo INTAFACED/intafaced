@@ -34,7 +34,7 @@ export function TriggerEdit({
   const { t } = exitLinesCopy.useCopy();
   const moveTrigger = useMoveTrigger(owner);
   const exitSigner = useExitSigner(owner);
-  const facts = useExitFacts(owner, market?.tickSize);
+  const facts = useExitFacts(owner, { tickSize: market?.tickSize, lotSize: market?.lotSize });
   const [price, setPrice] = useState(order.trigger.price);
   const [note, setNote] = useState<Note | null>(null);
   const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);

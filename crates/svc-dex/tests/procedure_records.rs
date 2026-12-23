@@ -80,10 +80,8 @@ fn serve() -> DexDoor {
         hide_list: None,
         now,
         honesty: honesty::Door {
-            internal_book_enabled: false,
             amm_venue_wired: false,
             external_venue_wired: false,
-            internal_book_priced: None,
         },
         trigger,
         sessions: Sessions::new(

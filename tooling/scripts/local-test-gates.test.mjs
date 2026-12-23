@@ -13,7 +13,7 @@ const run = (home, args) => spawnSync(process.execPath, [script, ...args], { env
 
 const home = mkdtempSync(join(tmpdir(), 'local-test-gates-test-'));
 const state = join(home, '.intafaced', 'local-test-stack');
-const ports = { edge: 14500, ledger: 14501, identity: 14502, trade: 14504, matching: 14505, customer: 3210 };
+const ports = { edge: 14500, ledger: 14501, identity: 14502, trade: 14504, customer: 3210 };
 const marker = (extra = {}) => JSON.stringify({ kind: 'intafaced-local-test-stack', ports, ...extra });
 const refuses = (fn, re) => assert.throws(fn, (e) => e instanceof GuardError && re.test(e.message));
 const shellState = process.env.LOCAL_STACK_STATE;
@@ -28,7 +28,7 @@ try {
   refuses(() => assertLocalTarget({ home }), /unreadable/);
 
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { edge: 14500 } }));
-  refuses(() => assertLocalTarget({ home }), /does not list ports for ledger, identity, trade, matching/);
+  refuses(() => assertLocalTarget({ home }), /does not list ports for ledger, identity, trade/);
 
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), marker());
   assert.ok(assertLocalTarget({ home }).marker);

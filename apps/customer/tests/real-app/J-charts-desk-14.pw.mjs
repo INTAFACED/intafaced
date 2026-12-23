@@ -31,7 +31,6 @@ import {
 // is read only to show it posts nothing. Money line: an order from the ladder or the chart is the desk's own signed venue
 // order (J-cex-spot-02): one venue order per client order id and one signature; nothing is signed or sent from a click
 // without the review unless instant placement is on. The user-venue door is on for this file only.
-// Today's engine queue read's privacy (#8 on our own book, custody on) is J-charts-desk-14-custodial.pw.mjs.
 const J = 'J-charts-desk-14';
 const SYMBOL = 'BTC-USDC';
 const DESK = `/trade/spot/${SYMBOL}`;

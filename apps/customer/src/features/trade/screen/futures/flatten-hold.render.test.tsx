@@ -136,14 +136,14 @@ const lines = () => [...host.querySelectorAll('[data-testid="venue-flatten-legs"
 
 function render(
   run: RunAction,
-  positions: VenuePosition[],
+  positions: VenuePosition[] | null,
   orders: VenueOrder[] = [],
   onSettled = vi.fn(),
   cancelsPerAction: number | null = 20,
   handle?: React.Ref<FlattenHoldHandle>,
   heldKey: (venueClientOrderId: string) => string | undefined = () => undefined,
 ) {
-  venueReads.positions = positions;
+  venueReads.positions = positions ?? [];
   venueReads.orders = orders;
   act(() =>
     root.render(
@@ -238,6 +238,36 @@ describe('Flatten everything (J-derivatives-33)', () => {
     press('pointerup');
     expect(button().getAttribute('data-holding')).toBeNull();
     await act(async () => void vi.advanceTimersByTime(1000));
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a held press dropped in silence because the desk moved the key from under it (#16908); no type or lint sees a layout move.
+  it('a hold still opens the review when the key moves away and the pointer does not', async () => {
+    render(vi.fn<RunAction>(), [position('BTC-PERP', 'long', '0.5')]);
+    press('pointerdown');
+    await pass(300);
+    press('pointerout');
+    await pass(400);
+    expect(review()?.textContent).toContain('BTC-PERP');
+  });
+
+  // Catches: a press made before the positions are read being dropped in silence while it is still held (#16908); the other holds all start read.
+  it('a press before the positions are read opens the review once they are, and only if it is still held', async () => {
+    const run = vi.fn<RunAction>();
+    const held = [position('BTC-PERP', 'long', '0.5')];
+    render(run, null);
+    press('pointerdown');
+    press('pointerup');
+    render(run, held);
+    await pass(700);
+    expect(review()).toBeNull();
+    render(run, null);
+    press('pointerdown');
+    await pass(700);
+    expect(review()).toBeNull();
+    render(run, held);
+    await pass(700);
+    expect(review()?.textContent).toContain('BTC-PERP');
     expect(run).not.toHaveBeenCalled();
   });
 

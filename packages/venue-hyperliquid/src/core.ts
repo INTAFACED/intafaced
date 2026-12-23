@@ -93,7 +93,7 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
 export const FILLS_GRID_MS = 3_600_000;
 const READ_HOLD_MS = 10_000;
 const READ_HOLD_MAX_MS = 60_000;
-const parseJson = (text: string): Json => JSON.parse(text);
+export const parseJson = (text: string): Json => JSON.parse(text);
 const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
@@ -406,12 +406,17 @@ export abstract class HyperliquidCore {
   }
 
   /** `withinMs`: the oldest answer this caller can use, where that is newer than the read is kept for. */
-  protected async info(
+  protected async info(body: Record<string, Json>, how: { fresh?: boolean; withinMs?: number } = {}): Promise<Json> {
+    return parseJson(await this.infoText(body, how));
+  }
+
+  /** The answer as it came, for a caller that needs to know whether it is still the same one. */
+  protected async infoText(
     body: Record<string, Json>,
     { fresh = false, withinMs }: { fresh?: boolean; withinMs?: number } = {},
-  ): Promise<Json> {
-    if (!this.shareReads) return parseJson(await this.readOnce(body));
-    if (this.ownRead()) return parseJson(await this.readOnce(body, { retry429: true }));
+  ): Promise<string> {
+    if (!this.shareReads) return await this.readOnce(body);
+    if (this.ownRead()) return await this.readOnce(body, { retry429: true });
     const key = JSON.stringify(body);
     const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
     const type = String(body.type);
@@ -423,12 +428,12 @@ export abstract class HyperliquidCore {
       if (rare) this.keep(key, { text: streamed, user, type });
       else if (user !== null) this.kept.delete(key);
       this.streamed(body, streamed);
-      return parseJson(streamed);
+      return streamed;
     }
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return parseJson(kept.text);
+    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (this.laneOf() === 'order' && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
@@ -462,10 +467,10 @@ export abstract class HyperliquidCore {
       this.reading.set(key, inFlight);
     }
     try {
-      return parseJson(await inFlight.read);
+      return await inFlight.read;
     } catch (error) {
       if (this.laneOf() !== 'background' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
-        return parseJson(await this.readOnce(body, { retry429: true }));
+        return await this.readOnce(body, { retry429: true });
       }
       throw error;
     }

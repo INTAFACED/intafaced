@@ -1,16 +1,3 @@
-import {
-  DEPTH_MARKET_DELISTED,
-  DEPTH_MARKET_EXPIRED,
-  DEPTH_MARKET_HALTED,
-  DEPTH_MARKET_PRELAUNCH,
-  DEPTH_VENUE_HALTED,
-  ORDERS_MARKET_DELISTED,
-  ORDERS_MARKET_EXPIRED,
-  ORDERS_MARKET_HALTED,
-  ORDERS_MARKET_PRELAUNCH,
-  ORDERS_VENUE_HALTED,
-} from './matching-trading.js';
-
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
 export const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
@@ -131,10 +118,10 @@ export function marketDataFeedRefuse(params: URLSearchParams): MarketDataFeedRef
 
 function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
   if (code === DEPTH_L3_UNAVAILABLE) {
-    return 'matching native L3 is unavailable; L2 depth is not L3';
+    return 'native L3 is unavailable; L2 depth is not L3';
   }
   if (code === DEPTH_PUSH_UNAVAILABLE) {
-    return 'depth is polled from matching HTTP; poll is not push';
+    return 'depth is polled; poll is not push';
   }
   return 'binary/SBE feed does not exist; JSON depth is not binary';
 }
@@ -172,21 +159,9 @@ const GATEWAY_DEPTH_REFUSE_CODES = [
   DEPTH_L3_UNAVAILABLE,
   DEPTH_BINARY_UNAVAILABLE,
   DEPTH_PUSH_UNAVAILABLE,
-  DEPTH_MARKET_HALTED,
-  DEPTH_VENUE_HALTED,
-  DEPTH_MARKET_PRELAUNCH,
-  DEPTH_MARKET_EXPIRED,
-  DEPTH_MARKET_DELISTED,
 ] as const;
 
-const GATEWAY_PRIVATE_REFUSE_CODES = [
-  ORDERS_ENGINE_UNAVAILABLE,
-  ORDERS_MARKET_HALTED,
-  ORDERS_VENUE_HALTED,
-  ORDERS_MARKET_PRELAUNCH,
-  ORDERS_MARKET_EXPIRED,
-  ORDERS_MARKET_DELISTED,
-] as const;
+const GATEWAY_PRIVATE_REFUSE_CODES = [ORDERS_ENGINE_UNAVAILABLE] as const;
 
 export const DROP_COPY_RECOVERY_REQUIRED = 'drop_copy.recovery_required' as const;
 export const DROP_COPY_COMMON_UPSTREAM_FAILURE = 'drop_copy.common_upstream_failure' as const;
@@ -211,7 +186,6 @@ export function describeGatewayPolicy() {
     noInventMid: true as const,
     noSeedFillsAsLiveTape: true as const,
     engineDownNamesUnavailable: true as const,
-    matchingNotTradableNamed: true as const,
     unknownMarketTypedClose: true as const,
     holeNotSyntheticEmptyBook: true as const,
     depthWorksWithoutNats: true as const,

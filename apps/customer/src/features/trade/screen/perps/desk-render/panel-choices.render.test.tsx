@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { mockState, host, root, render, press, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useSession } from '../../../../session';
 import PerpsScreen from '..';
 import { testChain } from '../../options/fixtures';
+
+const { api } = useSession();
+afterEach(() => void Reflect.deleteProperty(api, 'call'));
 
 describe("/trade/perps's scanner and options chain keep their choices in their own panel's layout settings (#13027)", () => {
   const scan = () => host.querySelector<HTMLElement>('[data-testid="perps-scan"]')!;
@@ -18,6 +22,8 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
   const expiry = () => host.querySelector<HTMLSelectElement>('.lo-chain-controls select')!;
 
   it('a scan and its order, and the chain view, call or put, expiry and strike order, come back after a tab switch and a reload; each panel its own', () => {
+    // The scanner reads every market's day of prices, which this test never answers.
+    Object.assign(api, { call: () => new Promise(() => undefined) });
     mockState.options = { markets: testChain, quotes: new Map() };
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;

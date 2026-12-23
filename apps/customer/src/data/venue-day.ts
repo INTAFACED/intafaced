@@ -5,21 +5,24 @@ import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
-import type { Decimal, Loadable } from './types';
-import { dayLinesSource } from './venue-day-lines';
+import type { Decimal, Loadable, TickerRow } from './types';
+import { candlesOf, dayLinesSource, keptDayLines } from './venue-day-lines';
 
-export interface VenueDay {
+export interface DayRange {
+  high: Decimal | null;
+  low: Decimal | null;
+}
+
+export interface VenueDay extends DayRange {
   closes: Decimal[];
   opensAt: string[];
   candles: readonly VenueCandle[];
-  high: Decimal | null;
-  low: Decimal | null;
 }
 
 const DAY = { interval: '1h', limit: 24 } as const;
 const INTERVAL_MS = 60_000;
 
-export function rangeOf(rows: readonly VenueCandle[]): { high: Decimal | null; low: Decimal | null } {
+export function rangeOf(rows: readonly VenueCandle[]): DayRange {
   let high: Decimal | null = null;
   let low: Decimal | null = null;
   for (const row of rows) {
@@ -29,19 +32,32 @@ export function rangeOf(rows: readonly VenueCandle[]): { high: Decimal | null; l
   return { high, low };
 }
 
+/** The last day's high and low, from its hourly candles. */
+export const dayRangeOf = (rows: readonly VenueCandle[]): DayRange => rangeOf(rows.slice(-DAY.limit));
+
+/** External: Hyperliquid's price row names no high or low, so they come from the day's candles. What a row does name stays. */
+export function withDayRange(ticker: TickerRow, day: DayRange | undefined): TickerRow {
+  if (!day || (ticker.high24h != null && ticker.low24h != null)) return ticker;
+  return { ...ticker, high24h: ticker.high24h ?? day.high, low24h: ticker.low24h ?? day.low };
+}
+
+export const withDayRanges = (tickers: Readonly<Record<string, TickerRow>>, days: Readonly<Record<string, DayRange>>) =>
+  Object.fromEntries(Object.entries(tickers).map(([symbol, ticker]) => [symbol, withDayRange(ticker, days[symbol])]));
+
 function dayOf(rows: readonly VenueCandle[]): VenueDay | null {
   if (rows.length === 0) return null;
   const { high, low } = rangeOf(rows);
   return { candles: rows, closes: rows.map((row) => row.closePrice), opensAt: rows.map((row) => row.openAt), high, low };
 }
 
-export function venueDaysSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueDay>> {
+/** `alone`: how many of the markets may be asked for one by one where the service keeps no lines. */
+export function venueDaysSource(env: DataEnv, symbols: readonly string[], alone = Infinity): Source<Record<string, VenueDay>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, VenueDay>>({ status: 'empty' });
   return dayLinesSource(
     env,
     wanted,
-    () => eachVenueDay(env, wanted),
+    () => eachVenueDay(env, wanted.slice(0, alone)),
     (candles) => dayOf(candles.slice(-DAY.limit)),
   );
 }
@@ -63,10 +79,18 @@ function eachVenueDay(env: DataEnv, wanted: readonly string[]): Source<Record<st
   });
 }
 
-export function useVenueDays(symbols: readonly string[]): Loadable<Record<string, VenueDay>> {
+export function useVenueDays(symbols: readonly string[], alone?: number): Loadable<Record<string, VenueDay>> {
   const env = useDataEnv();
   const key = [...new Set(symbols)].join('\n');
-  return useSource(useMemo(() => venueDaysSource(env, key ? key.split('\n') : []), [env, key]));
+  return useSource(useMemo(() => venueDaysSource(env, key ? key.split('\n') : [], alone), [env, key, alone]));
+}
+
+/** The last day of one market by the hour, out of the one read that holds them all. Null where the service keeps none: it asks for no market alone. */
+export function useKeptDay(on: boolean, symbol: string | null): readonly VenueCandle[] | null {
+  const env = useDataEnv();
+  const read = useSource(useMemo(() => (on ? keptDayLines(env) : constantSource<never>({ status: 'empty' })), [env, on]));
+  const line = read.status === 'ready' && symbol !== null ? read.data.lines?.[symbol] : undefined;
+  return useMemo(() => (line ? candlesOf(line) : null), [line]);
 }
 
 const YEAR = { interval: '1d', limit: 365 } as const;

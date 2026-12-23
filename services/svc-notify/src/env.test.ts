@@ -54,19 +54,13 @@ describe('dev and test stay frictionless', () => {
     expect(set.data?.NOTIFY_WHALE_FLOW_ALLOWLIST).toBe('BTC-USD');
   });
 
-  it('blank MATCHING_URL is absent — never localhost, never an invented halt board', () => {
+  it('the incident switches are off when they are not set', () => {
     const unset = parse({ APP_ENV: 'dev' });
     expect(unset.success).toBe(true);
-    expect(unset.data?.MATCHING_URL).toBeUndefined();
     expect(unset.data?.NOTIFY_INCIDENT_SILENCE).toBe(false);
     expect(unset.data?.NOTIFY_INCIDENT_ALL_CLEAR).toBe(false);
-    const blank = parse({ APP_ENV: 'dev', MATCHING_URL: '' });
-    expect(blank.success).toBe(true);
-    expect(blank.data?.MATCHING_URL).toBeUndefined();
   });
-});
 
-describe('a blank bool is absent and a padded false is off', () => {
   it('does not arm the incident latches when compose leaves them blank', () => {
     for (const blank of ['', ' ', '   ', '\t', '\n']) {
       const result = parse({
