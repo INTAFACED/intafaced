@@ -479,15 +479,14 @@
     & .deposit {
       flex: none;
     }
-    /* Spot has two keys beside its name. */
-    & .spot-account-keys .deposit {
-      padding-inline: 0.3125rem;
-      font-size: var(--lit-type-label-size);
-    }
   }
   & [data-type='account'] > .pd-panel-head {
+    /* The two keys keep their size and stand closer together; what is left of the head is the name's. */
     & .chrome-btn {
-      inline-size: 1.5rem;
+      margin-inline: -0.25rem;
+    }
+    & > .pd-head-title-at {
+      z-index: 1;
     }
     /* So the account's whole name still stands beside "Practice" in the narrowest rail. */
     & .practice-mark {

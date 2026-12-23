@@ -58,6 +58,7 @@ export function SpotAccount({
     <section className="spot-account" aria-label={t('Venue account')} data-testid="venue-account" data-access={access}>
       <HeadTitle
         name={s('Account')}
+        keysBelow
         keys={
           <span className="spot-account-keys">
             <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
