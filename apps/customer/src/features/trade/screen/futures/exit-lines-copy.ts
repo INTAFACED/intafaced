@@ -26,6 +26,7 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   Breakeven: 'Breakeven',
   'Breakeven on chart': 'Move the stop on {symbol} to breakeven',
   'Breakeven on row': 'Breakeven {symbol}',
+  'Old rests too': 'The one at {price} still rests there too.',
   'Stop moved': 'The venue holds your stop at {price}.',
   'Target moved': 'The venue holds your target at {price}.',
   'Stop placed': 'Your stop rests on the venue at {price}, reduce-only for the whole position.',

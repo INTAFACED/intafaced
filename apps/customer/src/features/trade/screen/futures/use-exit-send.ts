@@ -14,7 +14,7 @@ import { useExitSigner } from './VenueProtect';
 import { closingSide } from './venue-protect-logic';
 
 export type ExitNote = { symbol: string; tone: 'good' | 'bad'; text: string; code?: string | null; held?: HeldExit };
-type Waiting = { symbol: string; kind: LineKind; to: string };
+type Waiting = { symbol: string; kind: LineKind; to: string; from: string | null };
 
 const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed' } as const;
 const ROLE = { stop: 'stop_loss', entry: 'stop_loss', target: 'take_profit' } as const;
@@ -65,7 +65,7 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
       }
       if (answer.by === 'earlier') return bad(t('Stop earlier', { price: displayAmount(answer.at) }));
       if (answer.by === 'unknown') {
-        setWaiting({ symbol: held.symbol, kind, to: answer.at });
+        setWaiting({ symbol: held.symbol, kind, to: answer.at, from: order?.trigger?.price ?? null });
         const price = displayAmount(answer.at);
         return bad(kind === 'entry' ? t('Stop unknown', { price }) : t('Move unknown', { kind: t(KIND_WORDS[kind]), price }));
       }
@@ -77,18 +77,15 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
     }
   }
 
-  const rests = (asked: Waiting) =>
+  const restsAt = ({ symbol, kind }: Waiting, price: string | null) =>
     openOrders?.some(
-      (o) =>
-        o.symbol === asked.symbol &&
-        o.reduceOnly &&
-        guardsNow(o) &&
-        o.trigger?.role === ROLE[asked.kind] &&
-        samePrice(o.trigger.price, asked.to),
+      (o) => o.symbol === symbol && o.reduceOnly && guardsNow(o) && o.trigger?.role === ROLE[kind] && samePrice(o.trigger.price, price),
     ) ?? false;
-  useWhenSet(waiting && rests(waiting) ? waiting : null, ({ symbol, kind, to }) => {
+  useWhenSet(waiting && restsAt(waiting, waiting.to) ? waiting : null, (asked) => {
+    const { symbol, kind, to, from } = asked;
+    const note = heldNote(symbol, kind, to);
     setWaiting(null);
-    setNote(heldNote(symbol, kind, to));
+    setNote(from && restsAt(asked, from) ? { ...note, text: `${note.text} ${t('Old rests too', { price: displayAmount(from) })}` } : note);
   });
   useHeldExit(note?.held ?? null, openOrders, () => setNote(null));
 

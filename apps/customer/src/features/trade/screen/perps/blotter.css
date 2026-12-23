@@ -592,24 +592,25 @@
   align-items: center;
   gap: 0.5rem;
 }
-/* The tabs' line says which coin is being moved and why a change was dropped, so it stays in sight when the list scrolls. */
+/* The tabs' line says which coin is being moved and why a change was dropped, so it stays in sight when the list scrolls.
+   Its ground is the panel's own, and it reaches the panel's edges because the table does. */
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {
+  z-index: 2;
+  align-self: stretch;
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  background: linear-gradient(var(--ds-summit-panel), var(--ds-summit-panel)), var(--ds-summit-ground);
+}
 .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > .pd-tabs-side {
   position: sticky;
   inset-block-start: 0;
-  z-index: 2;
-  align-self: stretch;
-  background: var(--lit-solid-bg);
 }
 @container blotter (width >= 56rem) {
   .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > :has(+ .pd-tabs-side) {
     position: sticky;
     inset-block-start: 0;
-    z-index: 2;
-    background: var(--lit-solid-bg);
-  }
-  .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) > .pd-tabs-side {
-    margin-inline-start: -0.75rem;
-    padding-inline-start: 0.75rem;
+    margin-inline-end: 0;
+    padding-inline-end: 0;
   }
 }
 .pd .summit-room .pd-blotter:has(> .pd-tabs-side > .pd-stop-said) tbody tr {
