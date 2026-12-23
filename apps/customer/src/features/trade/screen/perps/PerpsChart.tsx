@@ -10,7 +10,15 @@ import { displayAmount, formatAmount, parseAmount } from '../../../../shared/mon
 import { moneyAtCent, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
-import { ONLY_WHAT_IS_KNOWN, readAhead, useFreshAsOf, useFreshStep, useVenueRead, VenueReadContext } from '../../venue/shared-read';
+import {
+  ONLY_WHAT_IS_KNOWN,
+  readAhead,
+  useAccountPollMs,
+  useFreshAsOf,
+  useFreshStep,
+  useVenueRead,
+  VenueReadContext,
+} from '../../venue/shared-read';
 import { useMarketExpected } from './market-expected';
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
@@ -395,9 +403,12 @@ export function PerpsChart({
   );
   const { t: ft } = futuresVenueCopy.useCopy();
   const { owner } = layers;
+  const accountPollMs = useAccountPollMs(owner);
   const protections = useVenueRead(
     async (signal) => (owner ? venue.protections(owner, signal) : null),
     `protections:${owner ?? ''}`,
+    accountPollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const { hideBalances } = useDeskView();

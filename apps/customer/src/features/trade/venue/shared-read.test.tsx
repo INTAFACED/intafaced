@@ -4,11 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS } from '../../../data/paint-pace';
-import { VENUE_POLL_MS } from './poll';
+import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import {
   READ_STALE,
   forgetLastAnswers,
   readAhead,
+  useAccountPollMs,
   useFreshAsOf,
   useVenueRead,
   type SharedRead,
@@ -674,6 +675,66 @@ describe('a read that keeps its last answer', () => {
         return new Promise(() => undefined);
       });
     expect([...signals].filter(([, signal]) => !signal.aborted).map(([market]) => market)).toEqual(['C', 'D', 'E', 'F']);
+  });
+});
+
+describe('visibility pause and adaptive account polling', () => {
+  const setHidden = (hidden: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('pauses polling while hidden and resumes immediately when returning overdue', async () => {
+    let n = 0;
+    const load = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: ++n }));
+    await act(async () => root.render(<Panel name="p" load={load} readKey="vis:test" />));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await act(async () => setHidden(true));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS * 5)));
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await act(async () => setHidden(false));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(seen.get('p')?.data).toBe(2);
+  });
+
+  it('relaxes account polling to VENUE_IDLE_POLL_MS when flat and tightens back to VENUE_POLL_MS on activity', async () => {
+    let orders: unknown[] = [];
+    let positions: unknown[] = [];
+    const loadOrders = vi.fn(async (): Promise<ApiResult<{ value: unknown[] }>> => ({ ok: true, data: { value: orders } }));
+    const loadPositions = vi.fn(async (): Promise<ApiResult<{ value: unknown[] }>> => ({ ok: true, data: { value: positions } }));
+    let observedMs = 0;
+
+    function AccountProbe() {
+      const pollMs = useAccountPollMs('0xidle');
+      observedMs = pollMs;
+      useVenueRead(loadOrders, 'o:0xidle', pollMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadPositions, 'p:0xidle:true', pollMs, undefined, VENUE_POLL_MS);
+      return null;
+    }
+
+    await act(async () => root.render(<AccountProbe />));
+    await flush();
+    expect(observedMs).toBe(VENUE_IDLE_POLL_MS);
+    expect(loadOrders).toHaveBeenCalledTimes(1);
+
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS * 5)));
+    expect(loadOrders).toHaveBeenCalledTimes(1);
+
+    orders = [{ id: '1' }];
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_IDLE_POLL_MS - VENUE_POLL_MS * 5)));
+    expect(loadOrders).toHaveBeenCalledTimes(2);
+    expect(observedMs).toBe(VENUE_POLL_MS);
+
+    await tick();
+    expect(loadOrders).toHaveBeenCalledTimes(3);
   });
 });
 

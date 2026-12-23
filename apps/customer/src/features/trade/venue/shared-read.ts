@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useMemo, useRef, useSyncExterna
 import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
+import { useWhenSet } from '../../../shared/outside';
 import { watchAccountMoves, type AccountPart } from './account-moves';
-import { READ_STALE, READS_HELD } from './poll';
+import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
@@ -42,6 +43,7 @@ type Entry = {
   clocks: Set<() => void>;
   live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; heardAt: number; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
+  pausedHidden: boolean;
   startedFromKept: boolean;
   again: () => void;
 };
@@ -57,7 +59,43 @@ export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
+const activityWatchers = new Set<() => void>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
+
+const isAccountActivityKey = (key: string): boolean => key.startsWith('o:') || key.startsWith('p:');
+const isEmptyValueList = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && 'value' in data && Array.isArray(data.value) && data.value.length === 0;
+const notifyActivity = (key: string) => {
+  if (!isAccountActivityKey(key)) return;
+  for (const watcher of activityWatchers) watcher();
+};
+const watchActivity = (watcher: () => void) => {
+  activityWatchers.add(watcher);
+  return () => void activityWatchers.delete(watcher);
+};
+function isAccountFlat(owner: string | null): boolean {
+  if (!owner) return false;
+  const orders = entries.get(`o:${owner}`)?.snapshot;
+  const positions = entries.get(`p:${owner}:true`)?.snapshot;
+  return (
+    orders !== undefined &&
+    positions !== undefined &&
+    orders.failure === null &&
+    positions.failure === null &&
+    isEmptyValueList(orders.data) &&
+    isEmptyValueList(positions.data)
+  );
+}
+export function useAccountPollMs(owner: string | null): number {
+  const flat = useSyncExternalStore(
+    watchActivity,
+    () => isAccountFlat(owner),
+    () => false,
+  );
+  return flat ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
+}
+
+const pageHidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 type Kept = { readonly goodAt: number; readonly snapshot: SharedRead<unknown> };
 const lastAnswers = new Map<string, Kept>();
@@ -155,6 +193,9 @@ export function useVenueRead<T>(
     return (shared ?? NOTHING_YET) as SharedRead<T>;
   }, [activeKey, keepsLastAnswer]);
   const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
+  useWhenSet(activeKey === null ? null : `${activeKey}:${everyMs}:${retryMs}`, () => {
+    if (activeKey !== null) rescheduleCadence(activeKey);
+  });
   return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
 
@@ -177,6 +218,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       clocks: new Set(),
       live: null,
       parked: false,
+      pausedHidden: false,
       startedFromKept: false,
       again: () => undefined,
     };
@@ -211,7 +253,10 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     own.live?.stop();
     own.live = null;
     own.paint.drop();
-    if (entries.get(key) === own) entries.delete(key);
+    if (entries.get(key) === own) {
+      entries.delete(key);
+      notifyActivity(key);
+    }
     if (entries.size > 0) return;
     paceStartsAfresh();
     unlink?.();
@@ -219,9 +264,33 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
   };
 }
 
+function scheduleNext(entry: Entry, waitMs: number) {
+  clearTimeout(entry.timer);
+  if (pageHidden()) {
+    entry.timer = undefined;
+    entry.pausedHidden = true;
+    return;
+  }
+  entry.pausedHidden = false;
+  entry.timer = setTimeout(entry.again, waitMs);
+}
+
+function rescheduleCadence(key: string) {
+  const entry = entries.get(key);
+  if (!entry || entry.controller === null || entry.parked || entry.goodAt === null) return;
+  if (entry.timer === undefined && !entry.pausedHidden) return;
+  const { failure } = entry.snapshot;
+  const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
+  const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;
+  arm(entry);
+  if (entry.pausedHidden) return;
+  scheduleNext(entry, Math.max(0, entry.goodAt + waitMs - Date.now()));
+}
+
 function start(entry: Entry, firstInMs = 0) {
   const controller = new AbortController();
   entry.controller = controller;
+  entry.pausedHidden = false;
   const loop = async () => {
     expireIfOld(entry);
     await read(entry, controller.signal);
@@ -229,14 +298,15 @@ function start(entry: Entry, firstInMs = 0) {
     if (entry.live?.up && entry.snapshot.data !== null) return park(entry, entry.live);
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
-    entry.timer = setTimeout(entry.again, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
+    scheduleNext(entry, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
   };
   entry.again = () => {
     entry.timer = undefined;
     entry.parked = false;
+    entry.pausedHidden = false;
     void loop();
   };
-  if (firstInMs > 0) entry.timer = setTimeout(entry.again, firstInMs);
+  if (firstInMs > 0) scheduleNext(entry, firstInMs);
   else void loop();
 }
 
@@ -254,6 +324,7 @@ function park(entry: Entry, live: NonNullable<Entry['live']>) {
 
 function stop(entry: Entry) {
   entry.parked = false;
+  entry.pausedHidden = false;
   entry.controller?.abort();
   entry.controller = null;
   clearTimeout(entry.timer);
@@ -267,7 +338,7 @@ function restart(entry: Entry) {
 }
 
 const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
-  state: ['b:', 'p:', 'perps-account-summary:'],
+  state: ['b:', 'p:', 'perps-account-summary:', 'perps-account-history:', 'protections:'],
   orders: ['o:'],
   fills: ['f:'],
 };
@@ -397,16 +468,43 @@ function arm(entry: Entry) {
 
 let unlink: (() => void) | null = null;
 function watchTheLink(): () => void {
-  const shown = () => void (document.visibilityState !== 'hidden' && catchUp());
+  const visibilityChanged = () => {
+    if (pageHidden()) {
+      for (const entry of entries.values()) {
+        if (entry.timer !== undefined && !entry.parked) {
+          clearTimeout(entry.timer);
+          entry.timer = undefined;
+          entry.pausedHidden = true;
+        }
+      }
+      return;
+    }
+    resumeHidden();
+    catchUp();
+  };
   const page = typeof document === 'undefined' ? null : document;
-  page?.addEventListener('visibilitychange', shown);
+  page?.addEventListener('visibilitychange', visibilityChanged);
   const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
   const stopMoves = watchAccountMoves(readMoved);
   return () => {
     stopMoves();
-    page?.removeEventListener('visibilitychange', shown);
+    page?.removeEventListener('visibilitychange', visibilityChanged);
     stopLink();
   };
+}
+
+function resumeHidden() {
+  const now = Date.now();
+  for (const entry of entries.values()) {
+    if (!entry.pausedHidden || entry.controller === null) continue;
+    entry.pausedHidden = false;
+    const { failure } = entry.snapshot;
+    const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
+    const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;
+    const dueIn = entry.goodAt === null ? 0 : entry.goodAt + waitMs - now;
+    if (dueIn <= 0) restart(entry);
+    else entry.timer = setTimeout(entry.again, dueIn);
+  }
 }
 
 function catchUp() {
@@ -446,6 +544,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
+  notifyActivity(entry.key);
 }
 
 function stampWith(entry: Entry, stamp: string | null) {

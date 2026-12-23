@@ -1,4 +1,4 @@
-import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
+import { reloadVenueReads, useAccountPollMs, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -25,7 +25,7 @@ import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
 import { amountWithCoin, averageAtStep } from './own-step';
-import { VENUE_POLL_MS } from './poll';
+import { VENUE_POLL_MS, VENUE_STATIC_POLL_MS } from './poll';
 import { createVenueActions, type Acting, type ActionResult } from './send-action';
 import { deskMemory, type Remembering } from './send-memory';
 import { unknownText, useAsOfText, useEventTime, useSessionApi, useVenueApi, word } from './venue-words';
@@ -184,21 +184,40 @@ export function useVenueAccount(owner: string | null, { positions = false }: { p
   const venue = useVenueApi();
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
   const key = accountKeys(owner, positions);
-  const balances = useVenueRead((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), key.balances, VENUE_POLL_MS);
+  const pollMs = useAccountPollMs(owner);
+  const balances = useVenueRead(
+    (signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)),
+    key.balances,
+    pollMs,
+    undefined,
+    VENUE_POLL_MS,
+  );
   const openOrders = useVenueRead(
     (signal) => (owner ? venue.openOrders(owner, signal) : Promise.resolve(null)),
     key.openOrders,
+    pollMs,
+    undefined,
     VENUE_POLL_MS,
   );
-  const fills = useVenueRead((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), key.fills, VENUE_POLL_MS);
+  const fills = useVenueRead(
+    (signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)),
+    key.fills,
+    pollMs,
+    undefined,
+    VENUE_POLL_MS,
+  );
   const held = useVenueRead(
     (signal) => (owner && positions ? venue.positions(owner, signal) : Promise.resolve(null)),
     key.positions,
+    pollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const approval = useVenueRead(
     (signal) => (owner ? venue.builderFeeApproval(owner, signal) : Promise.resolve(null)),
     key.approval,
+    VENUE_STATIC_POLL_MS,
+    undefined,
     VENUE_POLL_MS,
   );
   const reload = useCallback(() => {

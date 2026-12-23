@@ -53,7 +53,7 @@ export function TestRiskProvider({ value = EMPTY_RISK, children }: { value?: Ris
   return createElement(RiskOverrideContext.Provider, { value }, children);
 }
 
-const DAILY_LOSS_INTERVAL = 5_000;
+const DAILY_LOSS_INTERVAL = 60_000;
 
 const viewKey = (userId: string, owner: string) => `trade-daily-loss:${userId}:${owner.toLowerCase()}`;
 

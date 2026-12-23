@@ -4,7 +4,7 @@ import { SCALE, type Amount } from '@intafaced/money-math';
 import { useResource, type Resource } from '../../../../shared/resource';
 import { authoredRefusal, type ApiResult } from '../../../../shared/api';
 import { parseAmount } from '../../../../shared/money';
-import { useVenueRead } from '../../venue/shared-read';
+import { useListingRead } from '../../venue/live-listing';
 import { useVenueApi, type VenueAccount } from '../../venue/VenueKit';
 import type { OrderIntent, VenueApi, VenueMarket, VenueOrder, VenuePosition, VenuePreview } from '../../venue-api';
 import { moneyOf, withOrder, type PastDays, type ReplayAccount, type ReplayHeld, type ReplayOrder, type Replayed } from './account-replay';
@@ -22,7 +22,6 @@ const DAYS_ASKED = DAYS_REPLAYED + 2;
 const STEADY = 200n;
 
 type Read = Pick<VenueApi, 'accountSummary' | 'candles'>;
-const MARKETS_MS = 5_000;
 
 export interface OrderAsked {
   readonly intent: Pick<OrderIntent, 'symbol' | 'side' | 'reduceOnly'>;
@@ -220,7 +219,7 @@ export function useAccountLasts(
   const venue = useVenueApi();
   const positions = account.positions.data?.value;
   const openOrders = account.openOrders.data?.value;
-  const listed = useVenueRead((signal) => venue.markets(signal), 'venue-markets', MARKETS_MS);
+  const listed = useListingRead();
   const markets = listed.data?.value;
   const read = positions && openOrders && markets ? { positions, openOrders, markets } : null;
   const { intent, amount, terms } = order;

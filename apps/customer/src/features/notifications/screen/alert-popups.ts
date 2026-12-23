@@ -2,7 +2,7 @@ import { WAIT_LONGEST_MS } from '@intafaced/contracts/alert-wait';
 import { num } from '../../../data/figures';
 import type { Notification } from './notify-api';
 
-export const ALERT_POPUP_INTERVAL_MS = 4_000;
+export const ALERT_POPUP_INTERVAL_MS = 15_000;
 export const ALERT_POPUP_HIDDEN_MS = 15_000;
 export const ALERT_POPUP_FRESH_MS = 3 * 60_000;
 export const ALERT_POPUP_SHOW_MS = 15_000;
@@ -10,7 +10,7 @@ export const ALERT_FIRED_HERE = 'intafaced:alert-fired';
 const SHOWN_KEY = 'intafaced:alert-popups-shown';
 const SHOWN_KEEP = 100;
 const LOOKED_KEY = 'intafaced:alert-popups-looked';
-const ON_SCREEN_MISSES = 3;
+const ON_SCREEN_WINDOW_MS = 20_000;
 
 export function isFiredAlert(notification: Pick<Notification, 'kind'>): boolean {
   return /^alert\.[a-z_]+\.crossed$/.test(notification.kind);
@@ -111,7 +111,7 @@ export function markLooked(userId: string, onScreen: boolean, now: number, store
 
 export function anotherTabShows(userId: string, now: number, store: PopupStore | null = browserStore()): boolean {
   const looked = readLooked(userId, store);
-  return looked !== null && Math.abs(now - looked.onScreenAt) <= ON_SCREEN_MISSES * ALERT_POPUP_INTERVAL_MS;
+  return looked !== null && Math.abs(now - looked.onScreenAt) <= ON_SCREEN_WINDOW_MS;
 }
 
 function browserStore(): PopupStore | null {

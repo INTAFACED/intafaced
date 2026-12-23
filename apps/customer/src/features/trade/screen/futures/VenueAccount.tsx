@@ -17,7 +17,8 @@ import { deskName } from '../../venue/desk-name';
 type T = ReturnType<typeof venueAccountCopy.useCopy>['t'];
 type Tab = 'fees' | 'vip' | 'account' | 'bills' | 'eligible';
 const TABS: readonly Tab[] = ['fees', 'vip', 'account', 'bills', 'eligible'];
-const ACCOUNT_POLL_MS = 5_000;
+const ACCOUNT_POLL_MS = 60_000;
+const ACCOUNT_RETRY_MS = 10_000;
 const BILLS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
 interface VenueRef {
@@ -78,8 +79,20 @@ function Rate({ bps, t }: { bps: VenueFeeRates['makerFeeBps']; t: T }) {
 function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const fees = useVenueRead((signal) => api.publicFees(signal, venue.id), `acct-fees:${venue.id}`, ACCOUNT_POLL_MS);
-  const tier = useVenueRead((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const fees = useVenueRead(
+    (signal) => api.publicFees(signal, venue.id),
+    `acct-fees:${venue.id}`,
+    ACCOUNT_POLL_MS,
+    undefined,
+    ACCOUNT_RETRY_MS,
+  );
+  const tier = useVenueRead(
+    (signal) => api.feeTier(owner, signal, venue.id),
+    `acct-tier:${venue.id}:${owner}`,
+    ACCOUNT_POLL_MS,
+    undefined,
+    ACCOUNT_RETRY_MS,
+  );
   const markets = fees.data?.value.markets ?? null;
   const own = tier.data?.value.account ?? null;
   return (
@@ -160,7 +173,13 @@ function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T
 function VipPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const tier = useVenueRead((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const tier = useVenueRead(
+    (signal) => api.feeTier(owner, signal, venue.id),
+    `acct-tier:${venue.id}:${owner}`,
+    ACCOUNT_POLL_MS,
+    undefined,
+    ACCOUNT_RETRY_MS,
+  );
   const other = tier.data?.value.otherFees ?? null;
   return (
     <div className="lt-stack" data-testid="venue-vip">
