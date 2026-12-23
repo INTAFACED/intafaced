@@ -61,13 +61,37 @@ export const RECIPE_SOCKETS = {
     kind: 'socket',
     socket: '§13',
     reason:
-      '§13 — D26-P1-M2 vendor listing fee recipe; amount required (no invent rates). Deliberately unwired from svc-market: VendorService moves no value; commerce listing writer is M1 residual.',
+      '§13 — D26-P1-M2 vendor listing fee recipe; amount required (no invent rates). No production service posts this; the marketplace service left the code until its turn (project-state decision PR #5314).',
   },
   marketPremiumPlacement: {
     kind: 'socket',
     socket: '§13',
     reason:
-      '§13 — D26-P1-M2 premium placement fee recipe; amount required (no invent rates). Ranking/featured order stays owner residual; no svc-market writer posts this on tip.',
+      '§13 — D26-P1-M2 premium placement fee recipe; amount required (no invent rates). No production service posts this; the marketplace service left the code until its turn (project-state decision PR #5314).',
+  },
+  marketPurchase: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a marketplace purchase paid straight through to its seller, less the house commission. The marketplace service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.',
+  },
+  marketPurchaseHold: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a marketplace purchase held in the buyer's own pot until its refund window ends. The marketplace service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  marketPurchaseRefund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a held marketplace purchase given back to its buyer. The marketplace service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.',
+  },
+  marketPurchaseRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a held marketplace purchase paid to its seller, less the house commission. The marketplace service left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.',
   },
   buybackOrderHold: {
     kind: 'socket',

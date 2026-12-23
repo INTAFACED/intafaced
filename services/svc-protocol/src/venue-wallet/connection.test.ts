@@ -270,7 +270,6 @@ function caller(
     relay: {},
     relayEnabled: () => true,
     ammFactoryAddress: () => ZERO,
-    swapSlippageBps: () => null,
     venueWallet: d,
     ...(embeddedWallet ? { embeddedWallet } : {}),
   } as unknown as ProtocolRouterDeps;
@@ -400,7 +399,6 @@ describe('venueWallet.* mounted', () => {
       relay: {},
       relayEnabled: () => true,
       ammFactoryAddress: () => ZERO,
-      swapSlippageBps: () => null,
     } as unknown as ProtocolRouterDeps;
     await expect(
       createProtocolRouter(routerDeps).createCaller(signedIn(ALICE)).venueWallet.challenge({ address: WALLET.address, origin: ORIGIN }),

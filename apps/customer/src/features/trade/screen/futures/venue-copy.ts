@@ -362,6 +362,17 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Review another order': 'The venue replied for a different order. Review this order again.',
   'Review another market': 'The venue replied for a different market. Review this order again.',
   'Quote expired': 'The price is out of date. Review the order again for a fresh price.',
+  'Price renewing': 'The price is out of date. A fresh one is being read, and you can confirm once it shows.',
+  'Price not renewed':
+    'The price is out of date, and this review could not be read again, so you can’t confirm. It is tried again on its own. {why}',
+  'No fresh price': '{venue} did not answer with a current price.',
+  'Price renewed': 'This review has a fresh price, and it changed.',
+  'Worst price was': 'The worst price was {was} {quote} and is now {now} {quote}.',
+  'Fill price was': 'The expected fill was at {was} {quote} and is now at {now} {quote}.',
+  'Size was': 'The size was {was} {base} and is now {now} {base}.',
+  'Orders was': 'The number of orders was {was} and is now {now}.',
+  'Venue was': 'The order went to {was} and now goes to {now}.',
+  'Check before confirm': 'Check it before you confirm.',
   'Position changed': 'Your position changed, so this order would no longer do what this review says. Close it and review the order again.',
   'Worst price': 'Worst price (slippage limit)',
   'Worst price wrong side buy':

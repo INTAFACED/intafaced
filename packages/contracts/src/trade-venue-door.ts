@@ -781,6 +781,16 @@ export type VenueWithdrawal = z.infer<typeof venueWithdrawalSchema>;
 export const venueLeverageSchema = z.object({ symbol: z.string(), leverageBps: z.number().int().positive(), marginMode });
 export type VenueLeverage = z.infer<typeof venueLeverageSchema>;
 
+const venueSideRoomSchema = z.object({ margin: decimalSchema, size: decimalSchema });
+export const venueOpeningRoomSchema = z.object({
+  symbol: z.string(),
+  leverageBps: z.number().int().positive(),
+  markPrice: decimalSchema,
+  buy: venueSideRoomSchema,
+  sell: venueSideRoomSchema,
+});
+export type VenueOpeningRoom = z.infer<typeof venueOpeningRoomSchema>;
+
 export const assetAmount = z.object({ asset: z.string(), amount: signedDecimalSchema });
 export const feeRatesSchema = z.object({ makerFeeBps: maybeKnown(signedDecimalSchema), takerFeeBps: maybeKnown(signedDecimalSchema) });
 export type VenueFeeRates = z.infer<typeof feeRatesSchema>;

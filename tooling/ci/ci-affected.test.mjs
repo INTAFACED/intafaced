@@ -34,7 +34,7 @@ const SHARD_LIST_FOR_TEST = shardList(testPackages(ROOT_FOR_TEST), SHARD_COUNT);
 
 test('classify: each path lands in full, affected or neither', () => {
   const cases = [
-    { files: ['services/svc-protocol/src/audit/pipeline.ts'], expected: { full: false, affected: true } },
+    { files: ['services/svc-protocol/src/amm/pairs.ts'], expected: { full: false, affected: true } },
     { files: ['services/svc-token/src/token-service.ts', 'apps/customer/src/x.tsx'], expected: { full: false, affected: true } },
     { files: ['packages/ledger-client/src/index.ts'], expected: { full: true, affected: false } },
     { files: ['packages/config/src/index.ts'], expected: { full: true, affected: false } },
@@ -109,7 +109,7 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     { files: ['services/svc-bank/src/a.ts'], expected: { full: false, affected: true, rust: true } },
     { files: ['packages/contracts/procedures/svc-tax.schema.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['packages/contracts/procedures/svc-academy.schema.json'], expected: { full: false, affected: true, rust: true } },
-    { files: ['packages/contracts/procedures/svc-market.schema.json'], expected: { full: false, affected: true, rust: false } },
+    { files: ['packages/contracts/procedures/svc-quant.schema.json'], expected: { full: false, affected: true, rust: false } },
     { files: ['packages/ledger-client/src/gate/caller-allowlist.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['packages/ledger-client/src/recipes/deposit.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['packages/ledger-client/package.json'], expected: { full: true, affected: false, rust: false } },

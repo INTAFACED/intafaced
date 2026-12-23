@@ -14,8 +14,7 @@ export interface PairsChain {
 
 export const PAIRS_READ_LIMIT = 200;
 
-export async function listPairs(chain: PairsChain, factory: Address, blockNumber?: bigint): Promise<ProtocolSwapPairs> {
-  const block = blockNumber ?? (await chain.headBlock());
+export async function listPairs(chain: PairsChain, factory: Address, block: bigint): Promise<ProtocolSwapPairs> {
   const addresses = await chain.factoryPools(factory, PAIRS_READ_LIMIT, block);
   const snapshots = await Promise.allSettled(addresses.map((pool) => chain.poolSnapshot(pool, block)));
   const down = snapshots.find((entry) => entry.status === 'rejected' && chainDown(entry.reason));

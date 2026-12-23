@@ -53,7 +53,6 @@ export const LEDGER_HISTORY_PAGE = defineProcedure({
       'svc-agents',
       'svc-bank',
       'svc-identity',
-      'svc-market',
       'svc-mining-pool',
       'svc-p2p',
       'svc-pay',
