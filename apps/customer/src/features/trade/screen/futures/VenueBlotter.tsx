@@ -74,6 +74,7 @@ import {
   lostCloseSettled,
   lostCloseToRepeat,
   readBackLostCloses,
+  endLostClosesOfGone,
   sendClose,
   useLostCloses,
   type LostClose,
@@ -205,6 +206,7 @@ export function Blotter({
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const held = saidBy(account.positions);
+  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
   const open = resting.data?.value ?? null;
@@ -908,6 +910,7 @@ export function CloseControl({
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
     if (!now?.ok) return 'unread';
+    endLostClosesOfGone(owner, now.data.value);
     const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
     if (!open || parseAmount(open.size) <= 0n) return 'gone';
     held.current = { position: open, asOf: now.data.asOf };
