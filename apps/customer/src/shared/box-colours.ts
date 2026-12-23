@@ -15,12 +15,9 @@ const NON_STYLE_ATTRS = new Set([
   'data-first',
   'data-last',
   'data-price-lines',
-  'data-testid',
-  'tabindex',
-  'role',
 ]);
 
-const affectsStyle = (name: string | null): boolean => name === null || (!NON_STYLE_ATTRS.has(name) && !name.startsWith('aria-'));
+const affectsStyle = (name: string | null): boolean => name === null || !NON_STYLE_ATTRS.has(name);
 
 const reallyChanged = (changes: readonly MutationRecord[]) =>
   changes.some(

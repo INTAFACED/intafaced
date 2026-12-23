@@ -82,6 +82,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
         <RdIcon name="search" />
         <span className="sr-only">{t('Search markets')}</span>
       </label>
+      <span className="sr-only">{deskName(head.market.symbol)}</span>
       <DateOrInput
         id={`${list}-field`}
         type="text"

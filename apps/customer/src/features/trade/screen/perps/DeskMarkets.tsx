@@ -753,6 +753,7 @@ function RowKeys({
       ) : null}
       <Menu
         tone="quiet"
+        lazy
         size="sm"
         align="end"
         triggerLabel={t('Row menu', { symbol: deskName(symbol) })}

@@ -11,8 +11,10 @@ let streaming = false;
 let newest = new Map<string, Decimal>();
 let drawn: ReadonlyMap<string, Decimal> = new Map();
 let dirty = false;
+let listsDirty = false;
 let forLists: VenueMarks | null = null;
 let listsAt = -Infinity;
+let listTimer: ReturnType<typeof setTimeout> | undefined;
 let heardAt: number | null = null;
 let readFails = false;
 let oldSince: number | null = null;
@@ -34,7 +36,16 @@ function draw() {
     drawn = new Map(newest);
     for (const [symbol, watchers] of cells) if (was.get(symbol) !== drawn.get(symbol)) tellAll(watchers);
   }
-  if (performance.now() - listsAt >= LISTS_EVERY_MS) drawLists();
+  if (listsDirty) {
+    const left = LISTS_EVERY_MS - (performance.now() - listsAt);
+    if (left <= 0) drawLists();
+    else if (listTimer === undefined) {
+      listTimer = setTimeout(() => {
+        listTimer = undefined;
+        if (listsDirty) drawLists();
+      }, left);
+    }
+  }
 }
 const paint = pacedPaint(draw);
 
@@ -42,6 +53,9 @@ const sameMarks = (a: VenueMarks | null, b: ReadonlyMap<string, Decimal>) =>
   Object.keys(a ?? {}).length === b.size && Array.from(b).every(([symbol, mark]) => a?.[symbol] === mark);
 
 function drawLists() {
+  clearTimeout(listTimer);
+  listTimer = undefined;
+  listsDirty = false;
   listsAt = performance.now();
   if (sameMarks(forLists, newest)) return;
   forLists = newest.size > 0 ? Object.fromEntries(newest) : null;
@@ -87,7 +101,10 @@ export function tellStreamedMarks(update: {
   clearTimeout(silence);
   silence = setTimeout(streamedMarksDown, SILENT_AFTER_MS);
   setAge(true);
-  if (changed) dirty = true;
+  if (changed) {
+    dirty = true;
+    listsDirty = true;
+  }
   if (changed || !wasStreaming) paint.ask();
 }
 
@@ -99,6 +116,9 @@ export function tellVenueMarks(marks: VenueMarks | null): void {
   if (marks === null) {
     paint.drop();
     clearTimeout(silence);
+    clearTimeout(listTimer);
+    listTimer = undefined;
+    listsDirty = false;
     heardAt = null;
     setAge(false);
   } else {

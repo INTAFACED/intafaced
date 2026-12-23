@@ -2,9 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApiClient } from '../../../../shared/api';
 import { TestSessionProvider } from '../../../session';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
-import { VenueReadContext, type SharedRead, type VenueReadOverride } from '../../venue/shared-read';
+import { VenueReadContext, useVenueRead, type SharedRead, type VenueReadOverride } from '../../venue/shared-read';
 import type { ChartLayers } from '../futures/desk-parts';
 import { DeskViewProvider } from '../futures/desk-view';
 import { Depth } from './Depth';
@@ -267,6 +268,46 @@ describe('the order book', () => {
     expect(one('perps-book-said').textContent).toContain('a price 12 s old');
     await feed({ asks: [['101', '0.6']] });
     expect(one('perps-book-as-of').textContent).toBe('Live');
+  });
+
+  // Catches: unchanged book figures advancing only the read clock, then stopping: re-renders must not reset the quiet age back to Live.
+  it('stays stale after identical figures advance only the read clock and the feed then stops', async () => {
+    let stamp = 0;
+    let stop = false;
+    const book = { symbol: 'BTC-PERP', bids: levels(BIDS), asks: levels(ASKS) };
+    const loadBook = vi.fn(async () => {
+      if (stop) return { ok: false as const, reason: 'unreachable' as const, message: 'stopped' };
+      stamp += 2_000;
+      return { ok: true as const, data: { venueId: 'sim', asOf: new Date(stamp).toISOString(), test: true, value: book } };
+    });
+    const session = { api: createApiClient(), userId: null };
+    function LiveClockDepth() {
+      const read: SharedRead<unknown> = useVenueRead(loadBook, 'venue-book-20:BTC-PERP', 2_000);
+      return (
+        <VenueReadContext.Provider value={(_, key) => (key === 'venue-book-20:BTC-PERP' ? read : NOTHING)}>
+          <DeskViewProvider value={{ hideBalances: false }}>
+            <Depth id="depth" market={MARKET} venueName="TEST venue" layers={layers()} kept={{}} keep={() => undefined} />
+          </DeskViewProvider>
+        </VenueReadContext.Provider>
+      );
+    }
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <LiveClockDepth />
+        </TestSessionProvider>,
+      ),
+    );
+    await act(async () => void (await Promise.resolve()));
+    // Advance once so identical book figures move only the read clock past data.asOf.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(one('perps-book-as-of').textContent).toBe('Read every 2 s');
+
+    stop = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(12_000)));
+    expect(one('perps-book-as-of').textContent).toBe('No update for 12 s');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    expect(one('perps-book-as-of').textContent).toBe('No update for 14 s');
   });
 
   // Catches: the saved group ignored, or asks rounded down so the book shows a better price than the venue has; a rounded price is still a price.

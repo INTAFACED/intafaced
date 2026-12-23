@@ -29,10 +29,15 @@ export function useDeepBook(symbol: string): SharedRead<VenueBookRead> {
 const CLOSED = { halted: 'Halted', cancel_only: 'Cancel only', delisted: 'Delisted' } as const;
 
 function useQuietSeconds(data: { asOf: string } | null): number | null {
+  const lastData = useRef<{ asOf: string } | null>(null);
   const seen = useRef<{ asOf: string; at: number } | null>(null);
   const [quietSeconds, setQuietSeconds] = useState<number | null>(null);
-  const asOf = data?.asOf ?? null;
-  if (asOf !== null && asOf !== seen.current?.asOf) seen.current = { asOf, at: Date.now() };
+  if (data !== lastData.current) {
+    lastData.current = data;
+    const next = data ? (clockOf(data).asOf() ?? data.asOf) : null;
+    if (next === null) seen.current = null;
+    else if (next !== seen.current?.asOf) seen.current = { asOf: next, at: Date.now() };
+  }
   const runner = useMemo(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopWatch: (() => void) | undefined;
