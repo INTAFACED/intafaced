@@ -307,7 +307,12 @@ export function DeskPrices({
                   {change === null ? UNKNOWN : num.percent(change)}
                 </td>
                 <td>
-                  <DayRange low={ticker?.low ?? null} high={ticker?.high ?? null} last={price} />
+                  <DayRange
+                    low={ticker?.low ?? line?.low ?? null}
+                    high={ticker?.high ?? line?.high ?? null}
+                    last={price}
+                    reading={tickers.status === 'loading' || lines.status === 'loading'}
+                  />
                 </td>
                 <td className="tk-spark">
                   {line ? (
@@ -341,16 +346,17 @@ export function DeskPrices({
   );
 }
 
-function DayRange({ low, high, last }: { low: string | null; high: string | null; last: string | null }) {
+function DayRange({ low, high, last, reading }: { low: string | null; high: string | null; last: string | null; reading: boolean }) {
   const { t } = venueTradeCopy.useCopy();
   const lo = dec(low),
     hi = dec(high),
     at = dec(last);
-  if (lo === null || hi === null || at === null || hi <= lo) return <span className="app-t2">{UNKNOWN}</span>;
-  const place = Number(((at - lo) * 1000n) / (hi - lo)) / 10;
+  if (lo === null || hi === null || hi < lo) return <span className="app-t2">{reading ? UNKNOWN : t('Not known')}</span>;
+  // A coin that kept one price all day has a range with no width, so its mark stands in the middle.
+  const place = at === null ? null : hi === lo ? 50 : Number(((at - lo) * 1000n) / (hi - lo)) / 10;
   return (
     <span className="tk-range" role="img" aria-label={t('Day range words', { low: num.price(low), high: num.price(high) })}>
-      <i style={{ insetInlineStart: `${Math.min(100, Math.max(0, place))}%` }} />
+      {place === null ? null : <i style={{ insetInlineStart: `${Math.min(100, Math.max(0, place))}%` }} />}
     </span>
   );
 }

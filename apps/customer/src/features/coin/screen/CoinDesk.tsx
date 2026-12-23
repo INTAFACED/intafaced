@@ -372,8 +372,8 @@ function DeskChart({
   const { ticker, tickerRow, live, rangeId, setRangeId, interval, candles, day, scrub, setScrubAt, move, suffix } = usePriceRange(symbol);
   const saved = favorites.isFavorite(symbol);
   const dayRows = day.status === 'ready' ? day.data : null;
-  const high = tickerRow?.high24h ?? null;
-  const low = tickerRow?.low24h ?? null;
+  const high = tickerRow?.high24h ?? dayHigh(dayRows);
+  const low = tickerRow?.low24h ?? dayLow(dayRows);
   const volume = tickerRow?.quoteVolume24h ?? null;
   const [bodies, setBodies] = useState(false);
   const [cost, setCost] = useState(true);
@@ -438,11 +438,11 @@ function DeskChart({
             <span>{t('24h range')}</span>
             <span className="cn-range">
               <b className="app-num" data-testid="stat-low">
-                {coinPrice(low ?? dayLow(dayRows), tickSize)}
+                {coinPrice(low, tickSize)}
               </b>
               <RangeBar low={low} high={high} last={live} />
               <b className="app-num" data-testid="stat-high">
-                {coinPrice(high ?? dayHigh(dayRows), tickSize)}
+                {coinPrice(high, tickSize)}
               </b>
             </span>
           </div>

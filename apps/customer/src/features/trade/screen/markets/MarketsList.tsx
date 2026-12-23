@@ -57,7 +57,17 @@ export function FavoriteStar({ asset, favorite }: { asset: string; favorite: Fav
 }
 
 const EMPTY: Record<string, Decimal[]> = {};
-export const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
+export const SparkContext = createContext<Pick<DayLines, 'lines' | 'days' | 'daysLoading'>>({
+  lines: EMPTY,
+  days: {},
+  daysLoading: false,
+});
+
+/** Where the day's high or low would stand: a dash while its candles are read, and words when they give none. */
+export function NoDayPrice() {
+  const { t } = marketsCopy.useCopy();
+  return <span className="app-t2">{useContext(SparkContext).daysLoading ? UNKNOWN : t('Not known')}</span>;
+}
 
 type Tone = 'up' | 'down' | 'neutral';
 
@@ -262,6 +272,7 @@ export function MarketsList({
       header: string,
       upper: { field: 'bid' | 'high24h'; label: string },
       lower: { field: 'ask' | 'low24h'; label: string },
+      day = false,
     ) =>
       figure(
         key,
@@ -271,11 +282,11 @@ export function MarketsList({
           <span className="app-gridlines">
             <span className="app-num" dir="ltr" data-slot={upper.field}>
               <span className="app-sr">{upper.label} </span>
-              {num.marketPrice(market, ticker?.[upper.field])}
+              {day && ticker?.[upper.field] == null ? <NoDayPrice /> : num.marketPrice(market, ticker?.[upper.field])}
             </span>
             <span className="app-num app-t2" dir="ltr" data-slot={lower.field}>
               <span className="app-sr">{lower.label} </span>
-              {num.marketPrice(market, ticker?.[lower.field])}
+              {day && ticker?.[lower.field] == null ? <NoDayPrice /> : num.marketPrice(market, ticker?.[lower.field])}
             </span>
           </span>
         ),
@@ -561,7 +572,13 @@ export function MarketsList({
           change,
           pricePair('bid', t('Bid / Ask'), { field: 'bid', label: t('Bid') }, { field: 'ask', label: t('Ask') }),
           spread,
-          pricePair('high', t('24h high / low'), { field: 'high24h', label: t('24h high') }, { field: 'low24h', label: t('24h low') }),
+          pricePair(
+            'high',
+            t('24h high / low'),
+            { field: 'high24h', label: t('24h high') },
+            { field: 'low24h', label: t('24h low') },
+            true,
+          ),
           volume,
           ...perpColumns,
           chart,
@@ -583,13 +600,13 @@ export function MarketsList({
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
-  const { lines, days } = useDayLines(page);
+  const { lines, days, daysLoading } = useDayLines(page);
   const shown = useMemo(() => page.map((entry) => withDayRange(entry, days)), [page, days]);
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
   const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market) && entry.market.listing !== 'delisted');
 
   return (
-    <SparkContext.Provider value={{ lines, days }}>
+    <SparkContext.Provider value={{ lines, days, daysLoading }}>
       <GridTable
         presentation={current ? 'trace' : 'standard'}
         caption={label}

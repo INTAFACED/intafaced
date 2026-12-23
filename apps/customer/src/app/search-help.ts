@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
 import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
 import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
@@ -15,6 +16,8 @@ import { isHiddenPath } from './feature-registry';
 export type HelpCap = number | null | 'loading' | 'failed';
 const HELP_MIN_CHARS = 2;
 const HELP_DEBOUNCE_MS = 250;
+const WAIT_FROM = 3;
+const LISTED: ReadonlySet<string> = new Set(BIP39_ENGLISH);
 
 export interface HelpRow {
   id: string;
@@ -23,7 +26,20 @@ export interface HelpRow {
   href: string;
 }
 export type HelpState =
-  { status: 'idle' } | { status: 'unset' } | { status: 'loading' } | { status: 'ready'; rows: HelpRow[] } | { status: 'failed' };
+  | { status: 'idle' }
+  | { status: 'waiting' }
+  | { status: 'unset' }
+  | { status: 'loading' }
+  | { status: 'ready'; rows: HelpRow[] }
+  | { status: 'failed' };
+
+/** True while every word so far, three or more, is on the BIP-39 list. The last one may still be half typed. */
+function staysOnList(text: string): boolean {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const last = words.pop();
+  if (last === undefined || words.length + 1 < WAIT_FROM) return false;
+  return words.every((word) => LISTED.has(word)) && BIP39_ENGLISH.some((word) => word.startsWith(last));
+}
 
 function helpRows(articles: readonly KbArticle[], cap: number, depositsHidden: boolean): HelpRow[] {
   const rows: HelpRow[] = [];
@@ -71,7 +87,8 @@ export function useHelpResultCap(open: boolean): HelpCap {
 export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): HelpState {
   const api = useApi();
   const q = isPersonalText(query) ? '' : query.trim();
-  const asking = enabled && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
+  const waits = staysOnList(q);
+  const asking = enabled && !waits && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
   const wanted = asking ? `${asking.cap}:${asking.q}` : null;
   const [settled, setSettled] = useState<string | null>(null);
   if (wanted === null && settled !== null) setSettled(null);
@@ -82,6 +99,7 @@ export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): He
     ready ? `search-help:${settled}` : 'search-help:waiting',
   );
   if (!enabled || q.length < HELP_MIN_CHARS) return { status: 'idle' };
+  if (waits) return { status: 'waiting' };
   if (cap === 'loading') return { status: 'loading' };
   if (cap === 'failed') return { status: 'failed' };
   if (cap === null) return { status: 'unset' };

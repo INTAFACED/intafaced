@@ -236,10 +236,11 @@ function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {
     : `Close ${shown(order.size)} of your ${shown(order.position.size)} ${coin} ${order.position.side} at market, ${bound} than ${shown(order.price)}.`;
   const orders = draft.orders ?? 'keep';
   const resting = f.orders.filter((o) => o.symbol === market.symbol && !o.reduceOnly).length;
-  const lost = order.result.startsWith('-');
+  const made = order.earns?.amount ?? order.result;
+  const fees = order.earns === null ? 'before fees' : order.earns?.whole ? 'fees included' : 'the fee of closing included';
   const words = [
     close,
-    `At the price now that ${lost ? 'loses' : 'makes'} about ${cents(order.result).replace('-', '')} ${market.quoteAsset}, before fees.`,
+    `At the price now ${order.earns?.whole ? 'the whole trade' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
     ...(preview.removes?.length ? [`Its ${preview.removes.join(' and ')} ${preview.removes.length > 1 ? 'go' : 'goes'} with it.`] : []),
     ...(resting > 0
       ? [

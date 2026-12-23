@@ -8,7 +8,7 @@ import { useWorkspace } from '../../../../shared/trace';
 import { coinHref } from '../../../../app/navigation';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, type Decimal, type MarketData } from './deps';
-import { useDayLines } from './day-lines';
+import { readsVenueDay, useDayLines, withDayRange } from './day-lines';
 import { FavoriteStar, PriceNote } from './MarketsList';
 import { drawsSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { Pct } from './parts';
@@ -61,18 +61,21 @@ export function RoomSide({
   below?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
+  const venueSymbol = entry && readsVenueDay(entry) ? entry.market.symbol : null;
+  const day = useVenueSpan(venueSymbol, READ['24h']);
   if (!entry)
     return (
       <section className="mk-side-empty" aria-label={t('Selected market')}>
         <p>{t('Choose a market')}</p>
       </section>
     );
+  const ranged = day.status === 'ready' ? withDayRange(entry, { [entry.market.symbol]: rangeOf(day.data) }) : entry;
   return (
     <>
-      <Quote key={entry.market.symbol} entry={entry} favorite={favorite} onClose={onClose} />
+      <Quote key={entry.market.symbol} entry={ranged} favorite={favorite} onClose={onClose} />
       <Ticket entry={entry} entries={entries} signedIn={signedIn} account={account} fact={facts.get(entry.market.base) ?? null} />
       <Yours entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} complete={complete} signIn={signIn} />
-      <Facts entry={entry} entries={entries} signedIn={signedIn} />
+      <Facts entry={ranged} entries={entries} signedIn={signedIn} reading={day.status === 'loading'} />
       {below}
     </>
   );
@@ -82,7 +85,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const { market, ticker } = entry;
-  const venue = isPerp(entry) || market.venue === true;
+  const venue = readsVenueDay(entry);
   const [span, setSpan] = useState<Span>('24h');
   const candles = useVenueSpan(venue ? market.symbol : null, READ[span]);
   const own = useDayLines(venue ? [] : [entry]);
@@ -92,6 +95,8 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
   const day = { low: ticker?.low24h ?? null, high: ticker?.high24h ?? null };
   const range = span === '24h' && day.low !== null && day.high !== null ? day : drawn ? rangeOf(drawn.data) : day;
   const at = permille(ticker?.last, range.low, range.high);
+  const edge = (value: Decimal | null) =>
+    value === null && candles.status !== 'loading' ? t('Not known') : num.marketPrice(market, value);
   const label = `${displayName(entry)} ${t(span === '24h' ? 'Last 24h' : span === '7d' ? 'Last 7 days' : 'Last 30 days')}`;
   return (
     <section className="mk-quote" aria-labelledby="mk-quote">
@@ -141,20 +146,20 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
       </div>
       <div className="mk-rangeline">
         <span>
-          {t('Low')} <b className="app-num">{num.marketPrice(market, range.low)}</b>
+          {t('Low')} <b className="app-num">{edge(range.low)}</b>
         </span>
         <s style={placed(at ?? '0')} data-known={at !== null || undefined}>
           <i />
         </s>
         <span>
-          {t('High')} <b className="app-num">{num.marketPrice(market, range.high)}</b>
+          {t('High')} <b className="app-num">{edge(range.high)}</b>
         </span>
       </div>
     </section>
   );
 }
 
-function Facts({ entry, entries, signedIn }: { entry: Entry; entries: readonly Entry[]; signedIn: boolean }) {
+function Facts({ entry, entries, signedIn, reading }: { entry: Entry; entries: readonly Entry[]; signedIn: boolean; reading: boolean }) {
   const { t } = marketsCopy.useCopy();
   const { market, ticker, perp } = entry;
   const target = (isPerp(entry) ? entryTarget : coinTarget)(entry, 'simple', isHiddenPath, signedIn);
@@ -163,13 +168,14 @@ function Facts({ entry, entries, signedIn }: { entry: Entry; entries: readonly E
   const spot = siblings.find((e) => !isPerp(e) && e.market.quote === 'USDC') ?? siblings.find((e) => !isPerp(e));
   const perpEntry = siblings.find(isPerp);
   const premium = premiumOf(perpEntry, spot);
+  const edge = (value: Decimal | null | undefined) => (value == null && !reading ? t('Not known') : num.marketPrice(market, value));
   const pairs: { key: string; label: string; value: ReactNode; trend?: 'gain' | 'loss' | undefined }[] = [
     { key: 'bid', label: t('Bid'), value: num.marketPrice(market, ticker?.bid) },
     { key: 'ask', label: t('Ask'), value: num.marketPrice(market, ticker?.ask) },
     { key: 'spread', label: t('Spread'), value: spreadText(ticker) },
     { key: 'volume', label: t('Volume 24h'), value: volumeText(market, ticker) },
-    { key: 'high', label: t('24h high'), value: num.marketPrice(market, ticker?.high24h) },
-    { key: 'low', label: t('24h low'), value: num.marketPrice(market, ticker?.low24h) },
+    { key: 'high', label: t('24h high'), value: edge(ticker?.high24h) },
+    { key: 'low', label: t('24h low'), value: edge(ticker?.low24h) },
     ...(perp
       ? [
           {

@@ -189,6 +189,8 @@ export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; r
             const line = sparks.status === 'ready' ? sparks.data[market.symbol] : undefined;
             const perp = market.kind === 'perpetual';
             const price = ticker?.last ?? ticker?.mark;
+            const edge = (value: string | null | undefined) =>
+              value == null && sparks.status !== 'loading' ? t('noneKnown') : num.marketPrice({ tickSize: market.tickSize }, value);
             const name = coinFullName(marketName(market.baseAsset));
             return (
               <tr key={market.symbol}>
@@ -215,10 +217,10 @@ export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; r
                   {num.percent(ticker?.changePct)}
                 </td>
                 <td className="app-num" data-wide="">
-                  {num.marketPrice({ tickSize: market.tickSize }, ticker?.low)}
+                  {edge(ticker?.low ?? line?.low)}
                 </td>
                 <td className="app-num" data-wide="">
-                  {num.marketPrice({ tickSize: market.tickSize }, ticker?.high)}
+                  {edge(ticker?.high ?? line?.high)}
                 </td>
                 <td className="app-num">{num.volume(ticker?.quoteVolume, market.quoteAsset)}</td>
                 {interest && (

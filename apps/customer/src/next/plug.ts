@@ -153,6 +153,9 @@ export interface Exit {
   result: Dec | null;
   /** What is still open makes or loses at that price, counted as `Position.profit` is: what already closed isn't in it. */
   open: Dec | null;
+  /** Only once a part was closed: what is left makes or loses there by itself, from its entry, the fee of leaving paid. What was paid before stays out: the stop
+   * doesn't change it. The one figure for "what does it still cost me", the same as `Preview.restIfStop` and `restIfTarget`. */
+  rest?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. */
   covers?: Dec;
 }
@@ -504,9 +507,12 @@ export interface Preview {
   ownIfTarget?: Dec | null;
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
-  /** For a close that leaves a part open: what that part alone makes or loses at its stop. With `earns` it adds up to `ifStop`, unless some of the trade was closed before.
-   * Any other change after a part was closed: what is left makes or loses there by itself, its way out paid. */
+  /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */
+  fromEntry?: Dec;
+  /** When a part is closed by this, or was before: what is left makes or loses there by itself, its way out paid. The same as `Exit.rest` afterwards.
+   * `earns` and this don't add up to `ifStop`: the whole trade also holds what was paid before, and what closed before. */
   restIfStop?: Dec | null;
+  restIfTarget?: Dec | null;
   before: Short;
   after: Short;
 }
