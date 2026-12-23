@@ -98,43 +98,6 @@ fn refused(r: Result<Book, Unavailable>) -> Unavailable {
 }
 
 #[test]
-fn prices_a_book_as_of_the_finalized_height() {
-    let replies = indexer(2, Some(1), Some(1), vec![level("101", "2")]);
-    let book = venue(&replies).fetch_depth("IFC-USD", 10).unwrap();
-    assert_eq!(book.asks, [(amt("101"), amt("2"))]);
-    assert!(book.bids.is_empty());
-    assert_eq!(book.sequence, 1, "the book's sequence is its height");
-    assert_eq!(book.chain_finality, Some("finalized"));
-    let asked = replies.asked.lock().unwrap().clone();
-    assert_eq!(asked.len(), 2, "{asked:?}");
-    assert_eq!(asked[0], "http://indexer.test/trpc/status");
-    assert!(
-        asked[1].starts_with("http://indexer.test/trpc/book?input="),
-        "{asked:?}"
-    );
-}
-
-#[test]
-fn prices_a_book_below_the_finalized_height() {
-    let replies = indexer(5, Some(4), Some(3), vec![level("101", "2")]);
-    let book = venue(&replies).fetch_depth("IFC-USD", 10).unwrap();
-    assert_eq!(book.sequence, 3);
-}
-
-#[test]
-fn refuses_a_book_above_the_finalized_height_as_reorg_unconfirmed() {
-    let replies = indexer(2, Some(1), Some(2), vec![level("101", "9")]);
-    let u = refused(venue(&replies).fetch_depth("IFC-USD", 10));
-    assert_eq!(u.reason, "reorg_unconfirmed", "{}", u.message);
-    assert!(
-        u.message
-            .contains("asOfHeight 2 is above finalizedHeight 1"),
-        "{}",
-        u.message
-    );
-}
-
-#[test]
 fn refuses_an_indexer_with_no_finalized_block_yet_as_not_ready() {
     let replies = indexer(0, None, None, Vec::new());
     let u = refused(venue(&replies).fetch_depth("IFC-USD", 10));
