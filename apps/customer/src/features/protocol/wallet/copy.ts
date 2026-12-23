@@ -143,7 +143,7 @@ const en = {
   recent_received: 'Received {asset}',
   recent_sent: 'Sent {asset}',
   recentUnread: 'Recent moves could not be read from the chain just now.',
-  recentPartly: 'Token transfers on {networks} can’t be read here, so none are listed.',
+  recentPartly: 'Transfers on {networks} can’t be read here, so none are listed.',
   keptTitle: 'How it is kept',
   keptPasskey: 'Passkey',
   keptPasskeyNote: 'Only this device signs.',

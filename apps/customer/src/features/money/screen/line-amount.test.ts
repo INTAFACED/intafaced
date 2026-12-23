@@ -22,9 +22,11 @@ const lineOf = (decimals: number | null) =>
             direction: 'in',
           },
         ],
+        native: [],
       },
     ],
     'TEST network',
+    { symbol: 'ETH', decimals: 18 },
   )[0]!;
 
 describe("a wallet line's amount as the activity shows it", () => {
