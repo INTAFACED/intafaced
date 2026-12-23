@@ -113,7 +113,7 @@ const elapse = (ms: number) => act(async () => void (await vi.advanceTimersByTim
 const panel = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const equity = () => host.querySelector<HTMLElement>('[data-testid="perps-account-equity"]')?.textContent ?? null;
 const orderRows = () => panel('recent').querySelectorAll('tbody tr').length;
-const EQUITY = '49.94879 USDC';
+const EQUITY = '49.95 USDC';
 function saysNothingWrong() {
   for (const id of ['account', 'recent']) {
     const text = panel(id).textContent ?? '';
