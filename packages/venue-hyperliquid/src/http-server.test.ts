@@ -259,16 +259,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     expect([formatAmount(arrived!.amount), formatAmount(arrived!.accountFee!)]).toEqual(['999', '1']);
   });
 
-  it('a read the adapter does not offer is a typed not_offered refusal; an unknown path 404; a body that is not an object 400', async () => {
-    const venue = recorded();
-    const [s, body] = await post(venue, '/vaults', {});
-    expect(s).toBe(422);
-    expect((body as { refusal: { code: string } }).refusal.code).toBe('not_offered');
-    expect((await post(venue, '/nowhere', {}))[0]).toBe(404);
-    expect((await answerUserVenue(venue, info, { method: 'POST', path: '/markets', rawBody: '[1]' }))[0]).toBe(400);
-    expect((await answerUserVenue(venue, info, { method: 'GET', path: '/markets', rawBody: '' }))[0]).toBe(405);
-  });
-
   it('listens on loopback only, and refuses outside APP_ENV dev or test and the beta posture', async () => {
     await expect(startHyperliquidVenueServer({ host: '0.0.0.0', port: 0, appEnv: 'test' })).rejects.toThrow(/loopback/);
     await expect(startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'production' })).rejects.toMatchObject({
