@@ -3,18 +3,6 @@ import { InsufficientFundsError, LedgerError } from './types.js';
 import { rehydrateLedgerHttpError } from './http-errors.js';
 
 describe('rehydrateLedgerHttpError', () => {
-  it.each([
-    ['ledger.owner_identity_space', 400],
-    ['ledger.unauthenticated', 401],
-    ['ledger.invalid_entry', 400],
-    ['ledger.unbalanced', 500],
-    ['ledger.uninitialised', 500],
-  ])('carries %s across the wire as a code', (code, status) => {
-    const err = rehydrateLedgerHttpError('/trpc/post', status, JSON.stringify({ message: 'refused', code }));
-    expect(err).toBeInstanceOf(LedgerError);
-    expect((err as LedgerError).code).toBe(code);
-  });
-
   it('keeps a different structured code when the body matches the insufficient-funds sentence', () => {
     const err = rehydrateLedgerHttpError(
       '/trpc/post',

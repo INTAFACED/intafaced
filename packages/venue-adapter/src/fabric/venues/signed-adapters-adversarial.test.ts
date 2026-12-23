@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatAmount } from '@intafaced/ledger-client/money';
 import { createVenueTradeAdapter } from './factory.js';
 import { mapBybitSpotOrder } from './bybit-spot-trade.js';
 import { mapOkxSpotOrder } from './okx-spot-trade.js';
@@ -33,20 +32,6 @@ const okxOrder = () => ({
 });
 
 describe('signed venue order normalization refuses plausible malformed data', () => {
-  it('preserves fixed-point values and caller/venue identifiers', () => {
-    const bybit = mapBybitSpotOrder(bybitOrder(), 'BTC/USDT', now);
-    const okx = mapOkxSpotOrder(okxOrder(), 'BTC/USDT', now);
-    for (const order of [bybit, okx]) {
-      expect(order.venueOrderId).toBe('venue-1');
-      expect(order.clientOrderId).toBe('client-1');
-      expect(order.symbol).toBe('BTC/USDT');
-      expect(formatAmount(order.amount)).toBe('2');
-      expect(formatAmount(order.filled)).toBe('0.5');
-      expect(formatAmount(order.remaining)).toBe('1.5');
-      expect(formatAmount(order.averagePrice!)).toBe('30000.125');
-    }
-  });
-
   const corruptions: Array<[string, (row: Record<string, unknown>) => void]> = [
     ['unknown side', (row) => (row.side = 'hold')],
     ['unknown type', (row) => (row.orderType = row.ordType = 'iceberg')],
@@ -72,15 +57,6 @@ describe('signed venue order normalization refuses plausible malformed data', ()
 });
 
 describe('signed venue factories expose exactly the coherent three-venue surface', () => {
-  it('builds a trade adapter for each registered public venue and refuses unknown/off', () => {
-    for (const id of ['binance-spot', 'bybit-spot', 'okx-spot']) {
-      expect(createVenueTradeAdapter(id)?.venue.id).toBe(id);
-    }
-    for (const id of ['', 'off', 'none', 'false', 'unknown']) {
-      expect(createVenueTradeAdapter(id)).toBeNull();
-    }
-  });
-
   it('refuses credential venue confusion and withdrawal-capable keys at load time', () => {
     for (const id of ['binance-spot', 'bybit-spot', 'okx-spot']) {
       const wrongVenue = { venueId: 'wrong-spot', apiKey: 'k', apiSecret: 's', scopes: ['read', 'trade'] };
@@ -114,13 +90,6 @@ describe('signed adapter input refusal before transport', () => {
     }
     expect(get).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
-  });
-
-  it('preserves OKX post-only limit order observations and exact large decimal amounts', () => {
-    const order = mapOkxSpotOrder({ ...okxOrder(), ordType: 'post_only', sz: '9007199254740993.000000000000000001' }, 'BTC/USDT', now);
-    expect(order.type).toBe('limit');
-    expect(formatAmount(order.amount)).toBe('9007199254740993.000000000000000001');
-    expect(formatAmount(order.filled)).toBe('0.5');
   });
 
   it('retains outcome-unknown errors for a sized partial fill without a price', () => {

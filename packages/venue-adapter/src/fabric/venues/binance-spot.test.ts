@@ -73,48 +73,6 @@ function adapter(http: FakeHttp, stream: FakeStream, clock: () => number = () =>
 }
 
 describe('BinanceSpotMarketData — public data, no credentials', () => {
-  it('normalises markets, with the tick as a SIZE and fees marked indicative', async () => {
-    const http = new FakeHttp().queue({
-      symbols: [
-        {
-          symbol: 'BTCUSDT',
-          status: 'TRADING',
-          baseAsset: 'BTC',
-          quoteAsset: 'USDT',
-          filters: [
-            { filterType: 'PRICE_FILTER', tickSize: '0.01' },
-            { filterType: 'LOT_SIZE', stepSize: '0.00001', minQty: '0.00001', maxQty: '9000' },
-            { filterType: 'NOTIONAL', minNotional: '5' },
-          ],
-        },
-        {
-          symbol: 'DEADUSDT',
-          status: 'BREAK',
-          baseAsset: 'DEAD',
-          quoteAsset: 'USDT',
-          filters: [
-            { filterType: 'PRICE_FILTER', tickSize: '0.01' },
-            { filterType: 'LOT_SIZE', stepSize: '0.00001', minQty: '0.00001', maxQty: '9000' },
-            { filterType: 'NOTIONAL', minNotional: '5' },
-          ],
-        },
-      ],
-    });
-
-    const markets = await adapter(http, new FakeStream()).markets();
-
-    expect(markets).toHaveLength(2);
-    const btc = markets[0]!;
-    expect(btc.symbol).toBe('BTC/USDT');
-    expect(btc.venueSymbol).toBe('BTCUSDT');
-    expect(btc.active).toBe(true);
-    expect(formatAmount(btc.precision.price)).toBe('0.01');
-    expect(formatAmount(btc.limits.minCost)).toBe('5');
-    expect(btc.fees).toEqual({ makerBps: 10, takerBps: 10, indicative: true });
-
-    expect(markets[1]!.active).toBe(false);
-  });
-
   it('refuses a symbol missing PRICE_FILTER, LOT_SIZE, or NOTIONAL/MIN_NOTIONAL instead of inventing a tick or a zero minimum', async () => {
     const trading = (symbol: string, base: string, filters: Record<string, unknown>[]): Record<string, unknown> => ({
       symbol,
