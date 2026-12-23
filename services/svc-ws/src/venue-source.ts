@@ -115,6 +115,8 @@ export class VenueDepthSource implements DepthSource {
 }
 
 export const VENUE_DIRECTORY_KEEP_MS = 30_000;
+// A market the list doesn't know may have been listed since: a forced read, at most once a second.
+export const VENUE_DIRECTORY_MISS_MS = 1_000;
 
 export class VenueOrEngineMarketDirectory implements MarketDirectory {
   readonly #bySymbol = new Map<string, string>();
@@ -145,7 +147,9 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
 
   async refresh(force = false): Promise<void> {
     const now = (this.options.now ?? Date.now)();
-    const venueFresh = !force && this.#refreshedAt !== null && now - this.#refreshedAt < VENUE_DIRECTORY_KEEP_MS;
+    const keepMs = force ? VENUE_DIRECTORY_MISS_MS : VENUE_DIRECTORY_KEEP_MS;
+    const venueFresh = this.#refreshedAt !== null && now - this.#refreshedAt < keepMs;
+    if (force && venueFresh) return;
     if (!venueFresh) {
       try {
         const res = await probeVenue(this.options, '/api/v1/venue/market-states');
