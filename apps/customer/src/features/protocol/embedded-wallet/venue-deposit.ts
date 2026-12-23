@@ -125,6 +125,18 @@ export async function paidNetworkFee(
 
 export type AssetWay = { kind: 'bridge' } | { kind: 'other_route'; network: string; how: string | null } | { kind: 'not_offered' };
 
+/** The assets a person can deposit: the one the bridge takes, then those the venue publishes another route for. */
+export function depositable(route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): { asset: string; by: string | null }[] {
+  const others = routes.flatMap((r) => (r.network && r.asset !== route.asset ? [{ asset: r.asset, by: r.network }] : []));
+  return [{ asset: route.asset, by: null }, ...others];
+}
+
+/** The venue's own spelling of an asset name a person typed, or what they typed when the venue lists no such asset. */
+export function namedAsset(typed: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): string {
+  const names = [route.asset, ...routes.map((r) => r.asset)];
+  return names.find((n) => n === typed) ?? names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
+}
+
 export function assetWay(asset: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): AssetWay {
   if (asset === route.asset) return { kind: 'bridge' };
   const published = routes.find((r) => r.asset === asset);
