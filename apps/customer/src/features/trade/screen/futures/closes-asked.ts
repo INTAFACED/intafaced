@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { heldReadSeconds, type AsOf, type OrderIntent, type VenueApi, type VenueOrder, type VenuePosition } from '../../venue-api';
-import { surelyNotSent, type ActionResult, type RunAction } from '../../venue/send-action';
-import type { WaitedOrder } from '../../venue/waited-order';
+import type { ActionResult, RunAction } from '../../venue/send-action';
+import { becameOf, type WaitedOrder } from '../../venue/waited-order';
 import { closesOfGone, shownOnDesk } from '../../venue/send-memory';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
@@ -118,6 +118,19 @@ export function endLostClosesOfGone(owner: string, open: AsOf<readonly VenuePosi
   return lost;
 }
 
+/** It was found to have arrived nowhere, and it never will: nothing has to repeat it, and nothing waits for it. */
+export function closeNeverArrived(clientOrderKey: string): void {
+  let ended = false;
+  for (const [row, lost] of lostCloses) {
+    const left = lost.filter((one) => one.intent.clientOrderKey !== clientOrderKey);
+    if (left.length === lost.length) continue;
+    ended = true;
+    if (left.length > 0) lostCloses.set(row, left);
+    else lostCloses.delete(row);
+  }
+  if (ended) for (const watcher of lostWatchers) watcher();
+}
+
 /** The row whose Close somebody holds right now, and that hasn't sent anything yet. */
 let holding: string | null = null;
 export const holdsClose = (owner: string, row: Row | null): void => void (holding = row && rowOf(owner, row));
@@ -187,7 +200,7 @@ export async function sendClose(
   const opts: Parameters<RunAction>[1] = {
     ...(part === 100 && { whole: true }),
     ...(sentBefore && { resendLostWithSameSignature: true }),
-    ...(waited && { around: (send) => waited.send(key, send, surelyNotSent) }),
+    ...(waited && { around: (send, proof) => waited.send(key, send, becameOf, proof) }),
     ...(hold && {
       givenUp: hold.givenUp,
       leaves: () => {

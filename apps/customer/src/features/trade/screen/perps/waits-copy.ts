@@ -26,8 +26,16 @@ export const waitsCopy = defineCopy('trade.perps.waits', {
   'Still waiting': 'This order still waits: its moment has not come.',
   'Answered before':
     'This order was answered before: it was sent, or it may have been, or you let it pass. Nothing was sent now. Look at your orders and your position before you type it again.',
-  'Not taken': 'Our service didn’t confirm that this order may go now, so it was not sent. It still waits for your answer. Try again.',
+  'Not taken':
+    'Our service didn’t confirm that this order may go now, so it was not sent. It stays in your list of orders, and asks again when our service can be reached.',
   'Still asks': 'Nothing was sent. This order still asks, in your list of orders.',
+  'Asks unread': 'Nothing was sent from here. Whether this order still asks can’t be read now. Your list of orders says it when it can.',
+  Unsure: 'You said yes, and no answer came, so it may have gone out. We are finding out.',
+  'Unsure alone': 'You said yes, and no answer came, so it may have gone out. Look at your orders and your position.',
+  'Went unsure':
+    'This order may have gone out already: you said yes, and no answer came. We are finding out, and your list of orders says it. Nothing was sent now.',
+  'Went after all': 'The order you said yes to did go out. Look at your orders and your position.',
+  'Never went': 'The order you said yes to never went out, so nothing was sent. It asks you again.',
   'Passed said': 'Taken off your list. Nothing was sent: {sentence}',
   'Not read now': 'Your waiting orders can’t be read now, so nothing was opened. Try again.',
   'Not found': 'That waiting order is no longer there.',

@@ -13,6 +13,7 @@ import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { useSendReview } from '../../venue/use-send-review';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { ROLE, useExitSend } from './use-exit-send';
+import { OldExitKey } from './use-old-exit';
 import { usePickedStop } from './picked-stop';
 import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview';
 import { withAcceptedMoves } from './accepted-moves';
@@ -122,7 +123,7 @@ export function ExitLines({
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const facts = useExitFacts(owner, market, { counts: true });
-  const { send, note, setNote, waiting } = useExitSend(owner, openOrders, onChanged);
+  const { send, note, setNote, waiting, takeOldOff } = useExitSend(owner, openOrders, onChanged);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sizes, setSizes] = useState<Partial<Record<'stop' | 'target' | 'entry' | 'actions', { w: number; h: number }>>>({});
@@ -557,6 +558,7 @@ export function ExitLines({
           data-code={note.code ?? undefined}
         >
           {note.text}
+          {note.old ? <OldExitKey old={note.old} takeOff={takeOldOff} /> : null}
         </p>
       )}
     </div>

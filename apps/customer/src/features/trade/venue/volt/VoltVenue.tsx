@@ -1,5 +1,5 @@
 import { useReveal } from '../../../../shared/reveal';
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { displayAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
 import { WalletProvider, usePolled } from '../../../protocol';
@@ -9,6 +9,7 @@ import { venueCopy } from '../venue-copy';
 import { VENUE_POLL_MS } from '../poll';
 import { SETTLED_STATUSES, outcomeText, unknownText, useAsOfText, useVenueApi, word } from '../venue-words';
 import type { ActionResult } from '../send-action';
+import { arrivedNowhere, watchNeverArrived } from '../never-arrived';
 import { shownOnDesk } from '../send-memory';
 import { SessionStartHere } from '../VenueSession';
 
@@ -98,11 +99,16 @@ export function OutcomeLine({
   onSession?: () => void;
 }) {
   const { t } = venueCopy.useCopy();
+  const never = useSyncExternalStore(
+    watchNeverArrived,
+    () => result?.kind === 'unknown' && arrivedNowhere(result.clientOrderId),
+    () => false,
+  );
   if (!result) return null;
   return (
     <div role="status" data-testid="venue-outcome" data-code={result.kind === 'refused' ? (result.code ?? '') : undefined}>
-      <p>{outcomeText(t, result, approval)}</p>
-      {result.kind === 'unknown' && result.clientOrderId && owner ? (
+      <p>{never ? t('Never arrived') : outcomeText(t, result, approval)}</p>
+      {result.kind === 'unknown' && result.clientOrderId && owner && !never ? (
         <ReadBack owner={owner} clientOrderId={result.clientOrderId} {...(venueId ? { venueId } : {})} />
       ) : null}
       <SessionStartHere code={result.kind === 'refused' ? result.code : undefined} onLive={onSession} />

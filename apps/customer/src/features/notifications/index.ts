@@ -30,6 +30,8 @@ export {
   waitReviewOpens,
   WAITS_CHANGED,
 } from './screen/notify-api';
+export { giveBackUnsent, heardOfWaits, ifTryIsFree, inWaitTurn, ownTryOf, passWait, takeWaitHere } from './screen/wait-tries';
+export { type WaitTry, waitTries, watchWaitTries } from './screen/wait-list';
 export { ALERT_FIRED_HERE } from './screen/alert-popups';
 export { alertWays } from './screen/alert-ways';
 export { settleFailure } from './screen/alerts-model';

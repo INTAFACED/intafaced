@@ -399,9 +399,12 @@ export async function takeWait(api: ApiClient, id: string, by: string): Promise<
   const said = `${taken.code ?? ''} ${taken.message}`;
   return said.includes(WAIT_ANSWERED) || said.includes('alert.not_found') ? 'answered' : 'unread';
 }
-/** That try sent nothing, so the order asks again. */
-export const giveBackWait = async (api: ApiClient, id: string, by: string): Promise<boolean> =>
-  announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer: 'not_sent', by })).ok;
+/** That try sent nothing, so the order asks again. One that our service keeps no more isn't that try's either. */
+export async function tellNotSent(api: ApiClient, id: string, by: string): Promise<ApiResult<unknown>> {
+  const said = announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer: 'not_sent', by }));
+  return !said.ok && `${said.code ?? ''} ${said.message}`.includes('alert.not_found') ? { ok: true, data: null } : said;
+}
+export const giveBackWait = async (api: ApiClient, id: string, by: string): Promise<boolean> => (await tellNotSent(api, id, by)).ok;
 
 /** Its review is open here, so its message stops asking. The order itself stays on the list until it is answered. */
 export const waitReviewOpens = (id: string): void => void window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: id }));

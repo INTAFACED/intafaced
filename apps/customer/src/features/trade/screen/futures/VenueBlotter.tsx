@@ -121,6 +121,7 @@ import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquida
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import { useRowStop } from './use-row-stop';
 import { useKeepSizes } from './use-keep-sizes';
+import { closeNow } from './agreed-close';
 import { closeOrder } from './close-order';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
@@ -847,8 +848,17 @@ const STOPPED_SAID_MS = 4_000;
 const sameSize = (one: VenuePosition, other: VenuePosition) => parseAmount(one.size) === parseAmount(other.size);
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
+interface CloseAsk {
+  readonly market: VenueMarket;
+  readonly part: number;
+  /** The size it was agreed for, for a close that waited. */
+  readonly agreedFor: string | null;
+}
 interface CloseFacts {
   readonly market: VenueMarket;
+  readonly asked: CloseAsk;
+  /** What the position was when this close was agreed, where it grew since and the close is held to that. */
+  readonly grewFrom: string | null;
   readonly part: number;
   readonly sentBefore: boolean;
   readonly small: UnderSmallest | null;
@@ -948,7 +958,8 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
-  asked?: { percent: number; waited?: WaitedOrder | undefined; onClose: () => void };
+  /** `held`: the size that the percent was agreed for, where it was agreed before now. */
+  asked?: { percent: number; held?: string | null; waited?: WaitedOrder | undefined; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -975,7 +986,7 @@ export function CloseControl({
   const held = useRef({ position, asOf: figuresAsOf });
   const sessionFirst = useSessionFirst();
   const sessionRefused = useSessionRefused();
-  const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
+  const [reopens, setReopens] = useState<CloseAsk | null>(null);
   const lost = useLostCloses(owner, position);
   const ended = useEndedCloses(owner, position);
   const [hold, setHold] = useState<Hold>('none');
@@ -986,6 +997,8 @@ export function CloseControl({
   const [heldWhy, setHeldWhy] = useState<string | null>(null);
   const [pressedAgain, setPressedAgain] = useState(false);
   const wholeClose = useWholeClose(owner, market ? [market] : []);
+  /** What a close that waited was agreed for. It bounds every close here, until the person asks for all of it on the review. */
+  const [agreedFor, setAgreedFor] = useState(asked?.held ?? null);
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
@@ -1027,7 +1040,7 @@ export function CloseControl({
     return 'changed';
   }
 
-  const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
+  const review = useSendReview<CloseAsk, CloseFacts>({
     scope: `close:${owner}:${position.symbol}`,
     read: async (ask) => {
       const why = await whyNotRead();
@@ -1037,7 +1050,7 @@ export function CloseControl({
           onDone();
           if ((await readPosition(held.current.position)) === 'gone') return { ok: false, why: t('Close gone') };
         }
-        return { ok: true, value: await readReview(ask.market, ask.part, held.current) };
+        return { ok: true, value: await readReview(ask, held.current) };
       } catch (e) {
         setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
         return { ok: true, value: null };
@@ -1053,10 +1066,10 @@ export function CloseControl({
     differs: (was, now) => was.intent.amount !== now.intent.amount,
     send: async (facts) => {
       setHeldWhy(null);
-      const { intent, asset, market, part } = facts;
+      const { intent, asset, market, part, asked: ask } = facts;
       const answer = await (hold === 'held' ? sendHeld(facts) : sendClose(run, owner, { ...facts, waited: asked?.waited }));
       if (answer === null) return;
-      if (sessionRefused(answer)) return setReopens({ market, part });
+      if (sessionRefused(answer)) return setReopens({ ...ask, market });
       setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
       if (part === 100 && !asked) {
         const rowGone = !lostClosesOf(owner, facts.position).some((one) => one.intent.clientOrderKey === intent.clientOrderKey);
@@ -1109,7 +1122,7 @@ export function CloseControl({
     toReview();
     review.close();
     setHeldWhy(why);
-    setReopens({ market, part });
+    setReopens({ market, part, agreedFor });
   }
 
   function reviewClose() {
@@ -1118,29 +1131,32 @@ export function CloseControl({
     setHeldWhy(null);
     if (result && !wentOut(result.result)) setResult(null);
     held.current = { position, asOf: figuresAsOf };
-    void review.open({ market, part });
+    void review.open({ market, part, agreedFor });
   }
 
   function closeAll(market: VenueMarket) {
     review.close();
     setHeldWhy(null);
     setPercent('100');
-    void review.open({ market, part: 100 });
+    setAgreedFor(null);
+    void review.open({ market, part: 100, agreedFor: null });
   }
 
-  async function readReview(
-    market: VenueMarket,
-    part: number,
-    { position, asOf: positionAsOf }: typeof held.current,
-  ): Promise<CloseFacts | null> {
+  async function readReview(ask: CloseAsk, { position, asOf: positionAsOf }: typeof held.current): Promise<CloseFacts | null> {
+    const { market, agreedFor } = ask;
+    const { amount, percent: part, grew } = closeNow({ size: position.size, percent: ask.part, lot: market.lotSize, held: agreedFor });
     const again = lostCloseToRepeat(lostClosesOf(owner, position), part, position.size);
+    if (again && agreedFor !== null && parseAmount(again.intent.amount) > parseAmount(amount)) {
+      setProblem(t('Close earlier first'));
+      return null;
+    }
     const intent =
       again?.intent ??
       (await closeOrder(venue, {
         owner,
         position,
         market,
-        amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
+        amount,
         closeSlippageBps,
       }));
     waitStop.current?.abort();
@@ -1163,6 +1179,8 @@ export function CloseControl({
     const quote = market.quoteAsset;
     return {
       market,
+      asked: ask,
+      grewFrom: grew ? agreedFor : null,
       part: again?.part ?? part,
       sentBefore: again !== null,
       small,
@@ -1391,6 +1409,17 @@ export function CloseControl({
           </p>
         ) : null}
         <UnsentNote why={start.unsent} confirm={t('Close confirm')} />
+        {facts.grewFrom ? (
+          <p className="lt-callout" role="status" data-testid="venue-close-grew" data-from={facts.grewFrom}>
+            {t(facts.asked.part === 100 ? 'Close grew whole' : 'Close grew', {
+              from: shown(displayAmount(facts.grewFrom)),
+              to: shown(displayAmount(facts.position.size)),
+              size: shown(displayAmount(facts.intent.amount)),
+              percent: String(facts.asked.part),
+              base: facts.asset,
+            })}
+          </p>
+        ) : null}
         <dl className="lt-kv">
           <div>
             <dt>{t('Close review size')}</dt>
@@ -1429,7 +1458,7 @@ export function CloseControl({
             role="alert"
             data-testid="venue-close-too-small"
           >
-            {t(wholeOnly ? 'Close part small' : 'Close whole small', {
+            {t(wholeOnly ? (facts.grewFrom ? 'Close agreed small' : 'Close part small') : 'Close whole small', {
               size: shown(displayAmount(facts.intent.amount)),
               whole: shown(displayAmount(facts.position.size)),
               base: facts.asset,
@@ -1457,9 +1486,11 @@ export function CloseControl({
             {v('Cancel')}
           </Button>
           {wholeOnly ? (
-            <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
-              {t('Close whole instead')}
-            </Button>
+            facts.grewFrom ? null : (
+              <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
+                {t('Close whole instead')}
+              </Button>
+            )
           ) : sessionFirst ? null : (
             <Button tone="primary" {...confirms} {...start.send}>
               {t('Close confirm')}

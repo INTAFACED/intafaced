@@ -69,7 +69,8 @@ function measured(tag: HTMLElement, was: Measured): Measured {
   const [head, joint, rest] = [0, 1, 2].map((part) => widthOf(words?.children[part])) as [number, number, number];
   const also = widthOf(tag.children[1]);
   const around = tag.offsetWidth - tag.clientWidth + widthOf(tag.children[0]) - widthOf(words) + also;
-  const height = 'folded' in tag.dataset ? { h: was.h, foldedH: tag.offsetHeight } : { h: tag.offsetHeight, foldedH: was.foldedH };
+  const under = 'stacked' in tag.dataset ? (tag.children[1]?.getBoundingClientRect().height ?? 0) : 0;
+  const height = 'folded' in tag.dataset ? { h: was.h, foldedH: tag.offsetHeight - under } : { h: tag.offsetHeight, foldedH: was.foldedH };
   const now = { line: around + head + joint + rest, folded: around + Math.max(head, rest), also, ...height };
   const moved = (['line', 'folded', 'also', 'h', 'foldedH'] as const).some((key) => Math.abs((now[key] ?? 0) - (was[key] ?? 0)) >= 1);
   return moved ? now : was;
@@ -77,7 +78,14 @@ function measured(tag: HTMLElement, was: Measured): Measured {
 
 function sizesOf({ line, folded, also, h, foldedH }: Measured): TagSizes {
   const two = folded < line ? (foldedH ?? 2 * h) : h;
-  return { line: { w: line, h }, folded: { w: folded, h: two }, brief: { w: folded - also, h: two } };
+  const alone = folded - also;
+  return {
+    line: { w: line, h },
+    folded: { w: folded, h: two },
+    // Without a second key there is nothing to put under the words.
+    stacked: { w: Math.max(alone, also), h: also === 0 ? two : two + h },
+    brief: { w: alone, h: two },
+  };
 }
 
 interface At {
@@ -223,6 +231,7 @@ export function PointedPrice({
         data-price={price}
         data-net={said.net ?? ''}
         data-folded={free && free.shape !== 'line' ? '' : undefined}
+        data-stacked={free?.shape === 'stacked' ? '' : undefined}
         data-brief={free?.shape === 'brief' ? '' : undefined}
         data-hidden={visible ? undefined : ''}
       >
