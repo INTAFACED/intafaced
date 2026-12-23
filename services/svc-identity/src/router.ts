@@ -127,6 +127,7 @@ import { ActionApprovalError } from './auth/action-approval-service.js';
 import { guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
 import { SocialError, SocialSignin } from './social/social-signin.js';
 import { signinMethodTrpc } from './signin-methods-router.js';
+import { normalizePasskeyLabel, PasskeyManageError } from './auth/passkey-manage.js';
 import { userCopy } from './user-copy.js';
 import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
 import type { FounderEnrolmentConfig } from './auth/founder-enrolment.js';
@@ -287,6 +288,17 @@ const keyCapRefusal: RefusalOf = (err) =>
   (err.cause.code === 'identity.key_cap_unset' || err.cause.code === 'identity.key_cap_reached')
     ? { code: err.cause.code, error: err }
     : undefined;
+
+/** The name a new passkey gets: the rule for renaming one, asked before the person's device makes anything. */
+function passkeyName(label: string | undefined): string | undefined {
+  if (!label) return undefined;
+  try {
+    return normalizePasskeyLabel(label);
+  } catch (err) {
+    if (!(err instanceof PasskeyManageError)) throw err;
+    throw new TRPCError({ code: 'BAD_REQUEST', message: userCopy(err.code), cause: err });
+  }
+}
 
 export function toTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
@@ -2288,6 +2300,7 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
+            passkeyName(input?.label);
             const actor = await gateAddFactor({
               hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
               assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
@@ -2313,6 +2326,7 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
+            const label = passkeyName(input.label);
             const actor = await gateAddFactor({
               hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
               assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
@@ -2325,7 +2339,7 @@ export function createIdentityRouter(
               clientRequestId: input.clientRequestId,
               stepUpApprovalId: input.stepUpApprovalId,
             });
-            return await auth.confirmWebauthnRegistration(ctx.principal.userId, actor, input);
+            return await auth.confirmWebauthnRegistration(ctx.principal.userId, actor, { ...input, label });
           } catch (err) {
             throw toFactorError(err);
           }

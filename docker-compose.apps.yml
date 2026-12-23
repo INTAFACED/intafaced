@@ -552,35 +552,13 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-      # Emissions kill + auto-tick (token.emissions). Host `.env` can stop
-      # minting without a rebuild. AUTO_TICK stays default false — do not
-      # open the faucet on a clean clone. TICK_MS blank — never invent 1d.
-      # Yield job kill-switch defaults off — unset refuses token.yield_job_unset.
-      # Buyback job kill-switch defaults off — unset refuses token.buyback_job_unset.
-      # Do not pass YIELD_DISTRIBUTION_CRON_HOURS (no in-process weekly timer).
-      # BUYBACK_SYMBOL / BUYBACK_QUOTE_ASSET stay blank — refuse-closed, never invent a listing.
-      EMISSIONS_ENABLED: ${EMISSIONS_ENABLED:-true}
-      EMISSIONS_AUTO_TICK: ${EMISSIONS_AUTO_TICK:-false}
-      # Epoch length: owner-present 1 day (Nitro, 2026-10-14). Time gate between NEW epochs; not the reward.
-      EMISSIONS_EPOCH_MS: ${EMISSIONS_EPOCH_MS:-86400000}
-      # Auto-tick poll only; blank = poll min(epoch length, 60s).
-      EMISSIONS_TICK_MS: ${EMISSIONS_TICK_MS:-}
-      YIELD_JOB_ENABLED: ${YIELD_JOB_ENABLED:-false}
-      BUYBACK_JOB_ENABLED: ${BUYBACK_JOB_ENABLED:-false}
-      TRADE_URL: http://svc-trade:4004
-      BUYBACK_SYMBOL: ${BUYBACK_SYMBOL:-}
-      BUYBACK_QUOTE_ASSET: ${BUYBACK_QUOTE_ASSET:-}
-      # Owner quorum/threshold — blank default, never a number. Close refuses
-      # token.governance_quorum_unset until host `.env` sets both.
-      TOKEN_GOVERNANCE_QUORUM_BPS: ${TOKEN_GOVERNANCE_QUORUM_BPS:-}
-      TOKEN_GOVERNANCE_THRESHOLD_BPS: ${TOKEN_GOVERNANCE_THRESHOLD_BPS:-}
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4003']
     healthcheck: *healthcheck
     depends_on:
       <<: [*needs-schema, *needs-bus]
       # Not a boot assertion — svc-token connects to the ledger lazily. Ordered
-      # anyway so the first mint after `up` does not race the ledger's own boot.
+      # anyway so the first stake after `up` does not race the ledger's own boot.
       svc-ledger:
         condition: service_healthy
 

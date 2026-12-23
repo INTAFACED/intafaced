@@ -55,7 +55,6 @@
  *   node tooling/scripts/local-test-stack.mjs expire-deposit-addresses <email>   TEST fixture: open extra deposit addresses expire
  *   node tooling/scripts/local-test-stack.mjs expire-staff-holds <email>   TEST fixture: open staff holds with an expiry reach it
  *   node tooling/scripts/local-test-stack.mjs age-task-progress <email> <campaignId> <days>   TEST fixture: a task campaign's counted events happened days earlier
- *   node tooling/scripts/local-test-stack.mjs token-params   TEST fixture: svc-token's blank emission settings get the TEST profile values
  *   node tooling/scripts/local-test-stack.mjs seed-notice <email> <tradeId> [--count <n>]   TEST fixture: an old-style escrow notice (or n of them)
  *   node tooling/scripts/local-test-stack.mjs seed-withdrawal <email> <ASSET> <amount> --state <s> --ref <label> [--count <n>] [--failure-code <code>]   TEST fixture: a withdrawal in that state, sent and failed included (or n requested ones)
  *
@@ -171,7 +170,7 @@ import {
 } from './local-test-founders.mjs';
 import { consoleTreasuryToken, makeContext } from './local-test-gates.mjs';
 import { RailRecordError, readRail, recordRailMovement } from './local-test-rail-records.mjs';
-import { loadProfile, profileEnvFor } from './owner-settings.mjs';
+import { profileEnvFor } from './owner-settings.mjs';
 import {
   localStackState,
   localPgBin,
@@ -1099,8 +1098,23 @@ function swapBuild(next, dist) {
   fs.rmSync(old, { recursive: true, force: true });
 }
 
+/** The page GitHub built beside this version's walks, taken only when it is this very version on this stack's own settings. */
+function testedFront(app) {
+  const from = process.env.LOCAL_STACK_FRONTS_PREBUILT;
+  if (!from || !fs.existsSync(path.join(from, 'build-stamp.json')) || !fs.existsSync(path.join(from, app, 'index.html'))) return null;
+  const stamp = readJson(path.join(from, 'build-stamp.json'));
+  return stamp.head === gitHead() && ownCustomerDistOk(stamp, { indexExists: true }) ? path.join(from, app) : null;
+}
+
 function buildBeside(app, dist, env = {}) {
   const next = `${dist}-next`;
+  const tested = testedFront(app);
+  if (tested) {
+    say(`  build: ${app}: the files GitHub built for this version`);
+    fs.rmSync(next, { recursive: true, force: true });
+    fs.cpSync(tested, next, { recursive: true });
+    return swapBuild(next, dist);
+  }
   if (process.env.LOCAL_STACK_BACKEND_PREBUILT !== '1')
     runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
   runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
@@ -3451,40 +3465,6 @@ function localFixturePerson(who) {
   return { secrets, userId: found[0] };
 }
 
-function cmdTokenParams() {
-  const secrets = localFixtureSecrets();
-  const v = (name) => {
-    const entry = loadProfile().values[name];
-    if (!entry) fail(`${name} is missing from tooling/profiles/test-owner-values/token.json`);
-    return entry.value;
-  };
-  const row = psql(
-    secrets,
-    `UPDATE token.token_params
-        SET total_supply = COALESCE(total_supply, :'supply'::numeric),
-            halving_interval = COALESCE(halving_interval, :'halving'::int),
-            emission_curve = COALESCE(emission_curve, jsonb_build_object('initialEpochReward', :'reward'::text)),
-            updated_at = now()
-      WHERE id = true
-      RETURNING total_supply::text || ' ' || halving_interval || ' ' || (emission_curve->>'initialEpochReward')`,
-    {
-      db: DB_NAME,
-      user: 'svc_token',
-      password: secrets.pgService,
-      vars: {
-        supply: v('TOKEN_PARAMS_TOTAL_SUPPLY'),
-        halving: v('TOKEN_PARAMS_HALVING_INTERVAL'),
-        reward: v('TOKEN_PARAMS_INITIAL_EPOCH_REWARD'),
-      },
-      tuples: true,
-    },
-  )
-    .trim()
-    .split('\n')[0];
-  if (!row) fail('token.token_params has no row; svc-token has not migrated yet');
-  say(`  token_params (supply, halving interval, first-epoch reward): ${row} (LOCAL TEST fixture)`);
-}
-
 function cmdAgeLinkedAccounts(args) {
   const [who, hoursRaw] = args;
   if (!who || !hoursRaw) fail('usage: node tooling/scripts/local-test-stack.mjs age-linked-accounts <email-or-userId> <hours>', 2);
@@ -4698,7 +4678,6 @@ async function runCli() {
   else if (cmd === 'card-terms') await cmdCardTerms(rest);
   else if (cmd === 'card-dispute') await cmdCardDispute(rest);
   else if (cmd === 'age-linked-accounts') cmdAgeLinkedAccounts(rest);
-  else if (cmd === 'token-params') cmdTokenParams();
   else if (cmd === 'expire-address-approvals') cmdExpireAddressApprovals(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
   else if (cmd === 'end-security-lock-wait') cmdEndSecurityLockWait(rest);
