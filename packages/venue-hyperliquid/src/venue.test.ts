@@ -2484,6 +2484,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(list.find((m) => m.symbol === 'BTC-PERP')!.tickSize).toEqual(a('0.1'));
   });
 
+  // Catches: a funding answer that failed told as the venue publishing none (#16798); both are "not known", so types pass.
   it('markets: a failed mark or funding read leaves those figures not known and the listing up', async () => {
     const fake = fakeVenue();
     delete fake.info.metaAndAssetCtxs;
@@ -2497,7 +2498,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     });
     const list = (await venue.markets(null)).value;
     const btc = list.find((m) => m.symbol === 'BTC-PERP')!;
-    expect([btc.status, btc.mark, btc.funding]).toEqual(['trading', { known: false }, { known: false }]);
+    expect([btc.status, btc.mark, btc.funding]).toEqual(['trading', { known: false }, { known: false, unread: true }]);
     expect(fake.infoTypes).toEqual(expect.arrayContaining(['metaAndAssetCtxs', 'predictedFundings']));
     expect(warnings.some((w) => w.startsWith('venue listing: marks left not known'))).toBe(true);
     expect(warnings.some((w) => w.startsWith('venue listing: funding left not known'))).toBe(true);
@@ -2523,7 +2524,10 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     const eth = list.find((m) => m.symbol === 'ETH-PERP')!;
     expect([btc.status, btc.mark]).toEqual(['trading', { known: false }]);
     expect(btc.funding).toEqual({ known: true, value: { rate: a('0.0000125'), intervalSeconds: 3600, nextFundingAt: new Date(next) } });
-    expect([eth.mark, eth.funding]).toEqual([{ known: true, value: a('2010') }, { known: false }]);
+    expect([eth.mark, eth.funding]).toEqual([
+      { known: true, value: a('2010') },
+      { known: false, unread: true },
+    ]);
     expect(warnings.some((w) => w.includes('mark for BTC left not known'))).toBe(true);
     expect(warnings.some((w) => w.includes('funding for ETH left not known'))).toBe(true);
   });
@@ -3476,7 +3480,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
         : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
     const listed = (await venue.markets(null)).value;
     const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!;
-    expect([of('xyz:TSLA-PERP').funding, of('xyz:HOOD-PERP').funding]).toEqual([{ known: false }, { known: false }]);
+    expect([of('xyz:TSLA-PERP').funding, of('xyz:HOOD-PERP').funding]).toEqual([{ known: false, unread: true }, { known: false }]);
     expect(of('xyz:TSLA-PERP').openInterest).toMatchObject({ value: { size: a('51.352'), capNotional: { known: false } } });
   });
 

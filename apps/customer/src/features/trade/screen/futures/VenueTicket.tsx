@@ -92,6 +92,7 @@ import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { openingFeeBps, ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
+import { AccountLastsRow, HomeShutRow } from './HonestLines';
 import { useTicketFundingRow } from './TicketFunding';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
@@ -1614,6 +1615,19 @@ export function Ticket({
   };
   const perp = review?.preview.value.perpetual ?? null;
   const reviewWaits = review && entryAsked(review.intent);
+  const honestRows = (intent: OrderIntent, amount: string, terms: VenuePreview['perpetual'] | null, exits: readonly ExitLeg[] = []) => (
+    <>
+      <HomeShutRow session={market.session} />
+      {terms ? (
+        <AccountLastsRow
+          owner={owner}
+          account={account}
+          order={{ intent, amount, terms }}
+          bringsStop={!intent.reduceOnly && exits.some(([kind]) => kind === 'stop_loss')}
+        />
+      ) : null}
+    </>
+  );
   const exitsAsked: readonly ExitKind[] = waiting ? [] : ['take_profit', 'stop_loss'];
   const liquidationReviewed = desktop && perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
   const reviewOpens: OpeningOrder | null = review
@@ -2480,7 +2494,16 @@ export function Ticket({
           priceNotice={priceNotice}
           unsettled={unsettled}
           data={{ ...splitReview, tier: tierOf(splitReview.orders[0]!, sumDecimals(splitReview.orders.map((o) => o.amount))) }}
-          size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitReview.worth} market={market} />}
+          size={
+            <>
+              <SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitReview.worth} market={market} />
+              {honestRows(
+                splitReview.orders[0]!,
+                sumDecimals(splitReview.orders.map((o) => o.amount)),
+                splitReview.previews[0]?.value.perpetual ?? null,
+              )}
+            </>
+          }
           market={market}
           status={status}
           account={account}
@@ -2517,6 +2540,12 @@ export function Ticket({
             <>
               <SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />
               <WorstPriceRow intent={routed.intent} market={market} />
+              {honestRows(
+                routed.intent,
+                routed.intent.amount,
+                elsewhere === null ? (routed.route.chosen?.preview.value.perpetual ?? null) : null,
+                routed.exits,
+              )}
             </>
           }
           rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
@@ -2666,7 +2695,12 @@ export function Ticket({
               ) : null}
             </>
           }
-          figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
+          figures={
+            <>
+              {perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
+              {perp ? honestRows(review.intent, review.intent.amount, perp, review.exits) : null}
+            </>
+          }
           extra={
             <>
               {reviewWaits ? (
