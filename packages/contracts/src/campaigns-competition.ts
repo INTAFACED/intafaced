@@ -1,14 +1,7 @@
 import { z } from 'zod';
 import { asset, campaignDecimal } from './campaigns-base.js';
 
-export const COMPETITION_REFUSAL_CODES = [
-  'campaigns.competition_invalid',
-  'campaigns.competition_unset',
-  'campaigns.prize_pool_short',
-  'campaigns.seats_full',
-  'campaigns.not_competition',
-  'campaigns.fills_unread',
-] as const;
+export const COMPETITION_REFUSAL_CODES = ['campaigns.competition_invalid', 'campaigns.fills_unread'] as const;
 
 export const COMPETITION_BASES = ['volume', 'returns'] as const;
 export type CompetitionBasis = (typeof COMPETITION_BASES)[number];

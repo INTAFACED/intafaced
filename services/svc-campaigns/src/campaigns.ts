@@ -7,8 +7,6 @@ import {
   CAMPAIGN_STATES,
   CAMPAIGN_TYPES,
   CUSTOMER_CAMPAIGN_STATES,
-  DIVIDEND_OWNER_QUESTION,
-  DRAW_USER_TYPES,
   PARKED_CAMPAIGN_TYPES,
   type Campaign,
   type CampaignAction,
@@ -254,9 +252,8 @@ const isParked = (type: CampaignType) => (PARKED_CAMPAIGN_TYPES as readonly stri
 const budgetRequired = (row: CampaignRow) => !(row.type === 'voucher' && Boolean(row.vouchers?.feeSaver)) && row.type !== 'trial_pass';
 
 function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missing'] {
+  if (isParked(row.type)) return [{ code: 'owner.decision', field: 'type' }];
   const missing: CampaignGate['missing'] = [];
-  if (isParked(row.type)) missing.push({ code: 'owner.decision', field: 'type' });
-  if (row.type === 'distribution' && row.distribution?.kind === 'dividend') missing.push({ code: 'owner.decision', field: 'dividend' });
   const feeSaver = row.type === 'voucher' && Boolean(row.vouchers?.feeSaver);
   if (budgetRequired(row) && (!row.budget_asset || row.budget_limit === null))
     missing.push({ code: 'campaigns.budget_unset', field: 'budget' });
@@ -271,35 +268,17 @@ function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate['missin
   }
   const welcome = row.type === 'welcome';
   const referral = row.type === 'referral';
-  const competition = row.type === 'competition';
-  const draw = row.type === 'draw';
-  const distribution = row.type === 'distribution';
-  const pool = row.type === 'pool';
   const trialPass = row.type === 'trial_pass';
-  if (
-    !welcome &&
-    !feeSaver &&
-    !referral &&
-    !competition &&
-    !draw &&
-    !distribution &&
-    !pool &&
-    !trialPass &&
-    (!row.reward_asset || row.reward_amount === null)
-  ) {
+  if (!welcome && !feeSaver && !referral && !trialPass && (!row.reward_asset || row.reward_amount === null)) {
     missing.push({ code: 'campaigns.reward_unset', field: 'reward' });
   }
   if (referral) missing.push(...referralGaps(row.referral));
-  if (competition) missing.push(...competitionGaps(row.competition, row.budget_limit));
-  if (draw) missing.push(...drawGaps(row.draw, row.budget_limit));
-  if (distribution) missing.push(...distributionGaps(row.distribution, row.starts_at, row.ends_at));
-  if (pool) missing.push(...poolGaps(row.pool, row.budget_limit));
   if (trialPass) missing.push(...trialPassGaps(row.trial_pass));
   const rewardAssets = welcome
     ? (row.tasks?.steps ?? []).flatMap((s) => (s.reward ? [s.reward.asset] : []))
     : referral
       ? [row.referral?.rewards.referrer?.asset, row.referral?.rewards.referee?.asset].filter(Boolean)
-      : competition || draw || distribution || pool || trialPass
+      : trialPass
         ? []
         : [row.reward_asset];
   if (row.budget_asset && rewardAssets.some((a) => a && a !== row.budget_asset)) {
@@ -345,12 +324,7 @@ function refuseGate(missing: CampaignGate['missing']): void {
   const first = missing[0];
   if (!first) return;
   const names = missing.map((m) => m.field).join(', ');
-  const message =
-    first.code === 'owner.decision'
-      ? first.field === 'dividend'
-        ? DIVIDEND_OWNER_QUESTION
-        : PARKED_WORDS
-      : `The campaign cannot go live until these are set: ${names}`;
+  const message = first.code === 'owner.decision' ? PARKED_WORDS : `The campaign cannot go live until these are set: ${names}`;
   throw new CampaignsError(first.code, message);
 }
 
@@ -661,107 +635,18 @@ function parseDefinition(input: CampaignDefinitionInput, platformZone: string | 
     vouchers: input.vouchers ? parseVoucherWindow(type as CampaignType, input.vouchers) : null,
     limits: input.limits ? limitsOf(input.limits) : null,
     referral: input.referral ? parseReferral(type as CampaignType, input.referral) : null,
-    competition: input.competition ? parseCompetition(type as CampaignType, input.competition) : null,
-    draw: input.draw ? parseDraw(type as CampaignType, input.draw) : null,
-    distribution: input.distribution ? parseDistribution(type as CampaignType, input.distribution) : null,
-    pool: input.pool ? parsePool(type as CampaignType, input.pool) : null,
+    competition: ownTerms(type as CampaignType, 'competition', input.competition),
+    draw: ownTerms(type as CampaignType, 'draw', input.draw),
+    distribution: ownTerms(type as CampaignType, 'distribution', input.distribution),
+    pool: ownTerms(type as CampaignType, 'pool', input.pool),
     trialPass: input.trialPass ? parseTrialPass(type as CampaignType, input.trialPass) : null,
   };
 }
 
-function parseCompetition(type: CampaignType, input: CampaignCompetition): CampaignCompetition {
-  if (type !== 'competition') {
-    throw new CampaignsError('campaigns.competition_invalid', 'Only a competition campaign has competition terms');
-  }
-  const prizes = [...input.prizes].sort((a, b) => a.rank - b.rank);
-  prizes.forEach((p, i) => {
-    if (p.rank !== i + 1) throw new CampaignsError('campaigns.competition_invalid', 'The prize table names each place once, from first');
-    if (parseAmount18(p.amount) <= 0n) throw new CampaignsError('campaigns.competition_invalid', 'Every prize is above zero');
-  });
-  for (let i = 0; i < input.milestones.length; i += 1) {
-    const m = input.milestones[i]!;
-    if (parseAmount18(m.amount) <= 0n || parseAmount18(m.volume) <= 0n) {
-      throw new CampaignsError('campaigns.competition_invalid', 'A milestone has a volume and a prize above zero');
-    }
-    if (i > 0 && parseAmount18(m.volume) <= parseAmount18(input.milestones[i - 1]!.volume)) {
-      throw new CampaignsError('campaigns.competition_invalid', 'Each milestone tier needs more volume than the one before');
-    }
-  }
-  return {
-    basis: input.basis,
-    volumeAsset: input.volumeAsset,
-    threshold: input.threshold === null ? null : decimalOf(input.threshold),
-    seats: input.seats,
-    prizes: prizes.map((p) => ({ rank: p.rank, amount: decimalOf(p.amount) })),
-    milestones: input.milestones.map((m) => ({ volume: decimalOf(m.volume), amount: decimalOf(m.amount) })),
-  };
-}
-
-function competitionGaps(c: CampaignCompetition | null, poolLimit: string | null): CampaignGate['missing'] {
-  if (!c) return [{ code: 'campaigns.competition_unset', field: 'competition' }];
-  const out: CampaignGate['missing'] = [];
-  if (c.basis === 'returns') out.push({ code: 'owner.decision', field: 'rankingBasis' });
-  if (c.volumeAsset === null) out.push({ code: 'campaigns.competition_unset', field: 'volumeAsset' });
-  if (c.threshold === null) out.push({ code: 'campaigns.competition_unset', field: 'threshold' });
-  if (c.seats === null) out.push({ code: 'campaigns.competition_unset', field: 'seats' });
-  if (c.prizes.length === 0) out.push({ code: 'campaigns.reward_unset', field: 'prizes' });
-  if (c.seats !== null && poolLimit !== null) {
-    const places = c.prizes.reduce((n, p) => n + parseAmount18(p.amount), 0n);
-    const milestones = c.milestones.reduce((n, m) => n + parseAmount18(m.amount), 0n) * BigInt(c.seats);
-    if (places + milestones > parseAmount18(poolLimit)) out.push({ code: 'campaigns.prize_pool_short', field: 'budget' });
-  }
-  return out;
-}
-
-function parseDraw(type: CampaignType, input: CampaignDraw): CampaignDraw {
-  if (type !== 'draw') throw new CampaignsError('campaigns.draw_invalid', 'Only a draw campaign has draw terms');
-  const prizes = [...input.prizes].sort((a, b) => a.rank - b.rank);
-  prizes.forEach((p, i) => {
-    if (p.rank !== i + 1) throw new CampaignsError('campaigns.draw_invalid', 'The prize table names each place once, from first');
-    if (parseAmount18(p.amount) <= 0n) throw new CampaignsError('campaigns.draw_invalid', 'Every prize is above zero');
-  });
-  if (new Set(input.caps.map((c) => c.userType)).size !== input.caps.length) {
-    throw new CampaignsError('campaigns.draw_invalid', 'Each user type has one cap');
-  }
-  return {
-    chancesPerFill: input.chancesPerFill,
-    caps: input.caps.map((c) => ({ userType: c.userType, cap: c.cap })),
-    prizes: prizes.map((p) => ({ rank: p.rank, amount: decimalOf(p.amount) })),
-  };
-}
-
-function drawGaps(d: CampaignDraw | null, poolLimit: string | null): CampaignGate['missing'] {
-  if (!d) return [{ code: 'campaigns.draw_unset', field: 'draw' }];
-  const out: CampaignGate['missing'] = [];
-  if (d.chancesPerFill === null) out.push({ code: 'campaigns.draw_unset', field: 'chancesPerFill' });
-  for (const userType of DRAW_USER_TYPES) {
-    const cap = d.caps.find((c) => c.userType === userType);
-    if (!cap || cap.cap === null) out.push({ code: 'campaigns.draw_unset', field: `cap.${userType}` });
-  }
-  if (d.prizes.length === 0) out.push({ code: 'campaigns.reward_unset', field: 'prizes' });
-  if (poolLimit !== null && d.prizes.reduce((n, p) => n + parseAmount18(p.amount), 0n) > parseAmount18(poolLimit)) {
-    out.push({ code: 'campaigns.prize_pool_short', field: 'budget' });
-  }
-  return out;
-}
-
-function parseDistribution(type: CampaignType, input: CampaignDistribution): CampaignDistribution {
-  if (type !== 'distribution') {
-    throw new CampaignsError('campaigns.distribution_invalid', 'Only a distribution campaign has distribution terms');
-  }
-  const snapshotAt = input.snapshotAt ? parseWindowTime(input.snapshotAt, 'The snapshot time').toISOString() : null;
-  return { kind: input.kind, snapshotAt, equityAsset: input.equityAsset };
-}
-
-function distributionGaps(d: CampaignDistribution | null, startsAt: Date | null, endsAt: Date | null): CampaignGate['missing'] {
-  if (!d) return [{ code: 'campaigns.distribution_unset', field: 'distribution' }];
-  const out: CampaignGate['missing'] = [];
-  if (!d.snapshotAt) out.push({ code: 'campaigns.distribution_unset', field: 'snapshotAt' });
-  else if ((startsAt && new Date(d.snapshotAt) < startsAt) || (endsAt && new Date(d.snapshotAt) > endsAt)) {
-    out.push({ code: 'campaigns.distribution_invalid', field: 'snapshotAt' });
-  }
-  if (!d.equityAsset) out.push({ code: 'campaigns.distribution_unset', field: 'equityAsset' });
-  return out;
+function ownTerms<T>(type: CampaignType, kind: 'competition' | 'draw' | 'distribution' | 'pool', terms: T | null | undefined): T | null {
+  if (!terms) return null;
+  if (type !== kind) throw new CampaignsError(`campaigns.${kind}_invalid`, `Only a ${kind} campaign has ${kind} terms`);
+  return terms;
 }
 
 function parseTrialPass(type: CampaignType, input: CampaignTrialPass): CampaignTrialPass {
@@ -775,36 +660,6 @@ function trialPassGaps(t: CampaignTrialPass | null): CampaignGate['missing'] {
   if (!t.tierId) missing.push({ code: 'campaigns.trial_pass_unset', field: 'trialPass.tierId' });
   if (t.seconds === null) missing.push({ code: 'campaigns.trial_pass_unset', field: 'trialPass.seconds' });
   return missing;
-}
-
-function parsePool(type: CampaignType, input: CampaignPool): CampaignPool {
-  if (type !== 'pool') throw new CampaignsError('campaigns.pool_invalid', 'Only a pool campaign has pool terms');
-  const amount = (raw: string | null) => (raw === null ? null : decimalOf(raw));
-  if (input.dailySlice !== null && parseAmount18(input.dailySlice) <= 0n) {
-    throw new CampaignsError('campaigns.pool_invalid', 'The daily slice is above zero');
-  }
-  if (input.perUserCap !== null && parseAmount18(input.perUserCap) <= 0n) {
-    throw new CampaignsError('campaigns.pool_invalid', 'The per-user cap is above zero');
-  }
-  return {
-    activityAsset: input.activityAsset,
-    dailySlice: amount(input.dailySlice),
-    perUserCap: amount(input.perUserCap),
-    minBalance: amount(input.minBalance),
-    daySeconds: input.daySeconds,
-  };
-}
-
-function poolGaps(p: CampaignPool | null, poolLimit: string | null): CampaignGate['missing'] {
-  if (!p) return [{ code: 'campaigns.pool_unset', field: 'pool' }];
-  const out: CampaignGate['missing'] = [];
-  for (const field of ['activityAsset', 'dailySlice', 'perUserCap', 'minBalance', 'daySeconds'] as const) {
-    if (p[field] === null) out.push({ code: 'campaigns.pool_unset', field });
-  }
-  if (poolLimit !== null && p.dailySlice !== null && parseAmount18(p.dailySlice) > parseAmount18(poolLimit)) {
-    out.push({ code: 'campaigns.prize_pool_short', field: 'budget' });
-  }
-  return out;
 }
 
 function parseReferral(type: CampaignType, input: CampaignReferral): CampaignReferral {

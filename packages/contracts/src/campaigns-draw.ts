@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { competitionPrizeSchema } from './campaigns-competition.js';
 
-export const DRAW_REFUSAL_CODES = ['campaigns.draw_invalid', 'campaigns.draw_unset', 'campaigns.not_draw'] as const;
+export const DRAW_REFUSAL_CODES = ['campaigns.draw_invalid'] as const;
 
 export const DRAW_USER_TYPES = ['none', 'basic', 'full', 'institutional'] as const;
 export type DrawUserType = (typeof DRAW_USER_TYPES)[number];

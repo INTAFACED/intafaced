@@ -1,13 +1,7 @@
 import { z } from 'zod';
 import { asset, campaignDecimal } from './campaigns-base.js';
 
-export const POOL_REFUSAL_CODES = [
-  'campaigns.pool_invalid',
-  'campaigns.pool_unset',
-  'campaigns.not_pool',
-  'campaigns.pool_day_open',
-  'campaigns.pool_day_unknown',
-] as const;
+export const POOL_REFUSAL_CODES = ['campaigns.pool_invalid'] as const;
 
 export const campaignPoolSchema = z
   .object({
