@@ -237,10 +237,10 @@ export const whereCopy = defineCopy('money.where', {
     one: '{amount} {asset} as margin for your {count} open position',
     other: '{amount} {asset} as margin for your {count} open positions',
   },
-  'Tile locked short': '{amount} {asset} behind your {positions}, less than the {uses} {asset} used as margin',
+  'Tile locked short': '{amount} {asset} towards the {uses} {asset} margin of your {positions}',
   'Tile locked short many': {
-    one: '{amount} {asset} behind your {count} open position, less than the {uses} {asset} used as margin',
-    other: '{amount} {asset} behind your {count} open positions, less than the {uses} {asset} used as margin',
+    one: '{amount} {asset} towards the {uses} {asset} margin of your {count} open position',
+    other: '{amount} {asset} towards the {uses} {asset} margin of your {count} open positions',
   },
   'Tile locked kept-back': '{amount} {asset} the venue keeps back from withdrawals while a position is open',
   'Tile locked set-aside': '{amount} {asset} more set aside while a position is open',
