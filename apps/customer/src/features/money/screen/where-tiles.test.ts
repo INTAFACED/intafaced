@@ -112,6 +112,17 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     expect(tiles.locked).toEqual({ known: true, valueUsd: null, unpriced: ['NOPRICE'], any: true });
   });
 
+  it('adds the withdrawable of the sources that answered and names the one that did not', () => {
+    const tiles = tilesOf({ venue: [row('USDC', '10', '0')], wallet: null, partner: 'none', moving: null, priceOf });
+    expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '10', unpriced: [], any: true, missing: ['wallet'] });
+    expect(tiles.shares).toEqual({ withdrawable: '1', locked: '0', moving: null });
+  });
+
+  it('names a partner that did not answer, and leaves out a person the partner holds nothing for', () => {
+    expect(tilesOf({ venue: [], wallet: [], partner: null, moving: null, priceOf }).withdrawable.missing).toEqual(['partner']);
+    expect(tilesOf({ venue: [], wallet: [], partner: 'none', moving: null, priceOf }).withdrawable.missing).toEqual([]);
+  });
+
   it('names the partner as not known when it does not report what can be withdrawn, and adds the rest', () => {
     const tiles = tilesOf({
       venue: [row('USDC', '10', '0')],
