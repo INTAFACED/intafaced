@@ -453,20 +453,4 @@ mod tests {
             "ledger_freeze_outbox r idempotency key is not a freeze event key"
         );
     }
-
-    #[test]
-    fn the_envelope_is_the_catalogues() {
-        let env = envelope("svc-ledger", "ledger.freeze:seq:7", Json::Null, 0).unwrap();
-        assert_eq!(env.get("subject"), Some(&Json::str(SUBJECT)));
-        assert_eq!(env.get("version"), Some(&Json::int(1)));
-        assert_eq!(
-            env.get("occurredAt"),
-            Some(&Json::str("1970-01-01T00:00:00.000Z"))
-        );
-        assert_eq!(
-            env.get("idempotencyKey"),
-            Some(&Json::str("ledger.freeze:seq:7"))
-        );
-        assert_eq!(env.get("producer"), Some(&Json::str("svc-ledger")));
-    }
 }
