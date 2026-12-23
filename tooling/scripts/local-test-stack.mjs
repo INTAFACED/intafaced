@@ -94,7 +94,7 @@ import {
 } from './local-test-facts.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -2452,8 +2452,8 @@ async function cmdSwitch(flags) {
     )
     .map(([name]) => ({ name }));
   if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
-  // Edge always goes too, and first: it stops only once everything it passed on is answered.
-  const parts = all.filter((p) => moved.includes(p) || p.name === 'edge');
+  // Edge stops first, and only once everything it passed on is answered.
+  const parts = partsToSwitch(all, moved);
   say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map((p) => p.name).join(', ')}` : ''}`);
   ensurePostgres(secrets);
   ensureStreams();
