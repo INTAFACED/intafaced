@@ -99,6 +99,7 @@ describe('an address the beta does not offer says so (#15209)', () => {
     ['/agents/runs/42', '/agents', 'Agent run'],
     ['/chain/tx/0xabc', '/home', 'Chain'],
     ['/wallet/receive', '/wallet', 'Wallet'],
+    ['/rulebook', '/help', 'Trading rulebook'],
   ] as const;
   it.each(LEFT)('%s, whose room left the app, opens %s on the beta and names the room', async (from, to, title) => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));

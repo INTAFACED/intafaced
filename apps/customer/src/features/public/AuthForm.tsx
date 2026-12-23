@@ -282,7 +282,7 @@ export function AuthForm({ register }: { register: boolean }) {
       generation: renderedContext.generation,
       destination,
       invite: inviteToken,
-      target: inviteToken ? 'invite' : findRoom(destination.split(/[?#]/)[0] ?? '/money')!.path,
+      target: findRoom(destination.split(/[?#]/)[0] ?? '/money')!.path,
     };
     const registerInput = {
       handle: handle.trim(),
@@ -668,14 +668,12 @@ export function AuthForm({ register }: { register: boolean }) {
           }}
           onSecurity={() => navigate('/uc/safe', true)}
         />
-      ) : inviteToken || (authContext.hasReturn && destination !== '/home') ? (
+      ) : authContext.hasReturn && destination !== '/home' ? (
         <div className="app-box auth-focus__stack" data-testid="public-auth-context">
           <span className="app-label app-t2">
             <Copy k="after" />
           </span>
-          <span className="app-body">
-            {inviteToken ? t('invitation') : roomTitle(findRoom(destination.split(/[?#]/)[0] ?? '/money')!, requestedLocale)}
-          </span>
+          <span className="app-body">{roomTitle(findRoom(destination.split(/[?#]/)[0] ?? '/money')!, requestedLocale)}</span>
         </div>
       ) : null}
       {spentCode || ownFreeze || landing ? null : lostAuthenticator ? (

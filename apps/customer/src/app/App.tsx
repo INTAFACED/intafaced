@@ -310,6 +310,7 @@ export function App() {
   ) : (room?.area === 'public' && (!room.publicFrame || wayInDesk)) || (guestSupport && desktop) ? (
     <Shell door={undefined} path={path}>
       {ribbon}
+      <NotOfferedNote path={path} />
       <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
           <PublicRoutes path={path} search={search} framed />
@@ -328,6 +329,7 @@ export function App() {
     ) : (
       <div className="legacy-room">
         {ribbon}
+        <NotOfferedNote path={path} />
         <SessionNotice />
         <Suspense fallback={framedFallback}>
           <PublicRoutes path={path} search={search} />
