@@ -210,7 +210,8 @@ export function permille(
   const v = dec(value),
     lo = dec(low),
     hi = dec(high);
-  if (v === null || lo === null || hi === null || hi <= lo) return null;
+  if (v === null || lo === null || hi === null || hi < lo) return null;
+  if (hi === lo) return '500';
   const share = ((v - lo) * 1000n) / (hi - lo);
   return String(share < 0n ? 0n : share > 1000n ? 1000n : share);
 }

@@ -10,7 +10,18 @@ import {
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { Dialog, FileField } from '@intafaced/ui/lit/templates';
-import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalogue, type MarketRow, type TickerRow } from '../../data';
+import {
+  everyMarket,
+  fmtAmount,
+  fmtPct,
+  fmtPrice,
+  refusalCopy,
+  useMarketCatalogue,
+  useVenueDays,
+  withDayRanges,
+  type MarketRow,
+  type TickerRow,
+} from '../../data';
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
@@ -81,6 +92,7 @@ interface Notice {
 type Tick = 'up' | 'down';
 type TickEnd = { moved: Record<string, Tick>; at: number; wait: number };
 const TICK_MS = 1500;
+const DAYS_READ_ALONE = 36;
 
 function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, Tick> {
   const [memory, setMemory] = useState<{
@@ -190,8 +202,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
   const tickers = catalogue.tickers;
   const listing: MarketRow[] = markets.status === 'ready' ? markets.data : [];
-  const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
-  const ticks = useTicks(tickerMap);
+  const served = tickers.status === 'ready' ? tickers.data : undefined;
+  const ticks = useTicks(served);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<WatchlistView>(() => readWatchlistView(userId));
@@ -208,6 +220,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const section = list ? (list.sections.find((item) => item.id === sectionId) ?? defaultSectionOf(list)) : null;
   const matches = useMemo(() => searchMarkets(listing, query), [listing, query]);
   const onList = useMemo(() => new Set(list ? list.sections.flatMap((item) => item.symbols) : []), [list]);
+  const days = useVenueDays(catalogue.source === 'venue' ? [...onList].filter((symbol) => served?.[symbol]) : [], DAYS_READ_ALONE);
+  const tickerMap = useMemo(() => (served && days.status === 'ready' ? withDayRanges(served, days.data) : served), [served, days]);
 
   const changeView = (next: WatchlistView, persist = true) => {
     setView(next);
