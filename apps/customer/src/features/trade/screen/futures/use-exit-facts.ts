@@ -4,14 +4,15 @@ import { priceAtTick } from '../../venue/own-step';
 import type { ReviewCheck, ReviewRead } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import type { ExitReview, LineKind } from './ExitLineReview';
-import { exitOf, samePrice } from './exit-figures';
+import { closableSize, exitOf, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
+import { targetSize, type TakeShare } from './point-price';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
-export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null };
+export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null; share?: TakeShare };
 
-export function useExitFacts(owner: string, tickSize: string | undefined) {
+export function useExitFacts(owner: string, { tickSize, lotSize }: { tickSize: string | undefined; lotSize: string | undefined }) {
   const { t } = exitLinesCopy.useCopy();
   const venue = useVenueApi();
   const counter = useRef(0);
@@ -23,7 +24,12 @@ export function useExitFacts(owner: string, tickSize: string | undefined) {
     const held = p.data.value.find((x) => x.symbol === symbol && parseAmount(x.size) > 0n);
     if (!held) return { ok: false, why: t('Line position gone', { symbol: deskName(symbol) }) };
     const facts = { kind: ask.kind, to: ask.to, position: held, readAt: o.data.asOf };
-    const role = ask.kind === 'target' ? 'take_profit' : 'stop_loss';
+    const role = ask.kind === 'target' || ask.kind === 'take' ? 'take_profit' : 'stop_loss';
+    const placed = (size: string): ReviewRead<ExitReview> =>
+      passed('mark') ?? {
+        ok: true,
+        value: { ...facts, size, share: ask.share, order: null, clientOrderId: protectionClientId(Date.now(), counter.current++) },
+      };
     const passed = (triggerSource: string): ReviewRead<ExitReview> | null => {
       const has = firesAtOnce({ kind: role, side: closingSide(held.side), triggerSource, triggerPrice: ask.to }, held.markPrice);
       if (has === null) return null;
@@ -33,18 +39,21 @@ export function useExitFacts(owner: string, tickSize: string | undefined) {
     if (ask.kind === 'entry') {
       const resting = exitOf(held, o.data.value, 'stop_loss')?.trigger;
       if (resting) return { ok: false, why: t('Line stop exists', { symbol: deskName(symbol), price: displayAmount(resting.price) }) };
-      return (
-        passed('mark') ?? { ok: true, value: { ...facts, order: null, clientOrderId: protectionClientId(Date.now(), counter.current++) } }
-      );
+      return placed(held.size);
+    }
+    if (ask.kind === 'take') {
+      const size = targetSize(held, o.data.value, { price: ask.to, share: ask.share ?? 'rest', lot: lotSize ?? '' });
+      return size === null ? { ok: false, why: t('Line nothing to take', { symbol: deskName(symbol) }) } : placed(size);
     }
     const order = o.data.value.find((x) => x.venueClientOrderId === ask.venueClientOrderId && x.trigger?.state === 'waiting');
     if (!order) return { ok: false, why: t('Line order gone') };
-    return passed(order.trigger?.source ?? 'mark') ?? { ok: true, value: { ...facts, order, clientOrderId: null } };
+    const size = closableSize(order, held) ?? order.remaining;
+    return passed(order.trigger?.source ?? 'mark') ?? { ok: true, value: { ...facts, size, order, clientOrderId: null } };
   }
 
   async function check(reviewed: ExitReview): Promise<ReviewCheck> {
-    const { kind, to, position: was, order: wasOrder } = reviewed;
-    const now = await read({ symbol: was.symbol, kind, to, venueClientOrderId: wasOrder?.venueClientOrderId ?? null });
+    const { kind, to, share, position: was, order: wasOrder } = reviewed;
+    const now = await read({ symbol: was.symbol, kind, to, share, venueClientOrderId: wasOrder?.venueClientOrderId ?? null });
     if (!now.ok) return { why: now.why };
     if (!now.value) return 'changed';
     const { position: is, order: isOrder } = now.value;
@@ -52,6 +61,7 @@ export function useExitFacts(owner: string, tickSize: string | undefined) {
       was.side === is.side &&
       samePrice(was.size, is.size) &&
       samePrice(was.entryPrice, is.entryPrice) &&
+      samePrice(reviewed.size, now.value.size) &&
       (wasOrder === null ||
         (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&
           samePrice(wasOrder.price, isOrder?.price) &&
