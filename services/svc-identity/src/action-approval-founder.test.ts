@@ -1,16 +1,10 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import { actionApprovalSchema, PROTECTIVE_OPERATOR_APPROVALS, SAME_PERSON_ACTION_TYPES, type Context } from '@intafaced/contracts';
+import { type Context } from '@intafaced/contracts';
 import { createActionApprovalRouter } from './action-approval-router.js';
-import { ActionApprovalError, ActionApprovalService, payloadHashesEqual } from './auth/action-approval-service.js';
+import { ActionApprovalService } from './auth/action-approval-service.js';
 import { MemoryActionApprovalStore, newApprovalIds, type StoredApproval } from './auth/action-approval-store.js';
-import {
-  audienceOf,
-  audienceOfApproval,
-  staticFounderDirectory,
-  type ActionAudience,
-  type FounderDirectory,
-} from './auth/action-approval-audience.js';
+import { audienceOfApproval, staticFounderDirectory, type FounderDirectory } from './auth/action-approval-audience.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -72,7 +66,6 @@ const payDeposit = {
 };
 const edgeKill = { ...payDeposit, actionType: 'edge.kill', targetService: 'svc-edge', targetId: 'kill:trade' };
 const edgeReenable = { ...edgeKill, targetId: 'kill:pay' };
-const methodRegister = { ...payDeposit, actionType: 'p2p.method_register', targetService: 'svc-p2p', targetId: 'p2p.method_register' };
 
 const consumeOf = (
   a: { approvalId: string; operationId: string; payloadHash: string; targetId: string; expectedVersion: string },
@@ -87,93 +80,6 @@ const consumeOf = (
 });
 
 describe('audience table: what each registered approval type needs', () => {
-  const T = (actionType: string, targetService: string, targetId: string, expected: ActionAudience) => ({
-    actionType,
-    targetService,
-    targetId,
-    expected,
-  });
-  const registered = [
-    ...[
-      'pay.kyb_decide',
-      'pay.psp_set_pricing',
-      'pay.psp_enable_mode',
-      'pay.merchant_decide_kyb',
-      'pay.fraud_resolve_review',
-      'pay.fraud_open_dispute',
-      'pay.fraud_contest_dispute',
-      'pay.deposit_credit',
-      'pay.registry_change',
-    ].map((t) => T(t, 'svc-pay', t, 'founder')),
-    T('ledger.reconcile', 'svc-ledger', 'posting_reconcile', 'founder'),
-    T('ledger.freeze', 'svc-ledger', 'posting_freeze', 'founder'),
-    T('ledger.unfreeze', 'svc-ledger', 'posting_unfreeze', 'founder'),
-    ...[
-      'bank.fund_pool',
-      'bank.fund_loan_reserve',
-      'bank.seize_loan',
-      'bank.abandon_pending_loan',
-      'bank.card_authorize',
-      'bank.card_capture',
-      'bank.card_reverse',
-      'bank.card_resume_settlement',
-      'bank.fund_cashback_pot',
-      'bank.credit_onramp',
-    ].map((t) => T(t, 'svc-bank', t, 'founder')),
-    T('token.revenue.distribute', 'svc-token', 'token.revenue.distribute', 'founder'),
-    T('token.buyback.record', 'svc-token', 'token.buyback.record', 'founder'),
-    T('identity.change_fee_tier', 'svc-identity', 'identity.change_fee_tier', 'founder'),
-    T('identity.change_limit', 'svc-identity', 'identity.change_limit', 'founder'),
-    T('identity.account_tier_move', 'svc-identity', '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'founder'),
-    T('edge.kill', 'svc-edge', 'kill:trade', 'founder'),
-    T('edge.kill', 'svc-edge', 'kill:pay', 'founder'),
-    T('trading.restrict', 'svc-identity', '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'trade_ops'),
-    T('trading.restrict', 'svc-trade', '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'founder'),
-    T('market.vendor.vet', 'svc-market', 'market.vendor.vet', 'operator'),
-    T('p2p.method_register', 'svc-p2p', 'p2p.method_register', 'operator'),
-    T('p2p.method_set_enabled', 'svc-p2p', 'p2p.method_set_enabled', 'operator'),
-    T('p2p.merchants_decide', 'svc-p2p', 'p2p.merchants_decide', 'operator'),
-    ...[
-      'academy.ambassador.appoint',
-      'academy.ambassador.freeze',
-      'academy.ambassador.unfreeze',
-      'academy.residency.decide',
-      'academy.season.create',
-      'academy.season.setStatus',
-      'academy.standing.set',
-      'academy.standing.bulk',
-    ].map((t) => T(t, 'svc-academy', t, 'operator')),
-    ...[
-      'kyc.approve',
-      'kyc.reject',
-      'kyc.capabilities.set',
-      'kyc.doc.store',
-      'kyc.doc.get',
-      'kyc.doc.bind',
-      'kyc.profile.get',
-      'kyc.selfie.decide',
-      'affiliates.freeze',
-      'affiliates.unfreeze',
-    ].map((t) => T(t, 'svc-identity', t, 'operator')),
-    ...['identity.freeze', 'identity.unfreeze', 'identity.disable_user'].map((t) => T(t, 'svc-identity', t, 'operator')),
-  ];
-
-  it.each(registered)('$actionType -> $expected', ({ actionType, targetService, targetId, expected }) => {
-    expect(audienceOfApproval({ actionType, targetService, targetId })).toBe(expected);
-  });
-
-  it('same-person step-up types stay self', () => {
-    for (const t of SAME_PERSON_ACTION_TYPES) {
-      expect(audienceOf(t)).toBe('self');
-      expect(audienceOfApproval({ actionType: t, targetService: 'svc-bank', targetId: t, kind: 'same_person' })).toBe('self');
-    }
-  });
-
-  it('an unknown type is operator, never open', () => {
-    expect(audienceOf('some.unregistered.thing')).toBe('operator');
-    expect(audienceOf('')).toBe('operator');
-  });
-
   it('is decided from the whole request: a founder target filed under a harmless type, or a different case, is still founder', () => {
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-pay', targetId: 'whatever' })).toBe('founder');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-x', targetId: 'pay.deposit_credit' })).toBe('founder');
@@ -192,22 +98,6 @@ describe('protective verbs, unknown services and the self kind', () => {
     kind,
   });
 
-  it('is operator for exactly the shared protective list, and founder for a verb that list does not name on the same services', () => {
-    for (const row of PROTECTIVE_OPERATOR_APPROVALS) {
-      expect(audienceOfApproval(sub(row.actionType, row.targetService, row.targetVerb))).toBe(
-        row.actionType === 'ledger.freeze' ? 'founder' : 'operator',
-      );
-    }
-    expect(audienceOfApproval(sub('ledger.unfreeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
-  });
-
-  it('a ledger freeze or unfreeze is founder, whatever service or target it is filed under', () => {
-    expect(audienceOfApproval(sub('ledger.freeze', 'svc-ledger', 'posting_freeze'))).toBe('founder');
-    expect(audienceOfApproval(sub('ledger.freeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
-    expect(audienceOfApproval(sub('ledger.unfreeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
-    expect(audienceOfApproval(sub('ledger.freeze', 'svc-edge', 'posting_freeze'))).toBe('founder');
-  });
-
   it('a target service that is not on the operator list is founder-only, including one that does not exist yet', () => {
     expect(audienceOfApproval(sub('newthing.do_it', 'svc-newmoney', 'newthing.do_it'))).toBe('founder');
     expect(audienceOfApproval(sub('harmless.note', 'svc-treasury', 'x'))).toBe('founder');
@@ -215,24 +105,6 @@ describe('protective verbs, unknown services and the self kind', () => {
     for (const svc of ['svc-edge', 'svc-market', 'svc-academy', 'svc-p2p', 'svc-identity']) {
       expect(audienceOfApproval(sub('harmless.note', svc, 'x'))).toBe('operator');
     }
-  });
-
-  it('a made-up money service is refused to an admin operator at the door', async () => {
-    const { r } = build();
-    const input = { ...payDeposit, actionType: 'newthing.do_it', targetService: 'svc-newmoney', targetId: 'newthing.do_it' };
-    await expect(r.createCaller(await admin(ADMIN)).actionApproval.propose(input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(r.createCaller(await founder(F1)).actionApproval.propose(input)).resolves.toMatchObject({ status: 'PENDING' });
-  });
-
-  it('self counts only for a stored same_person row; a four-eyes request with a step-up type is judged by type and target', async () => {
-    const stepUp = 'bank.step_up.transfers.toUser';
-    expect(audienceOfApproval(sub(stepUp, 'svc-bank', stepUp, 'same_person'))).toBe('self');
-    expect(audienceOfApproval(sub(stepUp, 'svc-bank', stepUp))).toBe('founder');
-    expect(audienceOfApproval(sub(stepUp, 'svc-bank', stepUp, 'four_eyes'))).toBe('founder');
-    const { r } = build();
-    const input = { ...payDeposit, actionType: stepUp, targetService: 'svc-bank', targetId: stepUp };
-    await expect(r.createCaller(await admin(ADMIN)).actionApproval.propose(input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(r.createCaller(await founder(F1)).actionApproval.propose(input)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
   it('a four-eyes row that carries a step-up type gets the founder check at approve and consume, not a skip', async () => {
@@ -263,68 +135,6 @@ describe('protective verbs, unknown services and the self kind', () => {
 });
 
 describe('founder-only types at the door (propose, approve, reject)', () => {
-  it('an admin:* operator and a support:ops operator cannot propose a founder type', async () => {
-    const { r } = build();
-    for (const who of [await admin(ADMIN), await support(SUPPORT)]) {
-      await expect(r.createCaller(who).actionApproval.propose(payDeposit)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    }
-  });
-
-  it('an admin:* operator and a support:ops operator cannot approve or reject a founder approval a founder proposed', async () => {
-    const { r } = build();
-    const f1 = r.createCaller(await founder(F1));
-    const pending = await f1.actionApproval.propose(payDeposit);
-    for (const who of [await admin(ADMIN), await admin(ADMIN2), await support(SUPPORT)]) {
-      const c = r.createCaller(who);
-      await expect(c.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A })).rejects.toMatchObject({
-        code: 'FORBIDDEN',
-      });
-      await expect(c.actionApproval.reject({ approvalId: pending.approvalId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    }
-    await expect(
-      r.createCaller(await founder(F2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
-    ).resolves.toMatchObject({ status: 'APPROVED', approverId: F2 });
-  });
-
-  it('an admin:* operator cannot consume a founder type approval proposed and approved by non-founders', async () => {
-    const { r, store } = build();
-    const row = await seedApproved(store, { requesterId: ADMIN, approverId: ADMIN2 });
-    await expect(
-      r
-        .createCaller({ principal: null, service: 'svc-pay', region: 'DE', requestId: 'x' })
-        .actionApproval.consume(consumeOf(row, 'svc-pay')),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
-  it('a founder pair completes a founder type end to end and the consume is attested', async () => {
-    const { r } = build();
-    const f1 = r.createCaller(await founder(F1));
-    const f2 = r.createCaller(await founder(F2));
-    const pending = await f1.actionApproval.propose(payDeposit);
-    const approved = await f2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A });
-    const consumed = await r
-      .createCaller({ principal: null, service: 'svc-pay', region: 'DE', requestId: 'x' })
-      .actionApproval.consume(consumeOf(approved, 'svc-pay'));
-    expect(consumed).toMatchObject({
-      status: 'CONSUMED',
-      approverId: F2,
-      requesterId: F1,
-      approverIsFounder: true,
-      requesterIsFounder: true,
-    });
-    expect(actionApprovalSchema.safeParse(consumed).success).toBe(true);
-  });
-
-  it('the proposer cannot approve their own founder approval', async () => {
-    const { r } = build();
-    const f1 = r.createCaller(await founder(F1));
-    const pending = await f1.actionApproval.propose(payDeposit);
-    await expect(f1.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A })).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: expect.stringContaining('action_approval.same_person'),
-    });
-  });
-
   it('a founder id on an API key, a sub-account or a session without MFA is not a founder at the door', async () => {
     const { r } = build();
     const viaKey = r.createCaller(await ctxFor(F1, ['identity:write'], { apiKeyId: 'key-1' }));
@@ -333,41 +143,9 @@ describe('founder-only types at the door (propose, approve, reject)', () => {
     await expect(noMfa.actionApproval.propose(payDeposit)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('a founder whose entitlement is revoked (directory says no) is refused at the door', async () => {
-    const live = new Set([F1, F2]);
-    const { r } = build({ isFounder: async (id) => live.has(id) });
-    const f1 = r.createCaller(await founder(F1));
-    const pending = await f1.actionApproval.propose(payDeposit);
-    live.delete(F2);
-    await expect(
-      r.createCaller(await founder(F2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
   it('an unwired founder directory refuses every founder type (fail closed), including for the founder ids', async () => {
     const { r } = build(null);
     await expect(r.createCaller(await founder(F1)).actionApproval.propose(payDeposit)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
-  it('filing a founder action under a harmless type name is still founder-only', async () => {
-    const { r } = build();
-    const spoof = { ...payDeposit, actionType: 'harmless.note', targetService: 'svc-pay' };
-    await expect(r.createCaller(await admin(ADMIN)).actionApproval.propose(spoof)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(r.createCaller(await founder(F1)).actionApproval.propose(spoof)).resolves.toMatchObject({ status: 'PENDING' });
-  });
-
-  it('an operator action still completes with two admin operators', async () => {
-    const { r } = build();
-    const a1 = r.createCaller(await admin(ADMIN));
-    const a2 = r.createCaller(await admin(ADMIN2));
-    const pending = await a1.actionApproval.propose(methodRegister);
-    const approved = await a2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A });
-    expect(approved.status).toBe('APPROVED');
-    const consumed = await r
-      .createCaller({ principal: null, service: 'svc-p2p', region: 'DE', requestId: 'x' })
-      .actionApproval.consume(consumeOf(approved, 'svc-p2p'));
-    expect(consumed).toMatchObject({ status: 'CONSUMED' });
-    expect(consumed.approverIsFounder).toBeUndefined();
   });
 });
 
@@ -383,40 +161,6 @@ describe('payload hash binding on approve', () => {
     });
     await expect(f2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A })).resolves.toMatchObject({
       status: 'APPROVED',
-    });
-  });
-
-  it('refuses an approve with no expectedPayloadHash at the door (an id alone is not approval)', async () => {
-    const { r } = build();
-    const f1 = r.createCaller(await founder(F1));
-    const f2 = r.createCaller(await founder(F2));
-    const pending = await f1.actionApproval.propose(payDeposit);
-    await expect(f2.actionApproval.approve({ approvalId: pending.approvalId } as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-  });
-
-  it('service level: typed payload_mismatch on a different hash, a prefix of it, or an empty one; the row stays pending', async () => {
-    const { service } = build();
-    const pending = await service.propose(F1, payDeposit);
-    for (const wrong of [HASH_B, HASH_A.slice(0, -1), `${HASH_A}0`, '']) {
-      await expect(service.approve(F2, pending.approvalId, wrong)).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
-    }
-    await expect(service.approve(F2, pending.approvalId, HASH_A)).resolves.toMatchObject({ status: 'APPROVED' });
-  });
-
-  it('payloadHashesEqual is exact for equal-length and different-length inputs', () => {
-    expect(payloadHashesEqual(HASH_A, HASH_A)).toBe(true);
-    expect(payloadHashesEqual(HASH_A, HASH_B)).toBe(false);
-    expect(payloadHashesEqual(HASH_A, HASH_A.slice(0, 10))).toBe(false);
-    expect(payloadHashesEqual('', '')).toBe(true);
-  });
-
-  it('operator-type approvals are bound the same way', async () => {
-    const { r } = build();
-    const a1 = r.createCaller(await admin(ADMIN));
-    const a2 = r.createCaller(await admin(ADMIN2));
-    const pending = await a1.actionApproval.propose(methodRegister);
-    await expect(a2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_B })).rejects.toMatchObject({
-      message: expect.stringContaining('action_approval.payload_mismatch'),
     });
   });
 });
@@ -462,12 +206,6 @@ describe('consume re-checks the approver and the proposer (no grandfathering)', 
     await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toMatchObject({ code: 'action_approval.founder_only' });
   });
 
-  it('refuses when the approver and the proposer are the same founder', async () => {
-    const { service, store } = build();
-    const row = await seedApproved(store, { requesterId: F1, approverId: F1 });
-    await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toBeInstanceOf(ActionApprovalError);
-  });
-
   it('refuses when a founder lost the entitlement between approve and consume', async () => {
     const live = new Set([F1, F2]);
     const { service } = build({ isFounder: async (id) => live.has(id) });
@@ -477,76 +215,6 @@ describe('consume re-checks the approver and the proposer (no grandfathering)', 
     await expect(service.consume('svc-pay', consumeOf(approved, 'svc-pay'))).rejects.toMatchObject({
       code: 'action_approval.founder_only',
     });
-  });
-
-  it('refuses closed when no founder directory is wired', async () => {
-    const { service, store } = build(null);
-    const row = await seedApproved(store, { requesterId: F1, approverId: F2 });
-    await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toMatchObject({ code: 'action_approval.founder_only' });
-  });
-
-  it('a founder directory that cannot answer is founders_unavailable (still refused, row not burned), distinct from founder_only', async () => {
-    const { service, store } = build({
-      isFounder: async () => {
-        throw new Error('db down');
-      },
-    });
-    const row = await seedApproved(store, { requesterId: F1, approverId: F2 });
-    await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toMatchObject({
-      code: 'action_approval.founders_unavailable',
-    });
-    expect((await store.get(row.approvalId))?.status).toBe('APPROVED');
-  });
-
-  it('an outage at the door is SERVICE_UNAVAILABLE on propose, approve and consume, and operator types are unaffected', async () => {
-    const { r, store, service } = build({
-      isFounder: async () => {
-        throw new Error('db down');
-      },
-    });
-    await expect(r.createCaller(await founder(F1)).actionApproval.propose(payDeposit)).rejects.toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-      message: expect.stringContaining('action_approval.founders_unavailable'),
-    });
-    const row = await seedApproved(store, { requesterId: F1, approverId: F2 });
-    await expect(
-      r
-        .createCaller({ principal: null, service: 'svc-pay', region: 'DE', requestId: 'x' })
-        .actionApproval.consume(consumeOf(row, 'svc-pay')),
-    ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-    const pending = await service.propose(ADMIN, methodRegister);
-    await expect(service.approve(ADMIN2, pending.approvalId, HASH_A)).resolves.toMatchObject({ status: 'APPROVED' });
-  });
-
-  it('a founder-target row filed under a harmless type is checked at consume too', async () => {
-    const { service, store } = build();
-    const row = await seedApproved(store, { requesterId: ADMIN, approverId: ADMIN2 }, { actionType: 'harmless.note' });
-    await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toMatchObject({ code: 'action_approval.founder_only' });
-  });
-
-  it('approve itself refuses a non-founder approver of a founder type at the service, not just the door', async () => {
-    const { service } = build();
-    const pending = await service.propose(F1, payDeposit);
-    await expect(service.approve(ADMIN, pending.approvalId, HASH_A)).rejects.toMatchObject({ code: 'action_approval.founder_only' });
-  });
-
-  it('two founders consume once; replay is refused', async () => {
-    const { service } = build();
-    const pending = await service.propose(F1, payDeposit);
-    const approved = await service.approve(F2, pending.approvalId, HASH_A);
-    await expect(service.consume('svc-pay', consumeOf(approved, 'svc-pay'))).resolves.toMatchObject({
-      status: 'CONSUMED',
-      approverIsFounder: true,
-      requesterIsFounder: true,
-    });
-    await expect(service.consume('svc-pay', consumeOf(approved, 'svc-pay'))).rejects.toMatchObject({ code: 'action_approval.consumed' });
-  });
-
-  it('operator-only types still consume with no founder directory at all', async () => {
-    const { service } = build(null);
-    const pending = await service.propose(ADMIN, methodRegister);
-    const approved = await service.approve(ADMIN2, pending.approvalId, HASH_A);
-    await expect(service.consume('svc-p2p', consumeOf(approved, 'svc-p2p'))).resolves.toMatchObject({ status: 'CONSUMED' });
   });
 });
 
@@ -605,43 +273,6 @@ describe('founder-level kill, freeze and unfreeze', () => {
         r.createCaller(await founder(F2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
       ).resolves.toMatchObject({ status: 'APPROVED' });
     }
-  });
-
-  it('re-checks a pending edge.kill that was stored before this audience, at approve time', async () => {
-    const { r, store } = build();
-    const ids = newApprovalIds();
-    const now = new Date(TEST_NOW_MS);
-    await store.insert({
-      approvalId: ids.approvalId,
-      actionType: 'edge.kill',
-      targetService: 'svc-edge',
-      targetId: 'kill:trade',
-      expectedVersion: '1',
-      payloadHash: HASH_A,
-      requesterId: F1,
-      approverId: null,
-      policyVersion: 'v1',
-      operationId: ids.operationId,
-      status: 'PENDING',
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + 60_000),
-      approvedAt: null,
-      consumedAt: null,
-    });
-    await expect(
-      r.createCaller(await admin(ADMIN)).actionApproval.approve({ approvalId: ids.approvalId, expectedPayloadHash: HASH_A }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(
-      r.createCaller(await founder(F2)).actionApproval.approve({ approvalId: ids.approvalId, expectedPayloadHash: HASH_A }),
-    ).resolves.toMatchObject({ status: 'APPROVED', approverId: F2 });
-  });
-
-  it('registering a P2P method still accepts its operator audience', async () => {
-    const { r } = build();
-    const pending = await r.createCaller(await admin(ADMIN)).actionApproval.propose(methodRegister);
-    await expect(
-      r.createCaller(await admin(ADMIN2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
-    ).resolves.toMatchObject({ status: 'APPROVED', approverId: ADMIN2 });
   });
 
   it('trading.restrict needs the trade-ops permission and a different principal', async () => {

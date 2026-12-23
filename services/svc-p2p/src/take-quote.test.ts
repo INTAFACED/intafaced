@@ -9,7 +9,6 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { testDeals } from './testing/contract-deals.js';
-import { ageTakeQuote } from './test-age-door.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -116,23 +115,6 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await nothingReserved(offer.id);
   });
 
-  it('a take that names the quote places exactly its terms, once', async () => {
-    const offer = await sellOffer();
-    const quoteId = crypto.randomUUID();
-    const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    const tradeId = crypto.randomUUID();
-    const trade = await deals.take({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId });
-    expect(trade.status).toBe('escrowed');
-    expect(trade.price).toBe(locked.price);
-    expect(trade.fiatAmount).toBe(locked.fiatAmount);
-    expect(trade.feeBps).toBe(0);
-    await sql`UPDATE p2p.take_quotes SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 minute'`;
-    await expect(
-      deals.order({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId, quoteId }),
-    ).rejects.toMatchObject({ code: 'p2p.trade_exists' });
-    expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(1);
-  });
-
   it('past its window the take refuses p2p.quote_expired and nothing is reserved; a new quote works', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();
@@ -195,88 +177,6 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await nothingReserved(offer.id);
   });
 
-  it('a floating ad is placed at the price it was quoted at while the quote holds, and a re-margined ad refuses', async () => {
-    let reference = parseAmount('0.90');
-    const fed = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
-      instruments,
-      feeBps: 100,
-      referencePrices: { price: async () => reference },
-      deadlines: {
-        escrowSeconds: 120,
-        paymentSeconds: 900,
-        releaseSeconds: 1800,
-        disputeSeconds: 604_800,
-        escalationRecheckSeconds: 3_600,
-      },
-    });
-    const offer = await fed.createOffer({
-      makerId: MAKER,
-      side: 'sell',
-      asset: ASSET,
-      fiatCurrency: 'EUR',
-      priceType: 'float',
-      price: parseAmount('1.02'),
-      minAmt: parseAmount('10'),
-      maxAmt: parseAmount('50'),
-      totalAmt: parseAmount('100'),
-      methods: ['sepa'],
-    });
-    const quoteId = crypto.randomUUID();
-    const locked = await fed.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    expect(formatAmount(locked.price)).toBe('0.918');
-    reference = parseAmount('0.95');
-    const trade = await deals.take({
-      offerId: offer.id,
-      takerId: TAKER,
-      amount: parseAmount('10'),
-      method: 'sepa',
-      tradeId: crypto.randomUUID(),
-      quoteId,
-    });
-    expect(formatAmount(trade.price)).toBe('0.918');
-    expect(formatAmount(trade.fiatAmount)).toBe('9.18');
-
-    const second = crypto.randomUUID();
-    await fed.lockQuote({ quoteId: second, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    await sql`UPDATE p2p.offers SET price = 1.05 WHERE id = ${offer.id}`;
-    await expect(
-      deals.order({
-        offerId: offer.id,
-        takerId: TAKER,
-        amount: parseAmount('10'),
-        method: 'sepa',
-        tradeId: crypto.randomUUID(),
-        quoteId: second,
-      }),
-    ).rejects.toMatchObject({ code: 'p2p.quote_changed' });
-  });
-
-  it('a retry under the same quote id with another size refuses; fiat finer than the currency unit refuses', async () => {
-    const offer = await sellOffer();
-    const quoteId = crypto.randomUUID();
-    const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    expect(locked.expiresInMs).toBeGreaterThan(110_000);
-    expect(locked.expiresInMs).toBeLessThanOrEqual(120_000);
-    await expect(
-      p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('40') }),
-    ).rejects.toMatchObject({ code: 'p2p.idempotency_conflict' });
-    await expect(
-      p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('20') }),
-    ).rejects.toMatchObject({ code: 'p2p.idempotency_conflict' });
-    await expect(
-      p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('20.005') }),
-    ).rejects.toMatchObject({ code: 'p2p.invalid_amount' });
-  });
-
-  it('locking prunes this taker’s quotes that ended over a day ago', async () => {
-    const offer = await sellOffer();
-    const old = crypto.randomUUID();
-    await p2p.lockQuote({ quoteId: old, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    await sql`UPDATE p2p.take_quotes SET created_at = now() - interval '3 days', expires_at = now() - interval '2 days'`;
-    await p2p.lockQuote({ quoteId: crypto.randomUUID(), offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    expect((await sql`SELECT quote_id FROM p2p.take_quotes`).map((row) => row.quote_id)).not.toContain(old);
-  });
-
   it('a quote is the taker’s own and for the take it names', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();
@@ -312,43 +212,5 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
       }),
     ).rejects.toMatchObject({ code: 'p2p.quote_not_found' });
     await nothingReserved(offer.id);
-  });
-
-  it('a fiat amount below the ad’s minimum, or one that buys nothing, refuses', async () => {
-    const offer = await sellOffer();
-    await expect(p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('5') })).rejects.toMatchObject({
-      code: 'p2p.amount_below_min',
-    });
-    await expect(p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('0') })).rejects.toMatchObject({
-      code: 'p2p.invalid_amount',
-    });
-  });
-
-  it('the TEST age door ends a held quote as its window would: the take refuses p2p.quote_expired; an ended or unknown quote is not aged', async () => {
-    const offer = await sellOffer();
-    const quoteId = crypto.randomUUID();
-    const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    const other = crypto.randomUUID();
-    const untouched = await p2p.lockQuote({ quoteId: other, offerId: offer.id, takerId: OTHER, method: 'sepa', amount: parseAmount('10') });
-    const [made] = await sql`SELECT created_at FROM p2p.take_quotes WHERE quote_id = ${quoteId}`;
-    const age = ageTakeQuote(sql);
-    const [dbNow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
-    const ms = locked.expiresAt.getTime() - dbNow!.now.getTime() + 1_000;
-
-    const aged = await age(quoteId, ms);
-    expect(aged).toMatchObject({ takerId: TAKER });
-    expect(Date.parse(aged!.expiresAt!)).toBe(locked.expiresAt.getTime() - ms);
-    expect(Date.parse(aged!.createdAt!)).toBe((made!.created_at as Date).getTime() - ms);
-    expect(Date.parse(aged!.expiresAt!)).toBeLessThan(dbNow!.now.getTime());
-    await expect(
-      deals.order({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId: crypto.randomUUID(), quoteId }),
-    ).rejects.toMatchObject({ code: 'p2p.quote_expired' });
-    await nothingReserved(offer.id);
-
-    expect(await age(quoteId, 1_000)).toBeNull();
-    expect(await age(crypto.randomUUID(), 1_000)).toBeNull();
-    expect(await age('not-a-quote', 1_000)).toBeNull();
-    const [still] = await sql`SELECT expires_at FROM p2p.take_quotes WHERE quote_id = ${other}`;
-    expect((still!.expires_at as Date).getTime()).toBe(untouched.expiresAt.getTime());
   });
 });

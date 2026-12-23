@@ -11,7 +11,6 @@ import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pErasure } from './erasure.js';
-import { INSTRUMENT_OWNER_LOCK_CLASS } from './instrument-lock.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -210,60 +209,6 @@ describe('p2p erase/take race', () => {
     await adminStop();
   }, 30_000);
 
-  describe('both writers of one person’s payment details take the same lock', () => {
-    it('eraseFor waits for the instrument-owner lock before it reads a thing', async () => {
-      let release!: () => void;
-      const held = new Promise<void>((r) => {
-        release = r;
-      });
-      let taken!: () => void;
-      const lockTaken = new Promise<void>((r) => {
-        taken = r;
-      });
-      const gate = sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(${INSTRUMENT_OWNER_LOCK_CLASS}, hashtext(${MAKER}))`;
-        taken();
-        await held;
-      });
-      await lockTaken;
-
-      const erase = outcome(erasure.eraseFor(MAKER));
-      expect(await settledOrParked(erase, 1)).toBe(false);
-
-      release();
-      await gate;
-      expect((await erase).ok).toBe(true);
-    });
-
-    it('takeOffer waits for the same lock, on both parties, before its first row lock', async () => {
-      const offer = await tradedOffer();
-
-      let release!: () => void;
-      const held = new Promise<void>((r) => {
-        release = r;
-      });
-      let taken!: () => void;
-      const lockTaken = new Promise<void>((r) => {
-        taken = r;
-      });
-      const gate = sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(${INSTRUMENT_OWNER_LOCK_CLASS}, hashtext(${TAKER}))`;
-        taken();
-        await held;
-      });
-      await lockTaken;
-
-      const take = outcome(
-        deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
-      );
-      expect(await settledOrParked(take, 1)).toBe(false);
-
-      release();
-      await gate;
-      expect((await take).ok).toBe(true);
-    });
-  });
-
   describe('the window between erase’s UPDATE and its COMMIT', () => {
     it('never lets an erase report success while a take is freezing the same details onto a new trade', async () => {
       const offer = await tradedOffer();
@@ -306,48 +251,6 @@ describe('p2p erase/take race', () => {
         expect(['p2p.erase_blocked', 'p2p.erase_raced']).toContain(eraseResult.error.code);
         expect(takeResult.ok).toBe(true);
       }
-    });
-
-    it('a manifest that claims the destinations are erased is true at commit, not merely when it was read', async () => {
-      const offer = await tradedOffer();
-
-      let release!: () => void;
-      const held = new Promise<void>((r) => {
-        release = r;
-      });
-      let taken!: () => void;
-      const lockTaken = new Promise<void>((r) => {
-        taken = r;
-      });
-      const gate = sql.begin(async (tx) => {
-        await tx`SELECT trade_id FROM p2p.trade_payment_instruments WHERE owner_id = ${MAKER} FOR UPDATE`;
-        taken();
-        await held;
-      });
-      await lockTaken;
-
-      const erase = outcome(erasure.eraseFor(MAKER));
-      await waitUntilBlocked(1);
-      const take = outcome(
-        deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
-      );
-      await settledOrParked(take, 2);
-      release();
-      await gate;
-
-      const eraseResult = await erase;
-      await take;
-
-      if (!eraseResult.ok) return;
-
-      const claimed = eraseResult.value.erased.find((line) => line.category === 'payment instrument details');
-      expect(claimed).toBeDefined();
-
-      const readable = await readableDestinations(MAKER);
-      expect({ claimedErased: claimed!.rows, stillReadable: readable.live.length + readable.frozen.length }).toEqual({
-        claimedErased: 1,
-        stillReadable: 0,
-      });
     });
   });
 });

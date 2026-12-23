@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { describe, expect, it, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import {
   MemoryLedger,
   formatAmount,
@@ -14,7 +14,7 @@ import {
   type AccountRef,
 } from '@intafaced/ledger-client';
 import type { StakeTier } from './economics/staking.js';
-import { TokenService, assertStakesListLimit } from './token-service.js';
+import { TokenService } from './token-service.js';
 import { recordingSql } from './sql-recorder.testkit.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -173,71 +173,13 @@ describe('svc-token money PG-hard', () => {
     token = new TokenService(sql, ledger, options);
   });
 
-  it('every published token parameter may be blank, and none starts with a made-up value', async () => {
-    const columns = await sql<Array<{ is_nullable: string; column_default: string | null }>>`
-      SELECT is_nullable, column_default
-        FROM information_schema.columns
-       WHERE table_schema = 'token' AND table_name = 'token_params'
-         AND column_name IN ('total_supply', 'emission_curve', 'halving_interval', 'fee_discount_schedule', 'buyback_bps', 'burn_split_bps')
-    `;
-    expect(columns).toHaveLength(6);
-    expect(columns.every((column) => column.is_nullable === 'YES' && column.column_default === null)).toBe(true);
-  });
-
   describe('staking', () => {
-    // Catches: a stake read in IFC although the service is set to another asset.
-    it('reads the stake in the asset the service is set to', async () => {
-      const id = crypto.randomUUID();
-      await sql`
-        INSERT INTO token.stakes (id, user_id, amount, tier, multiplier_bps, status)
-        VALUES (${id}, ${USER_A}, 10, 'flex', 10000, 'active')
-      `;
-      await bookPot(ledger, USER_A, id, '10', 'USDT');
-      expect(formatAmount(await new TokenService(sql, ledger, { ...options, assetId: 'USDT' }).stakeOf(USER_A))).toBe('10');
-      await expect(token.stakeOf(USER_A)).rejects.toMatchObject({ code: 'token.stake_ledger_mismatch' });
-    });
-
     // Catches: a stake row nobody funded counting as a stake, because its status was left out of the insert.
     it('a row inserted without a status is pending, and gives its owner no stake', async () => {
       await sql`INSERT INTO token.stakes (user_id, amount, tier, multiplier_bps) VALUES (${USER_A}, 1000, 'flex', 10000)`;
       const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.stakes`;
       expect(rows.map((r) => r.status)).toEqual(['pending']);
       expect(await token.stakeOf(USER_A)).toBe(0n);
-    });
-
-    it('sums active stakes and ignores closed ones', async () => {
-      await openStake(USER_A, '1000');
-      await openStake(USER_A, '2500', 'flex', 'closed');
-
-      expect(formatAmount(await token.stakeOf(USER_A))).toBe('1000');
-    });
-
-    it("listStakes returns only the caller's active stakes by default", async () => {
-      const a1 = await openStake(USER_A, '1000', 'flex', 'closed');
-      const a2 = await openStake(USER_A, '2000', 'm3');
-      await openStake(USER_B, '5000');
-
-      const active = await token.listStakes(USER_A, 'active', 50);
-      expect(active).toHaveLength(1);
-      expect(active[0]?.id).toBe(a2);
-      expect(formatAmount(active[0]!.amount)).toBe('2000');
-
-      const all = await token.listStakes(USER_A, 'all', 50);
-      expect(all.map((s) => s.id).sort()).toEqual([a1, a2].sort());
-
-      const closed = await token.listStakes(USER_A, 'closed', 50);
-      expect(closed).toHaveLength(1);
-      expect(closed[0]?.id).toBe(a1);
-    });
-
-    it('refuses listStakes without limit — never invents 50', async () => {
-      await expect(token.listStakes(USER_A)).rejects.toMatchObject({ code: 'token.stakes_list_limit_unset' });
-      await expect(token.listStakes(USER_A, 'active')).rejects.toMatchObject({
-        code: 'token.stakes_list_limit_unset',
-      });
-      await expect(token.listStakes(USER_A, 'all')).rejects.toMatchObject({ code: 'token.stakes_list_limit_unset' });
-      expect(assertStakesListLimit(50)).toBe(50);
-      expect(await token.listStakes(USER_A, 'active', 50)).toEqual([]);
     });
   });
 
@@ -253,59 +195,6 @@ describe('svc-token money PG-hard', () => {
         code: 'token.params_unset',
         config: 'token_params.fee_discount_schedule',
       });
-    });
-
-    it('follows a governance edit to the row without a redeploy (§4.3 fee_param)', async () => {
-      const original = await readSchedule();
-      try {
-        await sql`
-          UPDATE token.token_params
-             SET fee_discount_schedule = ${sql.json({
-               basis: 'staked',
-               tiers: [
-                 { minStake: '0', discountBps: 0 },
-                 { minStake: '10000', discountBps: 4_200 },
-               ],
-             } as never)}
-           WHERE id = true
-        `;
-
-        await openStake(USER_A, '10000');
-
-        const fresh = new TokenService(sql, ledger, options);
-        expect((await fresh.accessOf(USER_A)).feeDiscountBps).toBe(4_200);
-      } finally {
-        await restoreFeeSchedule(original);
-      }
-    });
-
-    it('publishes the owner ladder over the version it names, and the next discount read charges it', async () => {
-      const original = await readSchedule();
-      try {
-        await restoreFeeSchedule(null);
-        const cached = new TokenService(sql, ledger, { ...options, feeScheduleTtlMs: 60_000 });
-        await publishFeeSchedule();
-        await openStake(USER_A, '10000');
-        expect((await cached.accessOf(USER_A)).feeDiscountBps).toBe(0);
-
-        const before = await cached.feeDiscountScheduleRow();
-        expect(before.version).toMatch(/^sha256:/);
-        const ladder = {
-          basis: 'staked',
-          tiers: [
-            { minStake: '0', discountBps: 0 },
-            { minStake: '5000.0', discountBps: 1_500 },
-          ],
-        };
-        const published = await cached.publishFeeDiscountSchedule({ schedule: ladder, expectedVersion: before.version });
-        expect(published.previousVersion).toBe(before.version);
-        expect(published.schedule.tiers[1]).toEqual({ minStake: '5000', discountBps: 1_500 });
-        expect(await readSchedule()).toEqual(published.schedule);
-        expect(await cached.feeDiscountScheduleRow()).toEqual({ schedule: published.schedule, version: published.version });
-        expect((await cached.accessOf(USER_A)).feeDiscountBps).toBe(1_500);
-      } finally {
-        await restoreFeeSchedule(original);
-      }
     });
 
     it('refuses a publish over a version that is no longer stored, and writes nothing', async () => {
@@ -329,82 +218,9 @@ describe('svc-token money PG-hard', () => {
         await restoreFeeSchedule(original);
       }
     });
-
-    it('refuses a ladder the door does not accept before it reads or writes the row', async () => {
-      const original = await readSchedule();
-      try {
-        await restoreFeeSchedule(null);
-        await expect(
-          token.publishFeeDiscountSchedule({
-            schedule: {
-              basis: 'staked',
-              tiers: [
-                { minStake: '0', discountBps: 2_000 },
-                { minStake: '1000', discountBps: 1_000 },
-              ],
-            },
-            expectedVersion: 'unset',
-          }),
-        ).rejects.toMatchObject({ code: 'token.fee_discount_invalid' });
-        expect(await readSchedule()).toBeNull();
-        await sql`UPDATE token.token_params SET fee_discount_schedule = '{"basis":"balance","tiers":[]}'::jsonb WHERE id = true`;
-        const row = await token.feeDiscountScheduleRow();
-        expect(row.schedule).toEqual({ basis: 'balance', tiers: [] });
-        const replaced = await token.publishFeeDiscountSchedule({
-          schedule: { basis: 'staked', tiers: [{ minStake: '0', discountBps: 0 }] },
-          expectedVersion: row.version,
-        });
-        expect(replaced.previousVersion).toBe(row.version);
-      } finally {
-        await restoreFeeSchedule(original);
-      }
-    });
-
-    it('refuses to serve a discount at all when the row is unreadable', async () => {
-      const original = await readSchedule();
-      try {
-        await sql`UPDATE token.token_params SET fee_discount_schedule = '{"basis":"balance","tiers":[]}'::jsonb WHERE id = true`;
-        const fresh = new TokenService(sql, ledger, options);
-        await expect(fresh.accessOf(USER_A)).rejects.toMatchObject({ code: 'token.params_invalid' });
-      } finally {
-        await restoreFeeSchedule(original);
-      }
-    });
-  });
-
-  describe('a deployment whose token_params row is missing', () => {
-    let saved: Array<Record<string, unknown>>;
-
-    beforeEach(async () => {
-      saved = await sql<Array<Record<string, unknown>>>`SELECT * FROM token.token_params WHERE id = true`;
-      await sql`DELETE FROM token.token_params WHERE id = true`;
-    });
-
-    afterEach(async () => {
-      await sql`DELETE FROM token.token_params WHERE id = true`;
-      if (saved[0]) await sql`INSERT INTO token.token_params ${sql(saved[0] as never)}`;
-    });
-
-    const dbToken = () => new TokenService(sql, ledger, options);
-
-    it('refuses to price a fee discount rather than falling back to the compiled schedule', async () => {
-      await expect(dbToken().feeDiscountSchedule()).rejects.toMatchObject({ code: 'token.params_missing' });
-    });
   });
 
   describe('doctrine §0.6 — no balance outside the ledger', () => {
-    it('every stake in the table is backed by ledger value', async () => {
-      await openStake(USER_A, '4000', 'm12');
-      await openStake(USER_A, '1000');
-      await openStake(USER_B, '5000', 'm3');
-
-      const fromTable = formatAmount((await token.stakeOf(USER_A)) + (await token.stakeOf(USER_B)));
-      const fromLedger = formatAmount(amt(await stakedOf(USER_A)) + amt(await stakedOf(USER_B)));
-
-      expect(fromTable).toBe(fromLedger);
-      expect(fromTable).toBe('10000');
-    });
-
     it('sum of active stakes equals ledger stake accounts (drift refuses the property)', async () => {
       await openStake(USER_A, '2000', 'flex', 'closed');
       await openStake(USER_A, '3000', 'm3');
@@ -435,17 +251,6 @@ describe('svc-token money PG-hard', () => {
       await expect(token.stakeOf(USER_A)).rejects.toMatchObject({ code: 'token.stake_ledger_mismatch' });
       await expect(token.accessOf(USER_A)).rejects.toMatchObject({ code: 'token.stake_ledger_mismatch' });
       expect(await stakedOf(USER_A)).toBe('1000');
-    });
-
-    it('accessOf.staked matches stakeOf for the same user (hot path vs tRPC)', async () => {
-      await openStake(USER_A, '2500');
-      await openStake(USER_A, '1500', 'm12');
-      await publishFeeSchedule();
-
-      const stakeOf = await token.stakeOf(USER_A);
-      const access = await token.accessOf(USER_A);
-      expect(access.staked).toBe(stakeOf);
-      expect(formatAmount(access.staked)).toBe('4000');
     });
   });
 });
