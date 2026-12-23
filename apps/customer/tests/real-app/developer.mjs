@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { expect } from './journey.mjs';
-import { EDGE, ORIGIN, journeyState, json, tool } from './stack.mjs';
+import { EDGE, ORIGIN, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 
@@ -18,12 +18,6 @@ export async function keyHolder(browser, prefix) {
   await signIn(page, who);
   await addPasskey(page);
   return { page, who };
-}
-
-/** A signed-out visitor on a device of its own. */
-export async function signedOutVisitor(browser) {
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  return context.newPage();
 }
 
 /** The same holder signed in again on a fresh page (no new passkey: reading keys needs no step-up). */
@@ -105,23 +99,3 @@ export async function withKey(key, { method = 'GET', path, body, headers = {}, v
 }
 
 export const codeOf = (body) => body?.error?.data?.code ?? body?.error?.code ?? body?.code;
-
-/** The running identity service's published signing policy: the owner's window and the TEST vector its own signer made. */
-export async function signingPolicy() {
-  const reply = await json(await fetch(`${EDGE}/api/identity/trpc/requestSigningPolicy`));
-  expect(reply.status, JSON.stringify(reply.body)).toBe(200);
-  return reply.body.result.data;
-}
-
-/** Identity restarted with the request-signing window blank (as production is until the owner sets it), or back on the stack's TEST value. */
-export function blankSigningWindow(blank) {
-  const before = process.env.LOCAL_STACK_IDENTITY_REQUEST_SIGN_WINDOW;
-  if (blank) process.env.LOCAL_STACK_IDENTITY_REQUEST_SIGN_WINDOW = 'off';
-  else delete process.env.LOCAL_STACK_IDENTITY_REQUEST_SIGN_WINDOW;
-  try {
-    tool('local-test-stack.mjs', 'restart', 'identity');
-  } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_IDENTITY_REQUEST_SIGN_WINDOW;
-    else process.env.LOCAL_STACK_IDENTITY_REQUEST_SIGN_WINDOW = before;
-  }
-}

@@ -39,7 +39,7 @@
     "OPS_HOME_NOTICE_STRIP_LIMIT": {
       "service": "ops",
       "value": "3",
-      "note": "TEST number of the latest announcements Home's strip shows. Not an owner decision; it only lets J-home-ia-06 #2-#4 run on the test stack, and `LOCAL_STACK_OPS_HOME_NOTICE_STRIP_LIMIT=off` leaves it blank for #1's refusal."
+      "note": "TEST number of the latest announcements Home's strip shows. Not an owner decision."
     },
     "OPS_HOME_RECENT_ACTIVITY_LIMIT": {
       "service": "ops",
