@@ -99,12 +99,6 @@ impl Bus for FakeBus {
 struct FakeLedger(Arc<Mutex<BTreeMap<String, String>>>);
 impl Ledger for FakeLedger {
     fn post_recipe(&self, recipe: &Recipe) -> Result<String, LedgerError> {
-        if !matches!(recipe, Recipe::ChargeEarn { .. }) {
-            return Err(LedgerError {
-                code: Some("ledger.insufficient_funds".to_owned()),
-                message: "Insufficient funds".to_owned(),
-            });
-        }
         let mut b = self.0.lock().unwrap();
         let n = b.len() + 1;
         Ok(b.entry(recipe.idempotency_key())
@@ -155,6 +149,7 @@ impl World {
         m.enabled = true;
         m.bus = Box::new(self.bus.clone());
         m.ledger = Box::new(self.ledger.clone());
+        m.payment = Box::new(support::TestPartner(|_: &str, _: &str, _| false));
         m
     }
 

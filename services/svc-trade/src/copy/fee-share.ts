@@ -1,5 +1,4 @@
-import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
-import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { logRefusalSpec } from '../refusal-spec-log.js';
 import { COPY_FEE_SHARE_RESIDUAL, CopyError } from './errors.js';
 import { requirePublishedCopyFeeShareLaw, type CopyFeeShareLaw } from './fee-share-law.js';
@@ -38,12 +37,6 @@ export interface FeeShareAttribution {
   readonly grossLeaderShare: Amount;
   readonly cappedLeaderShare: Amount;
   readonly skippedReason: null | 'cap_reached' | 'zero_share';
-}
-
-export interface FeeShareSettlePlan {
-  readonly attribution: FeeShareAttribution;
-  readonly sweep: PostRecipeCall;
-  readonly payout: PostRecipeCall;
 }
 
 export function attributeCopyFeeShare(input: FeeShareAttributionInput): FeeShareAttribution {
@@ -105,41 +98,6 @@ export function copyFeeShareLedgerKeys(
   };
 }
 
-export function planCopyFeeShareSettle(attribution: FeeShareAttribution): FeeShareSettlePlan {
-  if (attribution.skippedReason !== null || attribution.cappedLeaderShare <= 0n) {
-    throw new CopyError(
-      'No fee-share to settle (cap or zero) — refuse rather than invent a payout',
-      'trade.copy_settle_refused',
-      COPY_FEE_SHARE_RESIDUAL,
-    );
-  }
-
-  const fillId = canonicalizeCopyFillId(attribution.fillId);
-  const amount = formatAmount(attribution.cappedLeaderShare);
-  const sweep: PostRecipeCall = {
-    recipe: 'sweepFeesToRewards',
-    input: { windowId: copyFeeShareWindowId(fillId), sourceModule: 'trade', assetId: attribution.assetId, amount },
-  };
-  const payout: PostRecipeCall = {
-    recipe: 'rewardPay',
-    input: {
-      rewardId: copyFeeShareRewardId(fillId, attribution.leaderId),
-      userId: attribution.leaderId,
-      assetId: attribution.assetId,
-      amount,
-      reason: 'trade.copy.fee_share',
-    },
-  };
-  postRecipeRequest(sweep);
-  postRecipeRequest(payout);
-  return { attribution, sweep, payout };
-}
-
-export async function postCopyFeeShareSettle(ledger: RecipePoster, plan: FeeShareSettlePlan): Promise<void> {
-  await ledger.postRecipe(plan.sweep);
-  await ledger.postRecipe(plan.payout);
-}
-
 export function refusePnlLinkedCopyFee(): never {
   logRefusalSpec('trade.copy_pnl_fee_forbidden');
   throw new CopyError(
@@ -147,18 +105,4 @@ export function refusePnlLinkedCopyFee(): never {
     'trade.copy_pnl_fee_forbidden',
     COPY_FEE_SHARE_RESIDUAL,
   );
-}
-
-export function presentFeeShareAttribution(a: FeeShareAttribution) {
-  return {
-    fillId: a.fillId,
-    leaderId: a.leaderId,
-    followerId: a.followerId,
-    assetId: a.assetId,
-    protocolFee: formatAmount(a.protocolFee),
-    appliedShareBps: a.appliedShareBps,
-    grossLeaderShare: formatAmount(a.grossLeaderShare),
-    cappedLeaderShare: formatAmount(a.cappedLeaderShare),
-    skippedReason: a.skippedReason,
-  };
 }

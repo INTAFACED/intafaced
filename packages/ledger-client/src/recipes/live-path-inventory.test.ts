@@ -169,6 +169,7 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'staffHoldRelease', fingerprint: '471974fb3e4e' },
   { name: 'staffHoldConfirm', fingerprint: '471974fb3e4e' },
   { name: 'campaignRewardUnlock', fingerprint: 'a2c7f4c1eb98' },
+  { name: 'rewardPay', fingerprint: 'a4b6902930d4' },
   { name: 'depositReverse', fingerprint: '0243d7d0bbd1' },
   { name: 'withdrawReturned', fingerprint: '1203f5332b80' },
   { name: 'paymentCapture', fingerprint: '95c376f97742' },
@@ -201,11 +202,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 33 live + 74 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 32 live + 75 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 33, socket: 74 });
+    expect(counts).toEqual({ live: 32, socket: 75 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(33);
+    expect(liveRecipeKeys(inventory)).toHaveLength(32);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

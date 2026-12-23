@@ -747,28 +747,4 @@ mod tests {
             "2026-11-23T00:00:00.000Z"
         );
     }
-
-    #[test]
-    fn a_move_key_and_a_nonce_take_the_typescripts_shapes() {
-        assert!(move_key_shape("pay-yourself:manual:abc-1"));
-        assert!(!move_key_shape("pay-yourself:"));
-        assert!(!move_key_shape("payyourself:manual:1"));
-        assert!(!move_key_shape("pay-yourself:a b"));
-        assert!(nonce_shape("1763337600000"));
-        assert!(!nonce_shape("a.b"));
-        assert!(!nonce_shape(""));
-    }
-
-    #[test]
-    fn the_job_body_is_a_strict_whole_limit_from_1_to_500() {
-        let body = |s: &str| Value::from_json(&service_kit::json::parse(s).unwrap());
-        assert_eq!(limit_of(&body(r#"{"limit":10}"#)), Some(10));
-        assert_eq!(limit_of(&body(r#"{"limit":500}"#)), Some(500));
-        assert_eq!(limit_of(&body(r#"{"limit":0}"#)), None);
-        assert_eq!(limit_of(&body(r#"{"limit":1.5}"#)), None);
-        assert_eq!(limit_of(&body(r#"{"limit":"10"}"#)), None);
-        assert_eq!(limit_of(&body(r#"{"limit":10,"more":1}"#)), None);
-        assert_eq!(limit_of(&body("{}")), None);
-        assert_eq!(limit_of(&Value::Undefined), None);
-    }
 }

@@ -230,6 +230,12 @@ export const RECIPE_SOCKETS = {
     reason:
       "§13 — a campaign reward paid into a customer's balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
   },
+  rewardPay: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a reward paid into a customer's balance. We hold no customer money, so its last callers left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
   depositReverse: {
     kind: 'socket',
     socket: '§13',

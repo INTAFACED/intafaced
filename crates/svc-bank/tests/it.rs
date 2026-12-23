@@ -36,8 +36,6 @@ mod cards_core_db;
 mod cards_own_rules_db;
 #[path = "cards_reads_db.rs"]
 mod cards_reads_db;
-#[path = "closure_body.rs"]
-mod closure_body;
 #[path = "door_callers.rs"]
 mod door_callers;
 #[path = "earn_db.rs"]

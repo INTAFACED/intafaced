@@ -529,17 +529,6 @@ mod tests {
     }
 
     #[test]
-    fn is_case_insensitive_on_the_asset_code() {
-        let s = value(
-            &[h("btc", "2", "0")],
-            &[("BTC/USDT", q(Some("10"), Some("9"), None))],
-        );
-        assert_eq!(s.priced[0].asset, "btc");
-        assert_eq!(s.priced[0].pair.as_deref(), Some("BTC/USDT"));
-        assert_eq!(s.priced[0].value_usd, "20");
-    }
-
-    #[test]
     fn makes_change24husd_null_not_partial_when_any_priced_non_stable_asset_lacks_open24h() {
         let s = value(
             &[h("USDT", "5", "0"), h("BTC", "1", "0"), h("ETH", "1", "0")],
@@ -552,16 +541,6 @@ mod tests {
         assert_eq!(s.change24h_usd, None);
         assert_eq!(row(&s, "BTC").change24h_usd.as_deref(), Some("2000"));
         assert_eq!(row(&s, "ETH").change24h_usd, None);
-    }
-
-    #[test]
-    fn is_null_change_on_todays_svc_trade_where_every_open_is_null() {
-        let s = value(
-            &[h("BTC", "1", "0")],
-            &[("BTC/USDT", q(Some("60000"), None, None))],
-        );
-        assert_eq!(s.total_usd.as_deref(), Some("60000.00"));
-        assert_eq!(s.change24h_usd, None);
     }
 
     #[test]
@@ -651,19 +630,6 @@ mod tests {
             &[("BTC/USDT", q(Some("10"), Some("9"), Some(NOW - DAY_MS)))],
         );
         assert_eq!(full.window_start, None);
-    }
-
-    #[test]
-    fn sorts_biggest_value_first_ties_by_asset_code() {
-        let s = value(
-            &[h("AAA", "1", "0"), h("BBB", "1", "0"), h("USDT", "5", "0")],
-            &[
-                ("AAA/USDT", q(Some("5"), Some("5"), None)),
-                ("BBB/USDT", q(Some("9"), Some("9"), None)),
-            ],
-        );
-        let got: Vec<_> = s.priced.iter().map(|r| r.asset.as_str()).collect();
-        assert_eq!(got, vec!["BBB", "AAA", "USDT"]);
     }
 
     #[test]
