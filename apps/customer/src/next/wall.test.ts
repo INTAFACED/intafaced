@@ -105,6 +105,39 @@ function oldBehind(src: string): string[] {
   return found;
 }
 
+/**
+ * Every way from the rest of the app into `src/next/`: imports, re-exports, `import()`, globs and `@import` in a sheet.
+ * Only the door may lead there, and only to the file that opens the new front: it asks the server first.
+ */
+function newBehind(src: string): string[] {
+  const next = join(src, 'next') + sep;
+  const found: string[] = [];
+  for (const one of readdirSync(src, { recursive: true }) as string[]) {
+    const file = join(src, one);
+    if (file.startsWith(next) || TEST.test(one) || !/\.([cm]?[jt]sx?|css)$/.test(one)) continue;
+    const code = readFileSync(file, 'utf8');
+    if (!/\/next\b|import\.meta\.glob/.test(code)) continue;
+    const target = (from: string) => (from.startsWith('/src/') ? join(src, from.slice(5)) : join(dirname(file), from));
+    const inNext = (from: string) => /^[./]/.test(from) && `${target(from)}${sep}`.startsWith(next);
+    if (one.endsWith('.css')) {
+      for (const [, from] of code.matchAll(/@import\s+(?:url\()?\s*['"]?([^'")\s]+)/g)) if (inNext(from!)) found.push(`${one} -> ${from}`);
+      continue;
+    }
+    const { found: loads, globs } = importsOf(file);
+    for (const { from, line } of loads) {
+      const door = one === join('app', 'next-door.ts') && target(from) === join(src, 'next/boot');
+      if (!door && (inNext(from) || from.startsWith('('))) found.push(`${one}:${line} -> ${from}`);
+    }
+    for (const { from, line } of globs) {
+      // the folder it starts in, and whether it goes on into the folders below
+      const [, start, rest] = /^([^*?{[]*\/)(.*)$/.exec(from) ?? [];
+      const reaches = start && (inNext(start) || (rest!.includes('/') && next.startsWith(join(target(start), sep))));
+      if (!from.startsWith('!') && (reaches || from.startsWith('('))) found.push(`${one}:${line} -> glob ${from}`);
+    }
+  }
+  return found.sort();
+}
+
 const planted: string[] = [];
 function ground(files: Record<string, string>): string {
   const src = mkdtempSync(join(tmpdir(), 'wall-'));
@@ -177,5 +210,39 @@ describe('the clean ground', () => {
         "import type { Tone } from '../shared/ui';\nimport { type Tone as T } from '../shared/ui';\nexport type P = Tone | T;",
     });
     expect(oldBehind(src)).toEqual([]);
+  });
+
+  // Catches: a screen everybody opens taking a part or a sheet from the unfinished front, so that people who aren't let in
+  // see or fetch it. The page still builds and every type is right.
+  it('is reached from the rest of the app only through the door that asks the server', () => {
+    expect(newBehind(SRC)).toEqual([]);
+  });
+
+  it('names each other way in', () => {
+    const src = ground({
+      'next/boot.tsx': 'export const open = () => () => undefined;',
+      'next/ui/desk.css': '',
+      'next/plug.ts': 'export type P = 1;\nexport const p = 1;',
+      'app/next-door.ts': "import '../next/ui/desk.css';\nexport const go = () => import('../next/boot');",
+      'app/one.ts': "import { p } from '../next/plug';\nexport const a = p;",
+      'app/two.ts': "export * from '../next/plug';",
+      'app/three.ts': "export const b = () => import('/src/next/plug.ts');",
+      'app/four.ts': 'export const c = (x: string) => import(`../next/${x}.ts`);',
+      'app/five.ts': "export const d = import.meta.glob('../next/ui/*.css');",
+      'app/six.ts': "export const e = import.meta.glob('../**/*.css');",
+      'app/seven.css': "@import '../next/ui/desk.css';",
+      'app/types.ts': "import type { P } from '../next/plug';\nexport type Q = P;",
+      'app/near.ts': "export const f = import.meta.glob('./*/index.ts');\nexport const g = '/next/';",
+    });
+    expect(newBehind(src)).toEqual([
+      'app/five.ts:1 -> glob ../next/ui/*.css',
+      'app/four.ts:1 -> (a path built from values)',
+      'app/next-door.ts:1 -> ../next/ui/desk.css',
+      'app/one.ts:1 -> ../next/plug',
+      'app/seven.css -> ../next/ui/desk.css',
+      'app/six.ts:1 -> glob ../**/*.css',
+      'app/three.ts:1 -> /src/next/plug.ts',
+      'app/two.ts:1 -> ../next/plug',
+    ]);
   });
 });

@@ -490,7 +490,7 @@
   .wl-flow .lt-field select {
     min-block-size: var(--app-row-1);
     border-radius: var(--app-r-action);
-    background: var(--app-e1);
+    background-color: var(--app-e1);
     box-shadow: var(--app-hair-inset-edge);
     font-size: var(--app-t-label);
   }
