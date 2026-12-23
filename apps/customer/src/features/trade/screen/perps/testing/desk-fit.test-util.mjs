@@ -306,6 +306,22 @@ export async function takeDockedTicketOff(page) {
   await page.getByTestId('perps-ticket').waitFor({ state: 'hidden' });
 }
 
+/** The parts of a text that a person can't see without scrolling: outside their panel or the window, or under something else. */
+export const hiddenText = (locator) =>
+  locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()].flatMap((line) => {
+      const spots = [line.top + 1, line.bottom - 1].map((y) => document.elementFromPoint(line.left + line.width / 2, y));
+      const over = spots.find((top) => !top || !el.contains(top));
+      return over === undefined
+        ? []
+        : [
+            `${Math.round(line.top)}-${Math.round(line.bottom)}: ${over ? `under ${over.tagName}.${over.className}` : 'outside the window'}`,
+          ];
+    });
+  });
+
 export const across = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5;
 
 export async function cutIn(root) {

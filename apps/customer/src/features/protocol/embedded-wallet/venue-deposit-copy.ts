@@ -51,8 +51,10 @@ const en = {
   venueFigure: 'Your {asset} at the venue',
   venueAsOf: 'As of',
   routesLoading: 'Reading the venue’s routes for its other assets…',
-  routesUnread: 'The venue’s routes for its other assets could not be read: {message}',
-  creditUnread: 'The venue’s record of this deposit could not be read: {message}. Your transfer is on the chain; nothing more was sent.',
+  routesUnread: 'The venue’s list of other assets can’t be read right now. We keep trying, so there’s no need to reload.',
+  wayUnread: 'Whether the venue takes {asset} can’t be checked until its list of other assets is read. Nothing was signed.',
+  creditUnread:
+    'The venue’s record of this deposit can’t be read right now. We keep trying. Your transfer is on the chain; nothing more was sent.',
   chainRefused: 'The chain refused this transfer before it was sent. Nothing was sent.',
   sendNotKnown:
     'Your wallet provider stopped answering after your passkey, so whether this transfer was sent is not known. Check your wallet’s balance above. Pressing Deposit again sends nothing more if it already went out.',

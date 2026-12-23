@@ -19,6 +19,7 @@ import {
   type PnlLineOf,
   type PnlOverTime,
 } from '../pnl-time-model';
+import { partsThatAddUp } from '../cents';
 import { Amount, Card, ErrorNote, Pressed, TableBox } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine, go } from './time-line';
 import { stamp } from '../../../../shared/time';
@@ -87,6 +88,7 @@ function MissingNote({ data, copy }: { data: PnlOverTime; copy: Copy }) {
 function PointRows({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean; copy: Copy }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
+  const cents = useMemo(() => data.points.map((p) => partsThatAddUp(p.totalUsd, [p.realizedUsd, p.unrealizedUsd])), [data.points]);
   return (
     <details className="app-pnl-points">
       <summary>{t('Pnl points table')}</summary>
@@ -107,7 +109,7 @@ function PointRows({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean;
             </tr>
           </thead>
           <tbody>
-            {data.points.map((point) => (
+            {data.points.map((point, i) => (
               <tr
                 key={point.at}
                 data-point={point.at}
@@ -117,10 +119,10 @@ function PointRows({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean;
               >
                 <th scope="row">{stamp(point.at, timeZone)}</th>
                 <td data-label={t('Realised')} data-align="end">
-                  <Amount value={usdText(point.realizedUsd, copy)} hidden={hidden} />
+                  <Amount value={usdText(cents[i]?.[0] ?? null, copy)} hidden={hidden} />
                 </td>
                 <td data-label={t('Unrealised')} data-align="end">
-                  <Amount value={usdText(point.unrealizedUsd, copy)} hidden={hidden} />
+                  <Amount value={usdText(cents[i]?.[1] ?? null, copy)} hidden={hidden} />
                 </td>
                 <td data-label={t('Pnl point total')} data-align="end">
                   {point.totalUsd === null ? t('Pnl point missing') : <Amount value={usdText(point.totalUsd, copy)} hidden={hidden} />}
@@ -159,6 +161,13 @@ function BreakdownCard({
   const { t } = copy;
   const by = breakdownFromQuery(search);
   const rows = by === 'asset' ? data.byAsset : by === 'market' ? data.byMarket : data.byDay;
+  const cents =
+    rows === null
+      ? []
+      : partsThatAddUp(
+          data.periodUsd,
+          rows.map((row) => row.usd),
+        );
   const choose = (next: Breakdown) => {
     const params = new URLSearchParams(search);
     if (next === 'asset') params.delete('by');
@@ -211,11 +220,11 @@ function BreakdownCard({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {rows.map((row, i) => (
                 <tr key={row.key} data-key={row.key} data-usd={hidden ? undefined : (row.usd ?? 'unknown')}>
                   <th scope="row">{rowLabel(by, row.key, copy)}</th>
                   <td data-label={t('Pnl point total')} data-align="end">
-                    <Amount value={usdText(row.usd, copy)} hidden={hidden} />
+                    <Amount value={usdText(cents[i] ?? null, copy)} hidden={hidden} />
                   </td>
                 </tr>
               ))}
