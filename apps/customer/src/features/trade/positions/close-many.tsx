@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { compareDecimal } from '../../../data/decimal';
 import { parseAmount } from '../../../shared/money';
 import { closeWorstPrice } from '../screen/futures/close-prices';
@@ -47,6 +47,7 @@ export function useCloseMany({
   closeSlippageBps,
   words,
   testId,
+  stays,
   onDone,
 }: {
   owner: string;
@@ -66,6 +67,8 @@ export function useCloseMany({
     readonly approve: (venue: CloseVenue, feeBps: string) => string;
   };
   testId: string;
+  /** What the review says about the orders that stay. While they are still read, Enter doesn't confirm. */
+  stays?: { readonly says: ReactNode; readonly reading: boolean };
   onDone: () => void;
 }) {
   const { t } = positionsCopy.useCopy();
@@ -255,6 +258,7 @@ export function useCloseMany({
             venueName=""
             words={{ title: words.title, confirm: words.confirm(shown.legs.length), back: words.back }}
             closesOn={(leg) => shown.on.get(leg.id)!}
+            warned={shown.unread.length > 0 || stays?.reading === true}
           >
             <p className="lt-hint">{words.lead}</p>
             {builder
@@ -269,6 +273,7 @@ export function useCloseMany({
                 {t('closeUnread', { venue: one.name })}
               </p>
             ))}
+            {stays?.says}
           </FlattenReviewSheet>
         ) : null}
         {closing.length > 0 ? (

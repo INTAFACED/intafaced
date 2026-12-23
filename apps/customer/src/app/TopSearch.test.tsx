@@ -12,8 +12,14 @@ const fetcher = vi.fn();
 let helpCap: number | null = null;
 let published: unknown[] | null = null;
 const PUBLISHED = [
+  [
+    'kb-test-money',
+    'When does my test money arrive?',
+    'Your beta money arrives by itself. You can withdraw it to your own wallet like any other money.',
+  ],
   ['kb-beta-guide', 'What you can do on the beta', 'Prices, balances and orders there are for trying things out.'],
   ['kb-withdraw', 'Withdraw to your wallet', 'A withdrawal moves money from your trading account back to your own wallet.'],
+  ['kb-money-mule', 'Passing money on for someone else', 'Nobody honest asks you to take money in and send it on.'],
   ['kb-liquidation-price', 'How your liquidation price is set', 'It is where your margin runs too low to keep the position open.'],
   ['kb-funding', 'When funding is paid', 'Longs and shorts pay each other a small amount.'],
   ['kb-order-fees', 'What you pay on each order', 'Each order pays the fee of the venue, and fees differ by side.'],
@@ -113,7 +119,9 @@ describe('header search: where a page lives and the Help group', () => {
       PUBLISHED,
       [
         ['liquidation', 'How your liquidation price is set'],
-        ['how do I withdraw money', 'Withdraw to your wallet'],
+        ['how do I withdraw money', 'Withdraw to your wallet', 'When does my beta money arrive?'],
+        ['how can I withdraw my beta money', 'Withdraw to your wallet', 'When does my beta money arrive?'],
+        ['when does my money arrive', 'When does my beta money arrive?'],
         ['fees', 'What you pay on each order'],
         ['what is funding', 'When funding is paid'],
       ],
@@ -129,11 +137,12 @@ describe('header search: where a page lives and the Help group', () => {
   ] as const)('J-home-ia-02 #5: answers a question from %s, and never says it found nothing', async (_, list, questions) => {
     published = list && [...list];
     await mount(3);
-    for (const [question, title] of questions) {
+    for (const [question, title, after] of questions as readonly (readonly [string, string, string?])[]) {
       await type(question);
       await vi.waitFor(async () => {
         await act(async () => undefined);
         expect(rowNames()).toEqual(expect.arrayContaining([title, 'Open Help']));
+        if (after) expect(rowNames().indexOf(title)).toBeLessThan(rowNames().indexOf(after));
       });
       expect(dialogRoot().textContent).not.toContain('No results for');
     }

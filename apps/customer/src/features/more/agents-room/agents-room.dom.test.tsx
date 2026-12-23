@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
+import { TestWalletProvider } from '../../protocol/wallet/WalletProvider';
 import { TestSessionProvider } from '../../session';
 import { AgentsRoom } from './AgentsRoom';
 
@@ -29,13 +30,15 @@ afterEach(() => {
   answers = {};
 });
 
-async function draw() {
+async function draw(wallet: Parameters<typeof TestWalletProvider>[0]['value'] = {}) {
   host = document.createElement('div');
   document.body.append(host);
   await act(async () =>
     createRoot(host!).render(
       <TestSessionProvider value={{ userId: 'u-test', api }}>
-        <AgentsRoom />
+        <TestWalletProvider value={wallet}>
+          <AgentsRoom />
+        </TestWalletProvider>
       </TestSessionProvider>,
     ),
   );
@@ -79,6 +82,35 @@ describe('#15111: /agents is drawn in the app design system', () => {
     expect(failures).toHaveLength(5);
     for (const failure of failures) expect(failure.querySelector('.app-fail button')?.textContent).toBe('Try again');
     expect(page.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  // Catches: a person who types a cap and a first move for an account the venue won't open for their wallet yet.
+  it.each([
+    [{ status: 'connected', address: '0x00000000000000000000000000000000000000AA' }, 'It counts 40.5 USD for your wallet', 0],
+    [{ status: 'disconnected', address: null }, 'Connect your wallet to see how much it counts for yours.', 0],
+    [null, null, 2],
+  ] as const)('Connect your assistant says the traded volume a venue wants instead of its fields (%j)', async (wallet, words, fields) => {
+    answers = {
+      '/venue/status': { ok: true, data: { enabled: true, available: true, chainId: 84532 } },
+      '/venue/agent-accounts/terms': {
+        ok: true,
+        data: {
+          ceiling: '1000',
+          asset: 'USDC',
+          agentPermission: { venue: 'TEST venue', reach: 'own_account_only' },
+          subAccountVolume: wallet ? '100000' : null,
+        },
+      },
+      '/venue/agent-accounts/opening': { ok: true, data: { volumeRule: { needed: '100000', traded: '40.5', met: false } } },
+    };
+    const page = await draw(wallet ?? {});
+    await act(async () => page.querySelector<HTMLAnchorElement>('a[href="/agents/connect"]')!.click());
+    for (let i = 0; i < 6; i++) await act(async () => {});
+    const sheet = page.querySelector('dialog')!;
+    const rule = sheet.querySelector('[data-testid="agents-connect__volume"]')?.textContent ?? null;
+    if (words) expect(rule).toContain(`at least 100,000 USD there. ${words}`);
+    else expect(rule).toBeNull();
+    expect(sheet.querySelectorAll('input')).toHaveLength(fields);
   });
 
   // Catches: Pause all leaving an agent running, or pausing one twice: each running agent gets one pause, then the key resumes.

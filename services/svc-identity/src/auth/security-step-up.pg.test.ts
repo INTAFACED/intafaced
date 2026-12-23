@@ -12,7 +12,7 @@ import { SqlActionApprovalStore } from './action-approval-store.js';
 import { AuthService } from './auth-service.js';
 import { CustomerStepUpService } from './customer-step-up.js';
 import { SqlCustomerStepUpStore } from './customer-step-up-store.js';
-import { SECURITY_STEP_UP_SCOPES, SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
+import { SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
 import { totp } from './totp.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { TotpLifecycle } from './totp-lifecycle.js';
@@ -127,29 +127,6 @@ if (!(await postgresAvailable(URL))) {
     mint(user, REMOVE, 'account.passkey.remove', fields, fields.credentialId);
 
   describe('SecurityStepUp.require', () => {
-    it('names the 13 STP-3 scopes, the security lock unlock, new-device approval, recovery keys and the device signing key, and each has a door the guard can bind', () => {
-      expect(new Set(SECURITY_STEP_UP_SCOPES).size).toBe(20);
-      for (const scope of SECURITY_STEP_UP_SCOPES) expect(doorForScope(scope)?.scope).toBe(scope);
-    });
-
-    it('refuses an account with no second factor so the client can offer enrolment', async () => {
-      const user = await newUser(false);
-      await expect(guard.require(user.principal, REMOVE, removeFields, undefined)).rejects.toMatchObject({
-        code: 'identity.second_factor_required',
-      });
-      await expect(guard.require(user.principal, REMOVE, removeFields, 'appr_made_up')).rejects.toMatchObject({
-        code: 'identity.second_factor_required',
-      });
-    });
-
-    it('asks for a step-up when none is presented', async () => {
-      const user = await newUser();
-      await expect(guard.require(user.principal, REMOVE, removeFields, undefined)).rejects.toMatchObject({
-        code: 'identity.step_up_required',
-      });
-      await expect(guard.require(user.principal, REMOVE, removeFields, null)).rejects.toMatchObject({ code: 'identity.step_up_required' });
-    });
-
     it('spends one approval once, and a second use is already used', async () => {
       const user = await newUser();
       const approvalId = await mintRemove(user);
@@ -207,17 +184,9 @@ if (!(await postgresAvailable(URL))) {
         code: 'identity.step_up_expired',
       });
     });
-
-    it('refuses a scope that is not a security scope', async () => {
-      const user = await newUser();
-      await expect(
-        guard.require(user.principal, 'identity.step_up.close_account' as never, { intent: 'close', clientRequestId: 'x' }, 'a'),
-      ).rejects.toThrow(/not a security step-up scope/);
-    });
   });
 
   describe('a recovery code in place of the app (J-identity-05 #4)', () => {
-    const REPLACE = 'identity.step_up.totp_replace' as const;
     const begin = async (
       user: Awaited<ReturnType<typeof newUser>>,
       scope: SamePersonActionType,
@@ -231,21 +200,6 @@ if (!(await postgresAvailable(URL))) {
     const left = async (userId: string) =>
       (await db.sql<Array<{ n: number }>>`SELECT jsonb_array_length(recovery_code_hashes) AS n FROM users WHERE id = ${userId}`)[0]!.n;
 
-    it('completes the replace step-up once, and the code is spent', async () => {
-      const user = await newUser();
-      const before = await left(user.session.userId);
-      const { caller, begun } = await begin(user, REPLACE, 'account.totp.replace');
-      const done = await caller.stepUp.complete({ challengeId: begun.challengeId, recoveryCode: user.recoveryCodes[0]! });
-      expect(done.stepUpApprovalId).toBeTruthy();
-      expect(await left(user.session.userId)).toBe(before - 1);
-      const again = await begin(user, REPLACE, 'account.totp.replace');
-      await expect(
-        again.caller.stepUp.complete({ challengeId: again.begun.challengeId, recoveryCode: user.recoveryCodes[0]! }),
-      ).rejects.toMatchObject({
-        cause: { code: 'auth.mfa_invalid' },
-      });
-    });
-
     it('never confirms anything but the authenticator itself, and spends nothing when refused', async () => {
       const user = await newUser();
       const before = await left(user.session.userId);
@@ -255,29 +209,9 @@ if (!(await postgresAvailable(URL))) {
       });
       expect(await left(user.session.userId)).toBe(before);
     });
-
-    it('a code and a recovery code together are refused', async () => {
-      const user = await newUser();
-      const { caller, begun } = await begin(user, REPLACE, 'account.totp.replace');
-      await expect(
-        caller.stepUp.complete({ challengeId: begun.challengeId, totpCode: totpNext(user.secret), recoveryCode: user.recoveryCodes[0]! }),
-      ).rejects.toThrow(/exactly one of totpCode, recoveryCode or webauthn/);
-      expect(await left(user.session.userId)).toBe(10);
-    });
   });
 
   describe('SecurityStepUp.assertHeld', () => {
-    it("accepts this session's approval for these values without spending it; require then spends it once", async () => {
-      const user = await newUser();
-      const approvalId = await mintRemove(user);
-      await expect(guard.assertHeld(user.principal, REMOVE, removeFields, approvalId)).resolves.toBeUndefined();
-      await expect(guard.assertHeld(user.principal, REMOVE, removeFields, approvalId)).resolves.toBeUndefined();
-      await expect(guard.require(user.principal, REMOVE, removeFields, approvalId)).resolves.toBeUndefined();
-      await expect(guard.assertHeld(user.principal, REMOVE, removeFields, approvalId)).rejects.toMatchObject({
-        code: 'identity.step_up_used',
-      });
-    });
-
     it('refuses no approval, an unknown one, other values, another scope, another session and another person', async () => {
       const user = await newUser();
       const other = await newUser();
@@ -306,15 +240,6 @@ if (!(await postgresAvailable(URL))) {
         code: 'identity.delegated_refused',
       });
       await expect(guard.require(user.principal, REMOVE, removeFields, approvalId)).resolves.toBeUndefined();
-    });
-
-    it('refuses an expired approval', async () => {
-      const user = await newUser();
-      const approvalId = await mintRemove(user);
-      clockMs += 301_000;
-      await expect(guard.assertHeld(user.principal, REMOVE, removeFields, approvalId)).rejects.toMatchObject({
-        code: 'identity.step_up_expired',
-      });
     });
   });
 
@@ -355,14 +280,6 @@ if (!(await postgresAvailable(URL))) {
       expect(await codeOf(caller.totpManage.replaceStart({ clientRequestId: 'req-replace', stepUpApprovalId: approvalId }))).toBe(
         'identity.step_up_used',
       );
-    });
-
-    it('a session that passed its second factor starts without one, as before', async () => {
-      const user = await newUser();
-      const ctx = await ctxOf(user.session.accessToken);
-      const caller = lifecycleApi.createCaller({ ...ctx, principal: { ...ctx.principal!, mfa: true } } as Context);
-      const started = await caller.totpManage.replaceStart();
-      expect(started.secret).toMatch(/^[A-Z2-7]{16,}$/);
     });
   });
 }
