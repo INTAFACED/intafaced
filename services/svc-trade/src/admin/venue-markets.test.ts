@@ -784,4 +784,17 @@ describe('the LOCAL TEST listing seed', () => {
     for (const bad of ['XYZ:TSLA-PERP', 'xyz:', 'xyz:tsla-perp', 'a:b:C-PERP'])
       expect(() => parseTestListings(bad), bad).toThrow(/comma list/);
   });
+
+  it("starts with every listing the local stack hands it, practice's `every perpetual` too", async () => {
+    const listings = (await import(
+      /* @vite-ignore */ new URL('../../../../tooling/scripts/local-test-listings.mjs', import.meta.url).href
+    )) as {
+      venueListings: (env: Record<string, string>) => string[];
+    };
+    for (const venue of ['', 'hl-testnet', 'practice']) {
+      const handed = listings.venueListings({ LOCAL_STACK_USER_VENUE: venue });
+      expect(parseTestListings(handed.join(',')), venue).toEqual(handed);
+      expect(handed.length, venue).toBeGreaterThan(0);
+    }
+  });
 });

@@ -1,14 +1,11 @@
 import { z } from 'zod';
 import { academyQuizSchema } from '@intafaced/contracts/academy-catalogue';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { publicCertCode, type AcademyPath } from './academy-lms';
+import { type AcademyPath } from './academy-lms';
 import type { academyLmsCopy } from './academy-lms-copy';
-import { ACADEMY_CERT_VERIFY } from '@intafaced/contracts/academy-cert-verify-procedures';
-import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { callAs } from '../../shared/api';
 import { ACADEMY_ASSESSMENT_GET, ACADEMY_ASSESSMENT_ATTEMPTS } from '@intafaced/contracts/academy-assessment-procedures';
-import { ACADEMY_MY_ENROLLMENTS } from '@intafaced/contracts/academy-my-enrollments-procedures';
-import { attemptSchema, isoDate, enrolmentRow } from '@intafaced/contracts/customer-more-academy-flows';
+import { attemptSchema, enrolmentRow } from '@intafaced/contracts/customer-more-academy-flows';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
@@ -29,41 +26,7 @@ export const readQuiz = (api: ApiClient, slug: string, signal?: AbortSignal) =>
 export const readAttempts = (api: ApiClient, slug: string, signal?: AbortSignal) =>
   callAs(api, ACADEMY_ASSESSMENT_ATTEMPTS, { slug }, attemptsFor(slug), { signal });
 
-export type VerifiedCertificate = ProcedureOutput<typeof ACADEMY_CERT_VERIFY>;
-
-export const verifyCertificate = (api: ApiClient, code: string, signal?: AbortSignal) => {
-  if (!publicCertCode.safeParse(code).success) throw new Error('A verification code is 32 lowercase hex characters');
-  return api.call(ACADEMY_CERT_VERIFY, { publicId: code }, { signal });
-};
-
 export type Enrolment = z.infer<typeof enrolmentRow>;
-
-const enrolmentsFor = (owner: string | null | undefined) =>
-  z
-    .array(enrolmentRow)
-    .refine((rows) => rows.every((row) => row.userId === owner) && new Set(rows.map((row) => row.pathSlug)).size === rows.length);
-
-export const readEnrolments = (api: ApiClient, owner: string | null | undefined, signal?: AbortSignal) =>
-  callAs(api, ACADEMY_MY_ENROLLMENTS, undefined, enrolmentsFor(owner), { signal });
-
-export const enrolReceipt = (owner: string | null | undefined, path: string) =>
-  enrolmentRow.refine((row) => row.userId === owner && row.pathSlug === path);
-export const leaveReceipt = (owner: string | null | undefined, path: string) =>
-  enrolmentRow.extend({ leftAt: isoDate }).refine((row) => row.userId === owner && row.pathSlug === path);
-
-export const newLeaveId = () => `leave-${crypto.randomUUID()}`;
-
-export async function settleByReading(
-  result: ApiResult<unknown>,
-  read: () => Promise<ApiResult<Enrolment[]>>,
-  landed: (rows: readonly Enrolment[]) => boolean,
-  notRecorded: () => Failure,
-): Promise<ApiResult<unknown>> {
-  if (result.ok || result.reason !== 'uncertain') return result;
-  const rows = await read();
-  if (!rows.ok) return result;
-  return landed(rows.data) ? { ok: true, data: { settledBy: 'enrolments' } } : notRecorded();
-}
 
 const pathCopyKeys: Record<AcademyPath, 'pathFoundations' | 'pathMarkets' | 'pathBuilder' | 'pathSovereign'> = {
   foundations: 'pathFoundations',

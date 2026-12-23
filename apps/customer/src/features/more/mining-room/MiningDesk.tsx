@@ -23,11 +23,10 @@ import { miningDeskCopy } from './mining-desk-copy';
 import '@intafaced/ui/app/rooms/agents.css';
 
 const UNKNOWN = NO_FIGURE;
-type MiningTab = 'Overview' | 'Workers' | 'Shares' | 'Rewards' | 'Status';
-const TABS: readonly { id: MiningTab; href: string; key: 'tabOverview' | 'tabWorkers' | 'tabShares' | 'tabRewards' | 'tabStatus' }[] = [
+type MiningTab = 'Overview' | 'Workers' | 'Rewards' | 'Status';
+const TABS: readonly { id: MiningTab; href: string; key: 'tabOverview' | 'tabWorkers' | 'tabRewards' | 'tabStatus' }[] = [
   { id: 'Overview', href: '/mining', key: 'tabOverview' },
   { id: 'Workers', href: '/mining/workers', key: 'tabWorkers' },
-  { id: 'Shares', href: '/mining/shares', key: 'tabShares' },
   { id: 'Rewards', href: '/mining/rewards', key: 'tabRewards' },
   { id: 'Status', href: '/mining/status', key: 'tabStatus' },
 ];

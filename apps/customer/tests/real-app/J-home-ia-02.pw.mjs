@@ -335,9 +335,7 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
   await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/home');
-  // The room: Chain (/chain), which the beta hides.
-  expect(findRoom('/chain')?.path, '/chain is a room of the route table').toBe('/chain');
-  expect(betaShows('/chain'), '/chain is a room the beta hides').toBe(false);
+  expect(findRoom('/chain'), 'the app has no Chain room').toBeUndefined();
   const panel = await settledSearch(page, 'chain');
   await expect(
     panel

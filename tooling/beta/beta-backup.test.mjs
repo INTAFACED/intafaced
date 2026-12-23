@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { BETA_BACKUP_AT, KEEP_LOCAL, backupDue, backupLimit, backupPaths, readBackupEnv, runBackup } from './beta-backup.mjs';
 
@@ -105,6 +106,22 @@ test('a copy that comes back changed fails the night and says which file', () =>
   assert.equal(r.ok, false);
   assert.match(r.error, /granted\.json fails its checksum/);
   assert.equal(backupLimit(r, NIGHT).state, 'warn');
+});
+
+test('the practice accounts leave with the night, and a copy of them that is damaged fails it', () => {
+  const w = world();
+  const night = (now) => runBackup({ root: w.root, state: w.state, now, env: w.env, exec: w.exec, scratch: w.scratch });
+  const accounts = path.join(w.state, 'practice-accounts.copy.sqlite');
+  const db = new DatabaseSync(accounts);
+  db.exec('CREATE TABLE entry (amount TEXT) STRICT; INSERT INTO entry VALUES (10000)');
+  db.close();
+  const good = night(NIGHT);
+  assert.equal(good.ok, true, good.error);
+  assert.equal(fs.globSync(`${w.remote}/snap/**/files/practice-accounts.copy.sqlite`).length, 1);
+  fs.writeFileSync(accounts, fs.readFileSync(accounts).fill(0x20, 4_096));
+  const damaged = night(NIGHT + 86_400_000);
+  assert.equal(damaged.ok, false);
+  assert.match(damaged.error, /practice-accounts\.copy\.sqlite is damaged|malformed/);
 });
 
 test('a dump that comes back changed fails the night', () => {

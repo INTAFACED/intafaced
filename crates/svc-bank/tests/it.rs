@@ -78,6 +78,8 @@ mod cards_conversion_quote;
 mod cards_core_db;
 #[path = "cards_orders_db.rs"]
 mod cards_orders_db;
+#[path = "cards_own_rules_db.rs"]
+mod cards_own_rules_db;
 #[path = "cards_reads_db.rs"]
 mod cards_reads_db;
 #[path = "cards_safety_db.rs"]
@@ -90,6 +92,8 @@ mod closure_body;
 mod credit_previews;
 #[path = "dispute_desk_db.rs"]
 mod dispute_desk_db;
+#[path = "door_callers.rs"]
+mod door_callers;
 #[path = "earn_db.rs"]
 mod earn_db;
 #[path = "env_parity.rs"]
@@ -172,8 +176,6 @@ mod transfers_step_up_db;
 mod transfers_terms_db;
 #[path = "transfers_withdrawal_db.rs"]
 mod transfers_withdrawal_db;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod business_kit;

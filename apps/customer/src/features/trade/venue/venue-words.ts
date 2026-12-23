@@ -77,9 +77,18 @@ export function partialEnd(order: {
   return { filled: order.filled, amount: order.amount, unfilled: formatAmount(amount - filled) };
 }
 
-/** A refusal of ours before the order went anywhere is never told as the venue's. */
-export const refusedText = (t: T, refused: { code?: string | null | undefined; message: string }): string =>
-  refused.code === 'auth.required' ? t('Outcome sign in renewed') : t('Outcome refused', { detail: refused.message });
+const OUR_VENUE_CODES: ReadonlySet<string> = new Set([
+  'trade.venue.price_outside_protection',
+  'trade.venue.spread_too_wide',
+  'trade.venue.withdraw_own_wallet_only',
+]);
+
+/** A refusal of our own service speaks for itself. Only the venue's own carries "The venue refused it". */
+export function refusedText(t: T, code: string | null | undefined, message: string): string {
+  if (code === 'auth.required') return t('Outcome sign in renewed');
+  const ours = !!code && (OUR_VENUE_CODES.has(code) || (code.startsWith('trade.') && !code.startsWith('trade.venue.')));
+  return ours ? message : t('Outcome refused', { detail: message });
+}
 
 export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: string }): string {
   switch (result.kind) {
@@ -98,7 +107,7 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
       if (result.code === 'trade.venue_session_needed') return result.message;
       return result.beforeWallet && /step_up/.test(result.code ?? '')
         ? t('Outcome step up', { detail: result.message })
-        : refusedText(t, result);
+        : refusedText(t, result.code, result.message);
     case 'outcome': {
       const o = result.outcome;
       if (approval) {

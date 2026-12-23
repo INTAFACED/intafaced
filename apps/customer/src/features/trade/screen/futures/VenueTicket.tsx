@@ -1084,7 +1084,7 @@ export function Ticket({
       if (!route.ok) {
         tellRefused(route.code, route.message);
         setProblemCode(route.code ?? null);
-        return setProblem(refusedText(v, route));
+        return setProblem(refusedText(v, route.code, route.message));
       }
       const { chosen } = route.data;
       if (
@@ -1116,7 +1116,7 @@ export function Ticket({
       if (ticketChangedSincePress()) return;
       const now = fresh?.ok ? fresh.data.value.find((m) => m.symbol === market.symbol) : undefined;
       const room = now ? roomLeft(now) : null;
-      const refused = refusedText(v, preview);
+      const refused = refusedText(v, preview.code, preview.message);
       setProblemCode(preview.code ?? null);
       return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
     }
@@ -1187,7 +1187,7 @@ export function Ticket({
       if (!answered.ok) {
         tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
-        return setProblem(refusedText(v, answered));
+        return setProblem(refusedText(v, answered.code, answered.message));
       }
       if (!matchesMarket(answered.data)) return setProblem(t('Review another market'));
       deadline = marketDeadline(deadline, answered.data.asOf);
@@ -1263,7 +1263,7 @@ export function Ticket({
       if (!answered.ok) {
         tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
-        return setProblem(refusedText(v, answered));
+        return setProblem(refusedText(v, answered.code, answered.message));
       }
       if (!matchesMarket(answered.data)) return setProblem(t('Review another market'));
       previews.push(answered.data);
@@ -1339,7 +1339,7 @@ export function Ticket({
     stated.sends();
     setRing(review.intent.side);
     const { together } = review;
-    const whole = await run(together?.intent ?? review.intent);
+    const whole = await run(together?.intent ?? review.intent, { reviewedAt: review.preview.asOf });
     const sentAt = Date.now();
     const answer = together ? entryAnswer(whole) : whole;
     sending.current = false;

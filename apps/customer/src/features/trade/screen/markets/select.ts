@@ -59,6 +59,11 @@ export function fundingPlaces(rate: Decimal | null | undefined): number {
   return Math.max(4, fraction.length - 2);
 }
 
+/** A list's rounded rate: four decimals, or as many as the first digit needs, so a small rate never reads as zero. */
+export function shortFundingPlaces(rate: Decimal | null | undefined): number {
+  return Math.max(4, (typeof rate === 'string' ? (rate.split('.')[1] ?? '') : '').search(/[1-9]/) - 1);
+}
+
 export function fundingText(perp: PerpFacts | undefined): string {
   const rate = perp?.funding1h ?? null;
   return fmtPct(rate, { places: fundingPlaces(rate) });

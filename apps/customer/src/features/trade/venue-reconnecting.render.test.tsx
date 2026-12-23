@@ -20,8 +20,6 @@ const session = {
   },
 };
 
-import { StakingRoom } from './staking/StakingRoom';
-import { VaultsRoom } from './vaults/VaultsRoom';
 import { loadOrdersPanel } from '../money';
 import TradeDeskScreen from './screen/desk/index';
 import FuturesScreen from './screen/futures/index';
@@ -53,8 +51,6 @@ afterEach(() => {
 const ROOMS: Array<[string, () => ReactElement]> = [
   ['/trade/account', () => <FuturesScreen path="/trade/futures" search="?open=account" params={{}} />],
   ['/trade/positions', () => <FuturesScreen path="/trade/positions" search="" params={{}} />],
-  ['/trade/staking', () => <StakingRoom />],
-  ['/trade/vaults', () => <VaultsRoom />],
   ['Activity’s Orders tab', () => <OrdersPanel />],
   ['/trade/spot/:pair', () => <TradeDeskScreen path="/trade/spot/BTC-USDC" search="" params={{ pair: 'BTC-USDC' }} />],
   ['the perp desk', () => <PerpsScreen path="/trade/futures" search="" params={{}} />],

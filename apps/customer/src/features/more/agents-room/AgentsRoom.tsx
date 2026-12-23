@@ -5,7 +5,7 @@ import { t as copyText } from '../copy';
 import { AgentSectionTabs, AgentsSections, type AgentTab } from '../Agents';
 import { agentsHomeCopy } from './agents-home-copy';
 
-export function AgentsRoom({ paper = false }: { paper?: boolean }) {
+export function AgentsRoom() {
   const { t } = agentsHomeCopy.useCopy();
   const [tab, setTab] = useState<AgentTab>('Catalogue');
   const title = copyText('moreroutes.agents');
@@ -24,7 +24,7 @@ export function AgentsRoom({ paper = false }: { paper?: boolean }) {
             <AgentSectionTabs tab={tab} onTab={setTab} />
           </>
         )}
-        <AgentsSections paper={paper} tab={tab} onTab={setTab} />
+        <AgentsSections tab={tab} onTab={setTab} />
       </ToolsPage>
     </AppScope>
   );

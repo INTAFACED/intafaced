@@ -25,7 +25,7 @@ const TOKENS = [
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const win: { LightweightCharts?: unknown } = window;
+const win = window as { LightweightCharts?: unknown };
 let removed = false;
 const lateCalls: string[] = [];
 function stand(path: string): unknown {

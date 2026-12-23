@@ -10,10 +10,8 @@ import {
   publishNotice,
   publishedNotices,
 } from './notices.mjs';
-import { expectServiceOff } from './service-off.mjs';
-import { api, ORIGIN, restartWith, tool } from './stack.mjs';
+import { ORIGIN, restartWith, tool } from './stack.mjs';
 import { answerAfterNavigation, answersAfterNavigation } from './navigation.mjs';
-import { openSecurity } from './security-room.mjs';
 import { DAY, utcDay } from './clock.mjs';
 
 // J-home-ia-06, in the running app (docs/roadmap/journeys.json): I see announcements and maintenance on Home. Tests titled
@@ -66,9 +64,6 @@ async function answer(res) {
   }
   return { ok: res.ok(), json };
 }
-
-/** A tRPC refusal's typed code, at the one place svc-notify and svc-identity put it (as notices.mjs reads it). */
-const refusalCode = (json) => json?.error?.data?.cause?.code;
 
 /** The one row the founders' desk holds for this draft, read back from svc-notify, not from the draft reply. */
 async function deskRow(row) {
@@ -263,103 +258,6 @@ test(`${J} #4 beside a live announcement and maintenance window, the kept draft 
   await expect(page.getByRole('status', { name: 'Announcement' })).toHaveCount(1);
   await expect(page.getByRole('status', { name: 'Maintenance' })).toHaveCount(1);
   await expect(page.getByText(kept.title)).toHaveCount(0);
-});
-
-test(`${J} #5 an action the shell cannot run because an outside service is off says one shared sentence, the same in every room`, async ({
-  browser,
-}) => {
-  const context = await browser.newContext({ baseURL: ORIGIN });
-  await context.grantPermissions(['notifications']);
-  const person = await context.newPage();
-  const who = await signUp(person, 'hmo');
-  const client = await api(who);
-  // What this person's account holds where each press could store something, read from the services, not the page.
-  const targets = async () => (await client.get('/api/notify/trpc/notify.targets')).body.result.data;
-  const methods = async () => (await client.get('/api/identity/trpc/signinMethods')).body.result.data;
-  const [targetsBefore, methodsBefore] = [await targets(), await methods()];
-  expect(Array.isArray(targetsBefore), JSON.stringify(targetsBefore)).toBe(true);
-  expect(Array.isArray(methodsBefore?.providers), JSON.stringify(methodsBefore)).toBe(true);
-  // Every call the page makes from here on, so "nothing was sent" is read from the wire.
-  const calls = [];
-  person.on('request', (req) => calls.push({ method: req.method(), url: req.url() }));
-
-  // Notifications: pressing "Allow notifications on this device" needs the push delivery gateway, which the stack leaves
-  // unset. The press reaches svc-notify for the gateway's key, which answers there is none.
-  await person.goto('/notifications?view=settings');
-  const push = person.locator('[data-testid="nf-channelcard"][data-channel="push"]');
-  const keyRead = person.waitForResponse((res) => res.url().includes('/notify.pushKey'));
-  await push.getByRole('button', { name: 'Allow notifications on this device' }).click();
-  const key = await (await keyRead).json();
-  expect(key?.result?.data, JSON.stringify(key)).toEqual({ publicKey: null, unsetCode: 'notify.push_key_unset' });
-  const pushed = await expectServiceOff(push.locator('[data-not-connected]'), 'vendor.push', 'Registering this device');
-  // Nothing moved: no device address was sent, and the account holds no push target.
-  expect(calls.filter((call) => call.url.includes('/notify.registerTarget'))).toEqual([]);
-  const targetsAfter = await targets();
-  expect(targetsAfter.filter((row) => row.channel === 'push')).toEqual([]);
-  expect(targetsAfter).toEqual(targetsBefore);
-
-  // Security: linking a social account is a live button; pressing it reaches identity, which answers that the outside
-  // sign-in provider is off, and the card says the same sentence with that code.
-  await person.goto('/uc/safe');
-  await openSecurity(person, 'methods');
-  const signin = person.getByTestId('security__signin-methods');
-  const social = signin
-    .getByRole('listitem', { name: 'Social account', exact: true })
-    .getByRole('button', { name: 'Link a social account' });
-  await expect(social).toBeEnabled();
-  const started = person.waitForResponse((res) => res.url().includes('/linkProviderStart'));
-  await social.click();
-  const refused = await (await started).json();
-  expect(refusalCode(refused), JSON.stringify(refused)).toBe('idp.social');
-  // The refusal carries no way to go on: no provider address to follow.
-  expect(refused?.result, JSON.stringify(refused)).toBeUndefined();
-  const linked = await expectServiceOff(signin.locator('[data-not-connected]'), 'idp.social', 'Signing in with a social account');
-  // Nothing moved: the page left for no provider, and the account's sign-in methods are as they were, no provider added.
-  await expect(person).toHaveURL(/\/uc\/safe/);
-  const methodsAfter = await methods();
-  expect(methodsAfter.providers).toEqual([]);
-  expect(methodsAfter).toEqual(methodsBefore);
-
-  // Web3: staking needs the INTACHAIN launch go-ahead. The room draws Stake but cannot run it, so the button is disabled:
-  // a press runs nothing, sends nothing to the chain, and the same component says the same sentence with its own code.
-  await person.goto('/chain/validators');
-  const stake = person.locator('[data-action="stake"]');
-  const stakeButton = stake.getByRole('button', { name: 'Stake' });
-  await expect(stakeButton).toBeDisabled();
-  const sentBefore = calls.length;
-  await stakeButton.click({ force: true });
-  await expect(person).toHaveURL(/\/chain\/validators$/);
-  // A write is a POST (tRPC mutations and REST writes alike); a press that ran nothing sends none.
-  expect(calls.slice(sentBefore).filter((call) => call.method !== 'GET')).toEqual([]);
-  const staked = await expectServiceOff(stake.locator('[data-not-connected]'), 'chain.go', 'Stake');
-  // The whole sentence, its dependency words included, is the shared copy's own, for each code.
-  // The dependency words are written here, not read from the app's copy (src/shared/service-off.tsx), so a wrong
-  // wording there turns this red.
-  const sentence = (action, dependency, code) => `${action} needs ${dependency}. It is switched off in this build. ${code}`;
-  expect(pushed).toBe(sentence('Registering this device', 'a push delivery gateway', 'vendor.push'));
-  expect(staked).toBe(sentence('Stake', 'the INTACHAIN launch go-ahead', 'chain.go'));
-  expect(linked).toBe(sentence('Signing in with a social account', 'an outside sign-in provider', 'idp.social'));
-  // An own gap is not the notice: the bell draws exactly this person's inbox as svc-notify holds it, the empty state when it
-  // holds nothing, and never data-not-connected. Other journeys on the same stack may publish notices to every inbox, so
-  // the popover is compared with the inbox read back, not assumed empty.
-  await person.goto('/home');
-  await person.getByTestId('tb-bell').click();
-  const pop = person.locator('.nf-pop__inner');
-  const empty = pop.getByText("You're all caught up.", { exact: true });
-  const rows = pop.getByTestId('nf-row');
-  await expect(empty.or(rows.first())).toBeVisible();
-  const inbox = async () =>
-    (await client.get(`/api/notify/trpc/notify.list?input=${encodeURIComponent(JSON.stringify({ limit: 8 }))}`)).body.result.data.items
-      .length;
-  // Each read holds the inbox's size, the rows drawn and whether the empty state shows; they must agree.
-  await expect
-    .poll(async () => {
-      const [held, drawn, shown] = [await inbox(), await rows.count(), await empty.count()];
-      return drawn === held && shown === (held === 0 ? 1 : 0) ? 'agree' : `inbox ${held}, rows ${drawn}, empty ${shown}`;
-    })
-    .toBe('agree');
-  await expect(pop.locator('[data-not-connected]')).toHaveCount(0);
-  await context.close();
 });
 
 // Last: it stops and starts svc-notify, so a red here skips no other step.

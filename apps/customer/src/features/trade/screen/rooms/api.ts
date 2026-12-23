@@ -61,13 +61,10 @@ export type {
 export type OptionQuote = ProcedureOutput<typeof TRADE_OPTIONS_CATALOGUE>['rows'][number];
 export type PaperOptionsAccount = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_ACCOUNT>;
 export type PaperOptionPosition = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_POSITIONS>[number];
-export type PovBasis = 'traded_volume' | 'opposite_liquidity';
+type PovBasis = 'traded_volume' | 'opposite_liquidity';
 
 const ALGO_LIST_PAGE = 50;
-export type AlgoParent = ProcedureOutput<typeof TRADE_ALGO_CREATE_TWAP> &
-  Partial<Pick<ProcedureOutput<typeof TRADE_ALGO_GET>, 'children' | 'plannedSliceQtys'>>;
 export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
-export type AlgoProgress = ProcedureOutput<typeof TRADE_ALGO_PROGRESS>;
 
 export type OtcConvertQuote = ProcedureOutput<typeof TRADE_OTC_CONVERT_QUOTE>;
 export type RfqQuote = z.infer<typeof otcQuoteSchema>;
@@ -115,7 +112,7 @@ export interface PreviewSizesInput {
   randomSeed?: number;
 }
 
-export interface BatchOrder {
+interface BatchOrder {
   symbol: string;
   type: 'limit';
   side: 'buy' | 'sell';

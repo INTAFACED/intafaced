@@ -53,7 +53,7 @@ function drawsDeskTiles(path: string): boolean {
   return ['/home', '/more', '/notifications', '/money/activity'].some((room) => pathname === room || pathname.startsWith(room + '/'));
 }
 
-export function useSignOut() {
+function useSignOut() {
   const { logout, retryLogout } = useSession();
   const [logoutNote, setLogoutNote] = useState<'not-confirmed' | null>(null);
   const afterSignOut = (from: string) => (result: { ok: boolean }) => {

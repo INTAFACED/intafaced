@@ -12,11 +12,21 @@ const TRADED_COINS =
   'XLM KAITO xyz:NVDA';
 
 /** The beta lists these. The recorded and simulated stacks keep the short list their recordings were made with. */
-export const listsTradedMarkets = (env) =>
+const listsTradedMarkets = (env) =>
   userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' && env.LOCAL_STACK_VENUE_LISTINGS === 'traded';
+
+const listsEveryMarket = (env) => userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice';
+
+/** How long the trade service waits between two markets when it reads their day charts. Practice has five times as many markets. */
+export function dayLinesPace(env) {
+  if (listsEveryMarket(env)) return { TRADE_VENUE_DAY_LINES_PACE_MS: '6000' };
+  return listsTradedMarkets(env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '12000' } : {};
+}
 
 /** The venue markets the seed lists. One that leaves this list is delisted: a position in it can then only be closed. */
 export function venueListings(env) {
+  // Practice trades what the real market trades: every perpetual its reader follows.
+  if (listsEveryMarket(env)) return ['*'];
   if (listsTradedMarkets(env)) return [...TRADED_COINS.split(' ').map((coin) => `${coin}-PERP`), 'PURR-USDC'];
   return [
     ...(userVenueKind(env.LOCAL_STACK_USER_VENUE)?.startsWith('hl-') ? [] : ['BTC-USDC']),

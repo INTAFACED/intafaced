@@ -1957,3 +1957,22 @@ fn global_send_without_its_confirmation_is_refused_with_the_step_up_code_the_rec
     );
     assert_eq!(res.0, 412, "{}", res.1.compact());
 }
+
+#[test]
+fn the_stand_in_partner_that_pays_nobody_runs_only_on_a_test_stack() {
+    for (app, node) in [
+        (None, None),
+        (Some("production"), None),
+        (Some("test"), Some("production")),
+    ] {
+        let refused = sim::ports_for("global-sim", None, app, node, || {
+            service_kit::time::Instant(0)
+        })
+        .err()
+        .unwrap();
+        assert!(
+            refused.contains("bank.global_sim_outside_dev_test"),
+            "{app:?} {node:?}: {refused}"
+        );
+    }
+}

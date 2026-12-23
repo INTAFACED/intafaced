@@ -1,10 +1,11 @@
 import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAccess, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
+import { goneRoomAt, goneRoomUnder } from './gone-rooms';
 import { bankFeatures } from './rooms/money';
 import type { WaitsFor } from './waits-for-copy';
 
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
-export type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'public';
+type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'public';
 
 export interface Feature {
   id: string;
@@ -135,48 +136,6 @@ export const features: readonly Feature[] = [
     tab: 'money',
   },
   ...bankFeatures,
-  {
-    id: 'margin-futures-options',
-    label: 'Options',
-    paths: ['/trade/options'],
-    status: 'blocked',
-    reason: 'Contracts or flags not live',
-    unlock: 'per contract',
-    waitsFor: 'published settlement rules for live option orders',
-    tab: 'trade',
-  },
-  {
-    id: 'copy',
-    label: 'Copy trading',
-    paths: ['/trade/copy'],
-    status: 'blocked',
-    reason:
-      'The leader fee share and the list of countries where copy trading is allowed are not approved, so the service refuses every new follow',
-    unlock: 'Approval of the leader fee share and of the country list',
-    waitsFor: 'approval of the leader fee share and of the countries where copy trading is allowed',
-    tab: 'trade',
-  },
-  {
-    id: 'bots',
-    label: 'Bots',
-    paths: ['/trade/bots'],
-    status: 'live',
-    reason: 'Catalogue, set-up and controls load real data through svc-trade',
-    unlock: 'already live',
-    tab: 'trade',
-    checked:
-      '2026-10-17, local stack as the TEST account: every bot room and action walked to a result or a typed refusal (TRCOPY receipt).',
-  },
-  {
-    id: 'execution-quote',
-    label: 'Execution, Quote desk',
-    paths: ['/execution', '/otc', '/otc/*'],
-    status: 'blocked',
-    reason: 'Not a first-release customer path',
-    unlock: 'per contract',
-    waitsFor: 'a later release: scheduled execution and the quote desk are not part of the first one',
-    tab: 'trade',
-  },
   {
     id: 'buy-flow',
     label: 'Buy and sell (instant)',
@@ -367,15 +326,6 @@ export const features: readonly Feature[] = [
       'Real-app journeys run 12722 on main (2026-11-27): J-developer-01 #1 to #7 and J-cex-spot-15 #1 to #4, #6 and #7 passed. /developers/apps has its own developer-apps row.',
   },
   {
-    id: 'trade-news-calendar',
-    label: 'News and economic calendar',
-    paths: ['/trade/news', '/trade/calendar'],
-    status: 'blocked',
-    reason: 'feed.news: no news data feed is connected and no content store is mounted',
-    unlock: 'connect a news data vendor and mount the content store',
-    tab: 'trade',
-  },
-  {
     id: 'p2p-contract-escrow',
     label: 'Person-to-person (contract escrow)',
     paths: ['/p2p', '/ctc', '/uc/order', '/p2p/orders', '/p2p/orders/*'],
@@ -420,32 +370,12 @@ export const features: readonly Feature[] = [
   {
     id: 'user-venue',
     label: "Trading on the customer's own venue account",
-    paths: ['/trade/account', '/trade/futures?open=account', '/trade/positions', '/uc/trading-permissions', '/fees'],
+    paths: ['/trade/account', '/trade/futures?open=account', '/trade/positions', '/fees'],
     status: 'live',
     needs: 'venue',
     reason:
       "The rooms read svc-trade's user-venue door (/api/v1/venue/status); with TRADE_USER_VENUE_URL unset it answers off and each room says so",
     unlock: 'already live where the door is on',
-    tab: 'trade',
-  },
-  {
-    id: 'user-venue-staking',
-    label: "Staking on the customer's own venue account",
-    paths: ['/trade/staking'],
-    status: 'live',
-    needs: 'staking',
-    reason: "The room reads the venue's own staking terms (/api/v1/venue/staking); a venue that offers none refuses not_offered",
-    unlock: 'already live where the door is on and the venue offers staking',
-    tab: 'trade',
-  },
-  {
-    id: 'user-venue-vaults',
-    label: "Vaults on the customer's own venue account",
-    paths: ['/trade/vaults'],
-    status: 'live',
-    needs: 'vaults',
-    reason: "The room reads the venue's own vault list (/api/v1/venue/vaults); a venue that offers none refuses not_offered",
-    unlock: 'already live where the door is on and the venue offers vaults',
     tab: 'trade',
   },
   {
@@ -462,27 +392,8 @@ export const features: readonly Feature[] = [
   },
   {
     id: 'quant',
-    label: 'Algo dev',
-    paths: [
-      '/quant',
-      '/quant/sandbox',
-      '/quant/strategies',
-      '/quant/strategies/:strategyId',
-      '/quant/studio',
-      '/quant/shared',
-      '/quant/shared/:strategyId',
-      '/quant/library',
-      '/quant/library/:listingId',
-      '/quant/live',
-      '/quant/live/:runId',
-      '/quant/limits',
-      '/quant/data',
-      '/quant/backtest',
-      '/quant/editor',
-      '/quant/tester',
-      '/quant/optimise',
-      '/quant/share/:token',
-    ],
+    label: 'Shared backtest',
+    paths: ['/quant/share/:token'],
     status: 'blocked',
     reason: 'Not a first-release customer path, or service/data not ready',
     unlock: 'per feature',
@@ -501,85 +412,13 @@ export const features: readonly Feature[] = [
       '2026-12-07, Real-app journeys run 47815523742 on main 10d700d6a: learn.pw.mjs signed up, listed the stack’s published courses on /learn and opened a lesson at /academy/:slug.',
   },
   {
-    id: 'more-rooms',
-    label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
-    paths: [
-      '/academy',
-      '/academy/learning',
-      '/academy/certificates',
-      '/academy/rooms',
-      '/academy/videos',
-      '/academy/programmes',
-      '/academy/progress',
-      '/academy/learning/course/:slug',
-      '/academy/learning/course/:slug/assignment/:itemId',
-      '/agents/team',
-      '/agents/approvals',
-      '/agents/runs/:runId',
-      '/launch',
-      '/market',
-      '/market/mine',
-      '/market/strategy',
-      '/predict',
-      '/predict/positions',
-      '/predict/settings',
-      '/predict/:marketId',
-      '/market/purchases',
-      '/market/:listingId',
-      '/launch/new',
-      '/launch/check',
-      '/launch/requirements',
-      '/launch/mine',
-      '/launch/:projectId',
-      '/token',
-      '/token/governance',
-      '/token/economy',
-      '/token/burn',
-      '/token/governance/:proposalId',
-      '/blueprint',
-      '/blueprint/crew',
-      '/blueprint/shared/:cardId',
-      '/predict/*',
-      '/market/*',
-      '/launch/*',
-      '/token/*',
-      '/blueprint/*',
-      '/campaigns',
-      '/campaigns/drops',
-      '/campaigns/mine',
-      '/campaigns/:campaignId',
-      '/uc/innovation/myorders',
-    ],
-    status: 'blocked',
-    reason: 'Not a first-release customer path, or service/data not ready',
-    unlock: 'per feature',
-    tab: 'more',
-  },
-  {
     id: 'mining',
     label: 'Mining',
-    paths: ['/mining', '/mining/workers', '/mining/shares', '/mining/rewards', '/mining/status', '/mining/workers/:workerId', '/mining/*'],
+    paths: ['/mining', '/mining/workers', '/mining/rewards', '/mining/status'],
     status: 'blocked',
     reason: "Its main action, connecting a rig to the pool, can't finish: the beta does not run the mining pool service",
     unlock: 'the beta runs the mining pool service and a rig connects there',
     tab: 'more',
-  },
-  {
-    id: 'promotions-dividends',
-    label: 'Promotions, Invitations, Dividends',
-    paths: [
-      '/uc/promotion',
-      '/uc/promotion/mycards',
-      '/uc/promotion/mypromotion',
-      '/uc/promotion/points',
-      '/uc/promotion/perks',
-      '/uc/invitingmining',
-      '/uc/paydividends',
-    ],
-    status: 'blocked',
-    reason: 'Not redesigned / no contract',
-    unlock: 'redesign later',
-    tab: 'person',
   },
   {
     id: 'strategy-subaccounts',
@@ -645,11 +484,11 @@ export const features: readonly Feature[] = [
   },
   {
     id: 'owner-blank-pages',
-    label: 'Trading rulebook and support chat',
-    paths: ['/rulebook', '/support/chat'],
+    label: 'Trading rulebook',
+    paths: ['/rulebook'],
     status: 'blocked',
-    reason: 'Owner values not set: the published rulebook and support hours, so each page says it is blank or shows TEST text',
-    unlock: 'the owner publishes the rulebook and sets support hours',
+    reason: 'Owner value not set: the published rulebook, so the page says it is blank or shows TEST text',
+    unlock: 'the owner publishes the rulebook',
     tab: 'public',
   },
   {
@@ -663,16 +502,6 @@ export const features: readonly Feature[] = [
     tab: 'public',
     checked:
       "2026-11-30, Real-app journeys run 14417 on main (J-support-public-20 #6 opened it and followed its Contact support link; J-bank-18 #3 checks the owner's wording and the not-published notice).",
-  },
-  {
-    id: 'chain-protocol',
-    label: 'INTACHAIN explorer and the Protocol room',
-    paths: ['/chain', '/chain/*', '/protocol', '/protocol/*'],
-    status: 'blocked',
-    reason:
-      'Every action in these rooms carries a standing blocker (features/protocol/blockers.ts roomStandingBlockers: no chain service, no bridge service, not audited), so each room only reads a test network and says it is not launched',
-    unlock: 'INTACHAIN runs its chain service and the external audit is published',
-    tab: 'public',
   },
   {
     id: 'help-support',
@@ -696,6 +525,15 @@ export const features: readonly Feature[] = [
     tab: 'more',
     checked:
       '2026-10-13, local stack edge 127.0.0.1:14500 as test_friend: support.searchKb 200 with seeded articles (also 200 signed out), support.listMine 200 (empty list).',
+  },
+  {
+    id: 'promotions-dividends',
+    label: 'Promotions',
+    paths: ['/uc/promotion', '/uc/promotion/mycards', '/uc/promotion/mypromotion', '/uc/promotion/points', '/uc/promotion/perks'],
+    status: 'blocked',
+    reason: 'Not redesigned / no contract',
+    unlock: 'redesign later',
+    tab: 'person',
   },
   {
     id: 'notifications',
@@ -781,10 +619,14 @@ export function blockedFeatureFor(path: string): Feature | undefined {
   if (features.some((feature) => feature.status === 'live' && feature.paths.includes(path))) return undefined;
   return features.find((feature) => feature.status === 'blocked' && feature.paths.some((pattern) => patternMatches(pattern, path)));
 }
-export function betaHidden(href: string): boolean {
-  return betaHides(splitHref(href)[0]) || betaOffFeatureFor(href) !== undefined;
+function leftTheApp(path: string): boolean {
+  return (goneRoomAt(path) ?? (betaRow(path) ? undefined : goneRoomUnder(path))) !== undefined;
 }
-const EVERY_NEED: BetaAccess = { business: true, venue: true, staking: true, vaults: true };
+export function betaHidden(href: string): boolean {
+  const [path] = splitHref(href);
+  return betaHides(path) || betaOffFeatureFor(href) !== undefined || leftTheApp(path);
+}
+const EVERY_NEED: BetaAccess = { business: true, venue: true };
 function betaSwitchedOff(path: string): boolean {
   return betaRow(path) !== undefined && (betaHides(path) || betaOffFeatureFor(path, EVERY_NEED) !== undefined);
 }

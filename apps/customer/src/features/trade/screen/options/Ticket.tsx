@@ -1,21 +1,19 @@
-import { useId, useState, type Dispatch, type SetStateAction } from 'react';
-import { Button, Segmented, Switch, formatAsOf } from '@intafaced/ui/lit';
-import { DecimalInput, Dialog, KeyValue } from '@intafaced/ui/lit/templates';
+import { useState, type Dispatch, type SetStateAction } from 'react';
+import { Button, formatAsOf } from '@intafaced/ui/lit';
+import { Dialog, KeyValue } from '@intafaced/ui/lit/templates';
 import { UNKNOWN, fmtAmount, type Loadable } from '../rooms/ui';
 import type { ListedMarket, OptionsPolicy } from '../rooms/api';
 import { roomWords, type Words } from '../rooms/refusals';
-import { Refusal } from '../rooms/RoomNotices';
 import { useNow } from '../rooms/read';
 import type { RoomWriter } from '../rooms/write';
 import { draftSchema, type Draft, type Preview } from '../../trade-api';
 import { useDeskApi, useRefreshPrivate } from '../desk/data';
-import { placesOf } from '../desk/text';
 import type { OptionTimeInForce } from '@intafaced/contracts/desk-settings-preferences';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
 import { BLANK_ENTRY, paperUse, ticketBlock, ticketCost, timeLeft, type PaperUse, type Side, type TicketEntry } from './model';
 import { usePaperOptionsAccount } from './data';
-import { kvRows, PickField, useFigure } from './shared';
+import { kvRows, useFigure } from './shared';
 
 interface Review {
   draft: Draft;
@@ -260,120 +258,4 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
         </Dialog>
       ) : null,
   };
-}
-
-export function Ticket(props: TicketProps) {
-  const { market, hasContracts = true, writer } = props;
-  const { t } = optionsCopy.useCopy();
-  const postOnlyId = useId();
-  const ticket = useOptionTicket(props);
-  const { setSide, setSize, setPrice, tif, setTif, postOnly, setPostOnly, figure, expiresText, block, failure, review } = ticket;
-  const { side, size, price } = ticket.entry;
-  const quote = market?.quote ?? '';
-
-  return (
-    <section aria-label={t('Order ticket')} className="lt-panel">
-      <h2 className="lt-panel-title">{t('Order ticket')}</h2>
-      {market ? (
-        <KeyValue
-          rows={kvRows([
-            { label: t('Contract'), value: market.symbol, mono: true },
-            { label: t('Call or put'), value: market.optionType ? (market.optionType === 'call' ? t('Call') : t('Put')) : null },
-            { label: t('Strike'), value: market.strike ? figure(fmtAmount(market.strike, { places: 8 })) : null },
-            { label: t('Expires'), value: expiresText },
-            { label: t('Settles in'), value: market.settle },
-            { label: t('Kind'), value: market.paper ? t('Paper') : t('Live') },
-          ])}
-        />
-      ) : (
-        <p className="lt-hint">{hasContracts ? t('Pick a contract') : t('No contracts listed')}</p>
-      )}
-
-      <Segmented<Side>
-        label={t('Buy or sell')}
-        value={side}
-        onChange={setSide}
-        options={[
-          { value: 'buy', label: t('Buy') },
-          { value: 'sell', label: t('Sell') },
-        ]}
-      />
-      <p className="lt-hint">{t('Limit only')}</p>
-
-      <DecimalInput
-        label={t('Size in contracts')}
-        hint={market ? t('Step {step}', { step: figure(market.precision.amount) }) : undefined}
-        precision={market ? placesOf(market.precision.amount) : 8}
-        value={size}
-        onValueChange={setSize}
-        disabled={!market}
-      />
-      <DecimalInput
-        label={t('Limit price')}
-        hint={market ? t('Step {step}', { step: figure(market.precision.price) }) : undefined}
-        precision={market ? placesOf(market.precision.price) : 8}
-        value={price}
-        onValueChange={setPrice}
-        unit={quote || undefined}
-        disabled={!market}
-      />
-      <PickField<OptionTimeInForce>
-        label={t('Time in force')}
-        size="sm"
-        value={tif}
-        options={[
-          { value: 'GTC', label: t('Good till cancelled') },
-          { value: 'IOC', label: t('Fill now or cancel') },
-          { value: 'FOK', label: t('Fill all or cancel') },
-        ]}
-        onChange={setTif}
-      />
-      <div className="lt-field">
-        <span className="flex items-center justify-between gap-2">
-          <span id={`${postOnlyId}-label`}>{t('Post only')}</span>
-          <Switch
-            label={t('Post only')}
-            aria-describedby={`${postOnlyId}-hint`}
-            checked={postOnly}
-            onChange={setPostOnly}
-            disabled={tif !== 'GTC'}
-          />
-        </span>
-        <small id={`${postOnlyId}-hint`}>{tif !== 'GTC' ? t('Post only needs good till cancelled') : t('Post only hint')}</small>
-      </div>
-
-      {block ? (
-        <p role="status" className="lt-note lt-note-warn">
-          {block}
-        </p>
-      ) : null}
-      {failure ? <Refusal words={failure} size="inline" /> : null}
-
-      {review ? (
-        <div className="lt-stack">
-          <h3 className="lt-text lt-strong">{t('Cost before you confirm')}</h3>
-          <KeyValue rows={kvRows(ticket.rows)} />
-          <p className="lt-hint">{ticket.paper ? t('Paper cost note') : t('Cost note')}</p>
-        </div>
-      ) : null}
-
-      {review ? (
-        <Button
-          tone={side === 'buy' ? 'up' : 'down'}
-          block
-          busy={writer.busy}
-          disabled={block !== null}
-          onClick={() => ticket.setOpen(true)}
-        >
-          {t('Place order')}
-        </Button>
-      ) : (
-        <Button block busy={ticket.reviewing} disabled={block !== null} onClick={() => void ticket.startReview()}>
-          {t('Review order')}
-        </Button>
-      )}
-
-      {ticket.confirm}
-    </section>
-  );
 }

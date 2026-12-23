@@ -225,6 +225,13 @@ describe('an order’s answer is a notice on the desk, and the ticket still show
     expect(titles()).toEqual(['The venue refused it: The market is closed.']);
   });
 
+  it('a refusal of our own price limit is never blamed on the venue', async () => {
+    const sent = await sendLong();
+    const message = 'This buy could trade at 71084, more than 10% above the price now (47410). Nothing was sent';
+    await sent.answer({ kind: 'refused', code: 'trade.venue.price_outside_protection', message, beforeWallet: true });
+    expect(titles()).toEqual([message]);
+  });
+
   it('Confirm carries the ring for a buy from the press until the ring has run, then lets it go', async () => {
     const sent = await sendLong();
     expect(sent.confirm.getAttribute('data-lit-ring')).toBe('buy');

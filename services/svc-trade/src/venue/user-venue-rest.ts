@@ -1277,6 +1277,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       instant?: boolean | null;
       instantMaxQuote?: string | null;
       slippageBps?: number | null;
+      reviewedAt?: string | null;
       acceptedRiskTier?: number | null;
     }>(req, reply);
     if (!b) return;
@@ -1300,6 +1301,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
             instantMaxQuote: b.instantMaxQuote ?? null,
             slippageBps: b.slippageBps ?? null,
             guard: guardIn(req.body),
+            reviewedAt: b.reviewedAt ?? null,
             acceptedRiskTier: b.acceptedRiskTier ?? null,
           }),
         ),

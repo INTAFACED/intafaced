@@ -44,6 +44,7 @@ type Wire = 'through' | 'answer lost' | 'never arrives';
 interface AskedOfTheDoor {
   readonly as?: PrivateKeyAccount;
   readonly guard?: unknown;
+  readonly reviewedAt?: string;
   readonly acceptedRiskTier?: number | null;
 }
 
@@ -179,10 +180,10 @@ export class TestVenueDoor {
   prepare(
     door: UserVenueDoor,
     intent: VenueIntent,
-    { as = this.agent, requestDeadline, guard, acceptedRiskTier, ...caller }: DoorCaller & AskedOfTheDoor = {},
+    { as = this.agent, requestDeadline, guard, reviewedAt, acceptedRiskTier, ...caller }: DoorCaller & AskedOfTheDoor = {},
   ) {
     const signer = { role: as === this.agent ? 'agent' : 'owner', address: as.address.toLowerCase() } as const;
-    return door.prepare(principal, { owner: this.owner, signer, intent, requestDeadline, guard, acceptedRiskTier }, caller);
+    return door.prepare(principal, { owner: this.owner, signer, intent, requestDeadline, guard, reviewedAt, acceptedRiskTier }, caller);
   }
 
   async send(door: UserVenueDoor, intent: VenueIntent, caller: DoorCaller = {}): Promise<VenueSubmitOutcome> {

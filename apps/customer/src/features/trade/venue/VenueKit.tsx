@@ -43,7 +43,7 @@ import { practiceCopy } from '../../../shared/practice-copy';
 import { awayText, useAwayMarkets } from './prices-away';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
-export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { knownText, outcomeText, partialEnd, refusedText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 export function Known({
@@ -252,6 +252,7 @@ export type RunAction = (
     retryRefused?: boolean;
     removesStop?: boolean;
     instant?: boolean;
+    reviewedAt?: string;
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
   },
@@ -395,6 +396,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             ...(opts.retryRefused ? { retryRefused: true } : {}),
             ...(opts.removesStop ? { removesStop: true } : {}),
             ...(opts.instant ? { instant: true } : {}),
+            ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}),
           }),
         );
         if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? t('Connect declined') };

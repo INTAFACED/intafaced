@@ -1,6 +1,5 @@
 import type { RfqQuote } from '../rooms/api';
 import { compareDecimals, minus, positive, onStep } from '../rooms/math';
-import { utcDay } from '../../../../shared/time';
 
 export type Side = 'buy' | 'sell';
 export type Lifecycle = 'open' | 'bound' | 'settled' | 'expired' | 'unknown';
@@ -82,8 +81,8 @@ export function operationOf(symbol: string): Operation | null {
   return head === 'request' || head === 'accept' || head === 'settle' || head === 'expire' ? head : null;
 }
 
-export type DeskState = 'loading' | 'unreadable' | 'closed' | 'open';
-export type RequestBlock =
+type DeskState = 'loading' | 'unreadable' | 'closed' | 'open';
+type RequestBlock =
   'signed-out' | 'desk-loading' | 'desk-unreadable' | 'desk-closed' | 'no-pair' | 'bad-size' | 'off-lot' | 'locked' | 'busy';
 
 export interface RequestDraft {
@@ -106,9 +105,6 @@ export function requestBlock(draft: RequestDraft): RequestBlock | null {
   return draft.busy ? 'busy' : null;
 }
 
-export const sameAsk = (q: RfqQuote, base: string, quote: string, side: Side, qty: string): boolean =>
-  q.baseAsset === base && q.quoteAsset === quote && q.side === side && compareDecimals(q.qty, qty) === 0;
-
 const CSV_CELLS: readonly [string, (q: RfqQuote) => string | null | undefined, boolean?][] = [
   ['quoteId', (q) => q.quoteId, true],
   ['lifecycle', (q) => lifecycleOf(q)],
@@ -128,7 +124,7 @@ const CSV_CELLS: readonly [string, (q: RfqQuote) => string | null | undefined, b
   ['acceptedAt', (q) => q.acceptedAt, true],
   ['fillPrice', (q) => q.fillPrice, false],
 ];
-export const CSV_COLUMNS = [...CSV_CELLS.map(([name]) => name), 'readAt'];
+const CSV_COLUMNS = [...CSV_CELLS.map(([name]) => name), 'readAt'];
 
 export function csvCell(value: string | null | undefined, text = false): string {
   if (value === null || value === undefined) return '';
@@ -136,7 +132,7 @@ export function csvCell(value: string | null | undefined, text = false): string 
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export interface ReadQuote {
+interface ReadQuote {
   quote: RfqQuote;
   readAt: number;
 }
@@ -150,5 +146,3 @@ export function buildCsv(rows: readonly ReadQuote[]): string {
   );
   return [CSV_COLUMNS.join(','), ...lines].join('\r\n') + '\r\n';
 }
-
-export const csvFileName = (at: number): string => `quotes-read-${utcDay(at)}.csv`;

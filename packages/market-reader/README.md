@@ -11,4 +11,5 @@ the mark and oracle price, the funding rate and the candles. It can only read.
   both arrived. An old book is never used again.
 - A price that has not changed comes again every 15 seconds, so `onPrices` falls silent only when prices stop.
 - `onTrades` gives only trades made while the reader was listening and the coin had a real price.
-- An open chart is read from the exchange once a minute. Between two reads the live trades keep its newest bars right.
+- An open chart is read from the exchange once a minute, and once an hour when its bars last an hour or more. Between two
+  reads the live trades keep its newest bars right.

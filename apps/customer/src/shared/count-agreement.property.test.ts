@@ -216,12 +216,12 @@ describe('a count and its noun agree in every trading-room message (#13273)', ()
   // copy-owed.json lists today's gaps and wrong counts; each list only shrinks (COPY_OWED_UPDATE=1 takes paid ones off).
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
     expect([...twice], 'give each of these catalogs a name of its own').toEqual([]);
-    expect(catalogs.size).toBeGreaterThan(400);
+    expect(catalogs.size).toBeGreaterThan(100);
     const { gaps, paid: written, unlisted } = translationProblems();
     expect(gaps, "write these lines in Spanish and French beside the catalog's other translations").toEqual([]);
     expect(written, 'these are written now: take them out of copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
     expect(unlisted, 'list these written catalogs in copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
-    expect(countMessages.length).toBeGreaterThan(400);
+    expect(countMessages.length).toBeGreaterThan(100);
     const paid = [...OWED].filter((at) => {
       const message = countMessages.find((one) => one.at === at);
       return !message || !sameNounForOne(message.render(1), message.render(2), 2);

@@ -70,7 +70,7 @@ export const testChain: ListedMarket[] = [
   }),
 ];
 
-export const testPolicyPaper: OptionsPolicy = {
+const testPolicyPaper: OptionsPolicy = {
   settlementAssetLawStamped: false,
   settlementFixingConfigured: false,
   blockers: ['settlement asset law', 'fixing source'],

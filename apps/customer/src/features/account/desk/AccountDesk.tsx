@@ -6,8 +6,7 @@ import { usePreferences, useResolvedTheme } from '../../../shared/preferences';
 import { deskCopy } from './copy';
 import { railFactsOf, useRailFacts, type AccountFacts, type RailFacts } from './facts';
 
-export type DeskArea =
-  'account' | 'verification' | 'display' | 'notifications' | 'security' | 'post-quantum' | 'api-keys' | 'trading-permissions';
+export type DeskArea = 'account' | 'verification' | 'display' | 'notifications' | 'security' | 'post-quantum' | 'api-keys';
 type T = ReturnType<typeof deskCopy.useCopy>['t'];
 type Area = { id: DeskArea | null; href: string; icon: IconName; name: string; value?: string | null };
 
@@ -19,7 +18,6 @@ export function deskAreaOf(path: string): DeskArea | null {
   if (at === '/verification') return 'verification';
   if (at === '/view') return 'display';
   if (at === '/notifications') return 'notifications';
-  if (at === '/uc/trading-permissions') return 'trading-permissions';
   if (at === '/uc/safe/post-quantum') return 'post-quantum';
   if (at === '/uc/safe/api-keys' || at.startsWith('/uc/safe/api-keys/')) return 'api-keys';
   if (at === '/uc/safe') return 'security';
@@ -98,7 +96,6 @@ function AccountRail({ here, facts }: { here: DeskArea; facts: RailFacts }) {
           name: t('apiKeys'),
           value: keys === null ? null : keys === 0 ? t('keysNone') : t('keysCount', { count: keys }),
         },
-        { id: 'trading-permissions', href: '/uc/trading-permissions', icon: 'trade', name: t('tradingPermissions') },
       ],
     },
     {

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
-import { STACK_PORTS } from './local-test-facts.mjs';
+import { STACK_PORTS, localStackState } from './local-test-facts.mjs';
+import { loadProfile } from './owner-settings.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VENUE_SIM_DIST = path.join(REPO, 'packages', 'venue-sim', 'dist', 'index.js');
@@ -15,6 +16,7 @@ export function testVenuePerpetuals() {
 }
 
 const VENUE_HL_DIST = path.join(REPO, 'packages', 'venue-hyperliquid', 'dist', 'index.js');
+const VENUE_PRACTICE_DIST = path.join(REPO, 'packages', 'venue-practice', 'dist', 'index.js');
 
 const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
 
@@ -33,6 +35,8 @@ export function testVenueId(raw) {
   return text;
 }
 
+const ONE_VENUE_KINDS = new Set(['hl-recorded', 'hl-testnet', 'practice']);
+
 export function userVenueSwitchOn(raw) {
   return userVenueCount(raw) > 0;
 }
@@ -40,9 +44,9 @@ export function userVenueSwitchOn(raw) {
 export function userVenueCount(raw) {
   const text = (raw ?? '').trim();
   if (text === '' || text === 'off') return 0;
-  if (text === 'on' || text === 'hl-recorded' || text === 'hl-testnet') return 1;
+  if (text === 'on' || ONE_VENUE_KINDS.has(text)) return 1;
   if (text === 'two') return 2;
-  throw new Error(`LOCAL_STACK_USER_VENUE must be unset, off, on, two, hl-recorded or hl-testnet (got ${JSON.stringify(raw)})`);
+  throw new Error(`LOCAL_STACK_USER_VENUE must be unset, off, on, two, hl-recorded, hl-testnet or practice (got ${JSON.stringify(raw)})`);
 }
 
 export function venueSimStrictOn(raw, defaultOn = false) {
@@ -56,7 +60,7 @@ export function venueSimStrictOn(raw, defaultOn = false) {
 export function userVenueKind(raw) {
   if (userVenueCount(raw) === 0) return null;
   const text = (raw ?? '').trim();
-  return text === 'hl-recorded' || text === 'hl-testnet' ? text : 'sim';
+  return ONE_VENUE_KINDS.has(text) ? text : 'sim';
 }
 
 const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
@@ -106,10 +110,12 @@ export async function serveTestVenue({
   kind = 'sim',
   strict = false,
   hl = { recording: null, trader: null },
+  practiceFile = null,
   env = process.env,
 }) {
   const refused = liveTestNetworkRefusal(kind, env);
   if (refused) throw new Error(refused);
+  if (!second && kind === 'practice') return servePracticeVenue({ host, port, appEnv, betaPosture, file: practiceFile });
   if (!second && (kind === 'hl-recorded' || kind === 'hl-testnet'))
     return serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, ...hl });
   if (!fs.existsSync(VENUE_SIM_DIST)) {
@@ -166,19 +172,22 @@ export function walletProviderNodes(kind, env) {
   return JSON.stringify({ [HL_TESTNET_WALLET_NODE.chainId]: HL_TESTNET_WALLET_NODE.url });
 }
 
+const LIVE_KINDS = {
+  'hl-testnet': 'reaches the live Hyperliquid test network, which only the hosted beta and the daily live run read from this box',
+  practice: "reads the real market's public prices live, which only the hosted beta and one trial stack do from this box",
+};
+
 export function liveTestNetworkRefusal(kind, env) {
-  if (kind !== 'hl-testnet' || (env[LIVE_TEST_NETWORK_SWITCH] ?? '').trim() === 'on') return null;
-  return (
-    `LOCAL_STACK_USER_VENUE=hl-testnet reaches the live Hyperliquid test network, which only the hosted beta and the ` +
-    `daily live run read from this box: set ${LIVE_TEST_NETWORK_SWITCH}=on beside it only there; elsewhere use hl-recorded (#11061)`
-  );
+  const what = LIVE_KINDS[kind];
+  if (!what || (env[LIVE_TEST_NETWORK_SWITCH] ?? '').trim() === 'on') return null;
+  return `LOCAL_STACK_USER_VENUE=${kind} ${what}: set ${LIVE_TEST_NETWORK_SWITCH}=on beside it only there; elsewhere use hl-recorded (#11061)`;
 }
 
 export function testVenueKind(raw) {
   const text = (raw ?? '').trim();
   if (text === '' || text === 'sim') return 'sim';
-  if (text === 'hl-recorded' || text === 'hl-testnet') return text;
-  throw new Error(`TEST_VENUE_KIND must be sim, hl-recorded or hl-testnet (got ${JSON.stringify(raw)})`);
+  if (ONE_VENUE_KINDS.has(text)) return text;
+  throw new Error(`TEST_VENUE_KIND must be sim, hl-recorded, hl-testnet or practice (got ${JSON.stringify(raw)})`);
 }
 
 async function hyperliquidNotOffered() {
@@ -251,6 +260,46 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
 
 const HL_TESTNET_PERP_DEXS = Object.freeze(['xyz']);
 
+/** Play money at the real market's prices, every live market of it (project-state#5356): what every person starts with. */
+const PRACTICE_START = '10000';
+
+export const practiceAccountsFile = (state) => path.join(state, 'practice-accounts.sqlite');
+/** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
+export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
+
+async function servePracticeVenue({ host, port, appEnv, betaPosture, file }) {
+  if (!file) throw new Error('practice trading needs the file that holds its accounts');
+  if (!fs.existsSync(VENUE_PRACTICE_DIST)) {
+    throw new Error(`${path.relative(REPO, VENUE_PRACTICE_DIST)} is not built: pnpm --filter @intafaced/venue-practice... build`);
+  }
+  const { startPracticeServer } = await import(pathToFileURL(VENUE_PRACTICE_DIST).href);
+  const started = await startPracticeServer({
+    host,
+    port,
+    appEnv,
+    betaPosture,
+    chainId: HL_TESTNET_WALLET_NODE.chainId,
+    file,
+    copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
+    start: PRACTICE_START,
+    coins: null,
+    dexs: HL_TESTNET_PERP_DEXS,
+    noStart: practiceNoStart(),
+  });
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void started.close().finally(() => process.exit(0)));
+  process.stdout.write(
+    `${JSON.stringify({ msg: 'test-venue.listening', url: started.url, venue: started.venue.venue.id, kind: 'practice' })}\n`,
+  );
+  return started;
+}
+
+/** Our own addresses, which the stack's jobs read, never get a person's practice money. A wallet's setting names it as `<wallet>=<address>`. */
+export function practiceNoStart({ values } = loadProfile()) {
+  return ['TRADE_USER_VENUE_BUILDER_ADDRESS', 'TRADE_OWN_FUNDS_WALLET'].flatMap(
+    (name) => /0x[0-9a-fA-F]{40}$/.exec(values[name]?.value ?? '') ?? [],
+  );
+}
+
 const HL_RECORDINGS_DIR = path.join(REPO, 'packages', 'venue-hyperliquid', 'recordings');
 
 export function hlRecordingPath(name) {
@@ -282,6 +331,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     kind: testVenueKind(process.env.TEST_VENUE_KIND),
     strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
     hl: hlSource(process.env),
+    practiceFile: practiceAccountsFile(localStackState()),
   }).catch((err) => {
     process.stderr.write(`test-venue: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);

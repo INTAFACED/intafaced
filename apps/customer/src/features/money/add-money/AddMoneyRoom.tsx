@@ -210,14 +210,6 @@ function Delivery({ request }: { request: AddMoneyRequest }) {
           ? t('deliveredTo', { address: request.walletAddress })
           : `${t('deliverWalletAddress')}: ${request.walletAddress}`}
       </span>
-      {request.deliveryTx && (
-        <>
-          {' · '}
-          <a className="lt-link" href={`/chain/tx/${request.deliveryTx}`} data-testid="tracker-delivery-tx">
-            {t('deliveryTx')}
-          </a>
-        </>
-      )}
     </p>
   );
 }

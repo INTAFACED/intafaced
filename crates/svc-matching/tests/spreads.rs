@@ -1895,6 +1895,27 @@ mod doors {
     }
 
     #[test]
+    fn a_listing_without_its_approval_or_by_somebody_who_is_no_operator_is_refused() {
+        let m = mount();
+        for (field, instead, code) in [
+            ("approvalId", None, "action_approval.missing"),
+            ("operationId", None, "action_approval.missing"),
+            ("operatorId", Some("ops-9"), "action_approval.not_operator"),
+        ] {
+            let mut body = listing();
+            if let Json::Object(fields) = &mut body {
+                fields.retain(|(k, _)| k != field);
+                fields.extend(instead.map(|v| (field.to_owned(), Json::str(v))));
+            }
+            let (status, refused) = post(&m, &list_url(), &body);
+            assert_eq!(status, 400, "{field}: {}", refused.compact());
+            assert_eq!(text(&refused, "code"), code, "{field}");
+        }
+        assert_eq!(m.consumed(), 0);
+        assert!(m.door.engine().spread_instruments().is_empty());
+    }
+
+    #[test]
     fn an_unsigned_listing_is_401() {
         let m = mount();
         let (status, _) = answer(&m, "POST", &list_url(), Some(LISTING), false);

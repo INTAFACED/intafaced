@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { LaunchJourney, LaunchParticipation } from './LaunchRooms';
-import { MiningRooms, RewardsView, SharesView, WorkersView } from './MiningRooms';
+import { MiningRooms, RewardsView, WorkersView } from './MiningRooms';
 import type { Resource } from '../../shared/resource';
 import type { MiningHealth } from './mining-journey';
 import { TestSessionProvider } from '../session';
@@ -23,16 +22,6 @@ const renderMarkup = (node: React.ReactNode) =>
   renderToStaticMarkup(<TestSessionProvider value={{ session: null, userId: null, api: pendingApi }}>{node}</TestSessionProvider>);
 
 describe('rooms with no backing service', () => {
-  it('Launch lays out seven issuer steps and blocks all but the check and the draft', () => {
-    const html = renderMarkup(<LaunchJourney onTab={() => undefined} />);
-    expect((html.match(/depth-step depth-step--/g) ?? []).length).toBe(7);
-    expect((html.match(/depth-step--blocked/g) ?? []).length).toBe(5);
-    expect(html).toContain('Blocked: issuance is on hold');
-  });
-  it('Launch participation reads as unavailable, not zero', () => {
-    const html = renderMarkup(<LaunchParticipation />);
-    expect(html).toContain('Unavailable, not zero');
-  });
   it('Mining overview shows the pool reading, blocks worker registration and points the other steps to their reads', () => {
     const html = renderMarkup(<MiningRooms room="Overview" health={ready(health)} />);
     expect(html).toContain('connections is not configured');
@@ -41,7 +30,7 @@ describe('rooms with no backing service', () => {
     expect(html).not.toContain('no way for customers');
   });
   it('Mining rooms say they are loading, not zero, until the pool answers', () => {
-    for (const room of ['Workers', 'Shares', 'Rewards'] as const) {
+    for (const room of ['Workers', 'Rewards'] as const) {
       const html = renderMarkup(<MiningRooms room={room} health={ready(health)} />);
       expect(html).not.toContain('No records');
     }
@@ -181,26 +170,6 @@ describe('rooms with no backing service', () => {
     );
     expect(none).toContain('No worker name matches this filter');
     expect(none).not.toContain('You have no workers yet');
-  });
-  it('Mining shares add the windows exactly and number them instead of printing ids', () => {
-    const read = {
-      resource: {
-        status: 'ready' as const,
-        data: {
-          asOf: '2026-10-18T03:00:00.000Z',
-          windows: [
-            { windowId: 'win_aaaa1111', acceptedCount: 3, rejectedCount: 1, soloCount: 0, acceptedWeight: '9007199254740993' },
-            { windowId: 'win_bbbb2222', acceptedCount: 2, rejectedCount: 0, soloCount: 0, acceptedWeight: '7' },
-          ],
-        },
-      },
-      reload: () => undefined,
-    };
-    const html = renderMarkup(<SharesView read={read} />);
-    expect(html).toContain('9,007,199,254,741,000');
-    expect(html).toContain('Counted window 1');
-    expect(html).toContain('Counted window 2');
-    expect(html).not.toContain('win_aaaa1111');
   });
   it('Mining rewards show the fee, window size, an estimate labelled as one, and paid credits', () => {
     const ok = <T,>(data: T) => ({ resource: { status: 'ready' as const, data }, reload: () => undefined });

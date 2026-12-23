@@ -5,7 +5,6 @@ export const HOME_LINKS = {
   deposit: '/uc/recharge',
   fundVenue: '/wallet/venue',
   firstTrade: '/trade/buy',
-  academy: '/academy',
   activity: '/money/activity',
   priceAlert: '/notifications?view=alerts',
   inbox: '/notifications',

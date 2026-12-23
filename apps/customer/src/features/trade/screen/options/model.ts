@@ -153,15 +153,6 @@ export function chartGeometry(rows: readonly PayoffRow[], width = 1000, height =
 }
 
 export type PresetId = 'longCall' | 'longPut' | 'straddle' | 'strangle' | 'bullCallSpread' | 'bearPutSpread' | 'ironCondor';
-export const PRESET_IDS: readonly PresetId[] = [
-  'longCall',
-  'longPut',
-  'straddle',
-  'strangle',
-  'bullCallSpread',
-  'bearPutSpread',
-  'ironCondor',
-];
 
 export function buildPreset(id: PresetId, centre: string, step: string): Leg[] | null {
   const c = positive(centre);

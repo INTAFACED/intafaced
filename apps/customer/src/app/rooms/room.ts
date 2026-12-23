@@ -20,6 +20,7 @@ export type Room = {
   ownDesktopFrame?: true;
   returnAfterSignIn?: true;
   publicFrame?: true;
+  gone?: string;
 };
 
 export type Area = 'public' | 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'team' | 'web3';

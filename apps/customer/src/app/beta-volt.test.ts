@@ -131,7 +131,7 @@ describe("the beta's menus", () => {
     }
   });
 
-  it('shows Notices (/notice, /notice/:id, /announcement, /announcement/:id) on the beta while keeping Lab, App and Partner blocked (J-cex-spot-10 #10)', () => {
+  it('shows Notices (/notice, /notice/:id, /announcement, /announcement/:id) on the beta while keeping Lab and Partner blocked (J-cex-spot-10 #10)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
     for (const [, sample] of [
@@ -219,7 +219,7 @@ describe("the beta's menus", () => {
     expect(betaOffFeatureFor('/oauth/authorize')?.id).toBe('oauth-apps');
   });
 
-  it('shows Official channels (/help/official-channels) on the beta while keeping Rulebook and Support chat blocked (J-identity-13 #1)', () => {
+  it('shows Official channels (/help/official-channels) on the beta while keeping the Rulebook blocked (J-identity-13 #1)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
     expect(shownRooms.has('/help/official-channels')).toBe(true);
@@ -229,10 +229,8 @@ describe("the beta's menus", () => {
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/help');
     expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
     expect(searchRooms('help', 'Personal').map((room) => room.path)).toContain('/help');
-    for (const blockedPath of ['/rulebook', '/support/chat']) {
-      expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
-      expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
-    }
+    expect(betaOffFeatureFor('/rulebook')?.id).toBe('owner-blank-pages');
+    expect(isHiddenPath('/rulebook')).toBe(true);
   });
 
   it('shows Platform status (/status) on the beta, the page J-cex-spot-14 #2 to #5 open (#11178)', () => {
@@ -258,8 +256,7 @@ describe("the beta's menus", () => {
     const allRooms = allServices().flatMap((group) => group.rooms.map((room) => room.path));
     for (const path of ['/trade/journal', '/trade/risk/rules', '/help']) expect(allRooms, path).toContain(path);
     expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
-    for (const blockedPath of ['/rulebook', '/support/chat'])
-      expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
+    expect(betaOffFeatureFor('/rulebook')?.id).toBe('owner-blank-pages');
   });
 
   it("keep the app's four places on rooms the beta shows", () => {
@@ -275,18 +272,17 @@ describe("the beta's menus", () => {
     expect(Object.keys(APP_LINKS)).toEqual(['home', 'trade', 'money', 'account']);
     expect(links().filter((href) => isHiddenPath(pathOf(href)))).toEqual([]);
     expect(ACCOUNT_ROWS.filter((href) => isHiddenPath(href))).toEqual([]);
-    expect(['/pay/scheduled', '/trade/news', '/trade/positions', '/pay/team', '/pay/merchant'].filter(isHiddenPath)).toEqual([]);
+    expect(['/pay/scheduled', '/trade/positions', '/pay/team', '/pay/merchant'].filter(isHiddenPath)).toEqual([]);
   });
 });
 
 describe("the beta's menus, by what the build switches on and the account can use (#10300, #10301)", () => {
-  const SWITCHED = ['/pay/scheduled', '/trade/news', '/trade/staking', '/trade/vaults', '/pay/team', '/pay/merchant', '/bank/ramps'];
+  const SWITCHED = ['/pay/scheduled', '/pay/team', '/pay/merchant', '/bank/ramps'];
   const on = () => vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList([...betaScreens.rooms, ...SWITCHED], rooms));
 
-  it('leave out a shown room whose feature this build switches off (#10300: Scheduled payments, News)', () => {
+  it('leave out a shown room whose feature this build switches off (#10300: Scheduled payments)', () => {
     on();
     expect(isHiddenPath('/pay/scheduled')).toBe(true);
-    expect(isHiddenPath('/trade/news')).toBe(true);
     expect(betaOffFeatureFor('/pay/scheduled')?.status).toBe('blocked');
   });
 
@@ -296,22 +292,6 @@ describe("the beta's menus, by what the build switches on and the account can us
     expect(isHiddenPath('/trade/positions')).toBe(true);
     setBetaAccess({ business: false, venue: true });
     expect(isHiddenPath('/trade/positions')).toBe(false);
-  });
-
-  it("leave out Staking and Vaults while the venue offers neither, though the door is on (#10633: Hyperliquid's test network)", () => {
-    on();
-    setBetaAccess({ venue: true });
-    expect(isHiddenPath('/trade/positions')).toBe(false);
-    expect(isHiddenPath('/trade/staking')).toBe(true);
-    expect(isHiddenPath('/trade/vaults')).toBe(true);
-    expect(
-      links()
-        .map(pathOf)
-        .filter((path) => path === '/trade/staking' || path === '/trade/vaults'),
-    ).toEqual([]);
-    setBetaAccess({ venue: true, staking: true });
-    expect(isHiddenPath('/trade/staking')).toBe(false);
-    expect(isHiddenPath('/trade/vaults')).toBe(true);
   });
 
   it('give a personal account no business room, and a business account its rooms (#10301: Team and roles)', () => {
@@ -348,7 +328,7 @@ describe('beta-screens.json, the rooms the launch walks showed (scripts/beta-scr
       suites: [
         {
           specs: [shot('J-a-01 #1 opens the desk', ['/trade/spot/BTC-USDT', '/nowhere'])],
-          suites: [{ specs: [shot('J-b-02 #3 later work', ['/academy']), shot('J-home-ia-02 #1 every door', ['/trade/options'])] }],
+          suites: [{ specs: [shot('J-b-02 #3 later work', ['/learn']), shot('J-home-ia-02 #1 every door', ['/bank/earn'])] }],
         },
       ],
     };

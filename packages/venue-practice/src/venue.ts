@@ -887,9 +887,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const free = min(atLeastZero(now?.free ?? sub(total, inOrders)), atLeastZero(total));
     const locked = sub(total, free);
     const ordered = min(inOrders, atLeastZero(locked));
-    return this.priced(s, [
-      { asset: ASSET, free, locked, total, lockedBy: { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO } },
-    ]);
+    const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
+    const positions = (now?.positions ?? [])
+      .map((p) => this.viewOf(p))
+      .map(({ symbol, side, margin }) => ({ symbol, side, margin }))
+      .sort((a, b) => a.symbol.localeCompare(b.symbol));
+    const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
+    return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }]);
   }
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
@@ -923,7 +927,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const s = this.of(account);
     const now = this.clock();
     const span = Object.hasOwn(RANGE_MS, range) ? RANGE_MS[range] : RANGE_MS.day;
-    const all = this.store.points(s.no, Math.max(0, now.getTime() - span));
+    const since = Math.max(0, now.getTime() - span);
+    // The last point before the range is where it starts, or the range would miss what the first trade in it cost.
+    const all = this.store.points(s.no, since).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
     const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
     const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
     const live = this.riskIn(s);

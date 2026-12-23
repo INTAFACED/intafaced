@@ -12,6 +12,7 @@ import { TestSessionProvider } from '../../session';
 
 const state = vi.hoisted(() => ({
   rows: [] as VenueRead['rows'],
+  staking: { read: false, detail: '' } as VenueRead['staking'],
 }));
 
 vi.mock('./standing-data', async (original) => {
@@ -25,7 +26,7 @@ vi.mock('./standing-data', async (original) => {
           asOf: '2026-11-28T12:00:00.000Z',
           rows: state.rows,
           vaults: { read: true, holdings: { positions: [] } },
-          staking: { read: false, detail: '' },
+          staking: state.staking,
         },
         failure: null,
       },
@@ -155,6 +156,40 @@ describe('Venue locked cell on a phone (#12569)', () => {
     );
     expect(td.querySelectorAll('[data-testid="source-venue-locks"] li')).toHaveLength(1);
   });
+});
+
+// Catches: delegated or unstaking coins left out of the parts, so a person who staked reads that their money doesn't add up.
+it('lists staked, delegated and unstaking coins under Locked, and free plus every locked part makes the total', () => {
+  state.staking = {
+    read: true,
+    asOf: '2026-11-28T12:00:00.000Z',
+    account: { asset: 'HYPE', staked: '5', rewards: { total: '0.25' } } as Extract<VenueRead['staking'], { read: true }>['account'],
+  };
+  const row = {
+    asset: 'HYPE',
+    free: '3',
+    locked: '7',
+    total: '10',
+    withdrawable: '3',
+    split: { inOrders: '1', collateral: '0', stake: '0.5', delegated: '4.5', unstaking: '1' },
+    orders: [],
+  };
+  const partsLine = (rows: VenueRead['rows']) =>
+    renderVenue(rows)?.querySelector('[data-testid="source-venue-staking-parts"]')?.getAttribute('data-adds-up');
+  try {
+    const parts = [...(renderLockedCells([row])[0]?.querySelectorAll('[data-testid="source-venue-split"] li') ?? [])];
+    expect(parts.map((li) => [li.getAttribute('data-part'), li.getAttribute('data-amount')])).toEqual([
+      ['in-orders', '1'],
+      ['collateral', '0'],
+      ['stake', '0.5'],
+      ['delegated', '4.5'],
+      ['unstaking', '1'],
+    ]);
+    expect(partsLine([row])).toBe('true');
+    expect(partsLine([{ ...row, total: '11' }])).toBe('false');
+  } finally {
+    state.staking = { read: false, detail: '' };
+  }
 });
 
 describe('the perp account’s USDC by a name a person understands (#12908)', () => {

@@ -18,6 +18,8 @@ mod bus;
 mod combos;
 #[path = "door_auth.rs"]
 mod door_auth;
+#[path = "door_callers.rs"]
+mod door_callers;
 #[path = "engine.rs"]
 mod engine;
 #[path = "engine_calls.rs"]
@@ -106,8 +108,6 @@ mod venue_doors;
 mod venue_engine;
 #[path = "venue_sessions.rs"]
 mod venue_sessions;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod ported_c_common;

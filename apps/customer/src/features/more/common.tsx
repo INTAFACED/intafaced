@@ -8,11 +8,6 @@ import { Button, Dialog, EmptyState, Failure, Loading } from '../../shared/ui';
 import { renderAuthoredCopy } from '../../shared/i18n';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import { uiDirection } from '../../shared/locale';
-import { voltPartsCopy } from './volt-parts-copy';
-
-const PartsText = voltPartsCopy.Copy;
-
-export { presentActionFailure } from './action-state';
 
 export function Read<T>({
   resource,
@@ -62,62 +57,7 @@ export function Select({
     </label>
   );
 }
-export function TextArea({
-  label,
-  value,
-  onChange,
-  maxLength = 10000,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  maxLength?: number;
-}) {
-  return (
-    <label className="lt-field">
-      <span>{label}</span>
-      <textarea value={value} onChange={(e) => onChange(e.target.value)} maxLength={maxLength} rows={5} />
-    </label>
-  );
-}
-export function Limit({ count, limit, cap, onChange }: { count: number; limit: number; cap: number; onChange: (limit: number) => void }) {
-  if (count < limit) return null;
-  return (
-    <div className="more-continuation">
-      <KitText as="small" variant="label">
-        <PartsText k="showing" />
-        {count}
-        <PartsText k="requestedLimit" />
-        {limit}
-        <PartsText k="atATime" />
-      </KitText>
-      {count >= limit && limit < cap ? (
-        <Button variant="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
-          <PartsText k="showMore" />
-        </Button>
-      ) : count >= cap ? (
-        <KitText as="small" variant="label">
-          <PartsText k="publishedLimit" />
-          {cap}
-          <PartsText k="olderRows" />
-        </KitText>
-      ) : null}
-    </div>
-  );
-}
-export function Details({ items }: { items: readonly [string, ReactNode][] }) {
-  return (
-    <dl className="more-details">
-      {items.map(([label, value], index) => (
-        <div key={index}>
-          <dt>{label}</dt>
-          <dd style={{ minWidth: 0 }}>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-export function PresentedCopy({ value }: { value: Presented<ReactNode> }) {
+function PresentedCopy({ value }: { value: Presented<ReactNode> }) {
   const shown = typeof value === 'function' ? renderAuthoredCopy(value) : { value, language: 'und' };
   return (
     <span lang={shown.language} dir={shown.language === 'und' ? undefined : uiDirection(shown.language)} style={{ display: 'contents' }}>
