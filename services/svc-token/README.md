@@ -7,7 +7,7 @@ Taken out until its room is in the app (project-state decision PR #5314): mintin
 
 - A person stakes, takes back and lists their own stakes with `token:stake` and `token:read`; `accessOf` gives their tier and discount.
 - `feeDiscount.publish` changes the discount ladder: `admin:write`, an approval from a second founder, and the version it replaces.
-- `/internal/stake/:userId` tells svc-trade and svc-academy what somebody has staked. A blank ladder answers with no discount.
+- `/internal/stake/:userId` tells svc-trade what somebody has staked. A blank ladder answers with no discount.
 - The ladder is the owner's value: blank refuses `token.params_unset`, never a default.
 
 ## Events

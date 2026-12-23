@@ -10,7 +10,7 @@ import { WhereTiles } from './WhereTiles';
 
 const AS_OF = '2026-11-28T12:00:00.000Z';
 const PRICES = { published: true, source: 'TEST prices', asOf: AS_OF, test: true, prices: [{ asset: 'USDT', usd: '1' }] } as never;
-const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '' }, staking: { read: false, detail: '' } };
+const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, notOffered: false }, staking: { read: false, detail: '' } };
 
 type Tiles = Parameters<typeof WhereTiles>[0];
 function Draw({

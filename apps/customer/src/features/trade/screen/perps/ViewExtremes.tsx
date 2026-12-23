@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Candle } from '../../../../data/types';
-import { boxColours } from '../../../../shared/box-colours';
+import { boxColours, boxStyle } from '../../../../shared/box-colours';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
@@ -56,7 +56,7 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
     host.element.dataset.viewLow = at?.low.price ?? '';
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const colour = boxColours(host.element)('--lit-text-2') || 'currentColor';
-      context.font = `${PRICE_AXIS_TYPE}px ${getComputedStyle(host.element).fontFamily}`;
+      context.font = `${PRICE_AXIS_TYPE}px ${boxStyle(host.element)('font-family')}`;
       context.textBaseline = 'middle';
       context.strokeStyle = colour;
       context.fillStyle = colour;
