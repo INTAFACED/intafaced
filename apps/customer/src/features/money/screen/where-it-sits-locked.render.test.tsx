@@ -192,6 +192,18 @@ it('lists staked, delegated and unstaking coins under Locked, and free plus ever
   }
 });
 
+// Catches: one open position with two margins on Money, the venue's whole hold above and the position's own figure below (#16855).
+// Both are plain decimals the venue reports, so types and schemas pass, and each place alone looks right.
+it('gives an open position one margin everywhere, and says what the venue keeps back beyond it', () => {
+  const position = { symbol: 'BTC-PERP', side: 'long' as const, margin: '2.35615' };
+  const balance = { asset: 'USDC-PERP', free: '20.179999', total: '24.892299', marginFor: { amount: '4.7123', positions: [position] } };
+  const doc = renderMoney(venueRows([{ ...balance, locked: '4.7123' }], []));
+  const kept = '2.35615 USDC the venue keeps back from withdrawals while a position is open';
+  expect(doc.querySelector('[data-tile="locked"]')?.textContent).toContain(`2.35615 USDC as margin for your BTC-PERP long and ${kept}.`);
+  const lines = [...doc.querySelectorAll('[data-testid="source-venue-positions"] li')].map((li) => li.textContent);
+  expect(lines).toEqual(['BTC-PERP long uses 2.35615 USDC as margin', kept]);
+});
+
 describe('the perp account’s USDC by a name a person understands (#12908)', () => {
   it('the venue’s USDC-PERP row reads as USDC, with Perp account under it', async () => {
     const { balances } = await recordedVenueAccount('J-derivatives-01-hl-venue');
