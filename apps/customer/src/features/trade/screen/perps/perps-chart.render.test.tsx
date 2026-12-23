@@ -625,8 +625,8 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '0 USDC Today']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
+    expect(both('0')).toEqual(['+0.00 USDC', '0.00 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01 USDC', '−0.01 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 
@@ -678,7 +678,7 @@ describe('the perp chart panel', () => {
     const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
     expect(day([yesterday, { at: '2026-12-01T00:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       '+10.00 USDC',
-      '+10 USDC Today',
+      '+10.00 USDC Today',
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not known',

@@ -32,4 +32,11 @@ export function moneyAtCent(money: string): string {
   return written(cents === money ? nearest(money, MILLIONTH) : cents, 2);
 }
 
+/** What a person can still use, cut down to the cent: never more than there is. Less than a cent is written whole. */
+export function moneyDownToCent(money: string): string {
+  if (money.startsWith('-')) return moneyAtCent(money);
+  const units = parseAmount(money);
+  return units < CENT ? moneyAtStep(money) : written(formatAmount((units / CENT) * CENT), 2);
+}
+
 export const moneyAtStep = (money: string): string => written(nearest(money, MILLIONTH), 2);

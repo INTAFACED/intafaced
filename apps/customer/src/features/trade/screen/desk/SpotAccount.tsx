@@ -7,6 +7,7 @@ import { useFreshAsOf } from '../../venue/shared-read';
 import { venueCopy } from '../../venue/venue-copy';
 import { DeskSessionLine } from '../../venue/VenueSession';
 import { useBalance } from '../futures/desk-view';
+import { HeadTitle } from '../perps/HeadTitle';
 import { spotTicketCopy } from './spot-ticket-copy';
 import { VenueWalletRow, flattenSplit, useClock } from './VenueAccountPanel';
 import { spotVenueCopy } from './venue-copy';
@@ -55,17 +56,19 @@ export function SpotAccount({
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
     <section className="spot-account" aria-label={t('Venue account')} data-testid="venue-account" data-access={access}>
-      <div className="account-head">
-        <h2 data-panel-title="">{s('Account')}</h2>
-        <span className="spot-account-keys">
-          <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
-            {t('Deposit')}
-          </Button>
-          <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onWithdraw}>
-            {t('Withdraw')}
-          </Button>
-        </span>
-      </div>
+      <HeadTitle
+        name={s('Account')}
+        keys={
+          <span className="spot-account-keys">
+            <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
+              {t('Deposit')}
+            </Button>
+            <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onWithdraw}>
+              {t('Withdraw')}
+            </Button>
+          </span>
+        }
+      />
       {access ? <p className="account-note">{t(access === 'review' ? 'Venue account review' : 'Venue account verify')}</p> : null}
       {connected ? null : (
         <div className="account-step">
