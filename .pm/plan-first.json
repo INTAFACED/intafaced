@@ -1,431 +1,132 @@
 [
  {
-  "name": "svc-bank-F02",
   "set": "first",
   "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
   "svcs": [
    "svc-bank"
   ],
-  "ids": [
-   "F02",
-   "S26",
-   "S31",
-   "B06",
-   "B26"
-  ],
   "rust": true,
-  "cache": "svc-bank-1"
- },
- {
-  "name": "svc-bank-F09",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-bank"
-  ],
+  "cache": "svc-bank-1",
+  "name": "control-svc-bank",
   "ids": [
-   "F09",
-   "S27",
-   "S32",
-   "B07",
-   "D06"
-  ],
-  "rust": true,
-  "cache": "svc-bank-1"
+   "F01",
+   "R02",
+   "B05"
+  ]
  },
  {
-  "name": "svc-bank-S23",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-bank"
-  ],
-  "ids": [
-   "S23",
-   "S28",
-   "S33",
-   "B09"
-  ],
-  "rust": true,
-  "cache": "svc-bank-1"
- },
- {
-  "name": "svc-bank-S24",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-bank"
-  ],
-  "ids": [
-   "S24",
-   "S29",
-   "S39",
-   "B10"
-  ],
-  "rust": true,
-  "cache": "svc-bank-1"
- },
- {
-  "name": "svc-bank-S25",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-bank"
-  ],
-  "ids": [
-   "S25",
-   "S30",
-   "R08",
-   "B11"
-  ],
-  "rust": true,
-  "cache": "svc-bank-1"
- },
- {
-  "name": "svc-pay-Y05",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-pay"
-  ],
-  "ids": [
-   "Y05",
-   "Y13",
-   "P05",
-   "P08",
-   "P12",
-   "P17"
-  ],
-  "ts": true,
-  "build": "svc-pay",
-  "evm": "true",
-  "java": "false"
- },
- {
-  "name": "svc-pay-Y06",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-pay"
-  ],
-  "ids": [
-   "Y06",
-   "P02",
-   "P06",
-   "P11",
-   "P15"
-  ],
-  "ts": true,
-  "build": "svc-pay",
-  "evm": "true",
-  "java": "false"
- },
- {
-  "name": "svc-identity-X05",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-identity"
-  ],
-  "ids": [
-   "X05",
-   "I05",
-   "I15",
-   "I17",
-   "I19"
-  ],
-  "ts": true,
-  "build": "svc-identity",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-identity-I02",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-identity"
-  ],
-  "ids": [
-   "I02",
-   "I06",
-   "I16",
-   "I18",
-   "I20"
-  ],
-  "ts": true,
-  "build": "svc-identity",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-ledger-N12",
   "set": "first",
   "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
   "svcs": [
    "svc-ledger"
   ],
-  "ids": [
-   "N12",
-   "L04",
-   "L21",
-   "L23"
-  ],
   "rust": true,
-  "cache": "svc-ledger-1"
+  "cache": "svc-ledger-1",
+  "name": "control-svc-ledger",
+  "ids": [
+   "V01",
+   "N15",
+   "L05"
+  ]
  },
  {
-  "name": "svc-ledger-N14",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-ledger"
-  ],
-  "ids": [
-   "N14",
-   "L11",
-   "L22",
-   "L24"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "service-kit-K03",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "service-kit",
-   "svc-ledger"
-  ],
-  "ids": [
-   "K03",
-   "K04",
-   "K05",
-   "K06",
-   "K09",
-   "K11"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "svc-agents-D17",
   "set": "first",
   "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
   "svcs": [
    "svc-agents"
   ],
-  "ids": [
-   "D17",
-   "D18",
-   "G03",
-   "G10"
-  ],
   "rust": true,
-  "cache": "svc-agents-1"
+  "cache": "svc-agents-1",
+  "name": "control-svc-agents",
+  "ids": [
+   "D14",
+   "G01",
+   "G05"
+  ]
  },
  {
-  "name": "svc-edge-E01",
+  "set": "first",
+  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
+  "svcs": [
+   "svc-identity"
+  ],
+  "ts": true,
+  "build": "svc-identity",
+  "evm": "false",
+  "java": "false",
+  "name": "control-svc-identity",
+  "ids": [
+   "X01",
+   "X09",
+   "I04"
+  ]
+ },
+ {
+  "set": "first",
+  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
+  "svcs": [
+   "svc-pay"
+  ],
+  "ts": true,
+  "build": "svc-pay",
+  "evm": "true",
+  "java": "false",
+  "name": "control-svc-pay",
+  "ids": [
+   "U02",
+   "Y04",
+   "Y18"
+  ]
+ },
+ {
   "set": "first",
   "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
   "svcs": [
    "svc-edge"
   ],
-  "ids": [
-   "E01",
-   "E05",
-   "E06",
-   "E07"
-  ],
   "ts": true,
   "build": "svc-edge",
   "evm": "false",
-  "java": "false"
+  "java": "false",
+  "name": "control-svc-edge",
+  "ids": [
+   "Z05",
+   "Z06",
+   "E02"
+  ]
  },
  {
-  "name": "svc-trade-T01",
   "set": "first",
   "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
   "svcs": [
    "svc-trade"
   ],
-  "ids": [
-   "T01",
-   "T03",
-   "T07",
-   "T08"
-  ],
   "ts": true,
   "build": "svc-trade",
   "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-protocol-W04",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-protocol"
-  ],
+  "java": "false",
+  "name": "control-svc-trade",
   "ids": [
-   "W04",
-   "W05",
-   "W08"
-  ],
-  "ts": true,
-  "build": "svc-protocol",
-  "evm": "true",
-  "java": "false"
+   "Z01",
+   "Z03",
+   "T02"
+  ]
  },
  {
-  "name": "svc-token-W10",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-token"
-  ],
-  "ids": [
-   "W10",
-   "W12"
-  ],
-  "ts": true,
-  "build": "svc-token",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-p2p-Z09",
   "set": "first",
   "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
   "svcs": [
    "svc-p2p"
   ],
-  "ids": [
-   "Z09",
-   "Q04"
-  ],
   "ts": true,
   "build": "svc-p2p",
   "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-campaigns-C01",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-campaigns"
-  ],
+  "java": "false",
+  "name": "control-svc-p2p",
   "ids": [
-   "C01",
-   "C02"
-  ],
-  "ts": true,
-  "build": "svc-campaigns",
-  "evm": "true",
-  "java": "false"
- },
- {
-  "name": "svc-ops-O02",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-ops"
-  ],
-  "ids": [
-   "O02",
-   "O03"
-  ],
-  "ts": true,
-  "build": "svc-ops",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-matching-D11",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-matching"
-  ],
-  "ids": [
-   "D11"
-  ],
-  "rust": true,
-  "cache": "rest"
- },
- {
-  "name": "svc-academy-G12",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-academy"
-  ],
-  "ids": [
-   "G12"
-  ],
-  "rust": true,
-  "cache": "svc-academy"
- },
- {
-  "name": "svc-ws-W01",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-ws"
-  ],
-  "ids": [
-   "W01"
-  ],
-  "ts": true,
-  "build": "svc-ws",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-blueprint-W16",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-blueprint"
-  ],
-  "ids": [
-   "W16"
-  ],
-  "ts": true,
-  "build": "svc-blueprint",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-mining-pool-W17",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-mining-pool"
-  ],
-  "ids": [
-   "W17"
-  ],
-  "ts": true,
-  "build": "svc-mining-pool",
-  "evm": "false",
-  "java": "false"
- },
- {
-  "name": "svc-support-Z10",
-  "set": "first",
-  "ref": "3f848fc660cfe37cdebaaf2cf801dd6630151b2f",
-  "svcs": [
-   "svc-support"
-  ],
-  "ids": [
-   "Z10"
-  ],
-  "ts": true,
-  "build": "svc-support",
-  "evm": "false",
-  "java": "false"
+   "Q01",
+   "Q02",
+   "Q03"
+  ]
  }
 ]
