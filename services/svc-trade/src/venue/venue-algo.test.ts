@@ -86,6 +86,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
   let BASE = '';
 
   const account = (who = owner): UserVenueAccount => ({ venueId, owner: who, subAccount: null });
+  const balances = async () => (await sim.balances(account())).value.filter((b) => b.asset === 'USDC' || b.asset === BASE);
   const openOrders = async () => (await sim.openOrders(account())).value.filter((o) => o.symbol === SYM);
   const fillsOf = async (cloid: string | null) =>
     (await sim.fills(account(), new Date(0))).value.filter((x) => x.venueClientOrderId === cloid);
@@ -194,6 +195,49 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     limitPrice: '110',
     clientAlgoId: id('algo'),
     ...over,
+  });
+
+  it('needs the agent permission; then waits for its trigger, amends, is read and cancels, with nothing placed or locked', async () => {
+    expect(await refusedWith(algo.create(person, twap({ triggerPrice: '200', limitPrice: '210' }), 'DE'))).toEqual({
+      code: 'trade.spot_agent_unapproved',
+      status: 409,
+    });
+    expect(store.rows.size).toBe(0);
+    await approveAgent();
+    const before = await balances();
+    const body = twap({ triggerPrice: '200', limitPrice: '210' });
+    const made = await algo.create(person, body, 'DE');
+    expect(made).toMatchObject({
+      kind: 'twap',
+      side: 'buy',
+      totalQty: '3',
+      triggerPrice: '200',
+      awaitingTrigger: true,
+      childrenEmitted: 0,
+      filledQty: '0',
+      status: 'active',
+      state: 'live',
+      restsOn: 'engine',
+      agentPermission: { agentAddress: (await spot.agent(person, owner)).agentAddress },
+    });
+    expect((await algo.create(person, body, 'DE')).id).toBe(made.id);
+    expect(await refusedWith(algo.create(person, { ...body, side: 'sell' }, 'DE'))).toEqual({ code: 'trade.client_order_id_conflict' });
+    expect(store.rows.size).toBe(1);
+
+    expect(await algo.amend(person, made.id, { totalQty: a('2') })).toMatchObject({ totalQty: '2', state: 'live', awaitingTrigger: true });
+    expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('4') }))).toEqual({ code: 'trade.amend_qty_up' });
+    expect(await algo.amend(person, made.id, { triggerPrice: a('190') })).toMatchObject({ triggerPrice: '190', totalQty: '2' });
+
+    clock += 5 * MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ awaitingTrigger: true, childrenEmitted: 0, state: 'live', status: 'active' });
+
+    expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled', state: 'canceled', childrenEmitted: 0 });
+    expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('1') }))).toEqual({ code: 'trade.algo_bad_state' });
+    expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled' });
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await openOrders()).toEqual([]);
+    expect(await balances()).toEqual(before);
   });
 
   it('once the trigger is reached, sends each slice once on its interval under the agent key, and ends effective', async () => {
@@ -334,5 +378,19 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0 });
     expect(failed.failure).toBe('your account is frozen, so our engine sent no order');
     expect(await openOrders()).toEqual([]);
+  });
+
+  it('refuses by name what it does not run, what it cannot judge and what the account cannot cover', async () => {
+    await approveAgent();
+    expect(await refusedWith(algo.create(person, twap({ kind: 'vwap' }), 'DE'))).toEqual({ code: 'trade.algo_kind_not_built' });
+    expect(await refusedWith(algo.create(person, twap({ triggerPrice: '100' }), 'DE'))).toEqual({ code: 'trade.algo_invalid_schedule' });
+    expect(await refusedWith(algo.create(person, twap({ limitPrice: '100000000' }), 'DE'))).toEqual({
+      code: 'trade.algo_insufficient_balance',
+    });
+    expect(await refusedWith(algo.create(person, twap({ symbol: 'NOPE-USDC' }), 'DE'))).toEqual({ code: 'trade.market_not_found' });
+    expect(await refusedWith(algo.amend(person, '00000000-0000-4000-8000-000000000000', { totalQty: a('1') }))).toEqual({
+      code: 'trade.algo_not_found',
+    });
+    expect(store.rows.size).toBe(0);
   });
 });

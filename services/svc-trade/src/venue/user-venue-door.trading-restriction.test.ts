@@ -96,14 +96,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
   }
   const keyed = () => `order:${owner}:btc-usdc:r${++n}`;
 
-  it('only an order that adds exposure is checked', () => {
-    expect(addsExposure(order())).toBe(true);
-    expect(addsExposure(order({ reduceOnly: true }))).toBe(false);
-    expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true }), order()] } as never)).toBe(true);
-    expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true })] } as never)).toBe(false);
-    expect(addsExposure({ kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k' })).toBe(false);
-  });
-
   it('refuses a new order by name while restricted: nothing prepared, stored or sent', async () => {
     const restriction = new MemoryTradingRestrictionRead();
     restriction.restrictedUsers.add(USER);
@@ -215,6 +207,61 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const approved = await d.submit(withFam, afterLift.actionKey, await sign(afterLift.prepared));
     expect(approved.outcome).toMatchObject({ definite: true, accepted: true });
   });
+
+  it('only an order that adds exposure is checked', () => {
+    expect(addsExposure(order())).toBe(true);
+    expect(addsExposure(order({ reduceOnly: true }))).toBe(false);
+    expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true }), order()] } as never)).toBe(true);
+    expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true })] } as never)).toBe(false);
+    expect(addsExposure({ kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k' })).toBe(false);
+  });
+
+  it('uses the live rank fee discount carried on the trading restriction read without a second rank call', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    restriction.rankFeeDiscountBps.set(USER, 5000);
+    let rankCalls = 0;
+    const builder = { address: '0x0000000000000000000000000000000000000001', feeBps: a('0.4') };
+    const d = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }) as never,
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: noStepUp,
+      builder,
+      now: () => new Date(TEST_NOW_MS),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      ordersPageMax: 50,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      tradingRestriction: restriction,
+      feeDiscounts: {
+        rankBps: async () => {
+          rankCalls++;
+          return 2500;
+        },
+        coupons: null,
+      },
+    });
+    const approve = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: a('0.5') },
+      actionKey: `approve-builder:${USER}:restriction-rank`,
+    });
+    await d.submit(principal, approve.actionKey, await sign(approve.prepared));
+    const sell = () => order({ side: 'sell', price: a('90000'), clientOrderKey: keyed() });
+    const prepared = await d.prepare(principal, { owner, signer, intent: sell() });
+    expect(rankCalls).toBe(0);
+    expect(prepared.prepared.intent.kind).toBe('place_order');
+    if (prepared.prepared.intent.kind === 'place_order') {
+      expect(prepared.prepared.intent.builderFee?.feeBps).toBe(a('0.2'));
+    }
+    restriction.rankFeeDiscountBps.delete(USER);
+    const fallback = await d.prepare(principal, { owner, signer, intent: sell() });
+    expect(rankCalls).toBe(1);
+    if (fallback.prepared.intent.kind === 'place_order') {
+      expect(fallback.prepared.intent.builderFee?.feeBps).toBe(a('0.3'));
+    }
+  });
 });
 
 describe("identity's trading restriction read", () => {
@@ -228,6 +275,16 @@ describe("identity's trading restriction read", () => {
     });
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('asks the record path for the person once and answers its restricted flag, self-freeze flag, email proof and optional rank discount', async () => {
+    const asked: string[] = [];
+    const read = reading((url) => {
+      asked.push(url);
+      return json({ userId: ID, restricted: true, selfFrozen: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
+    });
+    expect(await read.read(ID)).toEqual({ restricted: true, selfFrozen: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
+    expect(asked).toEqual([`http://identity.test/internal/trading-restriction/${ID}`]);
+  });
 
   it('a refusal, an answer for another person, or a reply off the record is unavailable, never unrestricted', async () => {
     await expect(
