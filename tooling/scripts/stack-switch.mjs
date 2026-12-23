@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const WARM_START = fileURLToPath(new URL('./warm-start.mjs', import.meta.url));
+// Not as an argument: the stack's tools know a service by the exact command it runs.
+const WARM_OPTIONS = `--import ${new URL('./warm-start.mjs', import.meta.url).href}`;
 
 const isCode = (name) => !/\.(map|d\.ts|tsbuildinfo)$/.test(name) && !/\.test\.m?js$/.test(name);
 
@@ -75,19 +75,21 @@ const poll = async (what, ms, done) => {
 /**
  * Moves `parts` (in their start order) from the version that runs to the one that lies beside it. The new processes load first,
  * while the old ones serve. Then `pause` shuts the door, the first part of `drain` stops and so finishes what it was asked,
- * every other old process stops, `migrate` runs, and the new ones are let in. No old part ever runs next to a new one.
+ * every other old process stops, the `steps` (processes that change the tables and end) run, and the new ones are let in. No old
+ * part ever runs next to a new one.
  */
-export async function switchParts(parts, { dir, spawn, alive, stop, keep, pause, migrate, healthy, drain, loadMs = 240_000 }) {
+export async function switchParts(
+  parts,
+  { dir, spawn, alive, stop, keep, pause, gone = [], steps = [], migrated, healthy, drain, loadMs = 240_000 },
+) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const at = (part) => path.join(dir, part.name);
-  const loading = parts.filter((part) => !part.rust);
+  const loading = [...steps, ...parts].filter((part) => !part.rust);
   const started = new Map();
   let shut = false;
   try {
-    for (const part of loading) {
-      const [node, ...entry] = part.argv;
-      started.set(part, spawn(part, [node, '--import', WARM_START, ...entry], { ...part.env, STACK_WARM_AT: at(part) }));
-    }
+    for (const part of loading)
+      started.set(part, spawn(part, part.argv, { ...part.env, NODE_OPTIONS: WARM_OPTIONS, STACK_WARM_AT: at(part) }));
     for (const part of loading)
       await poll(`${part.name}: loading the new version`, loadMs, () => {
         if (!alive(started.get(part))) throw new Error(`${part.name}: the new version ended while it loaded`);
@@ -97,11 +99,13 @@ export async function switchParts(parts, { dir, spawn, alive, stop, keep, pause,
     const t0 = Date.now();
     await pause();
     for (const part of parts.filter((p) => p.name === drain)) await stop(part);
-    await Promise.all(parts.filter((p) => p.name !== drain).map(stop));
-    await migrate();
+    await Promise.all([...parts.filter((p) => p.name !== drain), ...gone].map(stop));
+    const run = (part) => (part.rust ? started.set(part, spawn(part, part.argv, part.env)) : fs.writeFileSync(`${at(part)}.go`, ''));
+    steps.forEach(run);
+    for (const step of steps) await poll(`${step.name}: changing the tables`, loadMs, () => !alive(started.get(step)));
+    await migrated();
     const letIn = async (part) => {
-      if (part.rust) started.set(part, spawn(part, part.argv, part.env));
-      else fs.writeFileSync(`${at(part)}.go`, '');
+      run(part);
       keep(part, started.get(part));
       await healthy(part, started.get(part));
     };

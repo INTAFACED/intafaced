@@ -44,7 +44,7 @@ export const activityDeskCopy = defineCopy('money.activity-desk', {
   'Same coin in': 'Same coin, {coin}',
   'Open full record': 'Open the full record',
   'Every trade in': 'Every {coin} trade',
-  'Some sources unread': 'Some sources couldn’t be read, so totals cover only the rows read.',
+  'Some sources unread': 'Couldn’t read everything from: {places}. Only what was read is counted.',
   'Month words': 'Money in, out and fees across every source read this month.',
   'Month unreported': 'The venue didn’t report some amounts this month, so money in and out aren’t known. Each row says which.',
   'Not connected': 'Connect your wallet to count money in, out and fees.',

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { BANK_ACTIVITY_NOTES } from '@intafaced/contracts/bank-activity-procedures';
 import { Grid, PageHead, Pane, Skel, useAppProduct, Workspace } from '@intafaced/ui/app';
+import { classifyRefusal } from '../../../data/refusal-codes';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
@@ -12,11 +13,11 @@ import { ActivityBoard, type BoardRead } from './ActivityBoard';
 import { useActivityScope } from './ActivityNoteField';
 import { ActivityView } from './ActivityViews';
 import { activityCsv, sourceCsv, sourceCsvCount } from './activity-csv';
-import { ledgerEntries, sourceEntries, type Entry } from './activity-entries';
+import { ledgerEntries, PLACE, sourceEntries, type Entry } from './activity-entries';
 import { askedOfTheBank, NO_FILTERS, serverOptions, type ActivityFilters } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
 import { previousActivity, rememberActivity, type ActivityVisit } from './activity-return';
-import { useActivityReading } from './activity-reading';
+import { useActivityReading, type Part } from './activity-reading';
 import { fillFromSearch, groupActivityPages, lineGroups, titleOf, viewFromSearch } from './activity-view';
 import { moneyCopy } from './copy';
 import { useActivity, type ActivityItem } from './deps';
@@ -113,6 +114,12 @@ function DeskReading({ mode }: { mode: VenueMode }) {
   );
 }
 
+/** A spending account that waits for verification isn't open yet, so nothing of it went unread. */
+const wentUnread = (part: Part): boolean =>
+  part.state === 'unread' ||
+  (part.state === 'read' && part.missing === true) ||
+  (part.state === 'refused' && classifyRefusal(part.code) !== 'verify');
+
 type Page = {
   search: string;
   filters: ActivityFilters;
@@ -169,6 +176,7 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
           ? 'ready'
           : 'unread',
     refused,
+    unread: (['wallet', 'venue', 'partner'] as const).filter((id) => wentUnread(reading.parts[id])).map((id) => PLACE[id]),
     part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
     retry: reading.retry,
     feed: reading.bank.status === 'ready' && reading.parts.partner.state === 'read' ? reading.bank.data : null,
@@ -235,6 +243,7 @@ function LedgerActivity({ search, filters, onFilters, ...visit }: Page) {
           : activity.status === 'refused'
             ? { refused: activity.code }
             : 'ready',
+    unread: [],
     part: false,
     retry: activity.status === 'error' ? activity.retry : () => undefined,
     feed,

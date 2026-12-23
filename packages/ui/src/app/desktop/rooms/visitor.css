@@ -5,10 +5,14 @@
  */
 @media (min-width: 1024px) {
   .vm-strip {
-    padding: var(--app-sp-2) var(--app-pad);
+    padding: var(--app-sp-2) var(--app-portfolio-pad);
   }
   .vm-chart .app-foil {
     block-size: calc(var(--app-chart-h-l) * 1.5);
+  }
+  .vm-chart .app-key--quiet {
+    block-size: var(--app-portfolio-row);
+    min-block-size: var(--app-portfolio-row);
   }
   .vm-nohistory {
     display: flex;

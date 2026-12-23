@@ -707,6 +707,9 @@
     block-size: var(--app-row-2);
     padding-block: var(--app-sp-1);
   }
+  .pp-board .app-table .app-door {
+    min-block-size: var(--app-sp-5);
+  }
   .pp-board .app-table__two {
     display: grid;
     gap: var(--app-sp-1);
@@ -716,6 +719,35 @@
     padding-inline: var(--app-portfolio-pad);
   }
 
+  .pp-currencies {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--app-row-1) * 5), 1fr));
+    gap: var(--app-sp-1) var(--app-sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .pp-currencies li {
+    display: grid;
+    grid-template-columns: calc(var(--app-sp-6) + var(--app-sp-1)) minmax(0, 1fr);
+  }
+  .pp-currencies b {
+    color: var(--app-text-1);
+  }
+  .pp-safe {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pp-safe > li {
+    padding-block: var(--app-sp-2);
+    border-block-start: var(--app-hairline) solid var(--app-grid-line);
+    color: var(--app-text-2);
+    line-height: var(--app-lh-label);
+  }
   .pp-how .app-rows {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

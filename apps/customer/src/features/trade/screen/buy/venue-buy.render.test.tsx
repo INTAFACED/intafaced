@@ -89,6 +89,7 @@ beforeEach(() => {
   world.venue = 'on';
   world.signedIn = true;
   snapshots.clear();
+  snapshots.set('venue-market-states', { status: 'ready', data: { value: { markets: [] } }, asOf: TEST_NOW_MS });
   world.balances = [{ asset: 'USDC', free: '25', locked: '0', total: '25' }];
   rest.fn = () => new Promise(() => undefined);
 });
