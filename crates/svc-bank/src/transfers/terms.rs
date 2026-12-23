@@ -321,4 +321,17 @@ pub fn publish(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
+    use super::*;
+    use service_kit::time::js_date;
+
+    #[test]
+    fn the_day_starts_at_midnight_utc() {
+        let now = js_date("2026-03-01T23:59:59.999Z").unwrap();
+        assert_eq!(utc_day_start(now).iso(), "2026-03-01T00:00:00.000Z");
+        let before_epoch = js_date("1969-12-31T12:00:00.000Z").unwrap();
+        assert_eq!(
+            utc_day_start(before_epoch).iso(),
+            "1969-12-31T00:00:00.000Z"
+        );
+    }
 }
