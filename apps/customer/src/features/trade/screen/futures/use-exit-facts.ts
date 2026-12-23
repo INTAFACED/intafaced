@@ -8,6 +8,7 @@ import { closableSize, exitOf, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { targetSize, type TakeShare } from './point-price';
 import { onTheWay } from './pointed-path';
+import { sameJudgement } from './stop-cover';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
@@ -74,6 +75,7 @@ export function useExitFacts(
       samePrice(was.size, is.size) &&
       samePrice(was.entryPrice, is.entryPrice) &&
       samePrice(reviewed.size, now.value.size) &&
+      sameJudgement(was, is, to) &&
       countedIn(reviewed) === countedIn(now.value) &&
       (wasOrder === null ||
         (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&

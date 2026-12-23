@@ -877,6 +877,23 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect([createProtection, submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0, 0]);
   });
 
+  // Catches: a stop behind the liquidation armed or moved here as if it protected; this window has reviews of its own.
+  it('a stop the liquidation comes before says so in the review of a new one and of a moved one', async () => {
+    const says = (review: string) => host.querySelector(`[data-testid="${review}"] [data-testid="late-stop"]`)?.textContent ?? null;
+    held.position = { ...POSITION, liquidationPrice: { known: true, value: '2000' } };
+    show();
+    await armStop('1900');
+    expect(says('protect-arm-review')).toContain('1,900 is at or below the estimated liquidation price, 2,000');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
+    await armStop('2100');
+    expect(says('protect-arm-review')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
+    type('New trigger price', '1900');
+    await press('Move');
+    await flush();
+    expect(says('protect-move-review')).toContain('1,900 is at or below the estimated liquidation price, 2,000');
+  });
+
   // Catches: a stop armed for the size that was reviewed after the position was partly closed.
   it('a position that changed since the review is shown again, and only the second Confirm sends', async () => {
     show();
@@ -886,6 +903,10 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(createProtection).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(line('protect-arm-review', 'position')).toBe('0.1');
+    held.position = { ...POSITION, size: '0.1', liquidationPrice: { known: true, value: '2450' } };
+    await confirm('Confirm exit order');
+    expect(createProtection, 'the liquidation moved past the stop').not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="protect-arm-review"] [data-testid="late-stop"]')).not.toBeNull();
     await confirm('Confirm exit order');
     expect(createProtection).toHaveBeenCalledTimes(1);
   });

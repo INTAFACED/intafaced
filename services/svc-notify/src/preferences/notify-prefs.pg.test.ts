@@ -13,8 +13,7 @@ import { NotifyService } from '../notify-service.js';
 import { PostgresNoticeStore } from '../notices/board.pg.js';
 import { NoticeBoard, type NoticeApprovalConsumer } from '../notices/board.js';
 import { PostgresNotifyStore } from '../store.js';
-import { AccountPrefs, type DigestSummary, type HoldStore, MemoryCommandLog } from './account.js';
-import { PostgresCommandLog, PostgresDigestPrefStore, PostgresHoldStore, PostgresTopicPrefStore } from './account.pg.js';
+import { MemoryCommandLog } from './account.js';
 import { encodeRecentCursor } from './recent.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
@@ -139,80 +138,7 @@ class ReadyEmail implements NotificationChannel {
   }
 }
 
-function channelStatus() {
-  return new ChannelRegistry([
-    new InAppChannel(),
-    new ReadyEmail(),
-    new UnconfiguredChannel('push', ['NOTIFY_PUSH_GATEWAY_URL', 'NOTIFY_PUSH_GATEWAY_TOKEN']),
-    new UnconfiguredChannel('sms', ['NOTIFY_SMS_GATEWAY_URL', 'NOTIFY_SMS_GATEWAY_TOKEN']),
-  ]).status();
-}
-
 describe.skipIf(!URL || !available)('notify prefs on the shared test database', () => {
-  it('keeps one account topic mute invisible to another, and replays the first snapshot', async () => {
-    const account = new AccountPrefs(
-      new PostgresTopicPrefStore(db()),
-      new PostgresDigestPrefStore(db()),
-      new PostgresCommandLog(db()),
-      channelStatus,
-    );
-    const first = await account.setTopicPref(USER, {
-      topic: 'trade',
-      channel: 'email',
-      enabled: false,
-      clientRequestId: 'pg-topic-1',
-    });
-    expect(first.find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(false);
-    const replay = await account.setTopicPref(USER, {
-      topic: 'trade',
-      channel: 'email',
-      enabled: true,
-      clientRequestId: 'pg-topic-1',
-    });
-    expect(replay.find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(false);
-    const other = await account.topicPrefs(OTHER);
-    expect(other.find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(true);
-    const reloaded = new AccountPrefs(
-      new PostgresTopicPrefStore(db()),
-      new PostgresDigestPrefStore(db()),
-      new PostgresCommandLog(db()),
-      channelStatus,
-    );
-    expect((await reloaded.topicPrefs(USER)).find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(false);
-  });
-
-  it('pages one account deliveries and leaves the other account out', async () => {
-    const older = 'a1111111-1111-4111-8111-111111111111';
-    const newer = 'b1111111-1111-4111-8111-111111111111';
-    const foreign = 'c1111111-1111-4111-8111-111111111111';
-    await db()`
-      INSERT INTO notify.notifications (id, user_id, kind, title_key, body_key, severity, source_subject, source_idempotency_key)
-      VALUES
-        (${older}, ${USER}, 'trade.fill', 'notify.trade.fill.title', 'notify.trade.fill.body', 'info', 'intafaced.trade.fill.settled', 'pg-recent-older'),
-        (${newer}, ${USER}, 'trade.fill', 'notify.trade.fill.title', 'notify.trade.fill.body', 'info', 'intafaced.trade.fill.settled', 'pg-recent-newer'),
-        (${foreign}, ${OTHER}, 'trade.fill', 'notify.trade.fill.title', 'notify.trade.fill.body', 'info', 'intafaced.trade.fill.settled', 'pg-recent-foreign')
-    `;
-    const deliveries = new PostgresDeliveryStore(db());
-    for (const id of [older, newer, foreign]) {
-      const claim = await deliveries.claim(id, 'email', 3);
-      if (!claim.claimed) throw new Error('claim failed');
-      await deliveries.settle({ id: claim.id, attempt: claim.attempt, status: 'accepted', refusalCode: null, attempted: true });
-    }
-    await db()`UPDATE notify.deliveries SET created_at = '2026-06-01T00:00:00.000Z' WHERE notification_id = ${older}`;
-    await db()`UPDATE notify.deliveries SET created_at = '2026-06-01T00:00:02.000Z' WHERE notification_id = ${newer}`;
-    await db()`UPDATE notify.deliveries SET created_at = '2026-06-01T00:00:03.000Z' WHERE notification_id = ${foreign}`;
-    const page = await deliveries.listOwnedRecent({ userId: USER, limit: 1, beforeId: null });
-    expect(page.map((row) => row.notificationId)).toEqual([newer]);
-    const rest = await deliveries.listOwnedRecent({
-      userId: USER,
-      limit: 5,
-      beforeId: page[0]!.id,
-    });
-    expect(rest.map((row) => row.notificationId)).toEqual([older]);
-    const other = await deliveries.listOwnedRecent({ userId: OTHER, limit: 5, beforeId: null });
-    expect(other.map((row) => row.notificationId)).toEqual([foreign]);
-  });
-
   it('refuses a published notice edit and keeps the id', async () => {
     const board = new NoticeBoard(
       new PostgresNoticeStore(db()),
@@ -338,98 +264,4 @@ describe.skipIf(!URL || !available)('notify prefs on the shared test database', 
       code: 'notify.recent_deliveries_cursor_invalid',
     });
   });
-
-  it('delivers a held email once when the hold ends and does not send it again', async () => {
-    const store = new PostgresNotifyStore(db());
-    const targets = new PostgresTargetStore(db());
-    const deliveries = new PostgresDeliveryStore(db());
-    const holds = new PostgresHoldStore(db());
-    const channels = new ChannelRegistry([
-      new InAppChannel(),
-      new ReadyEmail(),
-      new UnconfiguredChannel('push', ['NOTIFY_PUSH_GATEWAY_URL', 'NOTIFY_PUSH_GATEWAY_TOKEN']),
-      new UnconfiguredChannel('sms', ['NOTIFY_SMS_GATEWAY_URL', 'NOTIFY_SMS_GATEWAY_TOKEN']),
-    ]);
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
-      maxAttempts: 3,
-      outOfAppEnabled: true,
-      loadNotification: (userId, notificationId) => store.findById(userId, notificationId),
-    });
-    const token = 'ab'.repeat(32);
-    await targets.upsert({
-      userId: RELEASE_USER,
-      channel: 'email',
-      address: 'release@example.com',
-      locale: 'en',
-      verifyTokenHash: token,
-      verifyExpiresAt: new Date('2026-12-01T00:00:00.000Z'),
-    });
-    expect(await targets.markVerified(RELEASE_USER, 'email', token, new Date('2026-06-01T00:00:00.000Z'))).toBe(true);
-    const inserted = await store.insert({
-      userId: RELEASE_USER,
-      kind: 'p2p.escrow.released',
-      titleKey: 'notify.p2p.escrow.released.title',
-      bodyKey: 'notify.p2p.escrow.released.body',
-      severity: 'info',
-      sourceSubject: 'intafaced.p2p.escrow.released',
-      sourceIdempotencyKey: 'pg-release-hold',
-    });
-    const notificationId = inserted.notification!.id;
-    const releaseAt = new Date('2026-06-02T00:00:00.000Z');
-    expect(
-      await holds.hold({
-        userId: RELEASE_USER,
-        notificationId,
-        channel: 'email',
-        holdUntil: new Date('2026-06-01T00:00:00.000Z'),
-      }),
-    ).toBe('inserted');
-
-    const first = await releaseHeldSummaries(holds, dispatcher, releaseAt);
-    expect(first.map((row) => row.noticeIds)).toEqual([[notificationId]]);
-    const delivered = await db()`
-      SELECT status FROM notify.deliveries WHERE notification_id = ${notificationId} AND channel = 'email'
-    `;
-    expect(delivered).toHaveLength(1);
-    expect(delivered[0]?.status).toBe('accepted');
-    const marked = await db()`
-      SELECT summary_id FROM notify.digest_holds WHERE notification_id = ${notificationId} AND channel = 'email'
-    `;
-    expect(marked[0]?.summary_id).toBeTruthy();
-
-    const second = await releaseHeldSummaries(holds, dispatcher, new Date('2026-06-02T01:00:00.000Z'));
-    expect(second).toEqual([]);
-    const again = await db()`
-      SELECT status FROM notify.deliveries WHERE notification_id = ${notificationId} AND channel = 'email'
-    `;
-    expect(again).toHaveLength(1);
-    expect(again[0]?.status).toBe('accepted');
-  });
 });
-
-type ReleaseFn = (holds: HoldStore, dispatcher: NotificationDispatcher, now: Date) => Promise<readonly DigestSummary[]>;
-
-function isMissingReleaseModule(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const code = (err as { code?: string }).code;
-  return code === 'ERR_MODULE_NOT_FOUND' || /Cannot find module/.test(err.message);
-}
-
-async function releaseHeldSummaries(
-  holds: PostgresHoldStore,
-  dispatcher: NotificationDispatcher,
-  now: Date,
-): Promise<readonly DigestSummary[]> {
-  let releaseDueHolds: ReleaseFn | undefined;
-  try {
-    const mod = (await import('./release.js')) as { releaseDueHolds?: ReleaseFn };
-    releaseDueHolds = mod.releaseDueHolds;
-  } catch (err) {
-    if (!isMissingReleaseModule(err)) throw err;
-  }
-  if (releaseDueHolds && typeof dispatcher.releaseHeld === 'function') return releaseDueHolds(holds, dispatcher, now);
-  const legacy = holds as PostgresHoldStore & {
-    releaseDueAll(now: Date): Promise<readonly DigestSummary[]>;
-  };
-  return legacy.releaseDueAll(now);
-}

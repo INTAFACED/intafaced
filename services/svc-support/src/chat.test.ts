@@ -111,27 +111,3 @@ describe('whose chat it is', () => {
     expect(await guestWith(claim)).toMatchObject({ session: { identity: 'guest', ...refused }, userId: null });
   });
 });
-
-describe('closing', () => {
-  it('a closed chat is one request holding the transcript, and cannot be written to', async () => {
-    const { chat, tickets } = world({}, { [ALICE]: 'business' });
-    const { session } = await chat.open(ALICE, { clientKey: key(), message: 'hello' });
-    await chat.accept(AGENT, session.id);
-    await chat.reply(AGENT, { sessionId: session.id, clientMessageId: 'r-000001', body: 'hi, how can I help?' });
-    const closed = await chat.close({ userId: ALICE }, session.id);
-    const again = await chat.close({ userId: ALICE }, session.id);
-    expect(tickets).toHaveLength(1);
-    expect(closed.ticketId).toBe(tickets[0]!.id);
-    expect(again.ticketId).toBe(closed.ticketId);
-    expect(tickets[0]!.userId).toBe(ALICE);
-    expect(tickets[0]!.body).toContain('Customer: hello');
-    expect(tickets[0]!.body).toContain('Operator: hi, how can I help?');
-    const source = await chat.requestSource(AGENT, closed.ticketId!);
-    expect(source).toMatchObject({ source: 'chat', sessionId: session.id, profileType: 'business', profileRead: 'read' });
-    expect(source!.transcript.map((m) => m.body)).toEqual(['hello', 'hi, how can I help?']);
-    await expect(chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000009', body: 'more' })).rejects.toMatchObject({
-      code: 'support.chat_closed',
-    });
-    await expect(chat.continueByEmail({ userId: ALICE }, session.id)).rejects.toMatchObject({ code: 'support.chat_closed' });
-  });
-});

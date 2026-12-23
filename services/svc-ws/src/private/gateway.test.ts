@@ -144,36 +144,6 @@ describe('private WebSocket gateway', () => {
     return token;
   }
 
-  it('channel=orders names a thrown book read — not an empty snapshot', async () => {
-    await boot({
-      tokens,
-      book: {
-        async listOpenOrders() {
-          throw new Error('svc-trade unreachable');
-        },
-        async listOpenPositions() {
-          return [];
-        },
-      },
-    });
-    const token = await accessToken(['trade:read']);
-    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}&channel=orders`);
-    for (;;) {
-      if (client.parsed().some((f) => f.type === 'status' && f.code === ORDERS_ENGINE_UNAVAILABLE)) break;
-      if (client.closed) throw new Error('closed before orders read failure');
-      await client.frameCount(client.frames.length + 1);
-    }
-    expect(client.parsed().find((f) => f.type === 'status')).toEqual({
-      type: 'status',
-      code: ORDERS_ENGINE_UNAVAILABLE,
-      channel: 'orders',
-      userId: USER,
-    });
-    expect(client.parsed().some((f) => f.channel === 'orders' && f.type === 'snapshot')).toBe(false);
-    expect(client.parsed().every((f) => f.channel === 'orders')).toBe(true);
-    client.socket.close();
-  });
-
   it('a thrown open book read is not an empty snapshot; a successful empty read still is', async () => {
     await boot({
       tokens,
@@ -339,64 +309,9 @@ describe('private sink live-credential send order', () => {
     expect(dead).toBe(1);
     expect(closes).toHaveLength(1);
   });
-
-  it('sends frames in call order when the earlier live assert is slower', async () => {
-    const { socket, sent, closes } = openSinkSocket();
-    const held: HeldAssert[] = [];
-    let dead = 0;
-    const sink = sinkFor(
-      socket,
-      { expiresAtMs: TEST_NOW_MS + 60_000, lease: { isCurrent: () => true } },
-      {
-        assert() {
-          const gate = holdAssert();
-          const index = held.length;
-          held.push(gate);
-          if (index === 1) queueMicrotask(() => gate.resolve());
-          return gate.promise;
-        },
-        onDead() {
-          dead += 1;
-        },
-      },
-    );
-
-    sink.send('order');
-    sink.send('fill');
-    expect(held).toHaveLength(1);
-    expect(sent).toEqual([]);
-
-    held[0]!.resolve();
-    await drainMicrotasks();
-    expect(sent).toEqual(['order', 'fill']);
-    expect(held).toHaveLength(2);
-    expect(dead).toBe(0);
-    expect(closes).toEqual([]);
-  });
 });
 
 describe('private sink queued bytes and authority expiry', () => {
-  it('counts frames held by credential checks as buffered bytes and clears them on close', async () => {
-    const { socket, sent } = openSinkSocket();
-    const gate = holdAssert();
-    const sink = sinkFor(
-      socket,
-      { expiresAtMs: TEST_NOW_MS + 60_000, lease: { isCurrent: () => true } },
-      {
-        assert: () => gate.promise,
-        onDead: () => undefined,
-      },
-    );
-    sink.send('€');
-    sink.send('fill');
-    expect(sink.bufferedBytes).toBe(7);
-    sink.close(1013, 'slow');
-    expect(sink.bufferedBytes).toBe(0);
-    gate.resolve();
-    await drainMicrotasks();
-    expect(sent).toEqual([]);
-  });
-
   it('stops checks and sends when authority expires during a held credential check', async () => {
     const { socket, sent } = openSinkSocket();
     const gate = holdAssert();

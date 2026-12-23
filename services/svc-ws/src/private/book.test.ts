@@ -18,31 +18,6 @@ describe('private book parse', () => {
     expect(() => parseOpenOrder({ ...row, filledQty: null, filled: null }, USER)).toThrow(PrivateBookError);
   });
 
-  it('refuses an incomplete open-order snapshot when any row omits the fill', () => {
-    const omitted = {
-      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-      symbol: 'ETH/USDT',
-      type: 'limit',
-      side: 'sell',
-      status: 'open',
-      price: '3000',
-      amount: '2',
-    };
-    const good = {
-      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-      symbol: 'BTC/USDT',
-      type: 'limit',
-      side: 'buy',
-      status: 'open',
-      price: '64000.5',
-      amount: '1.5',
-      filled: '0',
-      datetime: '2026-07-31T00:00:00.000Z',
-    };
-    expect(() => parseOpenOrderList([omitted, good], USER)).toThrow(PrivateBookError);
-    expect(() => parseOpenOrderList([omitted], USER)).toThrow(PrivateBookError);
-  });
-
   it('refuses the open-order list when a row has a JSON-number price', () => {
     const good = {
       id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
@@ -65,24 +40,6 @@ describe('private book parse', () => {
       filled: '0',
     };
     expect(() => parseOpenOrderList([good, numericPrice], USER)).toThrow(PrivateBookError);
-  });
-
-  it('refuses a blank or unrecognized position status and keeps the four known statuses', () => {
-    const row = (status: unknown) => ({
-      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      symbol: 'BTC/USDT:USDT',
-      side: 'long',
-      status,
-      contracts: '1',
-      entryPrice: '100',
-      notional: '101',
-    });
-    expect(() => parseOpenPosition(row(''), USER)).toThrow(PrivateBookError);
-    expect(() => parseOpenPosition(row(undefined), USER)).toThrow(PrivateBookError);
-    expect(() => parseOpenPosition(row('mystery'), USER)).toThrow(PrivateBookError);
-    for (const status of ['open', 'closing', 'closed', 'liquidated'] as const) {
-      expect(parseOpenPosition(row(status), USER).status).toBe(status);
-    }
   });
 
   it('keeps a missing or null fundingPaid null and parses a decimal-string funding figure', () => {

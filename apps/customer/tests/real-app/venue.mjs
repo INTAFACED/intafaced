@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
-import { expect } from './journey.mjs';
+import { expect, test as journeyTest } from './journey.mjs';
 import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
@@ -386,6 +386,25 @@ export async function venueMinutePassed(sinceMs) {
   await expect
     .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
     .toBeGreaterThan(sinceMs + WEIGHT_WINDOW_MS);
+}
+
+/** Room for one more desk and the page before it: three desks and a markets list spent the TEST venue's 20,000 (#16996). */
+const TEST_DESK_WEIGHT = 6_000;
+
+/**
+ * TEST venue only: waits for its next minute when the app's reads have left too little of this one for a desk to open.
+ * The desk would show "Couldn't load this market" (HTTP 429), as it does when Hyperliquid's own minute is spent.
+ */
+export async function testVenueMinuteHasRoom() {
+  const { status, body } = await testVenue('/test/switches', {});
+  expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
+  const { spent, limit, endsInMs } = body.appWeightMinute;
+  if (limit === null || limit - spent >= TEST_DESK_WEIGHT) return;
+  journeyTest.setTimeout(journeyTest.info().timeout + endsInMs);
+  const until = Date.now() + endsInMs;
+  await expect
+    .poll(() => Date.now(), { timeout: endsInMs + 5_000, intervals: [500], message: "the TEST venue's next minute has begun" })
+    .toBeGreaterThan(until);
 }
 
 /**
