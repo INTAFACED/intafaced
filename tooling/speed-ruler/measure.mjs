@@ -356,10 +356,13 @@ async function waitForDeskReady(page, symbol = SYMBOL, timeout = 30_000) {
   await waitForRealPrice(page, timeout);
   await page.waitForFunction(
     (sym) => {
-      const chart = document.querySelector(`[role="application"][aria-label="Price chart of ${sym}"]`);
+      const chart = document.querySelector('[data-testid="pc-host"]');
       const bars = chart ? Number(chart.getAttribute('data-bars') || '0') : 0;
       const ticket = document.querySelector('[data-testid="venue-ticket"]');
-      return bars > 0 && Boolean(ticket);
+      const symInput = document.querySelector('[data-testid="perps-chart"] input.chart-symbol');
+      const strip = document.querySelector('[data-testid="venue-contract-strip"]');
+      const symOk = !sym || (symInput && symInput.value === sym) || Boolean(strip?.textContent?.includes(sym));
+      return bars > 0 && Boolean(ticket) && symOk;
     },
     symbol,
     { timeout },
@@ -718,14 +721,15 @@ async function runTurn() {
     // ── ACTION 2: SWITCH MARKET (BTC-PERP -> ETH-PERP) ──
     await measureAction('switchMarket', async () => {
       const list = page.getByTestId('venue-contract-list');
-      await list.getByRole('button', { name: new RegExp(`^${OTHER_SYMBOL} · `) }).click();
+      await list.locator(`tr[data-symbol="${OTHER_SYMBOL}"] .lt-market-pick, button[aria-label^="${OTHER_SYMBOL} "]`).first().click();
       await page.waitForFunction(
         (sym) => {
+          const symInput = document.querySelector('[data-testid="perps-chart"] input.chart-symbol');
           const strip = document.querySelector('[data-testid="venue-contract-strip"]');
-          const h = strip?.querySelector('h1,h2,h3,h4')?.textContent || strip?.textContent || '';
-          const chart = document.querySelector(`[role="application"][aria-label="Price chart of ${sym}"]`);
+          const symOk = (symInput && symInput.value === sym) || Boolean(strip?.textContent?.includes(sym));
+          const chart = document.querySelector('[data-testid="pc-host"]');
           const bars = chart ? Number(chart.getAttribute('data-bars') || '0') : 0;
-          return h.includes(sym) && bars > 0;
+          return symOk && bars > 0;
         },
         OTHER_SYMBOL,
         { timeout: 20_000 },
@@ -735,7 +739,8 @@ async function runTurn() {
     // Switch back to BTC-PERP (untimed)
     await page
       .getByTestId('venue-contract-list')
-      .getByRole('button', { name: new RegExp(`^${SYMBOL} · `) })
+      .locator(`tr[data-symbol="${SYMBOL}"] .lt-market-pick, button[aria-label^="${SYMBOL} "]`)
+      .first()
       .click();
     await waitForDeskReady(page, SYMBOL, 20_000);
 
@@ -838,15 +843,31 @@ async function runTurn() {
     await ticket.getByRole('button', { name: 'Review long' }).click();
     const mktReview = page.getByTestId('venue-review');
     await mktReview.getByRole('button', { name: 'Open long' }).waitFor({ state: 'visible', timeout: 15_000 });
+    await page.waitForFunction(
+      () => {
+        const b = [...document.querySelectorAll('[data-testid="venue-review"] button')].find((el) =>
+          /Open long/.test(el.textContent || ''),
+        );
+        return Boolean(b && !b.disabled);
+      },
+      null,
+      { timeout: 15_000 },
+    );
     const mktSign = approveSignSheetOnce(page, 15_000);
     await mktReview.getByRole('button', { name: 'Open long' }).click();
     await mktSign;
     await page.waitForFunction(
-      () => /Filled on the venue/i.test(document.querySelector('[data-testid="venue-review"]')?.textContent || ''),
+      () =>
+        /Filled/i.test(document.querySelector('[data-testid="venue-review"]')?.textContent || '') ||
+        /Filled/i.test(document.querySelector('[data-slot="toast"]')?.textContent || '') ||
+        !document.querySelector('[data-testid="venue-review"]'),
       null,
       { timeout: 15_000 },
     );
-    await page.keyboard.press('Escape');
+    if (await mktReview.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+      await mktReview.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
+    }
     await blotter.getByRole('button', { name: /Positions/i }).click();
     const posRow = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
     await posRow.waitFor({ state: 'visible', timeout: 15_000 });
@@ -860,6 +881,16 @@ async function runTurn() {
       await closeReview.waitFor({ state: 'visible', timeout: 15_000 });
       const confirmBtn = closeReview.getByRole('button', { name: 'Confirm close', exact: true });
       await confirmBtn.waitFor({ state: 'visible', timeout: 15_000 });
+      await page.waitForFunction(
+        () => {
+          const b = [...document.querySelectorAll('[data-testid="venue-close-review"] button')].find(
+            (el) => el.textContent?.trim() === 'Confirm close',
+          );
+          return Boolean(b && !b.disabled);
+        },
+        null,
+        { timeout: 15_000 },
+      );
       const signPromise = approveSignSheetOnce(page, 15_000);
       await confirmBtn.click();
       await signPromise;
@@ -884,16 +915,17 @@ async function runTurn() {
     // ── ACTION 8a & 8b: Cmd/Ctrl+K OPEN & SEARCH ──
     await measureAction('cmdKOpen', async () => {
       await page.keyboard.press('Control+k');
-      await page.getByRole('combobox', { name: 'Search markets', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+      await page.locator('.finder-dialog input[name="global-search"]').waitFor({ state: 'visible', timeout: 10_000 });
     });
     await measureAction('cmdKSearch', async () => {
-      await page.getByRole('combobox', { name: 'Search markets', exact: true }).fill('ETH');
+      await page.locator('.finder-dialog input[name="global-search"]').fill('ETH');
       const panel = page.getByTestId('tb-search-panel');
       await panel.waitFor({ state: 'visible', timeout: 10_000 });
       await page.waitForFunction(
         () => {
+          const opt = document.querySelector('.finder-dialog [data-market="ETH-PERP"]');
           const p = document.querySelector('[data-testid="tb-search-panel"]');
-          return Boolean(p && /ETH/i.test(p.textContent || '') && !/Finding markets/i.test(p.textContent || ''));
+          return Boolean(opt || (p && /ETH/i.test(p.textContent || '') && !/Finding markets/i.test(p.textContent || '')));
         },
         null,
         { timeout: 10_000 },
@@ -949,7 +981,7 @@ async function runTurn() {
     await delay(300);
 
     await measureAction('openDeskSpa', async () => {
-      await page.locator('a[href="/trade"], a[href="/trade/futures"]').first().click();
+      await page.locator('a[href="/trade/futures"], a[href="/trade"], a[href^="/trade/"]').first().click();
       await waitForDeskReady(page, SYMBOL, 20_000);
     });
 
