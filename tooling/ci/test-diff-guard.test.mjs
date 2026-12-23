@@ -73,8 +73,18 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
   const own = (path, all) => judge([{ path, status: 'D', removed: [], added: [], sourceExists: true }], { all }).length;
   eq(own('tooling/ci/why-red.test.mjs'), 0, "the factory's own test goes without a line");
   eq(own('tooling/ci/why-red.test.mjs', true), 1, 'and is still asked about when it failed before');
-  for (const lock of ['merge-seal', 'custody-scan', 'journey-list-guard', 'fabricated-money-scan', 'launch-custody'])
-    eq(own(`tooling/ci/${lock}.test.mjs`), 1, `a guard's own test is judged like the product's: ${lock}`);
+  for (const lock of [
+    'ci/merge-seal',
+    'ci/custody-scan',
+    'ci/journey-list-guard',
+    'ci/fabricated-money-scan',
+    'scripts/launch-custody',
+    'scripts/pre-push-hook',
+    'lint/oxlint-plugin-garden/rules',
+    'beta/beta-host',
+    'infra/backup/pg-backup',
+  ])
+    eq(own(`tooling/${lock}.test.mjs`), 1, `a guard's own test is judged like the product's: ${lock}`);
   eq(own('services/svc-ledger/src/post.test.ts'), 1, 'and so is a product test');
   eq(DECLARED.test('Why\n\nTest-change: removed the legacy vue snapshot test'), true, 'declared line');
   eq(DECLARED.test('Test-change: n/a'), false, 'declaration needs a real reason');

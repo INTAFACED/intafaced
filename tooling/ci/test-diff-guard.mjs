@@ -39,7 +39,7 @@ export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
 // money, sign-in, permissions, secrets, the launch or main is judged like the product's.
 const OWN = /^(?:tooling|\.github)\//;
 const LOCK =
-  /money|ledger|custody|secret|gitleaks|kill-?switch|screening|boundary|migration|journey|launch|critical|seal|verdict|trust|workflow-writes|diff-guard|rules-from-main|base-failures|founder|identity|device|state|order|venue|audit/;
+  /^tooling\/(?:lint|beta|infra)\/|hook|money|ledger|custody|secret|gitleaks|kill-?switch|screening|boundary|migration|journey|launch|critical|seal|verdict|trust|workflow-writes|diff-guard|rules-from-main|base-failures|founder|identity|device|state|order|venue|audit/;
 export const goesFreely = (path) => OWN.test(path) && !LOCK.test(path);
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
