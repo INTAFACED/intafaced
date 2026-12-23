@@ -3480,7 +3480,8 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   });
   server.listen(port, HOST, () => {
     const active = site.dist();
-    if (!active.error) void encoded.warm(path.join(active.dir, 'assets'));
+    const builtAt = fs.statSync(path.join(active.dir ?? '', 'index.html'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (!active.error) void encoded.warm(path.join(active.dir, 'assets'), { since: builtAt - 10 * 60_000 });
   });
 }
 
