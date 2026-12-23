@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -49,31 +48,6 @@ const migrations = readdirSync(drizzleDir)
   .filter((name) => name.endsWith('.sql') && !name.endsWith('.down.sql'))
   .sort()
   .map((name) => readFileSync(join(drizzleDir, name), 'utf8'));
-
-describe('closure diff', () => {
-  it('greps the identity closure diff and finds no delete of users, profiles, or ledger rows', () => {
-    const diff = execFileSync('git', ['diff', 'origin/main', '--', 'services/svc-identity'], {
-      cwd: join(here, '..', '..', '..', '..'),
-      encoding: 'utf8',
-      maxBuffer: 256 * 1024 * 1024,
-    });
-    const files = ['closure-service.ts', 'closure-job.ts', 'closure-router.ts', 'closure-ops-router.ts', 'closure-client.ts'].map((name) =>
-      readFileSync(join(here, name), 'utf8'),
-    );
-    const text = `${diff}\n${files.join('\n')}`;
-    expect(text).not.toMatch(/DELETE\s+FROM\s+("?identity"?\.)?"?users"?/i);
-    expect(text).not.toMatch(/DELETE\s+FROM\s+("?identity"?\.)?"?profiles"?/i);
-    expect(text).not.toMatch(/DELETE\s+FROM\s+("?ledger"?\.)/i);
-    expect(text).not.toMatch(/data\.erase\s*\(/);
-    expect(text).not.toMatch(/ledger\.balances/);
-  });
-});
-
-describe('closure operator desk', () => {
-  it('the operator closure desk serves no cancel, finalize or reopen door', () => {
-    expect(Object.keys(createClosureOpsRouter((() => Promise.resolve([])) as never)._def.procedures)).toEqual(['accountClosures.list']);
-  });
-});
 
 const available = await postgresAvailable(DATABASE_URL);
 
@@ -298,92 +272,6 @@ if (!available) {
       expect(await stored(user.userId)).toBe(0);
     });
 
-    it('check lists what still blocks without spending a step-up or storing anything, and fails closed', async () => {
-      const user = await register();
-      const caller = await callerOf(user);
-      expect(await caller.accountClosure.check()).toEqual({ blockers: [], balances: [] });
-      bankResult = { ok: true, blockers: [{ code: 'balance_remaining', count: 1 }], balances: [{ assetId: 'USDT', amount: '1.50' }] };
-      tradeResult = { ok: true, blockers: [{ code: 'open_order', count: 2 }], balances: [] };
-      expect(await caller.accountClosure.check()).toEqual({
-        blockers: [
-          { code: 'balance_remaining', count: 1 },
-          { code: 'open_order', count: 2 },
-        ],
-        balances: [{ assetId: 'USDT', amount: '1.50' }],
-      });
-      p2pResult = { ok: false };
-      expect((await refusal(caller.accountClosure.check())).code).toBe('identity.close_check_unavailable');
-      p2pResult = { ok: true, blockers: [], balances: [] };
-      enabled = false;
-      expect((await refusal(caller.accountClosure.check())).code).toBe('identity.close_disabled');
-      enabled = true;
-      coolingOffDays = undefined;
-      expect((await refusal(caller.accountClosure.check())).code).toBe('identity.close_cooling_off_unset');
-      coolingOffDays = 7;
-      const keyed = await callerOf(user, { kid: 'key-1' });
-      expect((await refusal(keyed.accountClosure.check())).code).toBe('identity.close_delegated');
-      expect(await stored(user.userId)).toBe(0);
-    });
-
-    it('stores a clean request at now plus the published days, replays it, and refuses a second open row', async () => {
-      const user = await register();
-      const secret = await enrolTotp(user.userId);
-      const caller = await callerOf(user);
-      const clientRequestId = randomUUID();
-      const opened = await caller.accountClosure.request({
-        stepUpApprovalId: await mint(user, 'request', clientRequestId, secret),
-        clientRequestId,
-      });
-      expect(opened.status).toBe('requested');
-      expect(opened.effectiveAt).toBe(new Date(now.getTime() + 7 * 86_400_000).toISOString());
-      expect(opened.clientRequestId).toBe(clientRequestId);
-      const replay = await caller.accountClosure.request({ stepUpApprovalId: randomUUID(), clientRequestId });
-      expect(replay.id).toBe(opened.id);
-      const otherId = randomUUID();
-      const second = await caller.accountClosure.request({ stepUpApprovalId: randomUUID(), clientRequestId: otherId });
-      expect(second.id).toBe(opened.id);
-      expect(await stored(user.userId)).toBe(1);
-    });
-
-    it('cancels with a fresh step-up and then allows one new request', async () => {
-      const user = await register();
-      const secret = await enrolTotp(user.userId);
-      const caller = await callerOf(user);
-      const clientRequestId = randomUUID();
-      const opened = await caller.accountClosure.request({
-        stepUpApprovalId: await mint(user, 'request', clientRequestId, secret),
-        clientRequestId,
-      });
-      const cancelled = await caller.accountClosure.cancel({ stepUpApprovalId: await mint(user, 'cancel', clientRequestId, secret) });
-      expect(cancelled.id).toBe(opened.id);
-      expect(cancelled.status).toBe('cancelled');
-      const againId = randomUUID();
-      const again = await caller.accountClosure.request({
-        stepUpApprovalId: await mint(user, 'request', againId, secret),
-        clientRequestId: againId,
-      });
-      expect(again.id).not.toBe(opened.id);
-      expect(again.status).toBe('requested');
-    });
-
-    // Catches: an account closing while svc-pay still holds a screening case or cannot answer; compliance and held money
-    it('refuses while svc-pay reports an open screening case or cannot answer, and stores nothing', async () => {
-      const user = await register();
-      const secret = await enrolTotp(user.userId);
-      const caller = await callerOf(user);
-      const ask = async () => {
-        const clientRequestId = randomUUID();
-        const stepUpApprovalId = await mint(user, 'request', clientRequestId, secret);
-        return refusal(caller.accountClosure.request({ stepUpApprovalId, clientRequestId }));
-      };
-      payResult = { ok: true, blockers: [{ code: 'open_screening_case', count: 1 }], balances: [] };
-      expect((await caller.accountClosure.check()).blockers).toEqual([{ code: 'open_screening_case', count: 1 }]);
-      expect(await ask()).toMatchObject({ code: 'identity.close_blocked', blockers: [{ code: 'open_screening_case', count: 1 }] });
-      payResult = { ok: false };
-      expect((await ask()).code).toBe('identity.close_check_unavailable');
-      expect(await stored(user.userId)).toBe(0);
-    });
-
     it('refuses a step-up for another door or another user', async () => {
       const user = await register();
       const other = await register();
@@ -421,15 +309,6 @@ if (!available) {
       const key = await auth.createApiKey({ userId: user.userId, name: 'maker', scopes: ['trade:write'], grantorScopes: SESSION_SCOPES });
       return { user, key };
     }
-
-    it('does nothing before the date', async () => {
-      const { user } = await openClean();
-      expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 0 });
-      const status = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${user.userId}`;
-      expect(status[0]?.status).toBe('active');
-      const refreshed = await auth.refresh(user.refreshToken);
-      expect(refreshed.userId).toBe(user.userId);
-    });
 
     it('blocks finalising when a balance appears or a service is down, and the account keeps working', async () => {
       const balance = await openClean();

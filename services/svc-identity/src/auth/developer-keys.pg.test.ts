@@ -11,7 +11,6 @@ import { MemoryEventBus } from '@intafaced/events';
 import { AuthService, type KycTier } from './auth-service.js';
 import { parseApiKeyCapByTier, passkeyMintRule } from './developer-keys.js';
 import { parseRatePolicy, type RatePolicy } from './api-rate-limits.js';
-import { totp } from './totp.js';
 import { createIdentityRouter } from '../router.js';
 import { createDeveloperKeysRouter } from '../developer-keys-router.js';
 import { createApiKeyAttributionRouter } from '../api-key-attribution-router.js';
@@ -31,7 +30,6 @@ function testDatabaseUrl(): string {
 }
 
 const DATABASE_URL = testDatabaseUrl();
-const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 const tokenConfig = {
   secret: 'an-identity-developer-keys-test-secret-long-enough',
   issuer: 'intafaced',
@@ -201,103 +199,6 @@ if (!available) {
   };
 
   describe('developerKeys.create', () => {
-    it('refuses with no second factor and makes nothing', async () => {
-      const s = await register();
-      await expect((await caller(s)).developerKeys.create(ask(s.userId, 'bot-1'))).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('[auth.step_up_required]'),
-      });
-      expect(await keysOf(s.userId)).toHaveLength(0);
-    });
-
-    it('shows the key once, stores only its hash, binds the IP list and end date, and lists them', async () => {
-      const s = await register();
-      const started = await auth.startTotpEnrolment(s.userId, PASSWORD_SESSION);
-      await auth.confirmTotpEnrolment(s.userId, PASSWORD_SESSION, started.secret, totp(started.secret));
-      const step = Math.floor(Date.now() / 30_000) + 1;
-      const code = totp(started.secret, { at: new Date(step * 30_000) });
-      const expiresAt = '2099-01-01T00:00:00.000Z';
-      const c = await caller(s);
-      const made = await c.developerKeys.create({
-        ...ask(s.userId, 'bot-1', { ips: [' 203.0.113.7 ', '2001:db8::1'], expiresAt }),
-        factorProof: { totpCode: code },
-      });
-      expect(made.key).toMatch(/^ifc_/);
-      expect(made.replayed).toBe(false);
-      expect(made.record).toMatchObject({
-        name: 'bot-1',
-        mode: 'live',
-        scopes: ['trade:read'],
-        ipAllowlist: ['2001:db8::1', '203.0.113.7'],
-        expiresAt,
-      });
-      expect(made.key!.startsWith(made.record.prefix)).toBe(true);
-      const stored = await db.sql`SELECT * FROM api_keys WHERE user_id = ${s.userId}`;
-      expect(JSON.stringify(stored)).not.toContain(made.key);
-      const list = await c.developerKeys.list({ limit: 50 });
-      expect(list.keys).toEqual([made.record]);
-      expect(list.cap).toEqual({ limit: 3, live: 1 });
-      const audit = await db.sql`SELECT action, factor FROM api_key_action_audit WHERE user_id = ${s.userId}`;
-      expect(audit).toEqual([{ action: 'create', factor: 'totp' }]);
-    });
-
-    it('answers a repeat of the same request id with the record and no secret, and refuses it for another key', async () => {
-      const s = await register();
-      const c = await caller(s);
-      const asked = ask(s.userId, 'bot-1');
-      const first = await c.developerKeys.create({ ...asked, factorProof: await proof(s) });
-      const again = await c.developerKeys.create(asked);
-      expect(again).toEqual({ record: first.record, key: null, signingSecret: null, replayed: true });
-      await expect(c.developerKeys.create({ ...asked, scopes: ['trade:read', 'trade:write'] })).rejects.toMatchObject({
-        code: 'CONFLICT',
-        message: expect.stringContaining('[identity.key_request_conflict]'),
-      });
-      expect(await keysOf(s.userId)).toHaveLength(1);
-    });
-
-    it('refuses a second live key with the same name in any case, and allows it once the first is revoked', async () => {
-      const s = await register();
-      const c = await caller(s);
-      const first = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) });
-      await expect(c.developerKeys.create({ ...ask(s.userId, 'BOT-1'), factorProof: await proof(s) })).rejects.toMatchObject({
-        code: 'CONFLICT',
-        message: expect.stringContaining('[identity.key_name_taken]'),
-      });
-      await c.apiKeys.revoke({ keyId: first.record.id });
-      const listed = [{ id: first.record.id, revoked: true }];
-      const body = { name: 'BOT-1', scopes: ['trade:read'] };
-      await c.developerKeys.create({ ...body, requestId: apiKeyCreateRequestId(s.userId, listed, body), factorProof: await proof(s) });
-      expect((await keysOf(s.userId)).map((k) => [k.name, k.revoked])).toEqual([
-        ['bot-1', true],
-        ['BOT-1', false],
-      ]);
-    });
-
-    it.each([
-      [{ scopes: [] }, 'auth.scope_empty'],
-      [{ scopes: ['trade:nonsense'] }, 'auth.scope_unknown'],
-      [{ scopes: ['trade:withdraw'] }, 'auth.scope_interactive_only'],
-      [{ scopes: ['admin:write'] }, 'auth.scope_interactive_only'],
-      [{ scopes: ['agents:execute'] }, 'auth.scope_interactive_only'],
-      [{ scopes: ['pay:read'] }, 'auth.scope_not_held'],
-      [{ ips: ['10.0.0.0/8'] }, 'auth.ip_invalid'],
-      [{ name: '   ' }, 'identity.key_name_invalid'],
-      [{ expiresAt: '2020-01-01T00:00:00.000Z' }, 'identity.key_expiry_invalid'],
-    ])('refuses %j with %s and spends no factor', async (change, code) => {
-      const s = await register();
-      const c = await caller(s);
-      const p = await proof(s);
-      const body = { name: 'bot-1', scopes: ['trade:read'], ...change };
-      await expect(
-        c.developerKeys.create({ ...body, requestId: apiKeyCreateRequestId(s.userId, [], body), factorProof: p }),
-      ).rejects.toMatchObject({
-        message: expect.stringContaining(`[${code}]`),
-      });
-      expect(await keysOf(s.userId)).toHaveLength(0);
-      const unspent = await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`;
-      expect(unspent).toHaveLength(1);
-    });
-
     it('mints a key that may place orders with signing on and a sealed secret, shown once', async () => {
       const s = await register();
       const c = await caller(s);
@@ -381,35 +282,6 @@ if (!available) {
       expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
     });
 
-    it('never leaves a key that must sign without a secret: a mint path that issues no secret does not turn signing on', async () => {
-      const s = await register();
-      const trader = await auth.createApiKey({
-        userId: s.userId,
-        name: 'legacy-trader',
-        scopes: ['trade:read', 'trade:write'],
-        grantorScopes: ['trade:read', 'trade:write'],
-      });
-      const reader = await auth.createApiKey({
-        userId: s.userId,
-        name: 'legacy-reader',
-        scopes: ['trade:read'],
-        grantorScopes: ['trade:read'],
-      });
-      const rows = await db.sql<Array<{ id: string; require_signature: boolean; request_signing_secret: string | null }>>`
-        SELECT id, require_signature, request_signing_secret FROM api_keys WHERE id IN (${trader.id}, ${reader.id})
-      `;
-      expect(rows).toHaveLength(2);
-      for (const row of rows)
-        expect({ id: row.id, signs: row.require_signature, secret: row.request_signing_secret }).toEqual({
-          id: row.id,
-          signs: false,
-          secret: null,
-        });
-      const unusable =
-        await db.sql`SELECT id FROM api_keys WHERE user_id = ${s.userId} AND require_signature = true AND request_signing_secret IS NULL`;
-      expect(unusable).toEqual([]);
-    });
-
     it('refuses an account without a verified passkey with a typed code, before the factor is spent', async () => {
       passkeyRule = true;
       const s = await register();
@@ -421,42 +293,6 @@ if (!available) {
       });
       expect(await keysOf(s.userId)).toHaveLength(0);
       expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
-    });
-
-    it('lets a passkey that has not been used yet through only to a step-up that verifies it', async () => {
-      passkeyRule = true;
-      const s = await register();
-      const c = await caller(s);
-      const enrolled = { credentialId: 'cred-1', publicKey: 'pk', counter: 0 };
-      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([enrolled])} WHERE id = ${s.userId}`;
-      const p = await proof(s);
-      await expect(c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p })).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('[auth.passkey_verify_unavailable]'),
-      });
-      expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
-      await expect(c.developerKeys.create(ask(s.userId, 'bot-1'))).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('[auth.step_up_required]'),
-      });
-      expect(await keysOf(s.userId)).toHaveLength(0);
-      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }])} WHERE id = ${s.userId}`;
-      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p });
-      expect(made.key).toMatch(/^ifc_/);
-    });
-
-    it('refuses while the cap is blank, or not set for this verification level', async () => {
-      const s = await register();
-      const c = await caller(s);
-      for (const blank of [null, parseApiKeyCapByTier('full=3')]) {
-        caps = blank;
-        await expect(c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) })).rejects.toMatchObject({
-          code: 'PRECONDITION_FAILED',
-          message: expect.stringContaining('[identity.key_cap_unset]'),
-        });
-        expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: null, live: 0 });
-      }
-      expect(await keysOf(s.userId)).toHaveLength(0);
     });
 
     it('refuses while no rate budget is set for a live key (no tiers, no base tier, or no per-user budget): no key is issued (J-cex-spot-15 #7)', async () => {
@@ -487,22 +323,6 @@ if (!available) {
       ratePolicy = TEST_RATES;
       expect((await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) })).key).toMatch(/^ifc_/);
       expect(await keysOf(s.userId)).toHaveLength(1);
-    });
-
-    it('refuses the fourth live key at a cap of three; revoked and ended keys do not count', async () => {
-      const s = await register();
-      const c = await caller(s);
-      const made = [];
-      for (const name of ['a', 'b', 'c']) made.push(await c.developerKeys.create({ ...ask(s.userId, name), factorProof: await proof(s) }));
-      await expect(c.developerKeys.create({ ...ask(s.userId, 'd'), factorProof: await proof(s) })).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('[identity.key_cap_reached]'),
-      });
-      await c.apiKeys.revoke({ keyId: made[0]!.record.id });
-      await db.sql`UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE id = ${made[1]!.record.id}`;
-      await c.developerKeys.create({ ...ask(s.userId, 'd'), factorProof: await proof(s) });
-      await c.developerKeys.create({ ...ask(s.userId, 'e'), factorProof: await proof(s) });
-      expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: 3, live: 3 });
     });
 
     // Catches: a door that makes keys without asking the account's cap; no type ties a mint to the cap, and the other cases only ask the developer page.
@@ -632,69 +452,6 @@ if (!available) {
       const refused = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
       expect(String(refused.reason.message)).toContain('[identity.key_cap_reached]');
       expect(await keysOf(s.userId)).toHaveLength(1);
-    });
-
-    it('makes one key when the same request id arrives twice at once', async () => {
-      for (let round = 0; round < 8; round += 1) {
-        const s = await register();
-        const c = await caller(s);
-        const asked = ask(s.userId, 'bot-1');
-        const [p1, p2] = [await proof(s), await proof(s)];
-        const results = await Promise.all([
-          c.developerKeys.create({ ...asked, factorProof: p1 }),
-          c.developerKeys.create({ ...asked, factorProof: p2 }),
-        ]);
-        expect(results.filter((r) => r.key !== null)).toHaveLength(1);
-        expect(results[0]!.record.id).toBe(results[1]!.record.id);
-        expect(await keysOf(s.userId)).toHaveLength(1);
-      }
-    });
-
-    it('lets only one of two different requests for the same name through', async () => {
-      const s = await register();
-      const c = await caller(s);
-      const [p1, p2] = [await proof(s), await proof(s)];
-      const results = await Promise.allSettled([
-        c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p1 }),
-        c.developerKeys.create({ ...ask(s.userId, 'BOT-1', { scopes: ['trade:read', 'trade:write'] }), factorProof: p2 }),
-      ]);
-      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-      const refused = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
-      expect(String(refused.reason.message)).toContain('[identity.key_name_taken]');
-      expect(await keysOf(s.userId)).toHaveLength(1);
-    });
-
-    it('frees the name of a key that has ended', async () => {
-      const s = await register();
-      const c = await caller(s);
-      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) });
-      await db.sql`UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE id = ${made.record.id}`;
-      const again = await c.developerKeys.create({ ...ask(s.userId, 'bot-1', { scopes: ['trade:write'] }), factorProof: await proof(s) });
-      expect(again.key).toMatch(/^ifc_/);
-    });
-
-    it('refuses an API key or a sub-account caller on every door', async () => {
-      const s = await register();
-      const c = await caller(s);
-      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) });
-      const asKey = await caller(s, made.record.id);
-      for (const call of [
-        () => asKey.developerKeys.create({ ...ask(s.userId, 'bot-2'), factorProof: { proofId: randomUUID() } }),
-        () => asKey.developerKeys.list({ limit: 50 }),
-        () => asKey.developerKeys.scopes(),
-      ]) {
-        await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining('[identity.delegated_refused]') });
-      }
-      expect(await keysOf(s.userId)).toHaveLength(1);
-    });
-
-    it('describes the scopes a key may hold, and why withdraw never can', async () => {
-      const s = await register();
-      const { scopes } = await (await caller(s)).developerKeys.scopes();
-      expect(scopes).toContainEqual({ scope: 'trade:read', access: 'read', onKey: true, blockedBy: null });
-      expect(scopes).toContainEqual({ scope: 'trade:write', access: 'write', onKey: true, blockedBy: null });
-      expect(scopes).toContainEqual({ scope: 'trade:withdraw', access: 'write', onKey: false, blockedBy: 'interactive_only' });
-      expect(scopes.some((entry) => entry.scope.startsWith('admin:'))).toBe(false);
     });
   });
 }

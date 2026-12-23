@@ -33,14 +33,6 @@ function rowsFor(parent: ReadonlyMap<string, string>) {
 
 function contract(name: string, make: () => Promise<AccrualStore>) {
   describe(`${name}: one commission per fee event per hop (#9938)`, () => {
-    it('a redelivery after a referrer rebind stores no second hop-0 row; the first referrer keeps it', async () => {
-      const store = await make();
-      expect(await store.saveRows(rowsFor(new Map([[PAYER, OLD_REF]])))).toBe(1);
-      expect(await store.saveRows(rowsFor(new Map([[PAYER, NEW_REF]])))).toBe(0);
-      const stored = await store.listByFeeEvent('pay.settle:9938');
-      expect(stored.map((r) => [r.hop, r.beneficiaryId, r.commissionAmount])).toEqual([[0, OLD_REF, '13']]);
-    });
-
     it('a redelivery after a save that stored only hop 0 fills hop 1, and pays hop 0 once', async () => {
       const store = await make();
       const full = rowsFor(

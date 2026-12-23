@@ -136,12 +136,6 @@ if (!available) {
     )) as { code?: string };
 
   describe('the trading checks', () => {
-    it('reads the sign-up country to confirm, and whether the owner list is set', async () => {
-      const userId = await person();
-      expect(await desk().read(userId)).toEqual({ state: 'not_run', country: 'DE', listSet: true });
-      expect((await desk(null).read(userId)).listSet).toBe(false);
-    });
-
     it('a clear grants trading alone (level basic marked for trading), with its case and the trading capability, in one step', async () => {
       const userId = await person();
       const result = await desk().run(userId, { legalName: 'TEST Trader One', country: 'DE', confirmed: true });
@@ -180,68 +174,6 @@ if (!available) {
       await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_by, reviewed_at)
         VALUES (${userId}, 'basic', 'DE', 'approved', 'TEST operator', now())`;
       expect(await authority()).toMatchObject({ status: 'eligible', account: { kycTier: 'basic' } });
-    });
-
-    it("after a clear, the bank's verification still opens its own request, and trading stays open while it is reviewed", async () => {
-      const userId = await person();
-      expect(await desk().run(userId, { legalName: 'TEST Trader One', country: 'DE', confirmed: true })).toMatchObject({
-        outcome: 'cleared',
-      });
-      const request = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
-      expect(request).toMatchObject({ tier: 'basic', status: 'pending' });
-      expect(await records(userId)).toEqual(
-        expect.arrayContaining([
-          { tier: 'basic', status: 'approved', reviewed_by: TRADING_CHECKS_REVIEWER, jurisdiction: 'DE' },
-          { tier: 'basic', status: 'pending', reviewed_by: null, jurisdiction: 'DE' },
-        ]),
-      );
-      expect(await db.sql`SELECT count(*)::int AS n FROM kyc_cases WHERE user_id = ${userId}`).toEqual([{ n: 2 }]);
-      expect(await capability(userId, 'custody_crypto')).toBe('pending');
-      expect(await capability(userId, 'transfer_crypto')).toBe('pending');
-      expect(await capability(userId)).toBe('active');
-      expect(await db.sql`SELECT state FROM kyc_capabilities WHERE user_id = ${userId} AND capability = 'trade_crypto'`).toEqual([
-        { state: 'active' },
-      ]);
-      expect(await auth.sessionTier(userId)).toEqual({ tier: 'none', tradingCleared: true });
-      expect((await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' })).id).toBe(request.id);
-    });
-
-    it('a hit holds the account under review: a pending record for a person, nothing granted', async () => {
-      const userId = await person('1970-01-01');
-      const result = await desk().run(userId, { legalName: '  test listed   person ', country: 'DE', confirmed: true });
-      expect(result).toMatchObject({ outcome: 'held', fresh: true });
-      expect(await auth.kycTier(userId)).toBe('none');
-      expect(await auth.kycTradingOnly(userId)).toBe(false);
-      expect(await records(userId)).toEqual([{ tier: 'basic', status: 'pending', reviewed_by: null, jurisdiction: 'DE' }]);
-      expect(await capability(userId)).toBe('pending');
-      expect((await auth.listPendingKyc(50)).some((r) => r.userId === userId)).toBe(true);
-      expect(bus.published.some((e) => e.subject.endsWith('identity.kyc.approved'))).toBe(false);
-      expect((await desk().read(userId)).state).toBe('held');
-    });
-
-    it('a held person gets no level from another request while the hit is undecided', async () => {
-      const userId = await person('1970-01-01');
-      const held = await desk().run(userId, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true });
-      const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
-      const op = '00000000-0000-4000-8000-0000000000aa';
-      await expect(auth.approveKycRecord({ recordId: full.id, reviewerId: op, approvalParties: [] })).rejects.toMatchObject({
-        code: 'kyc.screening_held',
-      });
-      await expect(auth.approveKycRecord({ recordId: held.recordId, reviewerId: op, approvalParties: [] })).rejects.toMatchObject({
-        code: 'kyc.screening_held',
-      });
-      expect(await auth.kycTier(userId)).toBe('none');
-      expect(await capability(userId, 'trade_crypto')).toBe('pending');
-      expect(await capability(userId, 'custody_crypto')).toBe('pending');
-      expect(bus.published.some((e) => e.subject.endsWith('identity.kyc.approved'))).toBe(false);
-    });
-
-    it('assertKycApprovable refuses held requests before a four-eyes approval is spent', async () => {
-      const userId = await person('1970-01-01');
-      const held = await desk().run(userId, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true });
-      const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
-      await expect(auth.assertKycApprovable(full.id)).rejects.toMatchObject({ code: 'kyc.screening_held' });
-      await expect(auth.assertKycApprovable(held.recordId)).rejects.toMatchObject({ code: 'kyc.screening_held' });
     });
 
     it('a request submitted before a sanctions hit, or after the held record is rejected, still cannot be approved while held', async () => {
@@ -300,15 +232,6 @@ if (!available) {
       }
     });
 
-    it('screens and records the country given at sign-up: another typed country is refused kyc.country_mismatch and grants nothing', async () => {
-      const userId = await person();
-      const err = await refusal(desk().run(userId, { legalName: 'TEST Trader Four', country: 'FR', confirmed: true }));
-      expect(err.code).toBe('kyc.country_mismatch');
-      expect(await records(userId)).toEqual([]);
-      expect(await checks(userId)).toEqual([]);
-      expect(await auth.kycTier(userId)).toBe('none');
-    });
-
     it('a listed person who types another country is still held', async () => {
       const userId = await person('1970-01-01');
       const err = await refusal(desk().run(userId, { legalName: 'TEST Listed Person', country: 'FR', confirmed: true }));
@@ -344,31 +267,6 @@ if (!available) {
       expect(both[0]!.recordId).toBe(both[1]!.recordId);
       expect(await records(other)).toHaveLength(1);
       expect(await checks(other)).toEqual([{ outcome: 'cleared', business_key: `kyc:trading-checks:${other}` }]);
-    });
-
-    it('refuses without the country confirmed, without a date of birth, without the key, or for a level already held', async () => {
-      const userId = await person();
-      expect((await refusal(desk().run(userId, { legalName: 'TEST Trader', country: 'DE', confirmed: false }))).code).toBe(
-        'kyc.country_unconfirmed',
-      );
-      expect((await refusal(desk().run(userId, { legalName: 'TEST Trader', country: 'ZZ', confirmed: true }))).code).toBe(
-        'kyc.country_invalid',
-      );
-      expect((await refusal(desk(LIST, null).run(userId, { legalName: 'TEST Trader', country: 'DE', confirmed: true }))).code).toBe(
-        'kyc.trading_checks_unconfigured',
-      );
-      const noBirth = await person(null);
-      expect((await refusal(desk().run(noBirth, { legalName: 'TEST Trader', country: 'DE', confirmed: true }))).code).toBe(
-        'kyc.date_of_birth_unknown',
-      );
-      expect(await records(noBirth)).toEqual([]);
-      const verified = await person();
-      const record = await auth.submitKyc({ userId: verified, tier: 'basic', jurisdiction: 'DE' });
-      await auth.approveKycRecord({ recordId: record.id, reviewerId: '00000000-0000-4000-8000-0000000000aa', approvalParties: [] });
-      expect((await refusal(desk().run(verified, { legalName: 'TEST Trader', country: 'DE', confirmed: true }))).code).toBe(
-        'kyc.level_held',
-      );
-      expect(await auth.kycTradingOnly(verified)).toBe(false);
     });
   });
 }

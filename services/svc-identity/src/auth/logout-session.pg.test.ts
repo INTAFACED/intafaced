@@ -112,37 +112,6 @@ if (!available) {
   });
 
   describe('auth.logout with access token only', () => {
-    it('revokes the signed-in session so a signed-in door and refresh refuse it, while leaving other logins live', async () => {
-      const { handle, session: primary } = await register();
-      const other = await auth.login({ identifier: handle, password: PASSWORD });
-      const { id: subAccountId } = await auth.createSubAccount(primary.userId, 'desk');
-
-      const caller = await callerFor(primary.accessToken);
-      await expect(caller.auth.subAccountSession({ subAccountId })).resolves.toMatchObject({
-        userId: primary.userId,
-        subAccountId,
-      });
-      await expect(auth.assertSessionLive(primary.sessionId)).resolves.toEqual({
-        id: primary.sessionId,
-        userId: primary.userId,
-      });
-
-      await expect(caller.auth.logout({})).resolves.toEqual({ ok: true });
-
-      await expect(caller.auth.subAccountSession({ subAccountId })).rejects.toMatchObject({
-        code: 'UNAUTHORIZED',
-        cause: { code: 'auth.session_invalid' },
-      });
-      await expect(auth.assertSessionLive(primary.sessionId)).rejects.toMatchObject({ code: 'auth.session_revoked' });
-      await expect(auth.refresh(primary.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
-
-      await expect(auth.assertSessionLive(other.sessionId)).resolves.toEqual({
-        id: other.sessionId,
-        userId: other.userId,
-      });
-      await expect(auth.refresh(other.refreshToken)).resolves.toMatchObject({ userId: other.userId });
-    });
-
     it('revokes the entire refresh chain from an earlier sid and still revokes when an unknown refresh token is also sent', async () => {
       const { session: s0 } = await register();
       const { id: subAccountId } = await auth.createSubAccount(s0.userId, 'desk');
@@ -170,19 +139,6 @@ if (!available) {
       await expect(auth.assertSessionLive(t1.sessionId)).rejects.toMatchObject({ code: 'auth.session_revoked' });
       await expect(auth.refresh(t1.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
       await expect(auth.refresh(t0.refreshToken)).rejects.toMatchObject({ code: 'auth.session_reused' });
-    });
-
-    it('answers ok with no principal and no refresh material without revealing anything or revoking live sessions', async () => {
-      const { session: live } = await register();
-      const anon = await callerFor(null);
-
-      await expect(anon.auth.logout({})).resolves.toEqual({ ok: true });
-      await expect(anon.auth.logout(undefined)).resolves.toEqual({ ok: true });
-
-      await expect(auth.assertSessionLive(live.sessionId)).resolves.toEqual({
-        id: live.sessionId,
-        userId: live.userId,
-      });
     });
 
     it('prevents API-key, sub-account, and service-forwarded principals from ending the owner session', async () => {

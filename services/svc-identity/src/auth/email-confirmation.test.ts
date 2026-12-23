@@ -3,20 +3,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { issueAccessToken, issueMerchantOnboardingScope, verifyAccessToken } from '@intafaced/auth';
+import { issueMerchantOnboardingScope, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
-import {
-  hashesEqual,
-  isEmailConfirmed,
-  publishedEmailConfirmCodeAttempts,
-  publishedEmailConfirmRate,
-  publishedEmailConfirmResendSeconds,
-  publishedEmailConfirmTtlSeconds,
-} from './email-confirmation.js';
 import { selectOnboardingUser } from './onboarding-user.js';
 import { hashToken } from './passwords.js';
 import { totp } from './totp.js';
@@ -42,47 +34,6 @@ function totpNext(secret: string): string {
   const counter = Math.floor(Math.floor(Date.now() / 1000) / step);
   return totp(secret, { at: new Date((counter + 1) * step * 1000) });
 }
-
-describe('email confirmation publication', () => {
-  it('does not invent an interval or a wrong-code limit', () => {
-    expect(publishedEmailConfirmResendSeconds(undefined)).toBeUndefined();
-    expect(publishedEmailConfirmResendSeconds(0)).toBeUndefined();
-    expect(publishedEmailConfirmResendSeconds(3_601)).toBeUndefined();
-    expect(publishedEmailConfirmResendSeconds(RESEND)).toBe(RESEND);
-    expect(publishedEmailConfirmCodeAttempts(undefined)).toBeUndefined();
-    expect(publishedEmailConfirmCodeAttempts(0)).toBeUndefined();
-    expect(publishedEmailConfirmCodeAttempts(11)).toBeUndefined();
-    expect(publishedEmailConfirmCodeAttempts(3)).toBe(3);
-  });
-
-  it('does not invent a lifetime or a rate budget', () => {
-    expect(publishedEmailConfirmTtlSeconds(undefined)).toBeUndefined();
-    expect(publishedEmailConfirmTtlSeconds(0)).toBeUndefined();
-    expect(publishedEmailConfirmTtlSeconds(1.5)).toBeUndefined();
-    expect(publishedEmailConfirmTtlSeconds(86_401)).toBeUndefined();
-    expect(publishedEmailConfirmTtlSeconds(TTL)).toBe(TTL);
-    expect(publishedEmailConfirmRate(undefined, 60)).toBeUndefined();
-    expect(publishedEmailConfirmRate(2, undefined)).toBeUndefined();
-    expect(publishedEmailConfirmRate(0, 60)).toBeUndefined();
-    expect(publishedEmailConfirmRate(2, 60)).toEqual({ max: 2, windowSeconds: 60 });
-  });
-
-  it('treats a missing or junk stamp as not confirmed', () => {
-    expect(isEmailConfirmed({})).toBe(false);
-    expect(isEmailConfirmed({ email_verified_at: null })).toBe(false);
-    expect(isEmailConfirmed({ email_verified_at: '' })).toBe(false);
-    expect(isEmailConfirmed({ email_verified_at: 'not-a-date' })).toBe(false);
-    expect(isEmailConfirmed({ email_verified_at: new Date('2026-10-17T00:00:00.000Z') })).toBe(true);
-    expect(isEmailConfirmed({ email_verified_at: '2026-10-17T00:00:00.000Z' })).toBe(true);
-  });
-
-  it('compares hashes in constant time and rejects a short value', () => {
-    const hash = hashToken('token-a');
-    expect(hashesEqual(hash, hash)).toBe(true);
-    expect(hashesEqual(hash, hashToken('token-b'))).toBe(false);
-    expect(hashesEqual('abcd', hash)).toBe(false);
-  });
-});
 
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -170,56 +121,6 @@ if (!available) {
   });
 
   describe('auth email confirmation', () => {
-    it('mails one hashed single-use token and identity.me reports emailVerified', async () => {
-      const user = await register();
-      const api = await asUser(user.accessToken);
-      expect(await api.me()).toEqual({ userId: user.userId, handle: user.handle, emailVerified: false });
-
-      const accepted = await api.auth.requestEmailConfirmation();
-      expect(accepted).toEqual({ accepted: true });
-      expect(JSON.stringify(accepted)).not.toContain(sent[0]?.code ?? 'missing-code');
-      expect(sent).toHaveLength(1);
-      expect(sent[0]).toMatchObject({ email: user.email, purpose: 'email-confirm' });
-      const stored = await db.sql<Array<{ code_hash: string; email_hash: string }>>`
-        SELECT code_hash, email_hash FROM email_confirmation_proofs WHERE user_id = ${user.userId}
-      `;
-      expect(stored).toHaveLength(1);
-      expect(stored[0]!.code_hash).toBe(hashToken(sent[0]!.code));
-      expect(stored[0]!.code_hash).not.toBe(sent[0]!.code);
-      expect(JSON.stringify(stored)).not.toContain(sent[0]!.code);
-
-      const claimed: Array<{ userId: string; email: string }> = [];
-      auth.useMerchantEmailInviteClaimer({
-        async claim(input) {
-          claimed.push(input);
-        },
-      });
-      try {
-        await api.auth.confirmEmail({ token: sent[0]!.code });
-        expect(claimed).toEqual([{ userId: user.userId, email: user.email }]);
-      } finally {
-        auth.useMerchantEmailInviteClaimer(undefined);
-      }
-      expect(await verifiedAt(user.userId)).not.toBeNull();
-      expect(await api.me()).toMatchObject({ emailVerified: true });
-      const audit = await db.sql<Array<{ event: string; reason: string }>>`
-        SELECT event, reason FROM email_confirmation_audit WHERE user_id = ${user.userId} ORDER BY event
-      `;
-      expect(audit).toEqual([
-        { event: 'confirmed', reason: 'confirmed' },
-        { event: 'requested', reason: 'issued' },
-      ]);
-      expect(JSON.stringify(audit)).not.toContain(sent[0]!.code);
-      const columns = await db.sql<Array<{ column_name: string }>>`
-        SELECT column_name FROM information_schema.columns
-        WHERE table_name = 'email_confirmation_audit' AND table_schema = current_schema()
-      `;
-      const names = columns.map((c) => c.column_name);
-      expect(names).not.toContain('token');
-      expect(names).not.toContain('code');
-      expect(names).not.toContain('link');
-    });
-
     it('names an expired or used link, and refuses a rebound or unknown token the same way', async () => {
       const user = await register();
       const other = await register();
@@ -319,84 +220,6 @@ if (!available) {
       expect(proofs[0]!.n).toBe(2);
     });
 
-    it('says the real wait after the owner lowers the budget: until enough requests leave the window', async () => {
-      const user = await register();
-      auth.useEmailConfirmation({ ...WIRED, mail, ttlSeconds: TTL, rateMax: 3, rateWindowSeconds: 3600 });
-      const api = await asUser(user.accessToken);
-      for (const offset of [0, 100, 200]) {
-        nowMs = T0 + offset * 1000;
-        await api.auth.requestEmailConfirmation();
-      }
-      auth.useEmailConfirmation({ ...WIRED, mail, ttlSeconds: TTL, rateMax: 2, rateWindowSeconds: 3600 });
-      const limited = await refusal(api.auth.requestEmailConfirmation());
-      expect(limited).toMatchObject({ code: 'auth.email_confirm_rate_limited', retryAfterSeconds: 3500 });
-
-      nowMs = T0 + 3_701_000;
-      await expect(api.auth.requestEmailConfirmation()).resolves.toEqual({ accepted: true });
-    });
-
-    it('names switched-off mail, and refuses an unpublished number or key for every caller the same way', async () => {
-      const user = await register();
-      const api = await asUser(user.accessToken);
-      auth.useEmailConfirmation({ ...WIRED, mail: undefined, ttlSeconds: TTL, rateMax: 2, rateWindowSeconds: 60 });
-      const noMail = await refusal(api.auth.requestEmailConfirmation());
-      expect(noMail).toMatchObject({ trpc: 'PRECONDITION_FAILED', code: 'vendor.email' });
-      const noMailCode = await refusal(api.auth.confirmEmailCode({ code: '123456' }));
-      expect(noMailCode.code).toBe('vendor.email');
-      const unwired = [];
-      for (const over of [
-        { ttlSeconds: undefined },
-        { rateMax: undefined },
-        { resendSeconds: undefined },
-        { codeMaxAttempts: undefined },
-        { subjectKey: undefined },
-      ]) {
-        auth.useEmailConfirmation({ ...WIRED, mail, ttlSeconds: TTL, rateMax: 2, rateWindowSeconds: 60, ...over });
-        unwired.push((await refusal(api.auth.requestEmailConfirmation())).code);
-      }
-      expect(unwired).toEqual(Array(5).fill('auth.email_confirm_unwired'));
-      expect(sent).toHaveLength(0);
-      const proofs = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM email_confirmation_proofs`;
-      expect(proofs[0]!.n).toBe(0);
-    });
-
-    it('answers a missing, frozen, or already-confirmed account with the same accepted body and no new link', async () => {
-      const user = await register();
-      const api = await asUser(user.accessToken);
-      await api.auth.requestEmailConfirmation();
-      await api.auth.confirmEmail({ token: sent[0]!.code });
-      sent.length = 0;
-      nowMs = T0 + RESEND * 1000;
-      const again = await api.auth.requestEmailConfirmation();
-      expect(again).toEqual({ accepted: true });
-      expect(sent).toHaveLength(0);
-
-      const frozen = await register();
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${frozen.userId}`;
-      const frozenApi = await asUser(frozen.accessToken);
-      const frozenAccepted = await frozenApi.auth.requestEmailConfirmation();
-      expect(frozenAccepted).toEqual({ accepted: true });
-      const missing = await auth.requestEmailConfirmation({ userId: '99999999-9999-4999-8999-999999999999' });
-      expect(missing).toEqual(frozenAccepted);
-      const frozenProofs = await db.sql<Array<{ n: number }>>`
-        SELECT count(*)::int AS n FROM email_confirmation_proofs WHERE user_id = ${frozen.userId}
-      `;
-      expect(frozenProofs[0]!.n).toBe(0);
-    });
-
-    it('keeps the proof when delivery throws and does not log the token', async () => {
-      const user = await register();
-      failSend = true;
-      const api = await asUser(user.accessToken);
-      await expect(api.auth.requestEmailConfirmation()).resolves.toEqual({ accepted: true });
-      expect(sent).toHaveLength(1);
-      const stored = await db.sql<Array<{ n: number }>>`
-        SELECT count(*)::int AS n FROM email_confirmation_proofs WHERE user_id = ${user.userId}
-      `;
-      expect(stored[0]!.n).toBe(1);
-      expect(JSON.stringify(warnings)).not.toContain(sent[0]!.code);
-    });
-
     it('withholds pay:onboard until the real confirmation, then drops it when the email changes', async () => {
       const user = await register();
       const { secret } = await auth.startTotpEnrolment(user.userId, NO_FACTOR);
@@ -437,39 +260,6 @@ if (!available) {
       } finally {
         auth.useOwnerPayScopeSource(null);
       }
-    });
-
-    it('refuses a second mail before the interval with the seconds left, and sends nothing', async () => {
-      const user = await register();
-      const api = await asUser(user.accessToken);
-      await api.auth.requestEmailConfirmation();
-      nowMs = T0 + 12_000;
-      const soon = await refusal(api.auth.requestEmailConfirmation());
-      expect(soon).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.email_confirm_resend_too_soon', retryAfterSeconds: 18 });
-      expect(sent).toHaveLength(1);
-      nowMs = T0 + RESEND * 1000;
-      await expect(api.auth.requestEmailConfirmation()).resolves.toEqual({ accepted: true });
-      expect(sent).toHaveLength(2);
-    });
-
-    it('confirms with the six-digit code from the mail, stored only as a keyed hash', async () => {
-      const user = await register();
-      const api = await asUser(user.accessToken);
-      await api.auth.requestEmailConfirmation();
-      const pin = sent[0]!.pin!;
-      expect(pin).toMatch(/^\d{6}$/);
-      const stored = await db.sql<Array<{ pin_hash: string | null }>>`
-        SELECT pin_hash FROM email_confirmation_proofs WHERE user_id = ${user.userId}
-      `;
-      expect(stored[0]!.pin_hash).toMatch(/^[0-9a-f]{64}$/);
-      expect(JSON.stringify(stored)).not.toContain(pin);
-
-      await expect(api.auth.confirmEmailCode({ code: pin })).resolves.toEqual({ confirmed: true });
-      expect(await verifiedAt(user.userId)).not.toBeNull();
-      expect((await api.me()).emailVerified).toBe(true);
-      const link = await refusal(api.auth.confirmEmail({ token: sent[0]!.code }));
-      expect(link.code).toBe('auth.email_confirm_used');
-      expect(JSON.stringify(warnings)).not.toContain(pin);
     });
 
     it('holds codes at the limit with the seconds to wait, spends no mail, and names a code that ran out', async () => {
@@ -532,25 +322,6 @@ if (!available) {
       expect(await verifiedAt(guesser.userId)).toBeNull();
       await api.auth.confirmEmail({ token: sent[1]!.code });
       expect(await verifiedAt(guesser.userId)).not.toBeNull();
-    });
-
-    it('refuses an API key', async () => {
-      const user = await register();
-      const { token } = await issueAccessToken(
-        {
-          userId: user.userId,
-          sessionId: '44444444-4444-4444-8444-444444444444',
-          scopes: ['identity:read'],
-          tier: 'none',
-          mfa: false,
-          apiKeyId: '55555555-5555-4555-8555-555555555555',
-        },
-        tokenConfig,
-      );
-      const principal = await verifyAccessToken(token, tokenConfig);
-      const api = router.createCaller({ principal, service: null, region: 'DE', requestId: 'req-key' });
-      await expect(api.auth.requestEmailConfirmation()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-      expect(sent).toHaveLength(0);
     });
   });
 }

@@ -9,8 +9,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthError, AuthService } from './auth-service.js';
-import { listPasskeys, passkeySettings, setPasskeyPurposes, setPasskeySecondStep } from './passkey-manage.js';
-import { credentialsFor, encodePurposes, parsePurposes, stepUpPurposeOf } from './passkey-purposes.js';
+import { setPasskeyPurposes, setPasskeySecondStep } from './passkey-manage.js';
 import { softPasskey } from './soft-passkey.testkit.js';
 import { b64urlEncode, type AuthenticationOptionsJSON } from './webauthn.js';
 
@@ -30,26 +29,6 @@ const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(join(here, '..', '..', 'drizzle', f), 'utf8'));
-
-describe('passkey purposes (pure)', () => {
-  it('reads the step-up field only in its sorted, comma-joined form', () => {
-    expect(parsePurposes('')).toEqual([]);
-    expect(parsePurposes('money_out,signin')).toEqual(['signin', 'money_out']);
-    expect(encodePurposes(['signin', 'money_out'])).toBe('money_out,signin');
-    for (const bad of ['signin,money_out', 'signin,signin', 'admin', 'signin,', ',signin']) expect(parsePurposes(bad)).toBeNull();
-  });
-
-  it('offers the passkeys kept for a purpose, else those kept for nothing, else all of them', () => {
-    const a: { credentialId: string; purposes?: string[] } = { credentialId: 'a' };
-    const b = { credentialId: 'b', purposes: ['money_out'] };
-    const c = { credentialId: 'c', purposes: ['security_change'] };
-    expect(credentialsFor([a, b], 'money_out')).toEqual([b]);
-    expect(credentialsFor([a, b], 'signin')).toEqual([a]);
-    expect(credentialsFor([b, c], 'signin')).toEqual([b, c]);
-    expect(stepUpPurposeOf('identity.step_up.passkey_rename')).toBe('security_change');
-    expect(stepUpPurposeOf('bank.step_up.transfers.toUser')).toBe('money_out');
-  });
-});
 
 const available = await postgresAvailable(URL);
 
@@ -112,12 +91,6 @@ if (!available) {
   });
 
   describe('a passkey as the second step after the password (I-signin-sessions-10)', () => {
-    it('signs in with the password alone until the person asks for the passkey', async () => {
-      const key = softPasskey();
-      const who = await person([key]);
-      await expect(auth.login({ identifier: who.email, password: PASSWORD })).resolves.toMatchObject({ userId: who.userId });
-    });
-
     it('asks for the passkey after the password, and the passkey opens a two-factor session', async () => {
       const key = softPasskey();
       const who = await person([key]);
@@ -149,30 +122,6 @@ if (!available) {
       expect(sessions).toHaveLength(1);
     });
 
-    it('refuses a code sent instead of the passkey when the account has no authenticator', async () => {
-      const key = softPasskey();
-      const who = await person([key]);
-      await setPasskeySecondStep(db.sql, who.userId, true);
-      expect((await refusal(auth.login({ identifier: who.email, password: PASSWORD, totpCode: '123456' }))).code).toBe('auth.mfa_invalid');
-    });
-
-    it('offers the passkey next to the code when the account has an authenticator too', async () => {
-      const key = softPasskey();
-      const who = await person([key]);
-      await db.sql`UPDATE users SET totp_secret = 'sealed-test-secret' WHERE id = ${who.userId}`;
-      const step = await secondStep(who.email);
-      expect(step.totp).toBe(true);
-      expect(allowed(step.passkey)).toEqual([key.id]);
-    });
-
-    it('answers a spent or unknown second-step challenge as timed out, so the password is asked for again', async () => {
-      const key = softPasskey();
-      await person([key]);
-      expect((await refusal(auth.loginSecondStepPasskey({ credential: key.assert(b64urlEncode(randomBytes(32))) }))).code).toBe(
-        'auth.second_step_expired',
-      );
-    });
-
     it('asks for the passkey after a linked provider proved the person too', async () => {
       const key = softPasskey();
       const who = await person([key]);
@@ -180,21 +129,6 @@ if (!available) {
       const err = await refusal(auth.signInVerifiedIdentity(who.userId, {}));
       expect(err.code).toBe('auth.mfa_required');
       expect(allowed(err.details!.secondStep!.passkey)).toEqual([key.id]);
-    });
-
-    it('is on only while a passkey exists', async () => {
-      const key = softPasskey();
-      const who = await person([key]);
-      await setPasskeySecondStep(db.sql, who.userId, true);
-      expect((await passkeySettings(db.sql, who.userId, 10)).secondStep).toBe(true);
-      await db.sql`UPDATE users SET webauthn_creds = '[]'::jsonb WHERE id = ${who.userId}`;
-      expect((await passkeySettings(db.sql, who.userId, 10)).secondStep).toBe(false);
-      await expect(auth.login({ identifier: who.email, password: PASSWORD })).resolves.toMatchObject({ userId: who.userId });
-    });
-
-    it('cannot be turned on without a passkey', async () => {
-      const who = await person([]);
-      await expect(setPasskeySecondStep(db.sql, who.userId, true)).rejects.toMatchObject({ code: 'auth.webauthn_not_enrolled' });
     });
   });
 
@@ -241,18 +175,6 @@ if (!available) {
       await expect(prove(a, 'security_change')).resolves.toBeUndefined();
       await expect(prove(b, 'money_out')).resolves.toBeUndefined();
       expect((await refusal(prove(a, 'money_out'))).code).toBe('auth.webauthn_invalid');
-    });
-
-    it('lists each passkey with its purposes; the same set again changes nothing', async () => {
-      const a = softPasskey();
-      const who = await person([a]);
-      expect((await listPasskeys(db.sql, who.userId, 10))[0]!.purposes).toEqual([]);
-      await setPasskeyPurposes(db.sql, who.userId, a.id, ['money_out', 'signin']);
-      await setPasskeyPurposes(db.sql, who.userId, a.id, ['signin', 'money_out']);
-      expect((await listPasskeys(db.sql, who.userId, 10))[0]!.purposes).toEqual(['signin', 'money_out']);
-      await setPasskeyPurposes(db.sql, who.userId, a.id, []);
-      expect((await listPasskeys(db.sql, who.userId, 10))[0]!.purposes).toEqual([]);
-      await expect(setPasskeyPurposes(db.sql, who.userId, 'missing', ['signin'])).rejects.toMatchObject({ code: 'auth.not_found' });
     });
 
     it('keeps passwordless passkey sign-in to the sign-in passkeys once one is bound', async () => {

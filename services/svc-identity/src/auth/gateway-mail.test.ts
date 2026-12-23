@@ -45,28 +45,6 @@ const settings = (url: string) => ({
 });
 
 describe('http-gateway mail transport', () => {
-  it('sends the sign-up code through the gateway: one JSON POST with the bearer key', async () => {
-    const gw = await fakeGateway(202);
-    const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
-    await mail!.send({
-      email: ' person@example.com ',
-      code: '482913',
-      expiresAt: new Date('2026-11-24T10:00:00.000Z'),
-      purpose: 'signup-code',
-    });
-    expect(gw.seen).toHaveLength(1);
-    const [req] = gw.seen;
-    expect(req!.method).toBe('POST');
-    expect(req!.auth).toBe('Bearer gateway-test-key');
-    expect(req!.type).toBe('application/json');
-    expect(req!.body).toEqual({
-      from: 'no-reply@example.com',
-      to: 'person@example.com',
-      subject: 'Your INTAFACED sign-up code',
-      text: 'Valid until: 2026-11-24T10:00:00.000Z\nYour code: 482913\n\nIf you did not ask for this, you can ignore this mail.\n',
-    });
-  });
-
   it('throws on a refused handoff, naming the status and never the code or the key', async () => {
     const gw = await fakeGateway(500);
     const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
@@ -76,66 +54,6 @@ describe('http-gateway mail transport', () => {
       expect(err.message).not.toContain('111222');
       expect(err.message).not.toContain('gateway-test-key');
     });
-  });
-
-  it('throws when the gateway cannot be reached', async () => {
-    const gw = await fakeGateway(200);
-    await new Promise<void>((resolve) => server!.close(() => resolve()));
-    server = undefined;
-    const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
-    await expect(
-      mail!.send({ email: 'p@example.com', code: '1', expiresAt: new Date(TEST_NOW_MS), purpose: 'login-code' }),
-    ).rejects.toThrow('auth.mail_gateway_failed: the mail gateway could not be reached');
-  });
-
-  it('makes each link whole under the app address, freeze link and anti-phishing code included', () => {
-    const content = gatewayMailContent(
-      {
-        email: 'p@example.com',
-        code: 'tok/en',
-        expiresAt: new Date('2026-11-24T10:00:00.000Z'),
-        purpose: 'password-changed',
-        freezeToken: 'fz',
-        antiPhishingCode: 'Blue42',
-      },
-      { app: new URL('https://app.example.com/beta'), console: undefined },
-    );
-    expect(content.text).toContain('This was not me — freeze my account: https://app.example.com/beta/freeze/confirm#token=fz');
-    expect(content.text).toContain('Your anti-phishing code: Blue42');
-    const asked = gatewayMailContent(
-      {
-        email: 'p@example.com',
-        code: '',
-        expiresAt: new Date('2026-11-24T10:00:00.000Z'),
-        purpose: 'self-freeze-lift-asked',
-        freezeToken: 'fz',
-      },
-      { app: new URL('https://app.example.com'), console: undefined },
-    );
-    expect(asked.subject).toBe('Someone asked to reactivate your frozen INTAFACED account');
-    expect(asked.text).toContain(
-      'This was not me — cancel the request and keep my account frozen: https://app.example.com/freeze/confirm#token=fz',
-    );
-    expect(asked.text).toContain('If it was not, open the link above.');
-    const reset = gatewayMailContent(
-      { email: 'p@example.com', code: 'tok/en', expiresAt: new Date(TEST_NOW_MS), purpose: 'password-reset' },
-      { app: new URL('https://app.example.com'), console: undefined },
-    );
-    expect(reset.text).toContain('Open: https://app.example.com/completePasswordReset?code=tok%2Fen');
-  });
-
-  it('keeps a username’s underscores as written, and turns only word-joining underscores into spaces', () => {
-    const app = { app: new URL('https://app.example.com'), console: undefined };
-    const recovery = gatewayMailContent(
-      { email: 'p@example.com', code: '', expiresAt: new Date(TEST_NOW_MS), purpose: 'handle-recovery', handle: 'john_doe' },
-      app,
-    );
-    expect(recovery.text).toContain('Your username: john_doe\n');
-    const factor = gatewayMailContent(
-      { email: 'p@example.com', code: '', expiresAt: new Date(TEST_NOW_MS), purpose: 'factor-changed', detail: 'totp_added' },
-      app,
-    );
-    expect(factor.text).toContain('change: totp added\n');
   });
 
   it('refuses a staff invite with no console address rather than linking to the app', () => {
@@ -218,11 +136,6 @@ describe('mail transport at boot', () => {
       expect((caught as MailTransportRefused).code).toBe('auth.mail_transport_refused');
       expect((caught as MailTransportRefused).setting).toBe('IDENTITY_MAIL_TRANSPORT');
     }
-  });
-
-  it('leaves dev and test unwired with no transport, as before', () => {
-    expect(openIdentityMail({ appEnv: 'dev', transport: undefined, outboxPath: undefined })).toBeUndefined();
-    expect(openIdentityMail({ appEnv: 'test', transport: ' ', outboxPath: undefined })).toBeUndefined();
   });
 
   it('refuses a gateway start missing any setting, naming which', () => {

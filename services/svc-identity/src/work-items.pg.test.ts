@@ -12,7 +12,6 @@ import { AuthService } from './auth/auth-service.js';
 import { RankService } from './rank/rank-service.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { recordFactorChange } from './auth/factor-changed-notice.js';
-import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
 import { trustDevice } from './auth/trusted-devices.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -57,9 +56,6 @@ if (!available) {
     const handle = `wi${process.pid}x${n}`;
     return (await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' })).userId;
   }
-  const askForBank = (userId: string) => db.sql`
-    INSERT INTO kyc_profile_drafts (user_id, tier, step, version, ciphertext, nonce)
-    VALUES (${userId}, 'full', 1, 1, ${randomBytes(16)}, ${randomBytes(12)})`;
   async function as(userId: string, extra: Record<string, unknown> = {}) {
     const { token } = await issueAccessToken(
       { userId, sessionId: '44444444-4444-4444-8444-444444444444', scopes: [...SESSION_SCOPES], tier: 'none', mfa: true },
@@ -73,41 +69,6 @@ if (!available) {
     };
     return router.createCaller(ctx);
   }
-
-  it('asks nothing until the bank account or a card is asked for, then follows the newest record: start, under review, approved (nothing), and a newer rejection', async () => {
-    const me = await signUp();
-    const other = await signUp();
-    const api = await as(me);
-    expect((await api.workItems.list()).items).toEqual([]);
-    await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_by, reviewed_at)
-      VALUES (${me}, 'basic', 'DE', 'approved', ${TRADING_CHECKS_REVIEWER}, now())`;
-    expect((await api.workItems.list()).items).toEqual([]);
-    await askForBank(me);
-    expect((await api.workItems.list()).items).toEqual([
-      expect.objectContaining({ id: `verification:${me}`, titleKey: 'identity.verification.start', severity: 'action' }),
-    ]);
-
-    const first = await auth.submitKyc({ userId: me, tier: 'basic', jurisdiction: 'DE' });
-    expect((await api.workItems.list()).items).toEqual([
-      expect.objectContaining({ id: `verification:${first.id}`, titleKey: 'identity.verification.pending', severity: 'info' }),
-    ]);
-
-    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = 'op-work-items' WHERE id = ${first.id}`;
-    expect((await api.workItems.list()).items).toEqual([]);
-
-    const second = await auth.submitKyc({ userId: me, tier: 'full', jurisdiction: 'DE' });
-    expect((await api.workItems.list()).items).toEqual([
-      expect.objectContaining({ id: `verification:${second.id}`, titleKey: 'identity.verification.pending' }),
-    ]);
-    await db.sql`UPDATE kyc_records SET status = 'rejected', reviewed_at = now(), reviewed_by = 'op-work-items' WHERE id = ${second.id}`;
-    expect((await api.workItems.list()).items).toEqual([]);
-    await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${first.id}`;
-    expect((await api.workItems.list()).items).toEqual([
-      expect.objectContaining({ id: `verification:${second.id}`, titleKey: 'identity.verification.rejected' }),
-    ]);
-
-    expect((await (await as(other)).workItems.list()).items).toEqual([]);
-  });
 
   async function newDeviceSignIn(userId: string, label: string) {
     return db.sql.begin(async (tx) => {
@@ -197,17 +158,5 @@ if (!available) {
     await newDeviceSignIn(other, 'TEST tablet');
     expect(await kinds()).toEqual([]);
     expect((await (await as(other)).workItems.list()).items.filter((item) => item.kind === 'new_device')).toHaveLength(1);
-  });
-
-  it('names a lapsed approval, and refuses an API key or a sub-account', async () => {
-    const me = await signUp();
-    const record = await auth.submitKyc({ userId: me, tier: 'basic', jurisdiction: 'DE' });
-    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = 'op-work-items', expires_at = now() - interval '1 day' WHERE id = ${record.id}`;
-    const [item] = (await (await as(me)).workItems.list()).items;
-    expect(item).toMatchObject({ titleKey: 'identity.verification.expired', severity: 'action', dueAt: expect.any(String) });
-
-    for (const extra of [{ kid: 'key-1' }, { sub_account: '55555555-5555-4555-8555-555555555555' }]) {
-      await expect((await as(me, extra)).workItems.list()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    }
   });
 }

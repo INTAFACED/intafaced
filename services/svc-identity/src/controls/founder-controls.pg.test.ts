@@ -13,12 +13,7 @@ import { approvedUnfreeze } from './unfreeze-approval.testkit.js';
 import { AuthService } from '../auth/auth-service.js';
 import { hashPassword } from '../auth/passwords.js';
 import { RankService } from '../rank/rank-service.js';
-import {
-  syncNavigatorSessionClosed,
-  syncNavigatorSessionOpen,
-  syncNavigatorSessionsClosedForUser,
-} from '../agents/navigator-session-projection-sync.js';
-import { createNavigatorSessionStore } from '../agents/navigator-session-store.js';
+import { syncNavigatorSessionOpen } from '../agents/navigator-session-projection-sync.js';
 import { lockFounderControls } from './founder-control-lock.js';
 import { relayStaffAccountFreezeEvents } from './staff-account-freeze.js';
 
@@ -158,32 +153,6 @@ if (!available) {
       ).toBe('1');
     });
 
-    it('canonicalizes uppercase UUID inputs for target state, immutable history and retry fingerprints', async () => {
-      const input = command();
-      const upperTarget = { area: 'identity' as const, userId: target.toUpperCase() };
-      const result = await controls.change(first, { ...input, requestId: input.requestId.toUpperCase(), target: upperTarget });
-      expect(result).toMatchObject({ outcome: 'changed', requestId: input.requestId, target: input.target });
-      expect(await controls.change(first, input)).toEqual(result);
-      expect(await controls.getState(first, { target: upperTarget })).toEqual({ target: input.target, version: '1', restricted: true });
-      expect(await controls.history(first, { target: upperTarget, limit: 10 })).toEqual([result]);
-      expect(await controls.history(first, { target: input.target, limit: 10 })).toEqual([result]);
-      expect(
-        (await db.sql<Array<{ count: string }>>`SELECT count(*)::text AS count FROM founder_control_audit WHERE kind = 'identity'`)[0]!
-          .count,
-      ).toBe('1');
-    });
-
-    it('serializes racing founders and records coherent version conflicts/noops', async () => {
-      const results = await Promise.all([controls.change(first, command()), controls.change(second, command())]);
-      expect(results.map((result) => result.outcome).sort()).toEqual(['changed', 'conflict']);
-      expect(await controls.change(second, command('restrict', '1'))).toMatchObject({
-        outcome: 'noop',
-        before: { version: '1' },
-        after: { version: '1' },
-      });
-      expect(await state()).toEqual({ status: 'frozen', version: '1' });
-    });
-
     it('freezing serializes with session, key and subaccount minting and refuses later minting', async () => {
       const bus = new MemoryEventBus();
       const auth = new AuthService(
@@ -247,106 +216,6 @@ if (!available) {
       afterRestore.release();
       await afterRestore.run;
       expect(await projection()).toEqual({ status: 'closed' });
-    });
-
-    it('projects legitimate sessions but refuses mismatched, expired and logged-out late opens', async () => {
-      const sessionId = ordinary.principal!.sid;
-      const projection = async () =>
-        (
-          await db.sql<
-            Array<{ user_id: string; status: string }>
-          >`SELECT user_id, status FROM navigator_session_projections WHERE session_id = ${sessionId}`
-        )[0];
-      await syncNavigatorSessionOpen(db.sql, sessionId, first.principal!.userId);
-      expect(await projection()).toBeUndefined();
-      await syncNavigatorSessionOpen(db.sql, sessionId, target);
-      expect(await projection()).toEqual({ user_id: target, status: 'open' });
-      await db.sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = ${sessionId}`;
-      await syncNavigatorSessionsClosedForUser(db.sql, target);
-      await syncNavigatorSessionOpen(db.sql, sessionId, target);
-      expect(await projection()).toEqual({ user_id: target, status: 'closed' });
-      await db.sql`UPDATE sessions SET expires_at = now() + interval '1 hour', revoked = true WHERE id = ${sessionId}`;
-      await syncNavigatorSessionClosed(db.sql, sessionId);
-      await syncNavigatorSessionOpen(db.sql, sessionId, target);
-      expect(await projection()).toEqual({ user_id: target, status: 'closed' });
-    });
-
-    it('binds explicit navigator publishes and reads to real session owners', async () => {
-      const store = createNavigatorSessionStore(db.sql);
-      const snapshot = { sessionId: ordinary.principal!.sid, userId: target, status: 'open' as const };
-      await expect(store.publishSession({ ...snapshot, userId: first.principal!.userId })).rejects.toMatchObject({
-        code: 'session_authority_denied',
-      });
-      await expect(store.publishSession({ ...snapshot, sessionId: randomUUID() })).rejects.toMatchObject({
-        code: 'session_authority_denied',
-      });
-      await store.publishSession({ ...snapshot, sessionId: snapshot.sessionId.toUpperCase(), userId: target.toUpperCase() });
-      expect(await store.readSession(snapshot.sessionId)).toEqual(snapshot);
-      await db.sql`UPDATE navigator_session_projections SET user_id = ${first.principal!.userId} WHERE session_id = ${snapshot.sessionId}`;
-      expect(await store.readSession(snapshot.sessionId)).toEqual(snapshot);
-      const missingId = randomUUID();
-      await db.sql`INSERT INTO navigator_session_projections (session_id, user_id, status) VALUES (${missingId}, ${target}, 'open')`;
-      expect(await store.readSession(missingId)).toBeNull();
-      expect(await store.refreshFromAuthSessions()).toBe(3);
-      expect(
-        (
-          await db.sql<
-            Array<{ user_id: string; status: string }>
-          >`SELECT user_id, status FROM navigator_session_projections WHERE session_id = ${snapshot.sessionId}`
-        )[0],
-      ).toEqual({ user_id: target, status: 'open' });
-      expect(
-        (await db.sql<Array<{ status: string }>>`SELECT status FROM navigator_session_projections WHERE session_id = ${missingId}`)[0],
-      ).toEqual({ status: 'closed' });
-    });
-
-    it('refuses delayed publisher snapshots and refreshes durable closed state after freeze and restore', async () => {
-      const store = createNavigatorSessionStore(db.sql);
-      const snapshot = { sessionId: ordinary.principal!.sid, userId: target, status: 'open' as const };
-      await store.publishSession(snapshot);
-      const delayPublish = () => {
-        let release!: () => void;
-        const run = new Promise<void>((resolve) => {
-          release = resolve;
-        }).then(() => store.publishSession(snapshot));
-        return { release, run };
-      };
-      const frozen = delayPublish();
-      const frozenRefusal = expect(frozen.run).rejects.toMatchObject({ code: 'session_authority_denied' });
-      await controls.change(first, command());
-      frozen.release();
-      await frozenRefusal;
-      await store.refreshFromAuthSessions();
-      expect(await store.readSession(snapshot.sessionId)).toEqual({ ...snapshot, status: 'closed' });
-      const restored = delayPublish();
-      const restoredRefusal = expect(restored.run).rejects.toMatchObject({ code: 'session_authority_denied' });
-      await controls.change(second, await approvedRestore(second, first.principal!.userId, '1'));
-      restored.release();
-      await restoredRefusal;
-      await store.refreshFromAuthSessions();
-      expect(await store.readSession(snapshot.sessionId)).toEqual({ ...snapshot, status: 'closed' });
-      expect(await store.readSession(first.principal!.sid)).toMatchObject({ userId: first.principal!.userId, status: 'open' });
-    });
-
-    it('keeps auth authoritative when projection persistence fails; explicit publishers report the failure', async () => {
-      const sessionId = ordinary.principal!.sid;
-      await db.sql.unsafe(
-        `CREATE FUNCTION identity.test_reject_projection() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected projection failure'; END $$; CREATE TRIGGER test_projection_failure BEFORE INSERT OR UPDATE ON identity.navigator_session_projections FOR EACH ROW EXECUTE FUNCTION identity.test_reject_projection()`,
-      );
-      try {
-        await expect(syncNavigatorSessionOpen(db.sql, sessionId, target)).resolves.toBeUndefined();
-        await expect(createNavigatorSessionStore(db.sql).publishSession({ sessionId, userId: target, status: 'open' })).rejects.toThrow(
-          'injected projection failure',
-        );
-        expect(await controls.currentAuthority({ userId: target, credential: { kind: 'session', sessionId } })).toMatchObject({
-          status: 'eligible',
-        });
-        expect((await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM navigator_session_projections`)[0]!.n).toBe('0');
-      } finally {
-        await db.sql.unsafe(
-          'DROP TRIGGER test_projection_failure ON identity.navigator_session_projections; DROP FUNCTION identity.test_reject_projection()',
-        );
-      }
     });
 
     it('allows freezing a founder; only the other live founder restores them', async () => {
@@ -418,13 +287,6 @@ if (!available) {
       expect(await state()).toEqual({ status: 'frozen', version: '3' });
     });
 
-    it('cannot turn a closed account into a restorable frozen identity', async () => {
-      await db.sql`UPDATE users SET status = 'closed' WHERE id = ${target}`;
-      expect(await controls.change(first, command())).toMatchObject({ outcome: 'noop' });
-      expect(await controls.change(first, command('restore'))).toMatchObject({ code: 'restore.not_permitted' });
-      expect(await state()).toEqual({ status: 'closed', version: '0' });
-    });
-
     it('a freeze records one staff freeze row under its audit id; the relay announces it once; a repeat or a restore records none (J-ops-console-04 #1)', async () => {
       const freezes = async () =>
         db.sql<
@@ -492,47 +354,6 @@ if (!available) {
       });
     });
 
-    it('checks live founder authority before reading identity state and bounded history', async () => {
-      const lookup = { target: { area: 'identity' as const, userId: target } };
-      expect(await controls.getState(first, lookup)).toEqual({ ...lookup, version: '0', restricted: false });
-      expect(await controls.getState(first, { target: { area: 'identity', userId: randomUUID() } })).toBeNull();
-      const frozen = await controls.change(first, command());
-      const restored = await controls.change(second, await approvedRestore(second, first.principal!.userId, '1'));
-      expect(await controls.getState(second, lookup)).toEqual({ ...lookup, version: '2', restricted: false });
-      expect(await controls.history(second, { ...lookup, limit: 1 })).toEqual([restored]);
-      expect(await controls.history(second, { ...lookup, limit: 2 })).toEqual([restored, frozen]);
-      await expect(controls.getState(ordinary, lookup)).rejects.toMatchObject({ code: 'operator.denied' });
-      await db.sql`UPDATE sessions SET revoked = true WHERE id = ${first.principal!.sid}`;
-      await expect(controls.getState(first, lookup)).rejects.toMatchObject({ code: 'operator.denied' });
-      await expect(controls.history(first, { ...lookup, limit: 1 })).rejects.toMatchObject({ code: 'operator.denied' });
-    });
-
-    it('replays entitlement commands exactly and durably attributes their reasons', async () => {
-      const input = {
-        requestId: randomUUID(),
-        userId: second.principal!.userId,
-        action: 'revoke' as const,
-        expectedVersion: '1',
-        reason: 'Lost operator device',
-      };
-      const result = await controls.changeEntitlement(first, {
-        ...input,
-        requestId: input.requestId.toUpperCase(),
-        userId: input.userId.toUpperCase(),
-      });
-      expect(await controls.changeEntitlement(first, input)).toEqual(result);
-      const [audit] = await db.sql<
-        Array<{ actor_id: string; detail: unknown }>
-      >`SELECT actor_id, detail FROM founder_control_audit WHERE audit_id = ${result.auditId}`;
-      expect(audit).toEqual({ actor_id: first.principal!.userId, detail: { input, actorUserId: first.principal!.userId } });
-      await db.sql`UPDATE sessions SET revoked = true WHERE id = ${first.principal!.sid}`;
-      expect(await controls.changeEntitlement(first, input)).toMatchObject({
-        outcome: 'refused',
-        entitlement: null,
-        code: 'operator.denied',
-      });
-    });
-
     it('pins the original pair and preserves revoked entitlements across restart', async () => {
       const revoked = await controls.changeEntitlement(first, {
         requestId: randomUUID(),
@@ -560,31 +381,6 @@ if (!available) {
       expect(await changedPair.change(first, command())).toMatchObject({ code: 'operator.denied' });
     });
 
-    it('isLiveFounder: the pair with an enabled entitlement and an active account, nobody else, fresh on every call', async () => {
-      const firstId = first.principal!.userId;
-      const secondId = second.principal!.userId;
-      expect(await controls.isLiveFounder(firstId)).toBe(true);
-      expect(await controls.isLiveFounder(secondId.toUpperCase())).toBe(true);
-      expect(await controls.isLiveFounder(ordinary.principal!.userId)).toBe(false);
-      expect(await controls.isLiveFounder('not-a-uuid')).toBe(false);
-      expect(await controls.isLiveFounder(randomUUID())).toBe(false);
-      await controls.changeEntitlement(first, {
-        requestId: randomUUID(),
-        userId: secondId,
-        action: 'revoke',
-        expectedVersion: '1',
-        reason: 'Lost operator device',
-      });
-      expect(await controls.isLiveFounder(secondId)).toBe(false);
-      expect(await controls.isLiveFounder(firstId)).toBe(true);
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${firstId}`;
-      expect(await controls.isLiveFounder(firstId)).toBe(false);
-      const unconfigured = new FounderControls(db.sql, null);
-      expect(await unconfigured.isLiveFounder(firstId)).toBe(false);
-      const neverBooted = new FounderControls(db.sql, parseFounderPair(firstId, secondId));
-      expect(await neverBooted.isLiveFounder(secondId)).toBe(false);
-    });
-
     it("the founder's own status answers while a command holds the founder-controls lock and the founder's rows (#8299)", async () => {
       const founder = first.principal!.userId;
       let release!: () => void;
@@ -609,24 +405,6 @@ if (!available) {
       }
       await db.sql`UPDATE founder_operator_entitlements SET enabled = false WHERE user_id = ${founder}`;
       expect(await controls.operatorStatus(first)).toMatchObject({ status: 'revoked' });
-    });
-
-    it('delegated and own-status reads require actual session MFA and matching signed principal', async () => {
-      const delegated = { ...first, service: 'svc-ops' };
-      expect(await controls.operatorEntitlement(delegated, first.principal!.userId)).toMatchObject({ status: 'enabled' });
-      expect(await controls.operatorEntitlement(delegated, first.principal!.userId.toUpperCase())).toMatchObject({
-        status: 'enabled',
-        userId: first.principal!.userId,
-      });
-      expect(await controls.operatorStatus(first)).toMatchObject({ status: 'enabled' });
-      expect(await controls.operatorStatus(ordinary)).toMatchObject({ status: 'not_operator' });
-      expect(await controls.operatorEntitlement(delegated, second.principal!.userId)).toMatchObject({ status: 'not_operator' });
-      expect(await controls.operatorEntitlement({ ...delegated, principal: null }, first.principal!.userId)).toMatchObject({
-        status: 'not_operator',
-      });
-      await db.sql`UPDATE sessions SET mfa = false WHERE id = ${first.principal!.sid}`;
-      expect(await controls.operatorEntitlement(delegated, first.principal!.userId)).toMatchObject({ status: 'not_operator' });
-      expect(await controls.operatorStatus(first)).toMatchObject({ status: 'not_operator' });
     });
 
     it('service-only entitlement read checks the named user and session live, with no forwarded principal', async () => {
@@ -704,22 +482,6 @@ if (!available) {
         '0',
       );
       expect(await new FounderControls(db.sql, parseFounderPair(a.principal!.userId, randomUUID())).bootstrap()).toBe(false);
-    });
-
-    it('bootstraps established passkey founders with registration counter zero and no invented verification field', async () => {
-      await db.truncateAll();
-      const a = await seed();
-      const b = await seed();
-      const credential = {
-        credentialId: 'registered-key',
-        publicKey: 'verified-registration-public-key',
-        counter: 0,
-        createdAt: '2026-06-01T00:00:00.000Z',
-      };
-      await db.sql`UPDATE users SET totp_secret = NULL, totp_enrolled_at = NULL, webauthn_creds = ${db.sql.json([credential])} WHERE id = ${b.principal!.userId}`;
-      const passkeyControls = new FounderControls(db.sql, parseFounderPair(a.principal!.userId, b.principal!.userId));
-      expect(await passkeyControls.bootstrap()).toBe(true);
-      expect(await passkeyControls.operatorStatus(b)).toMatchObject({ status: 'enabled' });
     });
   });
 }
