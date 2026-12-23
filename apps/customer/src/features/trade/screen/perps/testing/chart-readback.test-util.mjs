@@ -16,13 +16,17 @@ export async function watchCharts(page) {
         library = { ...real, createChart };
       },
     });
-    // The chart can paint a canvas twice in one frame, and people see only the last: what a new background covers is forgotten.
-    const fillRect = CanvasRenderingContext2D.prototype.fillRect;
+    // The chart can paint a canvas twice in one frame, and people see only the last: what is wiped is forgotten.
+    const forget = (canvas) => words.splice(0, words.length, ...words.filter((one) => one.canvas !== canvas));
+    const { fillRect, clearRect, fillText } = CanvasRenderingContext2D.prototype;
     CanvasRenderingContext2D.prototype.fillRect = function (...area) {
-      if (this.globalCompositeOperation === 'copy') words.splice(0, words.length, ...words.filter((one) => one.canvas !== this.canvas));
+      if (this.globalCompositeOperation === 'copy') forget(this.canvas);
       return fillRect.apply(this, area);
     };
-    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.clearRect = function (...area) {
+      forget(this.canvas);
+      return clearRect.apply(this, area);
+    };
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
       if (words.length > 5000) words.length = 0;
       words.push({
