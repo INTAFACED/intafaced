@@ -533,6 +533,7 @@ export async function signUpInBrowser(
     (res) => res.url().includes('auth.refresh'),
     () => page.goto(landing),
   );
+  await new Promise((r) => setTimeout(r, 2_000)); // exam
   return trading;
 }
 

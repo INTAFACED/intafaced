@@ -13,6 +13,7 @@ export async function signIn(page, who, to = null) {
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).not.toHaveURL(/\/login/);
+  await new Promise((r) => setTimeout(r, 2_000)); // exam
 }
 
 /** A fresh TEST account, signed up in the browser (details, then the code the stack mails to its outbox file), with a
