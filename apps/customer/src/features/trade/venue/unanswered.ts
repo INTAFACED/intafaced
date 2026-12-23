@@ -31,6 +31,8 @@ const heldSchema = z.object({
   asked: z.array(askedSchema),
   /** The answer didn't come. Until then it may simply be on its way. */
   lost: z.boolean(),
+  /** A close whose position is gone since. Once it is answered for, it has nothing to say about the next one in that market. */
+  gone: z.boolean().optional(),
 });
 export type Held = z.infer<typeof heldSchema>;
 /** What became of something that had no answer, and which fronts have said so. */
@@ -93,6 +95,12 @@ export function holdBook(owner: string, box: Box = localStorage) {
     of: (market: string): Held | null => list().find((one) => one.market === market) ?? null,
     put: (held: Held) => box.setItem(`${heldKey}${held.review}`, JSON.stringify(held)),
     drop,
+    /** The exchange was asked at `at` and showed positions in these markets only. */
+    onlyOpenIn: (markets: ReadonlySet<string>, at: number) => {
+      for (const held of list())
+        if (held.does === 'close' && !held.gone && held.since < at && !markets.has(held.market))
+          box.setItem(`${heldKey}${held.review}`, JSON.stringify({ ...held, gone: true }));
+    },
     told,
     /**
      * What became of it is kept before the hold goes, so that a reload in between can't lose the answer. `by`: the front that
