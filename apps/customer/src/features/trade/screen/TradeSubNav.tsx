@@ -4,14 +4,8 @@ import { useEventListener } from '../../../shared/outside';
 
 const ROOMS = [
   { label: 'Spot', href: spotMenuHref, match: ['/trade/spot'] },
-  { label: 'Margin', href: '/trade/margin' },
   { label: 'Futures', href: '/trade/futures' },
-  { label: 'Options', href: '/trade/options' },
-  { label: 'Copy', href: '/trade/copy' },
-  { label: 'Bots', href: '/trade/bots' },
   { label: 'Convert', href: '/trade/convert' },
-  { label: 'Execution', href: '/execution', match: ['/execution'] },
-  { label: 'Quote desk', href: '/otc', match: ['/otc'] },
 ] as const;
 
 export function TradeSubNav() {

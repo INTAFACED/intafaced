@@ -19,7 +19,7 @@ function store(): Storage | null {
 
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 
-export function readSent(chainId: number, address: string): SentRecord[] {
+function readSent(chainId: number, address: string): SentRecord[] {
   try {
     const raw = store()?.getItem(keyFor(chainId, address));
     const parsed: unknown = raw ? JSON.parse(raw) : [];

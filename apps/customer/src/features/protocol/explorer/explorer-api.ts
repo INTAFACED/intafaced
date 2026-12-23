@@ -31,8 +31,6 @@ export type {
   ExplorerTxsPage,
 } from '@intafaced/contracts/indexer-procedures';
 
-export const isNotFound = (code: string | undefined) => code === 'NOT_FOUND' || code === 'protocol.not_found';
-
 export function createExplorerApi(api: ApiClient) {
   return {
     latestBlocks: (chainId: number, signal?: AbortSignal, cursor?: number) =>
@@ -57,4 +55,3 @@ export function createExplorerApi(api: ApiClient) {
     txNetworks: (hash: string, signal?: AbortSignal) => api.call(INDEXER_EXPLORER_TX_NETWORKS, { hash }, { signal }),
   };
 }
-export type ExplorerApi = ReturnType<typeof createExplorerApi>;

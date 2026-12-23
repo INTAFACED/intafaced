@@ -51,7 +51,7 @@ async function open(path: string, drawn: string) {
 }
 
 describe('the Support room renders outside the old wrapper (#13994)', () => {
-  for (const path of ['/support', '/support/new', '/support/tickets', '/support/chat']) {
+  for (const path of ['/support', '/support/new', '/support/tickets']) {
     it(`${path} draws the Support room with no .legacy-room or .if-business around it`, async () => {
       const main = await open(path, SUPPORT);
       expect(main.querySelector('.legacy-room, .if-business')).toBeNull();

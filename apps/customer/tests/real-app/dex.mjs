@@ -16,13 +16,6 @@ export const CHAIN_ID = 84532;
 // TEST tokens at fixed addresses, so rows can be read. The TEST wallet answers their domain, decimals and nonce itself;
 // on the stack's TEST chain the same tokens are deployed at these addresses (services/svc-protocol/scripts/seed-test-chain.ts).
 export const TOKEN_A = { address: '0x00000000000000000000000000000000000a11ce', name: 'TEST Token A', version: '1', decimals: 6, nonce: 0 };
-export const TOKEN_B = {
-  address: '0x00000000000000000000000000000000000b0b00',
-  name: 'TEST Token B',
-  version: '1',
-  decimals: 18,
-  nonce: 0,
-};
 /** TEST USD, the stack's TEST dollar token. */
 export const TOKEN_USD = { address: '0x000000000000000000000000000000000000d011', name: 'TEST USD', decimals: 6 };
 /** TEST USDC, the chain's dollar coin Money values at one dollar (seed-test-chain.ts TEST_TOKENS.USDC); `usdc` funds 25. */
@@ -147,14 +140,6 @@ export async function acceptRepresentation(page) {
   await panel.getByRole('button', { name: 'Accept and sign' }).click();
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();
   await expect(panel).toHaveCount(0);
-}
-
-/**
- * The wallet room's plain-words sheet that comes before every wallet prompt: continues it, as the person does, when a
- * step opens something that signs in (the address book's wallet session). The TEST wallet then signs by itself.
- */
-export async function continueSignIn(page) {
-  await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click(UNBUILT);
 }
 
 /** Mines one block on the stack's TEST chain now (`evm_mine`), for a step that waits on its confirmations. */

@@ -159,7 +159,6 @@ function create(input: { clientRequestId?: string }, unapproved: string, view: o
 
 import { VenueGridFacts, useVenueGrid } from './GridVenue';
 import { RecurringBuyButton, RecurringRoom } from './RecurringBuy';
-import { VenueFollowWizard } from './VenueFollowWizard';
 import type { ApiResult } from '../../../../shared/api';
 import type { GridRequest, RoomApi } from './api';
 import { TestSessionProvider } from '../../../session';
@@ -196,15 +195,6 @@ const button = (text: string) => [...document.querySelectorAll('button')].find((
 async function press(text: string) {
   await vi.waitFor(() => expect(button(text)?.disabled, text).toBe(false));
   await act(async () => button(text)!.click());
-}
-async function type(label: string, text: string) {
-  const found = [...document.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label));
-  const box = document.getElementById(found?.getAttribute('for') ?? '') ?? found?.querySelector('input');
-  if (!box) throw new Error(`no box labelled ${label}`);
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, text);
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-  });
 }
 const asked = () => sign.mock.calls.map(([request]) => request.kind);
 const EACH = ['trade.wallet_connection_none', 'trade.wallet_connection_expired'];
@@ -345,70 +335,6 @@ describe('a weekly recurring buy, managed from the coin page (#15209)', () => {
     await press('Resume');
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Resumed. The next buy is 26 Dec'));
     expect(world.calls).toEqual(['pause', 'resume']);
-  });
-});
-
-describe('a copy follow', () => {
-  const onFollowed = vi.fn();
-  const room: Partial<RoomApi> = {
-    checkVenueFollow: () => ok({ follow: null }),
-    venueFollow: () => ok({ followId: 'f-1' }),
-    grantCopying: () => ok({}),
-  };
-  async function follow() {
-    onFollowed.mockReset();
-    const props = { open: true, onOpenChange: () => undefined, api: room as RoomApi, desk: null, initialLeader: 'lead-1', onFollowed };
-    await act(async () =>
-      root.render(
-        <TestWalletProvider value={testWallet}>
-          <TestSessionProvider
-            value={{
-              userId: 'u-12823',
-              session: { accessToken: 't' },
-              api,
-            }}
-          >
-            <VenueFollowWizard {...props} venueName="TEST venue" builder={BUILDER as never} />
-          </TestSessionProvider>
-        </TestWalletProvider>,
-      ),
-    );
-    await type('Your country', 'ID');
-    await press('Next');
-    await vi.waitFor(() => expect(document.querySelector('[role="checkbox"], input[type="checkbox"]')).not.toBeNull());
-    await act(async () => document.querySelector<HTMLElement>('[role="checkbox"], input[type="checkbox"]')!.click());
-    await press('Next');
-    await type('Most per order', '10');
-    await type('Most in total', '20');
-    await type('Fixed amount', '5');
-    await type('Permission ends', '2099-01-01T00:00');
-    await press('Next');
-    await press('Start copying');
-    await press('It’s me');
-  }
-
-  it.each(EACH)('%s: asks for the connection signature, then the approval goes through', async (refusal) => {
-    world.refusal = refusal;
-    await follow();
-    await vi.waitFor(() => expect(onFollowed).toHaveBeenCalledOnce());
-    expect(asked()).toEqual(['message', 'typedData']);
-    expect(world.calls).toEqual(['/venue/agent-accounts', '/venue/prepare', ...CONNECT, '/venue/prepare', '/venue/submit']);
-  });
-
-  it('refused when its agent account opens: asks there, and the same account goes on', async () => {
-    world.checksOnCreate = true;
-    await follow();
-    await vi.waitFor(() => expect(onFollowed).toHaveBeenCalledOnce());
-    expect(world.calls).toEqual(['/venue/agent-accounts', ...CONNECT, '/venue/agent-accounts', '/venue/prepare', '/venue/submit']);
-  });
-
-  it('declined when its agent account opens: the account is ended and nothing is followed', async () => {
-    world.checksOnCreate = true;
-    sign.mockResolvedValue({ status: 'rejected' });
-    await follow();
-    await vi.waitFor(() => expect(world.calls.at(-1)).toMatch(/\/abandon$/));
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain('You declined to connect your wallet to your account.');
-    expect(onFollowed).not.toHaveBeenCalled();
   });
 });
 

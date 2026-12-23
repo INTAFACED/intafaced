@@ -45,19 +45,21 @@ test('a resting paper BTC call shows on the BTC chart at its strike; the switch 
   const market = (await me.get('/api/v1/markets?limit=500')).body.find((m) => m.symbol === CONTRACT);
   expect(market).toMatchObject({ option: true, paper: true, base: 'BTC', optionType: 'call' });
 
-  // The paper call, placed and left resting, as paper-options.pw.mjs places one.
-  await page.goto('/trade/options');
-  const contract = page.getByRole('row').filter({ hasText: CONTRACT });
-  await expect(contract).toContainText('Paper');
-  await contract.click();
-  const ticket = page.getByRole('region', { name: 'Order ticket', exact: true });
+  // The paper call, placed under the ask from the desk's own option ticket and left resting.
+  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+  await page
+    .getByTestId('perps-option-chain')
+    .getByRole('row')
+    .and(page.locator(`[data-symbol="${CONTRACT}"]`))
+    .getByRole('button', { name: /^Order ticket for / })
+    .click();
+  const ticket = page.getByTestId('perps-option-ticket');
   await ticket.getByLabel('Size in contracts', { exact: true }).fill('1');
   await ticket.getByLabel('Limit price', { exact: true }).fill('1200');
   await ticket.getByRole('button', { name: 'Review order', exact: true }).click();
   await ticket.getByRole('button', { name: 'Place order', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Place order', exact: true }).click();
-  await page.getByRole('tab', { name: 'Orders', exact: true }).click();
-  await expect(page.getByRole('button', { name: `Cancel the order for ${CONTRACT}`, exact: true })).toBeVisible();
+  await expect(ticket).toContainText('Done. Your order list will update in a moment.', { timeout: 30_000 });
 
   await chartCandles();
   await page.goto(DESK);

@@ -127,4 +127,3 @@ export function useKitAcademyAction() {
   ) : null;
   return { ...controls, feedback, dialog };
 }
-export type KitAcademyAction = ReturnType<typeof useKitAcademyAction>;

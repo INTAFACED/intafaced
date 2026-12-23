@@ -9,6 +9,7 @@ import { moreRooms } from './rooms/more';
 import { personRooms } from './rooms/person';
 import { teamRooms } from './rooms/team';
 import { web3Rooms } from './rooms/web3';
+import { goneRoomAt, goneRoomUnder } from './gone-rooms';
 
 export type { Door, Room } from './rooms/room';
 
@@ -27,7 +28,9 @@ export const rooms: readonly Room[] = [
 export function findRoom(path: string): Room | undefined {
   return (
     rooms.find((room) => room.path === path) ??
-    rooms.filter((room) => hasPattern(room.path)).find((room) => matchPath(room.path, path) !== undefined)
+    goneRoomAt(path) ??
+    rooms.filter((room) => hasPattern(room.path)).find((room) => matchPath(room.path, path) !== undefined) ??
+    goneRoomUnder(path)
   );
 }
 

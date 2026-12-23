@@ -1,4 +1,4 @@
-import type { RfqFill, RfqQuote } from '../rooms/api';
+import type { RfqQuote } from '../rooms/api';
 
 export const TEST_NOW = Date.parse('2026-10-17T10:00:00.000Z');
 
@@ -52,20 +52,3 @@ export const TEST_QUOTES = {
     spreadNotional: '60',
   },
 } as const satisfies Record<string, RfqQuote>;
-
-export const TEST_FILL: RfqFill = {
-  quoteId: TEST_QUOTES.settled.quoteId,
-  side: 'buy',
-  baseAsset: 'BTC',
-  quoteAsset: 'USDT',
-  qty: '0.5',
-  fillPrice: '60120',
-  fillNotional: '30060',
-  spreadBps: 20,
-  counterparty: 'TEST desk',
-  counterpartyId: 'TEST-cp-1',
-  acceptedAt: '2026-10-17T09:58:10.000Z',
-  fillId: 'TEST-fill-0001',
-  takerOrderId: 'TEST-order-t1',
-  makerOrderId: 'TEST-order-m1',
-};
