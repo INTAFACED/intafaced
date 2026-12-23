@@ -48,11 +48,7 @@
  *                                         same settings, its own port (a journey that two workers do a thing once)
  *   pnpm local:stack customer-dist <abs>  serve a Customer build from another folder (never rebuilt or overwritten)
  *   pnpm local:stack customer-dist --clear   go back to this checkout's own build
- *   node tooling/scripts/local-test-stack.mjs age-linked-accounts <email> <hours>   TEST fixture: past a cooling-off
- *   node tooling/scripts/local-test-stack.mjs expire-address-approvals <email>   TEST fixture: open approval links run out
  *   node tooling/scripts/local-test-stack.mjs expire-email-confirmations <email>   TEST fixture: open email confirmation links run out
- *   node tooling/scripts/local-test-stack.mjs end-security-lock-wait <email>   TEST fixture: an asked-for unlock's wait is over
- *   node tooling/scripts/local-test-stack.mjs expire-deposit-addresses <email>   TEST fixture: open extra deposit addresses expire
  *   node tooling/scripts/local-test-stack.mjs age-task-progress <email> <campaignId> <days>   TEST fixture: a task campaign's counted events happened days earlier
  *   node tooling/scripts/local-test-stack.mjs seed-withdrawal <email> <ASSET> <amount> --state <s> --ref <label> [--count <n>] [--failure-code <code>]   TEST fixture: a withdrawal in that state, sent and failed included (or n requested ones)
  *
@@ -3491,45 +3487,6 @@ function localFixturePerson(who) {
   return { secrets, userId: found[0] };
 }
 
-function cmdAgeLinkedAccounts(args) {
-  const [who, hoursRaw] = args;
-  if (!who || !hoursRaw) fail('usage: node tooling/scripts/local-test-stack.mjs age-linked-accounts <email-or-userId> <hours>', 2);
-  if (!/^[1-9][0-9]{0,3}$/.test(hoursRaw)) fail(`hours must be a whole number from 1 to 9999 (got "${hoursRaw}")`, 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const moved = psql(
-    secrets,
-    `UPDATE bank.linked_bank_accounts SET created_at = created_at - make_interval(hours => :'hours'::int)
-      WHERE user_id = :'uid' AND removed_at IS NULL RETURNING id`,
-    { db: DB_NAME, user: 'svc_bank', password: secrets.pgService, vars: { uid: userId, hours: hoursRaw }, tuples: true },
-  )
-    .trim()
-    .split('\n')
-    .filter((line) => /^[0-9a-f-]{36}$/.test(line));
-  say(`  ${moved.length} linked account(s) of ${who} now linked ${hoursRaw} hours earlier (LOCAL TEST fixture)`);
-}
-
-function cmdExpireDepositAddresses(args) {
-  const [who] = args;
-  if (!who) fail('usage: node tooling/scripts/local-test-stack.mjs expire-deposit-addresses <email-or-userId>', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const expire = (schema, role) =>
-    psql(
-      secrets,
-      `UPDATE ${schema}.${schema === 'pay' ? 'custody_deposit_addresses' : 'deposit_addresses'}
-          SET expires_at = now() - interval '1 minute'
-        WHERE user_id = :'uid' AND address_index > 0 AND expires_at > now() RETURNING address`,
-      { db: DB_NAME, user: role, password: secrets.pgService, vars: { uid: userId }, tuples: true },
-    )
-      .trim()
-      .split('\n')
-      .filter((line) => line && !/^UPDATE \d+$/.test(line));
-  const custody = expire('pay', 'svc_pay');
-  const listed = expire('bank', 'svc_bank');
-  say(
-    `  ${custody.length} extra deposit address(es) of ${who} now expired in custody, ${listed.length} in the bank list (LOCAL TEST fixture)`,
-  );
-}
-
 function cmdAgeTaskProgress(args) {
   const [who, campaignId, daysRaw] = args;
   if (!who || !campaignId || !daysRaw) {
@@ -3562,44 +3519,6 @@ function cmdAgeTaskProgress(args) {
     .find((line) => /^[0-9]+ [0-9]+$/.test(line.trim()));
   const [joined, moved] = (out ?? '0 0').trim().split(' ');
   say(`  ${joined} join(s) and ${moved} counted event(s) of ${who} on ${campaignId} moved ${days} day(s) back (LOCAL TEST fixture)`);
-}
-
-function cmdExpireAddressApprovals(args) {
-  const [who] = args;
-  if (!who) fail('usage: node tooling/scripts/local-test-stack.mjs expire-address-approvals <email-or-userId>', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const moved = psql(
-    secrets,
-    `UPDATE bank.destination_approval_links
-        SET created_at = created_at - (expires_at - now()) - interval '1 minute',
-            mailed_at = mailed_at - (expires_at - now()) - interval '1 minute',
-            expires_at = now() - interval '1 minute'
-      WHERE user_id = :'uid' AND used_at IS NULL AND expires_at > now() RETURNING id`,
-    { db: DB_NAME, user: 'svc_bank', password: secrets.pgService, vars: { uid: userId }, tuples: true },
-  )
-    .trim()
-    .split('\n')
-    .filter((line) => /^[0-9a-f-]{36}$/.test(line));
-  say(`  ${moved.length} open address approval link(s) of ${who} now expired (LOCAL TEST fixture)`);
-}
-
-function cmdEndSecurityLockWait(args) {
-  const [who] = args;
-  if (!who) fail('usage: node tooling/scripts/local-test-stack.mjs end-security-lock-wait <email-or-userId>', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const moved = psql(
-    secrets,
-    `UPDATE identity.account_security_locks
-        SET locked_at = locked_at - (unlocks_at - now()) - interval '1 second',
-            unlock_requested_at = unlock_requested_at - (unlocks_at - now()) - interval '1 second',
-            unlocks_at = now() - interval '1 second'
-      WHERE user_id = :'uid' AND state = 'locked' AND unlocks_at IS NOT NULL AND unlocks_at > now() RETURNING id`,
-    { db: DB_NAME, user: 'svc_identity', password: secrets.pgService, vars: { uid: userId }, tuples: true },
-  )
-    .trim()
-    .split('\n')
-    .filter((line) => /^[0-9a-f-]{36}$/.test(line));
-  say(`  ${moved.length} security lock(s) of ${who} reached their unlock time (LOCAL TEST fixture)`);
 }
 
 function cmdExpireEmailConfirmations(args) {
@@ -4128,42 +4047,6 @@ function chainRecord(movement) {
   }
 }
 
-function cmdLedgerPosts(rawArgs) {
-  const [given, ...extra] = rawArgs;
-  if (!given || extra.length > 0 || given.length > 200 || /\s/.test(given))
-    fail('usage: node tooling/scripts/local-test-stack.mjs ledger-posts <payment-id | reference>', 2);
-  const secrets = localFixtureSecrets();
-  const asPay = (sql, vars) => psql(secrets, sql, { db: DB_NAME, user: 'svc_pay', password: secrets.pgService, vars, tuples: true });
-  const found = asPay(
-    `SELECT id::text || ' ' || custody FROM pay.payments WHERE id::text = :'given' OR lower(rail_ref) = lower(:'given')`,
-    { given },
-  )
-    .trim()
-    .split('\n')
-    .filter(Boolean);
-  if (found.length !== 1) fail(`no single payment "${given}" in the local svc-pay database (found ${found.length})`);
-  const [paymentId, custody] = found[0].split(' ');
-  const sql = `SELECT COALESCE(json_agg(row_to_json(t) ORDER BY t.seq), '[]'::json)::text FROM (
-                 SELECT tx.seq, tx.idempotency_key AS key, tx.module, tx.reason,
-                        (SELECT json_agg(json_build_object('ownerType', a.owner_type, 'ownerId', a.owner_id, 'kind', a.kind,
-                                                           'assetId', e.asset_id, 'direction', e.direction,
-                                                           'amount', trim_scale(e.amount)::text) ORDER BY e.id)
-                           FROM ledger.ledger_entries e JOIN ledger.accounts a ON a.id = e.account_id
-                          WHERE e.tx_id = tx.id) AS legs
-                   FROM ledger.ledger_tx tx
-                  WHERE tx.idempotency_key LIKE '%:' || :'paymentId') t`;
-  const posts = psql(secrets, sql, {
-    db: DB_NAME,
-    user: 'svc_ledger',
-    password: secrets.pgService,
-    vars: { paymentId },
-    tuples: true,
-  });
-  process.stdout.write(
-    `${JSON.stringify({ paymentId, custody, posts: JSON.parse(posts.trim()).map(({ seq: _seq, ...post }) => post) })}\n`,
-  );
-}
-
 function assertChainDelivery() {
   if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
   if (readJson(P.marker).kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
@@ -4318,95 +4201,6 @@ async function cmdCardFunds(rawArgs) {
   say(`  answer    ${text}`);
 }
 
-async function deliverCardSandbox(payload) {
-  if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
-  if (readJson(P.marker).kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
-  if (!ownedAlive(readProcs().pay)) fail('refusing: the local stack svc-pay is not running. Run: pnpm local:stack');
-  assertActiveLocalStack({ stateDir: STATE, services: ['pay'] });
-  const secret = readJson(P.secrets).payCardWebhook;
-  if (!secret) fail('refusing: this stack has no TEST card webhook secret. Run: pnpm local:stack --rebuild');
-  const body = JSON.stringify(payload);
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
-  const res = await fetch(`${urlOf('pay')}/webhooks/card-sandbox`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'content-type': 'application/json', 'x-sandbox-signature': signature, 'x-sandbox-timestamp': timestamp },
-    body,
-  });
-  return { status: res.status, text: await res.text() };
-}
-
-function cardTermsPayload(merchantId, termsJson, now = new Date()) {
-  if (!/^[0-9a-f-]{36}$/i.test(merchantId ?? '')) throw new Error(`bad merchant id: ${merchantId}`);
-  let terms;
-  try {
-    terms = JSON.parse(termsJson ?? '');
-  } catch {
-    throw new Error('terms must be one JSON object, e.g. {"instantPayout":{"known":true,"offered":false}}');
-  }
-  if (typeof terms !== 'object' || terms === null || Array.isArray(terms)) throw new Error('terms must be one JSON object');
-  const id = crypto
-    .createHash('sha256')
-    .update(`${merchantId}:${JSON.stringify(terms)}`)
-    .digest('hex')
-    .slice(0, 24);
-  return { id: `terms:${merchantId}:${id}`, type: 'partner.terms', merchantId, terms, occurredAt: now.toISOString() };
-}
-
-async function cmdCardTerms(rawArgs) {
-  const usage = `usage: node tooling/scripts/local-test-stack.mjs card-terms <merchantId> '<terms JSON>'`;
-  if (rawArgs.length !== 2) fail(usage, 2);
-  let payload;
-  try {
-    payload = cardTermsPayload(rawArgs[0], rawArgs[1]);
-  } catch (err) {
-    fail(`${err.message}\n${usage}`, 2);
-  }
-  const { status, text } = await deliverCardSandbox(payload);
-  if (status !== 200) fail(`svc-pay refused the TEST partner terms (${status}): ${text.slice(0, 400)}`);
-  say('TEST partner terms delivered to svc-pay (TEST acquirer, not a real partner)');
-  say(`  merchant  ${payload.merchantId}`);
-  say(`  terms     ${JSON.stringify(payload.terms)}`);
-  say(`  answer    ${text}`);
-}
-
-async function cmdCardDispute(rawArgs) {
-  const args = [...rawArgs];
-  const at = args.indexOf('--amount');
-  if (at !== -1 && args[at + 1] === undefined) fail('--amount takes a decimal string', 2);
-  const amount = at === -1 ? undefined : args[at + 1];
-  if (at !== -1) args.splice(at, 2);
-  const re = args.indexOf('--resend');
-  if (re !== -1 && args[re + 1] === undefined) fail('--resend takes a delivery number from 1', 2);
-  const resend = re === -1 ? undefined : args[re + 1];
-  if (re !== -1) args.splice(re, 2);
-  const usage =
-    'usage: node tooling/scripts/local-test-stack.mjs card-dispute <paymentId> opened|won|lost <disputeId> [--amount <decimal>] [--resend <n>]';
-  const [paymentId, outcome, disputeId, ...extra] = args;
-  if (!paymentId || !outcome || !disputeId || extra.length > 0) fail(usage, 2);
-  if (!/^[0-9a-f-]{36}$/i.test(paymentId)) fail(`bad payment id: ${paymentId}`, 2);
-  if (!['opened', 'won', 'lost'].includes(outcome)) fail(usage, 2);
-  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(disputeId)) fail(`bad dispute id: ${disputeId}`, 2);
-  if (amount !== undefined && !/^\d+(\.\d+)?$/.test(amount)) fail('--amount takes a decimal string', 2);
-  if (resend !== undefined && !/^[1-9]\d{0,3}$/.test(resend)) fail('--resend takes a delivery number from 1', 2);
-  const payload = {
-    id: `dispute:${disputeId}:${outcome}${resend ? `:resend-${resend}` : ''}`,
-    type: `dispute.${outcome}`,
-    ref: `ch_${paymentId}`,
-    disputeId,
-    ...(outcome === 'opened' ? { reasonCode: 'LOCAL-TEST product_not_received' } : {}),
-    ...(amount ? { amount } : {}),
-    occurredAt: new Date().toISOString(),
-  };
-  const { status, text } = await deliverCardSandbox(payload);
-  if (status !== 200) fail(`svc-pay refused the TEST card dispute (${status}): ${text.slice(0, 400)}`);
-  say('TEST card dispute delivered to svc-pay (TEST acquirer, not real money)');
-  say(`  payment   ${paymentId}`);
-  say(`  dispute   ${disputeId} ${outcome}${amount ? ` ${amount}` : ''}`);
-  say(`  answer    ${text}`);
-}
-
 export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
   return serviceDefs(secrets).map((service) => ({ name: service.name, env: service.env() }));
 }
@@ -4523,15 +4317,8 @@ async function runCli() {
   else if (cmd === 'chain-deposit') await cmdChainDeposit(rest);
   else if (cmd === 'chain-reorg') await cmdChainReorg(rest);
   else if (cmd === 'bank-transfer') await cmdBankTransfer(rest);
-  else if (cmd === 'ledger-posts') cmdLedgerPosts(rest);
   else if (cmd === 'card-funds') await cmdCardFunds(rest);
-  else if (cmd === 'card-terms') await cmdCardTerms(rest);
-  else if (cmd === 'card-dispute') await cmdCardDispute(rest);
-  else if (cmd === 'age-linked-accounts') cmdAgeLinkedAccounts(rest);
-  else if (cmd === 'expire-address-approvals') cmdExpireAddressApprovals(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
-  else if (cmd === 'end-security-lock-wait') cmdEndSecurityLockWait(rest);
-  else if (cmd === 'expire-deposit-addresses') cmdExpireDepositAddresses(rest);
   else if (cmd === 'age-task-progress') cmdAgeTaskProgress(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
   else if (cmd === 'customer-dist') cmdCustomerDist(rest);
@@ -4543,7 +4330,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | fund | seed-withdrawal | age-addresses | age-linked-accounts | expire-address-approvals | expire-email-confirmations | end-security-lock-wait | expire-deposit-addresses | age-task-progress | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | fund | seed-withdrawal | age-addresses | expire-email-confirmations | age-task-progress | plan | restart | customer-dist`,
       2,
     );
 }

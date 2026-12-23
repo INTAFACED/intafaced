@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
-import { stepsIn } from './journey-pick.mjs';
 import { api, artifactJson, listArtifacts } from './shard-download.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
@@ -155,11 +154,6 @@ export const journeyOfFile = (f) =>
       .split('/')
       .pop(),
   )?.[1] ?? null;
-// Steps of later journeys that were never built: their walk failed in each of main's last three whole runs (22 Dec 2026: 30691,
-// 30721 and 30726). Main no longer walks later journeys, so nothing else can show that such a failure is old. The later walks left
-// (project-state decision PR #5344), except the bank and merchant ones named here. This list only gets shorter, and it never
-// excuses a step of a journey on the launch list.
-export const NEVER_BUILT = new Set(stepsIn(`J-bank-09 #1 #5, J-merchant-07 #2 #4-5 #8`));
 
 /**
  * A pull request's own run. `journeys`: main's list; `headJourneys`: the list as the pull request leaves it; `target`: the
@@ -171,8 +165,7 @@ export function judgeOwn({ newest, journeys, headJourneys = journeys, target }) 
   const about = (step) => (main.get(step)?.money ?? true) || (head.get(step)?.money ?? true);
   const ran = new Set([...target].map(journeyOfFile));
   const expected = [...head].filter(([step, { waits }]) => !waits && ran.has(step.split('#')[0])).map(([step]) => step);
-  const old = (step) => NEVER_BUILT.has(step) && ![...journeys, ...headJourneys].some((j) => j.id === step.split('#')[0]);
-  const failed = Object.keys(newest.states).filter((step) => newest.states[step] === 'failed' && !head.get(step)?.waits && !old(step));
+  const failed = Object.keys(newest.states).filter((step) => newest.states[step] === 'failed' && !head.get(step)?.waits);
   return [...new Set([...failed, ...expected])]
     .filter((step) => !['passed', 'flaky'].includes(newest.states[step]))
     .sort(byStep)
