@@ -7,7 +7,7 @@ import { networkLabel } from '../blockers';
 import { shortAddress } from '../tokens/format';
 import { walletCopy } from './copy';
 import { FlowDesk } from './FlowDesk';
-import { isOffered, useHoldings, type Holding, type SendToken, type SendTokenList } from './send-tokens';
+import { useHoldings, type Holding, type SendToken, type SendTokenList } from './send-tokens';
 import { useWallet } from './WalletProvider';
 
 const HIDDEN = '••••';
@@ -27,7 +27,7 @@ function SendDeskTokens({ list }: { list: SendTokenList }) {
   const wallet = useWallet();
   const owner = wallet.status === 'connected' && wallet.address !== null ? wallet.address : null;
   const holdings = useHoldings(owner ?? '', list.tokens);
-  const rows = list.tokens.filter((token) => owner === null || isOffered(token, holdings.held(token), null));
+  const rows = list.tokens.filter((token) => holdings.offers(token, null));
   const heldText = (held: Holding, symbol: string) => {
     if (owner === null) return NO_FIGURE;
     if (hideBalances) return HIDDEN;
