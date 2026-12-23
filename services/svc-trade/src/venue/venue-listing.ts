@@ -112,6 +112,8 @@ export class StoreVenueRoutingGate implements VenueRoutingGate {
 export const LOCAL_TEST_SEED_OPERATOR = 'LOCAL TEST stack seed' as const;
 export const LOCAL_TEST_SEED_APPROVER = 'LOCAL TEST stack seed approval' as const;
 
+/** In the seed's list: every perpetual the venue itself offers, so its new markets come in by themselves. */
+const EVERY_PERPETUAL = '*';
 /** A venue symbol, without its dex prefix. External: Hyperliquid prices some coins by the thousand and names them with a small k (`kPEPE`). */
 export const VENUE_SYMBOL_BODY = /^k?[A-Z0-9][A-Z0-9/._-]{0,63}$/;
 
@@ -120,7 +122,7 @@ export function parseTestListings(raw: string | undefined): readonly string[] {
   if (text === '') return [];
   const symbols = text.split(',').map((s) => s.trim());
   for (const s of symbols) {
-    if (!VENUE_SYMBOL_BODY.test(venueSymbolBody(s))) {
+    if (s !== EVERY_PERPETUAL && !VENUE_SYMBOL_BODY.test(venueSymbolBody(s))) {
       throw new Error(`TRADE_USER_VENUE_TEST_LISTINGS must be a comma list of venue symbols, got ${JSON.stringify(raw)}`);
     }
   }
@@ -146,9 +148,13 @@ export async function seedTestListings(
   if (symbols.length === 0) return [];
   assertTestListingsAllowed(symbols, appEnv);
   if (!isTestVenue(venue.venue)) throw new Error(`the LOCAL TEST listing seed is refused on ${venue.venue.id}: it is not a TEST venue`);
-  const listed = new Set((await venue.markets(null)).value.map((m) => m.symbol));
+  const markets = (await venue.markets(null)).value;
+  const listed = new Set(markets.map((m) => m.symbol));
+  const takesEvery = symbols.includes(EVERY_PERPETUAL);
+  const every = takesEvery ? markets.filter((m) => m.kind === 'perpetual' && m.status !== 'delisted').map((m) => m.symbol) : [];
+  if (takesEvery && every.length === 0) throw new Error(`${venue.venue.id} has not read its markets yet`);
   const written: string[] = [];
-  for (const symbol of symbols) {
+  for (const symbol of new Set([...symbols, ...every])) {
     if (!listed.has(symbol)) continue;
     const latest = await store.latestListing(venue.venue.id, symbol);
     const ownDelisting = latest !== null && latest.change === 'delisting' && latest.proposerId === LOCAL_TEST_SEED_OPERATOR;
@@ -171,9 +177,11 @@ export async function seedTestListings(
     });
     if (outcome === 'written') written.push(symbol);
   }
-  const named = new Set(symbols);
+  // A venue that has not read all of its markets yet must not take the others off the list, so there the venue itself ends one.
+  const ended = new Set(markets.filter((m) => m.status === 'delisted').map((m) => m.symbol));
+  const stays = (symbol: string) => (takesEvery ? !ended.has(symbol) : symbols.includes(symbol));
   for (const latest of await store.latestListings(venue.venue.id)) {
-    if (named.has(latest.symbol) || latest.proposerId !== LOCAL_TEST_SEED_OPERATOR || latest.delistsAt !== null) continue;
+    if (stays(latest.symbol) || latest.proposerId !== LOCAL_TEST_SEED_OPERATOR || latest.delistsAt !== null) continue;
     const version = latest.version + 1;
     await store.appendListing({
       venueId: venue.venue.id,

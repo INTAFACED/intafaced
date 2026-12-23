@@ -5,6 +5,8 @@ import {
   assertSignatureMatches,
   assertSignerMaySign,
   refuseTestVenueOutsideTest,
+  entryWithExitsOf,
+  entryWithExitsProblem,
   triggerChangeRule,
   venueClientOrderId,
   type AsOf,
@@ -181,7 +183,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       sequencedDepth: true,
       proofLevel: 'simulator',
       practice: true,
-      exitsJoinEntry: true,
+      exitsWithEntry: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
       signsExpiry: true,
@@ -260,7 +262,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         priceBandBps: null,
         priceBand: { known: false },
         maxOpenOrders: MAX_OPEN_ORDERS,
-        attachedExits: true,
+        attachedExits: false,
         builderFeeCapBps: { known: true, value: BUILDER_FEE_CAP_BPS },
         listedBy: m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false },
         oracleRule: { known: false },
@@ -550,7 +552,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private namedOrder(intent: VenueIntent): string | null {
     if (intent.kind === 'place_order' || intent.kind === 'cancel_order') return venueClientOrderId(this.venue.id, intent.clientOrderKey);
     if (intent.kind === 'replace_order') return venueClientOrderId(this.venue.id, intent.order.clientOrderKey);
-    return null;
+    const group = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders) : null;
+    return group && venueClientOrderId(this.venue.id, group.entry.clientOrderKey);
   }
 
   private checkSigner(state: AccountState, { account, signer, intent }: Pick<PreparedVenueAction, 'account' | 'signer' | 'intent'>): void {
@@ -567,6 +570,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (absent) this.refuse('not_offered', absent);
     switch (intent.kind) {
       case 'place_order':
+        if (intent.parentClientOrderKey)
+          this.refuse('not_offered', 'a stop or a target that belongs to an entry is signed together with it');
         this.checkOne(state, intent);
         return;
       case 'place_orders': {
@@ -575,10 +580,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           this.refuse('venue_rejected', `orders sent together are 2 to ${ORDERS_PER_ACTION}`);
         if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
           this.refuse('venue_rejected', 'each order sent together has its own key');
+        const group = entryWithExitsOf(orders);
         for (const order of orders) {
           if (order?.kind !== 'place_order') this.refuse('venue_rejected', 'only orders are sent together');
+          if (!group && order.trigger) this.refuse('not_offered', 'a stop or a target goes with the entry it belongs to, or on its own');
           if (!arrived) this.checkOne(state, order);
         }
+        const problem = group && entryWithExitsProblem(group);
+        if (problem) this.refuse('not_offered', problem);
         return;
       }
       case 'replace_order': {
@@ -729,12 +738,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     switch (intent.kind) {
       case 'place_order':
         return this.accepted(seen(this.placeOrder(tx, intent).order));
-      case 'place_orders':
-        // Each part is answered for itself: an entry that is refused leaves its stop and target nothing to belong to.
-        return this.accepted(
-          null,
-          intent.orders.map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
-        );
+      case 'place_orders': {
+        // Each part is answered for itself. An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
+        const group = entryWithExitsOf(intent.orders);
+        const entry = group ? [this.accepted(this.placeOrder(tx, group.entry).order)] : [];
+        return this.accepted(null, [
+          ...entry,
+          ...(group?.exits ?? intent.orders).map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
+        ]);
+      }
       case 'cancel_order':
         return this.accepted(this.cancelNamed(tx, intent.symbol, venueClientOrderId(this.venue.id, intent.clientOrderKey)));
       case 'cancel_orders':
@@ -810,7 +822,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { trigger } = o.order;
     if (!trigger || trigger.state !== 'waiting') return this.refuse('order_final', 'this stop or target has already gone off');
     const moved = { ...trigger, price: intent.triggerPrice };
-    const entry = o.parent && o.parent.filled === ZERO ? tx.state.orders.get(o.parent.cloid) : undefined;
+    const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
     const now = entry?.order.price ?? mark;
     if (crossesTrigger(o.order.side, moved, now))
       this.refuse(

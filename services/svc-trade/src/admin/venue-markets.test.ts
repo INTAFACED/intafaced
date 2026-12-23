@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenue, VenueIntent } from '@intafaced/venue-contracts';
+import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenue, UserVenueMarket, VenueIntent } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { principalFor } from '../spot/testing.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
@@ -747,6 +747,24 @@ describe('the LOCAL TEST listing seed', () => {
     const back = new Date('2026-11-29T12:00:00.000Z');
     expect(await seedTestListings(store, sim(), ['BTC-USDC', 'BTC-PERP', 'ETH-USDC'], 'dev', back)).toEqual(['BTC-USDC']);
     expect(await store.latestListing(VENUE, 'BTC-USDC')).toMatchObject({ version: 3, change: 'listing', delistsAt: null, routing: 'show' });
+  });
+
+  // Catches: every practice market closed to new orders by the next start, or by a start while half of the markets were read.
+  it('with every market asked for, only the venue itself ends one', async () => {
+    const store = new MemoryVenueListingStore();
+    const whole = sim();
+    const all = (await whole.markets(null)).value.filter((m) => m.kind === 'perpetual');
+    const reading = (markets: readonly UserVenueMarket[]) =>
+      Object.assign(Object.create(whole) as UserVenue, { markets: async () => ({ value: markets }) });
+    const next = (day: number) => new Date(at.getTime() + day * 86_400_000);
+    const delisted = async () => (await store.latestListings(VENUE)).filter((l) => l.delistsAt !== null).map((l) => l.symbol);
+    expect(await seedTestListings(store, reading(all), ['*'], 'dev', at)).toEqual(all.map((m) => m.symbol));
+    await seedTestListings(store, reading(all), ['*'], 'dev', next(1));
+    await seedTestListings(store, reading(all.slice(0, 1)), ['*'], 'dev', next(2));
+    expect(await delisted()).toEqual([]);
+    await seedTestListings(store, reading([{ ...all[0]!, status: 'delisted' }, ...all.slice(1)]), ['*'], 'dev', next(3));
+    expect(await delisted()).toEqual([all[0]!.symbol]);
+    await expect(seedTestListings(store, reading([]), ['*'], 'dev', next(4))).rejects.toThrow(/has not read its markets yet/);
   });
 
   it('is refused outside APP_ENV dev or test and on a venue that is not a TEST venue; blank lists nothing', async () => {
