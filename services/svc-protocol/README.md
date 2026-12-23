@@ -17,8 +17,7 @@ Internal tRPC (`createProtocolRouter`). Nearly everything is `publicJurisdiction
 - `totalSupply` for a token template is a decimal string of whole tokens, scaled to `bigint` in `src/launch/params.ts` only; never a JS `number`. Decimals 0-18 (`numeric(38,18)`); supply up to 10^20 - 1 is enforced in `params.ts` only, the contract allows full `uint256`.
 - Token launch decisions: anyone may deploy and the creator signs and sends; nobody keeps mint authority (no mint, owner, pause or upgrade); the factory is not payable and takes no fee (a fee is a ledger recipe); the template is not audited. A repeated `createToken` reverts `TokenAlreadyDeployed` where `createAccount` returns the existing account, deliberately.
 - `walletSession`/`addressBook`: ownership is proved by a signed EIP-4361 message from `src/address-book/session.ts`; every `addressBook.*` call is a mutation so the token never sits in a URL; the owner comes from the session, never from a named address.
-- `contract.*`: source on file is the committed builds in `contracts/out/`. `exact` means the runtime matches with immutables masked (`deployedCodeMatches`: Solidity splices immutables into the runtime, so plain equality is false for every correct deployment); `similar` means equal once the CBOR metadata tail is cut; anything else is `unverified`. Not covered: EIP-1967 beacons, Diamond facets, sources compiled outside this repo.
-- `networks.list` serves the owner-published registry `deployments/networks.json`; unpublished fields are null, and a registry naming `mainnet` or `intachain` refuses to load (`protocol.network_kind_forbidden`). `deployments/router-versions.json` carries the owner-set `sunsetAt`.
+- `deployments/networks.json` is the owner-published registry that says whether the configured chain is a mainnet (`chainIsMainnet`); a registry naming `mainnet` or `intachain` refuses to load (`protocol.network_kind_forbidden`). `deployments/router-versions.json` carries the owner-set `sunsetAt`.
 - `GET /health` is liveness only (chain `unprobed`); `GET /ready` is 503 when the chain is unreachable.
 
 ## Events
@@ -55,4 +54,4 @@ The dev chain is not a decision about what chain ships. Its genesis start makes 
 
 ## AMM
 
-`PROTOCOL_AMM_FACTORY_ADDRESS` defaults to zero, so every AMM chain read refuses until an operator deploys and configures a factory. The platform never holds LP keys and never signs an approval. Fee cap is `PROTOCOL_SWAP_MAX_FEE_PER_GAS_WEI`; blank refuses `protocol.swap_fee_cap_unset`.
+`PROTOCOL_AMM_FACTORY_ADDRESS` defaults to zero, so every AMM chain read refuses until an operator deploys and configures a factory. The platform never holds LP keys and never signs an approval.

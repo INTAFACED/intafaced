@@ -1,7 +1,5 @@
 import { expect } from './journey.mjs';
 
-// What a walk that reaches the bank's staff side uses: the stack's two TEST founders at the bank's ops and treasury doors.
-
 /** The stack's two TEST founders at the bank's doors, signed in once per journey file on first use. */
 export function staffDoors() {
   let staff;

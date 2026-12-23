@@ -6,16 +6,6 @@ function testValue(name) {
   return entry.value;
 }
 
-const restoreDesk = (urlOf) =>
-  process.env.LOCAL_STACK_OPS_RESTORE === 'off'
-    ? {}
-    : {
-        OPS_RESTORE_ARCHIVE_URL: testValue('OPS_RESTORE_ARCHIVE_URL'),
-        OPS_RESTORE_TARGET: testValue('OPS_RESTORE_TARGET'),
-        BANK_URL: urlOf('bank'),
-        PAY_URL: urlOf('pay'),
-      };
-
 export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
   name: 'ops',
   env: () => ({
@@ -31,15 +21,16 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
     ...(process.env.LOCAL_STACK_OPS_HOME_SEARCH_RESULT_CAP === 'off'
       ? {}
       : { OPS_HOME_SEARCH_RESULT_CAP: testValue('OPS_HOME_SEARCH_RESULT_CAP') }),
-    ...(process.env.LOCAL_STACK_OPS_HOME_NOTICE_STRIP_LIMIT === 'off'
-      ? {}
-      : { OPS_HOME_NOTICE_STRIP_LIMIT: testValue('OPS_HOME_NOTICE_STRIP_LIMIT') }),
+    OPS_HOME_NOTICE_STRIP_LIMIT: testValue('OPS_HOME_NOTICE_STRIP_LIMIT'),
     ...(process.env.LOCAL_STACK_OPS_HOME_RECENT_ACTIVITY_LIMIT === 'off'
       ? {}
       : { OPS_HOME_RECENT_ACTIVITY_LIMIT: testValue('OPS_HOME_RECENT_ACTIVITY_LIMIT') }),
     ...(process.env.LOCAL_STACK_VALUATION_PRICES === 'test' ? { OPS_VALUATION_TEST_PRICES: testValue('OPS_VALUATION_TEST_PRICES') } : {}),
     OPS_RECON_ALERT_REPEAT_SECONDS: testValue('OPS_RECON_ALERT_REPEAT_SECONDS'),
-    ...restoreDesk(urlOf),
+    OPS_RESTORE_ARCHIVE_URL: testValue('OPS_RESTORE_ARCHIVE_URL'),
+    OPS_RESTORE_TARGET: testValue('OPS_RESTORE_TARGET'),
+    BANK_URL: urlOf('bank'),
+    PAY_URL: urlOf('pay'),
     ...opsOutreachEnv(),
   }),
 });

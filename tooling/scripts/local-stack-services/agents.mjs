@@ -21,28 +21,10 @@ const withRoutingTable = (table) => (table === undefined ? {} : { AGENTS_ROUTING
 function routingTable() {
   if (process.env.LOCAL_STACK_AGENTS_RATES === 'off') return undefined;
   const table = JSON.parse(testValue('AGENTS_ROUTING_TABLE'));
-  if (process.env.LOCAL_STACK_AGENTS_COACH_ROUTE === 'off') return JSON.stringify(table);
   return JSON.stringify({ ...table, routes: [...table.routes, JSON.parse(testValue('AGENTS_COACH_ROUTE'))] });
 }
 
-function upstreamUrl() {
-  const url = process.env.LOCAL_STACK_AGENTS_UPSTREAM_URL;
-  if (!url) return 'http://127.0.0.1:9';
-  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)) {
-    throw new Error(`LOCAL_STACK_AGENTS_UPSTREAM_URL must be a TEST loopback address (http://127.0.0.1:<port>), not ${url}`);
-  }
-  return url;
-}
-
 function engine(STATE) {
-  if (process.env.LOCAL_STACK_AGENTS_SANDBOX_ENGINE === 'off') {
-    return {
-      AGENTS_PROVIDER: 'upstream',
-      AGENTS_UPSTREAM_BASE_URL: upstreamUrl(),
-      AGENTS_UPSTREAM_API_KEY: 'TEST',
-      AGENTS_UPSTREAM_TIMEOUT_MS: '1000',
-    };
-  }
   return {
     AGENTS_PROVIDER: 'mock',
     AGENTS_MOCK_HOLD_FILE: path.join(STATE, 'agents-engine.hold'),
@@ -100,7 +82,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     AGENTS_METERING_ENABLED: testValue('AGENTS_METERING_ENABLED'),
     ...withRoutingTable(routingTable()),
     AGENTS_TIER_LAWS: testValue('AGENTS_TIER_LAWS'),
-    ...(process.env.LOCAL_STACK_AGENTS_TEMPLATES === 'off' ? { AGENTS_OWN_TEMPLATES: 'blank' } : {}),
     ...(process.env.LOCAL_STACK_AGENTS_LOG_READ_REASONS === 'off' ? {} : { AGENTS_LOG_READ_REASONS: testValue('AGENTS_LOG_READ_REASONS') }),
     AGENTS_OPS_ACTIONS_LIMIT: testValue('AGENTS_OPS_ACTIONS_LIMIT'),
     AGENTS_REGISTRY_LIST_LIMIT: testValue('AGENTS_REGISTRY_LIST_LIMIT'),
@@ -112,12 +93,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     ...(process.env.LOCAL_STACK_AGENTS_TRANSCRIPT_RETENTION === 'off'
       ? {}
       : { AGENTS_TRANSCRIPT_RETENTION_DAYS: testValue('AGENTS_TRANSCRIPT_RETENTION_DAYS') }),
-    ...(process.env.LOCAL_STACK_AGENTS_TOKEN_LIFETIME === 'off'
-      ? {}
-      : { AGENTS_OWN_TOKEN_LIFETIME_MINUTES: testValue('AGENTS_OWN_TOKEN_LIFETIME_MINUTES') }),
-    ...(process.env.LOCAL_STACK_AGENTS_ASSISTANT_MODEL === 'off'
-      ? {}
-      : { AGENTS_OWN_ASSISTANT_MODEL: testValue('AGENTS_OWN_ASSISTANT_MODEL') }),
+    AGENTS_OWN_TOKEN_LIFETIME_MINUTES: testValue('AGENTS_OWN_TOKEN_LIFETIME_MINUTES'),
+    AGENTS_OWN_ASSISTANT_MODEL: testValue('AGENTS_OWN_ASSISTANT_MODEL'),
     ...(process.env.LOCAL_STACK_AGENTS_REVIEWER_MODEL === 'off' ? {} : { AGENTS_REVIEWER_MODEL: testValue('AGENTS_REVIEWER_MODEL') }),
     ...approvalTtl(),
     ...(process.env.LOCAL_STACK_AGENTS_NAVIGATOR_SIGNER === 'off'

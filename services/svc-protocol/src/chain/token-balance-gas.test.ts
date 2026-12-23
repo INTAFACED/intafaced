@@ -6,7 +6,6 @@ import { ProtocolChain, TOKEN_READ_GAS } from './client.js';
 
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
 const TOKEN = '0x00000000000000000000000000000000000000a1' as Address;
-const POOL = '0x00000000000000000000000000000000000000b2' as Address;
 const GAS = `0x${TOKEN_READ_GAS.toString(16)}`;
 
 let server: Server | null = null;
@@ -48,22 +47,6 @@ async function node(answer: (call: { data: string }) => Answer) {
 const uint = (value: bigint) => ({ result: encodeAbiParameters([{ type: 'uint256' }], [value]) });
 
 describe('token views carry a gas cap', () => {
-  it('tokenBalanceAt reads balanceOf at its block, capped', async () => {
-    const { chain, calls } = await node(() => uint(1234n));
-    expect(await chain.tokenBalanceAt(TOKEN, POOL, 7n)).toBe(1234n);
-    expect(calls).toEqual([{ call: expect.objectContaining({ to: TOKEN, gas: GAS }), block: '0x7' }]);
-  });
-
-  it('allowanceAt and tokenAllowance are capped; tokenAllowance reads at the block it reports', async () => {
-    const { chain, calls } = await node(() => uint(5n));
-    expect(await chain.allowanceAt(TOKEN, POOL, ZERO, 7n)).toBe(5n);
-    expect(await chain.tokenAllowance(TOKEN, POOL, ZERO)).toEqual({ value: 5n, blockNumber: 9n });
-    expect(calls.map((c) => [c.call.gas, c.block])).toEqual([
-      [GAS, '0x7'],
-      [GAS, '0x9'],
-    ]);
-  });
-
   it('tokenBasics reads name, symbol and decimals, each capped', async () => {
     const { chain, calls } = await node((call) =>
       call.data.startsWith('0x313ce567')
@@ -74,24 +57,18 @@ describe('token views carry a gas cap', () => {
     expect(calls.map((c) => c.call.gas)).toEqual([GAS, GAS, GAS]);
   });
 
-  it('an empty answer is an absent contract, never a zero balance', async () => {
+  it('an empty answer is an absent contract, never a token with no name', async () => {
     const { chain } = await node(() => ({ result: '0x' }));
-    await expect(chain.tokenBalanceAt(TOKEN, POOL, 7n)).rejects.toMatchObject({ code: 'protocol.contract_not_deployed' });
+    await expect(chain.tokenBasics(TOKEN)).rejects.toMatchObject({ code: 'protocol.contract_not_deployed' });
   });
 
-  it('a malformed answer refuses as viem wraps it, never a value and never a revert', async () => {
+  it('a malformed answer refuses as viem wraps it, never a value', async () => {
     const { chain } = await node(() => ({ result: '0x01' }));
-    const err = await chain.tokenBalanceAt(TOKEN, POOL, 7n).then(
+    const err = await chain.tokenBasics(TOKEN).then(
       () => null,
       (e: unknown) => e,
     );
     expect(err).toMatchObject({ code: 'protocol.chain_unreachable' });
     expect(String((err as { cause?: { name?: string } }).cause?.name)).toBe('ContractFunctionExecutionError');
-    await expect(chain.allowanceAt(TOKEN, POOL, ZERO, 7n)).rejects.toMatchObject({ code: 'protocol.chain_unreachable' });
-  });
-
-  it('a token that reverts on allowance still reads as a revert (null), not an outage', async () => {
-    const { chain } = await node(() => ({ error: { code: 3, message: 'execution reverted', data: '0x' } }));
-    expect(await chain.allowanceAt(TOKEN, POOL, ZERO, 7n)).toBeNull();
   });
 });

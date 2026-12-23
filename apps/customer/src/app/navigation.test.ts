@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,6 +9,7 @@ import {
   deskPairLabel,
   findRoom,
   resolveAlias,
+  roomAtAddress,
   rooms,
   safeReturnTo,
   searchRooms,
@@ -92,6 +93,34 @@ it('lets a message lead to a Web3 room, but never to the Team desk, and never ma
   expect(safeReturnTo('/wallet/venue')).toBe('/home');
   expect(inboxRoomHref('/money')).toBe('/money');
   for (const path of ['/ops', '/platform', '//external.invalid', '/nowhere-at-all']) expect(inboxRoomHref(path), path).toBeUndefined();
+});
+
+// Catches: a notice, push or email that leads to a page that left the app or was never in it, to the Team desk, the sign-in page or another website, or to the wrong tab; svc-notify writes its links as text, so no type ties them to the room table.
+it('every link svc-notify writes opens a page the app has', () => {
+  const asking = new Set<string>();
+  for (const file of ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts', 'merchant-email/merchant-email.ts']) {
+    const source = readFileSync(new URL(`../../../../services/svc-notify/src/${file}`, import.meta.url), 'utf8');
+    const links = [...source.matchAll(/\bhref: (?:'([^'\n]*)'|`([^`\n]*)`)|'(\/[^'\n]*)'|`(\/[^`\n]*)`/g)].map((found) =>
+      found
+        .slice(1)
+        .find((link) => link !== undefined)!
+        .replace(/\$\{[^}]*\}/g, 'x1'),
+    );
+    expect(links, file).not.toEqual([]);
+    for (const link of links) {
+      const room = roomAtAddress(link.split('?')[0]!);
+      expect(room && !room.gone && !room.publicFrame && inboxRoomHref(link), `${file}: ${link}`).toBe(link);
+      if (link.includes('?')) asking.add(link);
+    }
+  }
+  expect([...asking].sort()).toEqual([
+    '/bank/loans/detail?loan=x1',
+    '/money/activity?tab=transfers',
+    '/p2p?makerId=x1',
+    '/trade/futures?symbol=x1&wait=x1',
+    '/trade/perps?symbol=x1',
+    '/uc/recharge?asset=x1&network=x1',
+  ]);
 });
 
 it('keeps team rooms out of sign-in return targets', () => {
