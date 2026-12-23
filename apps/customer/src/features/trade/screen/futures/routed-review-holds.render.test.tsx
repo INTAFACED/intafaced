@@ -274,6 +274,46 @@ describe('the routed review waits for the daily loss limit like the single and s
     }
   });
 
+  // Catches: the fresh route of an expired review going out before anyone saw its price, or never coming at all (#16690).
+  it('a routed market order whose price ran out shows a fresh one, and only then sends it', async () => {
+    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const quoted = (ask: string) => async (symbol: string) => ({
+      ok: true,
+      data: { asOf: new Date().toISOString(), value: { symbol, bid: '89990', ask }, slippageCapBps: { known: true, value: '50' } },
+    });
+    routePreview.mockImplementation(async () => {
+      const now = route('hyperliquid', 'TEST Venue');
+      now.chosen.preview = { ...now.chosen.preview, asOf: new Date().toISOString() };
+      return { ok: true, data: now };
+    });
+    run.mockResolvedValue(RESTING);
+    const price = () => routedReview()!.querySelector('[data-line="worst-price"]')?.textContent;
+    try {
+      bestPrices.mockImplementation(quoted('90000'));
+      render();
+      await chooseType('Market');
+      type(ticketField('Size (BTC)'), '0.01');
+      await press(button(ticket(), 'Review long'));
+      expect(price()).toBe('90,450 USDC');
+      bestPrices.mockImplementation(quoted('90400'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_250);
+      });
+      expect(price()).toBe('90,852 USDC');
+      expect(routedReview()!.textContent).toContain('The worst price was 90,450 USDC and is now 90,852 USDC.');
+      expect(button(routedReview()!, 'Open long').disabled).toBe(true);
+      await press(button(routedReview()!, 'Open long'));
+      expect(run).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(700);
+      });
+      await press(button(routedReview()!, 'Open long'));
+      expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', price: '90852' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('past an advisory limit, Confirm waits for "open it anyway" and sends nothing; ticked, the order is sent once', async () => {
     loss.view = REACHED;
     run.mockResolvedValue(RESTING);

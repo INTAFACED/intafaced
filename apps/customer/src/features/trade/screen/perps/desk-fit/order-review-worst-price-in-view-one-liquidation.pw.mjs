@@ -41,6 +41,8 @@ test('desk at 1440x900: an order review shows its worst price without a scroll, 
 
   await expect(confirm).toBeEnabled();
   const live = await look(confirm);
+  // A review reads a fresh price by itself (#16690), so its key waits for as long as the venue gives none.
+  await page.route(/\/api\/v1\/venue\/best-prices(\?|$)/, (route) => route.abort());
   await page.clock.runFor(QUOTE_LIVES_MS);
   await expect(confirm).toBeDisabled();
   await expect.poll(() => look(confirm), 'the waiting key').toMatchObject({ boxShadow: 'none', opacity: '1' });

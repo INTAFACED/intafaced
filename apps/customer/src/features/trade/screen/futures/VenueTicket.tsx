@@ -154,6 +154,8 @@ import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { PricesAway } from '../../venue/PricesAway';
 import { usePricesAway } from '../../venue/prices-away';
 import { deskName } from '../../venue/desk-name';
+import { RenewedNotice, renewedFrom, useReviewRenewal, type PriceShown, type Renewed } from './review-renewal';
+import { useTierTick } from './OpeningHolds';
 
 const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 /**
@@ -207,6 +209,19 @@ function fillEstimate(side: 'buy' | 'sell', price: string | null, book: Quotes |
   return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
 }
 
+const orderShown = (intent: OrderIntent, route: RoutePreview | null = null): PriceShown => ({
+  price: intent.price ?? '',
+  size: intent.amount,
+  orders: 1,
+  venue: route?.chosen?.displayName ?? null,
+  fillsAt: route?.chosen?.cost.averagePrice ?? null,
+});
+const splitShown = (orders: readonly OrderIntent[]): PriceShown => ({
+  ...orderShown(orders[0]!),
+  size: sumDecimals(orders.map((one) => one.amount)),
+  orders: orders.length,
+});
+
 function marketDeadline(limit: number | null, asOf: string | null) {
   if (limit === null || asOf === null) return limit;
   const time = Date.parse(asOf);
@@ -257,6 +272,7 @@ export function Ticket({
     worth: string | null;
     exits: ExitLeg[];
     together: SentTogether | null;
+    renewed: Renewed | null;
   } | null>(null);
   const routedAsked = useRef<TogetherAsked | null>(null);
   const desktop = useAppProduct() === 'desktop';
@@ -329,13 +345,14 @@ export function Ticket({
     request: number;
     expiresAt: number | null;
   } | null>(null);
-  const [splitReview, setSplitReview] = useState<(Omit<SplitReviewData, 'tier'> & { expiresAt: number | null }) | null>(null);
+  const [splitReview, setSplitReview] = useState<
+    (Omit<SplitReviewData, 'tier'> & { expiresAt: number | null; worth: string | null; renewed: Renewed | null }) | null
+  >(null);
   const [splitResult, setSplitResult] = useState<ActionResult | null>(null);
   const [splitPlaced, setSplitPlaced] = useState<{
     count: number;
     legs: Array<{ size: string; price: string; status: string }>;
   } | null>(null);
-  const [tierAccepted, setTierAccepted] = useState(false);
   const dailyLossRead = useDailyLoss(owner, { terms: true });
   const dailyLoss = dailyLossRead.status === 'ready' ? counted(dailyLossRead.data) : null;
   const coolDownRead = useCoolDown(owner);
@@ -359,6 +376,7 @@ export function Ticket({
     exits: ExitLeg[];
     together: SentTogether | null;
     meets: string | null;
+    renewed: Renewed | null;
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
@@ -641,8 +659,10 @@ export function Ticket({
   }
   const elsewhere = routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
   const intentReviewed = review?.intent ?? routed?.intent ?? splitReview?.orders[0] ?? null;
+  const reviewShown = review ?? routed ?? splitReview;
+  const priceShown = splitReview ? splitShown(splitReview.orders) : intentReviewed && orderShown(intentReviewed, routed?.route);
   const stated = useStatedEffect(
-    review ?? routed ?? splitReview,
+    reviewShown,
     intentReviewed && {
       side: intentReviewed.side,
       size: splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : intentReviewed.amount,
@@ -673,9 +693,8 @@ export function Ticket({
   const exitPassed = exitThatWouldFireNow();
   const exitPassedNow = useRef(exitPassed);
   exitPassedNow.current = exitPassed;
-  const outOfDate = () => priceExpired() || stated.changedNow() || exitPassedNow.current !== null;
+  const outOfDate = () => !renewal.settled || priceExpired() || stated.changedNow() || exitPassedNow.current !== null;
   const said = intentReviewed && orderWords(t, stated.effect, intentReviewed.side, market.symbol);
-  const expiryNotice = expired ? t('Quote expired') : stated.changed ? t('Position changed') : exitPassed;
   function mayBeSentAgain(answer: ActionResult) {
     if (answer.kind === 'rejected' || answer.kind === 'wallet_failed') stated.mayBeSentAgain();
   }
@@ -737,7 +756,7 @@ export function Ticket({
     });
   }
 
-  function clearChecks() {
+  function clearChecks(renews = false) {
     setProblem(null);
     setProblemAt(null);
     setProblemCode(null);
@@ -745,7 +764,7 @@ export function Ticket({
     setPriceCorrected(null);
     setSplitOffer(null);
     setSplitPlaced(null);
-    setTierAccepted(false);
+    if (!renews) tierTick.clear();
   }
 
   const [wholeOrder, setWholeOrder] = useState<object | null>(null);
@@ -830,11 +849,44 @@ export function Ticket({
   }));
 
   const pendingReview = useRef<number | null>(null);
-  const reviewed = useRef<Parameters<typeof previewOrder>[0] | null>(null);
-  const [renewing, setRenewing] = useState(false);
-  const renew = useRef(renewReview);
-  renew.current = renewReview;
+  const reviewed = useRef<{ asked: Parameters<typeof previewOrder>[0]; request: number } | null>(null);
+  const mayRenew = () =>
+    expiresAt !== null && !stated.sent && !stated.changedNow() && !sending.current && reviewed.current?.request === request.current;
+  const asking =
+    approval && (review || routed || splitReview)
+      ? approval(() => {
+          leaveRenewal();
+          setReview(null);
+          setRouted(null);
+          setSplitReview(null);
+        })
+      : null;
+  const renewal = useReviewRenewal({
+    shown: reviewShown,
+    onScreen: asking === null,
+    endsAt: expiresAt,
+    may: mayRenew,
+    read: renewReview,
+  });
+  const renew = useRef(renewal.renew);
+  renew.current = renewal.renew;
   const renewNow = () => void renew.current();
+  const notRenewed = useRef<string | null>(null);
+  if (problem !== null) notRenewed.current = problem;
+  function expiredText() {
+    if (!mayRenew()) return t('Quote expired');
+    const why = renewal.failed ? notRenewed.current : null;
+    return why === null ? t('Price renewing') : t('Price not renewed', { why });
+  }
+  const expiryNotice = stated.sent ? null : stated.changed ? t('Position changed') : expired ? expiredText() : exitPassed;
+  const unsettled = expired || renewal.reading || !renewal.settled;
+  const priceNotice =
+    reviewShown?.renewed && priceShown && !expired && !stated.sent ? (
+      <RenewedNotice was={reviewShown.renewed.was} now={priceShown} market={market} />
+    ) : null;
+  function leaveRenewal() {
+    if (renewal.reading) request.current++;
+  }
   function refuseAt(at: TicketPart, text: string, code: string | null = null) {
     setProblemAt(at);
     setProblemCode(code);
@@ -845,7 +897,7 @@ export function Ticket({
     return requestReview((id) => previewOrder(asked, id));
   }
 
-  async function requestReview(load: (id: number) => Promise<void>, split = false) {
+  async function requestReview(load: (id: number) => Promise<unknown>, split = false) {
     if (review?.request === request.current || routed || splitReview || pendingReview.current === request.current) return;
     setReview(null);
     const id = split ? request.current : ++request.current;
@@ -857,17 +909,15 @@ export function Ticket({
     }
   }
 
-  async function renewReview() {
-    const asked = reviewed.current;
-    if (!asked || expiresAt === null || renewing || sending.current) return;
-    setSplitReview(null);
+  async function renewReview(): Promise<boolean> {
+    if (!reviewed.current) return false;
+    const { asked } = reviewed.current;
     const id = ++request.current;
     pendingReview.current = id;
-    setRenewing(true);
     try {
-      await previewOrder(asked, id, true);
+      const opened = await previewOrder(asked, id, true);
+      return opened === true || id !== request.current;
     } finally {
-      setRenewing(false);
       if (pendingReview.current === id) pendingReview.current = null;
     }
   }
@@ -886,18 +936,23 @@ export function Ticket({
     },
     id: number,
     sameOrder = false,
-  ) {
+  ): Promise<true | void> {
     const { side, type, price, value, share, follows = false, waits = null } = asked;
-    reviewed.current = asked;
+    reviewed.current = { asked, request: id };
     let { size, sized } = asked;
-    writesOfThePress.current = true;
     const ticketChangedSincePress = () => id !== request.current;
-    clearChecks();
-    setReviews((n) => n + 1);
-    setResult(null);
-    setAttached(null);
-    if (!sameOrder) setTicked(new Set());
-    setChecklistWait(null);
+    clearChecks(sameOrder);
+    if (!sameOrder) {
+      writesOfThePress.current = true;
+      setReviews((n) => n + 1);
+      setResult(null);
+      setAttached(null);
+      setTicked(new Set());
+      setChecklistWait(null);
+    }
+    const noPrice = () => setProblem(sameOrder ? t('No fresh price', { venue: status.venue.displayName }) : t('Quote expired'));
+    const renewed = (now: PriceShown) =>
+      sameOrder && reviewShown && priceShown ? renewedFrom({ shows: priceShown, renewed: reviewShown.renewed }, now) : null;
     const sizedAtSend = sized !== null && type === 'market' && follows;
     if (sized && !sized.ok && !(sizedAtSend && hangsOnEntry(sized))) {
       return refuseAt('size', riskRefusal(sized, side), `trade.risk_size.${sized.reason}`);
@@ -932,10 +987,10 @@ export function Ticket({
     if (ticketChangedSincePress()) return;
     if (now?.ok && now.data.value.symbol !== market.symbol) return setProblem(t('Review another market'));
     const automaticBound = fillsNow && (follows || !price.trim());
-    if (automaticBound && !now?.ok) return setProblem(t('Quote expired'));
+    if (automaticBound && !now?.ok) return noPrice();
     const receivedAt = Date.now();
     const expiresAt = fillsNow ? marketDeadline(receivedAt + STALE_AFTER_MS.strip, now?.ok ? now.data.asOf : null) : null;
-    if (expiresAt !== null && !(expiresAt > receivedAt)) return setProblem(t('Quote expired'));
+    if (expiresAt !== null && !(expiresAt > receivedAt)) return noPrice();
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
     const typed = automaticBound ? (freshBound ?? '') : price;
@@ -1074,9 +1129,7 @@ export function Ticket({
         setProblemCode('trade.venue.order_above_venue_max');
         setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
       } else {
-        setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
-        setSplitOffer({
+        const offered = {
           parts: split.parts,
           capLabel: split.capLabel,
           price: effectivePrice,
@@ -1086,7 +1139,13 @@ export function Ticket({
           type,
           request: id,
           expiresAt,
-        });
+        };
+        if (sameOrder && splitReview && !(await openSplitReview(offered, renewed))) return;
+        if (ticketChangedSincePress()) return;
+        setProblemCode('trade.venue.order_above_venue_max');
+        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
+        setSplitOffer(offered);
+        return sameOrder && splitReview ? true : undefined;
       }
       return;
     }
@@ -1113,7 +1172,7 @@ export function Ticket({
       const route = await venue.routePreview(owner, intent);
       if (ticketChangedSincePress()) return;
       if (!route.ok) {
-        tellRefused(route.code, route.message);
+        if (!sameOrder) tellRefused(route.code, route.message);
         setProblemCode(route.code ?? null);
         return setProblem(refusedText(v, route.code, route.message));
       }
@@ -1126,8 +1185,10 @@ export function Ticket({
         return setProblem(t('Review another order'));
       if (route.data.symbol !== intent.symbol || (chosen && !matchesMarket(chosen.preview))) return setProblem(t('Review another market'));
       const deadline = marketDeadline(expiresAt, chosen?.preview.asOf ?? null);
-      if (deadline !== null && !(deadline > Date.now())) return setProblem(t('Quote expired'));
+      if (deadline !== null && !(deadline > Date.now())) return noPrice();
+      if (sameOrder && stated.changedNow()) return;
       setAttached(null);
+      setSplitReview(null);
       const here = chosen?.venueId === status.venue.id;
       setRouted({
         intent,
@@ -1136,13 +1197,14 @@ export function Ticket({
         worth,
         exits: exitLegs,
         together: here ? sentTogether(intent, exitLegs, offer) : null,
+        renewed: renewed(orderShown(intent, route.data)),
       });
-      return;
+      return true;
     }
     const preview = await venue.preview(owner, intent);
     if (ticketChangedSincePress()) return;
     if (!preview.ok) {
-      tellRefused(preview.code, preview.message);
+      if (!sameOrder) tellRefused(preview.code, preview.message);
       const fresh = preview.code === 'trade.venue.open_interest_above_cap' ? await venue.markets() : null;
       if (ticketChangedSincePress()) return;
       const now = fresh?.ok ? fresh.data.value.find((m) => m.symbol === market.symbol) : undefined;
@@ -1155,8 +1217,9 @@ export function Ticket({
     }
     if (!matchesMarket(preview.data)) return setProblem(t('Review another market'));
     const deadline = marketDeadline(expiresAt, preview.data.asOf);
-    if (deadline !== null && !(deadline > Date.now())) return setProblem(t('Quote expired'));
-    setTierAccepted(false);
+    if (deadline !== null && !(deadline > Date.now())) return noPrice();
+    if (sameOrder && stated.changedNow()) return;
+    setSplitReview(null);
     setReview({
       request: id,
       intent,
@@ -1174,17 +1237,19 @@ export function Ticket({
       exits: exitLegs,
       together: sentTogether(intent, exitLegs, offer),
       meets,
+      renewed: renewed(orderShown(intent)),
     });
+    return true;
   }
 
-  async function openSplitReview() {
-    const splitOffer = offer;
+  async function openSplitReview(splitOffer = offer, renewed: ((now: PriceShown) => Renewed | null) | null = null): Promise<true | void> {
     if (!splitOffer || bandRefusal) return;
+    const noPrice = () => setProblem(renewed ? t('No fresh price', { venue: status.venue.displayName }) : t('Quote expired'));
     const { side, type } = splitOffer;
     let deadline = splitOffer.expiresAt;
     if (deadline !== null && Date.now() >= deadline) {
       setSplitOffer(null);
-      return setProblem(t('Quote expired'));
+      return noPrice();
     }
     const ticketChangedSincePress = () => splitOffer.request !== request.current;
     const most = status.ordersPerAction ?? 1;
@@ -1218,7 +1283,7 @@ export function Ticket({
       const answered = await venue.preview(owner, order);
       if (ticketChangedSincePress()) return;
       if (!answered.ok) {
-        tellRefused(answered.code, answered.message);
+        if (!renewed) tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
         return setProblem(refusedText(v, answered.code, answered.message));
       }
@@ -1226,12 +1291,22 @@ export function Ticket({
       deadline = marketDeadline(deadline, answered.data.asOf);
       if (deadline !== null && !(deadline > Date.now())) {
         setSplitOffer(null);
-        return setProblem(t('Quote expired'));
+        return noPrice();
       }
       previews.push(answered.data);
     }
-    setSplitResult(null);
-    setSplitReview({ actionKey, orders, previews, expiresAt: deadline, priceCorrected: splitOffer.priceCorrected });
+    if (renewed && stated.changedNow()) return;
+    if (!renewed) setSplitResult(null);
+    setSplitReview({
+      actionKey,
+      orders,
+      previews,
+      expiresAt: deadline,
+      priceCorrected: splitOffer.priceCorrected,
+      worth: splitOffer.worth,
+      renewed: renewed?.(splitShown(orders)) ?? null,
+    });
+    return true;
   }
 
   async function openLadderReview(id: number) {
@@ -1307,7 +1382,7 @@ export function Ticket({
       previews.push(answered.data);
     }
     setSplitResult(null);
-    setSplitReview({ actionKey, orders, previews, expiresAt: null, priceCorrected: null });
+    setSplitReview({ actionKey, orders, previews, expiresAt: null, priceCorrected: null, worth: null, renewed: null });
   }
 
   async function sendReviewed(sent: Omit<SplitReviewData, 'tier'>): Promise<{ answer: ActionResult; legs: VenueLegOutcome[] }> {
@@ -1369,7 +1444,7 @@ export function Ticket({
   }
 
   async function confirm() {
-    if (!review || sending.current || renewing || outOfDate()) return;
+    if (!review || sending.current || renewal.reading || outOfDate()) return;
     const waits = holdsOrder(checklist, review.intent) ? firstUnticked(checklist, ticked) : null;
     setChecklistWait(waits);
     if (waits !== null) return;
@@ -1518,14 +1593,6 @@ export function Ticket({
     onReadAgain: ({ asked, order }: Extract<Attached, { state: 'unsaid' }>) => void readTogether(asked, order).finally(account.reload),
     onCoverParts: (held: Extract<Attached, { state: 'whole' }>) => void coverParts(held),
   };
-  const asking =
-    approval && (review || routed || splitReview)
-      ? approval(() => {
-          setReview(null);
-          setRouted(null);
-          setSplitReview(null);
-        })
-      : null;
   const perp = review?.preview.value.perpetual ?? null;
   const reviewWaits = review && entryAsked(review.intent);
   const exitsAsked: readonly ExitKind[] = waiting ? [] : ['take_profit', 'stop_loss'];
@@ -1538,6 +1605,7 @@ export function Ticket({
   const projected = perp?.riskTier ?? (review ? tierOf(review.intent, review.intent.amount) : null);
   const tierWaits = projected === 'unread';
   const reviewTier = projected === 'unread' ? null : projected;
+  const tierTick = useTierTick(reviewTier, perp?.leverageBps ?? null);
   const needsTierConfirm = reviewTier?.confirmRequired === true;
   const routedTier = routed
     ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
@@ -2356,7 +2424,11 @@ export function Ticket({
               quote: market.quoteAsset,
             })}
           </p>
-          <Button tone="primary" disabled={bandRefusal !== null || away !== null} onClick={() => void requestReview(openSplitReview, true)}>
+          <Button
+            tone="primary"
+            disabled={bandRefusal !== null || away !== null}
+            onClick={() => void requestReview(() => openSplitReview(), true)}
+          >
             {r('Split button', { count: String(offer.parts.length) })}
           </Button>
         </section>
@@ -2386,8 +2458,10 @@ export function Ticket({
         <VenueSplitReview
           effect={stated.effect}
           expiryNotice={expiryNotice}
+          priceNotice={priceNotice}
+          unsettled={unsettled}
           data={{ ...splitReview, tier: tierOf(splitReview.orders[0]!, sumDecimals(splitReview.orders.map((o) => o.amount))) }}
-          size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market} />}
+          size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitReview.worth} market={market} />}
           market={market}
           status={status}
           account={account}
@@ -2403,6 +2477,7 @@ export function Ticket({
           tradeLimit={tradeLimit}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
+            leaveRenewal();
             setSplitReview(null);
             setSplitResult(null);
           }}
@@ -2411,13 +2486,20 @@ export function Ticket({
       {routed && said && !asking ? (
         <RoutedReview
           expiryNotice={expiryNotice}
+          priceNotice={priceNotice}
+          unsettled={unsettled}
           priceExpired={outOfDate}
           onFeeApprovedLate={renewNow}
           title={t('Review does', { does: said.does })}
           route={routed.route}
           intent={routed.intent}
           tick={market.tickSize}
-          size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
+          size={
+            <>
+              <SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />
+              <WorstPriceRow intent={routed.intent} market={market} />
+            </>
+          }
           rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
           figures={
             routed.route.chosen ? (
@@ -2434,10 +2516,15 @@ export function Ticket({
           }
           status={status}
           owner={owner}
-          run={(action, opts) => {
+          run={async (action, opts) => {
             if (action.kind !== 'place_order') return run(action, opts);
+            sending.current = true;
             stated.sends();
-            return routed.together ? sendRouted(routed.together, (group) => run(group, opts)) : run(action, opts);
+            try {
+              return await (routed.together ? sendRouted(routed.together, (group) => run(group, opts)) : run(action, opts));
+            } finally {
+              sending.current = false;
+            }
           }}
           resend={(action, opts) => (routed.together ? sendRouted(routed.together, (group) => resend(group, opts)) : resend(action, opts))}
           confirmLabel={said.confirm}
@@ -2482,24 +2569,25 @@ export function Ticket({
           onFeeApproved={renewNow}
           confirmDisabled={
             expiryNotice !== null ||
-            renewing ||
+            unsettled ||
             tierWaits ||
-            (needsTierConfirm && !tierAccepted) ||
+            (needsTierConfirm && !tierTick.accepted) ||
             (needsLossConfirm && !lossAccepted) ||
             (coolWarn !== null && !coolAccepted) ||
             (tradesWarn !== null && !tradesAccepted)
           }
           beforeConfirm={
             <>
-              {expiryNotice && (!result || !expired) ? <p role="alert">{expiryNotice}</p> : null}
+              {priceNotice}
+              {expiryNotice ? <p role="alert">{expiryNotice}</p> : null}
               {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm
                   symbol={market.symbol}
                   tier={reviewTier}
                   leverageTimes={leverageTimes(perp.leverageBps)}
-                  accepted={tierAccepted}
-                  onAccept={setTierAccepted}
+                  accepted={tierTick.accepted}
+                  onAccept={tierTick.accept}
                 />
               ) : null}
               {needsLossConfirm && dailyLoss ? (
@@ -2533,7 +2621,7 @@ export function Ticket({
             setResult(null);
             setRing(null);
             setAttached(null);
-            setTierAccepted(false);
+            tierTick.clear();
             setLossAccepted(false);
             setCoolAccepted(false);
             setTradesAccepted(false);
