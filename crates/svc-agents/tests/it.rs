@@ -8,6 +8,8 @@ mod advisors_pg;
 mod background_pg;
 #[path = "bus.rs"]
 mod bus;
+#[path = "door_callers.rs"]
+mod door_callers;
 #[path = "durable_claims_pg.rs"]
 mod durable_claims_pg;
 #[path = "factories_copy_intel_pg.rs"]
