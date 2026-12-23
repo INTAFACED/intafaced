@@ -154,7 +154,8 @@ export interface SheetFact {
     | 'maxFee'
     | 'priorityFee'
     | 'nonce'
-    | 'gasLimit';
+    | 'gasLimit'
+    | 'arrivesOn';
   value: string;
   own?: boolean;
 }
@@ -162,9 +163,12 @@ const SPENDER_KEYS = ['spender', 'operator', 'delegate'];
 const AMOUNT_KEYS = ['value', 'amount', 'amountIn', 'amountOut', 'inputAmount'];
 const EXPIRY_KEYS = ['expiry', 'deadline', 'expiration', 'validBefore', 'sigDeadline'];
 const TOKEN_KEYS = ['token', 'tokenIn', 'tokenOut'];
-const DESTINATION_KEYS = ['destination', 'recipient', 'to'];
-// External: Hyperliquid's withdraw3 and usdSend move USDC; their signed data names no token because the action itself fixes it.
-const USDC_ACTIONS = new Set(['HyperliquidTransaction:Withdraw', 'HyperliquidTransaction:UsdSend']);
+const DESTINATION_KEYS = ['destination', 'recipient', 'to', 'destinationRecipient'];
+const FAST_WITHDRAWAL = 'HyperliquidTransaction:SendToEvmWithData';
+// External: Hyperliquid's withdraw3 and usdSend move USDC; their signed data names no token because the action itself fixes it. Its fast withdrawal names it without an address.
+const USDC_ACTIONS = new Set(['HyperliquidTransaction:Withdraw', 'HyperliquidTransaction:UsdSend', FAST_WITHDRAWAL]);
+// External: Circle's numbers for the networks a fast withdrawal goes to (developers.circle.com/cctp/concepts/supported-chains-and-domains).
+const CIRCLE_NETWORKS: Readonly<Record<string, string>> = { 0: 'Ethereum', 3: 'Arbitrum', 6: 'Base' };
 // External: ERC-20 transfer(address,uint256).
 const ERC20_TRANSFER = /^0xa9059cbb0{24}([0-9a-fA-F]{40})([0-9a-fA-F]{64})$/;
 
@@ -289,6 +293,12 @@ export function describeRequest(request: SignRequest, account?: string): SheetFa
     if (label === 'recipient') facts.push({ label, value: leaf.value, ...(sameAddress(leaf.value, account) ? { own: true } : {}) });
     else if (label === 'amount' && unit) facts.push({ label, value: `${leaf.value} ${unit}` });
     else if (label) facts.push({ label, value: leaf.value });
+  }
+  if (primaryType === FAST_WITHDRAWAL) {
+    const to = leaves.find((leaf) => leaf.name === 'destinationChainId')?.value ?? '';
+    const network = CIRCLE_NETWORKS[to];
+    const sandbox = leaves.some((leaf) => leaf.name === 'hyperliquidChain' && leaf.value === 'Testnet');
+    facts.push({ label: 'arrivesOn', value: network ? `${network}${sandbox ? ' Sepolia' : ''}` : `Circle domain ${to}` });
   }
   return facts;
 }
