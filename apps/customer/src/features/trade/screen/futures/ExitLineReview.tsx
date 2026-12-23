@@ -6,16 +6,19 @@ import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
 import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import { closableSize } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { closingSide } from './venue-protect-logic';
+import type { TakeShare } from './point-price';
 import { deskName } from '../../venue/desk-name';
 
-export type LineKind = 'stop' | 'target' | 'entry';
+/** 'stop' and 'target' move the one that rests; 'entry' sets a first stop and 'take' a new target. */
+export type LineKind = 'stop' | 'target' | 'entry' | 'take';
 export interface ExitReview {
   readonly kind: LineKind;
   readonly to: string;
+  readonly size: string;
+  readonly share?: TakeShare | undefined;
   readonly position: VenuePosition;
   readonly order: VenueOrder | null;
   readonly clientOrderId: string | null;
@@ -39,9 +42,8 @@ export function ExitLineReview<A>({
 }) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
-  const { kind, to, position, order, readAt } = shown;
+  const { kind, to, size, position, order, readAt } = shown;
   const from = order?.trigger?.price ?? null;
-  const size = closableSize(order, position) ?? order?.remaining ?? position.size;
   const side = closingSide(position.side);
   const limit =
     order?.type === 'limit' && from !== null ? movedLimitPrice(side, { limit: order.price, from, to, tick: market.tickSize }) : null;
@@ -50,7 +52,7 @@ export function ExitLineReview<A>({
       review={review}
       testId="exit-line-review"
       title={t(`Exit review ${kind}`, { symbol: deskName(market.symbol) })}
-      confirmLabel={t(order ? 'Confirm move' : 'Confirm stop')}
+      confirmLabel={t(order ? 'Confirm move' : kind === 'take' ? 'Confirm target' : 'Confirm stop')}
       asOf={readAt}
       startsOnConfirm={byKeyboard && warning === null}
     >

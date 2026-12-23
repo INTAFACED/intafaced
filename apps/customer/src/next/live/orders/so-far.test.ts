@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
+import { str } from './amounts';
+import type { Facts } from './facts';
+import { judgeClose, judgeProtect } from './rules';
+import { leaves, soFar, wholeAt } from './so-far';
+
+const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
+const fill = (
+  minute: number,
+  side: 'buy' | 'sell',
+  amount: string,
+  price: string,
+  positionBefore: string,
+  fee: string,
+  realisedPnl = '0',
+) =>
+  ({
+    symbol: 'X-PERP',
+    side,
+    amount,
+    price,
+    positionBefore,
+    venueFee: fee,
+    builderFee: '0',
+    realisedPnl,
+    filledAt: at(minute),
+  }) as VenueFill;
+const paid = (minute: number, amount: string) => ({ symbol: 'X-PERP', amount, periodAt: at(minute) }) as VenueFundingPayment;
+const held = (side: 'long' | 'short', size: string, entryPrice = '100') =>
+  ({ symbol: 'X-PERP', side, size, entryPrice, markPrice: '110', liquidationPrice: { known: false } }) as VenuePosition;
+const BPS = 5_500_000_000_000_000_000n; // 5.5 in 10,000
+
+/** 2 bought at 100, 0.50 of funding, 1 sold at 110, 0.10 of funding: 1 is still open. */
+const FILLS = [fill(0, 'buy', '2', '100', '0', '0.11'), fill(70, 'sell', '1', '110', '2', '0.0605', '10')];
+const PAID = [paid(60, '-0.5'), paid(120, '-0.1')];
+
+// Catches: what was closed, or a fee, missing from "what does this trade cost me"; the types see only text.
+describe('what a trade made so far', () => {
+  it('counts what closed, every fee and the funding, and what the open part carries of them', () => {
+    // 10 made, 0.11 + 0.0605 in fees, 0.60 in funding; of the first 0.61 half stays with what is open, and 0.10 comes after
+    expect(soFar(held('long', '1'), FILLS, PAID)).toMatchObject({
+      net: '9.2295',
+      realised: '10',
+      fees: '0.1705',
+      funding: '0.6',
+      carried: '0.405',
+      parted: true,
+    });
+  });
+
+  it('is the same whatever order the fills arrive in, also when two share a moment', () => {
+    const same = [fill(0, 'buy', '1', '100', '0', '0.055'), fill(0, 'buy', '1', '100', '1', '0.055'), FILLS[1]!];
+    expect(soFar(held('long', '1'), [...same].reverse(), [...PAID].reverse())?.net).toBe('9.2295');
+  });
+
+  it('begins again after a trade that ended, and shares the fee of a fill that turned it', () => {
+    const before = [fill(-20, 'buy', '1', '90', '4', '9'), fill(-10, 'sell', '5', '95', '5', '9', '12')];
+    expect(soFar(held('long', '1'), [...before, ...FILLS], PAID)?.net).toBe('9.2295');
+    // 3 sold with 1 held: a third closed the long, two thirds of the 0.30 opened the short
+    const turned = [fill(0, 'buy', '1', '100', '0', '7'), fill(5, 'sell', '3', '100', '1', '0.3')];
+    expect(soFar(held('short', '2'), turned, [])).toMatchObject({ net: '-0.2', parted: false });
+  });
+
+  it('is not known when its beginning, a fill in between or another size is all there is', () => {
+    expect(soFar(held('long', '1'), FILLS.slice(1), PAID)).toBeNull();
+    expect(soFar(held('long', '1'), [FILLS[0]!, fill(70, 'sell', '1', '110', '3', '0', '10')], PAID)).toBeNull();
+    expect(soFar(held('long', '1.5'), FILLS, PAID)).toBeNull();
+    expect(soFar(held('long', '1'), [FILLS[0]!, { ...FILLS[1]!, realisedPnl: null }], PAID)).toBeNull();
+    expect(soFar(held('long', '1'), [], PAID)).toBeNull();
+  });
+
+  it('leaves at a price with the fee of leaving, on both sides', () => {
+    // 5 lost and 95 x 0.00055 paid; 5 won and 0.05225 paid
+    expect(str(leaves(held('long', '1'), '1', '95', BPS))).toBe('-5.05225');
+    expect(str(leaves(held('short', '1'), '1', '95', BPS))).toBe('4.94775');
+    expect(str(wholeAt(held('long', '1'), soFar(held('long', '1'), FILLS, PAID)!, '95', BPS))).toBe('4.17725');
+  });
+});
+
+// Catches: a review that says another figure than the position shows afterwards.
+describe('what a review says about a trade that was closed in part', () => {
+  const position = held('long', '1');
+  const known = (value: string) => ({ known: true, value });
+  const stop = {
+    symbol: 'X-PERP',
+    side: 'sell',
+    reduceOnly: true,
+    remaining: '1',
+    venueClientOrderId: '0x1',
+    trigger: { price: '95', role: 'stop_loss', state: 'waiting' },
+  };
+  const facts = (over: Partial<Facts> = {}) =>
+    ({
+      status: { venue: { id: 'sim' }, builder: { feeBps: '1' }, closeSlippageBps: 1000 },
+      market: {
+        symbol: 'X-PERP',
+        quoteAsset: 'USDC',
+        status: 'open',
+        tickSize: '0.1',
+        lotSize: '0.1',
+        minOrderNotional: '10',
+        orderTypes: ['market', 'limit'],
+        mark: known('110'),
+        takerFeeBps: known('4.5'),
+      },
+      best: { symbol: 'X-PERP', bid: '110', ask: '110.1' },
+      positions: [position],
+      orders: [stop],
+      summary: null,
+      soFar: soFar(position, FILLS, PAID),
+      ...over,
+    }) as never as Facts;
+  const close = (share: string) => ({ do: 'close', market: 'X-PERP', kind: 'market', share }) as const;
+  const protect = (stopAt: string, target: string) => ({ do: 'protect', market: 'X-PERP', stop: stopAt, target }) as const;
+
+  it('gives each exit alone, the rest and the whole trade', () => {
+    // target 120: 20 less 0.066; less the 0.405 it carries; and with the 9.2295 so far
+    expect(judgeProtect(protect('keep', '120'), facts()).preview).toMatchObject({
+      fromEntry: '19.529',
+      restIfTarget: '19.934',
+      ifTarget: '29.1635',
+      restIfStop: '-5.05225',
+      ifStop: '4.17725',
+      exits: { stop: '95', target: '120' },
+    });
+  });
+
+  it('closes half: that half by itself, what stays, and all of it together', () => {
+    // half of 1 at 110: 5 less 0.03025; less half of 0.405. The other half at 95: 2.5 and 0.026125 lost
+    expect(judgeClose(close('0.5'), facts()).preview).toMatchObject({
+      earns: { amount: '4.96975', whole: false },
+      fromEntry: '4.76725',
+      restIfStop: '-2.526125',
+      restIfTarget: null,
+      ifStop: '11.673125',
+      fee: '0.03025',
+    });
+    // all of it at 110: 10 less 0.0605, and the 9.2295 so far
+    expect(judgeClose(close('1'), facts()).preview).toMatchObject({ earns: { amount: '19.169', whole: true }, exits: null, ifStop: null });
+  });
+
+  it('says nothing for a stop that covers only a part, a fee or a history nobody can read', () => {
+    const partly = judgeProtect(protect('keep', '120'), facts({ orders: [{ ...stop, remaining: '0.4' }] as never })).preview;
+    expect([partly.ifStop, partly.restIfStop]).toEqual([null, null]);
+    const unread = judgeProtect(protect('keep', '120'), facts({ soFar: null })).preview;
+    expect([unread.ifTarget, unread.restIfTarget, unread.fromEntry]).toEqual([null, undefined, undefined]);
+    const { market } = facts();
+    const free = judgeClose(close('0.5'), facts({ market: { ...market, takerFeeBps: { known: false } } as never })).preview;
+    expect([free.fee, free.earns, free.fromEntry, free.restIfStop]).toEqual([null, undefined, undefined, null]);
+  });
+});
