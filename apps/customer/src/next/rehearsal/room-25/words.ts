@@ -1,7 +1,7 @@
 /** Every word Room25 says, in one place. */
 export const words = {
   title: 'Labels',
-  about: 'Labels you keep on this screen. They stay on this device.',
+  about: 'Labels you keep on this screen. Changes last until you leave it.',
   search: 'Find label',
   none: 'You have no labels here yet.',
   noMatch: 'No label has that name.',

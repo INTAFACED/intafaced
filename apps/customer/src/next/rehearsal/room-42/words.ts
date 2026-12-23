@@ -1,7 +1,7 @@
 /** Every word Room42 says, in one place. */
 export const words = {
   title: 'Notes',
-  about: 'Notes you keep on this screen. They stay on this device.',
+  about: 'Notes you keep on this screen. Changes last until you leave it.',
   search: 'Find note',
   none: 'You have no notes here yet.',
   noMatch: 'No note has that name.',

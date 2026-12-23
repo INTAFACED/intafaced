@@ -1,7 +1,7 @@
 /** Every word Room57 says, in one place. */
 export const words = {
   title: 'Layouts',
-  about: 'Layouts you keep on this screen. They stay on this device.',
+  about: 'Layouts you keep on this screen. Changes last until you leave it.',
   search: 'Find layout',
   none: 'You have no layouts here yet.',
   noMatch: 'No layout has that name.',

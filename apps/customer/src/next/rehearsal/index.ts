@@ -6,4 +6,4 @@ import type { Read } from './room-01';
  * rooms draw nothing until somebody opens one, and nobody does.
  */
 export const rooms = import.meta.glob<{ default: ComponentType<{ read: Read }> }>('./room-*/index.tsx');
-export const pictures = import.meta.glob<string>('./pictures/*.webp', { query: '?url', import: 'default' });
+export const pictures = import.meta.glob<string>('./pictures/*.{webp,png}', { query: '?url', import: 'default' });

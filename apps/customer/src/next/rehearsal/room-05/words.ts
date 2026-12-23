@@ -1,7 +1,7 @@
 /** Every word Room05 says, in one place. */
 export const words = {
   title: 'Panels',
-  about: 'Panels you keep on this screen. They stay on this device.',
+  about: 'Panels you keep on this screen. Changes last until you leave it.',
   search: 'Find panel',
   none: 'You have no panels here yet.',
   noMatch: 'No panel has that name.',

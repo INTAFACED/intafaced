@@ -1,7 +1,7 @@
 /** Every word Room13 says, in one place. */
 export const words = {
   title: 'Rules',
-  about: 'Rules you keep on this screen. They stay on this device.',
+  about: 'Rules you keep on this screen. Changes last until you leave it.',
   search: 'Find rule',
   none: 'You have no rules here yet.',
   noMatch: 'No rule has that name.',

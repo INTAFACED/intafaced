@@ -1,7 +1,7 @@
 /** Every word Room06 says, in one place. */
 export const words = {
   title: 'Columns',
-  about: 'Columns you keep on this screen. They stay on this device.',
+  about: 'Columns you keep on this screen. Changes last until you leave it.',
   search: 'Find column',
   none: 'You have no columns here yet.',
   noMatch: 'No column has that name.',

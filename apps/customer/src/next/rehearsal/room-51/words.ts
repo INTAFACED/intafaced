@@ -1,7 +1,7 @@
 /** Every word Room51 says, in one place. */
 export const words = {
   title: 'Groups',
-  about: 'Groups you keep on this screen. They stay on this device.',
+  about: 'Groups you keep on this screen. Changes last until you leave it.',
   search: 'Find group',
   none: 'You have no groups here yet.',
   noMatch: 'No group has that name.',

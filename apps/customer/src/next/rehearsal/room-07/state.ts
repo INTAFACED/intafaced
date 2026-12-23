@@ -39,15 +39,15 @@ export function nameOf(typed: string, before: string): string {
   return name === '' ? before : name;
 }
 
-function moved(entries: readonly Entry[], id: string, by: 1 | -1): readonly Entry[] {
-  const at = entries.findIndex((entry) => entry.id === id);
-  const other = entries[at + by];
-  const mine = entries[at];
-  if (!mine || !other) return entries;
-  const next = [...entries];
-  next[at] = other;
-  next[at + by] = mine;
-  return next;
+/** Changes places with the entry shown just above or below it, as long as both are pinned or neither is. */
+function moved(state: State, id: string, by: 1 | -1): State {
+  const shown = visible(state);
+  const at = shown.findIndex((entry) => entry.id === id);
+  const mine = shown[at];
+  const other = shown[at + by];
+  if (!mine || !other || mine.pinned !== other.pinned) return state;
+  const swap = (entry: Entry) => (entry.id === mine.id ? other : entry.id === other.id ? mine : entry);
+  return { ...state, entries: state.entries.map(swap) };
 }
 
 export function reduce(state: State, action: Action): State {
@@ -69,7 +69,7 @@ export function reduce(state: State, action: Action): State {
     case 'rename':
       return change(state, action.id, (entry) => ({ ...entry, name: nameOf(action.name, entry.name) }));
     case 'move':
-      return { ...state, entries: moved(state.entries, action.id, action.by) };
+      return moved(state, action.id, action.by);
   }
 }
 

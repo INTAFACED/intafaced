@@ -1,7 +1,7 @@
 /** Every word Room24 says, in one place. */
 export const words = {
   title: 'Sources',
-  about: 'Sources you keep on this screen. They stay on this device.',
+  about: 'Sources you keep on this screen. Changes last until you leave it.',
   search: 'Find source',
   none: 'You have no sources here yet.',
   noMatch: 'No source has that name.',

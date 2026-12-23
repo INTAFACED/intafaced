@@ -1,7 +1,7 @@
 /** Every word Room21 says, in one place. */
 export const words = {
   title: 'Tabs',
-  about: 'Tabs you keep on this screen. They stay on this device.',
+  about: 'Tabs you keep on this screen. Changes last until you leave it.',
   search: 'Find tab',
   none: 'You have no tabs here yet.',
   noMatch: 'No tab has that name.',

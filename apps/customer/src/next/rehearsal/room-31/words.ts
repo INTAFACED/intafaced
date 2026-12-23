@@ -1,7 +1,7 @@
 /** Every word Room31 says, in one place. */
 export const words = {
   title: 'Filters',
-  about: 'Filters you keep on this screen. They stay on this device.',
+  about: 'Filters you keep on this screen. Changes last until you leave it.',
   search: 'Find filter',
   none: 'You have no filters here yet.',
   noMatch: 'No filter has that name.',

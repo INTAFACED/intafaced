@@ -1,7 +1,7 @@
 /** Every word Room40 says, in one place. */
 export const words = {
   title: 'Steps',
-  about: 'Steps you keep on this screen. They stay on this device.',
+  about: 'Steps you keep on this screen. Changes last until you leave it.',
   search: 'Find step',
   none: 'You have no steps here yet.',
   noMatch: 'No step has that name.',

@@ -1,7 +1,7 @@
 /** Every word Room16 says, in one place. */
 export const words = {
   title: 'Shortcuts',
-  about: 'Shortcuts you keep on this screen. They stay on this device.',
+  about: 'Shortcuts you keep on this screen. Changes last until you leave it.',
   search: 'Find shortcut',
   none: 'You have no shortcuts here yet.',
   noMatch: 'No shortcut has that name.',

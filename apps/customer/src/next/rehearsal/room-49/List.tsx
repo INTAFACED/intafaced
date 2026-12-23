@@ -32,7 +32,14 @@ export function List({ state, send }: { state: State; send: Dispatch<Action> }) 
       ) : (
         <ul ref={list} className="rh-49-list" onKeyDown={walk}>
           {shown.map((entry, at) => (
-            <Row key={entry.id} entry={entry} open={state.open === entry.id} first={at === 0} last={at === shown.length - 1} send={send} />
+            <Row
+              key={entry.id}
+              entry={entry}
+              open={state.open === entry.id}
+              first={shown[at - 1]?.pinned !== entry.pinned}
+              last={shown[at + 1]?.pinned !== entry.pinned}
+              send={send}
+            />
           ))}
         </ul>
       )}
