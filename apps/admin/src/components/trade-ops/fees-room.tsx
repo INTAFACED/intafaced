@@ -16,7 +16,6 @@ import {
   buildProposal,
   draftFrom,
   pairGroupViews,
-  rateText,
   rebateTiers,
   shownTime,
   shownVersions,

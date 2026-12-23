@@ -31,8 +31,7 @@ import { tradeRefusal } from './record-refusal.js';
 import { TradeError } from './spot/types.js';
 
 // The app's Convert form and its two unused order-tool calls still name these addresses, for a person whose account is
-// not on a venue. We run no order book and no quote desk (project-state decision PR #5488), so each of them is refused.
-// They leave with that form.
+// not on a venue. We run no order book and no quote desk, so each of them is refused. They leave with that form.
 function refuseWith(code: 'trade.convert_disabled' | 'trade.spot_disabled') {
   return (): never => {
     const cause = new TradeError('we run no order book, so nothing trades here', code);

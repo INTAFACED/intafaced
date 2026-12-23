@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   decimal,
-  otcAcceptAnswer,
   otcConvertBoundsAnswer,
   otcMakersAnswer,
   otcSettleAnswer,

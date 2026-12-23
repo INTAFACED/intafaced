@@ -17,7 +17,6 @@ import {
 } from '@intafaced/ui';
 import type { ActionApproval } from '@intafaced/contracts';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
-import { formatPercent } from '@intafaced/i18n';
 import type { RiskRead, RiskVersionRow } from '@/lib/trade-ops/desk-parse';
 import type { MarketRow } from '@/lib/trade-ops/reads';
 import type { Outcome } from '@/lib/trade-ops/outcome';
