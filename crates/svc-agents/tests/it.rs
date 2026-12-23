@@ -52,6 +52,8 @@ mod runtime_doors_pg;
 mod runtime_reads_pg;
 #[path = "runtime_think_pg.rs"]
 mod runtime_think_pg;
+#[path = "store_pg.rs"]
+mod store_pg;
 #[path = "team_pg.rs"]
 mod team_pg;
 #[path = "webhooks_pg.rs"]
