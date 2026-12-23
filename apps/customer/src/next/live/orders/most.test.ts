@@ -114,3 +114,12 @@ describe('a share of the most that fits', () => {
     expect(problems.every((one) => one.words.endsWith('.'))).toBe(true);
   });
 });
+
+// Catches: a long of far too much money told that it "would close near" a price above the one of now, and nothing about the money.
+it('says how much is missing for an order that is too big, before anything about its stop', () => {
+  const { problems, order } = judgeOpen(open('long', '1', { size: { in: 'quote', amount: '900000' }, stop: '98' }), facts(5));
+  expect(order).toBeNull();
+  expect(problems.map(({ code, words }) => [code, words])).toEqual([
+    ['next.margin_short', expect.stringMatching(/^You need 179,\d{3}\.\d{2} USDC more in your trading account for this size\.$/)],
+  ]);
+});

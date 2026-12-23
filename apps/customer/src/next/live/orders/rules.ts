@@ -1,6 +1,7 @@
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   canonical,
+  centsUp,
   clampToBand,
   closeMarketPrice,
   closingSide,
@@ -461,12 +462,14 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   // A price can't fall to nothing: a liquidation at zero or below is one that never comes.
   const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
   const liquidation = never ? null : reached;
-  if (stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
-    stops('stop', PAST_END, pastEnd(liquidation));
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
   const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
-  if (missing) stops('size', 'next.margin_short', `You need ${shown(missing)} ${quote} more in your trading account for this size.`);
+  // With too little money for it there is no trade, so no place where the exchange would close it either: that sum isn't said then.
+  if (missing)
+    stops('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`);
+  else if (stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
+    stops('stop', PAST_END, pastEnd(liquidation));
 
   const basis = {
     side,
