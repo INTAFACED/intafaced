@@ -129,14 +129,9 @@ export function nextHands(page) {
     await put(ticket, 'size', size);
     await put(ticket, 'stop', stop);
     await put(ticket, 'side', side);
-    // a Buy key may be the choice of the side and the way to the review in one
-    if (
-      !(await shown(is('review'))
-        .or(shown(is('refused')))
-        .first()
-        .isVisible())
-    )
-      await (await button('review', ticket)).click();
+    // a Buy key may be the choice of the side and the way to the review in one: then it is never pressed twice
+    const both = shown(`[data-put~="side=${side}"][data-do~="review"]`, ticket);
+    if ((await both.count()) === 0) await (await button('review', ticket)).click();
     return reviewed();
   }
 
