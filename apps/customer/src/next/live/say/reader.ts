@@ -1,0 +1,1249 @@
+/**
+ * The whole trade in one line. Every word and every number in it gets exactly one job. When one is left over, or two want the
+ * same job, nothing is filled in: it says what it doesn't understand, and asks when something can be read in two ways.
+ *
+ *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
+ */
+import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
+import { shelf } from '../../base/command/markets';
+import { plain } from '../../base/command/match';
+import { coinOf as shortName } from '../orders/words';
+import {
+  abs,
+  div,
+  max,
+  min,
+  mul,
+  num,
+  ONE,
+  parse,
+  posOf,
+  round,
+  text,
+  toStep,
+  usd,
+  type Amount,
+  type Dir,
+  type Look,
+  type Mine,
+} from './seen';
+
+type Unit = '' | '%' | 'x' | 'r' | '$';
+interface Token {
+  text: string;
+  at: number;
+  end: number;
+  low: string;
+  n: Amount | null;
+  unit: Unit;
+  means: string | null;
+  below?: true;
+}
+/** A number that has its job, and the words that gave it: they go when another number is chosen for the job. */
+interface Num {
+  n: Amount;
+  unit: Unit;
+  uses: Token[];
+  coins?: true;
+}
+
+const LONG = ['long', 'buy', 'bid', 'longing', 'buying'],
+  SHORT = ['short', 'sell', 'shorting', 'selling'];
+const CLOSE = ['close', 'exit', 'out', 'reduce', 'trim'],
+  FLIP = ['flip', 'reverse'],
+  CANCEL = ['cancel'],
+  ADD = ['add'];
+const STOP = ['stop', 'stops', 'sl', 'stoploss', 'stop-loss'],
+  TARGET = ['target', 'targets', 'tp', 'tps', 'takeprofit', 'take-profit'],
+  ENTRY = ['entry', 'entries', 'enter', 'limit'];
+const ALL = ['everything', 'all'],
+  BUT = ['except', 'but', 'besides'],
+  NONE = ['none', 'no', 'without'];
+const NOT = ['not', "don't", 'dont', 'don’t', 'never'];
+const FILL = [
+  'a',
+  'an',
+  'the',
+  'my',
+  'of',
+  'off',
+  'with',
+  'and',
+  'then',
+  'please',
+  'position',
+  'positions',
+  'order',
+  'orders',
+  'worth',
+  'size',
+  'usd',
+  'for',
+  'now',
+  'here',
+  'it',
+  'on',
+  'most',
+];
+const TO = ['to', 'at', '@', 'price', '=', ':'],
+  OR = ['or', 'vs', 'versus'],
+  JOINS = [...OR, 'and', '/', '-', '&', '|', 'to'];
+const PARTS: Record<string, Amount> = { half: ONE / 2n, third: ONE / 3n, quarter: ONE / 4n };
+const KNOWN = [
+  ...LONG,
+  ...SHORT,
+  ...CLOSE,
+  ...FLIP,
+  ...CANCEL,
+  ...ADD,
+  ...STOP,
+  ...TARGET,
+  ...ENTRY,
+  ...ALL,
+  ...BUT,
+  ...NONE,
+  ...NOT,
+  ...FILL,
+  ...TO,
+  ...OR,
+  ...Object.keys(PARTS),
+  'risk',
+  'risking',
+  'rr',
+  'market',
+  'breakeven',
+  'be',
+  'leverage',
+  'lev',
+  'withdraw',
+  'send',
+  'move',
+  'set',
+  'take',
+  'cross',
+  'isolated',
+  'longs',
+  'shorts',
+];
+
+/** Names of markets, looked up once for each list. */
+interface Names {
+  exact: Map<string, Market[]>;
+  said: ReadonlyMap<string, readonly Market[]>;
+  dex: Set<string>;
+}
+const cache = new WeakMap<readonly Market[], Names>();
+export function names(all: readonly Market[]): Names {
+  let x = cache.get(all);
+  if (!x) {
+    const exact = new Map<string, Market[]>(),
+      said = shelf(all).said;
+    const put = (k: string | null, m: Market): void => {
+      if (!k) return;
+      const low = k.toLowerCase(),
+        have = exact.get(low);
+      if (!have) exact.set(low, [m]);
+      else if (!have.includes(m)) have.push(m);
+    };
+    for (const m of all) {
+      put(m.id, m);
+      put(m.base, m);
+      put(m.id.replace(/-(PERP|USDC)$/, ''), m);
+      put(m.name, m);
+      put(m.name?.replace(/\s+/g, '') ?? null, m);
+      put(`${m.base}/${m.quote}`, m);
+    }
+    cache.set(
+      all,
+      (x = { exact, said, dex: new Set(all.flatMap((m) => (m.id.includes(':') ? [m.id.split(':')[0]!.toLowerCase()] : []))) }),
+    );
+  }
+  return x;
+}
+
+export const called = (w: string, book: Names): readonly Market[] | undefined =>
+  book.exact.get(w) ?? (KNOWN.includes(w) ? undefined : book.said.get(plain(w).replaceAll(' ', '')));
+
+/** What decorates a line and says nothing. The letters keep their place, so that a screen can still colour them. */
+const blank = (x: string): string => ' '.repeat(x.length);
+const clean = (line: string): string =>
+  line
+    .replace(/\bnot (?:a )?financial advice\b|\b(?:nfa|dyor)\b/gi, blank)
+    .replace(
+      /\p{Extended_Pictographic}|[\u200b-\u200f]|\u20e3|\ufe0f|[\u{1f1e6}-\u{1f1ff}]|[\u{1f3fb}-\u{1f3ff}]|[()[\]{}!"“”*•→]/gu,
+      blank,
+    )
+    .replace(/[–—]/g, '-');
+
+function read(raw0: string, book: Names): Token[] {
+  const line = clean(raw0),
+    out: Token[] = [];
+  let i = 0,
+    below = false;
+  while (i < line.length) {
+    if (/[\s,;.·]/.test(line[i]!) && !/^\.\d/.test(line.slice(i))) {
+      i++;
+      continue;
+    }
+    const rest = line.slice(i),
+      raw = /^[^\s,;]+/.exec(rest)![0].replace(/[:.]+$/, '') || rest[0]!,
+      last = out.at(-1);
+    const add = (t: string, n: Amount | null = null, unit: Unit = '', low = t.toLowerCase()): void => {
+      out.push({ text: raw0.slice(i, i + t.length), at: i, end: i + t.length, low, n, unit, means: null, ...(below ? { below } : {}) });
+      i += t.length;
+      below = false;
+    };
+    if (/^0x[0-9a-f]*$/i.test(raw)) {
+      add(raw);
+      continue;
+    }
+    if (/^[$#][a-z]/i.test(rest)) {
+      i++;
+      continue;
+    }
+    if (rest[0] === '-') {
+      // "45200 - 45400" is a range, "-500" is below zero, and between words it is only a line.
+      if (last?.n != null && /^-\s*\$?\d/.test(rest)) {
+        add('-');
+        continue;
+      }
+      below = /^-\$?\d/.test(rest);
+      i++;
+      continue;
+    }
+    const sp = /^s\s?&\s?p(?:\s*500)?(?![\w])/i.exec(rest)?.[0];
+    if (sp) {
+      add(sp, null, '', 'sp500');
+      continue;
+    }
+    const many = [3, 2]
+      .map((k) => new RegExp(`^[a-z][\\w'-]*(?:\\s+[\\w'-]+){${k - 1}}(?![\\w'-])`, 'i').exec(rest)?.[0])
+      .find((x) => x && book.exact.has(x.toLowerCase().replace(/\s+/g, ' ')));
+    if (many) {
+      add(many, null, '', many.toLowerCase().replace(/\s+/g, ' '));
+      continue;
+    }
+    if (/^\d*[a-z]/i.test(raw) && !/^\d+(\.\d+)?(k|m|x|rr?)$/i.test(raw) && book.exact.has(raw.toLowerCase())) {
+      add(raw);
+      continue;
+    }
+    const ratio = /^(\d+(?:\.\d+)?)\s?:\s?(\d+(?:\.\d+)?)(?![\d:.])/.exec(rest);
+    if (ratio && (ratio[1] === '1' || ratio[2] === '1')) {
+      add(ratio[0], parse(ratio[1] === '1' ? ratio[2]! : ratio[1]!), 'r');
+      continue;
+    }
+    // 44,200 · 0,5 · 44.2k · $500 · 2% · 10x · 2r
+    const m =
+      /^(\$)?(0,\d+|\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+,\d{1,2}(?!\d)|\d+(?:\.\d+)?|\.\d+)(k(?![a-z])|m(?![a-z]))?\s?(%|percent\b|x\b|×|rr?\b(?!\s*:?\s*\d)|\$|usd[ct]?\b|dollars?\b|bucks\b)?/i.exec(
+        rest,
+      );
+    if (m) {
+      const digits = /^\d+,\d{1,2}$|^0,\d+$/.test(m[2]!) ? m[2]!.replace(',', '.') : m[2]!.replace(/,/g, '');
+      const [w, f = ''] = digits.split('.');
+      const k = m[3]?.toLowerCase(),
+        u = m[4]?.toLowerCase();
+      const value =
+        (w ?? '').length > 15
+          ? 0n
+          : parse(`${w || '0'}${f ? `.${f.slice(0, 18)}` : ''}`) * (k === 'k' ? 1000n : k === 'm' ? 1_000_000n : 1n);
+      add(
+        m[0].trimEnd(),
+        value,
+        u === '%' || u === 'percent' ? '%' : u === 'x' || u === '×' ? 'x' : u === 'r' || u === 'rr' ? 'r' : u || m[1] === '$' ? '$' : '',
+      );
+      continue;
+    }
+    // "sl44100" is two words, and "tp1 46000" is one word with its number.
+    const glued = /^(sl|tp|stop|target|entry|risk|limit)(\$?\.?\d)/i.exec(rest);
+    if (glued) {
+      const one = /^[a-z]+[1-9](?=\s*[:@=-]?\s*\$?\d|:)(?!\d)/i.exec(rest)?.[0];
+      add(one ?? glued[1]!, null, '', glued[1]!.toLowerCase());
+      continue;
+    }
+    const w = (/^[a-z][\w:/'’-]*/i.exec(rest)?.[0] ?? rest[0]!).replace(/(?<=.)[:/'’-]+$/, ''),
+      low = w.toLowerCase();
+    const alone = low.replace(/[/-]?(?:usd[tc]?)(?:[.-]p(?:erp)?)?$|[/-]?perp$/, '');
+    add(w, null, '', alone && alone !== low && book.exact.has(alone) && (/usdt/.test(low) || !book.exact.has(low)) ? alone : low);
+  }
+  return out;
+}
+
+export function say(
+  s: Mine,
+  look: Look,
+  all: readonly Market[],
+  line: string,
+  here0: MarketId | null,
+  how0: { pasted?: boolean } = {},
+): Said {
+  // What somebody else wrote never means the market that happens to be on screen.
+  const here = how0.pasted ? null : here0;
+  const book = names(all),
+    tk = read(line, book),
+    problems: Problem[] = [];
+  const stop = (field: Problem['field'], words: string): void => {
+    problems.push({ field, words, weight: 'stops' });
+  };
+  let next: string[] = [];
+  const base = line.replace(/\s+$/, '');
+  /** The whole line, going on with this. */
+  const on = (...x: (string | null | false)[]): void => {
+    for (const y of x) if (y) next.push(`${base} ${y}`);
+  };
+  const swap = (t: Token, w: string): string => line.slice(0, t.at) + w + line.slice(t.end);
+  /** The whole line without these words. */
+  const cut = (gone: ReadonlySet<Token>, put?: { t: Token; w: string }): string => {
+    let out = '',
+      at = 0;
+    for (const t of tk)
+      if (gone.has(t) || put?.t === t) {
+        out += line.slice(at, t.at) + (put?.t === t ? put.w : '');
+        at = t.end;
+      }
+    return (out + line.slice(at))
+      .replace(/\s+/g, ' ')
+      .replace(/(?:\s*[,;])+(?=\s*[,;])/g, '')
+      .replace(/\s+([,;])/g, '$1')
+      .replace(/[\s,;]+$/, '')
+      .trim();
+  };
+  const done = (draft: Draft | null): Said => {
+    const strange = tk.filter((t) => t.means === null);
+    if (strange.length)
+      problems.push({ field: 'account', words: `I don’t know “${strange.map((t) => t.text).join(' ')}”.`, weight: 'stops' });
+    complete();
+    return {
+      draft: strange.length ? null : draft,
+      parts: tk.map((t) => ({ text: t.text, means: t.means })),
+      problems,
+      next: [...new Set(next)].filter((x) => x !== line).slice(0, 6),
+    };
+  };
+  const no = (field: Problem['field'], words: string, ...ways: string[]): Said => {
+    stop(field, words);
+    next.push(...ways);
+    return done(null);
+  };
+  /** Finishes the word that is being typed. */
+  function complete(): void {
+    const last = tk.at(-1);
+    if (!last || /\s$/.test(line) || last.n !== null || last.means !== null) return;
+    const mine = new Set([...s.pos.map((p) => p.market), ...s.watch]);
+    const words = [
+      'long',
+      'short',
+      'close',
+      'flip',
+      'cancel',
+      'risk',
+      'stop',
+      'target',
+      'half',
+      'everything',
+      'except',
+      'entry',
+      'market',
+      'limit',
+      'no stop',
+    ].filter((w) => w.startsWith(last.low));
+    const coins = all
+      .filter((m) => m.open && m.base.toLowerCase().startsWith(last.low))
+      .sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id)))
+      .slice(0, 4)
+      .map((m) => m.base.toLowerCase());
+    next = [...words, ...coins].map((w) => swap(last, w)).concat(next);
+  }
+
+  if (!tk.length) {
+    const p = s.pos[0],
+      b = (here && look.market(here)?.base.toLowerCase()) || 'btc';
+    next = [
+      `long ${b} `,
+      `short ${b} `,
+      ...(p ? [`${shortName(p.market).toLowerCase()} half off, stop to entry`, 'close everything'] : []),
+    ];
+    return { draft: null, parts: [], problems, next };
+  }
+
+  // ---- what each word is
+  type Verb = 'open' | 'add' | 'close' | 'flip' | 'cancel' | 'withdraw';
+  const verbs: { v: Verb; side?: 'long' | 'short'; t: Token }[] = [];
+  /** Every number, by the job it has. Two for one job is a question. */
+  const has = {
+    size: [] as Num[],
+    risk: [] as Num[],
+    lev: [] as Num[],
+    share: [] as Num[],
+    entry: [] as Num[],
+    stop: [] as Num[],
+    target: [] as Num[],
+  };
+  type Aim = Num | 'entry' | 'none' | null; // null: the word is there, its price isn't yet
+  let stopAim: Aim | undefined, targetAim: Aim | undefined;
+  let everything = false,
+    atMarket = false,
+    address: string | null = null,
+    waiting: Token | null = null,
+    riskSaid = false,
+    notWord: Token | null = null,
+    dex: string | null = null;
+  let mode: 'cross' | 'isolated' | null = null,
+    only: 'long' | 'short' | null = null;
+  const found: { t: Token; ms: readonly Market[]; except: boolean }[] = [];
+  let i = 0,
+    except = false;
+  const peek = (k = 0): Token | undefined => tk[i + k];
+  const skip = (list: readonly string[]): void => {
+    while (peek() && list.includes(peek()!.low)) tk[i++]!.means = '';
+  };
+  const firstMark = ((): Amount | null => {
+    for (const t of tk) {
+      const m = t.n === null && !KNOWN.includes(t.low) ? called(t.low, book)?.[0] : undefined;
+      if (m) return look.mark(m.id);
+    }
+    return here ? look.mark(here) : null;
+  })();
+  const near = (n: Amount, k = 3n): boolean => firstMark === null || (n * k >= firstMark && n <= firstMark * k);
+
+  /** The numbers after a word that names a price: one, or several that are joined. */
+  const prices = (what: 'stop' | 'target' | 'entry', kw: Token[], several: boolean): boolean => {
+    const ok = (t: Token | undefined): t is Token =>
+      !!t && t.n !== null && !t.below && t.unit !== 'x' && (t.unit !== 'r' || what === 'target') && (t.unit !== '%' || what !== 'entry');
+    let t = peek(),
+      found1 = false;
+    // "tp 1 46000": the 1 is its number.
+    if (ok(t) && t.unit === '' && t.n! < 10n * ONE && t.n! % ONE === 0n && ok(peek(1)) && !near(t.n!)) {
+      t.means = '';
+      kw = [...kw, t];
+      i++;
+      t = peek();
+    }
+    while (ok(t)) {
+      i++;
+      found1 = true;
+      const unit = t.unit === '$' ? '' : t.unit;
+      t.means =
+        what === 'entry'
+          ? `limit ${num(t.n!)}`
+          : `${what} ${unit === 'r' ? `${num(t.n!)} times the risk` : num(t.n!) + (unit === '%' ? ' % away' : '')}`;
+      has[what].push({ n: t.n!, unit, uses: [...kw, t] });
+      const j = peek(),
+        after = peek(1);
+      if (j && JOINS.includes(j.low) && ok(after)) {
+        j.means = 'or';
+        kw = [...kw, j];
+        i++;
+        t = after;
+      } else if (several && ok(j) && j.unit !== '$') t = j;
+      else break;
+    }
+    return found1;
+  };
+  const aim = (what: 'stop' | 'target', kw: Token): Aim | undefined => {
+    const from = i;
+    skip([...TO, 'loss', 'profit', 'the', 'my', 'is']);
+    if (prices(what, [kw, ...tk.slice(from, i)], kw.low.endsWith('s'))) return undefined;
+    const t = peek();
+    if (t && ['entry', 'breakeven', 'be'].includes(t.low) && peek(1)?.n == null) {
+      i++;
+      t.means = `${what} at the entry`;
+      return 'entry';
+    }
+    if (
+      t &&
+      (['none', 'off'].includes(t.low) || (t.low === 'no' && peek(1)?.n == null && ![...STOP, ...TARGET, 'a'].includes(peek(1)?.low ?? '')))
+    ) {
+      i++;
+      t.means = `no ${what}`;
+      return 'none';
+    }
+    return null;
+  };
+  const setAim = (what: 'stop' | 'target', kw: Token): void => {
+    const a = aim(what, kw);
+    if (a === undefined) return;
+    if (what === 'stop') stopAim = stopAim ?? a;
+    else targetAim = targetAim ?? a;
+  };
+
+  while (i < tk.length) {
+    const t = tk[i]!,
+      w = t.low;
+    if (t.n !== null) {
+      const one = (): Num => ({ n: t.n!, unit: t.unit, uses: [t] });
+      if (t.below) {
+        t.means = 'below zero';
+        i++;
+        stop('size', 'Enter a size above zero.');
+        continue;
+      }
+      if (t.unit === 'x') {
+        i++;
+        has.lev.push(one());
+        t.means = `${num(t.n)}× leverage`;
+        continue;
+      }
+      if (t.unit === 'r') {
+        i++;
+        has.target.push(one());
+        t.means = `target ${num(t.n)} times the risk`;
+        continue;
+      }
+      if (waiting && t.unit !== '%') {
+        const kw: Token = waiting;
+        waiting = null;
+        prices('entry', [kw], false);
+        continue;
+      }
+      const j = peek(1),
+        other = peek(2);
+      if (j && OR.includes(j.low) && other?.n != null && other.unit !== 'x' && other.unit !== 'r' && t.unit !== '%' && other.unit !== '%') {
+        // "142 or 131": where it should go, or where it should end.
+        i += 3;
+        j.means = 'or';
+        t.means = `target ${num(t.n)}`;
+        other.means = `stop ${num(other.n)}`;
+        has.target.push({ n: t.n, unit: '', uses: [t] });
+        has.stop.push({ n: other.n, unit: '', uses: [other] });
+        continue;
+      }
+      i++;
+      if (j && (j.low === 'risk' || j.low === 'risking') && peek(1)?.n == null) {
+        i++;
+        j.means = 'risk';
+        riskSaid = true;
+        has.risk.push({ ...one(), uses: [t, j] });
+        t.means = 'Estimated risk';
+        continue;
+      }
+      if (t.unit === '%' && (j?.low === 'off' || j?.low === 'out' || verbs.some((v) => v.v === 'close'))) {
+        has.share.push({ n: t.n / 100n, unit: '', uses: [t] });
+        t.means = 'part of it';
+        continue;
+      }
+      const coins = t.unit === '' && !!j && j.n === null && !KNOWN.includes(j.low) && !!called(j.low, book);
+      has.size.push({ ...one(), ...(coins ? { coins } : {}) });
+      t.means = t.unit === '%' ? 'part of it' : t.unit === '$' ? 'size in dollars' : 'size';
+      continue;
+    }
+    i++;
+    const verb = (v: Verb, means: string, side?: 'long' | 'short'): void => {
+      verbs.push({ v, t, ...(side ? { side } : {}) });
+      t.means = means;
+    };
+    if (
+      NOT.includes(w) &&
+      !(
+        w === 'not' &&
+        book.exact.has('not') &&
+        verbs.at(-1)?.t === tk[i - 2] &&
+        !tk.slice(i).some((x) => x.n === null && !KNOWN.includes(x.low) && called(x.low, book))
+      )
+    ) {
+      t.means = 'not';
+      notWord ??= t;
+      continue;
+    }
+    if (LONG.includes(w)) {
+      verb('open', 'long', 'long');
+      continue;
+    }
+    if (SHORT.includes(w)) {
+      verb('open', 'short', 'short');
+      continue;
+    }
+    if (ADD.includes(w)) {
+      verb('add', 'add');
+      continue;
+    }
+    if (w === 'take' && peek()?.low === 'profit') {
+      t.means = 'target';
+      peek()!.means = '';
+      i++;
+      setAim('target', t);
+      continue;
+    }
+    if (CLOSE.includes(w) || w === 'take') {
+      verb('close', 'close');
+      continue;
+    }
+    if (FLIP.includes(w)) {
+      verb('flip', 'turn around');
+      continue;
+    }
+    if (CANCEL.includes(w)) {
+      verb('cancel', 'cancel');
+      continue;
+    }
+    if (w === 'withdraw' || w === 'send') {
+      verb('withdraw', 'send out');
+      continue;
+    }
+    if (verbs.some((v) => v.v === 'withdraw')) {
+      if (/^0x/i.test(w)) {
+        if (address === null) {
+          address = t.text;
+          t.means = 'address';
+        }
+        continue;
+      }
+      if (w === 'usdc') {
+        t.means = 'USDC';
+        continue;
+      }
+      if (w === 'to') {
+        t.means = '';
+        continue;
+      }
+    }
+    if (STOP.includes(w)) {
+      t.means = 'stop';
+      setAim('stop', t);
+      continue;
+    }
+    if (TARGET.includes(w)) {
+      t.means = 'target';
+      setAim('target', t);
+      continue;
+    }
+    if (NONE.includes(w)) {
+      const k = peek()?.low === 'a' ? 1 : 0,
+        x = peek(k),
+        what = x && STOP.includes(x.low) ? 'stop' : x && TARGET.includes(x.low) ? 'target' : null;
+      if (!what) continue; // stays without a meaning
+      t.means = 'no';
+      if (k) peek()!.means = '';
+      x!.means = `no ${what}`;
+      i += k + 1;
+      if (what === 'stop') stopAim ??= 'none';
+      else targetAim ??= 'none';
+      continue;
+    }
+    if (w === 'risk' || w === 'risking') {
+      t.means = 'risk';
+      riskSaid = true;
+      const x = peek();
+      if (x?.n != null && !x.below && (x.unit === '' || x.unit === '%' || x.unit === '$')) {
+        has.risk.push({ n: x.n, unit: x.unit, uses: [t, x] });
+        x.means = 'Estimated risk';
+        i++;
+      }
+      continue;
+    }
+    if (w === 'rr') {
+      const x = peek();
+      if (x?.n != null && (x.unit === '' || x.unit === 'r')) {
+        t.means = 'target';
+        x.means = `target ${num(x.n)} times the risk`;
+        has.target.push({ n: x.n, unit: 'r', uses: [t, x] });
+        i++;
+      }
+      continue;
+    }
+    if (w === 'leverage' || w === 'lev') {
+      t.means = 'leverage';
+      const k = peek() && TO.includes(peek()!.low) ? 1 : 0,
+        x = peek(k);
+      if (x?.n != null && x.unit === '') {
+        if (k) peek()!.means = '';
+        x.means = `${num(x.n)}× leverage`;
+        has.lev.push({ n: x.n, unit: 'x', uses: [t, x] });
+        i += k + 1;
+      }
+      continue;
+    }
+    if (ALL.includes(w)) {
+      everything = true;
+      t.means = 'everything';
+      continue;
+    }
+    if (w === 'longs' || w === 'shorts') {
+      if (!only) {
+        only = w === 'longs' ? 'long' : 'short';
+        t.means = `every ${only}`;
+      }
+      continue;
+    }
+    if (BUT.includes(w)) {
+      except = true;
+      t.means = 'except';
+      continue;
+    }
+    if (w in PARTS) {
+      has.share.push({ n: PARTS[w]!, unit: '', uses: [t] });
+      t.means = w === 'half' ? 'half' : `a ${w}`;
+      continue;
+    }
+    if (w === 'cross' || w === 'isolated') {
+      mode = w;
+      t.means = w;
+      continue;
+    }
+    if (w === 'market') {
+      atMarket = true;
+      t.means = 'at market';
+      continue;
+    }
+    if (ENTRY.includes(w) || w === '@' || w === 'at') {
+      t.means = w === 'at' || w === '@' ? '' : 'limit';
+      if (peek()?.low === 'market') continue;
+      const from = i;
+      skip([...TO, 'zone']);
+      if (!prices('entry', [t, ...tk.slice(from, i)], w === 'entries') && !['at', '@'].includes(w)) waiting = t;
+      continue;
+    }
+    if (w === 'move' || w === 'set') {
+      const x = peek();
+      if (!book.exact.has(w) || (x && [...STOP, ...TARGET, 'my', 'the'].includes(x.low))) {
+        t.means = '';
+        continue;
+      }
+    }
+    if (book.dex.has(w) && !called(w, book)) {
+      dex = w;
+      t.means = `on ${w}`;
+      continue;
+    }
+    const m = KNOWN.includes(w) && w !== 'move' && w !== 'not' ? undefined : called(w, book);
+    if (m) {
+      found.push({ t, ms: m, except });
+      t.means = m.length === 1 ? (m[0]!.name ?? m[0]!.base) : m[0]!.base;
+      continue;
+    }
+    if (FILL.includes(w) || (TO.includes(w) && !(peek()?.n != null && w === 'to'))) {
+      t.means = '';
+      continue;
+    }
+    const like = KNOWN.includes(w) ? null : close(w, book);
+    if (like) {
+      found.push({ t, ms: like, except });
+      t.means = like[0]!.name ?? like[0]!.base;
+      continue;
+    }
+    // stays without a meaning: nothing is guessed
+  }
+
+  // ---- one line, one thing
+  if (notWord) {
+    problems.length = 0;
+    return no('account', `A line with “${(notWord as Token).text.toLowerCase()}” does nothing here.`);
+  }
+  if (problems.length) return done(null);
+  const joined = verbs.map((v) => v.v).filter((v, k, l) => l.indexOf(v) === k);
+  const sides = [...new Set(verbs.flatMap((v) => (v.side ? [v.side] : [])))];
+  if (sides.length > 1) return no('account', 'Two sides: long and short. Keep one.');
+  const selling = joined.length === 1 && joined[0] === 'open' && sides[0] === 'short' && verbs.some((v) => v.t.low.startsWith('sell'));
+  const partly = has.share.length > 0 || everything || only !== null || has.size.some((x) => x.unit === '%');
+  // "sell half of it" closes; it doesn't go short.
+  if ((selling || joined.length === 0) && has.share.length) joined.splice(0, 1, 'close');
+  if (joined.length > 1) return no('account', 'Enter one action per line.');
+  let verb: Verb | null = joined[0] ?? null;
+  const bought = verbs.some((v) => ['buy', 'sell', 'buying', 'selling'].includes(v.t.low));
+
+  // Two numbers that want the same job.
+  const same = (a: Num, b: Num): boolean => a.n === b.n && a.unit === b.unit;
+  const show = (x: Num): string =>
+    `${x.unit === '$' ? '$' : ''}${num(x.n)}${x.unit === '%' ? '%' : x.unit === 'x' ? '×' : x.unit === 'r' ? ' R' : ''}`;
+  for (const [what, field, label] of [
+    ['entry', 'price', ''],
+    ['target', 'target', ''],
+    ['stop', 'stop', 'stops'],
+    ['risk', 'size', 'risks'],
+    ['size', 'size', 'sizes'],
+    ['share', 'size', 'sizes'],
+    ['lev', 'leverage', 'leverages'],
+  ] as const) {
+    const xs = has[what].filter((x, k, l) => l.findIndex((y) => same(x, y)) === k);
+    if (xs.length < 2) {
+      has[what] = xs;
+      continue;
+    }
+    const ways = xs.map((x) => {
+      const keep = new Set(x.uses);
+      return cut(
+        new Set(
+          has[what]
+            .filter((y) => y !== x)
+            .flatMap((y) => y.uses)
+            .filter((t) => !keep.has(t))
+            .concat(x.uses.filter((t) => JOINS.includes(t.low) && t.means === 'or')),
+        ),
+      );
+    });
+    return no(
+      field,
+      what === 'entry'
+        ? 'Which entry?'
+        : what === 'target'
+          ? 'Which target? One order takes one.'
+          : `${xs.length === 2 ? 'Two' : xs.length} ${label}: ${what === 'share' ? 'one part and another' : xs.map(show).join(' and ')}. Keep one.`,
+      ...ways,
+    );
+  }
+  if (has.stop[0]) {
+    if (stopAim !== undefined && stopAim !== null) return no('stop', 'Two different things about the stop. Keep one.');
+    stopAim = has.stop[0];
+  }
+  if (has.target[0]) {
+    if (targetAim !== undefined && targetAim !== null) return no('target', 'Two different things about the target. Keep one.');
+    targetAim = has.target[0];
+  }
+  const size = has.size[0] ?? null,
+    risk = has.risk[0] ?? null,
+    lev = has.lev[0]?.n ?? null,
+    share = has.share[0]?.n ?? null,
+    limit = has.entry[0]?.n ?? null;
+  if (limit !== null && atMarket) return no('price', `At ${num(limit)} or at market? Keep one.`);
+
+  // ---- which market
+  /** Positions that weren't read are never "none". */
+  const lacks = (words: string): string => (s.unread ? 'Your positions can’t be read right now. Try again in a moment.' : words);
+  const owned = (m: Market): boolean => !!posOf(s, m.id) || s.coins.some((c) => c.where === 'trading' && c.market === m.id);
+  const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || (selling && partly);
+  const pick = (f: { t: Token; ms: readonly Market[] }): Market | null => {
+    // A coin that is paid in something this account doesn't hold is no answer.
+    let ms = f.ms.some((m) => m.quote === 'USDC') ? f.ms.filter((m) => m.kind === 'perp' || m.quote === 'USDC') : f.ms;
+    if (dex) ms = ms.filter((m) => m.id.toLowerCase().startsWith(`${dex}:`));
+    if (!ms.length) {
+      stop('market', `There is no ${f.t.text.toUpperCase()} on ${dex}.`);
+      return null;
+    }
+    if (ms.length > 1) {
+      const mine = ms.filter(owned),
+        waits = ms.filter((m) => s.orders.some((o) => o.market === m.id));
+      if (holds && mine.length) ms = mine;
+      else if (holds && verb !== null) {
+        stop('market', lacks(`You have no ${ms[0]!.base} position.`));
+        return null;
+      } else if (verb === null && (stopAim !== undefined || targetAim !== undefined) && !risk && !size && !(has.stop[0] && has.target[0])) {
+        stop('market', lacks(`You have no ${ms[0]!.base} position.`));
+        return null;
+      } else if (verb === 'cancel' && waits.length) ms = waits;
+      // Long and short are words of futures. "Buy" may mean either.
+      else if (!bought && ms.some((m) => m.kind === 'perp')) ms = ms.filter((m) => m.kind === 'perp');
+      if (ms.length > 1 && here && ms.some((m) => m.id === here)) ms = ms.filter((m) => m.id === here);
+    }
+    if (ms.length === 1) return ms[0]!;
+    const bases = new Set(ms.map((m) => m.base));
+    const said = (m: Market): string =>
+      m.kind === 'spot'
+        ? `${m.base} the coin`
+        : m.id.includes(':')
+          ? `${m.base} on ${m.id.split(':')[0]}`
+          : bases.size > 1
+            ? m.base
+            : `${m.base} futures`;
+    stop('market', `${f.t.text.toUpperCase()} is ${ms.length === 2 ? 'two' : ms.length} markets: ${ms.map(said).join(' or ')}?`);
+    next = ms.map((m) => swap(f.t, m.id));
+    return null;
+  };
+  const key = (f: { ms: readonly Market[] }): string =>
+    f.ms
+      .map((m) => m.id)
+      .sort()
+      .join();
+  const once = <T extends { ms: readonly Market[] }>(l: T[]): T[] =>
+    l.filter(
+      (f, k) =>
+        l.findIndex(
+          (g) =>
+            key(g) === key(f) ||
+            g.ms.some((m) => m.base === f.ms[0]!.base && f.ms.length === 1) ||
+            f.ms.some((m) => m.base === g.ms[0]!.base && g.ms.length === 1),
+        ) === k,
+    );
+  const spared = found.filter((f) => f.except);
+  let named = once(found.filter((f) => !f.except));
+  // The exact one of two ways to write the same market.
+  named = named.map((f) => found.filter((g) => !g.except && key(g) !== key(f) && g.ms.every((m) => f.ms.includes(m)))[0] ?? f);
+  /** Nothing that was said may be left out in silence. */
+  const spare = (allowed: string): boolean => {
+    const there: [string, unknown, Problem['field'], string][] = [
+      ['size', size, 'size', 'a size'],
+      ['risk', risk || riskSaid, 'size', 'a risk'],
+      ['lev', lev, 'leverage', 'leverage'],
+      ['share', share, 'size', 'a part'],
+      ['entry', limit !== null || waiting, 'price', 'a price'],
+      ['stop', stopAim !== undefined, 'stop', 'a stop'],
+      ['target', targetAim !== undefined, 'target', 'a target'],
+      ['all', everything || only, 'market', '“everything”'],
+      ['except', except, 'market', '“except”'],
+      ['mode', mode, 'leverage', `“${mode}”`],
+      ['market', atMarket, 'price', '“market”'],
+      ['to', address, 'to', 'an address'],
+    ];
+    const x = there.find(([k, v]) => v && !allowed.split(' ').includes(k));
+    if (x) stop(x[2], `I don’t know what ${x[3]} should do here. Leave it out.`);
+    return !x;
+  };
+
+  if (verb === 'withdraw') {
+    const asset = named.length ? named[0]!.ms[0]!.base : 'USDC';
+    if (named.length > 1) return no('market', 'Choose one coin.');
+    if (!spare('size to')) return done(null);
+    if (!size || size.unit === '%') return no('size', 'How much?');
+    if (!address) {
+      on('to 0x');
+      return no('to', 'Paste the recipient’s wallet address.');
+    }
+    return done({ do: 'withdraw', asset, amount: text(size.n), to: address });
+  }
+  if (verb === 'cancel') {
+    if (except || named.length > 1 || (everything && named.length)) return no('market', 'Cancel takes one market, or all of them.');
+    if (stopAim !== undefined || targetAim !== undefined) {
+      const what = stopAim !== undefined ? 'stop' : 'target';
+      return no(
+        what,
+        `Take the ${what} away on its own: “${(named[0]?.t.text ?? 'btc').toLowerCase()} no ${what}”.`,
+        ...(named[0] ? [`${named[0].t.text.toLowerCase()} no ${what}`] : []),
+      );
+    }
+    if (!spare('all')) return done(null);
+    if (!named.length) return done({ do: 'cancel', orders: 'all' });
+    const m = pick(named[0]!);
+    return done(m ? { do: 'cancel', orders: 'all', market: m.id } : null);
+  }
+  if ((everything || only) && !named.length && (verb === 'close' || (verb === null && stopAim === undefined && targetAim === undefined))) {
+    if (share !== null || size)
+      return no(
+        'size',
+        `${share === ONE / 2n ? 'Half' : 'A part'} works on one market at a time.`,
+        ...s.pos.slice(0, 5).map((p) => `close half ${shortName(p.market).toLowerCase()}`),
+      );
+    if (verb === null)
+      return no('account', `What about ${only ? `every ${only}` : 'everything'}?`, only ? `close all ${only}s` : 'close everything');
+    if (stopAim !== undefined || targetAim !== undefined) return no('stop', 'Nothing is left to protect when everything closes.');
+    if (!spare('all except market')) return done(null);
+    const ids: MarketId[] = [];
+    for (const f of spared) {
+      const mine = f.ms.filter((m) => posOf(s, m.id));
+      if (!mine.length)
+        return no(
+          'market',
+          lacks(
+            `You hold no ${f.t.text.length > 4 && f.ms.length > 1 ? f.t.text.toLowerCase() : KNOWN.includes(f.t.low) || f.t.low === 'oil' ? f.t.low : f.ms[0]!.base}, so nothing is closed.`,
+          ),
+        );
+      ids.push(...mine.map((m) => m.id));
+    }
+    if (except && !ids.length) return no('market', 'Except what?', ...s.pos.map((p) => `${base} ${shortName(p.market).toLowerCase()}`));
+    if (only) {
+      const those = s.pos.filter((p) => (p.dir === 1) === (only === 'long') && !ids.includes(p.market)).map((p) => p.market);
+      return those.length ? done({ do: 'close all', only: those }) : no('market', lacks(`You have no ${only} open.`));
+    }
+    if (!except && s.pos.length > 1) on(`except ${shortName(s.pos[0]!.market).toLowerCase()}`);
+    return done({ do: 'close all', ...(ids.length ? { except: [...new Set(ids)] } : {}) });
+  }
+  if (named.length > 1)
+    return no(
+      'market',
+      `${named.length === 2 ? 'Two' : named.length} markets: ${named.map((f) => f.t.text.toUpperCase()).join(' and ')}. One at a time.`,
+    );
+  let m: Market | null;
+  if (named.length) {
+    m = pick(named[0]!);
+    if (!m) return done(null);
+  } else {
+    m = here ? look.market(here) : null;
+    if (!m || everything) {
+      stop('market', 'Which market?');
+      if (/\s$/.test(line) || tk.at(-1)!.means !== null)
+        next = (verb === 'open' ? s.watch : s.pos.map((p) => p.market)).slice(0, 5).map((x) => `${base} ${shortName(x).toLowerCase()}`);
+      return done(null);
+    }
+  }
+  if (except) return no('market', 'One market at a time.');
+  if (everything || only) return no('market', `${m.base} or everything? Keep one.`);
+  const mark = look.mark(m.id),
+    p = posOf(s, m.id),
+    coin = m.base.toLowerCase();
+  if (mark === null) return no('market', `No price for ${m.base} yet.`);
+  if (waiting) {
+    on(num(toStep(m, mark)).replace(/,/g, ''));
+    return no('price', 'Enter a price above zero.');
+  }
+  // One digit too few, a point for a comma, another coin's price: nobody means that.
+  for (const [what, x, k] of [
+    ['price', has.entry[0], 3n],
+    ['stop', has.stop[0], 3n],
+    ['target', has.target[0], 10n],
+  ] as const)
+    if (x && x.unit === '') {
+      if (x.n === 0n) return no(what, 'Enter a price and size above zero.');
+      if (x.n * 3n < mark || x.n > mark * k) return no(what, `${num(x.n)} is far from the price of ${num(mark)}. Check it.`);
+    }
+
+  /** A price out of what was said: as it is, or as a distance from where the trade starts. */
+  const price = (
+    a: Exclude<Aim, null>,
+    what: 'stop' | 'target',
+    dir: Dir,
+    from: Amount,
+    stopAt: Amount | null,
+  ): Dec | 'none' | 'entry' | null => {
+    if (a === 'none') return 'none';
+    const away = BigInt(what === 'stop' ? -dir : dir);
+    if (a === 'entry' && what === 'target') {
+      stop(what, 'Enter a target price.');
+      return null;
+    }
+    if (a === 'entry') return p ? 'entry' : null; // where that is, fees and funding paid, the engine works out when it is reviewed
+    if (a.unit === '%') {
+      if (a.n >= 100n * ONE && away < 0n) {
+        stop(what, 'That far the price can’t fall.');
+        return null;
+      }
+      return text(toStep(m!, from + away * mul(from, a.n / 100n)));
+    }
+    if (a.unit === 'r') {
+      if (stopAt === null) {
+        stop('target', 'Set a stop before using R for the target.');
+        return null;
+      }
+      return text(toStep(m!, from + away * mul(abs(from - stopAt), a.n)));
+    }
+    return text(a.n);
+  };
+  const nothing = (): Said =>
+    no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
+
+  if (verb === 'flip') {
+    if (!p) return nothing();
+    if (stopAim !== undefined || targetAim !== undefined || size || risk || share !== null || limit !== null || lev !== null || mode)
+      return no('stop', 'A flip goes on its own. Type the flip first, then the stop for the new side.', `flip ${coin}`);
+    return spare('market') ? done({ do: 'flip', market: m.id }) : done(null);
+  }
+  if (verb === 'open' && selling && (size?.unit === '%' || m.kind === 'spot') && (p?.dir === 1 || (!p && owned(m)))) verb = 'close';
+  if (verb === 'close') {
+    const have = p?.size ?? s.coins.find((c) => c.where === 'trading' && c.market === m!.id)?.amount;
+    if (!have) return nothing();
+    if (!spare('size share entry stop target market')) return done(null);
+    if (size && share !== null) return no('size', 'A part and a size. Keep one.');
+    let part = share ?? ONE;
+    if (part > ONE || (size?.unit === '%' && size.n > 100n * ONE)) return no('size', 'Choose up to 100% to close.');
+    if (size) {
+      if (size.n === 0n) return no('size', 'Enter a price and size above zero.');
+      const worth = mul(have, mark);
+      if (size.unit === '$' ? size.n > worth : size.unit === '' && size.n > have) {
+        return no(
+          'size',
+          size.unit === '$'
+            ? `Your ${m.base} is worth ${usd(worth)}, not ${usd(size.n)}.`
+            : `You hold ${num(have)} ${m.base}, not ${num(size.n)}.`,
+          ...(size.unit === '' && !size.coins && size.n <= 100n * ONE ? [`close ${num(size.n)}% ${coin}`] : []),
+          `close ${coin}`,
+        );
+      }
+      // Rounded up in the last digit, so that the size that was said comes out and not one step less.
+      part = size.unit === '%' ? size.n / 100n : size.unit === '$' ? div(size.n, worth) : min(ONE, div(size.n, have, 'ceil'));
+    }
+    if (stopAim === null) {
+      on('entry');
+      return no('stop', 'Enter a stop price.');
+    }
+    if (targetAim === null) return no('target', 'Enter a target price.');
+    const moves = stopAim !== undefined || targetAim !== undefined;
+    if (stopAim === 'none' || targetAim === 'none') {
+      const what = stopAim === 'none' ? 'stop' : 'target';
+      return no(what, `Take the ${what} away on its own: “${coin} no ${what}”.`, `${coin} no ${what}`);
+    }
+    if (moves && !p) return no('stop', 'Remove attached exits from this spot order.');
+    if (moves && part === ONE) return no('stop', 'Nothing is left to protect when all of it closes.');
+    if (moves && limit !== null)
+      return no('stop', 'The stop can only move once that part has closed. Close at the market, or move the stop on its own.');
+    const to = stopAim === undefined ? undefined : price(stopAim, 'stop', p!.dir, mark, null);
+    const tg = targetAim === undefined ? undefined : price(targetAim, 'target', p!.dir, mark, p!.stop?.price ?? null);
+    if (to === null || tg === null) return done(null);
+    if (part < ONE && p && !stopAim) on('stop to entry');
+    if (part === ONE && !size && share === null && limit === null) next.push(`${base} half`);
+    return done({
+      do: 'close',
+      market: m.id,
+      share: text(part),
+      kind: limit !== null ? 'limit' : 'market',
+      ...(limit !== null ? { price: text(limit) } : {}),
+      ...(to !== undefined ? { stopTo: to } : {}),
+      ...(tg !== undefined ? { targetTo: tg } : {}),
+    });
+  }
+  let side = sides[0] ?? null;
+  if (verb === 'add') {
+    if (!p && s.unread) return nothing();
+    if (!p)
+      return owned(m)
+        ? no('account', `Say buy ${coin} to get more of it.`, line.replace(/add/i, 'buy'))
+        : no('market', `You have no ${m.base} position to add to. Long or short?`, ...['long', 'short'].map((w) => swap(verbs[0]!.t, w)));
+    side = p.dir === 1 ? 'long' : 'short';
+    verb = 'open';
+  }
+  // Two prices and how much: which one is the stop says which way it goes.
+  if (
+    verb === null &&
+    has.stop[0]?.unit === '' &&
+    has.target[0]?.unit === '' &&
+    (risk || size || limit !== null || !p || OR.includes(tk[tk.indexOf(has.target[0]!.uses.at(-1)!) + 1]?.low ?? ''))
+  ) {
+    if (has.stop[0].n === has.target[0].n) return no('target', 'Set different prices for the stop and target.');
+    side = has.target[0].n > has.stop[0].n ? 'long' : 'short';
+    verb = 'open';
+  }
+  if (verb === null) {
+    if (stopAim !== undefined || targetAim !== undefined) {
+      if (!p) return nothing();
+      if (!spare('stop target')) return done(null);
+      if (stopAim === null) {
+        on('entry', suggest(m, p.dir, mark));
+        return no('stop', 'Enter a stop price.');
+      }
+      if (targetAim === null) {
+        on('2r');
+        return no('target', 'Enter a target price.');
+      }
+      const st = stopAim === undefined ? 'keep' : price(stopAim, 'stop', p.dir, mark, null);
+      const at = st === 'entry' ? div(p.cost, p.size) : st !== 'keep' && st !== 'none' && st ? parse(st) : (p.stop?.price ?? null);
+      const tg =
+        targetAim === undefined
+          ? 'keep'
+          : price(targetAim, 'target', p.dir, typeof targetAim === 'object' && targetAim.unit === 'r' ? div(p.cost, p.size) : mark, at);
+      return done(st && tg ? { do: 'protect', market: m.id, stop: st, target: tg } : null);
+    }
+    if ((lev !== null || mode) && spare('lev mode')) {
+      // Half of it was said. The other half is what stands there now, and while that isn't read nothing is made up.
+      const set = p ? { lev: p.lev, mode: p.iso !== null ? ('isolated' as const) : ('cross' as const) } : s.setting(m.id);
+      const x = lev ?? set?.lev,
+        how = mode ?? set?.mode;
+      if (x === undefined || !how) return no('leverage', `Your leverage in ${m.base} is still being read.`);
+      return done({ do: 'leverage', market: m.id, leverage: text(x), marginMode: how });
+    }
+    if (lev !== null || mode) return done(null);
+    // Only a name so far.
+    stop('account', `What about ${m.base}?`);
+    next = p
+      ? [`${base} half off, stop to entry`, `close ${coin}`, `flip ${coin}`, `${base} stop ${suggest(m, p.dir, mark)}`]
+      : [`long ${coin} `, `short ${coin} `];
+    return done(null);
+  }
+
+  // ---- a new trade
+  if (mode) return no('leverage', `Isolated or cross is set on its own: “${coin} ${mode}”.`, `${coin} ${mode}`);
+  if (!spare('size risk lev entry stop target market')) return done(null);
+  if (risk && size)
+    return no('size', `Two sizes: ${show(size)} and a risk of ${show(risk)}. Keep one.`, cut(new Set(risk.uses)), cut(new Set(size.uses)));
+  const dir: Dir = side === 'long' ? 1 : -1,
+    t0 = has.size[0]?.uses[0];
+  const b = look.best(m.id),
+    start = limit !== null ? toStep(m, limit) : ((dir === 1 ? b.ask : b.bid) ?? mark);
+  const spot = m.kind === 'spot';
+  const free = s.money;
+  if ((risk ?? size)?.n === 0n) return no('size', 'Enter an amount above zero.');
+  let how: Size | null = null;
+  if (!free && (risk ?? size)?.unit === '%')
+    return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
+  if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
+  else if (size && size.unit === '%' && free) how = { in: 'quote', amount: text(round(mul(free.free, size.n / 100n), 2)) };
+  else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
+  else if (size && (size.coins || size.n < 10n * ONE)) how = { in: 'base', amount: text(size.n) };
+  else if (size) {
+    // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both.
+    const worth = mul(size.n, start);
+    // Null: the exchange doesn't say it, so the most it can be isn't known either.
+    const most = m.kind === 'spot' ? 1n : m.maxLeverage === null ? null : BigInt(Math.floor(m.maxLeverage));
+    if ((!free || most === null || worth <= free.equity * most) && worth >= 10n * ONE) {
+      const f = named[0]?.t,
+        ways = [
+          swap(t0!, `$${num(size.n)}`),
+          f ? cut(new Set([t0!]), { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
+        ];
+      return no('size', `Dollars or coins? $${num(size.n)}, or ${num(size.n)} ${m.base} for ${usd(worth)}.`, ...ways);
+    }
+    how = { in: 'quote', amount: text(size.n) };
+    t0!.means = 'size in dollars';
+  }
+  if (!how && !riskSaid && !spot && stopAim && stopAim !== 'none' && s.lastRisk) {
+    how = { in: 'risk', amount: text(s.lastRisk) };
+    problems.push({ field: 'size', words: `You named no size, so this uses your last risk of $${num(s.lastRisk, 2)}.`, weight: 'warns' });
+  }
+  if (!how) {
+    if (stopAim === undefined && !spot) stop('size', 'How much? For example “risk 100”.');
+    else stop('size', 'How much?');
+    const one =
+      free &&
+      usd(round(free.equity / 100n, 0))
+        .split('.')[0]!
+        .replace(/,/g, '');
+    if (one && one !== '0') on(!spot && `risk ${one}`, `$${one}0`);
+    return done(null);
+  }
+  if (spot) {
+    stopAim ??= 'none';
+    targetAim ??= 'none';
+  }
+  if (stopAim === undefined || stopAim === null) {
+    stop('stop', stopAim === null ? 'Enter a stop price.' : 'Where is the stop? Or say “no stop”.');
+    const x = suggest(m, dir, start);
+    if (stopAim === null) on(x);
+    else on(`stop ${x}`, how.in !== 'risk' && 'no stop');
+    return done(null);
+  }
+  if (targetAim === null) {
+    on('2r', '3r');
+    return no('target', 'Enter a target price.');
+  }
+  const st = price(stopAim, 'stop', dir, start, null);
+  const tg = targetAim === undefined ? 'none' : price(targetAim, 'target', dir, start, st && st !== 'none' ? parse(st) : null);
+  if (!st || !tg) {
+    if (!st && !problems.some((x) => x.weight === 'stops')) stop('stop', 'There is no entry yet.');
+    return done(null);
+  }
+  if (p && p.dir !== dir && (st !== 'none' || tg !== 'none')) {
+    // Against what is held, a small order only closes a part. A stop of its own would have nothing to protect.
+    const at = st === 'none' ? null : parse(st),
+      right = at === null || (dir === 1 ? at < start : at > start);
+    const asked = parse(how.amount),
+      big =
+        how.in === 'base' ? asked : how.in === 'quote' ? div(asked, start) : at === null || at === start ? 0n : div(asked, abs(start - at));
+    if (right && big <= max(p.size, p.size + p.size / 50n))
+      return no(
+        'market',
+        `You hold ${/^[AEFHILMNORSX]/.test(m.base) ? 'an' : 'a'} ${m.base} ${p.dir === 1 ? 'long' : 'short'}. This would only make it smaller, so it takes no stop and no target.`,
+        ...(how.in === 'base' && big < p.size ? [`close ${num(big)} ${coin}`] : []),
+        `flip ${coin}`,
+        `close ${coin}`,
+      );
+  }
+  if (targetAim === undefined && st !== 'none') on('target 2r');
+  if (limit === null && !atMarket) on(`at ${num(toStep(m, dir === 1 ? start - start / 200n : start + start / 200n)).replace(/,/g, '')}`);
+  return done({
+    do: 'open',
+    market: m.id,
+    side: side!,
+    size: how,
+    kind: limit !== null ? 'limit' : 'market',
+    ...(limit !== null ? { price: text(limit) } : {}),
+    ...(lev !== null ? { leverage: text(lev) } : {}),
+    stop: st,
+    target: tg,
+  });
+}
+
+/** Two percent away, on the market's step, written as it is typed. */
+function suggest(m: Market, dir: Dir, from: Amount): string {
+  return num(toStep(m, dir === 1 ? from - from / 50n : from + from / 50n)).replace(/,/g, '');
+}
+
+/** One wrong letter in a longer name: "bitcon", "solona". Only when no other market is as near. */
+function close(w: string, book: Names): readonly Market[] | null {
+  if (w.length < 5) return null;
+  const hits = [...book.exact].filter(([k]) => k.length >= 5 && Math.abs(k.length - w.length) <= 1 && one(k, w)).map(([, ms]) => ms);
+  return new Set(hits.map((x) => x[0]!.base)).size === 1 ? hits[0]! : null;
+}
+function one(a: string, b: string): boolean {
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return (
+    a.slice(i + 1) === b.slice(i) ||
+    a.slice(i) === b.slice(i + 1) ||
+    a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+  );
+}
