@@ -299,4 +299,26 @@ describe('founder-level kill, freeze and unfreeze', () => {
       r.createCaller(await admin(ADMIN2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
     ).resolves.toMatchObject({ status: 'APPROVED', approverId: ADMIN2 });
   });
+
+  it('a founder directory outage refuses propose and consume with SERVICE_UNAVAILABLE and never burns the row', async () => {
+    const { r, store, service } = build({
+      isFounder: async () => {
+        throw new Error('db down');
+      },
+    });
+    await expect(r.createCaller(await founder(F1)).actionApproval.propose(payDeposit)).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      message: expect.stringContaining('action_approval.founders_unavailable'),
+    });
+    const row = await seedApproved(store, { requesterId: F1, approverId: F2 });
+    await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toMatchObject({
+      code: 'action_approval.founders_unavailable',
+    });
+    await expect(
+      r
+        .createCaller({ principal: null, service: 'svc-pay', region: 'DE', requestId: 'x' })
+        .actionApproval.consume(consumeOf(row, 'svc-pay')),
+    ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect((await store.get(row.approvalId))?.status).toBe('APPROVED');
+  });
 });
