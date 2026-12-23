@@ -41,6 +41,12 @@ export const HL_SCHEDULED_CANCEL = {
 
 export const HL_ORDERS_PER_ACTION = 10;
 
+/**
+ * External: "Up to 10 sub-accounts can be created after reaching $100,000 in volume" (Hyperliquid's documentation, read 23 Dec 2026).
+ * Its test network holds to it too: "Cannot create sub-accounts until enough volume traded. Required: $100000. Traded: $0."
+ */
+export const HL_SUB_ACCOUNT_VOLUME = '100000';
+
 export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
 
 export const PERP_QUOTE = 'USDC';
@@ -323,6 +329,7 @@ export abstract class HyperliquidCore {
       // External: Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth name is refused.
       namedAgentsOnMain: 3,
       agentValidityMaxMs: AGENT_EXPIRY_MAX_MS,
+      subAccountVolume: HL_SUB_ACCOUNT_VOLUME,
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
