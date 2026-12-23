@@ -7,18 +7,21 @@ import { runExitMove } from './exit-move-steps';
 import { mayPass, refusalOf, useSignPrepared } from './VenueProtect';
 
 const MOST_CALLS = 3;
-const GONE = 'trade.trigger_not_resting';
+export const GONE = 'trade.trigger_not_resting';
 
 type NotSent = { readonly ok: false; readonly by: 'door' | 'venue'; readonly message: string; readonly code: string | null };
 type Unknown = { readonly ok: false; readonly by: 'unknown'; readonly at: string };
 export type ExitSendResult = { readonly ok: true } | NotSent | { readonly ok: false; readonly by: 'unfinished' } | Unknown;
 export type ExitMoveResult =
-  ExitSendResult | { readonly ok: false; readonly by: 'both'; readonly message: string; readonly code: string | null };
+  | ExitSendResult
+  | { readonly ok: false; readonly by: 'both'; readonly message: string; readonly code: string | null }
+  /** The new one rests. Whether the old one still does was not said. */
+  | { readonly ok: false; readonly by: 'old' };
 
 const unanswered = new Map<string, string>();
 const orderOf = (input: TriggerMoveRequest) => `${input.owner}:${input.venueClientOrderId}`.toLowerCase();
 const isAnswered = (result: ExitMoveResult) =>
-  result.ok || result.by === 'venue' || result.by === 'both' || (result.by === 'door' && result.code === GONE);
+  result.ok || result.by === 'venue' || result.by === 'both' || result.by === 'old' || (result.by === 'door' && result.code === GONE);
 
 async function restsAt(venue: VenueApi, input: TriggerMoveRequest): Promise<boolean> {
   const read = await venue.openOrders(input.owner).catch(() => null);
@@ -45,7 +48,7 @@ export function useMoveTrigger(owner: string) {
         }
         const answer = await sign(asked.data, { intent: null }).catch(() => null);
         if (answer === null || answer.kind === 'unknown')
-          return { kind: 'refused', refusal: { ok: false, by: 'unknown', at: input.triggerPrice }, again: false };
+          return { kind: 'refused', refusal: { ok: false, by: 'unknown', at: input.triggerPrice }, again: true };
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) {
           const by = answer.kind === 'outcome' ? 'venue' : 'door';
@@ -55,8 +58,8 @@ export function useMoveTrigger(owner: string) {
       });
       if (end.kind === 'done') return { ok: true };
       if (end.kind === 'unfinished') return { ok: false, by: 'unfinished' };
-      if (!end.placed || end.refusal.by === 'unknown') return end.refusal;
-      return { ...end.refusal, by: 'both' };
+      if (!end.placed) return end.refusal;
+      return end.refusal.by === 'unknown' ? { ok: false, by: 'old' } : { ...end.refusal, by: 'both' };
     },
     [connected, venue, sign, v],
   );
