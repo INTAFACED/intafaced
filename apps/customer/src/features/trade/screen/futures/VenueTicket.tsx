@@ -3,6 +3,7 @@ import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
 import { marketMarginId } from './MarketMarginStep';
 import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
+import { LateStop } from './late-stop';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -1830,6 +1831,14 @@ export function Ticket({
       ) : null}
     </>
   );
+  /** The stop that goes with this order, against the liquidation the exchange names for the position it leaves. */
+  const lateStopOf = (intent: OrderIntent, exits: readonly ExitLeg[], terms: VenuePreview['perpetual'] | null) => {
+    const { side, amount: size, reduceOnly } = intent;
+    const stop = exits.find(([kind]) => kind === 'stop_loss')?.[1];
+    if (!terms || !stop || !openingSize({ reduceOnly, side, size, position: heldPosition })) return null;
+    const held = { side: side === 'buy' ? ('long' as const) : ('short' as const), liquidationPrice: terms.liquidationPrice };
+    return <LateStop held={held} stop={stop} tick={market.tickSize} />;
+  };
   const exitsAsked: readonly ExitKind[] = waiting ? [] : ['take_profit', 'stop_loss'];
   const liquidationReviewed = desktop && perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
   const reviewOpens: OpeningOrder | null = review
@@ -2852,7 +2861,14 @@ export function Ticket({
       {routed && said && !asking ? (
         <RoutedReview
           expiryNotice={expiryNotice}
-          priceNotice={priceNotice}
+          priceNotice={
+            <>
+              {priceNotice}
+              {elsewhere === null && routed.route.chosen
+                ? lateStopOf(routed.intent, routed.exits, routed.route.chosen.preview.value.perpetual)
+                : null}
+            </>
+          }
           unsettled={unsettled}
           priceExpired={outOfDate}
           onFeeApprovedLate={renewNow}
@@ -2965,6 +2981,7 @@ export function Ticket({
             <>
               {priceNotice}
               {expiryNotice ? <p role="alert">{expiryNotice}</p> : null}
+              {stated.sent ? null : lateStopOf(review.intent, review.exits, perp)}
               {stated.sent ? null : pointedRisk}
               {stated.sent ? null : marginShort()}
               {marginUnread && !stated.sent ? <p role="alert">{t('Margin available unread')}</p> : null}

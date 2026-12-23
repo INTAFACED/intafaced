@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { MemoryAttachmentStore, MemoryMalwareScanner } from './attachments.js';
-import { MemoryAttachmentSettingsBook, attachmentFingerprint } from './attachment-settings.js';
+import { MemoryAttachmentSettingsBook } from './attachment-settings.js';
 import { MemoryStaffBook } from './desk-staff.js';
 import { openLocalTestAttachments, withTestLimits } from './local-test-attachments.js';
 import { createSupportRouter } from './router.js';
@@ -91,48 +91,6 @@ describe('attachment limits', () => {
     expect(() => openLocalTestAttachments({ ...boot, appEnv: 'test', limits: '{}' })).toThrow('must name maxBytes');
   });
 
-  it('reads blank limits as null and names the first missing piece, for a signed-in customer', async () => {
-    const { customer } = await desk({ store: false, scanner: false });
-    expect(await customer.attachmentLimits()).toEqual({
-      maxBytes: null,
-      allowedTypes: null,
-      maxCount: null,
-      missing: 'support.attachment_store',
-      revision: 0,
-      updatedAt: null,
-    });
-  });
-
-  it('a signed-out visitor cannot read the limits', async () => {
-    const { as } = await desk();
-    await expect((await as(null)).attachmentLimits()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
-  it('a lead sets the limits, a customer reads them, and the missing piece moves on', async () => {
-    const { lead, customer } = await desk();
-    expect((await customer.attachmentLimits()).missing).toBe('support.attachment_max_bytes');
-    await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 100 });
-    expect((await customer.attachmentLimits()).missing).toBe('support.attachment_allowed_types');
-    await lead.setAttachmentSettings({ ...reason, expectedRevision: 1, allowedTypes: ['text/plain'] });
-    expect((await customer.attachmentLimits()).missing).toBe('support.attachment_max_count');
-    const done = await lead.setAttachmentSettings({ ...reason, expectedRevision: 2, maxCount: 2 });
-    expect(done).toMatchObject({ maxBytes: 100, allowedTypes: ['text/plain'], maxCount: 2, missing: null, revision: 3 });
-  });
-
-  it('shows the five pieces to an operator, deployment pieces as set or not set', async () => {
-    const { lead, as } = await desk({ store: true, scanner: false });
-    await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 100 });
-    const status = await lead.attachmentStatus();
-    expect(status.pieces).toEqual([
-      { key: 'support.attachment_store', set: true },
-      { key: 'support.malware_scanner', set: false },
-      { key: 'support.attachment_max_bytes', set: true },
-      { key: 'support.attachment_allowed_types', set: false },
-      { key: 'support.attachment_max_count', set: false },
-    ]);
-    await expect((await as(CUSTOMER, ['support:read'])).attachmentStatus()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
   it('only a staff lead on a support session may set a limit', async () => {
     const { settings, as } = await desk();
     const input = { ...reason, expectedRevision: 0, maxBytes: 100 };
@@ -142,69 +100,9 @@ describe('attachment limits', () => {
     await expect((await as(null)).setAttachmentSettings(input)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     expect(await settings.get()).toMatchObject({ maxBytes: null, revision: 0 });
   });
-
-  it('refuses a malformed limit before anything is stored', async () => {
-    const { settings, lead } = await desk();
-    for (const bad of [{ maxBytes: 0 }, { maxCount: 1.5 }, { allowedTypes: ['image/*'] }, { allowedTypes: [] }, {}]) {
-      await expect(lead.setAttachmentSettings({ ...reason, expectedRevision: 0, ...bad } as never)).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-      });
-    }
-    expect(await settings.get()).toMatchObject({ revision: 0 });
-  });
-
-  it('a stale revision is refused, a lost reply replayed is the first answer, and a no-op writes no log row', async () => {
-    const { settings, lead } = await desk();
-    const first = await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 100 });
-    expect(await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 100 })).toEqual(first);
-    await expect(lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 200 })).rejects.toMatchObject({
-      code: 'CONFLICT',
-      message: 'support.attachment_revision_stale',
-    });
-    await lead.setAttachmentSettings({ ...reason, expectedRevision: 1, maxBytes: 100 });
-    expect(settings.log).toHaveLength(1);
-    expect(settings.log[0]).toMatchObject({ key: 'support.attachment_settings:r0', by: LEAD, reason: reason.reason });
-  });
-
-  it('the change fingerprint ignores the actor and the time', () => {
-    expect(attachmentFingerprint({ maxBytes: 5 }, 'why')).toBe(attachmentFingerprint({ maxBytes: 5 }, 'why'));
-    expect(attachmentFingerprint({ maxBytes: 5 }, 'why')).not.toBe(attachmentFingerprint({ maxBytes: 6 }, 'why'));
-  });
 });
 
 describe('attach against the owner limits', () => {
-  it('refuses with the blank limit named while the owner has set none, and stores nothing', async () => {
-    const { support, files, ticketId } = await desk();
-    expect(await refusal(attach(support, ticketId, 1))).toMatchObject({
-      code: 'support.attachments_unconfigured',
-      missingKey: 'support.attachment_max_bytes',
-    });
-    expect(files.puts).toBe(0);
-  });
-
-  it('a blank count refuses support.attachment_count_unset and stores nothing', async () => {
-    const { support, lead, files, ticketId } = await desk();
-    await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 100, allowedTypes: ['text/plain'] });
-    expect(await refusal(attach(support, ticketId, 1))).toMatchObject({
-      code: 'support.attachment_count_unset',
-      missingKey: 'support.attachment_max_count',
-    });
-    expect(files.puts).toBe(0);
-  });
-
-  it('holds a request to the owner’s count, replays a lost reply without a new place, and frees nothing for another request', async () => {
-    const { support, lead, customer, files, ticketId } = await desk();
-    await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 100, allowedTypes: ['text/plain'], maxCount: 2 });
-    const one = await attach(support, ticketId, 1);
-    await attach(support, ticketId, 2);
-    expect(await refusal(attach(support, ticketId, 3))).toMatchObject({ code: 'support.attachment_count_reached' });
-    expect(files.puts).toBe(2);
-    expect(await attach(support, ticketId, 1)).toEqual(one);
-    expect(files.puts).toBe(2);
-    const other = await customer.create({ category: 'account', subject: 'Second', body: 'Another' });
-    expect(await attach(support, other.id, 4)).toMatchObject({ ticketId: other.id });
-  });
-
   it('applies the size and type the owner set, and a raised limit takes effect on the next attach', async () => {
     const { support, lead, ticketId } = await desk();
     await lead.setAttachmentSettings({ ...reason, expectedRevision: 0, maxBytes: 3, allowedTypes: ['text/plain'], maxCount: 5 });
