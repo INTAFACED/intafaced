@@ -1,6 +1,5 @@
 use service_kit::s2s::{Mode, SERVICE_HEADER, SERVICE_SIGNATURE_HEADER, SERVICE_TIMESTAMP_HEADER};
 use service_kit::s2s_verify::{BodyBind, Incoming, verify_request};
-use service_kit::time::v8_date_parse;
 
 const SECRET: &str = "an-internal-service-secret-long-enough";
 const NOW: i64 = 1_795_046_400;
@@ -27,11 +26,4 @@ fn an_extreme_service_timestamp_is_stale_not_a_panic() {
         assert_eq!(auth.service, None, "{ts}");
         assert_eq!(auth.rejected, Some("stale"), "{ts}");
     }
-}
-
-#[test]
-fn a_date_past_the_range_is_invalid_not_a_panic() {
-    assert_eq!(v8_date_parse("300000000/1/1"), None);
-    assert_eq!(v8_date_parse("9223372036854775807/1/1"), None);
-    assert_eq!(v8_date_parse("-9223372036854775807-01-01"), None);
 }

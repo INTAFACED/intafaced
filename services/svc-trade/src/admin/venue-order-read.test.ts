@@ -129,4 +129,21 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     expect(read.order).toBeNull();
     expect(read.reject).toMatchObject({ source: 'venue_refusal', code: (outcome as { refusal: { code: string } }).refusal.code });
   });
+
+  // Catches: staff told that the venue refused an order our own service stopped after it was signed (#16862).
+  it('a send we stopped ourselves is never read as a refusal by the venue', async () => {
+    const store = new InMemoryPreparedActionStore();
+    const intent = bid(`order:${owner}:BTC-USDC:j18-stopped`, '60000');
+    const prepared = await venue.prepare({ venueId: sim.venue.id, owner, subAccount: null }, { role: 'owner', address: owner }, intent);
+    const at = new Date(TEST_NOW_MS);
+    await store.insertOnce(CUSTOMER, intent.clientOrderKey, prepared, at);
+    await store.signOnce(CUSTOMER, intent.clientOrderKey, { digest: prepared.digest, signature: '0x', signedBy: owner }, at);
+    const refusal = { venueId: sim.venue.id, code: 'never_sent', detail: 'the position changed' } as const;
+    await store.recordOutcome(CUSTOMER, intent.clientOrderKey, { definite: true, accepted: false, refusal, asOf: at });
+    const read = await readVenueOrder({ audit: auditSql().audit, venue: async () => venue, store, now: () => at }, AGENT, {
+      accountId: CUSTOMER,
+      venueClientOrderId: venueClientOrderId(sim.venue.id, intent.clientOrderKey),
+    });
+    expect(read).toMatchObject({ order: null, reject: { source: 'never_sent', code: 'never_sent', detail: 'the position changed' } });
+  });
 });

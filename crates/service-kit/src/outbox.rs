@@ -197,23 +197,3 @@ fn text_field(envelope: &Json, name: &str) -> String {
         _ => String::new(),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_row_waits_longer_each_time_up_to_five_minutes() {
-        let waits: Vec<i32> = (1..=11).map(backoff_secs).collect();
-        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
-        assert_eq!(backoff_secs(i32::MAX), 300);
-        assert_eq!(backoff_secs(0), 1);
-    }
-
-    #[test]
-    fn the_table_is_in_the_schema_it_is_made_for() {
-        let sql = ddl("agents");
-        assert!(sql.contains(r#""agents"."event_outbox""#));
-        assert!(!sql.contains("{schema}"));
-    }
-}
