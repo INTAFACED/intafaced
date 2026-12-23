@@ -7,7 +7,7 @@ import { BookLadder, Button, HIDDEN_MASK, StateBlock, TradeTape, moveFocusByArro
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
-import { moneyAtCent, moneyAtStep, priceAtTick } from '../../venue/own-step';
+import { moneyAtCent, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { readAhead, useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
@@ -1119,7 +1119,7 @@ function PnlHead({
             {!layers.position
               ? '—'
               : day
-                ? money(day, moneyAtStep)
+                ? money(day, moneyAtCent)
                 : history.data
                   ? t('Not published')
                   : history.failure
