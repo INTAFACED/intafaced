@@ -75,8 +75,11 @@ if __name__=='__main__':
     k,n=map(int,sys.argv[1].split('/')); busy=[0]
     for i in range(W):
         for root in(C,O): subprocess.run(['cp','-a',f'{root}/{S}',f'{root}/{S}-w{i}'],check=True)
-    say('BASE new',run(C,f'{S}-w0',[],300),'| old, tests that left',run(O,f'{S}-w0',GONE,300),FULL)
-    fit=[p for p in P if place(O,p)]; gs=groups(fit); mine=gs[k::n]
-    q=queue.Queue(); [q.put(g) for g in mine]
-    T=[threading.Thread(target=work,args=(q,i)) for i in range(W)]; [t.start() for t in T]; [t.join() for t in T]
-    say('DONE planted',sum(map(len,mine)),'| never noticed by the tests that left',N['unseen'],'| runs',N['runs'],'| do not fit the old code',len(P)-len(fit))
+    say('BASE new',run(C,f'{S}-w0',[],300))
+    q=queue.Queue(); [q.put(p) for p in [p for p in P if not place(O,p)][k::n]]
+    def rest(i):
+        while True:
+            try: p=q.get_nowait()
+            except queue.Empty: return
+            say('ok    |' if (b:=planted(C,i,[p],[],300)) else 'NOTHING|',p[0],'|',p[1],'|',b)
+    T=[threading.Thread(target=rest,args=(i,)) for i in range(W)]; [t.start() for t in T]; [t.join() for t in T]; say('DONE')
