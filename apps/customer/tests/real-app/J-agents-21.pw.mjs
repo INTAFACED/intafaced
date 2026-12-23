@@ -40,7 +40,7 @@ import { DAY, MINUTE, dayStart, minuteStart, utcDay, utcMinuteOf } from './clock
 // #7 runs last, on the second agent account: the assistant runs the MCP server (packages/assistant-mcp) as its own
 // process over stdio with the agent key, and buys TEST spot through its order tool. Not on the first account, because
 // the venue takes a spot buy's fee in BTC, and BTC left under one lot would keep #14's close refused. #18 left the
-// second account at its daily-loss cap, so the person first sets that cap back to TEST 25.
+// second account at its daily-loss cap, so the person first raises that cap back to TEST 25, confirmed with their passkey.
 //
 // #11 reads the connection's Activity through the API and on the connection's screen: every call the assistant made
 // with the first key in #8 #9 #10, kept by the request id Edge answered each with.
@@ -2077,7 +2077,43 @@ function mcpClient({ agentKey, agentSecret }) {
   };
 }
 
+/**
+ * The person raises the daily-loss cap on Connect your assistant: saving it changes nothing until they confirm it with
+ * their passkey, on a page that names the cap that stands and the new one. Returns the account svc-trade answers.
+ */
+async function raisesDailyLossCap(browser, accountId, { from, to }) {
+  const s = state();
+  const context = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
+  try {
+    const page = await context.newPage();
+    await browserHoldsPasskey(page, s.passkey);
+    run.write({ passkey: { ...s.passkey, signCount: s.passkey.signCount + 1000 } });
+    await openConnect(page);
+    const controls = accountControls(page, accountId);
+    await controls.getByLabel('Daily-loss cap (USDC)', { exact: true }).fill(to);
+    const unconfirmed = answerTo(page, accountId, 'limits');
+    await controls.getByRole('button', { name: 'Save caps', exact: true }).click();
+    const asked = await unconfirmed;
+    expect(asked.status()).toBe(403);
+    expect((await asked.json()).intafacedCode).toBe('identity.step_up_required');
+    const change = controls.getByTestId('agent-connect__loosen');
+    await expect(change.getByRole('listitem')).toHaveText([`Daily-loss cap: from ${from} USDC to ${to} USDC`]);
+    const passkeyButton = change.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey', exact: true });
+    await expect(passkeyButton).toBeEnabled();
+    await test.info().attach('higher-cap-confirmation', { body: await controls.screenshot(), contentType: 'image/png' });
+    const confirmed = answerTo(page, accountId, 'limits');
+    await passkeyButton.click();
+    const answer = await confirmed;
+    expect(answer.status()).toBe(200);
+    await expect(controls.getByTestId('agent-connect__said')).toHaveText('Caps saved.');
+    return await answer.json();
+  } finally {
+    await context.close();
+  }
+}
+
 test(`${J} #7 The assistant buys TEST spot through the MCP server's order tool: the fill is on the agent's venue account, as the venue reports it; /trade/orders shows the order tagged "by your assistant"; the main venue account is unchanged`, async ({
+  browser,
   page,
 }) => {
   test.setTimeout(300_000);
@@ -2087,9 +2123,9 @@ test(`${J} #7 The assistant buys TEST spot through the MCP server's order tool: 
   const sub = await acct(owner(), second.subAccount);
   // #18 left this account at its daily-loss cap for today; the person sets the cap back to TEST 25 (under the owner's
   // ceiling, as in #16), so the assistant may order again. Nothing moves.
-  expect(same(body200(await session.post(`${BASE}/${second.accountId}/limits`, { maxDailyLoss: '25' })).limits.maxDailyLoss, '25')).toBe(
-    true,
-  );
+  const { limits } = body200(await session.get(`${BASE}/${second.accountId}`));
+  const raised = await raisesDailyLossCap(browser, second.accountId, { from: limits.maxDailyLoss, to: '25' });
+  expect(same(raised.limits.maxDailyLoss, '25')).toBe(true);
   const before = await everything(session, second.subAccount);
   const since = new Date(Date.now() - 1_000).toISOString();
   const btcOf = (balances) => balances.find((b) => b.asset === 'BTC') ?? { total: '0', free: '0', locked: '0' };

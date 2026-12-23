@@ -82,6 +82,7 @@ export const SAME_PERSON_ACTION_TYPES = [
   'trade.step_up.venue.withdraw',
   'trade.step_up.venue.agentAccount',
   'trade.step_up.venue.agentConnect',
+  'trade.step_up.venue.agentLimits',
   'token.step_up.governance.setRole',
 ] as const;
 
