@@ -31,14 +31,17 @@ export function Key({ kind }: { kind: 'stop' | 'ring' | 'forced' }) {
   return <i className={`symbol ${kind}`} aria-hidden="true" />;
 }
 
+/** One mark for each factor of ten, from one percent on. */
+const MARKS = [0, 1, 2, 3, 4];
 export function RulerHead() {
   return (
     <span className="distances ticks">
-      <span>≤1%</span>
-      <span>10%</span>
-      <span>100%</span>
-      <span>1,000%</span>
-      <span>≥10,000%</span>
+      {MARKS.map((ten) => (
+        <span key={ten}>
+          {ten === 0 ? '≤' : ten === MARKS.length - 1 ? '≥' : ''}
+          {(10 ** ten).toLocaleString('en-US')}%
+        </span>
+      ))}
     </span>
   );
 }
@@ -47,7 +50,7 @@ export function RulerHead() {
 // A common log scale keeps both nearby and very distant levels legible.
 export function Ruler({ row: r }: { row: NightRow }) {
   const mark = chartValue(r.mark);
-  const place = (distance: number) => Math.max(0, Math.min(100, 25 * (Math.log10(distance) + 2)));
+  const place = (distance: number) => Math.max(0, Math.min(100, (100 / (MARKS.length - 1)) * (Math.log10(distance) + 2)));
   const levels = [
     { kind: 'stop', at: r.stop, distance: r.toStop === null ? null : chartValue(r.toStop) },
     {
@@ -64,8 +67,8 @@ export function Ruler({ row: r }: { row: NightRow }) {
   return (
     <span className="distances ruler-line" aria-hidden="true">
       <span className="progress" style={{ width: `${Math.max(...points.map((p) => p.x))}%` }} />
-      {[0, 25, 50, 75, 100].map((x) => (
-        <i key={x} style={{ left: `${x}%` }} />
+      {MARKS.map((ten) => (
+        <i key={ten} style={{ left: `${(100 * ten) / (MARKS.length - 1)}%` }} />
       ))}
       {points.map(({ kind, at, x }, i) => {
         const near = points.some((other) => other.kind !== kind && Math.abs(other.x - x) < 6);
