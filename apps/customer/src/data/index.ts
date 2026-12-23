@@ -12,6 +12,7 @@ export { defaultPoller, type Poller, type PollStats } from './poll';
 export * from './activity';
 export {
   moveSince,
+  onDesk,
   useAtVenueMark,
   useVenueMarketStates,
   useVenueSparklines,
@@ -21,6 +22,7 @@ export {
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,
+  venueTickerRow,
   type VenueModeKey,
   type VenueMarketState,
   type VenueMarketStates,
@@ -46,6 +48,7 @@ export {
   useFormMarkets,
   useMarketCatalogue,
   useMarketTicker,
+  deskPrices,
   venuePrices,
   venueSpotMarkets,
   type FormMarkets,
