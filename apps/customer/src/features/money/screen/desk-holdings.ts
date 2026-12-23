@@ -1,7 +1,7 @@
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import { collateralPar, wholeTotal, type PartId, type Standing } from './standing';
 import type { MoneyView } from './portfolio-source';
-import { isNativeKey, type VenueRow } from './where-it-sits';
+import type { VenueRow } from './where-it-sits';
 
 export interface DeskHolding {
   key: string;
@@ -84,8 +84,7 @@ export function deskHoldings(
       const key = vault ? `${row.asset} ${vault}` : row.asset;
       const held = byKey.get(key) ?? blank(key, row.asset, vault);
       held.priceUsd = held.priceUsd ?? row.priceUsd;
-      const recorded = part.id !== 'wallet' || !isNativeKey(row.key);
-      if (recorded && !held.places.includes(part.id)) held.places.push(part.id);
+      if (!held.places.includes(part.id)) held.places.push(part.id);
       if (row.valueUsd !== null) held.valueUsd = plus(held.valueUsd, row.valueUsd);
       if (part.id === 'wallet') held.wallet = plus(held.wallet, row.amount);
       if (part.id === 'partner') held.spending = plus(held.spending, row.amount);

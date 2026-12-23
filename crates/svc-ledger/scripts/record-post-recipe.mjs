@@ -2119,7 +2119,14 @@ const NO_SERVICE_POSTS = new Set([
   'businessApprovalRelease',
   'businessApprovalSettle',
   'businessPayroll',
+  'payReceivedHold',
+  'payReceivedRelease',
+  'payReceivedReturn',
+  'earnDeposit',
+  'earnWithdraw',
+  'earnInterest',
 ]);
+const PAY_ALONE_POSTS = new Set(['deposit', 'withdrawHold', 'withdrawSettle', 'withdrawReverse']);
 
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -2145,7 +2152,11 @@ function recording(recipes, bodies, callers = CALLERS) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
     const books = (caller) =>
       cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[callers.indexOf(caller)]].startsWith('{"post"'));
-    const poster = NO_SERVICE_POSTS.has(recipe) ? null : callers[0];
+    const poster = NO_SERVICE_POSTS.has(recipe)
+      ? null
+      : PAY_ALONE_POSTS.has(recipe)
+        ? callers.find((caller) => caller?.service === 'svc-pay')
+        : callers[0];
     if (!books(poster)) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(poster)}`);
     const keyed = callers.find((caller) => caller?.kind === 'bound' && books(caller));
     if (poster === null && keyed) throw new Error(`${NAME}: ${keyed.service} books ${recipe}, which no service may post`);

@@ -142,7 +142,10 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'businessApprovalRelease', fingerprint: 'ec44b1ea0276' },
   { name: 'businessApprovalSettle', fingerprint: 'ec44b1ea0276' },
   { name: 'businessPayroll', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnDeposit', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnInterest', fingerprint: 'ec44b1ea0276' },
   { name: 'earnPoolFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnWithdraw', fingerprint: 'ec44b1ea0276' },
   { name: 'loanBadDebt', fingerprint: 'ec44b1ea0276' },
   { name: 'loanCollateralLock', fingerprint: 'ec44b1ea0276' },
   { name: 'loanCollateralRelease', fingerprint: 'ec44b1ea0276' },
@@ -150,6 +153,9 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'loanLiquidate', fingerprint: 'ec44b1ea0276' },
   { name: 'loanRepay', fingerprint: 'ec44b1ea0276' },
   { name: 'loanReserveFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedReturn', fingerprint: 'ec44b1ea0276' },
 ];
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
@@ -162,11 +168,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 72 live + 35 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 66 live + 41 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 72, socket: 35 });
+    expect(counts).toEqual({ live: 66, socket: 41 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(72);
+    expect(liveRecipeKeys(inventory)).toHaveLength(66);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

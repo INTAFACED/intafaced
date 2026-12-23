@@ -47,6 +47,7 @@ export function Bare({ plug }: { plug: Plug }) {
       <TypedLine plug={plug} market={market} />
       <AccountLine plug={plug} />
       <Positions plug={plug} />
+      <Dangers plug={plug} />
       <Orders plug={plug} />
       <Fills plug={plug} />
     </main>
@@ -404,6 +405,37 @@ function Table<T>(props: { of: Live<readonly T[]>; name: string; heads: string[]
             </table>
           )
         }
+      </Shown>
+    </section>
+  );
+}
+
+/** What could cost the most, worst first, each with the same one review behind its button, and what stays when the page closes. */
+function Dangers({ plug }: { plug: Plug }) {
+  const dangers = useLive(plug.dangers);
+  const leaving = useLive(plug.leaving ?? NOTHING);
+  return (
+    <section aria-label="What can hurt me">
+      <h2>What can hurt me?</h2>
+      <Shown of={dangers} name="What can hurt me">
+        {(all) => (
+          <ol data-bare="dangers">
+            {all.length === 0 ? <li>Nothing that can be worked out.</li> : null}
+            {all.map((one) => (
+              <li key={`${one.kind}:${one.market}`} data-kind={one.kind} data-cost={one.cost ?? ''}>
+                {one.words}{' '}
+                {one.fix ? <Do key={JSON.stringify(one.fix)} plug={plug} draft={one.fix} ready words="Review the way out" /> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Shown>
+      <Shown of={leaving} name="When you leave">
+        {(one) => (
+          <p data-bare="leaving">
+            {one.words} {one.fix ? <Do key={JSON.stringify(one.fix)} plug={plug} draft={one.fix} ready words="Review the stop" /> : null}
+          </p>
+        )}
       </Shown>
     </section>
   );

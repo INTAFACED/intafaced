@@ -81,6 +81,7 @@ describe('same-person approvals', () => {
     expect(samePersonTargetService('trade.step_up.bots.grid.withdrawProfit')).toBe('svc-trade');
     expect(samePersonTargetService('trade.step_up.copy.flatten')).toBe('svc-trade');
     expect(samePersonTargetService('trade.step_up.venue.agentAccount')).toBe('svc-trade');
+    expect(samePersonTargetService('trade.step_up.venue.agentLimits')).toBe('svc-trade');
     expect(samePersonTargetService('token.step_up.governance.setRole')).toBe('svc-token');
     expect(samePersonTargetService('bank.step_up.transfers.toUser')).toBe('svc-bank');
     expect(

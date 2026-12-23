@@ -190,6 +190,15 @@ const addressTxRowSchema = z.object({
       direction: z.enum(['in', 'out', 'self']),
     }),
   ),
+  /** The network's own coin, in wei: what the transaction carried, and what a contract moved while it ran. */
+  native: z.array(
+    z.object({
+      from: z.string(),
+      to: z.string(),
+      amount: z.string(),
+      direction: z.enum(['in', 'out', 'self']),
+    }),
+  ),
 });
 
 const addressInput = z.object({ chainId: chainIdSchema, address: addressSchema });
@@ -304,6 +313,8 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
   output: z.object({
     rows: z.array(addressTxRowSchema),
     nextCursor: txNextCursorSchema,
+    /** False: the node gave no trace for some block, so a coin that a contract moved there may be missing. */
+    traced: z.boolean(),
     asOf: z.string(),
     asOfHeight: z.number().int().nullable(),
   }),

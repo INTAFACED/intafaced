@@ -8,6 +8,7 @@ import {
 } from './identity.js';
 import { RECOVERY_KEY_STEP_UP_PURPOSE, RECOVERY_KEY_STEP_UP_SCOPE } from './identity-recovery.js';
 import { DEVICE_KEY_STEP_UP_PURPOSE, DEVICE_KEY_STEP_UP_SCOPE } from './device-signature.js';
+import { AGENT_LIMIT_FIELDS } from './agent-limits-step-up.js';
 
 export const CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS = 120;
 
@@ -199,6 +200,17 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
       keyId: (value) => UUID_RE.test(value),
       accountId: (value) => UUID_RE.test(value),
     },
+  },
+  {
+    scope: 'trade.step_up.venue.agentLimits',
+    purpose: 'venue.agentLimits',
+    clientFields: ['accountId', ...AGENT_LIMIT_FIELDS],
+    targetField: 'accountId',
+    targetRequired: true,
+    emptyOk: AGENT_LIMIT_FIELDS,
+    decimalFields: AGENT_LIMIT_FIELDS,
+    fixed: {},
+    shapes: { accountId: (value) => UUID_RE.test(value) },
   },
   {
     scope: 'token.step_up.governance.setRole',
