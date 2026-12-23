@@ -1,6 +1,6 @@
-import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice, parseDecimalString } from './decimal.js';
-import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkQuote, type MarkSource } from './types.js';
+import type { AlertPriceSide, MarkListing, MarkQuote, MarkSource } from './types.js';
+import type { VenueHttpMarkSource } from './venue-http-mark.js';
 
 export const NOTIFY_MARKETS_LIST_LIMIT_UNSET = 'notify.markets_list_limit_unset' as const;
 const NOTIFY_MARKETS_LIST_LIMIT_MAX = 500;
@@ -26,6 +26,7 @@ export function assertNotifyMarketsListLimit(limit: number | null | undefined): 
 
 export type TradeHttpMarkOptions = {
   readonly baseUrl: string;
+  readonly venue: VenueHttpMarkSource;
   readonly marketsLimit?: number;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
@@ -41,7 +42,6 @@ type TickerRow = {
   readonly bid?: string | null;
   readonly ask?: string | null;
   readonly last?: string | null;
-  readonly timestamp?: number | null;
 };
 
 export function midDecimalString(bid: string, ask: string): string | null {
@@ -76,7 +76,22 @@ export function priceFromTickerSide(body: TickerRow, source: AlertPriceSide): { 
   return { price: raw.trim(), quality: source };
 }
 
-export function createTradeHttpMarkSource(options: TradeHttpMarkOptions): MarkSource {
+export type TradeHttpMarkSource = MarkSource & {
+  listing(marketId: string): Promise<MarkListing>;
+  marketIdsBySymbol(): Promise<ReadonlyMap<string, string> | null>;
+  /** The markets an alert can watch, by symbol. Null while our list or the exchange's cannot be read. */
+  watchableIdsBySymbol(): Promise<ReadonlyMap<string, string> | null>;
+};
+
+type Unavailable = Extract<MarkQuote, { kind: 'unavailable' }>;
+const refused = (detail: string): Unavailable => ({ kind: 'unavailable', reason: 'refused', detail });
+
+/** Our `BTC/USDC` is the exchange's `BTC-USDC`. */
+const onVenue = (symbol: string): string => symbol.replace('/', '-');
+
+/** An alert that names one of our own markets. We run no order book, so its price is the exchange's, on the market of the same name. */
+export function createTradeHttpMarkSource(options: TradeHttpMarkOptions): TradeHttpMarkSource {
+  const { venue } = options;
   const doFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 3_000;
   const marketCacheMs = options.marketCacheMs ?? 60_000;
@@ -85,12 +100,14 @@ export function createTradeHttpMarkSource(options: TradeHttpMarkOptions): MarkSo
   let symbolById: Map<string, string> | null = null;
   let symbolsLoadedAt = 0;
 
-  async function loadSymbols(signal: AbortSignal): Promise<Map<string, string>> {
+  async function loadSymbols(): Promise<Map<string, string>> {
     const now = Date.now();
     if (symbolById && now - symbolsLoadedAt < marketCacheMs) return symbolById;
 
     const page = assertNotifyMarketsListLimit(options.marketsLimit);
-    const res = await doFetch(`${base}/api/v1/markets?limit=${encodeURIComponent(String(page))}`, { signal });
+    const res = await doFetch(`${base}/api/v1/markets?limit=${encodeURIComponent(String(page))}`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (!res.ok) {
       throw new Error(`markets HTTP ${res.status}`);
     }
@@ -108,121 +125,61 @@ export function createTradeHttpMarkSource(options: TradeHttpMarkOptions): MarkSo
     return map;
   }
 
-  async function readTicker(
-    marketId: string,
-    now: Date,
-  ): Promise<{ kind: 'body'; body: TickerRow | null; quotedAt: Date } | Extract<MarkQuote, { kind: 'unavailable' }>> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  async function venueSymbolOf(marketId: string): Promise<{ kind: 'ok'; symbol: string } | Unavailable> {
+    let symbol: string | undefined;
     try {
-      let symbol: string | undefined;
-      try {
-        const map = await loadSymbols(controller.signal);
-        symbol = map.get(marketId);
-      } catch (err) {
-        if (err instanceof NotifyMarketsListLimitUnsetError) {
-          return {
-            kind: 'unavailable',
-            reason: 'refused',
-            detail: NOTIFY_MARKETS_LIST_LIMIT_UNSET,
-          };
-        }
-        return {
-          kind: 'unavailable',
-          reason: 'refused',
-          detail: 'trade markets list unreachable — refuse rather than invent',
-        };
-      }
-      if (!symbol) {
-        return {
-          kind: 'unavailable',
-          reason: 'refused',
-          detail: `no trade market for id ${marketId}`,
-        };
-      }
-
-      const path = `${base}/api/v1/ticker/${encodeURIComponent(symbol)}`;
-      let res: Response;
-      try {
-        res = await doFetch(path, { signal: controller.signal });
-      } catch {
-        return {
-          kind: 'unavailable',
-          reason: 'refused',
-          detail: 'trade ticker unreachable — refuse rather than invent',
-        };
-      }
-      if (!res.ok) {
-        return {
-          kind: 'unavailable',
-          reason: 'refused',
-          detail: `trade ticker HTTP ${res.status}`,
-        };
-      }
-
-      let body: TickerRow | null;
-      try {
-        body = (await res.json()) as TickerRow | null;
-      } catch {
-        return {
-          kind: 'unavailable',
-          reason: 'refused',
-          detail: 'trade ticker body unreadable',
-        };
-      }
-      const quotedAt =
-        body !== null && typeof body.timestamp === 'number' && Number.isFinite(body.timestamp) ? new Date(body.timestamp) : now;
-      return { kind: 'body', body, quotedAt };
-    } finally {
-      clearTimeout(timer);
+      symbol = (await loadSymbols()).get(marketId);
+    } catch (err) {
+      return refused(
+        err instanceof NotifyMarketsListLimitUnsetError
+          ? NOTIFY_MARKETS_LIST_LIMIT_UNSET
+          : 'trade markets list unreachable — refuse rather than invent',
+      );
     }
+    if (!symbol) return refused(`no trade market for id ${marketId}`);
+    const named = onVenue(symbol);
+    return (await venue.listing(named)) === 'unlisted' ? refused(`the exchange lists no market ${named}`) : { kind: 'ok', symbol: named };
   }
 
-  function markOf(read: Awaited<ReturnType<typeof readTicker>>, now: Date): MarkQuote {
-    if (read.kind === 'unavailable') return read;
-    const priced = read.body === null ? null : priceFromTicker(read.body);
-    if (!priced) {
-      return {
-        kind: 'unavailable',
-        reason: 'stale',
-        detail: 'trade ticker has no usable bid/ask/last',
-      };
+  async function marketIdsBySymbol(): Promise<ReadonlyMap<string, string> | null> {
+    try {
+      const byId = await loadSymbols();
+      return byId.size === 0 ? null : new Map([...byId].map(([id, symbol]) => [symbol, id] as const));
+    } catch {
+      return null;
     }
-    return refuseIfMarkAged({ kind: 'ok', price: priced.price, at: read.quotedAt }, now);
   }
 
   return {
     kind: 'live',
-    async marketIdsBySymbol() {
+    marketIdsBySymbol,
+    async listing(marketId) {
       try {
-        const byId = await loadSymbols(AbortSignal.timeout(timeoutMs));
-        return byId.size === 0 ? null : new Map([...byId].map(([id, symbol]) => [symbol, id] as const));
+        const symbol = (await loadSymbols()).get(marketId);
+        return symbol ? await venue.listing(onVenue(symbol)) : 'unlisted';
       } catch {
-        return null;
+        return 'unavailable';
       }
+    },
+    async watchableIdsBySymbol() {
+      const all = await marketIdsBySymbol();
+      if (!all) return null;
+      const watchable = new Map<string, string>();
+      for (const [symbol, id] of all) {
+        const listing = await venue.listing(onVenue(symbol));
+        if (listing === 'unavailable') return null;
+        if (listing === 'listed') watchable.set(symbol, id);
+      }
+      return watchable;
     },
     async quote(marketId: string, at?: Date): Promise<MarkQuote> {
-      const now = at ?? new Date();
-      return markOf(await readTicker(marketId, now), now);
+      const found = await venueSymbolOf(marketId);
+      return found.kind === 'ok' ? venue.quote(found.symbol, at) : found;
     },
     async quoteBook(marketId: string, sides: readonly AlertPriceSide[], at?: Date) {
-      const now = at ?? new Date();
-      const read = await readTicker(marketId, now);
-      const bySide = new Map<AlertPriceSide, MarkQuote>();
-      for (const side of sides) {
-        if (read.kind === 'unavailable') {
-          bySide.set(side, read);
-          continue;
-        }
-        const priced = read.body === null ? null : priceFromTickerSide(read.body, side);
-        bySide.set(
-          side,
-          priced
-            ? refuseIfMarkAged({ kind: 'ok', price: priced.price, at: read.quotedAt }, now)
-            : { kind: 'unavailable', reason: 'refused', detail: NOTIFY_PRICE_SOURCE_UNAVAILABLE },
-        );
-      }
-      return { mark: markOf(read, now), sides: bySide };
+      const found = await venueSymbolOf(marketId);
+      if (found.kind === 'ok') return venue.quoteBook(found.symbol, sides, at);
+      return { mark: found, sides: new Map(sides.map((side) => [side, found] as const)) };
     },
   };
 }
