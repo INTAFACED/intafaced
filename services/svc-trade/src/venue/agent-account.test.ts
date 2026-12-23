@@ -5,7 +5,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { StepUpCheckError, type StepUpCheck, type StepUpCheckRequest } from '@intafaced/contracts';
+import {
+  ACTION_APPROVAL_CONSUME_FAILED,
+  bindCustomerStepUp,
+  createStepUpCheck,
+  StepUpCheckError,
+  type ActionApproval,
+  type StepUpApprovalConsumer,
+  type StepUpCheck,
+  type StepUpCheckRequest,
+} from '@intafaced/contracts';
+import { agentLimitsStepUpFields, type AgentLimitValues } from '@intafaced/contracts/agent-limits-step-up';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -403,6 +413,175 @@ describe('the agent account on the TEST venue', () => {
       const sub = await openOwn(`TEST other ${id()}`);
       await expect(moveOwn(sub, '1', `own:sub-account:${owner}:wrong`)).rejects.toMatchObject({ code: 'trade.venue_agent_account_only' });
       await expect(moveOwn(sub, '1', `move:${owner}:${id()}`)).rejects.toMatchObject({ code: 'trade.venue_agent_account_only' });
+    });
+  });
+
+  describe('changing the limits of an open agent account', () => {
+    /** Identity as it answers a consume: an approval holds one payload, and only the request that spent it reads it again. */
+    function identity() {
+      const held = new Map<string, { payloadHash: string; usedBy: string | null }>();
+      const state = { asked: 0, before: async () => {} };
+      const approvals: StepUpApprovalConsumer = {
+        async consume(input) {
+          state.asked += 1;
+          await state.before();
+          const row = held.get(input.approvalId);
+          const refuse = (code: string) =>
+            Object.assign(new Error(`identity refused consume (412) [action_approval.${code}]`), { code: ACTION_APPROVAL_CONSUME_FAILED });
+          if (!row) throw refuse('not_found');
+          if (row.usedBy !== null && row.usedBy !== input.requestId) throw refuse('consumed');
+          if (row.payloadHash !== input.payloadHash) throw refuse('payload_mismatch');
+          const again = row.usedBy !== null;
+          row.usedBy = input.requestId ?? '';
+          return {
+            approvalId: input.approvalId,
+            actionType: input.targetId,
+            targetService: input.targetService,
+            targetId: input.targetId,
+            status: 'CONSUMED',
+            kind: 'same_person',
+            requesterId: input.principalUserId,
+            approverId: input.principalUserId,
+            ...(again ? { consumption: 'already_consumed_by_this_request' } : {}),
+          } as ActionApproval;
+        },
+      };
+      /** The person's confirmation of one change, bound by the same door the app's request goes through. */
+      const confirm = (accountId: string, from: AgentLimitValues, to: AgentLimitValues): string => {
+        const bound = bindCustomerStepUp(USER, {
+          scope: 'trade.step_up.venue.agentLimits',
+          purpose: 'venue.agentLimits',
+          target: accountId,
+          fields: agentLimitsStepUpFields(accountId, from, to),
+        });
+        if (!bound.ok) throw new Error(bound.code);
+        const approvalId = `approval-${held.size + 1}`;
+        held.set(approvalId, { payloadHash: bound.payloadHash, usedBy: null });
+        return approvalId;
+      };
+      return { check: createStepUpCheck({ service: 'svc-trade', approvals }), confirm, state };
+    }
+
+    let ident: ReturnType<typeof identity>;
+    let store: InMemoryAgentAccountStore;
+    let account: string;
+    const STANDS = { cap: '200', maxOrderNotional: '50', maxLeverage: '2', maxDailyLoss: '25' };
+    const REQUIRED = { code: 'identity.step_up_required' };
+
+    beforeEach(async () => {
+      ident = identity();
+      store = new InMemoryAgentAccountStore();
+      const deps = { door, store, values: VALUES, freeze: new MemoryFreezeRead(), now: () => new Date(TEST_NOW_MS) };
+      accounts = new AgentAccounts({ ...deps, stepUp: su.check });
+      account = (await signAll(await create200())).accountId;
+      accounts = new AgentAccounts({ ...deps, stepUp: ident.check });
+      const { cap: _cap, ...limits } = STANDS;
+      await accounts.setLimits(principal, account, limits);
+    });
+
+    const stands = async () => {
+      const a = (await store.find(USER, account))!;
+      const { maxOrderNotional, maxLeverage, maxDailyLoss } = a.limits;
+      return {
+        cap: formatAmount(a.cap),
+        maxOrderNotional: formatAmount(maxOrderNotional!),
+        maxLeverage: String(maxLeverage),
+        maxDailyLoss: formatAmount(maxDailyLoss!),
+      };
+    };
+    const change = (to: { cap: string } | Record<string, string>, stepUpApprovalId?: string) =>
+      'cap' in to
+        ? accounts.setCap(principal, account, { ...to, stepUpApprovalId })
+        : accounts.setLimits(principal, account, { ...to, stepUpApprovalId });
+
+    // Catches: a tighter limit that waits for a confirmation, or a first one taken for a looser one; types can't see which way a value moves.
+    it('a tighter limit, the same one again and the first one set are written without asking identity', async () => {
+      expect(await stands()).toEqual(STANDS);
+      await change({ maxOrderNotional: '50.0' });
+      await change({ cap: '150' });
+      await change({ maxOrderNotional: '10', maxLeverage: '1', maxDailyLoss: '5' });
+      expect(await stands()).toEqual({ cap: '150', maxOrderNotional: '10', maxLeverage: '1', maxDailyLoss: '5' });
+      expect(ident.state.asked).toBe(0);
+    });
+
+    // Catches: a limit made looser with no confirmation, or with one given for another value, limit or account; no type ties an approval to the change it was given for.
+    it.each([
+      [{ cap: '300' }, { cap: '301' }],
+      [{ maxOrderNotional: '60' }, { maxOrderNotional: '61' }],
+      [{ maxLeverage: '3' }, { maxLeverage: '4' }],
+      [{ maxDailyLoss: '30' }, { maxDailyLoss: '31' }],
+      [
+        { maxOrderNotional: '10', maxDailyLoss: '30' },
+        { maxOrderNotional: '20', maxDailyLoss: '30' },
+      ],
+    ])('a looser %j needs the confirmation of exactly that change, also beside a tighter one', async (to, other) => {
+      const [limit] = Object.keys(to) as Array<keyof typeof STANDS>;
+      await expect(change(to)).rejects.toMatchObject(REQUIRED);
+      for (const wrong of [
+        ident.confirm(account, STANDS, other),
+        ident.confirm(account, { ...STANDS, [limit!]: '1' }, to),
+        ident.confirm(id(), STANDS, to),
+        ident.confirm(account, STANDS, { maxLeverage: '5' }),
+        'approval-never-given',
+      ])
+        await expect(change(to, wrong), wrong).rejects.toMatchObject(REQUIRED);
+      expect(await stands()).toEqual(STANDS);
+      await change(to, ident.confirm(account, STANDS, to));
+      expect(await stands()).toEqual({ ...STANDS, ...to });
+    });
+
+    // Catches: identity answering a spent approval again to the same request, so an old confirmation undoes a later tightening; the check's own type calls that answer a success.
+    it('a confirmation counts once: after the limit is tightened again it is refused', async () => {
+      const once = ident.confirm(account, STANDS, { maxDailyLoss: '30' });
+      await change({ maxDailyLoss: '30' }, once);
+      await change({ maxDailyLoss: '25' });
+      await expect(change({ maxDailyLoss: '30' }, once)).rejects.toMatchObject(REQUIRED);
+      expect(await stands()).toEqual(STANDS);
+    });
+
+    // Catches: a change judged on the value read before another one was written, so it lands looser than what stands; each request alone looks right.
+    it('two changes at once are judged on what stands when each is written', async () => {
+      const results = await Promise.allSettled([change({ maxDailyLoss: '5' }), change({ maxDailyLoss: '20' })]);
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+      expect(results[1]).toMatchObject({ reason: REQUIRED });
+      expect((await stands()).maxDailyLoss).toBe('5');
+
+      const from = { ...STANDS, maxDailyLoss: '5' };
+      const both = await Promise.allSettled([
+        change({ maxDailyLoss: '30' }, ident.confirm(account, from, { maxDailyLoss: '30' })),
+        change({ maxDailyLoss: '40' }, ident.confirm(account, from, { maxDailyLoss: '40' })),
+      ]);
+      expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+      expect((await stands()).maxDailyLoss).toBe('30');
+    });
+
+    // Catches: a tighter limit held up while identity is slow to answer for a looser one, or that looser one written over it; it only shows when identity is slow.
+    it('a tighter limit never waits for a confirmation under way, and that confirmation no longer fits', async () => {
+      let answer = () => {};
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      ident.state.before = () => slow;
+      const looser = change({ maxDailyLoss: '30' }, ident.confirm(account, STANDS, { maxDailyLoss: '30' }));
+      const refused = expect(looser).rejects.toMatchObject(REQUIRED);
+      await vi.waitFor(() => expect(ident.state.asked).toBe(1));
+      await change({ maxDailyLoss: '5' });
+      expect((await stands()).maxDailyLoss).toBe('5');
+      answer();
+      await refused;
+      expect((await stands()).maxDailyLoss).toBe('5');
+    });
+
+    // Catches: a key's caller, with or without a confirmation of the person's, reaching the limits it is held to.
+    it("an API key changes no limit, not even with the person's own confirmation", async () => {
+      const byKey = { ...principal, kid: 'k1' } as Principal;
+      const stepUpApprovalId = ident.confirm(account, STANDS, { maxDailyLoss: '30' });
+      for (const maxDailyLoss of ['5', '30'])
+        await expect(accounts.setLimits(byKey, account, { maxDailyLoss, stepUpApprovalId })).rejects.toMatchObject({
+          code: 'scope.interactive_only',
+        });
+      await expect(accounts.setCap(byKey, account, { cap: '100', stepUpApprovalId })).rejects.toMatchObject({
+        code: 'scope.interactive_only',
+      });
+      expect(await stands()).toEqual(STANDS);
     });
   });
 });
