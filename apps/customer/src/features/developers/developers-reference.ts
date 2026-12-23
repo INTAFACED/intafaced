@@ -1587,7 +1587,8 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/agent-accounts/:id/cap',
     product: 'accounts',
 
-    summary: "Change the agent account's cap; above the owner's ceiling it is refused, naming the ceiling",
+    summary:
+      "Change the agent account's cap; a higher one needs step-up bound to the old and new cap, and above the owner's ceiling it is refused, naming the ceiling",
   },
   {
     name: 'venueAgentAccountLimits',
@@ -1595,7 +1596,8 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/agent-accounts/:id/limits',
     product: 'accounts',
 
-    summary: "Set the agent account's per-order size, leverage and daily-loss caps; one above the owner's ceiling is refused, naming it",
+    summary:
+      "Set the agent account's per-order size, leverage and daily-loss caps; a higher one needs step-up bound to the old and new values, and one above the owner's ceiling is refused, naming it",
   },
   {
     name: 'venueAgentAccountClose',

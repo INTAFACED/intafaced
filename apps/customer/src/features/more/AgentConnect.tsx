@@ -38,7 +38,7 @@ import {
   type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
-import { STEP_KEY, refusalText, type Words } from './agent-connect-shared';
+import { STEP_KEY, STEP_UP_REQUIRED, refusalText, stepUpWords } from './agent-connect-shared';
 import { AccountControls, Connections } from './AgentAccountControls';
 import { carriedAccount, carryAccount } from './agents-room/carried';
 
@@ -88,14 +88,6 @@ const SCOPE_KEY: Record<string, 'scope_trade_read' | 'scope_trade_write' | 'scop
   'trade:write': 'scope_trade_write',
   [WITHDRAW_SCOPE]: 'scope_trade_withdraw',
 };
-
-const stepUpWords = (t: Words, why: 'stepUpWhy' | 'connectStepUpWhy') => ({
-  why: t(why),
-  code: t('stepUpCode'),
-  codeHint: t('stepUpCodeHint'),
-  codeShort: t('stepUpCodeShort'),
-  noFactor: t('stepUpNoFactor'),
-});
 
 export function AgentConnect() {
   const mode = useVenueMode();
@@ -240,8 +232,6 @@ function AccountLimits({ account }: { account: AgentAccount }) {
     </ul>
   );
 }
-
-const STEP_UP_REQUIRED = 'identity.step_up_required';
 
 type CreateAsk = { accountId: string; owner: string; asset: string; cap: string; fund: string };
 
