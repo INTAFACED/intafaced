@@ -53,9 +53,7 @@
  *   node tooling/scripts/local-test-stack.mjs expire-email-confirmations <email>   TEST fixture: open email confirmation links run out
  *   node tooling/scripts/local-test-stack.mjs end-security-lock-wait <email>   TEST fixture: an asked-for unlock's wait is over
  *   node tooling/scripts/local-test-stack.mjs expire-deposit-addresses <email>   TEST fixture: open extra deposit addresses expire
- *   node tooling/scripts/local-test-stack.mjs expire-staff-holds <email>   TEST fixture: open staff holds with an expiry reach it
  *   node tooling/scripts/local-test-stack.mjs age-task-progress <email> <campaignId> <days>   TEST fixture: a task campaign's counted events happened days earlier
- *   node tooling/scripts/local-test-stack.mjs seed-notice <email> <tradeId> [--count <n>]   TEST fixture: an old-style escrow notice (or n of them)
  *   node tooling/scripts/local-test-stack.mjs seed-withdrawal <email> <ASSET> <amount> --state <s> --ref <label> [--count <n>] [--failure-code <code>]   TEST fixture: a withdrawal in that state, sent and failed included (or n requested ones)
  *
  * Rules this file keeps (AGENTS.md "Money"):
@@ -134,13 +132,13 @@ import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import matching from './local-stack-services/matching.mjs';
 import miningPool from './local-stack-services/mining-pool.mjs';
-import notify, { NOTIFY_EMPTY_NOTICES_DB, notifyNoticesOff, onEmptyNoticesDb } from './local-stack-services/notify.mjs';
+import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
 import p2p from './local-stack-services/p2p.mjs';
 import pay from './local-stack-services/pay.mjs';
 import protocol from './local-stack-services/protocol.mjs';
 import quant from './local-stack-services/quant.mjs';
-import support, { SUPPORT_EMPTY_CATALOGUE_DB, onEmptyCatalogueDb, supportCatalogueOff } from './local-stack-services/support.mjs';
+import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import campaigns from './local-stack-services/campaigns.mjs';
 import dex from './local-stack-services/dex.mjs';
@@ -160,7 +158,6 @@ import {
 } from './local-test-founders.mjs';
 import { consoleTreasuryToken, makeContext } from './local-test-gates.mjs';
 import { RailRecordError, readRail, recordRailMovement } from './local-test-rail-records.mjs';
-import { profileEnvFor } from './owner-settings.mjs';
 import {
   localStackState,
   localPgBin,
@@ -353,7 +350,6 @@ const SECRET_NAMES = [
   'identityFlowSubject',
   'identitySigninChallenge',
   'notifyStatusLink',
-  'notifyVerifyCode',
   'notifySupportService',
   'notifyTelegramWebhook',
   'supportGuestAddress',
@@ -1294,28 +1290,6 @@ async function migrate(secrets, schemas = SCHEMAS) {
   say(`  migrations: ${schemas.length ? schemas.join(', ') : 'none needed'} applied (idempotent)`);
 }
 
-async function resetSupportEmptyCatalogue(secrets) {
-  psql(secrets, `DROP DATABASE IF EXISTS ${SUPPORT_EMPTY_CATALOGUE_DB} WITH (FORCE)`);
-  psql(secrets, `CREATE DATABASE ${SUPPORT_EMPTY_CATALOGUE_DB}`);
-  psql(
-    secrets,
-    `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE SCHEMA IF NOT EXISTS support AUTHORIZATION svc_support;
-GRANT USAGE ON SCHEMA public TO svc_support;`,
-    { db: SUPPORT_EMPTY_CATALOGUE_DB },
-  );
-  await runPnpmAsync(['--filter', '@intafaced/svc-support', 'db:migrate'], 'migrate-support-empty-catalogue', {
-    DATABASE_URL: onEmptyCatalogueDb(dbUrl('svc_support', secrets)),
-  });
-  psql(secrets, 'UPDATE support.kb_articles SET published = false WHERE published', { db: SUPPORT_EMPTY_CATALOGUE_DB });
-  say(`  support: empty-catalogue profile on ${SUPPORT_EMPTY_CATALOGUE_DB} (LOCAL_STACK_SUPPORT_CATALOGUE=off), made new`);
-}
-
-const supportCatalogueFile = () => path.join(STATE, 'support-catalogue');
-const supportCatalogueWas = () => (fs.existsSync(supportCatalogueFile()) ? fs.readFileSync(supportCatalogueFile(), 'utf8').trim() : 'on');
-const supportCatalogueWanted = () => (supportCatalogueOff() ? 'off' : 'on');
-const keepSupportEmptyCatalogue = () => process.env.LOCAL_STACK_SUPPORT_CATALOGUE_KEEP === 'on' && supportCatalogueWas() === 'off';
-
 async function resetAgentsEmptyCatalogue(secrets) {
   psql(secrets, `DROP DATABASE IF EXISTS ${AGENTS_EMPTY_CATALOGUE_DB} WITH (FORCE)`);
   psql(secrets, `CREATE DATABASE ${AGENTS_EMPTY_CATALOGUE_DB}`);
@@ -1342,26 +1316,6 @@ function emptyAgentsCatalogue(secrets) {
 const agentsCatalogueFile = () => path.join(STATE, 'agents-catalogue');
 const agentsCatalogueWas = () => (fs.existsSync(agentsCatalogueFile()) ? fs.readFileSync(agentsCatalogueFile(), 'utf8').trim() : 'on');
 const agentsCatalogueWanted = () => (agentsCatalogueOff() ? 'off' : 'on');
-
-async function resetNotifyEmptyNotices(secrets) {
-  psql(secrets, `DROP DATABASE IF EXISTS ${NOTIFY_EMPTY_NOTICES_DB} WITH (FORCE)`);
-  psql(secrets, `CREATE DATABASE ${NOTIFY_EMPTY_NOTICES_DB}`);
-  psql(
-    secrets,
-    `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE SCHEMA IF NOT EXISTS notify AUTHORIZATION svc_notify;
-GRANT USAGE ON SCHEMA public TO svc_notify;`,
-    { db: NOTIFY_EMPTY_NOTICES_DB },
-  );
-  await runPnpmAsync(['--filter', '@intafaced/svc-notify', 'db:migrate'], 'migrate-notify-empty-notices', {
-    DATABASE_URL: onEmptyNoticesDb(dbUrl('svc_notify', secrets)),
-  });
-  say(`  notify: empty notice board on ${NOTIFY_EMPTY_NOTICES_DB} (LOCAL_STACK_NOTIFY_NOTICES=off), made new`);
-}
-
-const notifyNoticesFile = () => path.join(STATE, 'notify-notices');
-const notifyNoticesWas = () => (fs.existsSync(notifyNoticesFile()) ? fs.readFileSync(notifyNoticesFile(), 'utf8').trim() : 'on');
-const notifyNoticesWanted = () => (notifyNoticesOff() ? 'off' : 'on');
 
 export const PLAN_SECRETS = {
   ...Object.fromEntries(SECRET_NAMES.map((n) => [n, 'x'.repeat(64)])),
@@ -2530,7 +2484,7 @@ async function cmdSwitch(flags) {
   await takeSlot();
   await refuseOtherStack();
   checkedS2sMode();
-  if (agentsCatalogueOff() || supportCatalogueOff() || notifyNoticesOff()) fail('an emptied catalogue needs a whole start', 3);
+  if (agentsCatalogueOff()) fail('an emptied catalogue needs a whole start', 3);
   const secrets = readJson(P.secrets);
   const procs = readProcs();
   const on = (name) => !profileOff(name);
@@ -2893,18 +2847,9 @@ async function cmdStart(flags) {
   if (on('invitation') && (!only || only.includes('invitation'))) ensureInvitationBuilt(flags.includes('--rebuild'));
   ensurePostgres(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
-  if (wanted.some((d) => d.name === 'support') && ownedAlive(readProcs().support) && supportCatalogueWas() !== supportCatalogueWanted())
-    await cmdStop(['support']);
-  if (wanted.some((d) => d.name === 'notify') && ownedAlive(readProcs().notify) && notifyNoticesWas() !== notifyNoticesWanted())
-    await cmdStop(['notify']);
   if (wanted.some((d) => d.name === 'agents') && ownedAlive(readProcs().agents) && agentsCatalogueWas() !== agentsCatalogueWanted())
     await cmdStop(['agents']);
   const toStart = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
-  if (supportCatalogueOff() && !keepSupportEmptyCatalogue() && toStart.some((d) => d.name === 'support'))
-    await resetSupportEmptyCatalogue(secrets);
-  if (toStart.some((d) => d.name === 'support')) writePrivate(supportCatalogueFile(), `${supportCatalogueWanted()}\n`);
-  if (notifyNoticesOff() && toStart.some((d) => d.name === 'notify')) await resetNotifyEmptyNotices(secrets);
-  if (toStart.some((d) => d.name === 'notify')) writePrivate(notifyNoticesFile(), `${notifyNoticesWanted()}\n`);
   const agentsEmpty = agentsCatalogueOff() && toStart.some((d) => d.name === 'agents');
   if (agentsEmpty) await resetAgentsEmptyCatalogue(secrets);
   if (toStart.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
@@ -2912,14 +2857,6 @@ async function cmdStart(flags) {
   ensureStreams();
   const renewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
-  if (extra.includes('support')) {
-    if (supportCatalogueOff() && !keepSupportEmptyCatalogue()) await resetSupportEmptyCatalogue(secrets);
-    writePrivate(supportCatalogueFile(), `${supportCatalogueWanted()}\n`);
-  }
-  if (extra.includes('notify')) {
-    if (notifyNoticesOff()) await resetNotifyEmptyNotices(secrets);
-    writePrivate(notifyNoticesFile(), `${notifyNoticesWanted()}\n`);
-  }
   const agentsEmptyExtra = extra.includes('agents') && agentsCatalogueOff();
   if (agentsEmptyExtra) await resetAgentsEmptyCatalogue(secrets);
   if (extra.includes('agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
@@ -3593,73 +3530,6 @@ function cmdExpireDepositAddresses(args) {
   );
 }
 
-function cmdExpireStaffHolds(args) {
-  const [who] = args;
-  if (!who) fail('usage: node tooling/scripts/local-test-stack.mjs expire-staff-holds <email-or-userId>', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const moved = psql(
-    secrets,
-    `UPDATE ops.staff_holds SET expires_at = now() - interval '1 minute'
-      WHERE user_id = :'uid' AND expires_at > now() AND state IN ('active', 'partially_released') RETURNING hold_no`,
-    { db: DB_NAME, user: 'svc_ops', password: secrets.pgService, vars: { uid: userId }, tuples: true },
-  )
-    .trim()
-    .split('\n')
-    .filter((line) => /^[0-9]+$/.test(line));
-  say(`  ${moved.length} staff hold(s) of ${who} now past their expiry; svc-ops releases them on its next tick (LOCAL TEST fixture)`);
-}
-
-function cmdSeedNotice(args) {
-  const [who, tradeId] = args;
-  if (!who || !tradeId) fail('usage: node tooling/scripts/local-test-stack.mjs seed-notice <email-or-userId> <tradeId> [--count <n>]', 2);
-  if (!/^[A-Za-z0-9-]{4,64}$/.test(tradeId)) fail('tradeId must be 4-64 letters, digits or dashes', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  const at = args.indexOf('--count');
-  if (at !== -1) {
-    const count = Number(args[at + 1]);
-    if (!Number.isInteger(count) || count < 1 || count > 300) fail('--count must be a whole number from 1 to 300', 2);
-    const stored = psql(
-      secrets,
-      `INSERT INTO notify.notifications (user_id, kind, title_key, body_key, params, href, severity, source_subject, source_idempotency_key)
-       SELECT :'uid', 'p2p.escrow.locked', 'notify.p2p.escrow.locked.title', 'notify.p2p.escrow.locked.body',
-              jsonb_build_object('tradeId', :'tid' || '-' || n), '/p2p/trades/' || :'tid' || '-' || n, 'action',
-              'intafaced.p2p.escrow.locked', 'local-test-old-link:' || :'tid' || '-' || n
-         FROM generate_series(1, :'n'::int) AS n
-       ON CONFLICT (user_id, source_subject, source_idempotency_key)
-         DO UPDATE SET href = EXCLUDED.href, read_at = NULL, created_at = now()
-       RETURNING 1`,
-      { db: DB_NAME, user: 'svc_notify', password: secrets.pgService, vars: { uid: userId, tid: tradeId, n: String(count) }, tuples: true },
-    )
-      .trim()
-      .split('\n')
-      .filter((line) => line.trim() === '1').length;
-    if (stored !== count) fail(`${stored} of ${count} notices were stored for ${who}`);
-    say(`  ${count} notices for ${who} link /p2p/trades/${tradeId}-1 to -${count}, as stored before PR 5435 (LOCAL TEST fixture)`);
-    return;
-  }
-  const id = psql(
-    secrets,
-    `INSERT INTO notify.notifications (user_id, kind, title_key, body_key, params, href, severity, source_subject, source_idempotency_key)
-     VALUES (:'uid', 'p2p.escrow.locked', 'notify.p2p.escrow.locked.title', 'notify.p2p.escrow.locked.body',
-             coalesce((SELECT params FROM notify.notifications
-                        WHERE user_id = :'uid' AND kind = 'p2p.escrow.locked' AND params->>'tradeId' = :'tid'
-                          AND source_idempotency_key NOT LIKE 'local-test-old-link:%'
-                        ORDER BY created_at LIMIT 1),
-                       jsonb_build_object('tradeId', :'tid'::text)),
-             '/p2p/trades/' || :'tid', 'action',
-             'intafaced.p2p.escrow.locked', 'local-test-old-link:' || :'tid')
-     ON CONFLICT (user_id, source_subject, source_idempotency_key)
-       DO UPDATE SET href = EXCLUDED.href, read_at = NULL, created_at = now()
-     RETURNING id::text`,
-    { db: DB_NAME, user: 'svc_notify', password: secrets.pgService, vars: { uid: userId, tid: tradeId }, tuples: true },
-  )
-    .trim()
-    .split('\n')
-    .find((line) => /^[0-9a-f-]{36}$/.test(line.trim()));
-  if (!id) fail(`no notice was stored for ${who}`);
-  say(`  notice ${id.trim()} for ${who} links /p2p/trades/${tradeId}, as stored before PR 5435 (LOCAL TEST fixture)`);
-}
-
 function cmdAgeTaskProgress(args) {
   const [who, campaignId, daysRaw] = args;
   if (!who || !campaignId || !daysRaw) {
@@ -3748,111 +3618,6 @@ function cmdExpireEmailConfirmations(args) {
     .split('\n')
     .filter((line) => /^[0-9a-f-]{36}$/.test(line));
   say(`  ${moved.length} open email confirmation link(s) of ${who} now expired (LOCAL TEST fixture)`);
-}
-
-async function miningPow() {
-  try {
-    return await import(pathToFileURL(path.join(REPO, 'services', 'svc-mining-pool', 'dist', 'pow.js')).href);
-  } catch (err) {
-    fail(`svc-mining-pool is not built (${err.message}). Run: pnpm local:stack --rebuild`);
-  }
-}
-
-async function cmdMiningShare(rawArgs) {
-  const args = [...rawArgs];
-  const take = (flag) => {
-    const at = args.indexOf(flag);
-    if (at === -1) return undefined;
-    const value = args[at + 1];
-    args.splice(at, 2);
-    if (value === undefined) fail(`${flag} needs a value`, 2);
-    return value;
-  };
-  const worker = take('--worker');
-  const label = take('--share');
-  const pool = take('--pool');
-  const login = take('--login');
-  const secret = take('--secret');
-  const invalidAt = args.indexOf('--invalid-pow');
-  const invalidPow = invalidAt !== -1;
-  if (invalidPow) args.splice(invalidAt, 1);
-  const [who] = args;
-  if (!who || !label)
-    fail(
-      'usage: node tooling/scripts/local-test-stack.mjs mining-share <email-or-userId> --share <label> [--worker <rig name>] [--pool <host:port>] [--login <account id>.<worker name>] [--secret <miner secret>] [--invalid-pow]',
-      2,
-    );
-  if (!/^[A-Za-z0-9-]{4,64}$/.test(label)) fail('--share must be 4-64 letters, digits or dashes', 2);
-  if (worker !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(worker)) fail('--worker must be 1-64 letters, digits, dash or underscore', 2);
-  if (pool !== undefined && !/^127\.0\.0\.1:\d{1,5}$/.test(pool)) fail('--pool must be 127.0.0.1:<port> (the local stack only)', 2);
-  if (login !== undefined && !/^[0-9a-f-]{36}(\.[A-Za-z0-9_.{}-]{1,80})?$/.test(login))
-    fail('--login must be <account id>[.<worker name>]', 2);
-  if (login !== undefined && worker !== undefined) fail('--login already names the worker; drop --worker', 2);
-  if (secret !== undefined && !/^[A-Za-z0-9_-]{1,100}$/.test(secret)) fail('--secret must be the miner secret the room shows', 2);
-
-  if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
-  const marker = readJson(P.marker);
-  if (marker.kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
-  const secrets = readJson(P.secrets);
-  if (!pgRunning()) fail('refusing: the local stack Postgres is not running. Run: pnpm local:stack');
-  if (!ownedAlive(readProcs()['mining-pool'])) fail('refusing: the local stack mining pool is not running. Run: pnpm local:stack');
-  assertActiveLocalStack({ stateDir: STATE });
-  const found = psql(secrets, `SELECT id::text FROM identity.users WHERE email = :'who' OR id::text = :'who'`, {
-    db: DB_NAME,
-    user: 'svc_identity',
-    password: secrets.pgService,
-    vars: { who },
-    tuples: true,
-  })
-    .trim()
-    .split('\n')
-    .filter(Boolean);
-  if (found.length === 0) fail(`no user "${who}" in the local identity database. Register at ${CUSTOMER_ORIGIN} first.`);
-  if (found.length > 1) fail(`"${who}" matches more than one user`);
-  const [userId] = found;
-
-  const shareId = `LOCAL-TEST-${label}`;
-  const pow = await miningPow();
-  const published = profileEnvFor('mining-pool', 'dev');
-  const [host, port] = (pool ?? `${published.MINING_POOL_HOST}:${published.MINING_POOL_PORT}`).split(':');
-  const workerName = worker === undefined ? null : published.MINING_WORKER_NAME_PATTERN.replace('{worker}', worker);
-  const start = Number.parseInt(crypto.createHash('sha256').update(shareId).digest('hex').slice(0, 12), 16);
-  const { rigShare } = await import('./local-test-mining-rig.mjs');
-  let result;
-  try {
-    result = await rigShare({
-      host,
-      port: Number(port),
-      login: login ?? (workerName ? `${userId}.${workerName}` : userId),
-      pow,
-      start,
-      invalid: invalidPow,
-      secret,
-    });
-  } catch (err) {
-    fail(`the TEST rig could not reach the pool's miner door at ${host}:${port}: ${err.message}`);
-  }
-  const powNote = `TEST testnet proof of work, ${invalidPow ? 'invalid' : 'valid'} nonce ${result.nonce}`;
-  if (result.code === 'mining.share_duplicate') {
-    console.log(`refused mining.share_duplicate: TEST share ${shareId}, or its work, is already stored; nothing new was kept`);
-    return;
-  }
-  if (invalidPow && result.code === 'mining.pow_invalid') {
-    console.log(`refused mining.pow_invalid: TEST share ${shareId} (${powNote}); nothing was kept`);
-    return;
-  }
-  if (result.code === 'mining.stratum_secret_invalid') {
-    console.log(`refused mining.stratum_secret_invalid: the miner secret is missing or wrong, so TEST share ${shareId} was not sent`);
-    return;
-  }
-  if (result.code === 'mining.pow_spec_unset') {
-    console.log(`refused mining.pow_spec_unset: the pool has no proof-of-work parameters, so TEST share ${shareId} was not kept`);
-    return;
-  }
-  if (!result.ok) fail(`the pool refused the TEST share: ${result.code}`);
-  console.log(
-    `accepted TEST share ${shareId} for miner ${userId}, ${login === undefined ? `worker ${worker ?? 'default'}` : `login ${login}`}, ${powNote} through the miner door at ${host}:${port} (unpaid window, nothing credited)`,
-  );
 }
 
 const LOST_REPLY_PAUSE_MS = 1_000;
@@ -4754,7 +4519,6 @@ async function runCli() {
   else if (cmd === 'fund') await cmdFund(rest);
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'custody') process.stdout.write(`${stackCustodyLayer(STATE)}\n`);
-  else if (cmd === 'mining-share') await cmdMiningShare(rest);
   else if (cmd === 'seed-withdrawal') await cmdSeedWithdrawal(rest);
   else if (cmd === 'chain-deposit') await cmdChainDeposit(rest);
   else if (cmd === 'chain-reorg') await cmdChainReorg(rest);
@@ -4768,9 +4532,7 @@ async function runCli() {
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
   else if (cmd === 'end-security-lock-wait') cmdEndSecurityLockWait(rest);
   else if (cmd === 'expire-deposit-addresses') cmdExpireDepositAddresses(rest);
-  else if (cmd === 'expire-staff-holds') cmdExpireStaffHolds(rest);
   else if (cmd === 'age-task-progress') cmdAgeTaskProgress(rest);
-  else if (cmd === 'seed-notice') cmdSeedNotice(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
   else if (cmd === 'customer-dist') cmdCustomerDist(rest);
   else if (cmd === 'overrides') process.stdout.write(`${JSON.stringify(offOverridden())}\n`);
@@ -4781,7 +4543,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | fund | seed-withdrawal | age-addresses | age-linked-accounts | expire-address-approvals | expire-email-confirmations | end-security-lock-wait | expire-deposit-addresses | expire-staff-holds | age-task-progress | seed-notice | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | fund | seed-withdrawal | age-addresses | age-linked-accounts | expire-address-approvals | expire-email-confirmations | end-security-lock-wait | expire-deposit-addresses | age-task-progress | plan | restart | customer-dist`,
       2,
     );
 }

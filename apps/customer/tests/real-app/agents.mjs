@@ -1,6 +1,6 @@
 import { expect } from './journey.mjs';
-import { fundedTrader, signIn, signUp, verify } from './desk.mjs';
-import { api, journeyState } from './stack.mjs';
+import { signIn, signUp, verify } from './desk.mjs';
+import { journeyState } from './stack.mjs';
 import { draftSaved } from './agent-builder.mjs';
 
 // Shared parts of the agents journeys (J-agents-NN) written ahead of their rooms. The Agents room is /agents (More),
@@ -27,18 +27,6 @@ function runState(journey) {
       const { account } = run.read();
       if (!account) throw new Error(`${journey} made no account, so this step has no one to act as`);
       return account;
-    },
-  };
-}
-
-/** One journey run whose start is a verified TEST account funded with TEST USDT through our ledger (custody on only). */
-export function agentsRun(journey) {
-  const state = runState(journey);
-  return {
-    ...state,
-    /** The journey's start: a verified TEST account funded with `usdt` TEST USDT, kept for every later step. */
-    async start(page, prefix, usdt = '100') {
-      return state.keep(await fundedTrader(page, prefix, usdt));
     },
   };
 }
@@ -193,12 +181,4 @@ export async function openFounderDesk(page, route, heading, key = 'a') {
   await page.goto(`${ADMIN}${route}`);
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible(UNBUILT);
   return founder;
-}
-
-/** One svc-agents read through Edge as the run's person, on a sign-in of its own: the answer's data. */
-export async function agentsRead(agents, procedure, input) {
-  const query = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
-  const res = await (await api(agents.account())).get(`/api/agents/trpc/${procedure}${query}`);
-  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-  return res.body.result.data;
 }

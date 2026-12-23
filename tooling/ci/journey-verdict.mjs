@@ -156,13 +156,10 @@ export const journeyOfFile = (f) =>
       .pop(),
   )?.[1] ?? null;
 // Steps of later journeys that were never built: their walk failed in each of main's last three whole runs (22 Dec 2026: 30691,
-// 30721 and 30726). Main no longer walks later journeys, so nothing else can show that such a failure is old. This list only gets
-// shorter, and it never excuses a step of a journey on the launch list.
-export const NEVER_BUILT = new Set(
-  stepsIn(`J-agents-07 #5-7, J-agents-12 #2, J-agents-18 #3 #5, J-bank-09 #1 #5, J-copy-bots-otc-07 #5-7, J-copy-bots-otc-19 #2 #5,
-    J-dex-protocol-18 #1-7 #9-10, J-dex-protocol-19 #1-9, J-dex-protocol-22 #1-6, J-dex-protocol-26 #1-8, J-merchant-07 #2 #4-5 #8,
-    J-ops-console-08 #1-3, J-ops-console-22 #5, J-p2p-05 #1 #5-7, J-p2p-06 #2`),
-);
+// 30721 and 30726). Main no longer walks later journeys, so nothing else can show that such a failure is old. The later walks left
+// (project-state decision PR #5344), except the bank and merchant ones named here. This list only gets shorter, and it never
+// excuses a step of a journey on the launch list.
+export const NEVER_BUILT = new Set(stepsIn(`J-bank-09 #1 #5, J-merchant-07 #2 #4-5 #8`));
 
 /**
  * A pull request's own run. `journeys`: main's list; `headJourneys`: the list as the pull request leaves it; `target`: the

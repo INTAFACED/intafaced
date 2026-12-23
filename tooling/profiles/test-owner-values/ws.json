@@ -84,7 +84,7 @@
     "WS_PER_IP_BAN_SECONDS": {
       "service": "ws",
       "value": "20",
-      "note": "TEST ban of 20 seconds, short enough for a journey to wait out (J-developer-09 #6). LOCAL_STACK_WS_IP_BAN_SECONDS=off on a start or restart leaves it blank, so the ban is off and GET /policy says so. Blank in production leaves the ban off."
+      "note": "TEST ban of 20 seconds, short enough to wait out. Blank in production leaves the ban off."
     }
   }
 }

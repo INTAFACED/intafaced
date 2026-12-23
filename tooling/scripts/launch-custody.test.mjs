@@ -62,8 +62,8 @@ test("the real journeys list has a launch desk, and the command prints a shard's
   assert.ok(ids.has('J-cex-spot-01') && ids.has('J-wallet-01') && ids.has('J-identity-01'), [...ids].join(' '));
   const run = (files) => spawnSync('node', ['tooling/scripts/launch-custody.mjs', '--files', files], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(run('J-cex-spot-01.pw.mjs J-wallet-09.pw.mjs').stdout, 'off\n');
-  assert.equal(run('J-p2p-01.pw.mjs').stdout, 'on\n');
-  const mixed = run('J-cex-spot-01.pw.mjs J-p2p-01.pw.mjs');
+  assert.equal(run('J-bank-04.pw.mjs').stdout, 'on\n');
+  const mixed = run('J-cex-spot-01.pw.mjs J-bank-04.pw.mjs');
   assert.equal(mixed.status, 1);
   assert.match(mixed.stderr, /::error::one shard mixes custody/);
 });
@@ -183,7 +183,6 @@ test('a file that runs custody off never funds a customer through our ledger, wh
   const dir = path.join(ROOT, JOURNEY_DIR);
   const helpers = fundingHelpers(dir);
   assert.ok(helpers['desk.mjs']?.includes('fundedTrader'), `the helpers that fund: ${JSON.stringify(helpers)}`);
-  assert.ok(helpers['agents.mjs']?.includes('agentsRun'), `agents.mjs funds through desk.mjs: ${JSON.stringify(helpers)}`);
   const funding = journeyFiles(dir).filter(
     (f) => fileCustody(f, launch) === LAUNCH_CUSTODY_LAYER && fundsThroughLedger(fs.readFileSync(path.join(dir, f), 'utf8'), helpers),
   );

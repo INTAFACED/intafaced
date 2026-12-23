@@ -214,7 +214,7 @@ async function testVenueOnce(base, path, body) {
 }
 
 /** One call to either TEST venue that must answer 200: its JSON answer (a refusal fails the step with its words). */
-export async function venueOk(base, path, body) {
+async function venueOk(base, path, body) {
   const { status, body: out } = await testVenueAt(base, path, body);
   expect(status, JSON.stringify(out).slice(0, 300)).toBe(200);
   return out;

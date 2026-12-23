@@ -143,15 +143,15 @@ test('a pull request: every step of the journeys it ran was tried and passed, bu
   ]);
   assert.deepEqual(red(ran('expected', ownSpec('J-new-01 #1', 'unexpected', 'J-new-01.pw.mjs'))), [['J-new-01#1', 'failed', true]]);
   const later = (step, over) => red(ran('expected', ownSpec(step, 'unexpected', `${step.split(' ')[0]}.pw.mjs`)), over).map(([s]) => s);
-  assert.deepEqual(later('J-ops-console-22 #5'), [], 'a later step that was never built holds nobody');
-  assert.deepEqual(later('J-ops-console-22 #4'), ['J-ops-console-22#4'], 'its neighbour, which worked');
-  const back = [...journeys, ...listOf({ 'J-ops-console-22': ['5'] })];
-  assert.deepEqual(later('J-ops-console-22 #5', { headJourneys: back }), ['J-ops-console-22#5'], 'once its journey is on the list');
+  assert.deepEqual(later('J-bank-09 #5'), [], 'a later step that was never built holds nobody');
+  assert.deepEqual(later('J-bank-09 #4'), ['J-bank-09#4'], 'its neighbour, which worked');
+  const back = [...journeys, ...listOf({ 'J-bank-09': ['5'] })];
+  assert.deepEqual(later('J-bank-09 #5', { headJourneys: back }), ['J-bank-09#5'], 'once its journey is on the list');
   const waits = listOf({ 'J-a-01': ['1', '2:the venue publishes no notice'] });
   for (const two of ['unexpected', 'skipped', null]) assert.deepEqual(red(ran(two), { journeys: waits }), []);
   assert.deepEqual(red(ran(null), { headJourneys: listOf({ 'J-a-01': ['1'] }) }), [], 'the step left the list with its test');
   assert.deepEqual(red(ran('unexpected'), { headJourneys: listOf({ 'J-a-01': ['1', '2$'] }) }), [['J-a-01#2', 'failed', true]]);
-  assert.equal(journeyOfFile('J-wallet-04-security-lock.pw.mjs'), 'J-wallet-04');
+  assert.equal(journeyOfFile('J-wallet-04-approval.pw.mjs'), 'J-wallet-04');
 });
 
 test('planted through the verdict itself: a failed step, a lost file, a step with no walk and a missing report are red', () => {
