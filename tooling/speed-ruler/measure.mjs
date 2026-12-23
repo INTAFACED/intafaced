@@ -625,6 +625,8 @@ async function runTurn() {
       };
       net.stop();
       await cdp.detach();
+      setup.storageState = await context.storageState();
+      fs.writeFileSync(SETUP_JSON, JSON.stringify(setup), { mode: 0o600 });
       await context.close();
     }
 
@@ -1015,6 +1017,8 @@ async function runTurn() {
 
     net.stop();
     await cdp.detach();
+    setup.storageState = await context.storageState();
+    fs.writeFileSync(SETUP_JSON, JSON.stringify(setup), { mode: 0o600 });
     await context.close();
   } finally {
     await browser.close();
