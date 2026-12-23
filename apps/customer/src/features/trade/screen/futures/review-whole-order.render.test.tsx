@@ -196,6 +196,7 @@ const button = (scope: HTMLElement, text: string) =>
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const splitReview = () => document.querySelector<HTMLElement>('[data-testid="venue-split-review"]');
 const offer = () => host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]');
+const row = (scope: HTMLElement, line: string) => scope.querySelector<HTMLElement>(`[data-line="${line}"]`);
 
 function type(input: HTMLInputElement, value: string) {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -241,6 +242,27 @@ describe('a split order never drops the stop loss or take profit typed (#12923 1
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
+
+  it('with a take profit typed, the same', async () => {
+    capped();
+    render({ ...STATUS, ordersPerAction: 3 });
+    await limitLong();
+    type(ticketField('Take profit (optional)'), '95000');
+    await press(button(ticket(), 'Review long'));
+    expect(offer()).toBeNull();
+    expect(ticket().textContent).toContain('a split order carries no stop loss or take profit');
+  });
+
+  it('with the exits cleared, the split is offered again', async () => {
+    capped();
+    render({ ...STATUS, ordersPerAction: 3 });
+    await limitLong();
+    type(ticketField('Stop loss (optional)'), '56000');
+    await press(button(ticket(), 'Review long'));
+    type(ticketField('Stop loss (optional)'), '');
+    await press(button(ticket(), 'Review long'));
+    expect(button(offer()!, 'Place as 2 orders')).toBeDefined();
+  });
 });
 
 describe('a split order waits for the daily loss limit like a single order (#12923 2)', () => {
@@ -265,9 +287,59 @@ describe('a split order waits for the daily loss limit like a single order (#129
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_orders' });
   });
+
+  it('a reduce-only split is never held', async () => {
+    capped();
+    loss.view = REACHED;
+    render({ ...STATUS, ordersPerAction: 3 });
+    await limitLong();
+    await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await press(button(ticket(), 'Review long'));
+    await press(button(offer()!, 'Place as 2 orders'));
+    expect(splitReview()!.querySelector('[data-testid="daily-loss-confirm"]')).toBeNull();
+    expect(button(splitReview()!, 'Buy').disabled).toBe(false);
+  });
 });
 
 describe('the review names the whole order it sends (#12923 3)', () => {
+  it("a limit's review says its side, its price, and the stop and target it attaches", async () => {
+    render();
+    await limitLong();
+    type(ticketField('Stop loss (optional)'), '56000');
+    type(ticketField('Take profit (optional)'), '95000');
+    await press(button(ticket(), 'Review long'));
+    const sheet = review()!;
+    expect(row(sheet, 'side')?.textContent).toBe('Long');
+    expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe(
+      '56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss',
+    );
+    expect(row(sheet, 'take_profit')?.textContent).toBe(
+      '95,000 USDC, sent on its own right after this order: until it is set, what fills has no take profit',
+    );
+  });
+
+  it("a short's review says short, and a market order's names no limit price", async () => {
+    render();
+    await chooseType('Market');
+    await press(button(ticket(), 'Short'));
+    type(ticketField('Size (BTC)'), '0.01');
+    await press(button(ticket(), 'Review short'));
+    const sheet = review()!;
+    expect(row(sheet, 'side')?.textContent).toBe('Short');
+    expect(row(sheet, 'limit-price')).toBeNull();
+    expect(row(sheet, 'worst-price')).not.toBeNull();
+  });
+
+  it('a reduce-only review says its typed stop is not sent', async () => {
+    render();
+    await limitLong();
+    type(ticketField('Stop loss (optional)'), '56000');
+    await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await press(button(ticket(), 'Review long'));
+    expect(row(review()!, 'stop_loss')?.textContent).toBe('56,000 USDC: not sent, a reduce-only order carries no stop loss or take profit');
+  });
+
   it('Confirm attaches the stop the review named, not one typed on the ticket since', async () => {
     run.mockResolvedValue({
       kind: 'outcome',
@@ -282,6 +354,58 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     await press(button(review()!, 'Open long'));
     await act(async () => {});
     expect(createProtection.mock.calls.map(([req]) => [req.kind, req.triggerPrice])).toEqual([['stop_loss', '56000']]);
+  });
+
+  it('the split review says its limit price', async () => {
+    capped();
+    render({ ...STATUS, ordersPerAction: 3 });
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    await press(button(offer()!, 'Place as 2 orders'));
+    expect(row(splitReview()!, 'limit-price')?.textContent).toBe('58,000 USDC');
+  });
+});
+
+describe('the lines about the whole account and the home exchange never hold up an order (#16801)', () => {
+  const shut: VenueMarket['session'] = {
+    known: true,
+    value: {
+      state: 'closed',
+      homeMarket: 'US stock market',
+      offHoursMode: { known: false },
+      offHoursBand: { known: false },
+      offHoursMaxLeverageBps: null,
+      reopensAt: '2026-11-25T14:30:00Z',
+      offHoursRule: { known: false },
+      schedule: { publishedBy: 'TEST', covers: 'stocks' },
+    },
+  };
+
+  it('Confirm sends while the account is still being counted', async () => {
+    setPractice(true);
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], session: shut }];
+    run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true, legs: [] } });
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const sheet = review()!;
+    expect(row(sheet, 'home-shut')?.textContent).toMatch(/^Wall Street is shut, opens Wednesday/);
+    expect(row(sheet, 'account-lasts')?.dataset.counted).toBe('no');
+    await press(button(sheet, 'Open long'));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('a split order’s review has both lines, and neither is there without a reason', async () => {
+    setPractice(true);
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], maxOrderQty: '0.005', session: shut }];
+    render({ ...STATUS, ordersPerAction: 3 });
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    await press(button(offer()!, 'Place as 2 orders'));
+    expect(row(splitReview()!, 'home-shut')).not.toBeNull();
+    expect(row(splitReview()!, 'account-lasts')).not.toBeNull();
+    act(() => setPractice(false));
+    expect(row(splitReview()!, 'account-lasts')).toBeNull();
   });
 });
 
@@ -363,5 +487,33 @@ describe('the orders that already wait to open the same way (#16825)', () => {
     expect(asked()).toBeNull();
     expect(review()!.closest('dialog')!.contains(document.activeElement)).toBe(true);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: open orders nobody could read passed over as if nothing waited.
+  it('are said to be unread when they are, and an order that only closes has no such line', async () => {
+    mockState.open = 'unread';
+    render(CANCELS);
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    expect(line()?.textContent).toBe('Your open orders can’t be read now');
+    await press(button(review()!, 'Back'));
+    mockState.held = [{ ...LONG, side: 'short' }];
+    render(CANCELS);
+    await press(button(ticket(), 'Review long'));
+    expect(review()).not.toBeNull();
+    expect(line()).toBeNull();
+  });
+
+  // Catches: an order that was just placed counted as one that already waited, beside its own answer.
+  it('never count the order itself once it is sent', async () => {
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: '0x0e17', nonce: null });
+    render(CANCELS);
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    await press(button(review()!, 'Open long'));
+    mockState.open = [waits('0x0e17')];
+    render(CANCELS);
+    expect(review()).not.toBeNull();
+    expect(line()).toBeNull();
   });
 });
