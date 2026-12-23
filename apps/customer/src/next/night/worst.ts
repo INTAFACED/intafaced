@@ -51,7 +51,7 @@ export interface Other extends Sure {
 export const MOST = parse('0.1');
 const ofOthers = (m: Rules): boolean => m.coin.includes(':');
 /** The highest fee for trading at the market, with the highest one an app may add. */
-const feeOf = (m: Rules): Amount => (ofOthers(m) ? parse('0.0037') : parse('0.0015'));
+export const feeOf = (m: Rules): Amount => (ofOthers(m) ? parse('0.0037') : parse('0.0015'));
 /** What the own size does to the book, three times over, still has to fit into the ten percent, next to an ordinary miss of two. */
 export const THIN = parse('0.08') / 3n;
 
@@ -69,6 +69,22 @@ export function pushOf(dir: Dir, size: Amount, book: PublicBook, mark: Amount): 
     left -= taken;
   }
   return left > 0n || mark <= 0n ? null : ((cost / size) * ONE) / mark;
+}
+/** So much of it this book takes within the same bounds. A tenth stays out, because a book moves, and the rest has three figures. */
+export function fitsIn(dir: Dir, size: Amount, book: PublicBook, mark: Amount, step: Amount): Amount {
+  const far = mul(mark, THIN);
+  let have = 0n;
+  let cost = 0n;
+  for (const level of dir === 1 ? book.bids : book.asks) {
+    const away = max(0n, BigInt(dir) * (mark - level.price));
+    if (away > mul(mark, REACH)) break;
+    const room = away <= far ? level.size : min(level.size, ((mul(far, have) - cost) * ONE) / (away - far));
+    have += room;
+    cost += mul(room, away);
+    if (room < level.size) break;
+  }
+  const most = (min(size, have) * 9n) / 10n;
+  return most - (most % max(step, 10n ** BigInt(Math.max(0, String(most).length - 3))));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState } from 'react';
 import { useSession } from '../../session';
 import { APP_CHAIN_ID, usePolled, useWallet, WalletProvider } from '../../protocol';
@@ -14,7 +15,6 @@ import type { Refused } from '../../../data/types';
 import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
-  coinOf,
   isHeld,
   inAsset,
   fillParts,
@@ -163,7 +163,7 @@ function Sources({
           <PLine>{t('Lede')}</PLine>
           {status || !owner ? (
             <div className="app-actwallet">
-              <WalletBar />
+              <WalletBar uses={reading.walletChainIds} />
             </div>
           ) : null}
           <div className="app-actnotes">
@@ -696,7 +696,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
           ) : null}
           {!hidden && record && OPEN.has(record.status) && isHeld(record) ? (
             <p className="app-pline" data-label="still-held">
-              {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
+              {t('Still held', { amount: num.exact(record.locked), asset: coinName(record.lockedAsset) })}
             </p>
           ) : null}
           <table className="app-table">
