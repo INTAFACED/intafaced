@@ -191,6 +191,7 @@
     "src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx",
     "src/features/trade/screen/desk/cancel-starts-session.render.test.tsx",
     "src/features/trade/screen/desk/cancel-then-place.render.test.tsx",
+    "src/features/trade/screen/desk/change-order.render.test.tsx",
     "src/features/trade/screen/desk/desk-fee-read.test.tsx",
     "src/features/trade/screen/desk/flatten-unsold.render.test.tsx",
     "src/features/trade/screen/desk/live-book-desk.test.tsx",
