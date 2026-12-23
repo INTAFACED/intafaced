@@ -1,10 +1,10 @@
 import type { Decimal } from '../../../data';
 import { dec, str } from '../../../data/decimal';
 import { marketCoin } from './deps';
-import { PAGE, centsThatAddUp, type Line } from './cents';
+import { PAGE, centsThatAddUp, rowThatAddsUp, type Line } from './cents';
 import { plus, type CoinResult, type Part } from './pnl-desk-model';
 import { addFigures, type AssetPnl, type LotBookSale, type PnlFigure, type PnlFigures } from './pnl-model';
-import type { PerpBook, perpFigures } from './pnl-perps';
+import type { PerpBook, PerpOpen, perpFigures } from './pnl-perps';
 
 export interface PnlAmounts {
   readonly figures: PnlFigures;
@@ -27,7 +27,8 @@ const amountOf = (figure: PnlFigure): Decimal | null =>
  * amount that stands in two places reads the same in both. The exact amounts stay as they are, for everything that calculates.
  *
  * All time and Realised are rounded as usual. What is closed is worked out first and alone, so that it never moves with the
- * price: Unrealised is what is left. A coin's total is the sum of its two amounts as written.
+ * price: Unrealised is what is left. A coin's total is the sum of its two amounts as written. In a row, what a holding is worth
+ * follows from its cost and its result, and what a sale cost follows from what was received and its result.
  */
 export function pnlCents({ figures, spot, perps, spotFees, funding, assets, sales, book }: PnlAmounts) {
   const paid = perps.fees.kind === 'value' ? minus(perps.fees.usd) : null;
@@ -103,9 +104,24 @@ export function pnlCents({ figures, spot, perps, spotFees, funding, assets, sale
       const held = part(`unrealised:${coin.coin}`, coin.unrealised);
       return { ...coin, realised: own, unrealised: held, total: plus(own, held) };
     },
-    assets: assets.map((one, i) => (one.unrealisedUsd === null ? one : { ...one, unrealisedUsd: usd(`asset:${i}`, one.unrealisedUsd) })),
-    sales: sales.map((one, i) => (one.realizedUsd === null ? one : { ...one, realizedUsd: usd(`sale:${i}`, one.realizedUsd) })),
-    open: open.map((one, i) => ({ ...one, unrealisedUsd: usd(`open:${i}`, one.unrealisedUsd) })),
+    assets: assets.map((one, i): AssetPnl => {
+      if (one.unrealisedUsd === null) return one;
+      const unrealisedUsd = usd(`asset:${i}`, one.unrealisedUsd);
+      const row = rowThatAddsUp({ given: one.costUsd, result: one.unrealisedUsd, other: one.valueUsd }, unrealisedUsd);
+      return { ...one, unrealisedUsd, costUsd: row.given, valueUsd: row.other };
+    }),
+    sales: sales.map((one, i): LotBookSale => {
+      if (one.realizedUsd === null) return one;
+      const realizedUsd = usd(`sale:${i}`, one.realizedUsd);
+      const row = rowThatAddsUp({ given: one.proceedsUsd, result: minus(one.realizedUsd), other: one.costUsd }, minus(realizedUsd));
+      return { ...one, realizedUsd, proceedsUsd: row.given, costUsd: row.other };
+    }),
+    open: open.map((one, i): PerpOpen => {
+      const unrealisedUsd = usd(`open:${i}`, one.unrealisedUsd);
+      const gain = (result: Decimal) => (one.side === 'long' ? result : minus(result));
+      const row = rowThatAddsUp({ given: one.costUsd, result: gain(one.unrealisedUsd), other: one.worthUsd }, gain(unrealisedUsd));
+      return { ...one, unrealisedUsd, costUsd: row.given, worthUsd: row.other };
+    }),
     closed: closed.map((one, i) => ({ ...one, realisedUsd: usd(`perp:${i}`, one.realisedUsd) })),
   };
 }

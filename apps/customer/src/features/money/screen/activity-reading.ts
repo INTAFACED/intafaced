@@ -208,6 +208,7 @@ export function useActivityReading({
   return {
     owner,
     venueName,
+    walletChainIds: wallet.networks.map((network) => network.chainId),
     parts,
     asked,
     lines,
