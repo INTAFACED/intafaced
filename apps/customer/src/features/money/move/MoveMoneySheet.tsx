@@ -98,7 +98,7 @@ import {
   type WithdrawAsk,
   type WithdrawWay,
 } from './move-flow';
-import { arrivesIn, known, wayFees, wayName } from './way-words';
+import { arrivesIn, known, wayCost, wayFees, wayName } from './way-words';
 import {
   askSpending,
   sendFromSpending,
@@ -877,8 +877,8 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
                   arrivesIn(w.arrivalSeconds, t),
                   ...(w.chainId !== null && hides(w.chainId) ? [t('Way hidden short')] : []),
                 ].join(' · ')}
-                value={known(w.fees.networkFee, venueCoin, t)}
-                note={t('Line network fee')}
+                value={wayCost(w, venueCoin, t).value}
+                note={wayCost(w, venueCoin, t).label}
                 chevron
                 onPress={() => {
                   setWayChosen(w.id);
@@ -1510,6 +1510,8 @@ function CopyReference({ text, t }: { text: string; t: T }) {
 
 const shortReference = (text: string) => (text.startsWith('0x') && text.length > 14 ? shortAddress(text) : text);
 
+const MARKS = { done: 'check', waiting: 'clock', plain: 'alert' } as const;
+
 function MoveReceipt({
   done,
   chainId,
@@ -1678,6 +1680,7 @@ function MoveReceipt({
     >
       <Receipt
         title={title}
+        mark={MARKS[tone]}
         hero={
           <div className="app-hero app-num">
             <Amount value={amount} decimals={Math.max(MOVE_PLACES, (amount.split('.')[1] ?? '').length)} currency={asset} />

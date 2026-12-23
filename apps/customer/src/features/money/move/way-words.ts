@@ -22,6 +22,15 @@ export function wayName(way: WithdrawWay, t: T): string {
   return way.network ? t('Way standing', { network: way.network }) : t('Way standing unnamed');
 }
 
+/** Everything this way costs in one figure, to choose by: a small network fee says little beside a fee that comes on top of it. */
+export function wayCost(way: WithdrawWay, asset: string, t: T): { label: string; value: string } {
+  const row = feeRow(way.fees);
+  const label = row.label === 'both' ? t('Line fees') : t('Line network fee');
+  if (row.amount === null) return { label, value: t('Line not known') };
+  const amount = `${num.exactPrice(row.amount)} ${asset}`;
+  return { label, value: way.sendFee ? t('Line up to', { amount }) : amount };
+}
+
 /** What this way costs, each part on its own line: out of what arrives, once for a new account, and with every send. */
 export function wayFees(way: WithdrawWay, fees: Fees, asset: string, t: T): { label: string; value: string }[] {
   if (!way.route) {

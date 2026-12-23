@@ -250,6 +250,7 @@ it('a wallet that doesn’t show Arbitrum gets a network it does show, and a pla
   expect(sheet.host.querySelector('[data-testid="move-way-hidden"]')).toBeNull();
   await sheet.press(/^Base Sepolia$/);
   expect(sheet.host.querySelector('[data-way="421614"]')?.textContent).toContain('Your wallet doesn’t show it');
+  expect(sheet.host.querySelector('[data-way="84532"]')?.textContent).toContain('Up to 0.21 USDC');
   await sheet.press(/^Arbitrum Sepolia(?!, standard)/);
   expect(sheet.line('Network')).toBe('Arbitrum Sepolia');
   expect(sheet.host.querySelector('[data-testid="move-way-hidden"]')?.textContent).toContain('Phantom doesn’t show Arbitrum Sepolia');

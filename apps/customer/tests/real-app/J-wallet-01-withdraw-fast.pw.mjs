@@ -83,7 +83,10 @@ test('Withdraw takes the fast way: TEST 100 of 1,000 USDC, with its network, fee
   await picture('the fast way before signing');
   await sheet.getByRole('button', { name: 'TEST chain', exact: true }).click();
   const other = page.locator('[data-way="421614"]').getByRole('button');
-  await expect(other).toBeVisible();
+  await expect(other).toContainText('Up to 0.31 USDC');
+  await expect(page.locator('[data-way="standing"]'), 'the standard way names all it costs, not only the network’s part').toContainText(
+    '1.25 USDC',
+  );
   await picture('the networks to choose from');
   await other.click();
   await expect(sheet).toContainText('99.70 USDC');
