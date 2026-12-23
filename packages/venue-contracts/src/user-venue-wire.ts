@@ -262,7 +262,7 @@ function decode(value: unknown, key: string | null, parent: string | null): unkn
         return parseAmount(value);
       } catch (err) {
         if (key === 'value' && (parent === null || !MONEY_VALUE_PARENTS.has(parent))) return value;
-        throw new VenueWireError(`${key}: ${(err as Error).message}`);
+        throw new VenueWireError(`${key}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     return value;
