@@ -164,7 +164,10 @@ console.log('local-test-stack: 6 refusal checks passed');
 }
 
 {
-  const { liveTestNetworkRefusal, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
+  const { liveTestNetworkRefusal, practiceNoStart, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
+  assert.equal(practiceNoStart().length, 2, 'our builder address and our own wallet get no practice money');
+  for (const address of practiceNoStart())
+    assert.match(address, /^0x[0-9a-fA-F]{40}$/, 'the exchange knows an account by its bare address');
   assert.equal(userVenueKind(undefined), null, 'unset starts no venue');
   for (const raw of [undefined, '', 'off', 'yes', '1', 'true', ' on-ish ']) {
     const env = raw === undefined ? {} : { LOCAL_STACK_LIVE_TEST_NETWORK: raw };

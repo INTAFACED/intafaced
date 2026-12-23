@@ -293,11 +293,10 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file }) {
   return started;
 }
 
-/** Our own addresses, which the stack's jobs read, never get a person's practice money. */
-function practiceNoStart() {
-  const { values } = loadProfile();
-  return ['TRADE_USER_VENUE_BUILDER_ADDRESS', 'TRADE_OWN_FUNDS_WALLET'].flatMap((name) =>
-    values[name]?.value ? [values[name].value] : [],
+/** Our own addresses, which the stack's jobs read, never get a person's practice money. A wallet's setting names it as `<wallet>=<address>`. */
+export function practiceNoStart({ values } = loadProfile()) {
+  return ['TRADE_USER_VENUE_BUILDER_ADDRESS', 'TRADE_OWN_FUNDS_WALLET'].flatMap(
+    (name) => /0x[0-9a-fA-F]{40}$/.exec(values[name]?.value ?? '') ?? [],
   );
 }
 
