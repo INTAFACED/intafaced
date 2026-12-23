@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { verifyAccessToken } from '@intafaced/auth';
 import type { Context, SamePersonActionType } from '@intafaced/contracts';
+import { agentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
 import { doorForScope } from '@intafaced/contracts/customer-step-up';
 import {
   DEVICE_KEY_STEP_UP_PURPOSE,
@@ -93,6 +94,11 @@ const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>>
     keyId: '55555555-5555-4555-8555-555555555555',
     accountId: '33333333-3333-4333-8333-333333333333',
   },
+  'trade.step_up.venue.agentLimits': agentLimitsStepUpFields(
+    '33333333-3333-4333-8333-333333333333',
+    { cap: '200', maxDailyLoss: '25' },
+    { maxDailyLoss: '50' },
+  ),
   'identity.step_up.trusted_device_approve': { flowId: '66666666-6666-4666-8666-666666666666' },
   'identity.step_up.recovery_key_change': { change: 'add', target: 'a'.repeat(64), clientRequestId: 'r-1' },
 };

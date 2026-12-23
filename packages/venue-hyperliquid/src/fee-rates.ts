@@ -1,5 +1,5 @@
 import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
+import { ACCOUNT_RATE_TERMS, marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
 import { rateToBps } from './wire.js';
 import type { Json } from './wire-json.js';
 
@@ -7,6 +7,10 @@ const ONE = parseAmount('1');
 const TWO = parseAmount('2');
 const GROWTH_MODE_TIMES = parseAmount('0.1');
 const MAX_DEPLOYER_FEE_SCALE = parseAmount('10');
+const QUOTE_PAIR_TERMS: UserVenueFeeTerms = { feeTimes: parseAmount('0.2'), rebateTimes: parseAmount('0.2') };
+// External: the venue charges a pair quoted in an "aligned" coin less, and no endpoint says which coins are. These aren't: each is also
+// issued outside Hyperliquid, which the aligned-quote-assets page rules out, and public fills paid the whole rate (both 23 Dec 2026).
+const QUOTES_NOT_ALIGNED: ReadonlySet<string> = new Set(['USDC', 'USDT0', 'USDE']);
 
 function decimalOf(raw: Json | undefined): Amount | null {
   if (typeof raw !== 'string') return null;
@@ -32,6 +36,19 @@ export function deployedMarketTerms(market: { readonly [key: string]: Json }): M
   const growth = mode === 'enabled' ? GROWTH_MODE_TIMES : ONE;
   const deployed = compare(scale, ONE) < 0 ? add(ONE, scale) : mul(scale, TWO, 'ceil');
   return { known: true, value: { feeTimes: mul(growth, deployed, 'ceil'), rebateTimes: growth } };
+}
+
+/**
+ * External: what a spot pair charges of the account's spot rate. A pair of two quote coins (USDE/USDC) charges a fifth, on a fee and on a
+ * rebate (`isStablePair` in the same formula, and the fees of public fills on both networks, 23 Dec 2026). A coin counts as a quote coin
+ * once a listed pair is quoted in it: the venue has no field for it, so one that quotes no pair yet can't be told from any other coin.
+ */
+export function spotPairTerms(
+  { base, quote }: { readonly base: string; readonly quote: string },
+  quotes: ReadonlySet<string>,
+): MaybeKnown<UserVenueFeeTerms> {
+  if (!QUOTES_NOT_ALIGNED.has(quote)) return { known: false };
+  return { known: true, value: quotes.has(base) ? QUOTE_PAIR_TERMS : ACCOUNT_RATE_TERMS };
 }
 
 /**
