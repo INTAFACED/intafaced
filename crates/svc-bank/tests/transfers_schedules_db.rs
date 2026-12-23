@@ -780,6 +780,21 @@ fn fires_once_even_when_eight_runs_race_each_other() {
 }
 
 #[test]
+fn a_cancelled_standing_order_sends_nothing_more_and_cannot_be_cancelled_again() {
+    let Some(b) = bank() else { return };
+    let (_, rent, id) = standing_order(&b, "100", "monthly", "2026-01-01T09:00:00Z");
+    b.money().fund(USER_A, None, "USDT", "1000");
+    cancel(&b, USER_A, &id).ok();
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.money().pot(&rent), "0");
+    assert_eq!(cancel(&b, USER_A, &id).code(), "bank.schedule_inactive");
+    assert_eq!(
+        cancel(&b, USER_A, &uuid()).code(),
+        "bank.schedule_not_found"
+    );
+}
+
+#[test]
 fn one_schedule_that_throws_mid_drive_does_not_stop_every_other_standing_order_on_the_pass() {
     let Some(b) = bank() else { return };
     let main_a = primary(&b, USER_A, "USDT");
@@ -1964,6 +1979,27 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
     assert_eq!(b.money().available(USER_A), "100");
     let ex = executions(&b, &id);
     assert_eq!(text(&ex[0], "status"), "rejected");
+}
+
+#[test]
+fn a_standing_order_to_another_person_pays_nothing_while_its_sender_is_frozen() {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let a = primary(&b, USER_A, "USDT");
+    primary(&b, USER_B, "USDT");
+    b.money().fund(USER_A, None, "USDT", "100");
+    set_now(at("2026-01-01T08:00:00Z"));
+    let id = schedule_to_user(&b, &a, USER_B, "25");
+    b.identity.0.set_status(USER_A, RecipientStatus::Frozen);
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    let ex = executions(&b, &id);
+    assert_eq!(
+        (text(&ex[0], "status"), text(&ex[0], "rejectionCode")),
+        ("rejected".to_owned(), "bank.sender_cannot_send".to_owned())
+    );
+    assert_eq!(b.money().available(USER_A), "100");
+    assert_eq!(b.money().available(USER_B), "0");
+    assert_eq!(b.money().posts(), 0);
 }
 
 #[test]

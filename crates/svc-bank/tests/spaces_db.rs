@@ -1158,6 +1158,37 @@ fn a_call_with_no_profile_or_personal_is_the_personal_account_as_before() {
 }
 
 #[test]
+fn a_business_its_owner_holds_shows_no_personal_money_as_company_money() {
+    let Some(db) = db() else { return };
+    let ledger = Book::default();
+    ledger.fund(ADA, "USDT", "100");
+    business(&db, ADA_CO, "Ada TEST Studio", ADA);
+    let b = bank(&db, &ledger, &profiled());
+    currencies(&b, ADA);
+    let before = footprint(&db);
+    for (path, rest) in [
+        ("currencies.list", ""),
+        ("currencies.add", r#""assetId":"USDC","#),
+    ] {
+        let a = call(
+            &b,
+            ADA,
+            path,
+            &with_profile(&format!("business:{ADA_CO}"), rest),
+        );
+        assert_eq!(
+            (a.trpc(), a.code()),
+            (
+                "PRECONDITION_FAILED".to_owned(),
+                "bank.company_account_unwired".to_owned()
+            ),
+            "{path}"
+        );
+    }
+    assert_eq!(footprint(&db), before);
+}
+
+#[test]
 fn a_profile_the_caller_does_not_hold_is_refused_with_one_answer_and_no_side_effect() {
     let Some(db) = db() else { return };
     let ledger = Book::default();

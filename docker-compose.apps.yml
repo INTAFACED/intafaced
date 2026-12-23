@@ -1068,9 +1068,7 @@ services:
       <<: *healthcheck
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4009/health']
     depends_on:
-      # `nats` is now required. svc-bank owns INTAFACED_BANK and creates it at
-      # boot — the stream has never existed, so svc-notify's consumer
-      # parks on it.
+      # svc-bank owns the INTAFACED_BANK stream and creates it at boot; svc-notify's consumers wait for it.
       <<: *needs-bus
       postgres:
         condition: service_healthy

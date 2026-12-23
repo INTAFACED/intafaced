@@ -239,6 +239,9 @@ fn a_capture_above_the_authorised_amount_is_refused_by_the_partner_and_one_withi
         )]
     );
     assert_eq!(figures(&k, &c), pair("60", "40"));
+    let nothing = capture(&k, &c, "jb14-over", "0").code();
+    assert_eq!(nothing, "bank.card_capture_exceeds_authorization");
+    assert_eq!(figures(&k, &c), pair("60", "40"));
     let ok = capture(&k, &c, "jb14-over", "40").ok();
     assert_eq!(text(&ok, "captured"), "40");
     assert_eq!(text(&ok, "returned"), "0");

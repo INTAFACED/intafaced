@@ -47,6 +47,7 @@ const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const PAYER: &str = "59999999-9999-4999-8999-999999999999";
 const RW: &[&str] = &["bank:read", "bank:write"];
 const DAY: i64 = 24 * 60 * 60 * 1000;
+const HOUR: i64 = 60 * 60 * 1000;
 const TERM_DAYS: i64 = 30;
 
 fn amt(s: &str) -> Amount {
@@ -910,6 +911,50 @@ fn the_rate_table_is_append_only_an_edit_or_a_delete_raises() {
 }
 
 #[test]
+fn a_saving_that_unbonds_asks_first_waits_out_its_days_and_nothing_pays_it_back_from_our_own_books()
+{
+    let Some(b) = bank() else { return };
+    let t = staking();
+    new_pool(&b, &t);
+    let id = uuid();
+    b.saving(&t.pool_id, CUSTOMER, "1000", &id, plus(now(), -3 * DAY));
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.unbond_not_confirmed"
+    );
+    assert_eq!(
+        s(&positions(&b, CUSTOMER, Some(&t.pool_id))[0], "staking"),
+        "staked"
+    );
+
+    let asked = now();
+    let unbonding = withdraw_door(&b, CUSTOMER, &id, Some(true)).ok();
+    assert_eq!(s(&unbonding, "status"), "unbonding");
+    let until = at(&s(&unbonding, "unbondsAt"));
+    assert!((7 * DAY..=7 * DAY + HOUR).contains(&(until.0 - asked.0)));
+    assert_eq!(withdraw_door(&b, CUSTOMER, &id, Some(true)).ok(), unbonding);
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.position_unbonding"
+    );
+
+    b.sql(&format!(
+        "UPDATE bank.earn_positions SET unbonding_started_at = unbonding_started_at - interval '7 days 1 minute', \
+         unbonds_at = unbonds_at - interval '7 days 1 minute' WHERE id = '{id}'"
+    ));
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.no_partner_bank"
+    );
+    assert_eq!(
+        b.rows(&format!(
+            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
+        )),
+        vec![vec![Some("active".to_owned())]]
+    );
+}
+
+#[test]
 fn a_closed_pool_refuses_a_deposit_with_bank_pool_closed_and_nothing_changes() {
     let Some(b) = bank() else { return };
     let t = staking();
@@ -954,6 +999,15 @@ fn a_fixed_term_saving_shows_its_lock_date_refuses_an_early_take_back_with_the_d
         early.message().contains(&matures.iso()),
         "{}",
         early.message()
+    );
+
+    b.sql(&format!(
+        "UPDATE bank.earn_positions SET opened_at = opened_at - interval '31 days', \
+         matures_at = matures_at - interval '31 days' WHERE id = '{id}'"
+    ));
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.no_partner_bank"
     );
 }
 

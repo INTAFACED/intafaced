@@ -149,16 +149,13 @@ fn procedure_status(code: &str) -> &'static str {
     match code {
         "bank.transfer_message_conflict"
         | "bank.activity_note_conflict"
-        | "bank.activity_dispute_conflict"
-        | "bank.activity_dispute_exists"
         | "bank.activity_filter_conflict" => "CONFLICT",
-        "bank.activity_not_found" | "bank.statement_job_not_found" => "NOT_FOUND",
+        "bank.activity_not_found" => "NOT_FOUND",
         "bank.activity_lookup_bounded"
         | "portfolio.entries_do_not_sum"
         | "bank.statement_pdf_one_month"
         | "bank.statement_too_large"
         | "bank.statement_balances_unavailable"
-        | "bank.statement_job_not_ready"
         | "rail.bank"
         | "vendor.tax" => "PRECONDITION_FAILED",
         "bank.statement_unavailable" | "bank.statement_jobs_unset" => "SERVICE_UNAVAILABLE",

@@ -25,7 +25,7 @@ use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::earn::{self};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::partner::{AccountRef, TestPartner};
+use svc_bank::partner::{AccountRef, MoveRequest, TestPartner};
 use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::{self, Rules};
@@ -527,6 +527,48 @@ fn where_the_partner_bank_holds_the_money_moves_the_spare_change_as_one_partner_
     );
     call(&b, USER_A, "testPartner.set", r#"{"custody":"off"}"#).ok();
     assert_eq!(b.at_partner(USER_A, Some(&holiday)), "1.2");
+}
+
+#[test]
+fn a_round_up_whose_answer_got_lost_settles_once_on_a_retry_and_another_move_under_its_key_is_never_taken_for_it()
+ {
+    let Some(b) = bank() else { return };
+    b.money().fund(USER_A, None, "USDT", "10");
+    let holiday = b.space(USER_A, "TEST holiday", "USDT");
+    let rule = s(&round_up_into(&b, &holiday).ok(), "id");
+    let auth = uuid();
+    b.money().lose_next_reply(USER_A);
+    assert_eq!(b.capture(USER_A, &auth, "4.30").status(), "refused");
+    assert_eq!(b.capture(USER_A, &auth, "4.30").status(), "settled");
+    assert_eq!(b.money().pot(&holiday), "0.7");
+    assert_eq!(b.money().available(USER_A), "9.3");
+
+    let other = uuid();
+    let main = AccountRef::main(USER_A, "USDT");
+    let pot = AccountRef {
+        space_id: Some(holiday.clone()),
+        ..main.clone()
+    };
+    b.partner()
+        .lock()
+        .move_raw(
+            &MoveRequest {
+                key: format!("bank.transfer.own:roundup:{rule}:{other}:0"),
+                from: main,
+                to: pot,
+                amount: amt("0.1"),
+                payees: None,
+            },
+            now(),
+        )
+        .unwrap();
+    let odd = b.capture(USER_A, &other, "4.30");
+    assert_eq!(
+        (odd.status(), reason(&odd)),
+        ("refused", "bank.ledger_outcome_unknown")
+    );
+    assert_eq!(b.money().pot(&holiday), "0.8");
+    assert_eq!(b.money().available(USER_A), "9.2");
 }
 
 #[test]

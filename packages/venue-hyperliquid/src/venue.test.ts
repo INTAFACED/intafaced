@@ -1213,6 +1213,21 @@ describe('preview reads the venue and sends nothing', () => {
     expect(p.fill).toEqual({ known: false });
   });
 
+  // Catches: the fee of the part the book shows given as the fee of the order, half of it here; both are valid amounts.
+  it.each([
+    ['a market order', { type: 'market', timeInForce: 'IOC' }],
+    ['a limit order that never rests', { timeInForce: 'IOC' }],
+  ] as const)('%s larger than the book shows is charged for whole, the rest at its worst price', async (_name, asked) => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([], [['2000', '1']]);
+    const whole = order({ ...asked, amount: a('2'), price: a('2010'), builderFee: { builder: BUILDER, feeBps: a('0.5') } });
+    const p = (await venueWith(fake).preview(account, whole)).value;
+    const fee = (amount: string) => ({ known: true, value: { asset: 'USDC-PERP', amount: a(amount) } });
+    // 4,010 in all: 1 at 2,000 and 1 at 2,010.
+    expect([p.venueFee, p.builderFee]).toEqual([fee('1.8045'), fee('0.2005')]);
+  });
+
   it('a spot buy locks its quote notional and pays the fee in the base it receives; an unpublished rate is not known', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => ({});
