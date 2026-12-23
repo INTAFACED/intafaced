@@ -337,6 +337,8 @@ const en = {
   receiveCopied: 'Copied.',
   homeCopied: 'Copied',
   homeSend: 'Send only {coins} on {network}.',
+  homeSendReading: 'Checking {network}…',
+  homeSendUnread: '{network} can’t be read here just now, so don’t send anything there yet.',
   homeElse: 'Another coin or network may not show up here, and could be lost.',
   receiveCopyFailed: 'This browser did not allow copying. Select the address and copy it.',
   qrFailed: 'The code could not be drawn. Share the address as text.',

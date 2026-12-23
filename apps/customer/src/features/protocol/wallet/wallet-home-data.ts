@@ -132,42 +132,38 @@ function heldOf(
   };
 }
 
-/** One network Receive may name, and the coins to send there. */
-export interface ReceiveOn {
-  chainId: number;
-  network: string;
-  coins: string[];
-}
+/** One network of this wallet, and the coins to send there: only once it answered, because a coin nothing reads doesn't show up here. */
+export type ReceiveOn = { chainId: number; network: string } & ({ state: 'reading' | 'unread' } | { state: 'read'; coins: string[] });
 
 /**
- * What can be sent to this wallet so that it shows up here: on each network its own coin and the venue's, which are always read there,
- * then what the wallet holds there. Anyone can open a pool with a token of any name, so a pool's token is named only once it is held,
- * and with its contract when another coin has that name. A network nothing here can read is left out, except the venue's: the app
- * offers to switch to it.
+ * On each network its own coin and the venue's, unless the read just now said that one couldn't be read, then what the wallet holds.
+ * Anyone can open a pool with a token of any name, so a pool's token is named only once it is held, and with its contract when
+ * another coin has that name.
  */
 export function receivesOn(
   networks: readonly WalletNetwork[],
   deposit: VenueDepositRoute | null,
   payouts?: readonly VenueWithdrawalNetwork[],
 ): ReceiveOn[] {
-  return networks
-    .filter(({ asked }, at) => at === 0 || asked)
-    .map(({ chainId, name, data }) => {
-      const ours = walletTokens(nativeCurrency(chainId), { status: 'failed' }, { chainId, deposit, payouts }) ?? [];
-      const first = [...ours.filter(({ address }) => address !== null), ...ours.filter(({ address }) => address === null)];
-      const named = (symbol: string, address: string | null) => ({ address: address ?? '', name: marketName(symbol) });
-      const known = first.map(({ symbol, address }) => named(symbol, address));
-      const held = (data?.ok ? data.rows : [])
+  return networks.map(({ chainId, name: network, data, asked }) => {
+    if (!data?.ok) return { chainId, network, state: asked && data === null ? 'reading' : 'unread' };
+    const holds = (address: string | null) => data.rows.some((row) => row.token === address || sameAddress(row.token, address));
+    const ours = walletTokens(nativeCurrency(chainId), { status: 'failed' }, { chainId, deposit, payouts }) ?? [];
+    const read = ours.filter(({ address, symbol }) => holds(address) || !data.unread.includes(symbol));
+    const named = (symbol: string, address: string | null) => ({ address: address ?? '', name: marketName(symbol) });
+    const all = [
+      ...ours.map(({ symbol, address }) => named(symbol, address)),
+      ...data.rows
         .filter(({ token }) => token !== null && !ours.some(({ address }) => sameAddress(address, token)))
-        .map(({ symbol, token }) => named(symbol, token));
-      const all = [...known, ...held];
-      return {
-        chainId,
-        network: name,
-        coins: [...new Set([...known.map((coin) => coin.name), ...held.map((coin) => tokenLabel(coin, all))])],
-      };
-    })
-    .filter(({ coins }) => coins.length > 0);
+        .map(({ symbol, token }) => named(symbol, token)),
+    ];
+    const coins = [
+      ...read.filter(({ address }) => address !== null).map(({ symbol }) => marketName(symbol)),
+      ...read.filter(({ address }) => address === null).map(({ symbol }) => marketName(symbol)),
+      ...all.slice(ours.length).map((coin) => tokenLabel(coin, all)),
+    ];
+    return coins.length > 0 ? { chainId, network, state: 'read', coins: [...new Set(coins)] } : { chainId, network, state: 'unread' };
+  });
 }
 
 function usePerpBid(asset: string, venueOn: boolean): string | null {

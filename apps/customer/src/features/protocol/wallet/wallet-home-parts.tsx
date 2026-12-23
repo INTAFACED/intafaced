@@ -393,7 +393,14 @@ export function ReceiveLines({ receives, draw }: { receives: readonly ReceiveOn[
   const or = new Intl.ListFormat(languageFor('homeSend'), { type: 'disjunction' });
   return (
     <>
-      {receives.map(({ chainId, network, coins }) => draw(String(chainId), t('homeSend', { coins: or.format(coins), network })))}
+      {receives.map((on) =>
+        draw(
+          String(on.chainId),
+          on.state === 'read'
+            ? t('homeSend', { coins: or.format(on.coins), network: on.network })
+            : t(on.state === 'reading' ? 'homeSendReading' : 'homeSendUnread', { network: on.network }),
+        ),
+      )}
       {draw('else', t('homeElse'))}
     </>
   );

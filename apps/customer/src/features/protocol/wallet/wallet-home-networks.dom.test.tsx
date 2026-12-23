@@ -112,22 +112,27 @@ async function open(product: 'desktop' | 'phone', onVenue: unknown, onApp: unkno
   };
 }
 
-// Catches: the coin a withdrawal arrives as on Base Sepolia left out, one coin named twice because it has two contracts, or a network
-// named that nothing can read for a browser wallet (#16811). Each is a list of strings like the right one.
-it('Receive takes the coins of the venue’s own settings, and leaves out a network nothing can read', () => {
-  const deposit = { chainId: VENUE_CHAIN, token: TOKEN, tokenDecimals: 6, asset: 'USDC-PERP' } as never;
+// Catches: Receive naming a coin the chain just said can't be read, which is what the beta did with USDC on Base Sepolia, a coin
+// named twice because it has two contracts, or a network named that nothing can read (#16811). Each is a list of strings like the right one.
+it('Receive names the venue’s coins only where they were read, and no coin on a network that wasn’t', () => {
+  const [bridge, circle, onBase] = [TOKEN, '0x00000000000000000000000000000000000000c2', '0x00000000000000000000000000000000000000c3'];
+  const deposit = { chainId: VENUE_CHAIN, token: bridge, tokenDecimals: 6, asset: 'USDC-PERP' } as never;
   const pays = (chainId: number, network: string, token: string) => ({ chainId, network, token, tokenDecimals: 6 });
-  const payouts = [
-    pays(VENUE_CHAIN, 'Arbitrum Sepolia', '0x00000000000000000000000000000000000000c2'),
-    pays(APP_CHAIN_ID, 'Base Sepolia', '0x00000000000000000000000000000000000000c3'),
-  ];
-  const on = (chainId: number, name: string, asked = true) => ({ chainId, name, asked, data: null, unlisted: false });
-  const named = (asked: boolean) =>
-    receivesOn([on(VENUE_CHAIN, 'Arbitrum Sepolia'), on(APP_CHAIN_ID, 'Base Sepolia', asked)], deposit, payouts).map(
-      ({ network, coins }) => `${network}: ${coins.join(' ')}`,
-    );
-  expect(named(true)).toEqual(['Arbitrum Sepolia: USDC ETH', 'Base Sepolia: USDC ETH']);
-  expect(named(false)).toEqual(['Arbitrum Sepolia: USDC ETH']);
+  const payouts = [pays(VENUE_CHAIN, 'Arbitrum Sepolia', circle!), pays(APP_CHAIN_ID, 'Base Sepolia', onBase!)];
+  const base = (data: unknown, asked = true) => {
+    const venue = { chainId: VENUE_CHAIN, name: 'Arbitrum Sepolia', asked: true, unlisted: false, data: holds(VENUE_CHAIN, []) as never };
+    const app = { chainId: APP_CHAIN_ID, name: 'Base Sepolia', asked, unlisted: false, data: data as never };
+    const [first, second] = receivesOn([venue, app], deposit, payouts);
+    expect(first).toMatchObject({ network: 'Arbitrum Sepolia', state: 'read', coins: ['USDC', 'ETH'] });
+    return second!.state === 'read' ? second!.coins : second!.state;
+  };
+  const rows = [{ symbol: 'TESTUSD', token: '0xe1', amount: '200' }];
+  expect(base(holds(APP_CHAIN_ID, rows))).toEqual(['USDC', 'ETH', 'TESTUSD']);
+  expect(base({ ...holds(APP_CHAIN_ID, rows), unread: ['USDC'] })).toEqual(['ETH', 'TESTUSD']);
+  expect(base({ ...holds(APP_CHAIN_ID, [{ symbol: 'USDC', token: onBase!, amount: '7' }]), unread: ['ETH'] })).toEqual(['USDC']);
+  expect(base(null)).toBe('reading');
+  expect(base(null, false)).toBe('unread');
+  expect(base(DOWN)).toBe('unread');
 });
 
 describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both networks of the wallet (#16539)', (product) => {
@@ -185,12 +190,12 @@ describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both n
 
   // Catches: a coin still named on a network that didn't answer, or an empty wallet told to receive one that was never read.
   it.each([
-    ['is empty', holds(APP_CHAIN_ID, [])],
-    ['didn’t answer', DOWN],
-  ])('Receive names only ETH on Base Sepolia while the wallet there %s', async (_state, onApp) => {
+    ['is empty', holds(APP_CHAIN_ID, []), 'Send only ETH on Base Sepolia.'],
+    ['didn’t answer', DOWN, 'Base Sepolia can’t be read here just now, so don’t send anything there yet.'],
+  ])('Receive says what to send on Base Sepolia while the wallet there %s', async (_state, onApp, line) => {
     const { receive } = await open(product, holds(VENUE_CHAIN, []), onApp);
     expect(receive).toContain('Send only USDC or ETH on Arbitrum Sepolia.');
-    expect(receive).toContain('Send only ETH on Base Sepolia.');
+    expect(receive).toContain(line);
     expect(receive).not.toContain('TESTUSD');
   });
 
