@@ -109,6 +109,13 @@ function shareOf(percent: number, was: Dec | null, now: Dec | null): Dec {
   return str((agreed * ONE + size - 1n) / size);
 }
 
+/** Is this more than was agreed? `size`: what a review would really close. A size that nobody can name counts as more. */
+export function isMore(plan: Extract<WaitPlan, { do: 'close' }>, was: Dec | null, size: Dec | null | undefined): boolean {
+  const [then, closes] = [dec(was), dec(size)];
+  const share = ratio(BigInt(plan.percent) * ONE, HUNDRED);
+  return then === null || closes === null || share === null || closes > times(then, share);
+}
+
 /** The order as the one review takes it. `now`: what the account holds in that market. */
 export function draftOf(plan: WaitPlan, was: Dec | null, now: Held | null): Draft {
   if (plan.do === 'close')

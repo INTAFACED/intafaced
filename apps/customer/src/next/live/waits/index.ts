@@ -19,7 +19,7 @@ import type { Wait, WaitAsk, WaitLook, Waits } from '../../plug/waits';
 import { clock } from '../orders/words';
 import type { Look, Mine } from '../say/seen';
 import { live, map, type Answer, type Get, type Store } from '../store';
-import { draftOf, no, stillThere, toKeep, whenOf, type Held } from './plan';
+import { draftOf, isMore, no, stillThere, toKeep, whenOf, type Held } from './plan';
 import { readWait } from './read';
 import { actWords, came, waitsFor } from './words';
 
@@ -79,7 +79,7 @@ export function createWaits(deps: WaitsDeps) {
   const isOthers = ({ wait }: WaitRow): boolean => wait.owner !== null && wait.owner !== owner()?.toLowerCase();
   const others = ({ wait }: WaitRow): string => `It was written for another wallet, ${short(wait.owner ?? '')}. Connect that one first.`;
 
-  function whyOf(row: WaitRow, state: Wait['state'], now: number): string | null {
+  function whyOf(row: WaitRow, state: Wait['state'], now: number, held: readonly Held[] | null): string | null {
     const { wait, expiresAt } = row;
     if (state === 'over') {
       if (row.status === 'stopped') return 'It was stopped, so it asks nothing.';
@@ -89,7 +89,7 @@ export function createWaits(deps: WaitsDeps) {
         : `Its time was over at ${clock(expiresAt ?? now)}, and it hadn’t happened.`;
     }
     if (isOthers(row)) return others(row);
-    if (state === 'ready') return null;
+    if (state === 'ready') return stillThere(wait.plan, held) === undefined ? 'Your position is still being read.' : null;
     const since = behindSince(row, now);
     return since && `Nobody has looked since ${clock(since)}. The next look also reads back what happened in between.`;
   }
@@ -127,7 +127,7 @@ export function createWaits(deps: WaitsDeps) {
       happened: fired
         ? { at: Date.parse(fired.at), price: fired.price, words: came(row.marketId, when, fired.price), late: Boolean(fired.late) }
         : null,
-      why: whyOf(row, state, now),
+      why: whyOf(row, state, now, held),
       closes: state === 'waiting' ? decidesAt(row, now) : null,
       does: state === 'over' || !mine ? null : state === 'ready' ? preview(draft) : previewAt(draft, row.marketId, row.targetPrice),
     };
@@ -207,7 +207,7 @@ export function createWaits(deps: WaitsDeps) {
   }
 
   /** Why this waiting order can't be carried out now. Read from the service itself, not from what a screen remembers. */
-  async function stopped(id: string, draft: Draft): Promise<Refused | null> {
+  async function asking(id: string, draft: Draft): Promise<WaitRow | Refused> {
     const answer = await listAlerts(api());
     if (!answer.ok)
       return no('unread', 'What waits can’t be read right now, so we can’t tell whether this one is still yours to send. Try again.');
@@ -221,17 +221,32 @@ export function createWaits(deps: WaitsDeps) {
       return no('changed', 'This is about another market than the one that waited.');
     const there = stillThere(plan, holds(plan.symbol) ?? null);
     if (there === undefined) return no('account', 'Your position can’t be read right now. Try again in a moment.');
-    return there ? null : no('gone', GONE);
+    return there ? row : no('gone', GONE);
+  }
+
+  /**
+   * A close that waited takes no more than was agreed, by the amount its review really fixed. The list may have been drawn from an older
+   * size, or before any size was known, so its share isn't trusted: when it comes to more, it is worked out again from the size just read.
+   */
+  async function capped(id: string, { wait: { plan, held } }: WaitRow, first: Reviewed): Promise<Reviewed | Refused> {
+    if (plan.do !== 'close' || !isMore(plan, held, first.preview.size)) return first;
+    const now = holds(plan.symbol)?.find((one) => one.market === plan.symbol) ?? null;
+    if (!now) return no('account', 'Your position can’t be read right now. Try again in a moment.');
+    const second = await deps.review({ ...draftOf(plan, held, now), wait: id });
+    if ('refused' in second || !isMore(plan, held, second.preview.size)) return second;
+    return no('more', 'Your position is changing, and this would close more than you agreed. Nothing was sent. Try again in a moment.');
   }
 
   /** The one review. For a waiting order it is also the moment that one is used up: here, once, in whichever tab was first. */
   async function review(draft: Draft): Promise<Reviewed | Refused> {
     const id = draft.wait;
-    const reviewed = await deps.review(draft);
-    if (id === undefined || 'refused' in reviewed) return reviewed;
+    const first = await deps.review(draft);
+    if (id === undefined || 'refused' in first) return first;
     return locks.request(`if.next.wait.${id}`, async (): Promise<Reviewed | Refused> => {
-      const why = await stopped(id, draft);
-      if (why) return why;
+      const row = await asking(id, draft);
+      if ('refused' in row) return row;
+      const reviewed = await capped(id, row, first);
+      if ('refused' in reviewed) return reviewed;
       if (opened.has(id)) return reviewed;
       const answer = await answerWait(api(), id, 'opened');
       if (!answer.ok)

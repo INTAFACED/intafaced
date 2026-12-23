@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceAlert } from '../../../features/notifications/screen/notify-api';
 import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } from '../../plug';
 import type { Wait } from '../../plug/waits';
+import { dec, str, times } from '../../../data/decimal';
 import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
@@ -31,6 +32,9 @@ const long = (size: string): Held => ({ market: 'BTC-PERP', side: 'long', size }
 const accepted: Outcome = { result: 'accepted', filled: '0.125', price: '43990', orders: ['0x1'], protected: true };
 const at = (ms: number) => new Date(ms).toISOString();
 
+const closes = (share: string, held: readonly Held[] | null): string | null =>
+  held?.[0] ? str(times(dec(share)!, dec(held[0].size)!)) : null;
+
 /** Our service with its rows, and as many pages of the app as a test wants. Every request it gets is written down. */
 function world() {
   const state = {
@@ -42,7 +46,17 @@ function world() {
     owner: MINE as string | null,
     user: 'u1' as string | null,
     held: [long('0.25')] as readonly Held[] | null,
-    review: (draft: Draft): Reviewed | Refused => ({ id: 'r', draft, words: '', until: 0, preview: {} as Preview }) as Reviewed,
+    /** What the exchange says when a review asks it, where the list still shows something older. */
+    exchange: null as readonly Held[] | null,
+    /** As the engine: a close is an amount, by what the exchange holds now. */
+    review: (draft: Draft): Reviewed | Refused =>
+      ({
+        id: 'r',
+        draft,
+        words: '',
+        until: 0,
+        preview: { size: draft.do === 'close' ? closes(draft.share, state.exchange ?? state.held) : null } as Preview,
+      }) as Reviewed,
     reviews: 0,
     outcome: accepted,
     sent: [] as Draft[],
@@ -138,7 +152,7 @@ function world() {
       positions: store((): Known<readonly Held[]> =>
         state.held ? { is: 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
       ),
-      holds: () => state.held ?? undefined,
+      holds: () => state.exchange ?? state.held ?? undefined,
       preview: () => ({ problems: [] }) as never,
       previewAt: () => ({ problems: [] }) as never,
       review: async (draft) => {
@@ -439,6 +453,43 @@ describe('when its moment comes', () => {
     expect(listed(tab)[0]!.draft).toMatchObject({ share: '0.125' });
     state.held = [long('0.1')];
     expect(listed(tab)[0]!.draft).toMatchObject({ share: '0.5' });
+  });
+
+  // Catches: half of 1 BTC sold where half of 0.25 was agreed, because the list was drawn before the position was read, or from its old size.
+  it.each<[string, readonly Held[] | null, string]>([
+    ['wasn’t read yet', null, '0.5'],
+    ['is the old one', [long('0.25')], '0.5'],
+  ])('closes no more than was agreed when the size on the page %s', async (_what, shown, share) => {
+    const { state, page, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    state.held = shown;
+    state.exchange = [long('1')];
+    const waited = listed(tab)[0]!.draft!;
+    expect(waited).toMatchObject({ share });
+    // half of 0.25 is 0.125, and that is an eighth of the 1 the exchange holds
+    const reviewed = (await tab.review(waited)) as Reviewed;
+    expect(reviewed).toMatchObject({ draft: { do: 'close', share: '0.125', wait: 'w1' }, preview: { size: '0.125' } });
+    await tab.send(reviewed);
+    expect(state.sent).toEqual([reviewed.draft]);
+  });
+
+  // Catches: a close that grows between two looks and is opened all the same.
+  it('opens nothing while the review still comes to more than was agreed, or to an amount nobody can name', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    const waited = listed(tab)[0]!.draft!;
+    for (const size of ['0.126', null]) {
+      state.review = (draft) => ({ id: 'r', draft, words: '', until: 0, preview: { size } as Preview }) as Reviewed;
+      expect(await tab.review(waited)).toMatchObject({ refused: 'next.wait_more' });
+    }
+    state.review = (draft) => ({ id: 'r', draft, words: '', until: 0, preview: { size: '0.125' } as Preview }) as Reviewed;
+    expect(asks('answerWait', state.asked)).toEqual([]);
+    expect(await tab.review(waited)).toHaveProperty('draft', waited);
+    expect(asks('answerWait', state.asked)).toEqual([{ id: 'w1', answer: 'opened' }]);
   });
 
   it.each<[string, readonly Held[]]>([
