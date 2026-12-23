@@ -207,7 +207,7 @@ function PreferencesPane() {
   );
 }
 
-function LimitsPane({ held, unread }: { held: KycLadderLevel | null; unread: boolean }) {
+function LimitsPane({ level, unread }: { level: { tier: KycLadderLevel; tradingOnly?: boolean } | null; unread: boolean }) {
   const { t } = deskCopy.useCopy();
   const words = verificationLadderCopy.useCopy().t;
   const { api, userId } = useSession();
@@ -215,11 +215,21 @@ function LimitsPane({ held, unread }: { held: KycLadderLevel | null; unread: boo
     (signal) => api.call(PAY_WITHDRAWAL_TIER_LIMITS, {}, { signal }),
     `account-desk-limits:${userId}`,
   );
+  // Trading only is no level at a withdrawal's gate, so Basic's limits aren't theirs.
+  const tradingOnly = level?.tradingOnly === true;
+  const held = tradingOnly ? 'none' : (level?.tier ?? null);
   const rows = resource.status === 'ready' && held ? resource.data.limits.filter((limit) => limit.tier === held) : [];
   return (
-    <Pane title={t('limitsTitle')} sub={held ? t('limitsLevel', { level: words(held) }) : undefined} flush testId="account-limits">
+    <Pane
+      title={t('limitsTitle')}
+      sub={held && !tradingOnly ? t('limitsLevel', { level: words(held) }) : undefined}
+      flush
+      testId="account-limits"
+    >
       {unread ? (
         <p className="acc-quiet acc-pad">{t('limitsLevelUnread')}</p>
+      ) : held === 'none' ? (
+        <p className="acc-quiet acc-pad">{t(tradingOnly ? 'limitsTradingOnly' : 'limitsNoLevel')}</p>
       ) : resource.status === 'loading' || held === null ? (
         <p className="acc-quiet acc-pad">{t('reading')}</p>
       ) : resource.status === 'failed' ? (
@@ -229,8 +239,6 @@ function LimitsPane({ held, unread }: { held: KycLadderLevel | null; unread: boo
             {t('limitsRetry')}
           </Key>
         </div>
-      ) : held === 'none' ? (
-        <p className="acc-quiet acc-pad">{t('limitsNoLevel')}</p>
       ) : rows.length === 0 ? (
         <p className="acc-quiet acc-pad">{t('limitsNone', { level: words(held) })}</p>
       ) : (
@@ -299,7 +307,6 @@ export function OverviewDesk({
   const profile = useResource((signal) => api.call(IDENTITY_PROFILE_GET, undefined, { signal }), `account-desk-profile:${userId}`);
   const level = facts.level.resource;
   const { ladder, gates, held: heldWords } = useLevelGates(level);
-  const held = level.status === 'ready' && level.data ? level.data.tier : null;
   const latest = level.status === 'ready' && level.data ? level.data.records[0] : undefined;
   const name = profile.resource.status === 'ready' ? profile.resource.data.displayName : null;
   const region = profile.resource.status === 'ready' ? profile.resource.data.region : null;
@@ -365,7 +372,7 @@ export function OverviewDesk({
         side={
           <PaneStack>
             <NextStep facts={facts} status={status.resource} ladder={ladder} />
-            <LimitsPane held={held} unread={level.status === 'failed'} />
+            <LimitsPane level={level.status === 'ready' ? (level.data ?? null) : null} unread={level.status === 'failed'} />
             <SecurityPane facts={facts} />
             <div className="acc-old">{rankPerks}</div>
             <PreferencesPane />
