@@ -151,6 +151,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'lastOracleUpdateAt',
   'reopensAt',
   'closesAt',
+  'lastCloseAt',
   'eventAt',
   'reopenedAt',
   'settledAt',

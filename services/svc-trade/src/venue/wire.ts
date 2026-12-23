@@ -164,6 +164,7 @@ export function wireUserVenue(deps: {
           return venue;
         },
         listings: new StoreVenueRoutingGate(venueListings),
+        sinceClose: (venueId, symbol, closedAt) => dayLines.sinceClose(venueId, symbol, closedAt),
         maintenanceBoard,
         dailyLoss,
         coolDown,
