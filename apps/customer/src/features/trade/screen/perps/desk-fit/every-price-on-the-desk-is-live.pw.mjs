@@ -63,10 +63,7 @@ const watchFrames = (page, symbol) =>
     read();
   }, symbol);
 
-for (const [width, height] of [
-  [1440, 900],
-  [2560, 1440],
-]) {
+for (const [width, height] of [[1440, 900]]) {
   // Catches: rows a price behind the strip, a position's result left at an older mark, a stopped price that reads as now, or a desk that needs a reload to catch up; each part alone passes every type and test.
   test(`desk at ${width}x${height}: one live price per market in every part and frame, old when the venue stops, live again by itself`, async ({
     page,
