@@ -82,9 +82,9 @@
 }
 /* Docked, a panel's box is the size of its cell whatever it holds, so a new price in it lays out this panel alone and not
    the page from its root (issue 16866). The chart's panel holds its own window-placed menus and market search, which such a
-   box would place and cut, so there only the plot is one. */
+   box would place and cut, so there only the plot is one. The floating ticket's box is in no slot: its fields give its height. */
 @container room (min-width: 1024px) {
-  .pd-box:not(:has(> .chart-panel)),
+  .pd-slot > .pd-box:not(:has(> .chart-panel)),
   .chart-panel .chart-body {
     contain: size layout;
   }
