@@ -21,8 +21,331 @@ use svc_ledger::posting::engine::{self, Conflict, EngineOptions, Mismatch, Poste
 use svc_ledger::posting::rules::{AccountRef, PostRequest, read_post};
 use svc_ledger::reconcile::{self, Chain};
 
-static FIXTURE: LazyLock<Json> =
-    LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.json")).unwrap());
+// Drop-in replacement for fixtures/engine-posts.json (~65L replacing 853L JSON in crates/svc-ledger/tests/engine_pg.rs!)
+fn ep_acct(ot: &str, oid: &str, asset: &str, kind: &str, purpose: Option<&str>) -> Json {
+    let mut fields = vec![
+        ("ownerType".to_owned(), Json::str(ot)),
+        ("ownerId".to_owned(), Json::str(oid)),
+        ("assetId".to_owned(), Json::str(asset)),
+        ("kind".to_owned(), Json::str(kind)),
+    ];
+    if let Some(p) = purpose {
+        fields.push(("purpose".to_owned(), Json::str(p)));
+    }
+    Json::Object(fields)
+}
+
+fn ep_entry(acct: Json, dir: &str, amt: &str) -> Json {
+    Json::obj([
+        ("account", acct),
+        ("direction", Json::str(dir)),
+        ("amount", Json::str(amt)),
+    ])
+}
+
+fn ep_post(key: &str, module: &str, reason: &str, meta: Json, entries: Vec<Json>) -> Json {
+    Json::obj([
+        ("idempotencyKey", Json::str(key)),
+        ("module", Json::str(module)),
+        ("reason", Json::str(reason)),
+        ("meta", meta),
+        ("entries", Json::Array(entries)),
+    ])
+}
+
+fn ep_dep(rail: &str, rref: &str, user: &str, asset: &str, amt: &str) -> Json {
+    ep_post(
+        &format!("deposit:{rail}:{rref}"),
+        "ledger",
+        "deposit.credited",
+        Json::obj([("rail", Json::str(rail)), ("railRef", Json::str(rref))]),
+        vec![
+            ep_entry(
+                ep_acct(
+                    "treasury",
+                    &format!("rail:{rail}"),
+                    asset,
+                    "available",
+                    None,
+                ),
+                "credit",
+                amt,
+            ),
+            ep_entry(
+                ep_acct("user", user, asset, "available", None),
+                "debit",
+                amt,
+            ),
+        ],
+    )
+}
+
+fn ep_hold(order_id: &str, user: &str, asset: &str, amt: &str) -> Json {
+    ep_post(
+        &format!("order.hold:{order_id}"),
+        "trade",
+        "order.hold",
+        Json::obj([("orderId", Json::str(order_id))]),
+        vec![
+            ep_entry(
+                ep_acct("user", user, asset, "available", None),
+                "credit",
+                amt,
+            ),
+            ep_entry(
+                ep_acct(
+                    "user",
+                    user,
+                    asset,
+                    "hold",
+                    Some(&format!("order:{order_id}")),
+                ),
+                "debit",
+                amt,
+            ),
+        ],
+    )
+}
+
+fn build_engine_fixture() -> Json {
+    const U9: &str = "99999999-9999-4999-8999-999999999999";
+    const UA: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const UB: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const U1: &str = "11111111-1111-4111-8111-111111111111";
+    const U2: &str = "22222222-2222-4222-8222-222222222222";
+    let sh_dep = format!("dep-sh-{UB}");
+    Json::obj([
+        (
+            "accounts",
+            Json::obj([
+                ("pl.usdt", ep_acct("user", U9, "USDT", "available", None)),
+                (
+                    "sh.b.available",
+                    ep_acct("user", UB, "USD", "available", None),
+                ),
+                (
+                    "sh.b.confirmed",
+                    ep_acct(
+                        "module",
+                        "ops:hold-confirm:held-funds-b",
+                        "USD",
+                        "available",
+                        None,
+                    ),
+                ),
+                (
+                    "sh.b.held.2",
+                    ep_acct("user", UB, "USD", "hold", Some("ops:hold:2")),
+                ),
+                ("thb.usdt", ep_acct("user", U9, "USDT", "available", None)),
+                (
+                    "spine.fees.usdt",
+                    ep_acct("house", "fees:trade", "USDT", "available", None),
+                ),
+                (
+                    "spine.taker.held",
+                    ep_acct("user", U2, "USDT", "hold", Some("order:taker-spine-1")),
+                ),
+                (
+                    "spine.maker.held",
+                    ep_acct("user", U1, "BTC", "hold", Some("order:maker-spine-1")),
+                ),
+            ]),
+        ),
+        (
+            "posts",
+            Json::obj([
+                (
+                    "pl.legacy.first",
+                    ep_dep("test", "legacy-claim", U9, "USDT", "7"),
+                ),
+                (
+                    "pl.legacy.other",
+                    ep_dep("test", "legacy-claim", U9, "USDT", "70"),
+                ),
+                (
+                    "pl.detect.first",
+                    ep_dep("test", "detect-mode", U9, "USDT", "7"),
+                ),
+                (
+                    "pl.detect.other",
+                    ep_dep("test", "detect-mode", U9, "USDT", "70"),
+                ),
+                ("pl.neg.deposit", ep_dep("test", "neg-1", U9, "USDT", "10")),
+                (
+                    "pl.conc.deposit",
+                    ep_dep("test", "conc-1", U9, "USDT", "10000"),
+                ),
+                ("pl.conc.hold.0", ep_hold("conc-0", U9, "USDT", "10")),
+                (
+                    "fom.deposit",
+                    ep_dep("crypto-native", "tx-om-1", UA, "USDT", "1000"),
+                ),
+                (
+                    "sh.b.deposit",
+                    ep_dep("bank-sandbox", &sh_dep, UB, "USD", "100"),
+                ),
+                (
+                    "sh.b.place.2",
+                    ep_post(
+                        "ops:hold:2",
+                        "ops",
+                        "ops.hold.placed",
+                        Json::obj([("holdNo", Json::str("2"))]),
+                        vec![
+                            ep_entry(
+                                ep_acct("user", UB, "USD", "available", None),
+                                "credit",
+                                "25",
+                            ),
+                            ep_entry(
+                                ep_acct("user", UB, "USD", "hold", Some("ops:hold:2")),
+                                "debit",
+                                "25",
+                            ),
+                        ],
+                    ),
+                ),
+                (
+                    "sh.b.release.2.1",
+                    ep_post(
+                        "ops:hold-release:2:1",
+                        "ops",
+                        "ops.hold.released",
+                        Json::obj([
+                            ("holdNo", Json::str("2")),
+                            ("releaseNo", Json::str("1")),
+                            ("cause", Json::str("approval")),
+                            ("approvalId", Json::str("appr-2-1")),
+                        ]),
+                        vec![
+                            ep_entry(
+                                ep_acct("user", UB, "USD", "hold", Some("ops:hold:2")),
+                                "credit",
+                                "25",
+                            ),
+                            ep_entry(ep_acct("user", UB, "USD", "available", None), "debit", "25"),
+                        ],
+                    ),
+                ),
+                (
+                    "sh.b.confirm.2.1",
+                    ep_post(
+                        "ops:hold-confirm:2:1",
+                        "ops",
+                        "ops.hold.confirmed",
+                        Json::obj([
+                            ("holdNo", Json::str("2")),
+                            ("attempt", Json::str("1")),
+                            ("approvalId", Json::str("appr-confirm-2")),
+                            ("confirmAccount", Json::str("held-funds-b")),
+                        ]),
+                        vec![
+                            ep_entry(
+                                ep_acct("user", UB, "USD", "hold", Some("ops:hold:2")),
+                                "credit",
+                                "25",
+                            ),
+                            ep_entry(
+                                ep_acct(
+                                    "module",
+                                    "ops:hold-confirm:held-funds-b",
+                                    "USD",
+                                    "available",
+                                    None,
+                                ),
+                                "debit",
+                                "25",
+                            ),
+                        ],
+                    ),
+                ),
+                ("thb.bind-1", ep_dep("test", "bind-1", U9, "USDT", "10")),
+                (
+                    "thb.bind-short",
+                    ep_dep("test", "bind-short", U9, "USDT", "10"),
+                ),
+                (
+                    "thb.bind-hist",
+                    ep_dep("test", "bind-hist", U9, "USDT", "10"),
+                ),
+                (
+                    "thb.bind-meta",
+                    ep_dep("test", "bind-meta", U9, "USDT", "10"),
+                ),
+                (
+                    "thb.claim-unique",
+                    ep_dep("test", "claim-unique", U9, "USDT", "1"),
+                ),
+                (
+                    "spine.taker.deposit",
+                    ep_dep("test", "spine-taker-usdt", U2, "USDT", "1000"),
+                ),
+                (
+                    "spine.maker.deposit",
+                    ep_dep("test", "spine-maker-btc", U1, "BTC", "2"),
+                ),
+                (
+                    "spine.taker.hold",
+                    ep_hold("taker-spine-1", U2, "USDT", "900"),
+                ),
+                ("spine.maker.hold", ep_hold("maker-spine-1", U1, "BTC", "1")),
+                (
+                    "spine.fill",
+                    ep_post(
+                        "trade.fill:spine-tip-f1",
+                        "trade",
+                        "trade.fill",
+                        Json::obj([
+                            ("fillId", Json::str("spine-tip-f1")),
+                            ("takerSide", Json::str("buy")),
+                            ("makerFeeBps", Json::int(10)),
+                            ("takerFeeBps", Json::int(20)),
+                            ("makerOrderId", Json::str("maker-spine-1")),
+                            ("takerOrderId", Json::str("taker-spine-1")),
+                        ]),
+                        vec![
+                            ep_entry(
+                                ep_acct("user", U2, "USDT", "hold", Some("order:taker-spine-1")),
+                                "credit",
+                                "900",
+                            ),
+                            ep_entry(
+                                ep_acct("user", U1, "USDT", "available", None),
+                                "debit",
+                                "899.1",
+                            ),
+                            ep_entry(
+                                ep_acct("house", "fees:trade", "USDT", "available", None),
+                                "debit",
+                                "0.9",
+                            ),
+                            ep_entry(
+                                ep_acct("user", U1, "BTC", "hold", Some("order:maker-spine-1")),
+                                "credit",
+                                "1",
+                            ),
+                            ep_entry(
+                                ep_acct("user", U2, "BTC", "available", None),
+                                "debit",
+                                "0.998",
+                            ),
+                            ep_entry(
+                                ep_acct("house", "fees:trade", "BTC", "available", None),
+                                "debit",
+                                "0.002",
+                            ),
+                        ],
+                    ),
+                ),
+                ("pl.ba.deposit", ep_dep("test", "ba-1", U9, "USDT", "100")),
+                ("pl.ba.hold", ep_hold("ba-o1", U9, "USDT", "30")),
+            ]),
+        ),
+    ])
+}
+
+static FIXTURE: LazyLock<Json> = LazyLock::new(build_engine_fixture);
 
 const CHECK_VIOLATION: &str = "23514";
 
