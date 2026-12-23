@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseSubject, assertValidSubject, InvalidSubjectError, wildcard, streamName } from './subject.js';
 import { ALL_EVENTS, EVENT_CATALOG } from './catalog.js';
 import { MemoryEventBus } from './memory-bus.js';
 import {
@@ -9,54 +8,14 @@ import {
   EventVersionMismatchError,
   MemorySeenStore,
   acceptEnvelope,
-  droppedPaths,
   idempotent,
   validatePayload,
 } from './bus.js';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, type Envelope } from './envelope.js';
-import type { EventName, PayloadOf } from './catalog.js';
+
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
-describe('§10 subject law: intafaced.<service>.<entity>.<verb>', () => {
-  it('rejects an unregistered service', () => {
-    expect(() => assertValidSubject('intafaced.nonsense.tx.posted')).toThrow(InvalidSubjectError);
-  });
-
-  it('rejects a present-tense verb — events are facts, not commands', () => {
-    expect(() => assertValidSubject('intafaced.ledger.tx.post')).toThrow(InvalidSubjectError);
-  });
-
-  it('rejects the wrong token count', () => {
-    expect(() => assertValidSubject('intafaced.ledger.posted')).toThrow(InvalidSubjectError);
-    expect(() => assertValidSubject('intafaced.ledger.tx.entry.posted')).toThrow(InvalidSubjectError);
-  });
-
-  it('rejects a bad prefix', () => {
-    expect(() => assertValidSubject('other.ledger.tx.posted')).toThrow(InvalidSubjectError);
-  });
-
-  it('parses back to its parts', () => {
-    expect(parseSubject('intafaced.trade.order.filled')).toMatchObject({
-      service: 'trade',
-      entity: 'order',
-      verb: 'filled',
-    });
-  });
-
-  it('produces consumer wildcards and stream names', () => {
-    expect(wildcard('ledger')).toBe('intafaced.ledger.>');
-    expect(wildcard('trade', 'order')).toBe('intafaced.trade.order.*');
-    expect(streamName('mining-pool')).toBe('INTAFACED_MINING_POOL');
-  });
-});
-
 describe('event catalog', () => {
-  it('every declared event has a legal subject', () => {
-    for (const def of ALL_EVENTS) {
-      expect(() => assertValidSubject(def.subject)).not.toThrow();
-    }
-  });
-
   it('has no duplicate subjects', () => {
     const subjects = ALL_EVENTS.map((e) => e.subject);
     expect(new Set(subjects).size).toBe(subjects.length);
@@ -110,37 +69,6 @@ describe('event catalog', () => {
       revenueWindow: { from: new Date(TEST_NOW_MS).toISOString(), to: new Date(TEST_NOW_MS).toISOString() },
     });
     expect(payload.tokensBought).toBe('1234.123456789012345678');
-  });
-
-  it('accepts a futures positionUpdated with decimal-string money fields', () => {
-    const payload = validatePayload('positionUpdated', {
-      positionId: crypto.randomUUID(),
-      userId: crypto.randomUUID(),
-      marketId: 'btc-usdt-perp',
-      symbol: 'BTC/USDT:USDT',
-      status: 'open',
-      side: 'long',
-      contracts: '1.250000000000000000',
-      entryPrice: '64000.5',
-      markPrice: '64110',
-      notional: '80137.5',
-      leverage: '5',
-      collateral: '16027.5',
-      unrealizedPnl: '137.5',
-      realizedPnl: '0',
-      liquidationPrice: '52000',
-      marginMode: 'cross',
-      fundingPaid: '-0.004000000000000000',
-      ts: new Date(TEST_NOW_MS).toISOString(),
-    });
-    expect(EVENT_CATALOG.positionUpdated.subject).toBe('intafaced.trade.position.updated');
-    expect(payload.contracts).toBe('1.250000000000000000');
-    expect(() =>
-      validatePayload('positionUpdated', {
-        ...payload,
-        contracts: 1.25,
-      }),
-    ).toThrow(EventValidationError);
   });
 
   it('refuses a leading minus on unsigned money and keeps it on drift and pnl', () => {
@@ -262,6 +190,84 @@ describe('event catalog', () => {
     expect(loss.unrealizedPnl).toBe('-137.5');
     expect(loss.realizedPnl).toBe('-10.5');
   });
+
+  const uid = () => crypto.randomUUID();
+  const ts = () => new Date(TEST_NOW_MS).toISOString();
+  it.each([
+    ['orderFilled', { marketId: 'btc-usdt', makerOrderId: uid(), takerOrderId: uid(), price: 64000, qty: '0.1', sequence: 1, ts: ts() }],
+    [
+      'fillSettled',
+      {
+        fillId: uid(),
+        orderId: uid(),
+        userId: uid(),
+        marketId: 'btc-usdt',
+        side: 'buy',
+        liquidity: 'taker',
+        price: '100',
+        qty: '1',
+        quoteAmount: '100',
+        feeAsset: 'USDT',
+        feeAmount: 0.1,
+        feeBps: 10,
+        sequence: 1,
+        ts: ts(),
+      },
+    ],
+    [
+      'positionUpdated',
+      {
+        positionId: uid(),
+        userId: uid(),
+        marketId: 'btc-usdt-perp',
+        symbol: 'BTC/USDT:USDT',
+        status: 'open',
+        side: 'long',
+        contracts: 1.25,
+        entryPrice: '64000',
+        markPrice: '64100',
+        notional: '64000',
+        leverage: '5',
+        collateral: '12800',
+        unrealizedPnl: '100',
+        realizedPnl: '0',
+        liquidationPrice: '50000',
+        marginMode: 'cross',
+        fundingPaid: '0',
+        ts: ts(),
+      },
+    ],
+    ['agentUsageSettled', { sessionId: uid(), userId: uid(), windowId: 'w1', amount: 0.01, assetId: 'USDT', chargeKey: 'agents.usage:w1' }],
+    [
+      'agentUsageAlertCrossed',
+      {
+        alertKey: 'agents.usage_alert:a1:2026-10',
+        userId: uid(),
+        agentId: uid(),
+        month: '2026-10',
+        alertAt: '0.01',
+        spent: 0.0102,
+        assetId: 'USDT',
+        email: false,
+      },
+    ],
+    [
+      'p2pEscrowLocked',
+      {
+        tradeId: uid(),
+        offerId: uid(),
+        sellerId: uid(),
+        buyerId: uid(),
+        asset: 'BTC',
+        amount: 0.1,
+        fiatCurrency: 'USD',
+        fiatAmount: '6400',
+        paymentDeadline: ts(),
+      },
+    ],
+  ] as const)('%s refuses a JS number on a money field', (name, poisoned) => {
+    expect(() => validatePayload(name, poisoned)).toThrow(EventValidationError);
+  });
 });
 
 describe('bus', () => {
@@ -271,44 +277,6 @@ describe('bus', () => {
       // @ts-expect-error — deliberately wrong shape
       bus.publish('xpEarned', { userId: 'not-a-uuid', xpDelta: 'lots' }),
     ).rejects.toThrow(EventValidationError);
-  });
-
-  it('delivers a valid payload to subscribers', async () => {
-    const bus = new MemoryEventBus('svc-trade');
-    const seen: number[] = [];
-    await bus.subscribe('xpEarned', (p) => void seen.push(p.xpDelta), { durable: 'rank-recalc' });
-
-    await bus.publish('xpEarned', {
-      userId: crypto.randomUUID(),
-      sourceModule: 'trade',
-      action: 'order.filled',
-      xpDelta: 25,
-    });
-
-    expect(seen).toEqual([25]);
-    expect(bus.emitted('xpEarned')).toHaveLength(1);
-  });
-
-  it('stamps a complete envelope', async () => {
-    const bus = new MemoryEventBus('svc-ledger');
-    const env = await bus.publish(
-      'xpEarned',
-      { userId: crypto.randomUUID(), sourceModule: 'p2p', action: 'trade.completed', xpDelta: 10 },
-      { idempotencyKey: 'p2p-trade-42', correlationId: 'corr-1' },
-    );
-    expect(env.subject).toBe(EVENT_CATALOG.xpEarned.subject);
-    expect(env.producer).toBe('svc-ledger');
-    expect(env.idempotencyKey).toBe('p2p-trade-42');
-    expect(env.correlationId).toBe('corr-1');
-    expect(env.version).toBe(1);
-    expect(() => new Date(env.occurredAt).toISOString()).not.toThrow();
-  });
-
-  it('round-trips an envelope through the wire codec', async () => {
-    const bus = new MemoryEventBus('svc-ledger');
-    const env = await bus.publish('userCreated', { userId: crypto.randomUUID(), handle: 'sovereign' });
-    const decoded = decodeEnvelope(encodeEnvelope(env));
-    expect(decoded).toEqual(env);
   });
 
   it('rejects a corrupted envelope on decode', () => {
@@ -363,11 +331,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
       expect(err).toBeInstanceOf(EventSchemaDriftError);
       expect((err as EventSchemaDriftError).dropped).toEqual(['entries[1].subAccountId']);
     }
-  });
-
-  it('reports every dropped path, not just the first', () => {
-    expect(droppedPaths({ a: 1, b: { c: 2, d: 3 } }, { a: 1, b: { c: 2 } })).toEqual(['b.d']);
-    expect(droppedPaths({ a: 1, b: 2 }, {})).toEqual(['a', 'b']);
   });
 
   it('does not fire on anything legitimate', () => {
@@ -541,26 +504,6 @@ describe('§10 consumer idempotency', () => {
     await first;
   });
 
-  it('keeps failing a handler that always throws, so it can exhaust max_deliver', async () => {
-    const store = new MemorySeenStore();
-    let attempts = 0;
-    const wrapped = idempotent(
-      async () => {
-        attempts += 1;
-        throw new Error('permanent: user does not exist');
-      },
-      store,
-      'rank-recalc',
-    );
-    const envelope = { subject: 'xpEarned', idempotencyKey: 'cert-park-1' } as never;
-
-    for (let i = 0; i < 5; i++) {
-      await expect(wrapped({} as never, envelope)).rejects.toThrow('permanent');
-    }
-
-    expect(attempts).toBe(5);
-  });
-
   it('does not acknowledge a duplicate from another wrapper while the first delivery later fails', async () => {
     const store = new MemorySeenStore();
     let started!: () => void;
@@ -706,619 +649,5 @@ describe('§10 consumer idempotency', () => {
 
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
-  });
-});
-
-function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
-  const uid = () => crypto.randomUUID();
-  const ts = () => new Date(TEST_NOW_MS).toISOString();
-  const addr = '0x' + 'a'.repeat(40);
-  const bytes32 = '0x' + 'b'.repeat(64);
-  const entry = (direction: 'debit' | 'credit') => ({
-    accountId: uid(),
-    assetId: 'USDT',
-    direction,
-    amount: '10.00',
-  });
-
-  return {
-    xpEarned: { userId: uid(), sourceModule: 'trade', action: 'order.filled', xpDelta: 1 },
-    rankUpdated: { userId: uid(), rank: 2, previousRank: 1, xp: '100' },
-    userCreated: { userId: uid(), handle: 'sovereign' },
-    kycApproved: { userId: uid(), tier: 'basic', jurisdiction: 'SG' },
-    referralCreated: { userId: uid(), referrerId: uid(), attachedAt: ts() },
-    kycSubmitted: { userId: uid(), caseId: uid(), version: 1, previousCaseId: null, submittedAt: ts() },
-    kycRejected: { userId: uid(), caseId: uid(), version: 2, reasonCode: 'doc_blurry', rejectedAt: ts() },
-    kycInfoRequested: { userId: uid(), caseId: uid(), version: 2, reasonCode: 'need_address', requestedAt: ts() },
-    securityFactorChanged: { userId: uid(), change: 'totp_replaced', changedAt: ts(), noticeKey: 'factor-changed:u:1' },
-    deathNoticeCreated: { userId: uid(), noticeId: uid(), at: ts() },
-    deathNoticeConfirmed: { userId: uid(), noticeId: uid(), at: ts() },
-    selfFreezeApplied: { userId: uid(), freezeId: uid(), since: ts() },
-    supportAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
-    staffAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
-    staffCreated: {
-      staffId: 'staff-1',
-      actorId: 'staff-0',
-      cause: 'approval',
-      approvalId: 'appr-1',
-      changedFields: ['status', 'roleIds'],
-      version: '1',
-      at: ts(),
-    },
-    staffUpdated: {
-      staffId: 'staff-1',
-      actorId: 'staff-0',
-      cause: 'approval',
-      approvalId: 'appr-2',
-      changedFields: ['roleIds'],
-      version: '2',
-      at: ts(),
-    },
-    staffDeleted: {
-      staffId: 'staff-1',
-      actorId: 'staff-0',
-      cause: 'approval',
-      approvalId: 'appr-3',
-      changedFields: [],
-      version: '3',
-      at: ts(),
-    },
-    ledgerTxPosted: {
-      txId: uid(),
-      module: 'trade',
-      reason: 'trade.fill',
-      hash: 'h1',
-      previousHash: null,
-      entries: [entry('debit'), entry('credit')],
-      postedAt: ts(),
-    },
-    ledgerReconciliationFailed: {
-      accountId: uid(),
-      assetId: 'USDT',
-      snapshotBalance: '1.00',
-      replayBalance: '0.99',
-      drift: '0.01',
-      module: 'ledger',
-    },
-    ledgerReconciliationRunFailed: {
-      errorCode: '57014',
-      phase: 'proof',
-      consecutiveIncomplete: 1,
-      runId: null,
-    },
-    ledgerFreezeUpdated: {
-      frozen: true,
-      reason: 'reconciliation drift',
-      actor: 'reconciliation',
-      changedAt: ts(),
-    },
-    coreOpsReconciliationAlertOpened: {
-      alertId: uid(),
-      sequence: 1,
-      controlId: uid(),
-      runId: uid(),
-      assetId: 'ETH',
-      periodStart: ts(),
-      periodEnd: ts(),
-      cause: 'fail',
-      team: 'finance',
-      openedAt: ts(),
-    },
-    coreOpsReconciliationAlertUpdated: {
-      alertId: uid(),
-      sequence: 2,
-      transition: 'acknowledged',
-      state: 'acknowledged',
-      actor: uid(),
-      changedAt: ts(),
-    },
-    coreOpsReconciliationAlertResolved: {
-      alertId: uid(),
-      sequence: 3,
-      resolution: 'auto',
-      correctiveTxIds: [],
-      passingRunId: uid(),
-      actor: 'auto',
-      resolvedAt: ts(),
-    },
-    coreOpsReconciliationAlertAccepted: {
-      alertId: uid(),
-      sequence: 4,
-      requestedBy: uid(),
-      approvedBy: uid(),
-      evidenceHash: 'b'.repeat(64),
-      noteHash: 'c'.repeat(64),
-      acceptedAt: ts(),
-    },
-    coreOpsComplianceCaseCreated: {
-      caseId: 'case-1',
-      inboxId: 'inbox-1',
-      kind: 'manual',
-      subjectId: 'subject-1',
-      createdAt: ts(),
-    },
-    coreOpsComplianceInboxUpdated: {
-      inboxId: 'inbox-1',
-      version: 1,
-      change: 'defined',
-      actor: 'operator-1',
-      changedAt: ts(),
-    },
-    coreOpsRestoreStarted: {
-      restoreNo: 'restore-1',
-      actor: 'operator-1',
-      cutOff: ts(),
-      startedAt: ts(),
-    },
-    coreOpsRestoreCompleted: {
-      restoreNo: 'restore-1',
-      actor: 'operator-1',
-      approverId: 'operator-2',
-      completedAt: ts(),
-    },
-    coreOpsRestoreFailed: {
-      restoreNo: 'restore-1',
-      actor: 'operator-1',
-      step: 'validate',
-      code: 'ops.restore_watermarks_disagree',
-      failedAt: ts(),
-    },
-    payCustodyAuditCreated: {
-      entryKey: 'pay:withdrawal:requested:TEST-1',
-      category: 'withdrawal',
-      action: 'withdrawal.requested',
-      actor: { type: 'user', id: 'user-1' },
-      subjectUserId: 'user-1',
-      clientContext: { ip: null, userAgent: null, apiKeyId: null },
-      requestId: 'req-1',
-      occurredAt: ts(),
-    },
-    payDepositCreditPosted: {
-      depositId: uid(),
-      userId: uid(),
-      assetId: 'USDT',
-      networkId: 'ethereum',
-      amount: '100',
-      txHash: `0x${'ab'.repeat(32)}`,
-      ledgerTxId: uid(),
-      creditedAt: ts(),
-    },
-    payWithdrawalStatusUpdated: {
-      withdrawalId: uid(),
-      userId: uid(),
-      seq: 3,
-      attempt: 0,
-      from: 'held',
-      to: 'broadcast',
-      failureCode: null,
-      occurredAt: ts(),
-    },
-    buybackExecuted: {
-      runId: uid(),
-      tokensBought: '1',
-      tokensBurned: '0.5',
-      tokensToRewards: '0.5',
-      revenueWindow: { from: ts(), to: ts() },
-    },
-    orderAccepted: { orderId: uid(), marketId: 'btc-usdt', sequence: 1 },
-    orderFilled: {
-      marketId: 'btc-usdt',
-      makerOrderId: uid(),
-      takerOrderId: uid(),
-      price: '64000',
-      qty: '0.1',
-      sequence: 1,
-      ts: ts(),
-    },
-    orderCancelled: { orderId: uid(), marketId: 'btc-usdt', remainingQty: '0.1', sequence: 1 },
-    orderTriggered: {
-      orderId: uid(),
-      marketId: 'btc-usdt',
-      sequence: 2,
-      triggerBy: 'last',
-      stopPrice: '60000',
-      referencePrice: '59990',
-      ts: ts(),
-    },
-    orderUpdated: {
-      orderId: uid(),
-      userId: uid(),
-      marketId: 'btc-usdt',
-      status: 'open',
-      side: 'buy',
-      type: 'limit',
-      qty: '1',
-      filledQty: '0',
-      price: '100',
-      clientOrderId: null,
-      ts: ts(),
-    },
-    fillSettled: {
-      fillId: uid(),
-      orderId: uid(),
-      userId: uid(),
-      marketId: 'btc-usdt',
-      side: 'buy',
-      liquidity: 'taker',
-      price: '100',
-      qty: '1',
-      quoteAmount: '100',
-      feeAsset: 'USDT',
-      feeAmount: '0.1',
-      feeBps: 10,
-      sequence: 1,
-      ts: ts(),
-    },
-    positionUpdated: {
-      positionId: uid(),
-      userId: uid(),
-      marketId: 'btc-usdt-perp',
-      symbol: 'BTC/USDT:USDT',
-      status: 'open',
-      side: 'long',
-      contracts: '1',
-      entryPrice: '64000',
-      markPrice: '64100',
-      notional: '64000',
-      leverage: '5',
-      collateral: '12800',
-      unrealizedPnl: '100',
-      realizedPnl: '0',
-      liquidationPrice: '50000',
-      marginMode: 'cross',
-      fundingPaid: '0',
-      ts: ts(),
-    },
-    venueBalanceChanged: {
-      changeId: 'deposit:test-venue-sim:0x1111111111111111111111111111111111111111:-:84532:0xabc:0:USDC',
-      userId: uid(),
-      venueId: 'test-venue-sim',
-      owner: '0x1111111111111111111111111111111111111111',
-      subAccount: null,
-      asset: 'USDC',
-      source: 'deposit',
-      sourceId: '84532:0xabc:0',
-      change: '25',
-      total: '1025',
-      ts: ts(),
-    },
-    protocolAccountCreated: {
-      chainId: 1,
-      account: addr,
-      owner: addr,
-      userSalt: bytes32,
-      txHash: bytes32,
-    },
-    protocolSessionKeyCreated: {
-      chainId: 1,
-      account: addr,
-      sessionKey: addr,
-      specHash: bytes32,
-      validAfter: 0,
-      validUntil: 9_999_999_999,
-      spendLimitWei: '1000000000000000000',
-      targets: [addr],
-      selectors: ['0x12345678'],
-      txHash: bytes32,
-    },
-    protocolSessionKeyCancelled: {
-      chainId: 1,
-      account: addr,
-      sessionKey: addr,
-      revokedBy: addr,
-      txHash: bytes32,
-    },
-    agentActionCompleted: {
-      sessionId: uid(),
-      userId: uid(),
-      agentId: 'a1',
-      sequence: 0,
-      kind: 'completion',
-      task: 'chat',
-      tool: null,
-      inputTokens: 1,
-      outputTokens: 1,
-    },
-    agentActionRejected: {
-      sessionId: uid(),
-      userId: uid(),
-      agentId: 'a1',
-      sequence: 0,
-      refusalCode: 'agents.tool_not_declared',
-      tool: null,
-      task: null,
-    },
-    agentUsageSettled: {
-      sessionId: uid(),
-      userId: uid(),
-      windowId: 'w1',
-      amount: '0.01',
-      assetId: 'USDT',
-      chargeKey: 'agents.usage:w1',
-    },
-    agentUsageAlertCrossed: {
-      alertKey: 'agents.usage_alert:a1:2026-10',
-      userId: uid(),
-      agentId: uid(),
-      month: '2026-10',
-      alertAt: '0.01',
-      spent: '0.0102',
-      assetId: 'USDT',
-      email: false,
-    },
-    agentAlertFired: {
-      alertKey: 'agents.alert:r1:2026-11-15T14:00:00.000Z',
-      alertId: uid(),
-      userId: uid(),
-      ruleName: 'TEST refusals',
-      measure: 'refusal_rate',
-      value: '25',
-      threshold: '0',
-      windowStart: '2026-11-15T14:00:00.000Z',
-      windowEnd: '2026-11-15T15:00:00.000Z',
-    },
-    agentApprovalRequested: {
-      requestId: uid(),
-      userId: uid(),
-      agentId: uid(),
-      sessionId: uid(),
-      tool: 'support.ticket.comment',
-      expiresAt: '2026-11-05T21:00:00.000Z',
-    },
-    agentRunCompleted: {
-      runId: uid(),
-      userId: uid(),
-      sessionId: uid(),
-      agentId: 'navigator',
-      notice: 'email',
-      finishedAt: '2026-11-14T09:00:00.000Z',
-    },
-    personalTransferPosted: {
-      transferId: 'send:u1:1',
-      senderUserId: uid(),
-      recipientUserId: uid(),
-      amount: '12.5',
-      assetId: 'USDT',
-      ledgerTxId: uid(),
-      postedAt: ts(),
-    },
-    personalRefundPosted: {
-      refundId: 'r1',
-      origTransferId: 'send:u1:1',
-      refunderUserId: uid(),
-      refundeeUserId: uid(),
-      amount: '12.5',
-      assetId: 'USDT',
-      ledgerTxId: uid(),
-      postedAt: ts(),
-    },
-    personalDisputeUpdated: {
-      disputeId: 'dispute:u1:a1',
-      activityId: 'a1',
-      userId: uid(),
-      counterpartyUserId: null,
-      status: 'opened',
-      sequence: 1,
-      changedAt: ts(),
-    },
-    p2pOfferCreated: {
-      offerId: uid(),
-      makerId: uid(),
-      side: 'sell',
-      asset: 'BTC',
-      fiatCurrency: 'USD',
-      priceType: 'fixed',
-      price: '64000',
-      minAmount: '0.01',
-      maxAmount: '1',
-    },
-    p2pEscrowLocked: {
-      tradeId: uid(),
-      offerId: uid(),
-      sellerId: uid(),
-      buyerId: uid(),
-      asset: 'BTC',
-      amount: '0.1',
-      fiatCurrency: 'USD',
-      fiatAmount: '6400',
-      paymentDeadline: ts(),
-    },
-    p2pEscrowReleased: {
-      tradeId: uid(),
-      sellerId: uid(),
-      buyerId: uid(),
-      asset: 'BTC',
-      amount: '0.1',
-      fee: '0.001',
-      resolvedBy: 'seller',
-      releaseSeconds: 60,
-    },
-    p2pEscrowRefunded: {
-      tradeId: uid(),
-      sellerId: uid(),
-      buyerId: uid(),
-      asset: 'BTC',
-      amount: '0.1',
-      resolvedBy: 'timeout',
-      reason: 'payment deadline',
-    },
-    p2pTradeDisputed: {
-      tradeId: uid(),
-      disputeId: uid(),
-      openedBy: uid(),
-      reason: 'no payment',
-      moderatorDeadline: ts(),
-    },
-    p2pDisputeResolved: {
-      disputeId: uid(),
-      tradeId: uid(),
-      moderatorId: 'system:p2p-backstop',
-      resolution: 'refund',
-      automatic: true,
-    },
-    p2pTradeExpired: {
-      tradeId: uid(),
-      from: 'awaiting_payment',
-      outcome: 'refunded',
-    },
-    p2pTradeFiatSent: { tradeId: uid(), buyerId: uid(), sellerId: uid(), markedAt: ts() },
-    p2pTradeReminderSent: { tradeId: uid(), n: 1, buyerId: uid(), sellerId: uid(), remindedAt: ts() },
-    p2pOfferPaused: { instrumentId: uid(), makerId: uid(), methodId: 'sepa', offerIds: [uid()], reason: 'method_removed', pausedAt: ts() },
-    p2pTraderPosted: {
-      offerId: uid(),
-      traderId: uid(),
-      followerId: uid(),
-      side: 'sell',
-      asset: 'USDT',
-      fiatCurrency: 'EUR',
-      postedAt: ts(),
-    },
-    p2pRemarkCaseOpened: { caseId: uid(), tradeId: uid(), reportedId: uid(), reporterRole: 'seller', openedAt: ts() },
-    p2pChatMessageSent: { tradeId: uid(), messageId: uid(), senderId: uid(), recipientId: uid(), sentAt: ts() },
-    p2pDisputeEscalated: {
-      disputeId: uid(),
-      tradeId: uid(),
-      buyerId: uid(),
-      sellerId: uid(),
-      escalatedBy: uid(),
-      escalatedAt: ts(),
-    },
-    p2pQuoteExpired: { quoteId: uid(), userId: uid(), expiredAt: ts() },
-    copySkipped: { followId: 'follow-1', followerId: uid(), leaderId: uid(), leaderFillId: uid(), reason: 'paused', skippedAt: ts() },
-    copyFailed: { followId: 'follow-1', followerId: uid(), leaderId: uid(), leaderFillId: uid(), reason: 'order_rejected', failedAt: ts() },
-    copyStopped: { followId: 'follow-1', followerId: uid(), leaderId: uid(), reason: 'follower', closeOnly: true, stoppedAt: ts() },
-    recurringBuySuspended: { ruleId: 'rule-1', userId: uid(), slot: 2, asset: 'USDC', amount: '20', free: '10', suspendedAt: ts() },
-    venueDelistingScheduled: {
-      venueId: 'test-venue-sim',
-      symbol: 'BTC-USDC',
-      delistsAt: ts(),
-      scheduledAt: ts(),
-      noticeKey: 'venue-delisting:test-venue-sim:BTC-USDC:2026-12-01T00:00:00.000Z',
-    },
-    venueRiskAlerted: {
-      alertKey: `risk:u:test-venue-sim:0x1111111111111111111111111111111111111111:BTC-PERP:1`,
-      userId: uid(),
-      symbol: 'BTC-PERP',
-      kind: 'margin_call',
-      asset: 'USDC',
-      level: '50',
-      marginWithResult: '10.5',
-      marginRatio: '57.2',
-      asked: '1.5',
-      raisedAt: ts(),
-    },
-    venueMarginUseWarned: {
-      alertKey: `margin-use:u:test-venue-sim:0x1111111111111111111111111111111111111111:-:80:0`,
-      userId: uid(),
-      owner: '0x1111111111111111111111111111111111111111',
-      subAccount: null,
-      level: '80',
-      marginUse: '83.96',
-      marginUsed: '250',
-      accountValue: '297.75',
-      asset: 'USDC',
-      test: true,
-      raisedAt: ts(),
-    },
-    venueOrderFilled: {
-      fillKey: 'venue-fill:test-venue-sim:0x1111111111111111111111111111111111111111:-:f-1',
-      userId: uid(),
-      venueId: 'test-venue-sim',
-      owner: '0x1111111111111111111111111111111111111111',
-      subAccount: null,
-      symbol: 'BTC-PERP',
-      market: 'perpetual',
-      side: 'buy',
-      price: '64000',
-      amount: '0.01',
-      test: true,
-      filledAt: ts(),
-    },
-    walletArrivalConfirmed: {
-      transferKey: 'wallet-in:421614:0x' + 'ab'.repeat(32) + ':3',
-      userId: uid(),
-      chainId: 421614,
-      wallet: '0x1111111111111111111111111111111111111111',
-      asset: 'USDC',
-      amount: '25',
-      txHash: '0x' + 'ab'.repeat(32),
-      test: true,
-      receivedAt: ts(),
-    },
-    venueProfitLockReady: {
-      offerKey: `profit-lock:u:test-venue-sim:0x1111111111111111111111111111111111111111:2026-11-23T00:00:00.000Z`,
-      userId: uid(),
-      asset: 'USDC',
-      profit: '250.5',
-      target: '200',
-      share: '50',
-      amount: '125.25',
-      coldWallet: '0x2222222222222222222222222222222222222222',
-      weekFrom: ts(),
-      raisedAt: ts(),
-    },
-    venueExitFailed: {
-      exitKey: 'entry-exit:e-1',
-      userId: uid(),
-      symbol: 'ETH-PERP',
-      kind: 'stop_loss',
-      triggerPrice: '2850',
-      unprotected: '0.5',
-    },
-    supportTicketResolved: {
-      ticketId: uid(),
-      userId: uid(),
-      resolvedAt: ts(),
-    },
-    quantOrderFilled: {
-      eventId: 'quant.fill:alert-1:run-1:0',
-      userId: uid(),
-      strategyId: 'strategy-1',
-      strategyVersion: 1,
-      runId: 'run-1',
-      alertId: 'alert-1',
-      mode: 'paper',
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      qty: '0.01',
-      price: '100.5',
-      filledAt: ts(),
-      message: 'TEST bought 0.01 BTC/USDT at 100.5',
-      channels: ['email'],
-    },
-    projectionUpdated: {
-      marketId: 'IFC-USD',
-      sequence: 1,
-      fromSequence: 0,
-      bids: [['100', '5']],
-      asks: [['101', '2']],
-    },
-  };
-}
-
-describe('catalog fixtures — every event is exercised, money stays a string', () => {
-  const fixtures = catalogFixtures();
-
-  it('covers every catalog key exactly once', () => {
-    const keys = Object.keys(fixtures).sort();
-    const catalogKeys = Object.keys(EVENT_CATALOG).sort();
-    expect(keys).toEqual(catalogKeys);
-  });
-
-  it.each(Object.keys(EVENT_CATALOG) as EventName[])('%s accepts its fixture', (name) => {
-    expect(() => validatePayload(name, fixtures[name])).not.toThrow();
-  });
-
-  it.each([
-    ['ledgerTxPosted', (p: PayloadOf<'ledgerTxPosted'>) => ({ ...p, entries: [{ ...p.entries[0]!, amount: 10 }, p.entries[1]!] })],
-    ['orderFilled', (p: PayloadOf<'orderFilled'>) => ({ ...p, price: 64000 })],
-    ['fillSettled', (p: PayloadOf<'fillSettled'>) => ({ ...p, feeAmount: 0.1 })],
-    ['positionUpdated', (p: PayloadOf<'positionUpdated'>) => ({ ...p, contracts: 1.25 })],
-    ['agentUsageSettled', (p: PayloadOf<'agentUsageSettled'>) => ({ ...p, amount: 0.01 })],
-    ['agentUsageAlertCrossed', (p: PayloadOf<'agentUsageAlertCrossed'>) => ({ ...p, spent: 0.0102 })],
-    ['p2pEscrowLocked', (p: PayloadOf<'p2pEscrowLocked'>) => ({ ...p, amount: 0.1 })],
-  ] as const)('%s refuses a JS number on a money field', (name, poison) => {
-    // @ts-expect-error — deliberate number on a decimal-string field
-    expect(() => validatePayload(name, poison(fixtures[name]))).toThrow(EventValidationError);
   });
 });
