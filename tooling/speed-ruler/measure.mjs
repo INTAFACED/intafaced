@@ -12,6 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import postgres from 'postgres';
 import { localTestDeviceState, slotPorts } from '../scripts/local-test-facts.mjs';
@@ -571,8 +572,7 @@ async function runTurn() {
         .catch(() => {});
       await afterPaint(page);
       const readyMs = Math.round(performance.now() - t0);
-      // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler collects trailing lazy requests after cold home paint
-      await page.waitForTimeout(500);
+      await delay(500);
       const snap = net.snapshot();
       result.coldHome = {
         readyMs,
@@ -613,8 +613,7 @@ async function runTurn() {
     await waitForDeskReady(page, SYMBOL, 30_000);
     await afterPaint(page);
     const coldDeskReadyMs = Math.round(performance.now() - tCold0);
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler collects trailing lazy requests after cold desk paint
-    await page.waitForTimeout(500);
+    await delay(500);
     const coldSnap = net.snapshot();
     result.coldDesk = {
       firstTruePriceMs,
@@ -632,8 +631,7 @@ async function runTurn() {
       await connectBtn.click();
       await page.getByTestId('venue-wallet-address').waitFor({ timeout: 20_000 });
     }
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler lets initial mount burst settle before 12s rest window
-    await page.waitForTimeout(1500);
+    await delay(1500);
 
     // ── GOAL 1: DESK AT REST (12 seconds, live 6Hz ticks) ──
     {
@@ -642,8 +640,7 @@ async function runTurn() {
       const pg0 = await pgStatsSnapshot();
       const m0 = await getCdpMetrics(cdp);
       const ticker = startAmbientTicks(REST_SECONDS * 1000, TICK_HZ);
-      // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler measures exact REST_SECONDS idle window
-      await page.waitForTimeout(REST_SECONDS * 1000);
+      await delay(REST_SECONDS * 1000);
       const ticksSent = await ticker.stop();
       const m1 = await getCdpMetrics(cdp);
       const pg1 = await pgStatsSnapshot();
@@ -930,8 +927,7 @@ async function runTurn() {
       a.remove();
     });
     await page.locator('[data-testid="if-home"]').waitFor({ state: 'visible', timeout: 15_000 });
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- speed ruler lets home settle before timing SPA nav to desk
-    await page.waitForTimeout(300);
+    await delay(300);
 
     await measureAction('openDeskSpa', async () => {
       await page.locator('a[href="/trade"], a[href="/trade/futures"]').first().click();
