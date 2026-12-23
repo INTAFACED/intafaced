@@ -11,9 +11,8 @@ import { useBannerOffset } from '../shared/banner-offset';
 import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
-import { AccountButton, MerchantBar } from './TopBar';
+import { AccountButton } from './TopBar';
 import { TopSearch, useHeldSearch } from './TopSearch';
-import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
@@ -92,7 +91,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const onPhone = useAppProduct() === 'phone';
   const held = useHeldSearch();
   useBannerOffset();
-  const merchant = isMerchantArea(path) && product !== 'desktop';
   const tab = appTab(door, path, product === 'desktop');
   const phoneTitle = usePhoneTitle(path);
   const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
@@ -195,21 +193,9 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               <AlertPopups />
             </Suspense>
           ) : null}
-          {merchant ? (
-            <div className="if-app pfo-app">
-              <a href="#main" className="skip-link">
-                {t('Skip to content')}
-              </a>
-              <MerchantBar path={path} onSignOut={signOut} />
-              <main id="main" tabIndex={-1}>
-                {body}
-              </main>
-            </div>
-          ) : (
-            <ProductFrame skip={t('Skip to content')} parts={frame()}>
-              {body}
-            </ProductFrame>
-          )}
+          <ProductFrame skip={t('Skip to content')} parts={frame()}>
+            {body}
+          </ProductFrame>
         </ToastProvider>
       </TooltipProvider>
     </HideBalancesProvider>

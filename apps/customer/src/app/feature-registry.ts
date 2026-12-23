@@ -139,18 +139,6 @@ export const features: readonly Feature[] = [
     checked: '2026-11-24, Real-app journeys run 11739 (J-p2p-21 #1 to #5 passed on the real stack with proof v2 FAITHFUL reads).',
   },
   {
-    id: 'business-pay',
-    label: 'Business developer page',
-    paths: ['/pay/developer'],
-    status: 'live',
-    needs: 'business',
-    reason:
-      'The page says a payment key needs a business account; the merchant rooms and their server wait at the tag before-purge-2026-12-22',
-    unlock: 'the merchant rooms come back',
-    tab: 'pay',
-    checked: 'J-home-ia-02 #7 opens it from search in Business mode.',
-  },
-  {
     id: 'user-venue',
     label: "Trading on the customer's own venue account",
     paths: ['/trade/account', '/trade/futures?open=account', '/trade/positions', '/fees'],

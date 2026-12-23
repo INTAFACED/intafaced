@@ -20,11 +20,6 @@ export function isBankRoom(path: string): boolean {
   return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);
 }
 
-function isPayRoom(path: string): boolean {
-  const pathname = path.split(/[?#]/)[0] ?? path;
-  return pathname.startsWith('/pay/');
-}
-
 const MONEY_DESK_PATHS: ReadonlySet<string> = new Set(['/bank/ramps', '/bank/ramps/accounts', '/bank/ramps/cash-out']);
 
 function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
@@ -35,7 +30,6 @@ function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | n
   if (desktop && room?.ownDesktopFrame) return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
-  if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';
   return 'desk-room';
 }
 

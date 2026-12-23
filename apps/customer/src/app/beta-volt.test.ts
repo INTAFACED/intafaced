@@ -267,7 +267,7 @@ describe("the beta's menus", () => {
     expect(Object.keys(APP_LINKS)).toEqual(['home', 'trade', 'money', 'account']);
     expect(links().filter((href) => isHiddenPath(pathOf(href)))).toEqual([]);
     expect(ACCOUNT_ROWS.filter((href) => isHiddenPath(href))).toEqual([]);
-    expect(['/bank/ramps', '/trade/positions', '/pay/developer'].filter(isHiddenPath)).toEqual([]);
+    expect(['/bank/ramps', '/trade/positions'].filter(isHiddenPath)).toEqual([]);
   });
 });
 
@@ -287,16 +287,6 @@ describe("the beta's menus, by what the build switches on and the account can us
     expect(isHiddenPath('/trade/positions')).toBe(true);
     setBetaAccess({ business: false, venue: true });
     expect(isHiddenPath('/trade/positions')).toBe(false);
-  });
-
-  it('give a personal account no business room, and a business account its rooms (#10301)', () => {
-    on();
-    const businessRows = () => links().filter((href) => betaOffFeatureFor(pathOf(href))?.needs === 'business');
-    expect(isHiddenPath('/pay/developer')).toBe(true);
-    expect(links().map(pathOf)).not.toContain('/pay/developer');
-    expect(businessRows()).toEqual([]);
-    setBetaAccess({ business: true, venue: false });
-    expect(isHiddenPath('/pay/developer')).toBe(false);
   });
 
   it("leave a switched-off room out of the Bank's own tabs, except the one open (#10300: Cash and crypto)", () => {

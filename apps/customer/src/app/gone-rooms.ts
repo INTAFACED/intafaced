@@ -18,7 +18,8 @@ const paymentRooms: readonly Room[] = [
     ['/approveAddress', 'Approve address'],
   ]),
   ...leftFor('/home', 'person', [['/identbusiness', 'Business verification']]),
-  ...leftFor('/pay/developer', 'pay', [
+  ...leftFor('/home', 'pay', [
+    ['/pay/developer', 'Developer'],
     ['/pay/developer/keys', 'API keys'],
     ['/pay/developer/signing', 'Request signing'],
     ['/pay/developer/webhooks', 'Webhook endpoints'],
