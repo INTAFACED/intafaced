@@ -16,8 +16,7 @@
     "typecheck": "node ./scripts/ensure-dep-types.mjs && node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "clean": "rimraf dist .turbo",
-    "cx8-streams": "node ./scripts/cx8-ensure-streams.mjs"
+    "clean": "rimraf dist .turbo"
   },
   "dependencies": {
     "@intafaced/config": "workspace:*",

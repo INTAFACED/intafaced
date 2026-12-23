@@ -26,7 +26,7 @@ import { DeskIcon } from './desk-icons';
 import { HeadTitle } from './HeadTitle';
 import { useSaidForTheDesk } from './read-problem';
 import { deskMarketsCopy } from './markets-copy';
-import { stamp } from '../../../../shared/time';
+import { clockTime, stamp } from '../../../../shared/time';
 import { usePractice } from '../../../../shared/practice';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
@@ -142,7 +142,8 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const day = useAccountHistory(owner, 'day');
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
-  const today = todayChange(day.data?.value.pnl ?? null);
+  const dayChange = dayPnlSince(day.data?.value.pnl ?? null);
+  const today = dayChange && moneyAtCent(dayChange.change);
   const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const history = ranged.data?.value ?? null;
   const now = new Date();
@@ -229,7 +230,9 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
               </span>
             </>
           )}{' '}
-          <span className="muted">{t('Today')}</span>
+          <span className="muted">
+            {dayChange?.since ? t('Today since', { time: sinceText(dayChange.since, dayChange.sameDay) }) : t('Today')}
+          </span>
         </p>
       )}
       {summit && overview}
@@ -320,10 +323,7 @@ function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | n
   return start === null || change === null ? null : decOrNull(ratio(change, start));
 }
 
-export function todayChange(pnl: PnlSeries | null): string | null {
-  const change = dayPnl(pnl);
-  return change === null ? null : moneyAtCent(change);
-}
+export const sinceText = (since: string, sameDay: boolean): string => (sameDay ? clockTime(since) : stamp(since));
 
 export function rangeChange(pnl: PnlSeries | null): string | null {
   if (!pnl?.known || pnl.value.length < 2) return null;

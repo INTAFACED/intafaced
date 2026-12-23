@@ -34,7 +34,7 @@ const schema = serviceEnvSchema
 
       NOTIFY_INCIDENT_SILENCE: bool(false),
 
-      /** Explicit all-clear for the incident-silence latch. Never invents recovered: halt-all / one-market halt / missing matching source still refuse allFine. */
+      /** Explicit all-clear for the incident-silence latch. Never invents recovered: allFine stays refused. */
       NOTIFY_INCIDENT_ALL_CLEAR: bool(false),
 
       NOTIFY_EMAIL_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
@@ -143,8 +143,6 @@ const schema = serviceEnvSchema
       BANK_PLANS_JSON: z.string().optional(),
 
       NOTIFY_INBOX_RETENTION_DAYS: blankAsAbsent(z.coerce.number().int().min(1).max(3650).optional()),
-
-      MATCHING_URL: blankAsAbsent(z.string().url().optional()),
 
       P2P_URL: blankAsAbsent(z.string().url().optional()),
 

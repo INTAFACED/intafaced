@@ -13,13 +13,6 @@ import { isPublishedDepthLimit } from '../depth-limit.js';
 import { isPublishedHighWaterBytes } from '../high-water-bytes.js';
 import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
-import {
-  confirmsTradingResume,
-  DEPTH_VENUE_HALTED,
-  depthMatchingTradingFrame,
-  type MatchingTradingResumeEvidence,
-  type DepthMatchingTradingCode,
-} from '../matching-trading.js';
 import type { MarketRegistry } from './registry.js';
 import { bookIsCrossed } from './crossed.js';
 import { DepthNoBookError, type DepthSource } from './source.js';
@@ -65,12 +58,6 @@ export interface DepthHubOptions {
   readonly registry?: MarketRegistry;
   readonly maxPendingDeltas?: number;
   readonly clock?: () => number;
-  readonly onMatchingAvailabilityChange?: (available: boolean) => void;
-  readonly onMatchingTradingChange?: (
-    marketId: string,
-    code: DepthMatchingTradingCode | null,
-    confirmedOpen?: MatchingTradingResumeEvidence,
-  ) => void;
 }
 
 export interface HubLogger {
@@ -108,15 +95,7 @@ const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 export class DepthHub {
   readonly #source: DepthSource;
   readonly #registry: MarketRegistry;
-  readonly #options: Required<
-    Omit<DepthHubOptions, 'registry' | 'muxMaxConnections' | 'onMatchingAvailabilityChange' | 'onMatchingTradingChange'>
-  >;
-  readonly #onMatchingAvailabilityChange?: (available: boolean) => void;
-  readonly #onMatchingTradingChange?: (
-    marketId: string,
-    code: DepthMatchingTradingCode | null,
-    confirmedOpen?: MatchingTradingResumeEvidence,
-  ) => void;
+  readonly #options: Required<Omit<DepthHubOptions, 'registry' | 'muxMaxConnections'>>;
   readonly #log: HubLogger;
   readonly #muxMax: number | undefined;
 
@@ -134,16 +113,13 @@ export class DepthHub {
   #evictions = 0;
   #repairs = 0;
   readonly #unavailable = new Set<string>();
-  readonly #trading = new Map<string, DepthMatchingTradingCode>();
 
   constructor(source: DepthSource, options: DepthHubOptions, log: HubLogger = NO_LOG) {
-    const { registry, onMatchingAvailabilityChange, onMatchingTradingChange, muxMaxConnections, ...rest } = options;
+    const { registry, muxMaxConnections, ...rest } = options;
     this.#muxMax = muxMaxConnections;
     this.#source = source;
     this.#registry = registry ?? source;
     this.#options = { maxPendingDeltas: 512, clock: Date.now, ...rest };
-    this.#onMatchingAvailabilityChange = onMatchingAvailabilityChange;
-    this.#onMatchingTradingChange = onMatchingTradingChange;
     this.#log = log;
   }
 
@@ -185,14 +161,6 @@ export class DepthHub {
 
   isEngineUnavailable(marketId: string): boolean {
     return this.#unavailable.has(marketId);
-  }
-
-  matchingTrading(marketId: string): DepthMatchingTradingCode | null {
-    return this.#trading.get(marketId) ?? null;
-  }
-
-  isMatchingNotTradable(marketId: string): boolean {
-    return this.#trading.has(marketId);
   }
 
   get stats(): {
@@ -274,19 +242,12 @@ export class DepthHub {
       if (!this.#books.has(sub.marketId)) {
         if (this.isEngineUnavailable(sub.marketId)) {
           this.#write(sub, depthEngineUnavailableFrame(sub.marketId));
-        } else if (this.isMatchingNotTradable(sub.marketId)) {
-          this.#write(sub, depthMatchingTradingFrame(sub.marketId, this.#trading.get(sub.marketId)!));
         }
         return;
       }
 
       if (this.isEngineUnavailable(sub.marketId)) {
         this.#write(sub, depthEngineUnavailableFrame(sub.marketId));
-        return;
-      }
-
-      if (this.isMatchingNotTradable(sub.marketId)) {
-        this.#write(sub, depthMatchingTradingFrame(sub.marketId, this.#trading.get(sub.marketId)!));
         return;
       }
 
@@ -358,16 +319,14 @@ export class DepthHub {
           );
           return;
         }
-        const trading = this.#source.trading?.(marketId) ?? null;
-        this.#setTrading(marketId, trading, this.#source.tradingOpenEvidence?.(marketId) ?? false);
         this.ingest(snapshot);
       } catch (err) {
-        if (!(err instanceof DepthNoBookError)) this.#noteEngineDown(marketId);
+        if (!(err instanceof DepthNoBookError)) this.#unavailable.add(marketId);
         this.#log.warn(
           { marketId, err: err instanceof Error ? err.message : String(err) },
           err instanceof DepthNoBookError
-            ? 'ws: depth seed — matching holds no book (absence, not engine-down)'
-            : 'ws: depth seed failed — disclosing depth.engine_unavailable; poll will replace when matching recovers',
+            ? 'ws: depth seed — the market holds no book (absence, not a lost source)'
+            : 'ws: depth seed failed — disclosing depth.engine_unavailable; the poll replaces it when the source recovers',
         );
       } finally {
         this.#seeding.delete(marketId);
@@ -389,16 +348,12 @@ export class DepthHub {
   }
 
   ingest(snapshot: DepthSnapshot): DepthDelta | null {
-    this.#noteEngineUp(snapshot.marketId);
+    this.#unavailable.delete(snapshot.marketId);
     if (!this.#hasLiveSubscriber(snapshot.marketId)) return null;
     const previous = this.#books.get(snapshot.marketId);
     const next = bookFromSnapshot(snapshot);
     if (bookIsCrossed(next)) {
       this.#log.warn({ marketId: snapshot.marketId, sequence: snapshot.sequence }, 'ws: crossed book withheld — not offered as live');
-      return null;
-    }
-    if (this.isMatchingNotTradable(snapshot.marketId)) {
-      if (bookHasRestingDepth(next) || previous) this.#books.set(snapshot.marketId, next);
       return null;
     }
     if (!previous && !bookHasRestingDepth(next)) {
@@ -437,7 +392,6 @@ export class DepthHub {
 
   #fanOut(book: DepthBook, delta: DepthDelta | null, forceRepair = false): void {
     if (this.isEngineUnavailable(book.marketId)) return;
-    if (this.isMatchingNotTradable(book.marketId)) return;
     this.#remember(book.marketId, delta, forceRepair);
     let snapshotFrame: string | null = null;
     const snapshot = (): string => (snapshotFrame ??= JSON.stringify(toSnapshot(book)));
@@ -522,7 +476,6 @@ export class DepthHub {
   #flush(sub: Subscription): void {
     if (sub.closed || sub.pending === null) return;
     if (this.isEngineUnavailable(sub.marketId)) return;
-    if (this.isMatchingNotTradable(sub.marketId)) return;
     const book = this.#books.get(sub.marketId);
     if (!book || !bookHasRestingDepth(book)) {
       return;
@@ -589,11 +542,6 @@ export class DepthHub {
       this.#write(sub, depthEngineUnavailableFrame(sub.marketId));
       return 'sent';
     }
-    const trading = this.#trading.get(sub.marketId);
-    if (trading !== undefined) {
-      this.#write(sub, depthMatchingTradingFrame(sub.marketId, trading));
-      return 'sent';
-    }
     const book = this.#books.get(sub.marketId);
     if (!book || !bookHasRestingDepth(book)) return 'absent';
     if (isPublishedHighWaterBytes(this.#options.highWaterBytes) && sub.sink.bufferedBytes > this.#options.highWaterBytes) {
@@ -607,60 +555,18 @@ export class DepthHub {
     return 'sent';
   }
 
-  noteMatchingReachable(marketId: string): void {
-    this.#noteEngineUp(marketId);
+  noteReachable(marketId: string): void {
+    this.#unavailable.delete(marketId);
   }
 
   markEngineUnavailable(marketId: string): void {
     const first = !this.#unavailable.has(marketId);
-    this.#noteEngineDown(marketId);
+    this.#unavailable.add(marketId);
     if (!first) return;
     const frame = depthEngineUnavailableFrame(marketId);
     for (const sub of [...this.#subscriptions]) {
       if (sub.closed || sub.marketId !== marketId) continue;
       this.#write(sub, frame);
     }
-  }
-
-  noteMatchingTrading(marketId: string, code: DepthMatchingTradingCode | null, confirmedOpen: MatchingTradingResumeEvidence = false): void {
-    const changed = this.#setTrading(marketId, code, confirmedOpen);
-    if (!changed) return;
-    if (code === null) {
-      const book = this.#books.get(marketId);
-      if (book && bookHasRestingDepth(book)) this.#fanOut(book, null, true);
-      return;
-    }
-    const frame = depthMatchingTradingFrame(marketId, code);
-    for (const sub of [...this.#subscriptions]) {
-      if (sub.closed || sub.marketId !== marketId) continue;
-      this.#write(sub, frame);
-    }
-  }
-
-  #setTrading(marketId: string, code: DepthMatchingTradingCode | null, confirmedOpen: MatchingTradingResumeEvidence = false): boolean {
-    const prev = this.#trading.get(marketId) ?? null;
-    if (code === null && !confirmsTradingResume(confirmedOpen, prev === DEPTH_VENUE_HALTED)) return false;
-    if (code === null) {
-      if (prev === null) return false;
-      this.#trading.delete(marketId);
-      this.#onMatchingTradingChange?.(marketId, null, true);
-      return true;
-    }
-    if (prev === code) return false;
-    this.#trading.set(marketId, code);
-    this.#onMatchingTradingChange?.(marketId, code);
-    return true;
-  }
-
-  #noteEngineDown(marketId: string): void {
-    const wasAvailable = this.#unavailable.size === 0;
-    this.#unavailable.add(marketId);
-    if (wasAvailable) this.#onMatchingAvailabilityChange?.(false);
-  }
-
-  #noteEngineUp(marketId: string): void {
-    const wasAvailable = this.#unavailable.size === 0;
-    this.#unavailable.delete(marketId);
-    if (!wasAvailable && this.#unavailable.size === 0) this.#onMatchingAvailabilityChange?.(true);
   }
 }

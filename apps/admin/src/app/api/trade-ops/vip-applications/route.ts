@@ -1,6 +1,6 @@
 import { tradeOpsRoute } from '@/lib/trade-ops/bff';
 import type { TradeCtx } from '@/lib/trade-ops/edge';
-import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
+import { readApproval } from '@/lib/trade-ops/approval-read';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 import { checkReason, VIP_STATUSES, type VipDecision, type VipStatus } from '@/lib/trade-ops/vip-review';
 import {
@@ -106,7 +106,7 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   if (typeof body.approvalId !== 'string' || !TOKEN.test(body.approvalId.trim()))
     return refused('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.', 400);
   const approvalId = body.approvalId.trim();
-  const approval = await readMatchingApproval(ctx, approvalId);
+  const approval = await readApproval(ctx, approvalId);
   if (approval.kind !== 'ok') return approval;
   const { status } = approval.data;
   if (status === 'PENDING')

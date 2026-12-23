@@ -195,7 +195,6 @@ const COMPOSE_PORT_SERVICES = {
   ledger: 'svc-ledger',
   identity: 'svc-identity',
   trade: 'svc-trade',
-  matching: 'svc-matching',
 };
 
 export function composeMarker(services, stackId, now = new Date()) {
@@ -205,7 +204,7 @@ export function composeMarker(services, stackId, now = new Date()) {
     if (!published) throw new Error(`refusing: compose publishes no loopback port for ${svc}`);
     ports[name] = Number(published.published);
   }
-  const custodyLayer = services['svc-ledger']?.environment?.LEDGER_CUSTODY_LAYER ?? 'on';
+  const custodyLayer = services['svc-ledger']?.environment?.LEDGER_CUSTODY_LAYER ?? 'off';
   if (custodyLayer !== 'on' && custodyLayer !== 'off') throw new Error(`refusing: svc-ledger's custody switch is "${custodyLayer}"`);
   return {
     kind: 'intafaced-local-test-stack',

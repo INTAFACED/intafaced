@@ -6,7 +6,7 @@ export interface DeskRoom {
 }
 
 export const DESK_ROOMS: readonly DeskRoom[] = [
-  { id: 'overview', href: '/trade-ops', label: 'Health', job: 'Is matching up, is the book accepting orders, what is open right now.' },
+  { id: 'overview', href: '/trade-ops', label: 'Health', job: 'What is open right now, and which switches are set.' },
   {
     id: 'markets',
     href: '/trade-ops/markets',

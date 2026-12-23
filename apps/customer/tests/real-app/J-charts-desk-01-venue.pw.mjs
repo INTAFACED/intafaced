@@ -15,9 +15,7 @@ import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFil
 // interval and chart style, scrolls back through venue candle history, jumps to a date, changes colours and price
 // source, reads the venue's plotted numbers and tick-size axis formatting, and sees an unoffered interval refused; #9 and
 // #10 read a market whose feed the venue reports stopped (Down) and a halted one (order entry off), on XDEV-PERP.
-// Every candle and market rule is compared straight against the TEST venue's own record (venueRecord), never from our
-// own engine's book or `/ohlcv`. J-charts-desk-01-custodial.pw.mjs keeps the engine-path checks on `/charts/BTC-USDT` as
-// "part of #<n>", run custody on, beside this file (judged on main by tooling/ci/journey-verdict.mjs).
+// Every candle and market rule is compared straight against the TEST venue's own record (venueRecord).
 // BTC-PERP is a perpetual, so it has no spot desk of its own: #1's "the same chart body sits on the spot desk" is read on
 // the spot desk of the venue's BTC spot market, BTC-USDC, its chart checked against that market's own venue candles.
 const J = 'J-charts-desk-01';
