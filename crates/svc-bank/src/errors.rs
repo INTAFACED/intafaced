@@ -53,10 +53,11 @@ impl Row {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
+
     use super::*;
 
     #[test]
-    fn a_code_errors_ts_does_not_declare_is_never_made() {
+    fn a_code_the_table_does_not_hold_is_never_made() {
         assert!(BankError::new("bank.made_up", "m").is_none());
     }
 
@@ -72,8 +73,11 @@ mod tests {
                 Some("bank.space_archived")
             )
         );
-        let e = BankError::new("bank.mark_missing", "no mark for BTC").unwrap();
-        assert_eq!(e.wire_message(), "no mark for BTC (bank.mark_missing)");
+        let e = BankError::new("bank.prices_unavailable", "no price for BTC").unwrap();
+        assert_eq!(
+            e.wire_message(),
+            "no price for BTC (bank.prices_unavailable)"
+        );
         let e = BankError::new("bank.no_card_issuer", "the operator's words").unwrap();
         assert!(!e.wire_message().contains("operator"));
         let t = to_trpc(Refusal::Other("socket hang up".to_owned()), || {

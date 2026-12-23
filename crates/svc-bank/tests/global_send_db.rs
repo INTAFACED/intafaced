@@ -532,13 +532,7 @@ fn mount_shared(db: &TestDb, ledger: Book, m: Mount) -> Bank {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_global(GlobalWiring {
         ports,

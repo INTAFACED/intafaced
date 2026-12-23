@@ -429,13 +429,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -455,7 +449,6 @@ fn transfers_wiring(identity: &Identity, consume: &Consume<'_>, required: bool) 
     }
     w.settings = Settings {
         step_up_required: required,
-        schedule_edit_cutoff: Some("60".to_owned()),
         producer: "svc-bank".to_owned(),
         ..Settings::default()
     };
@@ -1145,13 +1138,6 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     .ok();
     assert_eq!(text(&made, "id"), sched);
     let asked = b.approvals.calls();
-    let paused = call(
-        &b,
-        "transfers.pause",
-        &format!(r#"{{"scheduleId":"{sched}"}}"#),
-    )
-    .ok();
-    assert_eq!(text(&paused, "status"), "paused");
     let cancelled = call(
         &b,
         "transfers.cancel",
@@ -1159,48 +1145,7 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     )
     .ok();
     assert_eq!(cancelled.compact(), r#"{"cancelled":true}"#);
-    assert_eq!(
-        b.approvals.calls(),
-        asked,
-        "cancel and pause asked identity"
-    );
-}
-
-#[test]
-fn schedule_to_user_needs_one_to_yourself_it_does_not() {
-    let Some(b) = fixture(true) else { return };
-    let sched = uuid();
-    let input = schedule_input(&b, &sched, ("toUserId", OTHER), "weekly", None);
-    assert_eq!(
-        call(&b, "transfers.scheduleToUser", &input).code(),
-        "bank.step_up_required"
-    );
-    let bind = step_up::schedule_to_user_binding(&schedule_common(&b, &sched, "weekly"), OTHER);
-    assert_eq!(
-        bind.fields
-            .iter()
-            .find(|(k, _)| k == "endsAt")
-            .map(|(_, v)| v.as_str()),
-        Some("")
-    );
-    let id = b.approvals.approve(&bind);
-    let made = call(
-        &b,
-        "transfers.scheduleToUser",
-        &schedule_input(&b, &sched, ("toUserId", OTHER), "weekly", Some(&id)),
-    )
-    .ok();
-    assert_eq!(text(&made, "id"), sched);
-    let asked = b.approvals.calls();
-    let own = uuid();
-    let to_self = call(
-        &b,
-        "transfers.scheduleToUser",
-        &schedule_input(&b, &own, ("toUserId", USER), "weekly", None),
-    )
-    .ok();
-    assert_eq!(text(&to_self, "id"), own);
-    assert_eq!(b.approvals.calls(), asked);
+    assert_eq!(b.approvals.calls(), asked, "cancel asked identity");
 }
 
 #[test]
@@ -1216,13 +1161,6 @@ fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
         text(&call(&b, "transfers.create", &create).ok(), "ledgerTxId"),
         "null"
     );
-    let sched = uuid();
-    call(
-        &b,
-        "transfers.scheduleToUser",
-        &schedule_input(&b, &sched, ("toUserId", OTHER), "daily", None),
-    )
-    .ok();
     assert_eq!(b.approvals.calls(), 0);
 }
 

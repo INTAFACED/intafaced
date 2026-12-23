@@ -1,5 +1,3 @@
-pub mod analytics;
-pub mod calendar;
 pub mod feed;
 pub mod pages;
 pub mod portfolio;
@@ -18,7 +16,6 @@ pub struct Wiring {
     pub cursor_secret: Option<String>,
     pub feed: feed::Wiring,
     pub statements: statements::Wiring,
-    pub analytics: analytics::Wiring,
     pub portfolio: portfolio::Wiring,
 }
 
@@ -30,7 +27,6 @@ impl Wiring {
             cursor_secret: None,
             feed: feed::Wiring::none(),
             statements: statements::Wiring::none(),
-            analytics: analytics::Wiring::none(),
             portfolio: portfolio::Wiring::none(),
         }
     }
@@ -72,8 +68,7 @@ pub fn wiring(b: &Build<'_>) -> Result<Wiring, String> {
         entry_pages: Box::new(pages::LedgerPages(b.ledger())),
         cursor_secret: b.env.str("INTERNAL_SERVICE_SECRET").map(str::to_owned),
         feed: feed::wiring(b)?,
-        statements: statements::wiring(b)?,
-        analytics: analytics::wiring(b)?,
+        statements: statements::Wiring::none(),
         portfolio: portfolio::wiring(b)?,
     })
 }
@@ -96,9 +91,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
     let out = match part {
         "activity" => feed::answer(d, ctx),
         "statements" => statements::answer(d, ctx),
-        "analytics" => analytics::answer(d, ctx),
         "portfolio" => portfolio::answer(d, ctx),
-        "calendar" => calendar::answer(d, ctx),
         "workItems" => work_items::answer(d, ctx),
         _ => None,
     };

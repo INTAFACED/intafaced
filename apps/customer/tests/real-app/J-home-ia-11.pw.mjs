@@ -228,12 +228,12 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
     expect(out).toContain(`  notice  ${HOME_NOTICE_TITLE}  published`);
     expect(out).toContain(`  inbox  1 transfer-received row  ${founder}`);
   }
-  // The rooms the seed fills, each once: Earn's pools, Loans' products, the house inventory, the P2P method and Home.
+  // The rooms the seed fills, each once: Earn's pools, the house inventory, the P2P method and Home.
   const rooms = custodyOff ? SEEDED_ROOMS_CUSTODY_OFF : SEEDED_ROOMS;
   expect(sections(report.out)).toEqual(rooms);
   const before = withoutClock(report.out);
 
-  // A second run of the same entrypoint makes nothing new in any seeded room: apply creates no pool or product, the house
+  // A second run of the same entrypoint makes nothing new in any seeded room: apply creates no pool, the house
   // postings, the venue deposit, the partner pay-ins and founder b's payment are keyed on their business keys, the wallet
   // is funded only while it holds no TEST ETH, and the notice is still open, so `home` skips it. status then reads every
   // room exactly as before.
@@ -244,11 +244,10 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
     { timeout: 7 * 60_000 },
   );
   expect(again.status, again.out).toBe(0);
-  // Custody off, apply says it loads neither, by the seed's own words.
+  // Custody off, apply says it loads none, by the seed's own words.
   const createdNone = (room) =>
     custodyOff ? exactly(`${room}: ${CUSTODY_OFF_SEED}`, 'm') : new RegExp(`^${room}: created 0, skipped \\d+$`, 'm');
   expect(again.out).toMatch(createdNone('earn pools'));
-  expect(again.out).toMatch(createdNone('loan products'));
   expect(again.out).toContain(`home notice: ${HOME_NOTICE_TITLE} skipped`);
   expect(again.out).toContain(`home wallet: ${wallet.address} on the TEST chain, already funded`);
   expect(again.out).toContain(`home inbox: 1 transfer-received row for ${founder}`);

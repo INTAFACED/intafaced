@@ -11,7 +11,7 @@ use self::pay::{
     AddressRequest, Catalogue, Custody, Issued, RecordsQuery, Registry, RegistryAsset,
 };
 use super::Deps;
-use super::recovery::{db, env_value, iso, refusing_tx};
+use super::wire::{db, env_value, iso, refusing_tx};
 use crate::db::StoreError;
 use crate::door::Ctx;
 use crate::errors::Refusal;

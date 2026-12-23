@@ -18,8 +18,8 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::{Instant, js_date};
 
 use super::cursor::{self, Body, Pos};
+use super::failure;
 use super::service::*;
-use super::{failure, kind};
 use crate::activity::pages::{
     FailingPages, HistoryPages, Page as LedgerPage, PageEntry, PageRequest,
 };
@@ -1551,31 +1551,6 @@ fn leaves_the_cursor_unchanged_it_encodes_the_same_positions_with_or_without_ord
     );
 }
 
-const SPACE: &str = "33333333-3333-4333-8333-333333333333";
-const STRANGER_SPACE: &str = "44444444-4444-4444-8444-444444444444";
-
-fn bpost(tx: &str, reason: &str, direction: &str, seq: i64) -> Posted {
-    let mut p = post(user(ALICE), tx, reason, direction, "1", "USDT", "bank", seq);
-    p.at = OCT1 + seq * 1000;
-    p.entry_id = true;
-    p
-}
-
-fn bmod(mut p: Posted, module: &str) -> Posted {
-    p.module = module.to_owned();
-    p
-}
-
-fn bowner(mut p: Posted, owner: &str) -> Posted {
-    p.owner_type = "subaccount";
-    p.owner_id = owner.to_owned();
-    p
-}
-
-fn rent() -> AnySpaces {
-    AnySpaces(vec![space(SPACE, ALICE, "Rent")])
-}
-
 #[test]
 fn shows_an_earn_interest_credit_as_earn_and_an_unknown_reason_as_other_with_every_line_kept() {
     let rows = vec![
@@ -1601,11 +1576,7 @@ fn shows_an_earn_interest_credit_as_earn_and_an_unknown_reason_as_other_with_eve
     assert_eq!(kind_of("tx-stake"), "staking");
     assert_eq!(kind_of("tx-yield"), "reward");
     assert_eq!(kind_of("tx-mystery"), "other");
-    let counted: usize = kind::KINDS
-        .iter()
-        .map(|k| all.iter().filter(|i| i.kind == *k).count())
-        .sum();
-    assert_eq!(counted, n);
+    assert_eq!(all.len(), n);
     let earn = f
         .list(
             ALICE,
@@ -1618,6 +1589,31 @@ fn shows_an_earn_interest_credit_as_earn_and_an_unknown_reason_as_other_with_eve
     let mut got = txs(&earn.items);
     got.sort();
     assert_eq!(got, vec!["tx-interest", "tx-yield"]);
+}
+
+const SPACE: &str = "33333333-3333-4333-8333-333333333333";
+const STRANGER_SPACE: &str = "44444444-4444-4444-8444-444444444444";
+
+fn bpost(tx: &str, reason: &str, direction: &str, seq: i64) -> Posted {
+    let mut p = post(user(ALICE), tx, reason, direction, "1", "USDT", "bank", seq);
+    p.at = OCT1 + seq * 1000;
+    p.entry_id = true;
+    p
+}
+
+fn bmod(mut p: Posted, module: &str) -> Posted {
+    p.module = module.to_owned();
+    p
+}
+
+fn bowner(mut p: Posted, owner: &str) -> Posted {
+    p.owner_type = "subaccount";
+    p.owner_id = owner.to_owned();
+    p
+}
+
+fn rent() -> AnySpaces {
+    AnySpaces(vec![space(SPACE, ALICE, "Rent")])
 }
 
 fn seven() -> Vec<Posted> {
@@ -2183,78 +2179,6 @@ fn refuses_an_address_filter_when_nothing_can_look_addresses_up() {
         feed(&ledger, &spaces).list(ALICE, &addr("0xabcdef01")),
         Err(FeedError::Unavailable)
     );
-}
-
-fn purchase_lines() -> Vec<Posted> {
-    let t = |tx: &str, reason: &str, seq, module: &str, asset: &str| {
-        let mut p = bmod(bpost(tx, reason, "debit", seq), module);
-        p.asset = asset.to_owned();
-        p
-    };
-    vec![
-        t("tx-buy", "trade.fill", 3, "trade", "BTC"),
-        t("tx-sell", "trade.fill", 4, "trade", "USDT"),
-        t("tx-mm", "trade.fill.mm_maker", 5, "trade", "ETH"),
-        t("tx-buyback", "trade.fill.buyback", 6, "trade", "BTC"),
-        t("tx-margin", "futures.margin.release", 7, "trade", "ETH"),
-        t("tx-profit", "futures.profit.realized", 8, "trade", "USDT"),
-        t("tx-p2p-buy", "p2p.escrow.release", 9, "p2p", "USDT"),
-        t("tx-p2p-refund", "p2p.escrow.refund", 10, "p2p", "BTC"),
-        bpost("tx-send", "bank.transfer.manual", "credit", 11),
-    ]
-}
-
-#[test]
-fn links_a_purchase_to_the_asset_history_and_a_sale_a_futures_settlement_or_a_refund_to_nothing() {
-    let ledger = fake(purchase_lines(), false);
-    let spaces = rent();
-    let f = feed(&ledger, &spaces);
-    let list = f.list(ALICE, &lim(20)).unwrap().items;
-    let page_of = |tx: &str| {
-        let line = list.iter().find(|i| i.tx_id == tx).unwrap();
-        let found = f.get(ALICE, &line.id).unwrap();
-        asset_page_of(if found.lines.is_empty() {
-            std::slice::from_ref(&found.item)
-        } else {
-            &found.lines
-        })
-    };
-    assert_eq!(page_of("tx-buy").as_deref(), Some("/coin/BTC"));
-    assert_eq!(page_of("tx-mm").as_deref(), Some("/coin/ETH"));
-    assert_eq!(page_of("tx-p2p-buy").as_deref(), Some("/coin/USDT"));
-    assert_eq!(
-        list.iter().find(|i| i.tx_id == "tx-buyback").unwrap().kind,
-        "trade"
-    );
-    for tx in [
-        "tx-sell",
-        "tx-buyback",
-        "tx-margin",
-        "tx-profit",
-        "tx-p2p-refund",
-        "tx-send",
-    ] {
-        assert_eq!(page_of(tx), None, "{tx}");
-    }
-    let mut bought: Vec<String> = list
-        .iter()
-        .filter(|i| i.purchase)
-        .map(|i| i.tx_id.clone())
-        .collect();
-    bought.sort();
-    assert_eq!(bought, vec!["tx-buy", "tx-mm", "tx-p2p-buy"]);
-}
-
-#[test]
-fn never_builds_a_link_from_an_asset_id_that_is_not_a_plain_code() {
-    let mut odd = bmod(bpost("tx-odd", "trade.fill", "debit", 3), "trade");
-    odd.asset = "..".to_owned();
-    let ledger = fake(vec![odd], false);
-    let spaces = rent();
-    let f = feed(&ledger, &spaces);
-    let line = f.list(ALICE, &q()).unwrap().items.remove(0);
-    let found = f.get(ALICE, &line.id).unwrap();
-    assert_eq!(asset_page_of(&found.lines), None);
 }
 
 fn filter_rows() -> Vec<Posted> {
@@ -2913,14 +2837,14 @@ fn the_router_answers_each_refusal_as_activity_failure_does() {
         ("INTERNAL_SERVER_ERROR", Some("22P02"))
     );
     let e = failure(bank(
-        "bank.activity_filter_limit_unset",
-        "Saved filter page size is required; blank is not 50",
+        "bank.value_range_invalid",
+        "The range ends before it starts",
     ));
     assert_eq!(
         (e.code, e.message.as_str()),
         (
             "BAD_REQUEST",
-            "Saved filter page size is required; blank is not 50 (bank.activity_filter_limit_unset)"
+            "The range ends before it starts (bank.value_range_invalid)"
         )
     );
 }

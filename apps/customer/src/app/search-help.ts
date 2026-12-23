@@ -22,11 +22,7 @@ export interface HelpRow {
   href: string;
 }
 export type HelpState =
-  | { status: 'idle' }
-  | { status: 'unset' }
-  | { status: 'loading' }
-  | { status: 'ready'; rows: HelpRow[] }
-  | { status: 'failed' };
+  { status: 'idle' } | { status: 'unset' } | { status: 'loading' } | { status: 'ready'; rows: HelpRow[] } | { status: 'failed' };
 
 export function useHelpResultCap(open: boolean): HelpCap {
   const api = useApi();

@@ -1,22 +1,3 @@
-pub const KINDS: [&str; 16] = [
-    "deposit",
-    "welcome_funds",
-    "transfer_in",
-    "transfer_out",
-    "trade",
-    "convert",
-    "fee",
-    "payment",
-    "withdrawal",
-    "space_move",
-    "order_hold",
-    "order_release",
-    "earn",
-    "staking",
-    "reward",
-    "other",
-];
-
 pub const BY_MODULE_REASON: &[(&str, &str)] = &[
     ("ledger/deposit.credited", "deposit"),
     ("ledger/deposit.reversed", "deposit"),
@@ -133,27 +114,6 @@ pub fn classify(
     row
 }
 
-pub fn label(kind: &str) -> &'static str {
-    match kind {
-        "deposit" => "Deposit",
-        "welcome_funds" => "Welcome test funds",
-        "transfer_in" => "Transfer received",
-        "transfer_out" => "Transfer sent",
-        "trade" => "Trade",
-        "convert" => "Convert",
-        "fee" => "Fee",
-        "payment" => "Payment",
-        "withdrawal" => "Withdrawal",
-        "space_move" => "Moved between Spaces",
-        "order_hold" => "Set aside for an order",
-        "order_release" => "Returned from an order",
-        "earn" => "Earn",
-        "staking" => "Staking",
-        "reward" => "Reward",
-        _ => "Other",
-    }
-}
-
 pub const OWNER_TAX_EFFECTS: [(&str, &str); 0] = [];
 
 pub const TEST_TAX_EFFECTS: [(&str, &str); 16] = [
@@ -221,17 +181,6 @@ mod tests {
 
     fn c(module: &str, reason: &str, direction: &str) -> &'static str {
         classify(module, reason, direction, None, None)
-    }
-
-    #[test]
-    fn every_table_row_resolves_to_a_declared_kind() {
-        for (key, row) in BY_MODULE_REASON {
-            assert!(*row == "transfer" || KINDS.contains(row), "{key}");
-        }
-        for kind in KINDS {
-            assert!(!label(kind).is_empty());
-        }
-        assert_eq!(label("welcome_funds"), "Welcome test funds");
     }
 
     #[test]
@@ -322,25 +271,6 @@ mod tests {
             tax_effects_for("off", Some("dev"), None, &OWNER_TAX_EFFECTS),
             Ok(None)
         );
-    }
-
-    #[test]
-    fn gives_the_test_map_labelled_test_on_a_dev_or_test_stack_only() {
-        for env in ["dev", "test"] {
-            let m = tax_effects_for("test", Some(env), None, &OWNER_TAX_EFFECTS)
-                .unwrap()
-                .unwrap();
-            assert_eq!(m.label, Some("TEST"));
-            assert_eq!(m.effects.len(), KINDS.len());
-            assert_eq!(
-                m.effects
-                    .iter()
-                    .find(|(k, _)| k == "welcome_funds")
-                    .unwrap()
-                    .1,
-                "income"
-            );
-        }
     }
 
     #[test]
