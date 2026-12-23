@@ -115,7 +115,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
   });
 
   // Catches: Home answering a stranger with only "Sign in to continue", as it did until 23 Dec
-  it('opens Home for a signed-out visitor, with the ways to Markets, the desk, Learn and Help', async () => {
+  it('opens Home for a signed-out visitor, with the ways to Markets, Buy, Convert, the desk, Learn and Help', async () => {
     state.signedIn = false;
     await show('/home');
     // Home is loaded on its own, and React draws what arrives only between two act() calls
@@ -128,7 +128,39 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     );
     expect(host.textContent).not.toContain('Sign in to continue');
     const hrefs = [...host.querySelectorAll('main a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['/trade', '/trade/futures', '/learn', '/help', '/login?redirect=%2Ftrade%2Ffutures']));
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        '/trade',
+        '/trade/buy',
+        '/trade/convert',
+        '/trade/futures',
+        '/learn',
+        '/help',
+        '/login?redirect=%2Ftrade%2Ffutures',
+      ]),
+    );
+  });
+
+  // Catches: a coin's page answering a stranger with only "Sign in to continue" (#16700), or an account page opening with it
+  it("opens a coin's page for a signed-out visitor, and still asks for a sign-in on Money", async () => {
+    state.signedIn = false;
+    await show('/coin/BTC');
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(host.querySelector('main')?.textContent).toContain('BTC');
+      },
+      { timeout: 10_000 },
+    );
+    expect(host.textContent).not.toContain('sign in first');
+    await show('/money');
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(host.textContent).toContain('sign in first');
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it("gives a signed-out visitor the app's bar with Sign in, Sign up and Pro Desk in place of the tabs, and no website header", async () => {

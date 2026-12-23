@@ -298,7 +298,7 @@ it('titles each desk market by its pair, so desk tabs can be told apart', () => 
   expect(deskPairLabel('/trade/spot/BTC-USDT/extra')).toBeNull();
 });
 
-it('a coin link needs a session for the coin page, so a signed-out visitor gets the public Buy card instead', () => {
+it("a coin link opens the coin's own page, with the ticker encoded", () => {
   expect(coinHref('BTC')).toBe('/coin/BTC');
   expect(coinHref('A/B&C')).toBe('/coin/A%2FB%26C');
 });

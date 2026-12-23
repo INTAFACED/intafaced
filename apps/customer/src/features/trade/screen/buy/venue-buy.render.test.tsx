@@ -196,7 +196,10 @@ const quote = (quoteKey: string) => ({
 describe('a visitor on a phone who never signed in, where only the venue lists coins (#16477)', () => {
   const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
   const laptop = { width: window.innerWidth, height: window.innerHeight };
-  afterEach(() => page.setViewport(laptop));
+  afterEach(() => {
+    act(() => root.render(null));
+    page.setViewport(laptop);
+  });
   const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
   const purr = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', tickSize: '0.0001', lotSize: '1' };
   beforeEach(() => {
@@ -207,13 +210,25 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
     snapshots.set('otc-pairs', { status: 'ready', data: [brent], asOf: TEST_NOW_MS });
     const markets = [{ ...purr, status: 'trading', session: { known: false }, listing }];
     snapshots.set('venue-market-states', { status: 'ready', data: { value: { markets } }, asOf: TEST_NOW_MS });
+    const purrNow = { symbol: 'PURR-USDC', last: '0.2145', changePct: '0.02' };
+    snapshots.set('venue-tickers', { status: 'ready', data: { value: { 'PURR-USDC': purrNow } }, asOf: TEST_NOW_MS });
+  });
+
+  // Catches: Buy and Convert answering a visitor on a phone with only a sign-in card, while the laptop shows a price and an amount to try (#16700)
+  it.each([
+    ['Buy', TradeBuyScreen, 'buy-card'],
+    ['Convert', TradeConvertScreen, 'cvt-card'],
+  ])('%s shows the price and takes an amount before any sign-in', async (_name, Screen, card) => {
+    await render('?asset=PURR', [], Screen);
+    expect(host.querySelector('[data-testid="visitor-price"]')?.textContent).toContain('0.2145');
+    expect(host.querySelector(`[data-testid="${card}"] input`)).not.toBeNull();
   });
 
   // Catches: a coin that Markets lists as open ending in "No coin matches", and the Sell page offering only to buy (#16477); which list a visitor's coin is looked up in is a run-time choice no type sees.
   it.each([
-    ['?asset=PURR', 'Sign in to buy PURR', '/trade/buy?asset=PURR&side=buy'],
-    ['?asset=PURR&side=sell', 'Sign in to sell PURR', '/trade/buy?asset=PURR&side=sell'],
-    ['?side=sell', 'Sign in to sell PURR', '/trade/buy?asset=PURR&side=sell'],
+    ['?asset=PURR', 'Sign in to buy', '/trade/buy?asset=PURR&side=buy'],
+    ['?asset=PURR&side=sell', 'Sign in to sell', '/trade/buy?asset=PURR&side=sell'],
+    ['?side=sell', 'Sign in to sell', '/trade/buy?asset=PURR&side=sell'],
   ])('%s offers %s and comes back to that form', async (search, words, back) => {
     await render(search);
     expect(host.textContent).toContain(words);
@@ -237,7 +252,7 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
   it.each(['', '?from=USDC&to=PURR'])('Convert%s asks for a sign-in and names no ended session', async (search) => {
     await render(search, [], TradeConvertScreen);
     expect(host.querySelector('[data-testid="cvt-card"]')!.textContent).toContain('Sign in to convert');
-    expect(host.querySelectorAll('a[href^="/login?redirect="]')).toHaveLength(2);
+    expect(host.querySelectorAll('a[href^="/login?redirect="]')).toHaveLength(1);
     expect(host.textContent).not.toMatch(/session ended|Nothing to convert|can’t be converted|Desk pair/);
   });
 });
