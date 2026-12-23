@@ -180,7 +180,8 @@ for (const { by, use, size } of [
         world = await routeSessionVenue(page, { ...sessionWorld(), lost: 1 }, { closeSlippageBps: 50 });
       });
       if (use.hasTouch) await showPart(page, 'Positions');
-      const close = page.locator('tr[data-symbol="BTC-PERP"]').getByTestId('venue-close');
+      const row = page.locator('tr[data-symbol="BTC-PERP"]');
+      const close = row.getByTestId('venue-close');
       const review = page.getByTestId('venue-close-review');
       const key = (percent) => close.getByRole('button', { name: `Close ${percent}%`, exact: true });
       const { press, lift } = await holder(page, use.hasTouch);
@@ -218,6 +219,8 @@ for (const { by, use, size } of [
       await cancel();
       expect(world.sent).toHaveLength(0);
 
+      // A hold starts from the size in its row, and the table reads that again a moment later than the review did.
+      await expect(row.getByText('0.2', { exact: true })).toBeVisible();
       await press(key(100));
       await expect(close.getByTestId('venue-close-outcome')).toContainText('Not known');
       await lift();
