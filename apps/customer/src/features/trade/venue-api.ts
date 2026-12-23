@@ -208,8 +208,6 @@ export const keys = {
     venueId
       ? `builder-approval:${part(owner)}:${part(venueId)}:${part(builder)}:${maxFeeBps}:${draft}`
       : `builder-approval:${part(owner)}:${part(builder)}:${maxFeeBps}:${draft}`,
-  builderRevoke: (owner: string, venueId: string, builder: string, draft: string) =>
-    `builder-revoke:${part(owner)}:${part(venueId)}:${part(builder)}:${draft}`,
   withdraw: (owner: string, draft: string) => `withdraw:${part(owner)}:${draft}`,
   amend: (owner: string, venueClientOrderId: string, amount: string) =>
     `amend:${part(owner)}:${part(venueClientOrderId)}:${canonicalDecimal(amount)}`,
@@ -227,10 +225,6 @@ export const keys = {
   positionMode: (owner: string, symbol: string, mode: VenuePositionMode, draft: string) =>
     `position-mode:${part(owner)}:${part(symbol)}:${mode === 'hedge' ? 'hedge' : 'one-way'}:${draft}`,
   positionMove: (owner: string, draft: string) => `position-move:${part(owner)}:${draft}`,
-  vaultMove: (owner: string, vault: string, direction: 'deposit' | 'withdraw', draft: string) =>
-    `vault-move:${part(owner)}:${part(vault)}:${direction}:${draft}`,
-  stakeMove: (owner: string, direction: 'to_staking' | 'to_spot', draft: string) =>
-    `stake-move:${part(owner)}:${direction === 'to_staking' ? 'to-staking' : 'to-spot'}:${draft}`,
   delegation: (owner: string, validator: string, direction: 'delegate' | 'undelegate', draft: string) =>
     `delegation:${part(owner)}:${part(validator)}:${direction}:${draft}`,
 };

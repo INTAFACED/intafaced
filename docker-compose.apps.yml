@@ -128,9 +128,8 @@ x-needs-bus: &needs-bus
 services:
   # ── Event streams ──────────────────────────────────────────
   # Creates every JetStream stream the event catalog declares and exits. A service subscribes to streams other
-  # services own (svc-identity consumes `blueprintCreated` on svc-blueprint's stream), and a subscribe to a stream
-  # that does not exist yet stops the process; an owner may never start (svc-blueprint refuses to boot while
-  # BLUEPRINT_ENGINE_URL is blank). Everything on the bus waits on `service_completed_successfully` (x-needs-bus).
+  # services own, and a subscribe to a stream that does not exist yet stops the process; an owner may never start.
+  # Everything on the bus waits on `service_completed_successfully` (x-needs-bus).
   nats-streams:
     <<: *app
     container_name: intafaced-nats-streams
@@ -164,7 +163,6 @@ services:
       SVC_TRADE_DB_PASSWORD: ${SVC_TRADE_DB_PASSWORD:-}
       SVC_PAY_DB_PASSWORD: ${SVC_PAY_DB_PASSWORD:-}
       SVC_P2P_DB_PASSWORD: ${SVC_P2P_DB_PASSWORD:-}
-      SVC_BLUEPRINT_DB_PASSWORD: ${SVC_BLUEPRINT_DB_PASSWORD:-}
       SVC_BANK_DB_PASSWORD: ${SVC_BANK_DB_PASSWORD:-}
       SVC_PROTOCOL_DB_PASSWORD: ${SVC_PROTOCOL_DB_PASSWORD:-}
       SVC_INDEXER_DB_PASSWORD: ${SVC_INDEXER_DB_PASSWORD:-}
@@ -390,7 +388,6 @@ services:
       BANK_URL: http://svc-bank:4009
       P2P_URL: http://svc-p2p:4007
       PAY_URL: http://svc-pay:4006
-      BLUEPRINT_URL: http://svc-blueprint:4011
       PROTOCOL_URL: http://svc-protocol:4012
       DEX_URL: http://svc-dex:4010
       INDEXER_URL: http://svc-indexer:4013
@@ -1175,60 +1172,6 @@ services:
       # ONCE before the HTTP listener opens, and it posts to the ledger.
       svc-ledger:
         condition: service_healthy
-
-  # ── Phase 4 · BLUEPRINT ────────────────────────────────────
-
-  svc-blueprint:
-    <<: *app
-    container_name: intafaced-svc-blueprint
-    command: ['node', 'services/svc-blueprint/dist/index.js']
-    environment:
-      <<: [*service-env, *edge-verify]
-      SERVICE_NAME: svc-blueprint
-      # 4011: the code default is 4008, which svc-agents already holds.
-      HTTP_PORT: '4011'
-      DATABASE_URL: postgres://svc_blueprint:${SVC_BLUEPRINT_DB_PASSWORD:-svc_blueprint}@postgres:5432/intafaced
-      # Empty pass-through. Blank host env is unset — env.ts defaults `http`.
-      # Never invent `mock` here; mock is explicit only (host `.env`).
-      BLUEPRINT_ENGINE_MODE: ${BLUEPRINT_ENGINE_MODE:-}
-      # Empty pass-through. Blank is unpublished — http mode refuses boot.
-      # Never invent host.docker.internal:4108. Owner may set that URL explicitly.
-      BLUEPRINT_ENGINE_URL: ${BLUEPRINT_ENGINE_URL:-}
-      # Host can pin engine call ceiling. Default 20000 matches env.ts.
-      BLUEPRINT_ENGINE_TIMEOUT_MS: ${BLUEPRINT_ENGINE_TIMEOUT_MS:-20000}
-      # Crew size / mentor shortlist / season — pass-through, no compose default.
-      # Blank stays refuse-closed. Host must set these (explicit 6 / 3 / 1
-      # allowed). Never invent 6 / 3 / 1.
-      BLUEPRINT_CREW_CAPACITY: ${BLUEPRINT_CREW_CAPACITY:-}
-      BLUEPRINT_MENTOR_SHORTLIST_SIZE: ${BLUEPRINT_MENTOR_SHORTLIST_SIZE:-}
-      BLUEPRINT_SEASON: ${BLUEPRINT_SEASON:-}
-      # Active shares per account and opener-list page size (MC-blueprint-01).
-      # Empty pass-through. Blank stays refuse-closed. 0 is a deliberate cap
-      # or an empty page. Never invent a count.
-      BLUEPRINT_SHARES_PER_OWNER: ${BLUEPRINT_SHARES_PER_OWNER:-}
-      BLUEPRINT_OPENS_LIST_LIMIT: ${BLUEPRINT_OPENS_LIST_LIMIT:-}
-      # The card rasterizer. DELIBERATELY has no default: unset means this
-      # deployment has no renderer, and the service says so with a typed code
-      # while still serving the full vector card. A default pointing at a host
-      # that is not there would turn that honest answer into a timeout on every
-      # card request. There is no rasterizer and no object storage in this
-      # stack, so it is empty here and `blueprint.card` reports
-      # `blueprint.card_renderer_unconfigured`.
-      BLUEPRINT_CARD_RENDERER_URL: ${BLUEPRINT_CARD_RENDERER_URL:-}
-      # Host can shorten a hung rasterizer. Default 10000 matches env.ts.
-      # URL stays empty — this does not invent a renderer.
-      BLUEPRINT_CARD_RENDERER_TIMEOUT_MS: ${BLUEPRINT_CARD_RENDERER_TIMEOUT_MS:-10000}
-      # Pass-through form (key, no value): compose forwards these ONLY if they
-      # are set in .env, and omits them entirely otherwise. `${VAR:-}` would set
-      # them to the empty string instead, and env.ts types them as optional
-      # min(1) strings — an empty string is a present, invalid value.
-      BLUEPRINT_ENGINE_API_KEY:
-      BLUEPRINT_CARD_RENDERER_API_KEY:
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4011']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: [*needs-schema, *needs-bus]
 
   # ── Phase 5 · SURFACES ─────────────────────────────────────
 

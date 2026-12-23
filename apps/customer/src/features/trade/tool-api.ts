@@ -1,14 +1,6 @@
 import { z } from 'zod';
 import { positionSchema } from '@intafaced/exchange-contract/schemas';
-import {
-  copyFollowSchema,
-  copyStatusSchema,
-  otcStatusSchema,
-  otcQuoteSchema,
-  positionPreviewSchema,
-  copyActionSchema,
-  adlDisclosureSchema,
-} from '@intafaced/contracts/trade-tools';
+import { copyFollowSchema, copyActionSchema, adlDisclosureSchema } from '@intafaced/contracts/trade-tools';
 import type { ApiClient } from '../../shared/api';
 import {
   TRADE_CONVERT_PAIRS,
@@ -27,16 +19,9 @@ import {
   TRADE_ALGO_RESUME,
   TRADE_ALGO_CANCEL,
 } from '@intafaced/contracts/trade-algo-procedures';
-import {
-  TRADE_OTC_MAKERS_LIST,
-  TRADE_OTC_ACCEPT,
-  TRADE_OTC_SETTLE,
-  TRADE_OTC_DESK_STATUS,
-} from '@intafaced/contracts/trade-otc-procedures';
-import { TRADE_RFQ_GET, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
+import { TRADE_OTC_MAKERS_LIST, TRADE_OTC_SETTLE } from '@intafaced/contracts/trade-otc-procedures';
 import { callAs } from '../../shared/api';
 import {
-  TRADE_COPY_DESK_STATUS,
   TRADE_COPY_LIST_MY_FOLLOWS,
   TRADE_COPY_PAUSE,
   TRADE_COPY_STOP,
@@ -69,7 +54,6 @@ export function createToolApi(api: ApiClient) {
         : action === 'resume'
           ? api.call(TRADE_ALGO_RESUME, { algoId })
           : api.call(TRADE_ALGO_CANCEL, { algoId }),
-    copyStatus: (signal?: AbortSignal) => callAs(api, TRADE_COPY_DESK_STATUS, undefined, copyStatusSchema, { signal }),
     copyFollows: (signal?: AbortSignal) => callAs(api, TRADE_COPY_LIST_MY_FOLLOWS, { limit: 100 }, z.array(copyFollowSchema), { signal }),
     copyAction: (action: 'pause' | 'stop' | 'detach' | 'resume', followId: string) =>
       action === 'pause'
@@ -79,22 +63,9 @@ export function createToolApi(api: ApiClient) {
           : action === 'detach'
             ? callAs(api, TRADE_COPY_DETACH, { followId }, copyActionSchema)
             : callAs(api, TRADE_COPY_RESUME, { followId }, copyActionSchema),
-    otcStatus: (signal?: AbortSignal) => callAs(api, TRADE_OTC_DESK_STATUS, undefined, otcStatusSchema, { signal }),
     otcMakers: (signal?: AbortSignal) => api.call(TRADE_OTC_MAKERS_LIST, undefined, { signal }),
-    otcQuote: (input: { side: 'buy' | 'sell'; baseAsset: string; quoteAsset: string; qty: string; makerIds: string[] }) =>
-      callAs(api, TRADE_RFQ_QUOTE, input, otcQuoteSchema),
-    otcGet: (quoteId: string) => api.call(TRADE_RFQ_GET, { quoteId }),
-    otcAccept: (quoteId: string, assertedPrice: string) => api.call(TRADE_OTC_ACCEPT, { quoteId, assertedPrice }),
     otcSettle: (quoteId: string) => api.call(TRADE_OTC_SETTLE, { quoteId }),
-    positionPreview: (input: { symbol: string; side: 'long' | 'short'; size: string; leverage: string; marginMode: 'isolated' }) =>
-      api.rest('/positions/preview', positionPreviewSchema, { method: 'POST', body: input }),
     position: (id: string) => api.rest(`/positions/${encodeURIComponent(id)}`, positionSchema),
-    positionClose: (id: string, input: { quantity: string; clientCloseId: string }) =>
-      api.rest(`/positions/${encodeURIComponent(id)}/close`, positionSchema, {
-        method: 'POST',
-        body: { quantity: input.quantity, clientCloseId: input.clientCloseId },
-      }),
-    positionHistory: (signal?: AbortSignal) => api.rest('/positions/closed', z.array(positionSchema), { query: { limit: 100 }, signal }),
     disclosure: (signal?: AbortSignal) => api.rest('/futures/adl-disclosure', adlDisclosureSchema, { signal }),
   };
 }

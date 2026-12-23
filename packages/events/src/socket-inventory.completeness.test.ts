@@ -21,13 +21,6 @@ function minimalFixtures(): Partial<{ [K in EventName]: PayloadOf<K> }> {
       ],
       postedAt: ts(),
     },
-    crewMemberCreated: {
-      crewId: uid(),
-      userId: uid(),
-      role: 'anchor',
-      crewSize: 2,
-      matchRunId: uid(),
-    },
     orderAccepted: { orderId: uid(), marketId: 'btc-usdt', sequence: 1 },
     xpEarned: { userId: uid(), sourceModule: 'trade', action: 'order.filled', xpDelta: 1 },
     bankMarginCalled: {
