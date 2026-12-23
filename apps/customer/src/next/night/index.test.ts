@@ -377,3 +377,25 @@ test('a computer that slept looks back, and rings for a price that came and went
   expect(words()).toContainEqual(expect.stringMatching(/^BTC reached .+ while I couldn’t see/));
   expect(night.read().watch).toMatchObject({ ringing: true, missed: 20 });
 });
+
+test.each([
+  ['the time to be back has passed', 0],
+  ['the night was made longer', 5],
+])('a ring that would come too late is still said after %s', async (_, longer) => {
+  const clockAt = (ms: number): string => {
+    const at = new Date(ms);
+    return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  };
+  Object.assign(account.held[0]!, { mark: 100_000, entry: 100_000, leverage: 20, funding: 0.002, book: [[99_999, 500]] });
+  account.cash = { '': 25_000 };
+  expect(night.comeBack(clockAt(NOW + 2 * MINUTE))).toBe(true);
+  goToBed();
+  if (longer > 0) night.comeBack(clockAt(NOW - 5 * MINUTE));
+  // What a whole day more would cost is no news of this night.
+  await after(5 * MINUTE);
+  expect(words()).toEqual([]);
+  account.held[0]!.mark = 99_500;
+  account.cash = { '': 9_000 };
+  await after(2_000);
+  expect(words()).toEqual([expect.stringMatching(/My ring would come too late/)]);
+});

@@ -9,7 +9,7 @@
 
 ## Proof is not a permanent test
 
-Every fix puts its proof in the pull request: a command that shows the fault, a temporary test, a journey run, a trace, or pictures from before and after. Delete a temporary test before you commit, unless it passes the keep bar. No new test at all is a good result: write `Tests kept: none`. Prove a new or changed check with a planted fault, then remove the fault.
+Every fix puts its proof in the pull request: a command that shows the fault, a temporary test, a journey run, a trace, or pictures from before and after. Delete a temporary test before you commit, unless it passes the keep bar. No new test at all is a good result: write `Tests kept: none`. A new or changed check has to pass on a good state and fail on a planted fault, on every way in that it closes; then remove the fault.
 
 ## The keep bar
 

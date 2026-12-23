@@ -34,7 +34,7 @@ import {
 } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { spotVenueCopy } from './venue-copy';
-import { useSupportedAssets } from '../../../money';
+import { useSupportedAssets, useWithdrawReview } from '../../../money';
 import {
   WITHDRAW_UNLISTED_PLACES,
   depositPlaces,
@@ -423,6 +423,7 @@ export function WithdrawDialog({
   const fromList = listed !== 'loading' && listed.ok && listed.from === 'list';
   const withdrawalKey = keys.withdraw(owner, draft.current);
   const practice = usePractice();
+  const review = useWithdrawReview(owner, asset, coin, amount);
   let canonical: string | null = null;
   try {
     canonical = amount.trim() ? canonicalDecimal(amount) : null;
@@ -446,10 +447,15 @@ export function WithdrawDialog({
     setStepUp(false);
     setBusy(true);
     const answer = await run(
-      { kind: 'withdraw', asset, amount: canonical, destination: owner, withdrawalKey },
+      { kind: 'withdraw', asset, amount: canonical, destination: owner, withdrawalKey, ...(review.route ? { route: review.route } : {}) },
       { stepUpApprovalId: next.stepUpApprovalId },
     );
     setBusy(false);
+    const changed = answer.kind === 'refused' ? review.changed(answer.code) : null;
+    if (changed) {
+      draft.current = draftId();
+      return setProblem(changed);
+    }
     setResult(answer);
     const nonce = answer.kind === 'outcome' && answer.outcome.accepted ? answer.nonce : answer.kind === 'unknown' ? answer.nonce : null;
     if (nonce) {
@@ -487,13 +493,26 @@ export function WithdrawDialog({
               {shortAddress(owner)}
             </span>
           </p>
-          {places !== null && fromList ? (
-            <dl className="lt-kv">
+          <dl className="lt-kv" data-testid="venue-withdraw-review">
+            {asset
+              ? review.lines.map((line) => (
+                  <div key={line.label}>
+                    <dt>{line.label}</dt>
+                    <dd className="lt-num">{line.value}</dd>
+                  </div>
+                ))
+              : null}
+            {places !== null && fromList ? (
               <div>
                 <dt>{t('Decimal places')}</dt>
                 <dd className="lt-num">{places}</dd>
               </div>
-            </dl>
+            ) : null}
+          </dl>
+          {review.warning ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {review.warning}
+            </p>
           ) : null}
           {asset ? <ListedRefusal listed={listed} asset={coin} action="withdraw" /> : null}
           {problem ? (
@@ -503,7 +522,7 @@ export function WithdrawDialog({
           ) : null}
           {busy ? <p className="lt-note">{v('Waiting wallet')}</p> : null}
           <OutcomeLine result={result} owner={owner} />
-          <Button tone="primary" disabled={busy || places === null} onClick={press}>
+          <Button tone="primary" disabled={busy || places === null || !review.ready} onClick={press}>
             {t('Withdraw send')}
           </Button>
         </div>

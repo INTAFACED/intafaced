@@ -129,8 +129,6 @@ export interface Night {
 }
 
 const BEAT = 1_000;
-/** What a longer stretch alone can bring: more hours cost more. */
-const BY_HOURS: ReadonlySet<Reason['what']> = new Set(['late stop', 'together', 'late ring']);
 /** News comes in bursts, and one look is enough for each. */
 const BURST = 100;
 /** The nights are worked out again after a change, never while more than a twentieth of the time goes into them. */
@@ -182,8 +180,6 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
   let backAt = '07:00';
   let hears = false;
   let session: Session | null = null;
-  /** Up to when the last look judged. */
-  let horizon: Time = 0;
   let sight: { f: Facts; j: Judged } | null = null;
   /** The last one that could be read. */
   let account: PublicAccount | null = null;
@@ -198,6 +194,8 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
    * ring that comes too late would look good for a moment.
    */
   let late: (Late & { until: Time }) | null = null;
+  /** The same for the night the watch was agreed for. */
+  let lateThen: Late | null = null;
   let slice: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let previousHours: readonly PublicCandle[] | undefined;
@@ -232,18 +230,21 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
       return 'unreadable'; // An account nobody foresaw must never keep an old yes on the screen.
     }
   }
+  /**
+   * What the watch goes by: the night that was agreed to. The hours of a longer one are no news in this one. Once it is over nothing is
+   * asked for in advance any more, and what is open is watched as it stands now.
+   */
+  function agreed({ f, j }: { f: Facts; j: Judged }, { horizon, calls }: Session, now: Time): { f: Facts; j: Judged } {
+    const until = Math.max(now, Math.min(horizon, f.until));
+    if (until === f.until && lateThen === late) return { f, j };
+    const then = { ...f, until };
+    return { f: then, j: judge(then, calls, { ears: hears, late: lateThen }) };
+  }
   /** Whether anything rang or changed that the judgement has to know. */
   function watchOver(now: Time): boolean {
     if (!session?.on) return false;
     const { calls } = session;
-    // The person is back, or has just chosen another time. What a longer stretch asks for is no news of this night. All else still is.
-    if (sight !== null && sight.f.until !== horizon) {
-      for (const { id, what } of sight.j.all) if (BY_HOURS.has(what)) session.told.set(id, now);
-      session.stood = new Map();
-    }
-    const gap = lookAgain(session, sight, source.ended(), now);
-    // Its past nights come a moment later, and they are no news of this night either.
-    if (sight !== null && late !== null && late.until !== sight.f.until) session.stood = new Map();
+    const gap = lookAgain(session, sight === null ? null : agreed(sight, session, now), source.ended(), now);
     if (gap !== null) void lookBack(session, gap);
     return session.calls !== calls;
   }
@@ -258,7 +259,6 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     sight = typeof seen === 'string' ? null : seen;
     if (seen === 'no connection' && session !== null) session.cut = true;
     if (watchOver(now) && sight !== null) sight = { f: sight.f, j: judged(sight.f) };
-    horizon = sight?.f.until ?? horizon;
     const watch = same(shown.watch, showWatch(session, now));
     const base = { until: same(shown.until, until()), watch };
     if (seen === 'no connection' || seen === 'reading again') {
@@ -399,6 +399,7 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
       // The replay can rule out a ring. Publish it with the judgement that has seen it.
       nightsOn.result = step.value;
       late = { by: step.value.late, of: step.value.nights.length, noun: step.value.noun, until: f.until };
+      if (session?.on && session.horizon === f.until) lateThen = late;
       look();
     };
     more();
@@ -442,8 +443,13 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     comeBack(typed) {
       if (nextAt(typed, clock()) === null) return false;
       backAt = typed.trim().padStart(5, '0');
-      if (session?.on) session.until = until().at;
+      if (session?.on) {
+        session.until = until().at;
+        session.horizon = Math.min(session.horizon, session.until);
+      }
       look();
+      // What was agreed holds for the longer night too. Where it doesn't, the page says so, and asks again.
+      if (session?.on && ['go', 'ring'].includes(shown.answer?.is ?? '')) session.horizon = session.until;
       return true;
     },
     ears(on) {
@@ -464,10 +470,12 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
       if (!hears) return 'Turn the sound on first. I can only ring where you can hear it.';
       const { f, j } = sight;
       const nothing = j.answer.is === 'not yet' && j.offer === null && !j.answer.why.some(({ what }) => what === 'quiet');
-      if (nothing && !session?.on) return 'A ring can’t take the place of what’s missing.';
+      if (nothing) return 'A ring can’t take the place of what’s missing.';
       const calls = j.offer ?? j.keep;
+      lateThen = late;
       if (session?.on) {
         session.calls = calls;
+        session.horizon = f.until;
         session.stood = new Map();
         for (const { id } of j.all) session.told.set(id, f.now);
       } else session = begin(f, j, calls);
