@@ -147,11 +147,31 @@ describe('the five views (J-portfolio-05 #1)', () => {
     { ...row('ETH', '2', '4000'), usdChange24h: '-80' },
   ];
 
+  it('last is the newest trade: the buy six hours ago, worth 150 now for 140, is +10; a withdrawal is not a trade', () => {
+    const f = pnlFigures(full, rows, now);
+    expect(f.last).toEqual({
+      trade: { kind: 'buy', assetId: asAssetId('BTC'), at: '2026-10-24T06:00:00.000Z', figure: { kind: 'value', usd: '10' } },
+      figure: { kind: 'value', usd: '10' },
+    });
+    const older = pnlFigures({ ...full, lots: full.lots.filter((l) => l.id !== 'lot:b:BTC') }, rows, now);
+    expect(older.last.trade).toMatchObject({ kind: 'sale', assetId: asAssetId('BTC'), at: '2026-10-10T10:00:00.000Z' });
+    expect(older.last.figure).toEqual({ kind: 'value', usd: '40' });
+  });
+
+  it('24 hours: the old half moved with the price (30 x 0.5 = 15), the new half counts from its cost (150 - 140 = 10); the uncounted ETH stays out', () => {
+    expect(pnlFigures(full, rows, now).day).toEqual({ kind: 'value', usd: '25' });
+  });
+
   it("sale fees (#3): the counted sales' fees in dollars; a withdrawal has none; one unknown fee makes the total unknown", () => {
     expect(saleFeesUsd(full)).toBe('1.5');
     expect(saleFeesUsd(book({ sales: [] }))).toBe('0');
     expect(saleFeesUsd({ ...full, sales: [...full.sales, sale({ txId: 's2', fee: { status: 'unknown' } })] })).toBeNull();
     expect(saleFeesUsd({ ...full, sales: [...full.sales, sale({ txId: 's3', counted: 'none', fee: { status: 'unknown' } })] })).toBe('1.5');
+  });
+
+  it('a buy whose coins all left is not the last trade: the newest sale is', () => {
+    const gone = { ...full, lots: full.lots.map((l) => (l.id === 'lot:b:BTC' ? { ...l, remaining: '0', remainingCostUsd: '0' } : l)) };
+    expect(pnlFigures(gone, rows, now).last.trade).toMatchObject({ kind: 'sale', at: '2026-10-10T10:00:00.000Z' });
   });
 
   it('24 hours is unknown when the book is incomplete or a coin does not reconcile, never a number from lots it cannot trust', () => {
@@ -306,5 +326,22 @@ describe('venue account lots', () => {
     });
     expect(pickableLots(withVenue, sale({ venueAccount: VENUE })).map((l) => l.id)).toEqual([venueLot.id]);
     expect(pickableLots(withVenue, sale({})).map((l) => l.id)).toEqual(['lot:t1:BTC']);
+  });
+
+  // Catches: coins held on the exchange left out of "24 hours" and "last trade" though the exchange gave their price
+  it('the last 24 hours and the last buy count a venue lot at the venue’s own price', () => {
+    const now = Date.parse('2026-11-12T00:00:00Z');
+    const only = book({
+      ...withVenue,
+      assets: [withVenue.assets[1]!],
+      lots: [venueLot],
+    });
+    const prices = new Map([['BTC', '61000']]);
+    const figures = pnlFigures(only, null, now, prices, new Map([['BTC', '-1000']]));
+    expect(figures.day).toEqual({ kind: 'value', usd: '-9.99' });
+    expect(figures.last.figure).toEqual({ kind: 'value', usd: '9.39' });
+    expect(pnlFigures(only, null, now, prices).day).toEqual({ kind: 'unknown', reason: 'no_price', missing: [{ coin: 'BTC' }] });
+    const boughtToday = book({ ...only, lots: [{ ...venueLot, acquiredAt: '2026-11-11T12:00:00.000Z' }] });
+    expect(pnlFigures(boughtToday, null, now, prices).day).toEqual({ kind: 'value', usd: '9.39' });
   });
 });

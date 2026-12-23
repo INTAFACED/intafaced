@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sleep } from '@intafaced/contracts/sleep';
 import {
+  REFRESH_RETRY_MS,
+  REFRESH_TIMEOUT_MS,
   createSessionController,
   createSessionRefresher,
   mapRefreshResult,
@@ -127,6 +129,21 @@ describe('single flight', () => {
     expect(calls).toHaveLength(2);
     expect(peak).toBe(1);
     expect(new Set(names)).toEqual(new Set(['ifc-session-refresh']));
+  });
+  it('falls back to a direct refresh when the lock cannot be taken, and never runs twice', async () => {
+    const blocked: LockManagerLike = { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) };
+    const { calls, fetcher } = fakeFetch(() => ok(session('a')));
+    expect((await createSessionRefresher({ fetch: fetcher, locks: blocked, retryDelayMs: 0 }).refresh()).kind).toBe('session');
+    expect(calls).toHaveLength(1);
+    const late: LockManagerLike = {
+      request: async (_name, callback) => {
+        await callback();
+        throw new Error('lock released badly');
+      },
+    };
+    const again = fakeFetch(() => ok(session('b')));
+    expect((await createSessionRefresher({ fetch: again.fetcher, locks: late, retryDelayMs: 0 }).refresh()).kind).toBe('unavailable');
+    expect(again.calls).toHaveLength(1);
   });
 });
 
@@ -284,6 +301,67 @@ describe('session controller', () => {
     for (const spy of logs) expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
     controller.stop();
     logs.forEach((spy) => spy.mockRestore());
+  });
+});
+
+describe('lost reply recovery (server reuse grace is 10 s)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  it('gives up on a silent request after 5 s, not 15 s, and retries once 1.5 s later', async () => {
+    expect([REFRESH_TIMEOUT_MS, REFRESH_RETRY_MS]).toEqual([5_000, 1_500]);
+    const sent: number[] = [];
+    const t0 = nowMs();
+    const aborted: boolean[] = [];
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      sent.push(nowMs() - t0);
+      if (sent.length > 1) return ok(session('recovered'));
+      return new Promise<Response>((_resolve, reject) =>
+        init.signal?.addEventListener('abort', () => {
+          aborted.push(true);
+          reject(new DOMException('aborted', 'AbortError'));
+        }),
+      );
+    }) as typeof fetch;
+    const pending = createSessionRefresher({ fetch: fetcher, locks: null }).refresh();
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(aborted).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(aborted).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(await pending).toMatchObject({ kind: 'session', session: { accessToken: 'recovered' } });
+    expect(sent).toEqual([0, 6_500]);
+    expect(sent[1]!).toBeLessThan(10_000);
+  });
+});
+
+describe('server-ended sessions and boot outages', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  function build(answer: (n: number) => Response) {
+    const net = fakeFetch((_call, n) => answer(n));
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: () => null,
+    });
+    return { ...net, controller };
+  }
+  it.each([
+    ['auth.session_reused', 401, 'reused'],
+    ['auth.account_frozen', 403, 'frozen'],
+  ])('boot %s is surfaced as a notice', async (code, status, notice) => {
+    const { controller } = build(() => refusal(status, code));
+    await controller.start();
+    expect(controller.getState()).toEqual({ session: null, restoring: false, restoreFailed: false, notice });
+    controller.commit(session('signed-in-again'));
+    expect(controller.getState().notice).toBeNull();
+    controller.stop();
+  });
+  it('a silent refresh answered with session_reused signs out with the notice', async () => {
+    const { controller } = build((n) => (n === 1 ? ok(session('t1', 60_000)) : refusal(401, 'auth.session_reused')));
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(controller.getState()).toMatchObject({ session: null, notice: 'reused' });
+    controller.stop();
   });
 });
 
