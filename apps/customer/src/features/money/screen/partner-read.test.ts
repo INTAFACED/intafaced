@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { partlyRead, partnerReadOf } from './partner-read';
+import { partlyRead, partnerReadOf, someUnread } from './partner-read';
 import { standing, type PartRead } from './standing';
 
 const kyc = {
@@ -54,5 +54,9 @@ describe('the partner read on Assets', () => {
     expect(silent.standing.parts.find((p) => p.id === 'partner')).not.toHaveProperty('unopened');
     expect(partlyRead(part(kyc, { state: 'unread' }))).toBe(true);
     expect(partlyRead(part(kyc, { ...read, missing: ['PURR'] }))).toBe(true);
+    // Home said “some couldn’t be read” while it was still reading them (beta, 23 Dec 2026, #16620).
+    const loading = part(kyc, { state: 'reading' });
+    expect([partlyRead(loading), someUnread(loading)]).toEqual([true, false]);
+    expect([someUnread(silent), someUnread(part(kyc, { state: 'unread' }))]).toEqual([true, true]);
   });
 });

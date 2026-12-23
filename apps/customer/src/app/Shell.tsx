@@ -195,6 +195,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               <AlertPopups />
             </Suspense>
           ) : null}
+          {desk && onPhone ? <ShellSearch held={held} desk keyless /> : null}
           {merchant ? (
             <div className="if-app pfo-app">
               <a href="#main" className="skip-link">
