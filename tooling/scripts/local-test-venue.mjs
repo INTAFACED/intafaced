@@ -18,6 +18,13 @@ export function testVenuePerpetuals() {
 const VENUE_HL_DIST = path.join(REPO, 'packages', 'venue-hyperliquid', 'dist', 'index.js');
 const VENUE_PRACTICE_DIST = path.join(REPO, 'packages', 'venue-practice', 'dist', 'index.js');
 
+/** The packages above that a TEST venue of this kind loads. The simulator reads from Hyperliquid's what that exchange doesn't offer. */
+export function venuePackages(kind) {
+  if (kind === 'practice') return ['packages/venue-practice'];
+  const hyperliquid = 'packages/venue-hyperliquid';
+  return kind === 'hl-recorded' || kind === 'hl-testnet' ? [hyperliquid] : ['packages/venue-sim', hyperliquid];
+}
+
 const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
 
 export function testVenueChainId(raw) {
