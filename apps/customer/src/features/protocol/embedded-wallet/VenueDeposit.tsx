@@ -3,7 +3,7 @@ import { Button, Field, Select } from '@intafaced/ui/lit';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { ApiClient } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { createVenueAccountApi, plainDecimal, toTokenUnits, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
+import { createVenueAccountApi, depositCoin, plainDecimal, toTokenUnits, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { parseReceipt, type ReadReceipt } from '../wallet/receipt';
 import { usePolled } from '../wallet/use-polled';
 import type { ClientFailure, EmbeddedWalletClient } from './provider-client';
@@ -95,11 +95,12 @@ export function VenueDeposit(props: {
   if (!door) return section(<p role="status">{t('loading')}</p>);
   if (!route) return section(<p role="status">{t('noRoute')}</p>);
 
+  const coin = depositCoin(route);
   const network = route.network ?? `chain ${route.chainId}`;
   const gas = gasToken(route.chainId);
   const shown = (r: Read, symbol: string) => (r.known ? `${plainDecimal(r.amount)} ${symbol}` : t('notKnown'));
   const listed = routes.resource.status === 'ready' ? routes.resource.data.value : [];
-  const asset = another ? another.asked && namedAsset(another.asked, route, listed) : (picked ?? route.asset);
+  const asset = another ? another.asked && namedAsset(another.asked, route, listed) : (picked ?? coin);
   const found = asset === null ? null : assetWay(asset, route, listed);
   // An unread list never says that the venue publishes no route.
   const way = found?.kind === 'not_offered' && routes.resource.status !== 'ready' ? null : found;
@@ -140,17 +141,17 @@ export function VenueDeposit(props: {
   function stopText(s: DepositStop) {
     switch (s.kind) {
       case 'amount':
-        return <p role="alert">{t('stopAmount', { asset: route!.asset, decimals: String(route!.tokenDecimals) })}</p>;
+        return <p role="alert">{t('stopAmount', { asset: coin, decimals: String(route!.tokenDecimals) })}</p>;
       case 'below_minimum':
         return (
           <p role="alert" data-deposit-stop="below_minimum">
-            {t('stopMinimum', { minimum: plainDecimal(s.minimum), asset: route!.asset })}
+            {t('stopMinimum', { minimum: plainDecimal(s.minimum), asset: coin })}
           </p>
         );
       case 'balance_unknown':
         return <p role="alert">{t('stopUnread')}</p>;
       case 'not_enough':
-        return <p role="alert">{t('stopNotEnough', { balance: plainDecimal(s.balance), asset: route!.asset })}</p>;
+        return <p role="alert">{t('stopNotEnough', { balance: plainDecimal(s.balance), asset: coin })}</p>;
       case 'no_gas':
       case 'gas_short':
         return (
@@ -188,11 +189,11 @@ export function VenueDeposit(props: {
         </div>
         <div>
           <dt>{t('termAsset')}</dt>
-          <dd data-testid="deposit-asset">{route.asset}</dd>
+          <dd data-testid="deposit-asset">{coin}</dd>
         </div>
         <div>
           <dt>{t('termMinimum')}</dt>
-          <dd data-testid="deposit-minimum">{route.minimum ? `${plainDecimal(route.minimum)} ${route.asset}` : t('notPublished')}</dd>
+          <dd data-testid="deposit-minimum">{route.minimum ? `${plainDecimal(route.minimum)} ${coin}` : t('notPublished')}</dd>
         </div>
         <div>
           <dt>{t('termWarning')}</dt>
@@ -203,8 +204,8 @@ export function VenueDeposit(props: {
       {wallets && wallets.asOf ? (
         <dl>
           <div>
-            <dt>{t('walletToken', { asset: route.asset })}</dt>
-            <dd data-testid="wallet-token-balance">{shown(wallets.token, route.asset)}</dd>
+            <dt>{t('walletToken', { asset: coin })}</dt>
+            <dd data-testid="wallet-token-balance">{shown(wallets.token, coin)}</dd>
           </div>
           <div>
             <dt>{t('walletGas', { gas: gas.symbol })}</dt>
@@ -239,7 +240,7 @@ export function VenueDeposit(props: {
           </dl>
           {!paid ? <p role="status">{t('sentWaiting', { network })}</p> : null}
           {credit.failure ? <p role="alert">{t('creditUnread', { message: credit.failure.message })}</p> : null}
-          {paid?.status === 'reverted' ? <p role="alert">{t('reverted', { asset: route.asset })}</p> : null}
+          {paid?.status === 'reverted' ? <p role="alert">{t('reverted', { asset: coin })}</p> : null}
           {venueRead?.deposit?.status === 'confirming' ? (
             <p role="status" data-deposit-status="confirming">
               {t('confirming', {
@@ -254,9 +255,9 @@ export function VenueDeposit(props: {
               <p>{t('credited')}</p>
               <dl>
                 <div>
-                  <dt>{t('venueFigure', { asset: route.asset })}</dt>
+                  <dt>{t('venueFigure', { asset: coin })}</dt>
                   <dd data-testid="deposit-venue-figure">
-                    {plainDecimal(venueRead.figure)} {route.asset}
+                    {plainDecimal(venueRead.figure)} {coin}
                   </dd>
                 </div>
                 <div>
@@ -275,7 +276,7 @@ export function VenueDeposit(props: {
         <div className="lt-stack">
           <Select
             label={t('pickAsset')}
-            value={another ? '' : (picked ?? route.asset)}
+            value={another ? '' : (picked ?? coin)}
             onChange={(value) => {
               setPicked(value || null);
               setAnother(value ? null : { typed: '', asked: null });
@@ -330,7 +331,7 @@ export function VenueDeposit(props: {
           {way?.kind === 'bridge' ? (
             <>
               <Field
-                label={t('amount', { asset: route.asset })}
+                label={t('amount', { asset: coin })}
                 inputMode="decimal"
                 autoComplete="off"
                 value={amount}

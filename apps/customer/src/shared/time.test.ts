@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, dayDate, dayHeading, dayIn, monthHeading, rowTime, stamp, utcDay } from './time';
+import { clockTime, dayDate, dayHeading, dayIn, monthHeading, rowTime, stamp, utcDay, weekdayLong } from './time';
 
 const NOW = Date.parse('2026-12-13T06:30:00Z');
 
@@ -34,6 +34,8 @@ describe('one way to write a date and a time (#15595)', () => {
     expect(stamp('2026-11-13', 'UTC+8', NOW)).toBe('13 Nov');
     expect(dayHeading('2026-12-09T00:00:00Z', 'UTC', NOW)).toBe('9 December');
     expect(monthHeading('2026-12')).toBe('December 2026');
+    expect(weekdayLong('2026-12-13T23:30:00Z', 'UTC')).toBe('Sunday');
+    expect(weekdayLong('2026-12-13T23:30:00Z', 'UTC+8')).toBe('Monday');
     expect(dayIn('2026-12-12T23:30:00Z', 'UTC+8')).toBe('2026-12-13');
     expect(utcDay(NOW)).toBe('2026-12-13');
   });

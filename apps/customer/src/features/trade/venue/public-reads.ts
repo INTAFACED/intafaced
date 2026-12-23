@@ -60,7 +60,7 @@ export function publicMarkets(states: VenueMarketStates, tickers: VenueTickersRe
       tradingHours: UNKNOWN,
       feed: UNKNOWN,
       contractSize: UNKNOWN,
-      funding: UNKNOWN,
+      funding: { known: false, unread: true },
     };
   });
 }
