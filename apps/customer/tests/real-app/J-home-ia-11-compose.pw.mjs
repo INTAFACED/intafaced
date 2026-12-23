@@ -91,6 +91,9 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
   try {
     const generated = run('tooling/scripts/local-test-compose-env.mjs', ['--out', testerEnvFile(env)], env);
     expect(generated.status, `BLOCKED compose_seed: compose-env could not write the tester profile's values:\n${generated.out}`).toBe(0);
+    console.log(`T config ${new Date().toISOString()}`);
+    console.log(spawnSync('docker', ['version'], { encoding: 'utf8' }).stdout, spawnSync('docker', ['info'], { encoding: 'utf8' }).stdout.slice(0, 1500));
+    process.env.BUILDKIT_PROGRESS = 'plain';
     const config = compose(['config', '--quiet'], env);
     // Red by name only for the outside blocker: compose refusing a blank value the tester profile has not set yet.
     if (config.status !== 0) expect(config.out).toMatch(/required variable [A-Z_]+ is missing a value/);
@@ -106,6 +109,8 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
       () => compose(['up', '--build', '--detach', '--wait', ...needs], env, { timeout: 25 * 60_000 }),
       { wait: sleep },
     );
+    console.log(`T deps ${new Date().toISOString()}`);
+    console.log(deps.out.split('\n').filter((l) => /DONE|CACHED|ERROR|Healthy|Started|Built/.test(l) || /\[[a-z -]*\d+\/\d+\]/.test(l)).join('\n'));
     const depsWhy = deps.status === 0 ? '' : notHealthyLogs(env);
     const depsTail = deps.out.trim().split('\n').slice(-40).join('\n');
     expect(
@@ -132,6 +137,7 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
         }),
       { wait: sleep },
     );
+    console.log(`T seed ${new Date().toISOString()}`);
     // Compose names only the service that stopped the run; that service's own last lines say why, so the red carries them.
     const why = up.status === 0 ? '' : notHealthyLogs(env);
     const tail = up.out.trim().split('\n').slice(-40).join('\n');
@@ -165,6 +171,7 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
       expect(refused.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
     }
   } finally {
+    console.log(`T down ${new Date().toISOString()}`);
     compose(['down', '--volumes', '--remove-orphans'], env);
     // The seed container writes into the folder as its own user; a folder left behind must not hide the step's result.
     try {
