@@ -10,6 +10,8 @@ Rules: AGENTS.md.
 
 <!-- Commands you ran and what you saw. Name anything you could not run, and why. -->
 
+Tests kept: <!-- each test you added or changed and what it guards, or none (docs/agents/testing.md) -->
+
 ## Left or replaced
 
 <!-- The journey's steps this PR doesn't finish, anything it replaces, and anything reverting

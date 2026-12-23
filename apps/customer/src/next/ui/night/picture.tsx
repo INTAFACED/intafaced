@@ -1,10 +1,14 @@
-import { memo, useState } from 'react';
-import type { Nights } from '../../night/answer';
+import { memo, useEffect, useState } from 'react';
+import type { NightEvent, Nights, OneNight } from '../../night/answer';
 import { HOUR, parse, shortName } from '../../night/sums';
 import { Icon } from './art';
 import { Sheet } from './dialog';
-import { cash, hh } from './say';
-import { Threads } from './threads';
+import { cash, dayOf, hh, hourOf, longDayOf, price, tone } from './say';
+
+const WHAT = { ring: 'rings at', stop: 'stop at', target: 'target at', forced: 'forced close at' };
+const priority = ['forced', 'ring', 'stop', 'target'] as const;
+const hit = (n: OneNight) => priority.find((what) => n.events.some((e) => e.what === what));
+const words = (e: NightEvent) => `${shortName(e.market)} ${WHAT[e.what]} ${price(e.price)}`;
 
 interface Props {
   nights: Nights | null;
@@ -14,78 +18,161 @@ interface Props {
   waiting: string | null;
 }
 export const Picture = memo(function Picture({ nights: n, day, pick, later, waiting }: Props) {
-  const [how, explain] = useState(false);
-  const count = n?.nights.length ?? 0;
-  const noun = n?.noun ?? 'night';
-  const low = n?.nights.reduce((a, b) => (parse(a.low.value) < parse(b.low.value) ? a : b), n.nights[0]!);
+  const [detail, show] = useState<'date' | 'how' | null>(null);
+  const all = n?.nights;
+  const count = all?.length ?? 0;
+  const chosen = all?.find((d) => d.day === day) ?? all?.find((d) => d.events.length > 0) ?? all?.[0];
+  const index = chosen && all ? all.indexOf(chosen) : 0;
+  useEffect(() => {
+    if (!all?.length || waiting) return;
+    const press = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        (e.target instanceof Element && e.target.closest('dialog,input,textarea,select,[contenteditable]'))
+      )
+        return;
+      if (e.key === 'Escape') pick(null);
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      pick(all[(index + (e.key === 'ArrowLeft' ? 1 : -1) + count) % count]!.day);
+      document.getElementById('sample')?.scrollIntoView({ block: 'nearest' });
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, [all, index, count, pick, waiting]);
+  if (waiting || !n || !chosen || !all)
+    return (
+      <section className="waiting" role="status">
+        {waiting ?? (n ? 'No complete stretch of past prices is available.' : 'Reading the last 30 nights of prices…')}
+      </section>
+    );
+  const step = (by: number) => pick(all[(index + by + count) % count]!.day);
+  const low = all.reduce((a, b) => (parse(a.low.value) < parse(b.low.value) ? a : b));
+  const end = hh(chosen.day + n.hours * HOUR);
+  const value = cash(chosen.end, true);
+  const first = chosen.events.find((e) => e.what === hit(chosen));
+  const summary = first ? words(first) + (chosen.events.length > 1 ? ` +${chosen.events.length - 1}` : '') : 'No events';
+  const { noun } = n;
   return (
-    <section className="picture" aria-label="Past prices">
-      <div className="chart-head">
-        <button type="button" className="method" aria-label="How the replay works" aria-haspopup="dialog" onClick={() => explain(true)}>
-          <b>
-            {count && count !== 30 ? count : 'Last 30'} {noun}
-            {count === 1 ? '' : 's'}
-          </b>{' '}
-          · Replay only <Icon of="info" />
-        </button>
-        {n && count > 0 && (
-          <div id="events">
-            <span>
-              <i />
-              <b>{n.rang}</b> with a ring
-            </span>
-            <span>
-              <b>{n.stopped}</b> with a stop hit
-            </span>
-            <span className={n.forced ? 'dn' : ''}>
-              <b>{n.forced}</b> with a forced close
-            </span>
-            {n.without.length > 0 && (
-              <button type="button" className="amber" onClick={() => explain(true)}>
-                {n.without.length} not in it
-              </button>
-            )}
-            {low && (
-              <button type="button" onClick={() => pick(low.day)}>
-                Deepest <b>{cash(low.low.value, true)}</b>
-              </button>
-            )}
-          </div>
+    <section className="replay" aria-label="Past prices">
+      <button type="button" className="method" aria-haspopup="dialog" aria-label="How the replay works" onClick={() => show('how')}>
+        <b>
+          {count} {noun}
+          {count === 1 ? '' : 's'}
+        </b>{' '}
+        Replay only <Icon of="info" size={14} />
+      </button>
+      <div id="events">
+        <span>
+          <b>{n.rang}</b> with a ring
+        </span>
+        <span>
+          <b>{n.stopped}</b> with a stop hit
+        </span>
+        <span className={n.forced ? 'dn' : ''}>
+          <b>{n.forced}</b> with a forced close
+        </span>
+        {n.without.length > 0 && (
+          <button type="button" className="amber" onClick={() => show('how')}>
+            {n.without.length} not in it
+          </button>
         )}
       </div>
-      {n && count > 0 ? (
-        <Threads nights={n} later={later} day={day} pick={pick} />
-      ) : (
-        <div className="waiting" role="status">
-          <p>{waiting ?? (n ? 'No complete stretch of past prices is available.' : 'Reading the last 30 nights of prices…')}</p>
-        </div>
-      )}
-      {how && (
-        <Sheet title="How the replay works" close={() => explain(false)}>
-          <p>
-            Each line starts with the positions open now. It follows the same hours on a past {noun}. The dots show the change in dollars at
-            the end of each hour.
-          </p>
-          {n && (
-            <p>
-              {count} complete {noun}
-              {count === 1 ? '' : 's'} from {hh(n.from)} to {hh(n.from + n.hours * HOUR)} on your clock.{' '}
-              {later && 'For a long absence, the replay uses the last eight hours.'}
+      <div id="calendar">
+        {[...all].reverse().map((d) => (
+          <i key={d.day} className={`${hit(d) ?? ''} ${d === chosen ? 'selected' : ''}`} />
+        ))}
+        <input
+          aria-label={`Replay by ${noun}`}
+          aria-valuetext={`${longDayOf(chosen.day)} ${summary}, ${end} ${value}`}
+          type="range"
+          min={1}
+          max={count}
+          value={count - index}
+          onChange={(e) => pick(all[count - e.currentTarget.valueAsNumber]!.day)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') pick(null);
+          }}
+        />
+      </div>
+      <button className="deepest" type="button" onClick={() => pick(low.day)}>
+        Deepest <b>{cash(low.low.value, true)}</b>
+      </button>
+      <div className="track">
+        <button type="button" aria-label={`Previous ${noun}`} disabled={count === 1} onClick={() => step(1)}>
+          <Icon of="left" />
+        </button>
+        <button id="sample" type="button" aria-haspopup="dialog" onClick={() => show('date')}>
+          <b>{dayOf(chosen.day)}</b>
+          <span>{summary}</span>
+          <span>
+            {end} <strong className={tone(chosen.end)}>{value}</strong>
+          </span>
+        </button>
+        <button type="button" aria-label={`Next ${noun}`} disabled={count === 1} onClick={() => step(-1)}>
+          <Icon of="right" />
+        </button>
+      </div>
+      <span className="sr" role="status">
+        {longDayOf(chosen.day)} {summary} {end} {value}
+      </span>
+      {detail === 'date' && (
+        <Sheet title={longDayOf(chosen.day)} close={() => show(null)}>
+          <div className="between">
+            <button type="button" disabled={count === 1} onClick={() => step(1)}>
+              <Icon of="left" /> Previous {noun}
+            </button>
+            <button type="button" disabled={count === 1} onClick={() => step(-1)}>
+              Next {noun}
+              <Icon of="right" />
+            </button>
+          </div>
+          {chosen.events.map((e, i) => (
+            <p key={i}>
+              {hourOf(chosen.day + e.hour * HOUR)} · {words(e)}
             </p>
-          )}
+          ))}
+          {!chosen.events.length && <p>No rings, stops, targets or forced closes.</p>}
           <p>
-            It includes stops, profit targets, funding at today’s rate and forced closes. A ring closes nothing. Amber circles mark the
-            hours when prices would have triggered an alert.
+            Deepest · {hourOf(chosen.day + chosen.low.hour * HOUR)} · {cash(chosen.low.value, true)}
+          </p>
+          <p className="notice">
+            At {end} · {value}
+          </p>
+        </Sheet>
+      )}
+      {detail === 'how' && (
+        <Sheet title="How the replay works" close={() => show(null)}>
+          {n.words.map((s) => (
+            <p key={s}>
+              <b>{s}</b>
+            </p>
+          ))}
+          <p>
+            Today’s positions replayed over {count} complete {noun}
+            {count === 1 ? '' : 's'}, from {hh(n.from)} to {hh(n.from + n.hours * HOUR)} on your clock.{' '}
+            {later && 'For a long absence, the replay uses the last eight hours.'}
+          </p>
+          <p>
+            The replay includes stops, profit targets, funding at today’s rate and forced closes. A ring closes nothing. Hits count {noun}s
+            with a stop, target or forced close.
+          </p>
+          <p>
+            Each bar shows one {noun}. A forced close takes priority over a ring, then a stop hit, then a target. Select the date for every
+            event.
           </p>
           <p>The deepest point combines the worst prices of an hour. They may have come at different times.</p>
-          {n && n.without.length > 0 && (
+          {n.without.length > 0 && (
             <p>
               The replay checks the 12 largest positions for past prices. These positions stay at today’s prices because they fall outside
               that group or lack history. {n.without.map(shortName).join(', ')}.
             </p>
           )}
           <p className="notice">
-            Past prices can’t predict tonight. Real fills can be worse. Use the arrows or tap the date strip to choose a {noun}.
+            Past prices can’t predict tonight. Real fills can be worse. Use the arrows or tap the strip, then open the date for details.
           </p>
         </Sheet>
       )}
