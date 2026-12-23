@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -201,5 +201,53 @@ describe('the registry under parallel changes', () => {
       path: 'ops.reconcileSpendHolds',
       access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, check: 'requireMfa' },
     });
+  });
+});
+
+// Catches: a good change turned red because it groups its records in a form the script can't read, or a call that left its server while its record stays.
+describe('the registry asks every record for its door', () => {
+  const SCRIPT = join(PACKAGE, 'scripts', 'procedure-registry.mjs');
+  const record = (name: string, path: string, more = '') =>
+    `export const ${name} = defineProcedure({\n  service: 'svc-a',\n  path: '${path}',\n${more}});\n`;
+  const TWO = record('READ_ONE', 'one') + record('READ_TWO', 'two');
+  const ROUTER = 'services/svc-a/src/router.ts';
+  const said = (records: string, server: Record<string, string>) => {
+    const root = mkdtempSync(join(tmpdir(), 'registry-doors-'));
+    const files = { 'packages/contracts/src/a-procedures.ts': records, ...server };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(root, file, '..'), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    const ran = spawnSync('node', [SCRIPT, '.', 'ALL', './procedure.js'], { cwd: join(root, 'packages/contracts'), encoding: 'utf8' });
+    rmSync(root, { recursive: true });
+    return ran.status === 0 ? 'accepted' : (/Error: no server .*delete them: (.*)/.exec(ran.stderr)?.[1] ?? ran.stderr);
+  };
+
+  it.each([
+    ['each by its name', '', { [ROUTER]: 'mountRecord(READ_ONE, a); mountRecord(READ_TWO, b);' }],
+    ['a list', 'export const ALL_OF_A = [READ_ONE, READ_TWO] as const;\n', { [ROUTER]: 'mountRecords(ALL_OF_A, a)' }],
+    ['a list with a type', 'export const ALL_OF_A: readonly R[] = [READ_ONE, READ_TWO];\n', { [ROUTER]: 'mountRecords(ALL_OF_A, a)' }],
+    ['a group', 'export const allOfA = {\n  one: READ_ONE,\n  two: READ_TWO,\n} as const;\n', { [ROUTER]: 'mountGroup(allOfA, a)' }],
+    ['the whole file', '', { [ROUTER]: "import * as a from '@intafaced/contracts/a-procedures';" }],
+    ['a Rust server, by address', '', { 'crates/svc-a/src/wire.rs': 'route("one"); route("two");' }],
+  ])('accepts records mounted as %s', (_how, group, server) => {
+    expect(said(TWO + group, server as Record<string, string>)).toBe('accepted');
+  });
+
+  it.each([
+    ['a TypeScript server', TWO, { [ROUTER]: 'mountRecord(READ_ONE, a)' }],
+    ['a Rust server', TWO, { 'crates/svc-a/src/wire.rs': 'route("one");' }],
+    [
+      'a server, while a list still holds it',
+      `${TWO}export const ALL_OF_A = [READ_ONE, READ_TWO];\n`,
+      { [ROUTER]: 'mountRecord(READ_ONE, a)' },
+    ],
+    [
+      'a server, while another record still leans on it',
+      record('READ_ONE', 'one', '  output: READ_TWO.output,\n') + record('READ_TWO', 'two'),
+      { [ROUTER]: 'mountRecord(READ_ONE, a)' },
+    ],
+  ])('refuses a record whose call left %s', (_where, records, server) => {
+    expect(said(records, server as Record<string, string>)).toBe('READ_TWO');
   });
 });

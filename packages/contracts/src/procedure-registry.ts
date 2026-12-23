@@ -274,23 +274,14 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_security_page_procedures from './notify-security-page-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
-import * as m_ops_alert_rules_procedures from './ops-alert-rules-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
-import * as m_ops_announcements_procedures from './ops-announcements-procedures.js';
-import * as m_ops_capital_procedures from './ops-capital-procedures.js';
 import * as m_ops_compliance_procedures from './ops-compliance-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
-import * as m_ops_incidents_procedures from './ops-incidents-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
-import * as m_ops_preferences_procedures from './ops-preferences-procedures.js';
-import * as m_ops_protocol_listing_procedures from './ops-protocol-listing-procedures.js';
 import * as m_ops_public_procedures from './ops-public-procedures.js';
-import * as m_ops_record_venue_cost_procedures from './ops-record-venue-cost-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
-import * as m_ops_services_procedures from './ops-services-procedures.js';
 import * as m_ops_staff_holds_procedures from './ops-staff-holds-procedures.js';
-import * as m_ops_venue_economics_procedures from './ops-venue-economics-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
 import * as m_p2p_procedures from './p2p-procedures.js';
@@ -2446,8 +2437,6 @@ const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
 ];
 
-const part_ops_alert_rules_procedures: readonly ProcedureRecord[] = [m_ops_alert_rules_procedures.OPS_ALERT_RULES_STATES];
-
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_LIST,
   m_ops_alerts_procedures.OPS_ALERTS_PERIODS,
@@ -2456,19 +2445,6 @@ const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_ACKNOWLEDGE,
   m_ops_alerts_procedures.OPS_ALERTS_SNOOZE,
   m_ops_alerts_procedures.OPS_ALERTS_UNSNOOZE,
-];
-
-const part_ops_announcements_procedures: readonly ProcedureRecord[] = [
-  m_ops_announcements_procedures.OPS_ANNOUNCEMENTS_ACTIVE,
-  m_ops_announcements_procedures.OPS_ANNOUNCEMENTS_LIST,
-  m_ops_announcements_procedures.OPS_ANNOUNCEMENTS_CHANGE,
-  m_ops_announcements_procedures.OPS_ANNOUNCEMENTS_SAVE,
-];
-
-const part_ops_capital_procedures: readonly ProcedureRecord[] = [
-  m_ops_capital_procedures.OPS_CAPITAL_SNAPSHOT,
-  m_ops_capital_procedures.OPS_CAPITAL_SCENARIO,
-  m_ops_capital_procedures.OPS_CAPITAL_SET_THRESHOLD,
 ];
 
 const part_ops_compliance_procedures: readonly ProcedureRecord[] = [
@@ -2486,72 +2462,25 @@ const part_ops_console_mode_procedures: readonly ProcedureRecord[] = [
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_SET,
 ];
 
-const part_ops_incidents_procedures: readonly ProcedureRecord[] = [
-  m_ops_incidents_procedures.OPS_INCIDENTS_LIST,
-  m_ops_incidents_procedures.OPS_INCIDENTS_METRICS,
-  m_ops_incidents_procedures.OPS_INCIDENTS_GET,
-  m_ops_incidents_procedures.OPS_INCIDENTS_DECLARE,
-  m_ops_incidents_procedures.OPS_INCIDENTS_NOTE,
-  m_ops_incidents_procedures.OPS_INCIDENTS_INVITE,
-  m_ops_incidents_procedures.OPS_INCIDENTS_TASK,
-  m_ops_incidents_procedures.OPS_INCIDENTS_RESOLVE,
-];
-
 const part_ops_ledger_reversals_procedures: readonly ProcedureRecord[] = [
   m_ops_ledger_reversals_procedures.OPS_LEDGER_REVERSALS_REQUEST,
   m_ops_ledger_reversals_procedures.OPS_LEDGER_REVERSALS_EXECUTE,
-  m_ops_ledger_reversals_procedures.OPS_LEDGER_REVERSALS_GET,
   m_ops_ledger_reversals_procedures.OPS_LEDGER_REVERSALS_LIST,
 ];
 
 const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_OWNERS,
-  m_ops_outreach_procedures.OPS_OUTREACH_LIST_WORKFLOW_AUDIT,
-  m_ops_outreach_procedures.OPS_OUTREACH_LIST_CAMPAIGNS,
-  m_ops_outreach_procedures.OPS_OUTREACH_LIST_SOURCE_MAPPINGS,
-  m_ops_outreach_procedures.OPS_OUTREACH_LIST_TASKS,
-  m_ops_outreach_procedures.OPS_OUTREACH_LIST_MESSAGES,
-  m_ops_outreach_procedures.OPS_OUTREACH_DOCUMENT_PROVIDER_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_CAMPAIGN,
   m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
-  m_ops_outreach_procedures.OPS_OUTREACH_CREATE_TASK,
-  m_ops_outreach_procedures.OPS_OUTREACH_TRANSITION_TASK,
-  m_ops_outreach_procedures.OPS_OUTREACH_RECORD_INTERACTION,
-  m_ops_outreach_procedures.OPS_OUTREACH_QUEUE_MESSAGE,
-  m_ops_outreach_procedures.OPS_OUTREACH_ASSIGN,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPDATE_NEXT_ACTION,
-  m_ops_outreach_procedures.OPS_OUTREACH_ADD_NOTE,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_PREVIEW,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_REVIEW,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_BEGIN,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_ADVANCE,
-  m_ops_outreach_procedures.OPS_OUTREACH_CHANGE_STAGE,
-  m_ops_outreach_procedures.OPS_OUTREACH_GET_OPPORTUNITY,
-  m_ops_outreach_procedures.OPS_OUTREACH_GET_CONTACT_PROVENANCE,
   m_ops_outreach_procedures.OPS_OUTREACH_LIST_OPPORTUNITIES,
   m_ops_outreach_procedures.OPS_OUTREACH_METRICS,
-  m_ops_outreach_procedures.OPS_OUTREACH_LIST_DUPLICATES,
-  m_ops_outreach_procedures.OPS_OUTREACH_MERGE_CONTACTS,
-  m_ops_outreach_procedures.OPS_OUTREACH_EXPORT_SUBMISSIONS,
-];
-
-const part_ops_preferences_procedures: readonly ProcedureRecord[] = [
-  m_ops_preferences_procedures.OPS_PREFERENCES_GET,
-  m_ops_preferences_procedures.OPS_PREFERENCES_SET,
-];
-
-const part_ops_protocol_listing_procedures: readonly ProcedureRecord[] = [
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_POOLS_LIST,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_MARKETS_LIST,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_REASON_CODES_LIST,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_POOLS_HIDE,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_POOLS_RESTORE,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_MARKETS_DELIST,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_MARKETS_RESTORE,
-  m_ops_protocol_listing_procedures.OPS_PROTOCOL_LISTING_REASON_CODES_SET,
 ];
 
 const part_ops_public_procedures: readonly ProcedureRecord[] = [
@@ -2560,8 +2489,6 @@ const part_ops_public_procedures: readonly ProcedureRecord[] = [
   m_ops_public_procedures.OPS_OUTREACH_PUBLIC_SETTINGS,
 ];
 
-const part_ops_record_venue_cost_procedures: readonly ProcedureRecord[] = [m_ops_record_venue_cost_procedures.OPS_RECORD_VENUE_COST];
-
 const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   m_ops_restore_procedures.OPS_RESTORE_WATERMARKS,
   m_ops_restore_procedures.OPS_RESTORE_BACKUPS,
@@ -2569,14 +2496,7 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   m_ops_restore_procedures.OPS_RESTORE_RUN,
 ];
 
-const part_ops_services_procedures: readonly ProcedureRecord[] = [
-  m_ops_services_procedures.OPS_SERVICES_GET,
-  m_ops_services_procedures.OPS_SERVICES_SET,
-];
-
 const part_ops_staff_holds_procedures: readonly ProcedureRecord[] = [m_ops_staff_holds_procedures.OPS_STAFF_HOLDS_LIST];
-
-const part_ops_venue_economics_procedures: readonly ProcedureRecord[] = [m_ops_venue_economics_procedures.OPS_VENUE_ECONOMICS];
 
 const part_p2p_disputes_procedures: readonly ProcedureRecord[] = [
   m_p2p_disputes_procedures.P2P_DISPUTES_BACKLOG,
@@ -4074,23 +3994,14 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
-  ...part_ops_alert_rules_procedures,
   ...part_ops_alerts_procedures,
-  ...part_ops_announcements_procedures,
-  ...part_ops_capital_procedures,
   ...part_ops_compliance_procedures,
   ...part_ops_console_mode_procedures,
-  ...part_ops_incidents_procedures,
   ...part_ops_ledger_reversals_procedures,
   ...part_ops_outreach_procedures,
-  ...part_ops_preferences_procedures,
-  ...part_ops_protocol_listing_procedures,
   ...part_ops_public_procedures,
-  ...part_ops_record_venue_cost_procedures,
   ...part_ops_restore_procedures,
-  ...part_ops_services_procedures,
   ...part_ops_staff_holds_procedures,
-  ...part_ops_venue_economics_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,
   ...part_p2p_procedures,
