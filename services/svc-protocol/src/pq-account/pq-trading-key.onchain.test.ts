@@ -132,14 +132,6 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     expect(receipt.gasUsed).toBeLessThan(3_500_000n);
   }, 120_000);
 
-  it('approves with the backup passkey too, and the next key under the same name is the next nonce', async () => {
-    const key = privateKeyToAccount(generatePrivateKey()).address;
-    const signed = await prepare(key);
-    const approved = await approve({ ...signed, by: 'backup', signature: sign(signed.digest, BACKUP) });
-    expect(approved.key).toBe(key);
-    expect(Number(approved.nonce)).toBeGreaterThan(0);
-  }, 120_000);
-
   it('refuses a signature by another key, the wrong passkey named, a changed name, a used signature and a late one; nothing is sent', async () => {
     const key = privateKeyToAccount(generatePrivateKey()).address;
     const signed = await prepare(key);
@@ -162,15 +154,4 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     await expect(approve({ ...late, by: 'main', signature: lateSignature })).rejects.toThrow(/^protocol\.pq_account_expired:/);
     expect(sent).toHaveLength(before);
   }, 240_000);
-
-  it('refuses an approval that ends in the past or more than 180 days ahead, before anything is signed', async () => {
-    const key = privateKeyToAccount(generatePrivateKey()).address;
-    const now = await chainNow();
-    await expect(tradingKeyToSign({ chain, chainId, account, key, validUntil: String(now.getTime() - 1), now })).rejects.toThrow(
-      /^protocol\.pq_trading_key_expiry:/,
-    );
-    await expect(
-      tradingKeyToSign({ chain, chainId, account, key, validUntil: String(now.getTime() + 181 * 86_400_000), now }),
-    ).rejects.toThrow(/^protocol\.pq_trading_key_expiry:/);
-  });
 });

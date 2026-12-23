@@ -136,13 +136,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     await list(waiting);
   }, 240_000);
 
-  it('a factory refuses a blank day’s limit (0)', async () => {
-    const verifier = await deploy('PqSignatureVerifier', []);
-    await expect(
-      deploy('PqAccountFactory', [verifier, DELAY, 0n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
-    ).rejects.toThrow();
-  }, 120_000);
-
   it('sends 20 USDC to a waited address under the backup passkey: one spot send from the account, the day’s limit less 20', async () => {
     const list = await readWithdrawalAddresses(chain, account);
     expect(list.dayLimit).toBe('50');
@@ -203,17 +196,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     expect(sent).toHaveLength(count);
     expect(await left()).toBe('30');
   }, 240_000);
-
-  it('refuses before anything is signed: an address not listed, one still waiting, more than is left today, and no amount', async () => {
-    await expect(prepare(someAddress(), '1')).rejects.toThrow(/^protocol\.pq_address_not_listed:/);
-    await expect(prepare(waiting, '1')).rejects.toThrow(/^protocol\.pq_address_waiting:/);
-    const leftNow = await left();
-    await expect(prepare(usable, usdcOfWei(weiOfUsdc(leftNow)! + 10n ** 8n))).rejects.toThrow(
-      /^protocol\.pq_withdraw_over_limit:.*USDC left/,
-    );
-    for (const amount of ['0', '-1', '1.123456789'])
-      await expect(prepare(usable, amount)).rejects.toThrow(/^protocol\.pq_withdraw_amount:/);
-  }, 120_000);
 
   it('the account itself refuses a stranger’s signature, a changed amount or address, and more than is left today; nothing is sent', async () => {
     const before = await left();

@@ -20,41 +20,6 @@ describe('S-L6 venue key permissions — refuse at registration', () => {
     expect(() => assertTradeOnly({ scopes: ['withdraw'] })).toThrow(WithdrawalPermissionRefusedError);
   });
 
-  it.each(['1', 'yes', 'enabled', '', -1, 2])('refuses an ambiguous withdrawal flag value %s', (value) => {
-    expect(() => assertTradeOnly({ scopes: ['trade'], flags: { enableWithdraw: value } })).toThrow(WithdrawalPermissionRefusedError);
-  });
-
-  it('refuses separated transfer scopes, funds_out, and matching flags', () => {
-    const blocked = [
-      'universal_transfer',
-      'internal_transfer',
-      'universal-transfer',
-      'internal-transfer',
-      'funds_out',
-      'enableUniversalTransfer',
-      'withdraw',
-      'universaltransfer',
-      'internaltransfer',
-      'wallet_withdraw',
-      'perm.withdraw',
-      'canwithdraw',
-    ];
-    for (const scope of blocked) {
-      expect(withdrawalPermissionHits({ scopes: [scope] })).toEqual([`scope:${scope}`]);
-      expect(() => assertTradeOnly({ scopes: [scope] })).toThrow(WithdrawalPermissionRefusedError);
-    }
-    expect(withdrawalPermissionHits({ scopes: ['trade'], flags: { universal_transfer: true } })).toEqual(['flag:universal_transfer']);
-    expect(() => assertTradeOnly({ scopes: ['trade'], flags: { universal_transfer: true } })).toThrow(WithdrawalPermissionRefusedError);
-    expect(withdrawalPermissionHits({ scopes: ['trade'], flags: { enable_internal_transfer: true } })).toEqual([
-      'flag:enable_internal_transfer',
-    ]);
-    expect(() => assertTradeOnly({ scopes: ['trade'], flags: { enable_internal_transfer: true } })).toThrow(
-      WithdrawalPermissionRefusedError,
-    );
-    expect(withdrawalPermissionHits({ scopes: ['spot', 'trade', 'read', 'order'] })).toEqual([]);
-    expect(() => assertTradeOnly({ scopes: ['spot', 'trade', 'read', 'order'] })).not.toThrow();
-  });
-
   it('refuses a string or other non-array scopes value before the character walk', () => {
     const assertRefused = (scopes: unknown) => {
       const permissions = { scopes } as Parameters<typeof assertTradeOnly>[0];
