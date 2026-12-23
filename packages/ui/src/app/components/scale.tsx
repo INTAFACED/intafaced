@@ -641,7 +641,7 @@ export function ScaleChart({
         <div id={id}>
           {!model.timed
             ? words.order
-            : model.average
+            : model.average && !candles
               ? words.average
               : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>
