@@ -287,6 +287,13 @@ describe('an order that waits', () => {
     expect(ask(typed).note).toContain(words);
   });
 
+  // Catches: a price read off the last trade while the server watches the mark, so that the order asks the moment it is set.
+  it('reads the price it watches, which is the mark', () => {
+    const markets = MARKETS.map((one) => (one.symbol === 'BTC-PERP' ? { ...one, last: '50000', mark: '49970' } : one));
+    expect(waiting('if btc hits 49980, close half', { markets })).toMatchObject([{ direction: 'above', targetPrice: '49980' }]);
+    expect(ask('if btc falls to 49980, close half', { markets })).toMatchObject({ rows: [], note: expect.stringContaining('49,970.00') });
+  });
+
   it('needs a person who is signed in, and a position to close', () => {
     expect(ask('if btc hits 44k, buy btc $50', { signedIn: false })).toMatchObject({ rows: [], note: 'Sign in to let an order wait.' });
     expect(ask('if btc hits 44k, close half', { account: { ...ACCOUNT, positions: [] } })).toMatchObject({
