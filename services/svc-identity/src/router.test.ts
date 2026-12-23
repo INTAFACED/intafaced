@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { fakeSql, partial } from '@intafaced/service-kit/testing';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -10,11 +9,8 @@ import { identityActionPayloadHash, stubActionApprovals } from './auth/privilege
 import { AuthError, type ApiKeyActionScope, type AuthService, type KycRecordView } from './auth/auth-service.js';
 import { userCopy } from './user-copy.js';
 import type { RankService } from './rank/rank-service.js';
-import type { FreezeService } from './affiliates/freeze-service.js';
 import { PARTNER_REJECT_CATEGORIES, type PartnerApplication, type PartnerApplicationService } from './affiliates/partner-application.js';
 import { MemoryAccrualStore } from './affiliates/accrual-store.js';
-import type { CommissionRow } from './affiliates/commission.js';
-import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
 import { MemoryKycDocumentStore } from './kyc/document-store.js';
 import type { BindProviderRefInput, BindProviderRefResult, DocumentReview } from './kyc/provider-ref-bind.js';
 import { MemoryWaitlistStore } from './waitlist/waitlist-store.js';
@@ -1831,7 +1827,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
   const NODE = '55555555-5555-4555-8555-555555555555';
   const REF = '66666666-6666-4666-8666-666666666666';
   const CHILD = '77777777-7777-4777-8777-777777777777';
-  const CONFIRM_FREEZE = '88888888-8888-4888-8888-888888888888';
   const freezeDual = { approvalId: 'appr-1', operationId: 'op-1' };
 
   function affiliatesRouter() {
@@ -2071,13 +2066,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
     expect(codeOf(omitted)).toBe('BAD_REQUEST');
     await expect(api.affiliates.freezes({ limit: 100 })).resolves.toEqual([]);
   });
-
-  it('payout is refuse-closed (PRECONDITION_FAILED) — no invent rates', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({}).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-  });
 });
 
 describe('affiliates.myAccruals (self-only durable accruals)', () => {
@@ -2149,258 +2137,6 @@ describe('affiliates.myAccruals (self-only durable accruals)', () => {
     expect(codeOf(empty)).toBe('BAD_REQUEST');
     const explicit = await api.affiliates.myAccruals({ limit: 100 });
     expect(explicit.rows).toEqual([]);
-  });
-});
-
-describe('affiliates.payout on the mount', () => {
-  const PAYER_U = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-  const BENE0 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-  const BENE1 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
-  const FEE_EVT = 'fee-evt-mount-1';
-  const ASSET_U = 'USDT';
-  const CONFIRM = '55555555-5555-4555-8555-555555555555';
-
-  const publishedLaw = {
-    published: true as const,
-    tiers: [
-      { hop: 0, rate: '0.130' },
-      { hop: 1, rate: '0.07' },
-    ],
-  };
-
-  function accrualRow(over: Partial<CommissionRow> = {}): CommissionRow {
-    return {
-      feeEventId: FEE_EVT,
-      beneficiaryId: BENE0,
-      payerId: PAYER_U,
-      hop: 0,
-      rate: '0.130',
-      feeAmount: '100',
-      commissionAmount: '13',
-      asset: ASSET_U,
-      accruedAt: new Date('2026-08-09T12:00:00.000Z'),
-      sourceModule: 'identity',
-      ...over,
-    };
-  }
-
-  async function fundedLedger(): Promise<MemoryLedger> {
-    const ledger = new MemoryLedger();
-    await ledger.post(
-      recipes.deposit({ userId: PAYER_U, assetId: ASSET_U, amount: parseAmount('1000'), rail: 'crypto-native', railRef: 'mount-seed' }),
-    );
-    await ledger.post(
-      recipes.feeCharge({
-        mode: 'asset',
-        chargeId: FEE_EVT,
-        userId: PAYER_U,
-        module: 'identity',
-        assetId: ASSET_U,
-        amount: parseAmount('100'),
-      }),
-    );
-    return ledger;
-  }
-
-  async function mounted(
-    opts: {
-      law?: typeof publishedLaw | undefined;
-      ledger?: MemoryLedger;
-      depth?: number | undefined;
-      account?: { userId: string; status: 'frozen' | 'closed' };
-    } = {},
-  ) {
-    const store = new MemoryAccrualStore();
-    await store.saveRows([accrualRow(), accrualRow({ beneficiaryId: BENE1, hop: 1, rate: '0.07', commissionAmount: '7' })]);
-    const account = opts.account;
-    const auth = account
-      ? (Object.assign(Object.create(stub.auth) as AuthService, {
-          accountState: async (userId: string) => ({
-            userId,
-            status: userId === account.userId ? account.status : ('active' as const),
-            kycTier: 'basic' as const,
-            archived: false,
-          }),
-        }) as AuthService)
-      : stub.auth;
-    const r = createIdentityRouter(auth, stub.rank, {
-      registrationOpen: true,
-      accruals: store,
-      accrualTierLaw: opts.law,
-      programmeDepth: 'depth' in opts ? opts.depth : 5,
-      ledger: opts.ledger && affiliatePayoutLedgerOver(opts.ledger),
-      freeze: partial<FreezeService>({ frozenIds: async () => new Set<string>() }),
-      actionApprovals: stubActionApprovals(CONFIRM),
-    });
-    return { store, router: r };
-  }
-
-  const bal = async (l: MemoryLedger, ref: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await l.balance(ref)).amount);
-
-  it('payout IS mounted — it appears on the same router index.ts registers', async () => {
-    const { router: r } = await mounted();
-    expect(Object.keys(r._def.procedures)).toContain('affiliates.payout');
-  });
-
-  it('a blank programme depth (RC-campaigns-07) refuses payout, even with published rates, and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger, depth: undefined });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    for (const dryRun of [true, false]) {
-      const err = await api.affiliates.payout({ feeEventId: FEE_EVT, dryRun }).catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-      expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.programme_depth_unset');
-    }
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-  });
-
-  it('reaching payout with no published rate refuses by CODE and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: undefined, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-    expect(String((err as { message?: string }).message)).toContain('owner-only');
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.rates_unset');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('0');
-    expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  for (const status of ['frozen', 'closed'] as const) {
-    it(`a ${status} beneficiary account refuses the payout, dry run included, and moves nothing`, async () => {
-      const ledger = await fundedLedger();
-      const { router: r } = await mounted({ law: publishedLaw, ledger, account: { userId: BENE1, status } });
-      const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-      for (const dryRun of [true, false]) {
-        const err = await api.affiliates
-          .payout({ feeEventId: FEE_EVT, dryRun, approvalId: 'appr-1', operationId: 'op-1' })
-          .catch((e: unknown) => e);
-        expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-        expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.beneficiary_cannot_receive');
-      }
-      expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-      expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-      expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('0');
-      expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-    });
-  }
-
-  it('with a published rate the route pays the whole tree, and balances prove it', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const receipt = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
-    expect(receipt.posted).toBe(true);
-    expect(receipt.totalCommission).toBe('20');
-    expect(receipt.confirmOperatorId).toBe(CONFIRM);
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('13');
-    expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('7');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('80');
-    expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  it('a retried request through the route pays once — distinct keys, unchanged balances', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const first = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
-    const second = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
-
-    expect(new Set(first.idempotencyKeys).size).toBe(first.idempotencyKeys.length);
-    expect(second.idempotencyKeys).toEqual(first.idempotencyKeys);
-    for (const key of first.idempotencyKeys) expect(key).toContain(FEE_EVT);
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('13');
-    expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('7');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('80');
-  });
-
-  it('dryRun plans without posting — nothing moves', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const plan = await api.affiliates.payout({ feeEventId: FEE_EVT, dryRun: true });
-    expect(plan.posted).toBe(false);
-    expect(plan.totalCommission).toBe('20');
-    expect(plan.idempotencyKeys.length).toBe(4);
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-  });
-
-  it('a published rate with no ledger wired refuses rather than reporting a payment', async () => {
-    const { router: r } = await mounted({ law: publishedLaw });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('no ledger client');
-  });
-
-  it('an unknown fee event refuses instead of reporting a paid zero', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({ feeEventId: 'fee-evt-that-never-happened' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  it('posting without a distinct confirmOperatorId refuses and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const missing = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
-    expect(String((missing as { message?: string }).message)).toMatch(/typed-in second name|approvalId/);
-    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    const same = await api.affiliates.payout({ feeEventId: FEE_EVT, confirmOperatorId: OPERATOR }).catch((e: unknown) => e);
-    expect(codeOf(same)).toBe('PRECONDITION_FAILED');
-    expect((same as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-  });
-
-  it('posting without MFA refuses and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR, mfa: false }));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-  });
-
-  it('payout requires admin:write — a read scope cannot move value', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-  });
-
-  it('an anonymous caller cannot reach payout, and no balance changes', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx([]));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
   });
 });
 

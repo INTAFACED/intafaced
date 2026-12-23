@@ -1,27 +1,22 @@
 # svc-token
 
-Staking IFC, and the trading-fee discount a stake gives; it holds no balance and sets no price. IFC is a ledger asset, not a coin.
-Taken out until its room is in the app (project-state decision PR #5314): minting, buybacks and burns, paying revenue to stakers, governance and token launches. They wait in git at the tag `before-purge-2026-12-22`; their tables and rows stay.
+Reads what somebody has staked in IFC, and the trading-fee discount that gives; it holds no balance and sets no price. IFC is a ledger asset, not a coin.
+Taken out: opening and closing a stake, because it books customer money (project-state decision PR #5488), and minting, buybacks and burns, paying revenue to stakers, governance and token launches until their room is in the app (project-state decision PR #5314). They wait in git at the tag `before-purge-2026-12-22`; their tables and rows stay.
 
 ## API
 
-- A person stakes, takes back and lists their own stakes with `token:stake` and `token:read`; `accessOf` gives their tier and discount.
+- A person lists their own stakes with `token:read`; `accessOf` gives their tier and discount.
 - `feeDiscount.publish` changes the discount ladder: `admin:write`, an approval from a second founder, and the version it replaces.
 - `/internal/stake/:userId` tells svc-trade what somebody has staked. A blank ladder answers with no discount.
 - The ladder is the owner's value: blank refuses `token.params_unset`, never a default.
 
 ## Events
 
-Publishes `intafaced.token.stake.created`. Consumes nothing.
+Publishes and consumes nothing.
 
 ## Ledger
 
-Recipes `stake` and `unstake`, through svc-ledger's `postRecipe`. `stakes.amount` never changes after insert.
-
-## Ordering decisions that matter
-
-- Stake: claim `pending` before the ledger post; delete the pending row only when the ledger confirms insufficient funds.
-- Unstake: claim `unstaking` under row lock, post outside it.
+Reads one balance: the pot of a stake. A row that differs from its pot refuses `token.stake_ledger_mismatch`. It posts nothing.
 
 ## Service keys
 

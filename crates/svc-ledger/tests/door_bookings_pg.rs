@@ -141,23 +141,20 @@ fn key_required_dual_refuses_a_shared_secret_buyback_and_counts_it() {
 }
 
 #[test]
-fn staff_hold_on_its_own_key_a_staff_hold_posts_its_key_reads_back_a_deposit_is_refused_and_balance_and_history_refuse_it()
- {
+fn svc_ops_reads_a_booked_key_back_but_may_not_post_and_balance_and_history_refuse_it() {
     let Some(db) = migrated() else { return };
     let k = kit(&db, Some(Mode::Keypair), &["svc-ops"]);
-    k.engine(&fx(&["staffHold", "funded"]));
-    let place = fx(&["staffHold", "place"]);
-    let posted = booked(k.keyed("svc-ops", "/trpc/post", &place));
-    assert_eq!(s(&place, "idempotencyKey"), "ops:hold:7");
-    assert_eq!(k.tx("ops:hold:7").unwrap().0, s(&posted, "txId"));
+    let funded = cb("funded");
+    k.engine(&funded);
+    let key = s(&funded, "idempotencyKey");
 
     let read = booked(k.keyed(
         "svc-ops",
         "/trpc/txByKey",
-        &Json::obj([("idempotencyKey", Json::str("ops:hold:7"))]),
+        &Json::obj([("idempotencyKey", Json::str(key.clone()))]),
     ));
     assert!(
-        read.compact().contains(&s(&posted, "txId")),
+        read.compact().contains(&k.tx(&key).unwrap().0),
         "{}",
         read.compact()
     );

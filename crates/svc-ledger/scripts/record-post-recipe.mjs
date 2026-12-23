@@ -2095,7 +2095,7 @@ function kindOf(asked, said) {
   });
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
-// The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
+// The code that posted these left (project-state decision PRs #5314 and #5488). A door without service keys still shows what they book.
 const NO_SERVICE_POSTS = new Set([
   'buybackOrderHold',
   'buybackOrderHoldRelease',
@@ -2107,6 +2107,15 @@ const NO_SERVICE_POSTS = new Set([
   'marketPurchaseHold',
   'marketPurchaseRefund',
   'marketPurchaseRelease',
+  'escrowLock',
+  'escrowRelease',
+  'escrowRefund',
+  'stake',
+  'unstake',
+  'staffHoldPlace',
+  'staffHoldRelease',
+  'staffHoldConfirm',
+  'campaignRewardUnlock',
 ]);
 
 function recording(recipes, bodies, callers = CALLERS) {

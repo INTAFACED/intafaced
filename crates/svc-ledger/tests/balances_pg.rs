@@ -554,7 +554,7 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
 
     let mut keyring = Vec::new();
     let mut seeds = Vec::new();
-    for service in ["svc-p2p", "svc-ops", "svc-edge"] {
+    for service in ["svc-trade", "svc-ops", "svc-edge"] {
         let seed: [u8; 32] = Sha256::digest(format!("balances-pg:{service}")).into();
         let public = ed25519_dalek::SigningKey::from_bytes(&seed).verifying_key();
         keyring.push(KeyringEntry {
@@ -569,7 +569,7 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
         let key = &seeds.iter().find(|(s, _)| *s == svc).unwrap().1;
         ServiceSigner::new(svc, &format!("{svc}.k1"), key, &keyring).unwrap()
     };
-    let p2p_signer = signer_of("svc-p2p");
+    let trade_signer = signer_of("svc-trade");
     let ops_signer = signer_of("svc-ops");
     let edge_signer = signer_of("svc-edge");
     let verifier = ServiceVerifier::new("svc-ledger", &keyring, system_seconds).unwrap();
@@ -634,7 +634,7 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
     let id_body = format!(r#"{{"txId":"{id}"}}"#);
 
     let (status, out) = send(
-        &p2p_signer,
+        &trade_signer,
         "/trpc/txByKey",
         key_body,
         r#"{"idempotencyKey":"deposit:test:other"}"#,
@@ -652,10 +652,10 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
         assert_eq!(s(&out, "code"), "ledger.caller_forbidden", "{path}");
     }
 
-    let (status, by_key) = send(&p2p_signer, "/trpc/txByKey", key_body, key_body);
+    let (status, by_key) = send(&trade_signer, "/trpc/txByKey", key_body, key_body);
     assert_eq!(status, 200);
     assert_eq!(s(&by_key, "txId"), id);
-    let (status, by_id) = send(&p2p_signer, "/trpc/txById", &id_body, &id_body);
+    let (status, by_id) = send(&trade_signer, "/trpc/txById", &id_body, &id_body);
     assert_eq!(status, 200);
     assert_eq!(s(&by_id, "idempotencyKey"), "deposit:test:tx-by-id");
     assert_eq!(

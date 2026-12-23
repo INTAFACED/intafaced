@@ -5,9 +5,7 @@
     { "path": "feeDiscount.get", "type": "query", "caller": "scope" },
     { "path": "feeDiscount.publish", "type": "mutation", "caller": "scope" },
     { "path": "health", "type": "query", "caller": "public" },
-    { "path": "listStakes", "type": "query", "caller": "scope" },
-    { "path": "stake", "type": "mutation", "caller": "scope" },
-    { "path": "unstake", "type": "mutation", "caller": "scope" }
+    { "path": "listStakes", "type": "query", "caller": "scope" }
   ],
   "inputs": {
     "accessOf": {},
@@ -17,8 +15,6 @@
       "expectedVersion": "x"
     },
     "health": null,
-    "listStakes": { "status": "active" },
-    "stake": { "amount": "1", "tier": "flex", "stakeId": "33333333-3333-4333-8333-333333333333" },
-    "unstake": { "stakeId": "33333333-3333-4333-8333-333333333333" }
+    "listStakes": { "status": "active" }
   }
 }

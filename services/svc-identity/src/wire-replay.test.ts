@@ -125,7 +125,6 @@ import { createClosureOpsRouter } from './closure/closure-ops-router.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
-import { registerAffiliateProducerPayout } from './affiliates/producer-payout.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 
@@ -256,7 +255,6 @@ export function createReplayIdentityRouter() {
       freeze: stub('freeze'),
       accruals: stub('accruals'),
       accrualTierLaw,
-      ledger: undefined,
       waitlist: stub('waitlist'),
       actionApprovals,
       founderControls,
@@ -461,17 +459,6 @@ function registerRest(app: ReturnType<typeof Fastify>) {
   registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, details: stub('customerDetails') });
   registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure: stub('closure') });
   registerGraceClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, controls: stub('founderControls') });
-  registerAffiliateProducerPayout(app, {
-    internalSecret: env.INTERNAL_SERVICE_SECRET,
-    s2s: doorS2s,
-    freeze: stub('freeze'),
-    accounts: auth,
-    accruals: stub('accruals'),
-    accrualTierLaw: parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON),
-    programmeDepth: parseProgrammeDepth(env.IDENTITY_PARTNER_PROGRAMME_DEPTH),
-    ledger: undefined,
-    installRawBody: false,
-  });
   registerNavigatorSessionRoutes(app, {
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,

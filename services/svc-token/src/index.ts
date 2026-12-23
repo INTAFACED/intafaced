@@ -4,7 +4,6 @@ import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/a
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { buildEdgeContext } from './edge-context.js';
-import { JetStreamEventBus } from '@intafaced/events';
 import { env } from './env.js';
 import { TokenService } from './token-service.js';
 import { createLedgerClient } from './ledger-client.js';
@@ -34,18 +33,11 @@ await sql`SELECT 1 FROM token.token_params LIMIT 1`.catch((cause) => {
   throw new Error('token schema is missing — run migrations before starting svc-token', { cause });
 });
 
-const bus = await JetStreamEventBus.connect({
-  servers: env.NATS_URL,
-  producer: env.SERVICE_NAME,
-  streamPrefix: env.NATS_STREAM_PREFIX,
-  ownedStreams: ['token'],
-});
-
 const s2s = s2sFromEnv(env, 'svc-token');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
 
-const token = new TokenService(sql, ledger, bus, { assetId: env.TOKEN_ASSET_ID });
+const token = new TokenService(sql, ledger, { assetId: env.TOKEN_ASSET_ID });
 
 const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
@@ -95,7 +87,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       await app.close();
-      await bus.close();
       await sql.end({ timeout: 5 });
       process.exit(0);
     })();
