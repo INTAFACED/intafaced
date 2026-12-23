@@ -1966,7 +1966,10 @@ fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_
     let before = b.ledger.keys();
     let refused = to_user(&b, ADA, &send_of("hunt-custody-off", &a, BOB, "10"));
     assert!(
-        refused.message().contains("bank.no_partner_bank"),
+        refused
+            .1
+            .compact()
+            .contains(r#""code":"bank.no_partner_bank""#),
         "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger: {}",
         refused.1.compact()
     );

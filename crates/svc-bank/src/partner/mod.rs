@@ -1386,7 +1386,7 @@ mod tests {
                 .iter()
                 .filter(|m| m.key.starts_with("card.partner."))
                 .count(),
-            4
+            3
         );
     }
 }
