@@ -4,7 +4,7 @@ import { ensureStream } from '@intafaced/events';
 
 const NATS = process.env.NATS_URL ?? 'nats://127.0.0.1:4222';
 const PREFIX = process.env.NATS_STREAM_PREFIX ?? 'CX8';
-const MODULES = ['identity', 'ledger', 'matching', 'trade', 'blueprint', 'token'];
+const MODULES = ['identity', 'ledger', 'matching', 'trade', 'token'];
 
 const nc = await connect({ servers: NATS, name: 'cx8-ensure-streams' });
 const jsm = await nc.jetstreamManager();

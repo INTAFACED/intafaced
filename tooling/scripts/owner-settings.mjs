@@ -27,7 +27,6 @@ const ROOM = {
   quant: 'Trade tools',
   support: 'Support',
   tax: 'Tax',
-  blueprint: 'Blueprint',
   mining: 'Mining',
   dex: 'DEX',
   protocol: 'Protocol',
