@@ -145,6 +145,8 @@ export const venuePriceBandSchema = z.object({
 });
 export type VenuePriceBand = z.infer<typeof venuePriceBandSchema>;
 
+const feeTermsSchema = maybeKnown(z.object({ feeTimes: decimalSchema, rebateTimes: decimalSchema }));
+
 export const venueMarketSchema = z.object({
   symbol: z.string(),
   kind: z.enum(['spot', 'perpetual']),
@@ -166,6 +168,7 @@ export const venueMarketSchema = z.object({
   maxOrderNotional: decimalSchema.nullable().optional(),
   makerFeeBps: maybeKnown(signedDecimalSchema),
   takerFeeBps: maybeKnown(signedDecimalSchema),
+  feeTerms: feeTermsSchema.optional(),
   listedBy: maybeKnown(z.object({ kind: z.enum(['venue', 'hip3', 'ostium']), name: z.string() })),
   oracleRule: maybeKnown(z.string()),
   markRule: maybeKnown(z.string()),
@@ -847,6 +850,7 @@ export const venueMarketStateSchema = z.object({
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
+  feeTerms: feeTermsSchema.optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
   maxLeverage: decimalSchema.nullable().optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
