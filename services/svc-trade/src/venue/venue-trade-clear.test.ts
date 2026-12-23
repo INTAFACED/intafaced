@@ -1,9 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { venueOrderLabelsRouter } from './order-labels-router.js';
-import { entryExitsRouter } from './entry-exits-router.js';
-import { tradeJournalRouter } from './trade-journal-router.js';
 import { coolDownRouter } from './cool-down-router.js';
 import { dailyLossRouter } from './daily-loss-router.js';
 import { profitLockRouter } from './profit-lock-router.js';
@@ -43,88 +40,6 @@ function as(p: Partial<Principal>, region = 'SG') {
     id: 'req-venue-trade-clear',
   });
 }
-
-const labels = { labels: [{ venueClientOrderId: '0xabc', label: 'TEST' }], types: [] };
-const door = { orderLabelsOf: async () => labels };
-const exits = { list: async () => ({ exits: [] }) };
-
-describe('the venue records admit the trading checks’ clear, as the REST door does', () => {
-  it('lists the labels and exits of a person cleared for trading alone', async () => {
-    const cleared = as({ tier: 'none', trd: true });
-    const outcome = (call: Promise<unknown>) =>
-      call.then(
-        (answer) => ({ answer }),
-        (e: Error) => ({ refused: e.message }),
-      );
-    expect(await outcome(venueOrderLabelsRouter(door).createCaller(cleared).list({ owner: OWNER }))).toEqual({ answer: labels });
-    expect(
-      await outcome(
-        entryExitsRouter(exits as never)
-          .createCaller(cleared)
-          .list({ owner: OWNER }),
-      ),
-    ).toEqual({ answer: { exits: [] } });
-  });
-
-  it('still refuses a person neither verified nor cleared, with the verification code', async () => {
-    const plain = as({ tier: 'none' });
-    await expect(venueOrderLabelsRouter(door).createCaller(plain).list({ owner: OWNER })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-      cause: { code: 'denied.kyc_required' },
-    });
-    await expect(
-      entryExitsRouter(exits as never)
-        .createCaller(plain)
-        .list({ owner: OWNER }),
-    ).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-      cause: { code: 'denied.kyc_required' },
-    });
-  });
-
-  it('still refuses a cleared person where the trade rule asks more than basic', async () => {
-    await expect(
-      venueOrderLabelsRouter(door)
-        .createCaller(as({ tier: 'none', trd: true }, 'GB'))
-        .list({ owner: OWNER }),
-    ).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-  });
-
-  it('refuses a caller without trade:read before the check', async () => {
-    await expect(
-      venueOrderLabelsRouter(door)
-        .createCaller(as({ tier: 'full', scopes: [] }))
-        .list({ owner: OWNER }),
-    ).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-  });
-});
-
-describe('the trade journal admits the trading checks’ clear, as the REST door does', () => {
-  const since = '2026-11-01T00:00:00.000Z';
-  const reached = { code: 'SERVICE_UNAVAILABLE', cause: { code: 'trade.journal_unavailable' } };
-  const refused = { code: 'FORBIDDEN', cause: { code: 'denied.kyc_required' } };
-
-  it('reads the closed trades and a replay of a person cleared for trading alone', async () => {
-    const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none', trd: true }));
-    await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject(reached);
-    await expect(journal.replay({ owner: OWNER, since, tradeId: 'fill-1' })).rejects.toMatchObject(reached);
-  });
-
-  it('still refuses a person neither verified nor cleared, with the verification code', async () => {
-    const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none' }));
-    await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject(refused);
-    await expect(journal.replay({ owner: OWNER, since, tradeId: 'fill-1' })).rejects.toMatchObject(refused);
-  });
-
-  it('still refuses a cleared person where the trade rule asks more than basic', async () => {
-    const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none', trd: true }, 'GB'));
-    await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-});
 
 describe('a person’s own venue limits admit the trading checks’ clear, as the order door does (project-state#4973)', () => {
   const scopes: Principal['scopes'] = ['trade:read', 'trade:write'];

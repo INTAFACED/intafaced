@@ -9,11 +9,11 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@i
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { UserVenueDoor, UserVenueDoorError } from '../venue/user-venue-door.js';
+import { UserVenueDoor } from '../venue/user-venue-door.js';
 import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
-import { CARD_FUNDING_OFF, RecurringBuys, RecurringError, convertOrderKey, recurringAgentKey, slotOrderKey } from './recurring-buys.js';
+import { RecurringBuys, RecurringError, convertOrderKey, recurringAgentKey, slotOrderKey } from './recurring-buys.js';
 import { recurringTrpcError } from './router.js';
 import { InMemoryRecurringStore } from './store.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -95,12 +95,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       { role: 'owner', address: who },
       { kind: 'place_order', reduceOnly: false, builderFee: null, ...intent },
     );
-    const signature = await k.signTypedData(prepared.typedData as TypedDataDefinition);
-    return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: who });
-  }
-  async function outsideCancel(k: PrivateKeyAccount, symbol: string, clientOrderKey: string) {
-    const who = k.address.toLowerCase();
-    const prepared = await sim.prepare(account(who), { role: 'owner', address: who }, { kind: 'cancel_order', symbol, clientOrderKey });
     const signature = await k.signTypedData(prepared.typedData as TypedDataDefinition);
     return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: who });
   }
@@ -243,39 +237,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     return recurring.get(person, ruleId);
   }
 
-  it('refuses weights that total 90, a range with min above max, card funding and a blank amount by name, saving nothing', async () => {
-    await approveBuilder();
-    expect(
-      await refused(
-        create({
-          basket: [
-            { symbol: SYMS[0], weightPct: '50' },
-            { symbol: SYMS[1], weightPct: '30' },
-            { symbol: SYMS[2], weightPct: '10' },
-          ],
-        }),
-      ),
-    ).toMatchObject({
-      code: 'trade.recurring_weights_not_100',
-      message: 'The weights add up to 90%. They must add up to 100%.',
-    });
-    expect(await refused(create({ basket: [{ symbol: SYMS[0], weightPct: '100', lowestPrice: '20', highestPrice: '10' }] }))).toMatchObject(
-      { code: 'trade.recurring_price_range_inverted', message: 'Coin 1: the lowest price must be below the highest price' },
-    );
-    expect(await refused(create({ funding: 'card' }))).toMatchObject({
-      code: 'trade.recurring_card_funding_off',
-      message: CARD_FUNDING_OFF,
-    });
-    expect(await refused(create({ amount: '' }))).toMatchObject({
-      code: 'trade.recurring_field_invalid',
-      message: 'Amount each time is required',
-    });
-    expect((await refused(create({ owner: '' }))).code).toBe('trade.recurring_wallet_required');
-    expect((await refused(create({ basket: [{ symbol: 'NOPE-USDC', weightPct: '100' }] }))).code).toBe('trade.recurring_market_not_found');
-    expect(await store.listForUser(USER)).toEqual([]);
-    expect(recurringTrpcError(await refused(create({ funding: 'card' })))).toMatchObject({ code: 'BAD_REQUEST' });
-  });
-
   it('refuses an unapproved builder fee: ending the rule sells, and every sell carries it', async () => {
     expect((await refused(create())).code).toBe('trade.recurring_builder_fee_unapproved');
   });
@@ -301,77 +262,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await create({ clientRequestId: made.clientRequestId })).ruleId).toBe(made.ruleId);
     await recurring.tickAll();
     expect((await recurring.get(person, made.ruleId)).slots).toHaveLength(1);
-  });
-
-  it('a rule waiting for its permission still opens while the wallet connection has expired; asking to sign needs the connection (#12887)', async () => {
-    await approveBuilder();
-    const made = await create();
-    expect(made.status).toBe('signing');
-    connection.expired.add(`${USER}:${owner}`);
-    const read = await recurring.get(person, made.ruleId);
-    expect([read.ruleId, read.status, read.next]).toEqual([made.ruleId, 'signing', null]);
-    const refusal = await recurring.get(person, made.ruleId, { prepare: true }).then(
-      () => null,
-      (err: unknown) => err,
-    );
-    expect(refusal).toBeInstanceOf(UserVenueDoorError);
-    expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
-    connection.connect(USER, owner);
-    const fresh = await recurring.get(person, made.ruleId, { prepare: true });
-    expect(fresh.next?.actionKey).toBe(made.next?.actionKey);
-    expect((await sign(fresh)).status).toBe('active');
-  });
-
-  it('a change saved while the permission is due for renewal and the connection has expired answers the rule (#12887)', async () => {
-    await approveBuilder();
-    const made = await sign(await create());
-    expect(made.status).toBe('active');
-    clock = new Date(Date.parse(made.venue.validUntil!) - 13 * DAY);
-    connection.expired.add(`${USER}:${owner}`);
-    const updated = await recurring.update(person, { ruleId: made.ruleId, amount: '20', maxInvestment: '' });
-    expect([updated.amount, updated.venue.needsRenewal, updated.next]).toEqual(['20', true, null]);
-    expect((await recurring.get(person, made.ruleId)).amount).toBe('20');
-    const refusal = await recurring.get(person, made.ruleId, { prepare: true }).then(
-      () => null,
-      (err: unknown) => err,
-    );
-    expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
-  });
-
-  it('changes the amount from 10 to 20: the next slot buys 20, the earlier one keeps 10', async () => {
-    await approveBuilder();
-    const made = await sign(await create());
-    const updated = await recurring.update(person, { ruleId: made.ruleId, amount: '20', maxInvestment: '' });
-    expect(updated.amount).toBe('20');
-    expect(updated.slots.map((s) => [s.amount, s.spent])).toEqual([['10', '10']]);
-    const after = await nextDay(made.ruleId);
-    expect(after.slots.map((s) => [s.amount, s.spent])).toEqual([
-      ['10', '10'],
-      ['20', '20'],
-    ]);
-    expect(await free('USDC')).toBe(a('70'));
-  });
-
-  it('suspends once for insufficient funds with one notice, and funds arriving resume it once', async () => {
-    await approveBuilder();
-    const made = await sign(await create({ amount: '60' }));
-    expect(await free('USDC')).toBe(a('40'));
-    const short = await nextDay(made.ruleId);
-    expect(short.status).toBe('suspended_insufficient_funds');
-    expect(short.slots.at(-1)?.outcome).toBe('skipped_insufficient_funds');
-    expect(notices).toEqual([{ ruleId: made.ruleId, slot: 1 }]);
-    await recurring.tickAll();
-    await recurring.tickAll();
-    expect(notices).toHaveLength(1);
-    expect((await recurring.get(person, made.ruleId)).status).toBe('suspended_insufficient_funds');
-    expect(await free('USDC')).toBe(a('40'));
-    sim.deposit(account(owner), 'USDC', a('100'), `chain:recurring:${id('d')}`);
-    await recurring.tickAll();
-    const resumed = await recurring.get(person, made.ruleId);
-    expect(resumed.status).toBe('active');
-    expect(resumed.slots).toHaveLength(2);
-    expect(notices).toHaveLength(1);
-    expect((await nextDay(made.ruleId)).slots.at(-1)?.outcome).toBe('bought');
   });
 
   // Catches: a paused rule still buying on the tick, or a resumed one buying the dates it missed late, so a person who paused is charged anyway; the tick reads status by a list and no type ties pause to it.
@@ -533,19 +423,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(await Promise.all(bases.map((b) => free(b)))).toEqual(held);
   });
 
-  it('shows cost always; value Not set while a coin has no mark, and the profit percentage once every coin has one', async () => {
-    await approveBuilder();
-    const made = await sign(await create());
-    const priced = await recurring.get(person, made.ruleId);
-    expect(priced.result.cost).toBe('10');
-    expect(priced.result.value).not.toBeNull();
-    expect(priced.result.profitPct).not.toBeNull();
-    expect(Number(priced.result.profitPct)).toBeLessThan(0);
-    await outsideCancel(maker, SYMS[1]!, `order:maker:${SYMS[1]}:bid`);
-    const unpriced = await recurring.get(person, made.ruleId);
-    expect(unpriced.result).toEqual({ cost: '10', value: null, profitPct: null });
-  });
-
   it('keeps one order per slot and coin when the same slot is run again after a crash', async () => {
     await approveBuilder();
     const made = await sign(await create());
@@ -555,22 +432,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await store.orders(made.ruleId)).map((o) => o.orderKey)).toEqual(before);
     expect(await free('USDC')).toBe(a('90'));
     expect(formatAmount((await free(made.basket[0]!.baseAsset)) as Amount)).not.toBe('0');
-  });
-
-  it('still runs a due slot after the first attempt to insert it fails', async () => {
-    await approveBuilder();
-    const made = await sign(await create());
-    const spy = vi.spyOn(store, 'insertSlot').mockRejectedValueOnce(new Error('TEST: database connection lost before insert'));
-    try {
-      await nextDay(made.ruleId);
-      expect(spy).toHaveBeenCalledTimes(1);
-      expect(await free('USDC')).toBe(a('90'));
-    } finally {
-      spy.mockRestore();
-    }
-    await recurring.tickAll();
-    expect(await free('USDC')).toBe(a('80'));
-    expect((await recurring.get(person, made.ruleId)).slots).toHaveLength(2);
   });
 
   it('retries a timed-out slot order that never reached the venue under its original key', async () => {

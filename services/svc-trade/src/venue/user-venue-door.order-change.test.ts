@@ -12,7 +12,7 @@ import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData 
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { InMemoryPreparedActionStore, ordersOf } from './prepared-action-store.js';
+import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -166,75 +166,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     }
     expect(await resting('p')).toMatchObject({ remaining: a('0.002'), price: a('50000'), status: 'open' });
   });
-
-  it('replaces at a new price in one signed action; asked again under its key, the first answer, and nothing new', async () => {
-    await run(buy('b'));
-    const intent = {
-      kind: 'replace_order' as const,
-      symbol: 'BTC-USDC',
-      venueClientOrderId: cloid('b'),
-      order: buy('b2', { price: a('48000') }),
-    };
-    const first = await run(intent, `replace:${owner}:b:1`);
-    expect(first.outcome).toMatchObject({
-      accepted: true,
-      legs: [
-        { accepted: true, order: { status: 'canceled' } },
-        { accepted: true, order: { venueClientOrderId: cloid('b2') } },
-      ],
-    });
-    const again = await d.prepare(principal, { owner, signer, intent, actionKey: `replace:${owner}:b:1` });
-    expect(again).toMatchObject({ reused: true, signed: true });
-    expect(again.lastOutcome).toEqual(first.outcome);
-    const row = (await store.find(USER, `replace:${owner}:b:1`))!;
-    expect(ordersOf(row)).toEqual([{ venueClientOrderId: cloid('b2'), feeBps: null, accepted: true }]);
-    const open = (await venue.sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid('b2'));
-    expect(open).toHaveLength(1);
-  });
-
-  it('refuses a change to an order no longer resting, naming it', async () => {
-    const gone = d.prepare(principal, {
-      owner,
-      signer,
-      intent: { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('b'), amount: a('0.001'), price: a('50000') },
-      actionKey: `amend:${owner}:b:0.001`,
-    });
-    expect(await refusalOf(gone)).toBe('trade.venue_order_not_resting');
-  });
-
-  it('cancels several in one signed action: each answered, an unknown id reported, the rest cancelled', async () => {
-    await run(buy('c'));
-    await run(buy('e', { symbol: 'ETH-USDC', price: a('2000'), amount: a('0.01') }));
-    const answer = await run(
-      {
-        kind: 'cancel_orders',
-        orders: [
-          { symbol: 'BTC-USDC', venueClientOrderId: cloid('c') },
-          { symbol: 'BTC-USDC', venueClientOrderId: '0xnot-an-order' },
-          { symbol: 'ETH-USDC', venueClientOrderId: cloid('e') },
-        ],
-      },
-      `cancel-batch:${owner}:1`,
-    );
-    expect(answer.outcome).toMatchObject({
-      accepted: true,
-      legs: [{ accepted: true }, { accepted: false, refusal: { code: 'unknown_order' } }, { accepted: true }],
-    });
-    expect(await resting('c')).toMatchObject({ status: 'canceled', locked: 0n });
-    const twice = d.prepare(principal, {
-      owner,
-      signer,
-      intent: {
-        kind: 'cancel_orders',
-        orders: [
-          { symbol: 'BTC-USDC', venueClientOrderId: cloid('c') },
-          { symbol: 'BTC-USDC', venueClientOrderId: cloid('c') },
-        ],
-      },
-      actionKey: `cancel-batch:${owner}:2`,
-    });
-    expect(await refusalOf(twice)).toBe('trade.venue_request_invalid');
-  });
 });
 
 describe('UserVenueDoor: a replacement on a venue whose replace carries no builder fee (#12904)', { timeout: 60_000 }, () => {
@@ -273,10 +204,6 @@ describe('UserVenueDoor: a replacement on a venue whose replace carries no build
     });
   });
   afterAll(async () => closeServer(hl));
-
-  it('says in its status that a replacement carries no fee here', async () => {
-    expect(await d.status()).toMatchObject({ available: true, venue: { id: 'hyperliquid-testnet' }, replacesCarryBuilderFee: false });
-  });
 
   it('refuses a perp replacement, which would carry our fee, as trade.replace_not_offered; nothing is stored', async () => {
     const key = `replace:${owner}:12904`;

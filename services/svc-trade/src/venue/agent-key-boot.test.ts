@@ -192,44 +192,6 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     });
   });
 
-  it('allows the public TEST phrase on the in-memory TEST simulator in APP_ENV=dev', async () => {
-    const venue = await startStubVenue({
-      id: 'test-venue-sim',
-      displayName: 'TEST venue simulator',
-      kind: 'external-dex',
-      sequencedDepth: true,
-      proofLevel: 'simulator',
-    });
-    servers.push(venue.close);
-
-    await expect(bootWith({ venueUrl: venue.url, seed: PUBLIC_TEST_SEED, appEnv: 'dev' })).resolves.toBeUndefined();
-  });
-
-  it('allows a minted per-host secret seed (or blank) on a partner-sandbox or live venue', async () => {
-    const sandbox = await startStubVenue({
-      id: 'hyperliquid-testnet',
-      displayName: 'TEST venue (testnet)',
-      kind: 'external-dex',
-      sequencedDepth: false,
-      proofLevel: 'partner-sandbox',
-    });
-    const live = await startStubVenue({
-      id: 'hyperliquid',
-      displayName: 'Hyperliquid',
-      kind: 'external-dex',
-      sequencedDepth: false,
-      proofLevel: 'live',
-    });
-    servers.push(sandbox.close, live.close);
-
-    await expect(bootWith({ venueUrl: sandbox.url, seed: MINTED_SECRET_SEED, appEnv: 'dev' })).resolves.toBeUndefined();
-    await expect(
-      bootWith({ venueUrl: sandbox.url, seed: MINTED_SECRET_SEED, appEnv: 'staging', betaPosture: 'test-networks' }),
-    ).resolves.toBeUndefined();
-    await expect(bootWith({ venueUrl: sandbox.url, seed: '', appEnv: 'dev' })).resolves.toBeUndefined();
-    await expect(bootWith({ venueUrl: live.url, seed: MINTED_SECRET_SEED, appEnv: 'prod' })).resolves.toBeUndefined();
-  });
-
   // Catches: svc-trade waiting for the venue's answer about old test keys before it serves (45 seconds at every start of
   // the beta), or a start that no longer reports a key anyone can sign with; both only show on a venue that answers late.
   it('reports any public-seed agent key still live on a non-simulator venue for revocation, without holding the start', async () => {

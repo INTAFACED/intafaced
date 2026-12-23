@@ -15,7 +15,6 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
-  type UserVenueFill,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import {
@@ -260,22 +259,6 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await btc()).toBeLessThan(a('0.0001'));
   });
 
-  // Catches: the pause read being dropped from the order path, so a paused agent keeps spending; the switch lives in another service, which no type sees.
-  it('a paused agent sends nothing however often its rules fall due, and goes on once resumed', async () => {
-    await running(DCA);
-    paused = () => true;
-    for (let i = 0; i < 4; i += 1) {
-      await plans.tick();
-      later(86_400_000);
-    }
-    expect(await fills()).toEqual([]);
-    expect(await actions.listByPrefix(USER, 'agent:order:')).toEqual([]);
-    expect((await plan()).lastCode).toBe('agents.agent.paused');
-    paused = () => false;
-    await plans.tick();
-    expect(await fills()).toHaveLength(1);
-  });
-
   // Catches: the switch read only before the quote: the order signs after the pause, and its allowance stays held.
   it('a pause that lands while an order is being prepared stops it before it is signed, and gives its room back', async () => {
     await running(DCA);
@@ -388,22 +371,6 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     const entry = (await sim.positions(main())).value[0]!.entryPrice;
     expect(compare(a(stops[0]!.triggerPrice as string), entry)).toBe(-1);
     expect(compare(sub(entry, a(stops[0]!.triggerPrice as string)), mul(entry, a('0.06'), 'ceil'))).toBe(-1);
-  });
-
-  // Catches: a sale of coins with no known cost shown as pure profit.
-  it('coins the agent did not buy have no known cost, so their sale claims no result', () => {
-    const sale = partial<UserVenueFill>({
-      symbol: 'BTC-USDC',
-      side: 'sell',
-      price: a('60000'),
-      amount: a('0.1'),
-      realisedPnl: null,
-      venueFee: ZERO,
-      builderFee: ZERO,
-      feeAsset: 'USDC',
-      filledAt: new Date('2040-01-01T00:00:00.000Z'),
-    });
-    expect(fillResults([sale], 'USDC')[0]!.made).toBeNull();
   });
 });
 

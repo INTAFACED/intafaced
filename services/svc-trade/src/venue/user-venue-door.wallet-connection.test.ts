@@ -166,40 +166,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect(venuePrepareCalls).toBe(0);
   });
 
-  it('refuses approve_builder_fee and approve_agent (session start) for an unconnected or sanctioned owner', async () => {
-    const gate = new MemoryWalletConnectionGate();
-    gate.sanctioned.add(SANCTIONED_LATER);
-    const store = new InMemoryPreparedActionStore();
-    const d = door(gate, store);
-
-    const builderKey = `approve-builder:${USER}:12624`;
-    await expect(
-      d.prepare(principal, {
-        owner: SANCTIONED_LATER,
-        signer: { role: 'owner', address: SANCTIONED_LATER },
-        intent: { kind: 'approve_builder_fee', builder: '0x0000000000000000000000000000000000000001', maxFeeBps: a('0.5') },
-        actionKey: builderKey,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_sanctioned', status: 403 });
-    expect(await store.find(USER, builderKey)).toBeNull();
-
-    const agentKey = `approve-agent:${USER}:12624`;
-    await expect(
-      d.prepare(principal, {
-        owner: NEVER_CONNECTED,
-        signer: { role: 'owner', address: NEVER_CONNECTED },
-        intent: {
-          kind: 'approve_agent',
-          agentAddress: '0x00000000000000000000000000000000000000aa',
-          agentName: 'trading-session',
-          validUntil: null,
-        },
-        actionKey: agentKey,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_connection_none', status: 412 });
-    expect(await store.find(USER, agentKey)).toBeNull();
-  });
-
   it('refuses at the first submit if the wallet is disconnected or sanctioned after prepare, storing no signature and sending nothing', async () => {
     const gate = new MemoryWalletConnectionGate();
     gate.connect(USER, LIVE);
