@@ -2116,6 +2116,23 @@ const NO_SERVICE_POSTS = new Set([
   'staffHoldRelease',
   'staffHoldConfirm',
   'campaignRewardUnlock',
+  'feeCharge',
+  'futuresFundingPay',
+  'futuresMarginAdd',
+  'futuresMarginLock',
+  'futuresMarginRelease',
+  'futuresOrderMarginApply',
+  'futuresOrderMarginHold',
+  'futuresOrderMarginRelease',
+  'futuresRealizeLoss',
+  'futuresRealizeProfit',
+  'marketMakerMakerFill',
+  'marketMakerOrderHold',
+  'marketMakerOrderHoldRelease',
+  'orderHold',
+  'orderHoldRelease',
+  'tradeFill',
+  'tradeFillMakerRebate',
 ]);
 
 function recording(recipes, bodies, callers = CALLERS) {

@@ -18,7 +18,34 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::{Client, NoTls};
 
+use service_kit::money::Amount;
 use svc_agents::db::{self, Store};
+use svc_agents::metering::ports::{Collected, HeldBy, PaymentUnavailable, UsagePayment};
+
+pub struct TestPartner<F>(pub F);
+
+impl<F: Fn(&str, &str, Amount) -> bool + Send + Sync> UsagePayment for TestPartner<F> {
+    fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+        Ok(HeldBy::Partner)
+    }
+    fn collect(
+        &self,
+        user_id: &str,
+        _: &str,
+        amount: Amount,
+        charge_key: &str,
+        _: Option<&str>,
+    ) -> Result<Collected, PaymentUnavailable> {
+        if !(self.0)(charge_key, user_id, amount) {
+            return Ok(Collected::Refused("insufficient_funds".to_owned()));
+        }
+        Ok(Collected::Paid {
+            payment_id: charge_key.replace(':', "-"),
+            partner_id: "test".to_owned(),
+            label: "TEST partner bank".to_owned(),
+        })
+    }
+}
 
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {

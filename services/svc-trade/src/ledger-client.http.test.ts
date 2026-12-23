@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  MemoryLedger,
-  parseAmount,
-  recipes,
-  userAvailable,
-  formatAmount,
-  type PostRequest,
-  provesPostNotCommitted,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, userAvailable, formatAmount, type PostRequest, provesPostNotCommitted } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { createLedgerClient, LEDGER_CALL_DEADLINE_MS } from './ledger-client.js';
 
@@ -105,7 +98,7 @@ describe('createLedgerClient.getTxByKey', () => {
 
   it('answers the booked transaction for a key it has', async () => {
     const ledger = new MemoryLedger();
-    const deposit = recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), rail: 'test', railRef: 'k1' });
+    const deposit = rawFund({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), ref: 'k1' });
     const posted = await ledger.post(deposit);
     vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
     const client = createLedgerClient('http://ledger.test', SECRET, undefined);
@@ -142,7 +135,7 @@ describe('createLedgerClient timeout', () => {
     );
     const client = createLedgerClient('http://ledger.test', SECRET, undefined);
     const postErr = await client
-      .postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'timeout' } })
+      .postRecipe({ recipe: 'sweepFeesToRewards', input: { windowId: 'timeout', sourceModule: 'trade', assetId: 'USDT', amount: '1' } })
       .then(() => {
         throw new Error('post resolved');
       })

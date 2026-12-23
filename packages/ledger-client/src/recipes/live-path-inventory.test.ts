@@ -147,6 +147,23 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'staffHoldRelease', fingerprint: '471974fb3e4e' },
   { name: 'staffHoldConfirm', fingerprint: '471974fb3e4e' },
   { name: 'campaignRewardUnlock', fingerprint: 'a2c7f4c1eb98' },
+  { name: 'feeCharge', fingerprint: 'f36e52ed213e' },
+  { name: 'futuresFundingPay', fingerprint: '48c653f5312b' },
+  { name: 'futuresMarginAdd', fingerprint: '48c653f5312b' },
+  { name: 'futuresMarginLock', fingerprint: '48c653f5312b' },
+  { name: 'futuresMarginRelease', fingerprint: '48c653f5312b' },
+  { name: 'futuresOrderMarginApply', fingerprint: '48c653f5312b' },
+  { name: 'futuresOrderMarginHold', fingerprint: '48c653f5312b' },
+  { name: 'futuresOrderMarginRelease', fingerprint: '48c653f5312b' },
+  { name: 'futuresRealizeLoss', fingerprint: '48c653f5312b' },
+  { name: 'futuresRealizeProfit', fingerprint: '48c653f5312b' },
+  { name: 'marketMakerMakerFill', fingerprint: '48c653f5312b' },
+  { name: 'marketMakerOrderHold', fingerprint: '48c653f5312b' },
+  { name: 'marketMakerOrderHoldRelease', fingerprint: '48c653f5312b' },
+  { name: 'orderHold', fingerprint: '48c653f5312b' },
+  { name: 'orderHoldRelease', fingerprint: '48c653f5312b' },
+  { name: 'tradeFill', fingerprint: '48c653f5312b' },
+  { name: 'tradeFillMakerRebate', fingerprint: '48c653f5312b' },
 ];
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
@@ -159,11 +176,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 75 live + 32 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 58 live + 49 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 75, socket: 32 });
+    expect(counts).toEqual({ live: 58, socket: 49 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(75);
+    expect(liveRecipeKeys(inventory)).toHaveLength(58);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

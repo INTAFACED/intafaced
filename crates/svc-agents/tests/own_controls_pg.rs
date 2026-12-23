@@ -269,6 +269,7 @@ impl World {
         m.enabled = true;
         m.bus = Box::new(self.bus.clone());
         m.ledger = Box::new(self.ledger.clone());
+        m.payment = Box::new(support::TestPartner(|_: &str, _: &str, _| true));
         m
     }
 

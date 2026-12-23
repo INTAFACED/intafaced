@@ -201,6 +201,108 @@ export const RECIPE_SOCKETS = {
     reason:
       "§13 — a campaign reward paid into a customer's balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
   },
+  feeCharge: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a fee charged to a customer's balance. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  futuresFundingPay: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresMarginAdd: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresMarginLock: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresMarginRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresOrderMarginApply: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresOrderMarginHold: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresOrderMarginRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresRealizeLoss: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  futuresRealizeProfit: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  marketMakerMakerFill: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  marketMakerOrderHold: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  marketMakerOrderHoldRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  orderHold: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  orderHoldRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  tradeFill: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  tradeFillMakerRebate: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a trade on our own order book. We hold no customer money and run no book of our own, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 
 interface RecipeMatrixRow {

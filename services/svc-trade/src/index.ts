@@ -605,7 +605,6 @@ const venueCopy =
       })
     : null;
 const copy = new CopyService(ledger, {
-  feeSharePoster: ledger,
   ...(venueCopy ? { venueFollows: venueCopy } : {}),
   ...(venueCopy
     ? {

@@ -8,14 +8,6 @@ use service_kit::s2s::CallSigner;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recipe {
-    FeeCharge {
-        charge_id: String,
-        user_id: String,
-        module: String,
-        asset_id: String,
-        amount: Amount,
-        reason: String,
-    },
     ChargeEarn {
         module: String,
         sale_id: String,
@@ -37,7 +29,6 @@ pub enum Recipe {
 impl Recipe {
     pub fn name(&self) -> &'static str {
         match self {
-            Recipe::FeeCharge { .. } => "feeCharge",
             Recipe::ChargeEarn { .. } => "chargeEarn",
             Recipe::ChargeCollect { .. } => "chargeCollect",
         }
@@ -45,9 +36,6 @@ impl Recipe {
 
     pub fn idempotency_key(&self) -> String {
         match self {
-            Recipe::FeeCharge {
-                module, charge_id, ..
-            } => format!("fee:{module}:{charge_id}"),
             Recipe::ChargeEarn {
                 module, sale_id, ..
             } => format!("charge:earned:{module}:{sale_id}"),
@@ -62,22 +50,6 @@ impl Recipe {
 
     pub fn input(&self) -> Json {
         match self {
-            Recipe::FeeCharge {
-                charge_id,
-                user_id,
-                module,
-                asset_id,
-                amount,
-                reason,
-            } => Json::obj([
-                ("chargeId", Json::str(charge_id.clone())),
-                ("userId", Json::str(user_id.clone())),
-                ("module", Json::str(module.clone())),
-                ("mode", Json::str("asset")),
-                ("assetId", Json::str(asset_id.clone())),
-                ("amount", Json::str(format_amount(*amount))),
-                ("reason", Json::str(reason.clone())),
-            ]),
             Recipe::ChargeEarn {
                 module,
                 sale_id,
@@ -573,7 +545,6 @@ pub trait Affiliates: Send + Sync {
         fee: Amount,
         asset_id: &str,
     ) -> Result<(), String>;
-    fn payout(&self, fee_event_id: &str) -> Result<(), String>;
 }
 
 pub struct NoAffiliates;
@@ -582,13 +553,9 @@ impl Affiliates for NoAffiliates {
     fn accrue(&self, _: &str, _: &str, _: Amount, _: &str) -> Result<(), String> {
         Ok(())
     }
-    fn payout(&self, _: &str) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 pub const ACCRUE_PATH: &str = "/internal/affiliates/accrue";
-pub const PAYOUT_PATH: &str = "/internal/affiliates/payout";
 
 pub struct AffiliatesHttp {
     pub base_url: String,
@@ -645,14 +612,6 @@ impl Affiliates for AffiliatesHttp {
                 ("sourceModule", Json::str("agents")),
             ]),
             "accrue",
-        )
-    }
-
-    fn payout(&self, fee_event_id: &str) -> Result<(), String> {
-        self.post(
-            PAYOUT_PATH,
-            &Json::obj([("feeEventId", Json::str(fee_event_id))]),
-            "payout",
         )
     }
 }

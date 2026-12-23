@@ -79,7 +79,7 @@ function placedMirror(followId: string, fillId: string): StoredPlacedMirror {
   };
 }
 
-describe('SqlCopyFollowStore fee-share claim-before-post', () => {
+describe('SqlCopyFollowStore on a real database', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
 

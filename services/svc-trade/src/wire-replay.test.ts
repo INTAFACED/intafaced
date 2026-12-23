@@ -338,7 +338,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         })
       : null;
   const copy = new CopyService(ledger, {
-    feeSharePoster: ledger,
     ...(venueCopy ? { venueFollows: venueCopy } : {}),
     stepUp,
     platformPauses: readPlatformPauses,

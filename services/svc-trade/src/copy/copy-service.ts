@@ -2,7 +2,6 @@ import { listSettlements, reconcileSettlements, sqlSettlementOversight } from '.
 import { NO_PAUSES, mirrorPausedReason, type PauseSnapshot } from './platform-pauses.js';
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
-import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { requireScope, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
@@ -18,9 +17,8 @@ import {
   type InspectCopyMarket,
   type PlaceFollowerOrderPort,
 } from './auto-mirror-place.js';
-import { logRefusalSpec } from '../refusal-spec-log.js';
 import { presentCopyOpsStatus, presentCustomerCopyDesk, type CopyDeskFacts } from './desk-status.js';
-import { COPY_FEE_SHARE_RESIDUAL, CopyError } from './errors.js';
+import { CopyError } from './errors.js';
 import { NO_COPY_NOTICES, type CopyNotices } from './copy-notices.js';
 import {
   requirePublishedCopyFeeShareLaw,
@@ -80,15 +78,7 @@ import {
   type CopyOwnerDay,
   type CopySizingModeInput,
 } from './follow-rules.js';
-import {
-  attributeCopyFeeShare,
-  canonicalizeCopyFillId,
-  planCopyFeeShareSettle,
-  postCopyFeeShareSettle,
-  presentFeeShareAttribution,
-  refusePnlLinkedCopyFee,
-  type FeeShareAttribution,
-} from './fee-share.js';
+import { canonicalizeCopyFillId, refusePnlLinkedCopyFee } from './fee-share.js';
 import {
   canonicalLeaderFillId,
   parseLeaderFillObservation,
@@ -97,14 +87,7 @@ import {
   refuseCopyLeaderRanking,
   type MirrorSide,
 } from './mirror.js';
-import {
-  MemoryCopyFollowStore,
-  isPendingFeeShareClaim,
-  rethrowCopyFollowUnique,
-  stampedPendingFeeShareReserve,
-  type CopyFollowStore,
-  type StoredSettledFeeShare,
-} from './follow-store.js';
+import { MemoryCopyFollowStore, rethrowCopyFollowUnique, type CopyFollowStore } from './follow-store.js';
 import { generateCopySessionKey, requireUnrevokedCopySessionKey } from './session-key.js';
 import { captureAlgoPlaceGrant, principalFromAlgoGrant } from '../algo/durable-principal.js';
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
@@ -248,7 +231,6 @@ const drawdownStop = () =>
 
 export interface CopyServiceOptions {
   feeShareLaw?: CopyFeeShareLaw;
-  feeSharePoster?: RecipePoster;
   notices?: CopyNotices;
   stepUp?: StepUpCheck | null;
   gridUnusedReserves?: (userId: string, asset: string) => Promise<Amount>;
@@ -303,16 +285,6 @@ type PlanMirrorInput = {
   sessionLoss?: string;
 };
 
-type SettleFeeShareInput = {
-  followId: string;
-  fillId: string;
-  followerFillId?: string;
-  assetId: string;
-  followerFillNotional: string;
-  protocolFeeBps: number;
-  fillFeeAmount?: string;
-};
-
 export const TRADE_LIST_MY_FOLLOWS_LIMIT_UNSET = 'trade.list_my_follows_limit_unset' as const;
 const LIST_MY_FOLLOWS_LIMIT_MAX = 500;
 
@@ -364,7 +336,6 @@ export class CopyService {
   private readonly stepUp: StepUpCheck | null;
   private readonly notices: CopyNotices;
   private readonly venueFollows: VenueFollowsPort | null;
-  private readonly feeSharePoster: RecipePoster | null;
 
   constructor(
     private readonly ledger: LedgerClient,
@@ -372,7 +343,6 @@ export class CopyService {
   ) {
     this.accountAdmission = options.accountAdmission;
     this.feeShareLaw = options.feeShareLaw ?? UNPUBLISHED_COPY_FEE_SHARE_LAW;
-    this.feeSharePoster = options.feeSharePoster ?? null;
     this.jurisdictionLaw = options.jurisdictionLaw ?? UNPUBLISHED_COPY_JURISDICTION_LAW;
     this.now = options.now ?? (() => new Date());
     this.store = options.store ?? new MemoryCopyFollowStore();
@@ -1509,31 +1479,6 @@ export class CopyService {
     };
   }
 
-  private async resolveSettledProtocolFee(follow: CopyFollow, fillId: string, assetId: string): Promise<Amount> {
-    const fill = this.lookupFollowerFillFee ? await this.lookupFollowerFillFee(fillId) : null;
-    if (!fill) {
-      throw new CopyError('Follower fill not found — refuse rather than invent protocolFee from notional×bps', 'trade.copy_settle_refused');
-    }
-    if (fill.userId !== follow.followerId) {
-      throw new CopyError('Fill does not belong to this follower — refuse fee-share', 'trade.copy_settle_refused');
-    }
-    if (fill.feeAsset !== assetId) {
-      throw new CopyError('Fill fee asset does not match settle asset — refuse fee-share', 'trade.copy_settle_refused');
-    }
-    if (fill.feeAmount < 0n) {
-      throw new CopyError('fillFeeAmount must not be negative', 'trade.copy_settle_refused');
-    }
-    const filledAt = fill.createdAt?.getTime();
-    if (filledAt === undefined || Number.isNaN(filledAt) || filledAt < follow.createdAt.getTime()) {
-      throw new CopyError('Fill predates this follow — refuse fee-share', 'trade.copy_settle_refused');
-    }
-    return fill.feeAmount;
-  }
-
-  async settleFeeShare(principal: Principal, input: SettleFeeShareInput) {
-    return this.withOwnedFollow(principal, input.followId, (store, follow) => this.settleFeeShareExclusive(store, follow, input));
-  }
-
   private async persistClosedRegionFollow(store: CopyFollowStore, follow: CopyFollow): Promise<CopyFollow> {
     if (followRelationshipState(follow) === 'DETACHED') return follow;
     const next = applyCopyDetach(follow);
@@ -1576,106 +1521,6 @@ export class CopyService {
       throw new CopyError('Follow belongs to another user', 'trade.copy_not_following');
     }
     return follow;
-  }
-
-  private async settleFeeShareExclusive(store: CopyFollowStore, follow: CopyFollow, input: SettleFeeShareInput) {
-    const poster = this.feeSharePoster;
-    await this.refuseIfFollowRegionClosed(store, follow);
-    if (follow.envelope.expiresAt.getTime() <= this.now().getTime()) {
-      throw new CopyError('Copy session envelope has expired', 'trade.copy_key_expired');
-    }
-
-    const fillId = canonicalizeCopyFillId(input.fillId);
-    const followerFillId = input.followerFillId?.trim() ? canonicalizeCopyFillId(input.followerFillId) : fillId;
-    const assetId = input.assetId.trim();
-    const stored = (a: FeeShareAttribution, settled: boolean): StoredSettledFeeShare => ({
-      fillId: a.fillId,
-      followId: follow.followId,
-      leaderId: a.leaderId,
-      followerId: a.followerId,
-      assetId: a.assetId,
-      protocolFee: a.protocolFee,
-      appliedShareBps: a.appliedShareBps,
-      grossLeaderShare: a.grossLeaderShare,
-      cappedLeaderShare: a.cappedLeaderShare,
-      skippedReason: a.skippedReason,
-      settled,
-    });
-    const once = await store.runFeeShareSettleOnce(follow.followId, fillId, async (ctx) => {
-      const key = `${follow.leaderId}:${follow.followerId}`;
-      const period = await store.getPeriodStats(key);
-      requirePublishedCopyFeeShareLaw(this.feeShareLaw);
-      if (!poster) {
-        throw new CopyError('No ledger door to settle fee shares on — refuse before reserving', 'trade.copy_settle_refused');
-      }
-      const mirrored = await store.getMirroredFill(follow.followId, fillId);
-      if (!mirrored) {
-        throw new CopyError('Fill is not a copy-mirrored fill for this follow — refuse fee-share', 'trade.copy_settle_refused');
-      }
-      const settledFee = await this.resolveSettledProtocolFee(follow, followerFillId, assetId);
-      const attribution = attributeCopyFeeShare({
-        law: this.feeShareLaw,
-        fillId,
-        leaderId: follow.leaderId,
-        followerId: follow.followerId,
-        assetId,
-        followerFillNotional: parseAmount(input.followerFillNotional),
-        protocolFeeBps: input.protocolFeeBps,
-        fillFeeAmount: settledFee,
-        roundTripsThisPeriod: period.roundTrips,
-        earningsPaidThisPeriod: period.earningsPaid,
-        feeShareKilled: follow.feeShareKilled,
-      });
-
-      const law = this.feeShareLaw;
-      if (law.published !== true) {
-        logRefusalSpec('trade.copy_fee_share_blank');
-        throw new CopyError(COPY_FEE_SHARE_RESIDUAL, 'trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
-      }
-      const cap = parseAmount(law.earningsCapPerFollower);
-
-      const intend = attribution.skippedReason !== null ? 0n : attribution.cappedLeaderShare;
-      let reservedAmount: Amount;
-      if (ctx.insertedThisCall) {
-        ctx.reservedThisCall = true;
-        const reserved = await store.reserveAndStampPendingFeeShare(key, intend, cap, follow.followId, fillId);
-        reservedAmount = reserved.reserved;
-      } else {
-        const pending = await store.getSettledFeeShare(follow.followId, fillId);
-        const alreadyReserved = stampedPendingFeeShareReserve(pending);
-        if (alreadyReserved > 0n) {
-          reservedAmount = alreadyReserved;
-        } else if (intend > 0n) {
-          ctx.reservedThisCall = true;
-          const reserved = await store.reserveAndStampPendingFeeShare(key, intend, cap, follow.followId, fillId);
-          reservedAmount = reserved.reserved;
-        } else {
-          reservedAmount = 0n;
-        }
-      }
-
-      if (reservedAmount <= 0n) {
-        if (!ctx.insertedThisCall) {
-          const pending = await store.getSettledFeeShare(follow.followId, fillId);
-          if (pending && isPendingFeeShareClaim(pending)) {
-            throw new CopyError(
-              'Pending fee-share has no stamped reserve — refuse rather than stamp skip over a reserved fill',
-              'trade.copy_settle_refused',
-            );
-          }
-        }
-        return stored(
-          attribution.skippedReason !== null ? attribution : { ...attribution, cappedLeaderShare: 0n, skippedReason: 'cap_reached' },
-          false,
-        );
-      }
-
-      const finalAttribution = { ...attribution, cappedLeaderShare: reservedAmount, skippedReason: null };
-      await postCopyFeeShareSettle(poster, planCopyFeeShareSettle(finalAttribution));
-      return stored(finalAttribution, true);
-    });
-
-    return { ...presentFeeShareAttribution(once.record), settled: once.record.settled };
   }
 
   async result(principal: Principal, followId: string): Promise<FollowResult> {
