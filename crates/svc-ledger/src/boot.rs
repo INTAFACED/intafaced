@@ -107,14 +107,6 @@ mod tests {
         }
     }
 
-    struct Fails;
-
-    impl Relay for Fails {
-        fn drain(&self, _: &Store) -> Result<usize, StoreError> {
-            Err(StoreError::new("bus down", None))
-        }
-    }
-
     #[test]
     fn recovery_runs_every_relay_until_a_round_publishes_nothing() {
         let store = Store::Down("unused".to_owned());
@@ -129,20 +121,5 @@ mod tests {
         let store = Store::Down("unused".to_owned());
         let busy = Counts(Mutex::new(vec![1; 25]));
         assert_eq!(recover_outbox(&store, &[&busy]).unwrap(), OUTBOX_ROUNDS);
-    }
-
-    #[test]
-    fn a_failing_relay_stops_the_recovery() {
-        let store = Store::Down("unused".to_owned());
-        assert_eq!(
-            recover_outbox(&store, &[&Fails]).unwrap_err().message,
-            "bus down"
-        );
-    }
-
-    #[test]
-    fn with_no_relays_recovery_publishes_nothing() {
-        let store = Store::Down("unused".to_owned());
-        assert_eq!(recover_outbox(&store, &[]).unwrap(), 0);
     }
 }

@@ -193,6 +193,7 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(seen('venue-close-holding')).not.toBeNull();
     await end();
     await pass(LONG_ENOUGH);
+    expect(seen('venue-close-let-go')?.textContent).toBe('Not held to the end, so nothing was sent.');
     drawnAt = () => button();
     await pointer('pointermove');
     await pass(LONG_ENOUGH);
@@ -200,7 +201,6 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     await pass(LONG_ENOUGH);
     expect(run).not.toHaveBeenCalled();
     expect(seen('venue-close-review')).toBeNull();
-    expect(seen('venue-close-let-go')?.textContent).toBe('Not held to the end, so nothing was sent.');
     await pointer('pointerdown');
     await pass(LONG_ENOUGH);
     expect(run).toHaveBeenCalledTimes(1);
@@ -236,6 +236,30 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     await pass(LONG_ENOUGH);
     expect(run).toHaveBeenCalledTimes(1);
     expect(seen('venue-close-review')).not.toBeNull();
+  });
+
+  // Catches: a row that says "nothing was sent" beside a close that was, after a press while it is sent or a later hold let go.
+  it('says one thing at a time, and it is true', async () => {
+    const says = () => ['venue-close-let-go', 'venue-close-outcome'].filter(seen);
+    let answers = () => {};
+    const filled = await run({} as never);
+    run.mockClear().mockImplementation(() => new Promise((resolve) => (answers = () => resolve(filled))));
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    await pointer('pointerdown');
+    await pass(600);
+    await release();
+    answers();
+    await pass(100);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(says()).toEqual(['venue-close-outcome']);
+    await pointer('pointerdown');
+    await pass(600);
+    await release();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(says()).toEqual(['venue-close-let-go']);
   });
 
   // Catches: a button that looks full while letting go still takes the close back, or that is not full when the close is sent.
