@@ -33,10 +33,13 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
     return p;
   };
   const get = (at, url) => fetch(`http://127.0.0.1:${at}${url}`, { headers: { connection: 'close' } }).then((r) => r.text());
-  const until = async (done) => {
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the outcome of a real process: there is nothing to await
-    while (!(await done())) await new Promise((r) => setTimeout(r, 20));
-  };
+  fs.writeFileSync(told, '');
+  const said = (line) =>
+    new Promise((resolve) => {
+      const watcher = fs.watch(told, () => look());
+      const look = () => lines().includes(line) && (watcher.close(), resolve());
+      look();
+    });
   const children = [];
   const run = (part, argv, env) => {
     const child = spawn(argv[0], argv.slice(1), { env: { ...process.env, ...env }, stdio: 'inherit' });
@@ -45,10 +48,9 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
     return child;
   };
   const alive = (child) => child.exitCode === null && child.signalCode === null;
-  const healthy = (part) => until(() => get(part.port, '/').then(() => true, () => false)); // prettier-ignore
+  const healthy = (part) => said(`running ${part.env.PART}`);
   const part = async (name, version, at) => ({
     name,
-    port: at,
     argv: [process.execPath, entry],
     env: { PART: `${version} ${name}`, PORT: String(at), TOLD: told },
   });
@@ -73,7 +75,7 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
       pause: async () => {
         assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money'], 'both are loaded, and neither runs yet');
         asked = get(ports[1], '/slow');
-        await until(() => lines().includes('asked old door'));
+        await said('asked old door');
       },
       migrate: async () => fs.appendFileSync(told, 'new tables\n'),
       healthy,
