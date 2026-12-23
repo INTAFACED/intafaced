@@ -128,6 +128,43 @@ describe('a review left open keeps its own figures fresh', () => {
     expect(send.mock.calls).toEqual([['figures on return']]);
   });
 
+  // Catches: a press while the figures are read again, or just after, that sends nothing and doesn't say so.
+  it('a press during a re-read says that nothing was sent, and says it once more when the new figures are there', async () => {
+    let answer: (facts: ReviewRead<string>) => void = () => undefined;
+    read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await pass(29_500);
+    await press('Confirm');
+    expect(words('send-review-problem')).toContain('Nothing was sent: these figures are over 30 seconds old');
+    await pass(5_000);
+    expect(words('send-review-problem')).toContain('Nothing was sent');
+    await act(async () => answer({ ok: true, value: 'second figures' }));
+    expect(words('send-review-problem')).toContain('so nothing was sent and they were read again');
+    expect(send).not.toHaveBeenCalled();
+    await pass(700);
+    await press('Confirm');
+    expect(send.mock.calls).toEqual([['second figures']]);
+  });
+
+  it('a press just after a quiet re-read, before the new figures could be read, says that nothing was sent', async () => {
+    await pass(29_500);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(words('send-review-problem')).toBeNull();
+    await press('Confirm');
+    expect(words('send-review-problem')).toContain('so nothing was sent and they were read again');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  // Catches: the second press of a double click called a press that sent nothing, while the first one is on its way out.
+  it('a double click on a review that may be confirmed sends once and says nothing else', async () => {
+    let answer: (found: ReviewCheck) => void = () => undefined;
+    check.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await press('Confirm');
+    await press('Confirm');
+    expect(words('send-review-problem')).toBeNull();
+    await act(async () => answer('same'));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a slow last check letting figures past 30 seconds through, or answering the press with nothing at all.
   it('a check that ends after the 30 seconds sends nothing and says why', async () => {
     await pass(28_000);

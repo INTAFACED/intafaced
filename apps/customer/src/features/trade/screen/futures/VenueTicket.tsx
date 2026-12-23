@@ -800,6 +800,15 @@ export function Ticket({
     const passed = legs.find(([leg, price]) => exitWrongSide(on, leg, price, mark));
     return passed ? t(`exit_wrong_side_${on}_${passed[0]}`, { price: priceAtTick(mark, market.tickSize), asset: market.quoteAsset }) : null;
   }
+  /** Somebody asked for a price that the market is already past: the order goes through at once, or the venue turns it down. */
+  function passedEntry(): string | null {
+    if (intentReviewed?.type !== 'limit' || intentReviewed.trigger || intentReviewed.price === undefined) return null;
+    const { side: on, price: at, timeInForce } = intentReviewed;
+    const now = bookNow ? (on === 'buy' ? bookNow.ask : bookNow.bid) : market.mark.known ? market.mark.value : null;
+    if (now === null || !(on === 'buy' ? isAbove(at, now) : isAbove(now, at))) return null;
+    const said = { price: priceAtTick(at, market.tickSize), now: priceAtTick(now, market.tickSize), asset: market.quoteAsset };
+    return t(`entry_passed_${timeInForce === 'ALO' ? 'only_waits' : 'now'}_${on}`, said);
+  }
   function entryFiresAt(waits: WaitingEntry, on: 'buy' | 'sell', mark: string | null): string | null {
     return mark !== null && firesNow(on, waits, mark) ? firesNowText(w, waits, { side: on, mark, market }) : null;
   }
@@ -1085,6 +1094,7 @@ export function Ticket({
   }
   const expiryNotice = stated.sent ? null : stated.changed ? t('Position changed') : expired ? expiredText() : exitPassed;
   const unsettled = expired || renewal.reading || !renewal.settled;
+  const enterSaid = stated.sent ? null : unsettled ? 'renewing' : 'read first';
   const bringsStop = !ladder && !waiting && draft.stopLoss.text.trim() !== '';
   const coverAfter = useStopsCoverAfter(owner, heldPosition, { side, size: ladder ? typedSize : size, reduceOnly, bringsStop }, account);
   const stopReviewed = (review?.exits ?? routed?.exits ?? []).some(([kind]) => kind === 'stop_loss');
@@ -1094,8 +1104,14 @@ export function Ticket({
     orderReviewed && elsewhere === null && !stated.sent ? { ...orderReviewed, bringsStop: stopReviewed } : null,
     account,
   );
+  const entryPassed = priceTyped && !stated.sent ? passedEntry() : null;
   const priceNotice = (
     <>
+      {entryPassed ? (
+        <p className="lt-callout lt-callout-warn" role="alert" data-testid="entry-passed">
+          {entryPassed}
+        </p>
+      ) : null}
       {reviewShown?.renewed && priceShown && !expired && !stated.sent ? (
         <RenewedNotice was={reviewShown.renewed.was} now={priceShown} market={market} />
       ) : null}
@@ -3055,8 +3071,10 @@ export function Ticket({
           }
           unsettled={unsettled || cantPay}
           byKey={routed.byKey}
+          unsent={enterSaid}
           warned={
             cantPay ||
+            entryPassed !== null ||
             coverReviewed !== null ||
             stillRead ||
             (elsewhere === null && isLate(routed.intent, routed.exits, routed.route.chosen?.preview.value.perpetual))
@@ -3171,8 +3189,10 @@ export function Ticket({
           confirmLabel={said.confirm}
           priceExpired={priceExpired}
           byKey={review.byKey}
+          unsent={enterSaid}
           warned={
             cantPay ||
+            entryPassed !== null ||
             coverReviewed !== null ||
             stopComesLate ||
             stillRead ||

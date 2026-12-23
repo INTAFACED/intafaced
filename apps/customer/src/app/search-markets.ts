@@ -30,6 +30,7 @@ export interface MarketView {
 interface Listed {
   view: MarketView;
   lot: string;
+  step: NonNullable<AnswerMarket['step']>;
   haystack: string;
 }
 export interface MarketIndex {
@@ -74,6 +75,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
     return [
       {
         lot: market.lotSize,
+        step: { tickSize: market.tickSize, priceSignificantFigures: market.priceSignificantFigures ?? null },
         haystack: `${market.symbol} ${marketName(market.symbol)} ${market.base} ${market.quote} ${title ?? ''}`.toLowerCase(),
         favorite: favorites.has(market.symbol) || favorites.has(coin),
         volume: dec(ticker?.quoteVolume24h) ?? -1n,
@@ -117,7 +119,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
     listed,
     byVolume: byVolume.map(({ view }) => view),
     coins,
-    tradable: mainFirst.map(({ view, lot }) => ({
+    tradable: mainFirst.map(({ view, lot, step }) => ({
       symbol: view.symbol,
       name: view.name,
       coin: marketCoin(view.coin),
@@ -126,6 +128,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
       last: view.last,
       mark: view.mark,
       lot,
+      step,
       desk: view.desk,
     })),
   };

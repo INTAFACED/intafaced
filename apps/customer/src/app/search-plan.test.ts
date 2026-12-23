@@ -15,6 +15,8 @@ const COINS = new Map(
     eth: 'ETH',
     ethereum: 'ETH',
     sol: 'SOL',
+    doge: 'DOGE',
+    ton: 'TON',
     gold: 'GOLD',
     'xyz:gold-perp': 'GOLD',
   }),
@@ -239,6 +241,83 @@ describe('a whole trade typed in one line', () => {
       order({ value: '45200', stop: price('44100'), target: price('47100') }),
     ]);
     expect(ask('long btc 500 stop 44100').rows.map((row) => row.key)).toEqual(['plan:BTC-PERP:dollars', 'plan:BTC-PERP:coins']);
+  });
+
+  // Catches: a bare number read as dollars, or as coins, without asking, because the other way is under the exchange's smallest order.
+  it.each([
+    ['short doge 13 stop 0.05205', 'dollars', ['13 as dollars, about $12.97', '13 as DOGE, about $0.64'], 'short 13 doge stop 0.05205'],
+    ['long sol 9 stop 57', 'coins', ['9 as dollars, about $9.00', '9 as SOL, about $522.00'], 'long sol $9 stop 57'],
+    ['long sol 9 at 57.5 stop 57', 'coins', ['9 as dollars, about $9.00', '9 as SOL, about $517.50'], 'long sol $9 at 57.5 stop 57'],
+    [
+      'short doge 13.5 stop 0.05205',
+      'dollars',
+      ['13.5 as dollars, about $13.46', '13.5 as DOGE, about $0.67'],
+      'short 13.5 doge stop 0.05205',
+    ],
+    // Near the price, the number can be the entry too, and its smallest order says nothing about that either.
+    ['long ton 3 stop 2.8', 'entry', [null, '3 as dollars, about $3.00'], 'long ton $3 stop 2.8'],
+  ])('asks what the number in “%s” is, with what each way comes to', (typed, works, reads, other) => {
+    const small =
+      (coin: string, last: string, tickSize: string, lotSize: string, bid = last) =>
+      () => ({
+        ...FACTS,
+        market: { ...FACTS.market, symbol: `${coin}-PERP`, tickSize, lotSize, mark: known(last) },
+        book: { bid, ask: last },
+      });
+    const facts = typed.includes('doge')
+      ? small('DOGE', '0.0496', '0.00001', '1', '0.0495')
+      : typed.includes('sol')
+        ? small('SOL', '58', '0.01', '0.01')
+        : small('TON', '3.1', '0.001', '0.1');
+    const markets = [market('DOGE-PERP', 'DOGE', '0.0496'), market('SOL-PERP', 'SOL', '58'), market('TON-PERP', 'TON', '3.1')];
+    const { rows, choose, note } = ask(typed, [], { facts, markets });
+    expect([choose, note]).toEqual([true, expect.stringContaining('nothing is chosen for you')]);
+    const [first, second, ...more] = rows.filter((row) => row.act.do !== 'type' || row.choice);
+    expect(more).toEqual([]);
+    expect([first, second].map((row) => row!.hint.split(' · ').find((part) => part.includes(' as ')) ?? null)).toEqual(reads);
+    const [goes, tells] = works === 'coins' ? [second!, first!] : [first!, second!];
+    expect(goes).toMatchObject({ key: expect.stringContaining(`:${works}`), act: { do: 'desk' } });
+    // The other one is a choice as well. It types the whole line in its own words, and that line says why it can't go.
+    expect(tells).toMatchObject({ choice: true, act: { do: 'type', text: other } });
+    expect(ask(other, [], { facts, markets })).toMatchObject({ rows: [], choose: false, note: expect.stringMatching(/smallest|steps/) });
+  });
+
+  it.each([
+    ['short doge $300 stop 0.05205', { value: '300' }],
+    ['short doge 300 usd stop 0.05205', { value: '300' }],
+    ['short 300 doge stop 0.05205', { size: '300' }],
+  ])('asks nothing about “%s”, which says it', (typed, size) => {
+    const doge = { ...FACTS.market, symbol: 'DOGE-PERP', tickSize: '0.00001', lotSize: '1', mark: known('0.0496') };
+    const facts = () => ({ ...FACTS, market: doge, book: { bid: '0.0495', ask: '0.0496' } });
+    const markets = [market('DOGE-PERP', 'DOGE', '0.0496')];
+    expect(ask(typed, [], { facts, markets }).choose).toBe(false);
+    expect(handed(typed, [], { facts, markets })).toEqual([
+      { kind: 'order', symbol: 'DOGE-PERP', side: 'sell', ...size, stop: price('0.05205') },
+    ]);
+  });
+
+  // Catches: an entry above the price on a long, meant as “once it gets there”, that buys at once without a word about it.
+  it.each([
+    ['long btc entry 47000 risk $200 stop 44200', 'Long 0.186 BTC now, at about 45,000.00', 'below 47,000.00', 'buys'],
+    ['long btc limit 47000 risk $200 stop 44200', 'Long 0.186 BTC now, at about 45,000.00', 'below 47,000.00', 'buys'],
+    ['long btc risk $200 at 47000 stop 44200', 'Long 0.186 BTC now, at about 45,000.00', 'below 47,000.00', 'buys'],
+    ['short btc entry 43000 risk $200 stop 46000', 'Short 0.186 BTC now, at about 44,999.00', 'above 43,000.00', 'sells'],
+  ])('says that “%s” goes through now, and offers to tell when the price is there', (typed, label, already) => {
+    const [row, tell] = ask(typed).rows;
+    expect(row!.label.replace(/\d\.\d+ BTC/, '0.186 BTC')).toBe(label);
+    expect(row!.hint).toContain(`the price is already ${already}, so it doesn’t wait for it`);
+    expect(tell!.act).toEqual({ do: 'type', text: `tell me when btc hits ${already.includes('47') ? '47000' : '43000'}` });
+    const at = ask(typed.replace('47000', '45000').replace('43000', '44999')).rows;
+    expect([at[0]!.label, at.some((one) => one.act.do === 'type' && one.act.text.startsWith('tell me'))]).toEqual([
+      expect.stringMatching(/ at 4\d,\d{3}\.00$/),
+      false,
+    ]);
+  });
+
+  it('says the price has passed the entry when a stop lies between the two', () => {
+    expect(ask('long btc entry 47000 risk $200 stop 46000').note).toMatch(
+      /^The price is already below 47,000\.00, so this would buy now\. A stop on a long goes below 45,000\.00\. The nearest that works is 44,9\d\d\.00\.$/,
+    );
   });
 
   // Catches: “stop 500”, meant as 500 away, sent as a stop at a price of 500 that never comes before the liquidation.

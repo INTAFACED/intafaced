@@ -395,6 +395,14 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Price: 'Price',
   'Review another order': 'The venue replied for a different order. Review this order again.',
   'Review another market': 'The venue replied for a different market. Review this order again.',
+  entry_passed_now_buy:
+    'The price is already below {price} {asset}. This buys now, at about {now}, and doesn’t wait for the price to come there.',
+  entry_passed_now_sell:
+    'The price is already above {price} {asset}. This sells now, at about {now}, and doesn’t wait for the price to come there.',
+  entry_passed_only_waits_buy:
+    'The price is already below {price} {asset}, at {now}. This order may only wait in the book (post only), so the venue will turn it down.',
+  entry_passed_only_waits_sell:
+    'The price is already above {price} {asset}, at {now}. This order may only wait in the book (post only), so the venue will turn it down.',
   'Quote expired': 'The price is out of date. Review the order again for a fresh price.',
   'Price renewing': 'The price is out of date. A fresh one is being read, and you can confirm once it shows.',
   'Price not renewed':
