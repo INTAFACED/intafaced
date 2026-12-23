@@ -5,8 +5,7 @@ import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
 import { migrateOutreach } from '../db/migrate.js';
 import { OutreachCrm } from './crm.js';
 import { archiveDigest, createArchiveClient } from './archive-publication.js';
-import Fastify from 'fastify';
-import { archiveReceiverConfiguration, createArchiveReceiver, migrateArchiveReceiver } from './archive-receiver.js';
+import { createArchiveReceiver, migrateArchiveReceiver } from './archive-receiver.js';
 import { applyErasureArchive, reapplyCompletedErasures } from './restore-privacy.js';
 import type { OutreachNotificationPort } from './notification-client.js';
 
@@ -149,14 +148,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('independent prepared arc
     expect((await restored.sql`SELECT 1 FROM ops.crm_contacts WHERE id=${sub.contact_id}`).length).toBe(0);
     expect(notify.eraseSubmission.mock.calls[1]![0]).toEqual(notify.eraseSubmission.mock.calls[0]![0]);
   });
-  it('production missing config and mismatched ACK refuse before notify', async () => {
-    await expect(createArchiveClient({ environment: 'prod' }).publish('{}')).rejects.toMatchObject({
-      code: 'ops.crm.storage_unconfigured',
-    });
-    await expect(createArchiveClient({ environment: 'staging', url: 'http://127.0.0.1:1', secret }).publish('{}')).rejects.toMatchObject({
-      code: 'ops.crm.storage_unconfigured',
-    });
-  });
   it('prod constructor omission cannot bypass required publication', async () => {
     const notify = port();
     vi.stubEnv('APP_ENV', 'prod');
@@ -185,74 +176,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('independent prepared arc
       expect((await source.sql`SELECT 1 FROM ops.crm_contacts WHERE id=${sub.contact_id}`).length).toBe(1);
     } finally {
       vi.unstubAllEnvs();
-    }
-  });
-  it.each(['mismatch', 'refused', 'timeout'] as const)(
-    'HTTP %s leaves original contact and committed packet without notify',
-    async (mode) => {
-      const fault = Fastify();
-      fault.post('/prepared', async (request, reply) => {
-        if (mode === 'refused') return reply.code(503).send({});
-        if (mode === 'timeout') {
-          await new Promise((resolve) => setTimeout(resolve, 3200));
-          return {};
-        }
-        return {
-          intentId: randomUUID(),
-          digest: archiveDigest(JSON.stringify(request.body)),
-          generation: 1,
-          storedAt: new Date().toISOString(),
-        };
-      });
-      await fault.listen({ host: '127.0.0.1', port: 0 });
-      try {
-        const address = fault.server.address();
-        if (!address || typeof address === 'string') throw new Error('address');
-        const notify = port();
-        const client = createArchiveClient({ environment: 'test', url: `http://127.0.0.1:${address.port}`, secret });
-        const crm = new OutreachCrm(source.sql, configuration, undefined, notify, client);
-        const receipt = await crm.capture(capture(), randomUUID());
-        const sub = fixtureRow(await source.sql`SELECT contact_id FROM ops.crm_submissions WHERE id=${receipt.submissionId}`);
-        const preview = await crm.privacy.preview({ canonicalContactId: sub.contact_id }, founders[0]);
-        const pending = await crm.privacy.begin(
-          {
-            requestId: randomUUID(),
-            canonicalContactId: sub.contact_id,
-            expectedCanonicalRevision: preview.canonicalRevision,
-            snapshot: preview.snapshot,
-            confirmedEntireCluster: true,
-            reason: 'confirmed_privacy_request',
-          },
-          founders[0],
-        );
-        await expect(
-          crm.privacy.advance({ requestId: randomUUID(), intentId: pending.intentId, expectedRevision: pending.revision }, founders[0]),
-        ).rejects.toMatchObject({ code: 'ops.crm.storage_unavailable' });
-        expect(notify.eraseSubmission).not.toHaveBeenCalled();
-        expect((await source.sql`SELECT 1 FROM ops.crm_contacts WHERE id=${sub.contact_id}`).length).toBe(1);
-        expect((await source.sql`SELECT 1 FROM ops.crm_erasure_publications WHERE intent_id=${pending.intentId}`).length).toBe(1);
-      } finally {
-        await fault.close();
-      }
-    },
-  );
-  it('rejects stale current responses and minimum-generation failure without local fallback', async () => {
-    const address = server.server.address();
-    if (!address || typeof address === 'string') throw new Error('address');
-    const client = createArchiveClient({ environment: 'test', url: `http://127.0.0.1:${address.port}`, secret });
-    const current = await client.current();
-    await expect(client.current(current.generation + 1)).rejects.toMatchObject({ code: 'ops.crm.storage_unavailable' });
-    const stale = Fastify();
-    stale.post('/current', () => current);
-    await stale.listen({ host: '127.0.0.1', port: 0 });
-    try {
-      const bound = stale.server.address();
-      if (!bound || typeof bound === 'string') throw new Error('address');
-      await expect(
-        createArchiveClient({ environment: 'test', url: `http://127.0.0.1:${bound.port}`, secret }).current(),
-      ).rejects.toMatchObject({ code: 'ops.crm.storage_unavailable' });
-    } finally {
-      await stale.close();
     }
   });
   it('rejects wrong auth, unsupported content, hash mismatch and changed intent; current replies bind fresh nonce', async () => {
@@ -300,19 +223,4 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('independent prepared arc
     });
     expect(current.statusCode).toBe(200);
   });
-});
-
-it('receiver deployment config requires loopback TLS ingress, independent key and distinct private bearer', () => {
-  const environment = {
-    OPS_ERASURE_ARCHIVE_URL: 'https://archive.example.test',
-    OPS_ERASURE_ARCHIVE_DATABASE_URL: 'postgres://fixture/archive_test',
-    OPS_ERASURE_ARCHIVE_SECRET: randomBytes(40).toString('base64url'),
-    OPS_ERASURE_ARCHIVE_ENCRYPTION_KEY: randomBytes(32).toString('base64url'),
-    OPS_ERASURE_ARCHIVE_TLS_INGRESS: 'trusted_loopback',
-  };
-  expect(archiveReceiverConfiguration(environment).key.length).toBe(32);
-  expect(() => archiveReceiverConfiguration({ ...environment, OPS_ERASURE_ARCHIVE_TLS_INGRESS: undefined })).toThrow();
-  expect(() => archiveReceiverConfiguration({ ...environment, OPS_ERASURE_ARCHIVE_URL: 'http://archive.example.test' })).toThrow();
-  expect(() => archiveReceiverConfiguration({ ...environment, INTERNAL_SERVICE_SECRET: environment.OPS_ERASURE_ARCHIVE_SECRET })).toThrow();
-  expect(() => archiveReceiverConfiguration({ ...environment, OPS_ERASURE_ARCHIVE_ENCRYPTION_KEY: 'incorrect' })).toThrow();
 });

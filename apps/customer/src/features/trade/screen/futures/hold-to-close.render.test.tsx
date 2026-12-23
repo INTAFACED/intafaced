@@ -29,6 +29,8 @@ const api = {
 
 let host: HTMLDivElement;
 let root: Root;
+/** What the page draws at a point. This DOM has no layout: the button ends at 100, until a case says otherwise. */
+let drawnAt: (x: number) => Element;
 beforeAll(async () => {
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const position = recorded.positions.find((one) => one.side === 'long');
@@ -58,6 +60,8 @@ beforeEach(() => {
       builderFee: { known: true, value: { amount: '0.3', asset: 'USDC' } },
     }),
   );
+  drawnAt = (x) => (x < 100 ? button() : document.body);
+  document.elementFromPoint = (x) => drawnAt(x);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -88,12 +92,17 @@ const row = () =>
   );
 const button = () => [...host.querySelectorAll('button')].find((one) => one.textContent?.startsWith('Close '))!;
 const seen = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** In short steps, because the page is only drawn again between two of them. */
+const pass = async (ms: number) => {
+  for (let left = ms; left > 0; left -= 100) await act(async () => void (await vi.advanceTimersByTimeAsync(Math.min(left, 100))));
+};
 const pointer = (type: string, over: PointerEventInit = {}) =>
   act(
-    async () => void button().dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, isPrimary: true, pointerId: 1, ...over })),
+    async () =>
+      void button().dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, isPrimary: true, pointerId: 1, ...over })),
   );
 const click = (detail = 1) => act(async () => void button().dispatchEvent(new MouseEvent('click', { bubbles: true, detail })));
+const happens = (at: EventTarget, event: Event) => act(async () => void at.dispatchEvent(event));
 const release = async () => {
   await pointer('pointerup');
   await click();
@@ -119,6 +128,8 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(seen('venue-close-holding')?.dataset.worst).toBe('59691');
     expect(seen('venue-close-holding')?.textContent).toContain('59,691');
     expect(run).not.toHaveBeenCalled();
+    // A phone asks for its menu during any long touch; that is no second act of the person.
+    await happens(button(), new MouseEvent('contextmenu', { bubbles: true }));
     await pass(LONG_ENOUGH);
     await release();
     expect(run).toHaveBeenCalledTimes(1);
@@ -160,19 +171,93 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
 
   // Catches: a hold that goes on by itself after the finger left, or that turns into a review when it is let go.
   it.each([
-    ['let go', async () => release()],
+    ['let go', async () => pointer('pointerup')],
     ['slid off', async () => pointer('pointermove', { clientX: 500, clientY: 500 })],
     ['taken over by scrolling', async () => pointer('pointercancel')],
-    ['interrupted by another window', async () => act(async () => void window.dispatchEvent(new Event('blur')))],
-  ])('a hold that is %s sends nothing and opens nothing', async (_name, end) => {
+    ['interrupted by another window', async () => happens(window, new Event('blur'))],
+    ['ended with Escape', async () => happens(document.body, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+    ['ended by the mouse wheel', async () => happens(button(), new WheelEvent('wheel', { bubbles: true, deltaY: 40 }))],
+    ['ended by a table that scrolls', async () => happens(host, new Event('scroll'))],
+    [
+      'ended by the right mouse button',
+      async () => happens(button(), new MouseEvent('mousedown', { bubbles: true, button: 2, buttons: 3 })),
+    ],
+    [
+      'ended by a second finger',
+      async () => happens(document.body, new PointerEvent('pointerdown', { bubbles: true, buttons: 1, isPrimary: false, pointerId: 2 })),
+    ],
+    ['left behind by a row that moves away', async () => void (drawnAt = () => document.body)],
+  ])('a hold that is %s sends nothing until a new press, and opens nothing', async (_name, end) => {
     await pointer('pointerdown');
     await pass(600);
     expect(seen('venue-close-holding')).not.toBeNull();
     await end();
     await pass(LONG_ENOUGH);
+    drawnAt = () => button();
+    await pointer('pointermove');
+    await pass(LONG_ENOUGH);
+    await release();
+    await pass(LONG_ENOUGH);
     expect(run).not.toHaveBeenCalled();
     expect(seen('venue-close-review')).toBeNull();
-    expect(seen('venue-close-let-go')?.textContent).toBe('You let go, so nothing was sent.');
+    expect(seen('venue-close-let-go')?.textContent).toBe('Not held to the end, so nothing was sent.');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: a hold that sends at the exchange's request limit, where its row says that nothing is sent until you confirm.
+  it('a hold that meets the request limit opens the review the row promises, and sends nothing', async () => {
+    const answer = await preview();
+    let over = () => {};
+    preview.mockImplementation((_owner, _intent, { onWait }) => {
+      onWait(2);
+      return new Promise((resolve) => (over = () => (onWait(null), resolve(answer))));
+    });
+    await pointer('pointerdown');
+    await pass(400);
+    expect(seen('venue-close-waiting')?.textContent).toContain('The review opens by itself; nothing is sent until you confirm.');
+    over();
+    await pass(5_000);
+    expect(run).not.toHaveBeenCalled();
+    expect(seen('venue-close-review')).not.toBeNull();
+  });
+
+  // Catches: a hold that closes the whole while the row still says that the venue hasn't answered for the half.
+  it('a hold beside a close the venue never answered opens the review and sends nothing', async () => {
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: null });
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(run).toHaveBeenCalledTimes(1);
+    await percent('100');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(seen('venue-close-review')).not.toBeNull();
+  });
+
+  // Catches: a button that looks full while letting go still takes the close back, or that is not full when the close is sent.
+  it('the button is full only once the close is sent', async () => {
+    const answer = await bestPrices();
+    let reads = 0;
+    let arrives = () => {};
+    bestPrices.mockImplementation(() =>
+      ++reads === 1 ? Promise.resolve(answer) : new Promise((resolve) => (arrives = () => resolve(answer))),
+    );
+    run.mockImplementation(() => new Promise(() => {}));
+    await pointer('pointerdown');
+    for (let step = 0; step < 40; step++) {
+      await pass(100);
+      expect(button().dataset.hold).not.toBe('sent');
+    }
+    expect(reads).toBe(2);
+    expect(run).not.toHaveBeenCalled();
+    arrives();
+    await pass(100);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(button().dataset.hold).toBe('sent');
   });
 
   // Catches: Enter or Space held down, or a quick double tap, taken for a hold.
@@ -212,7 +297,7 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     const answer = await bestPrices();
     let arrives = () => {};
     bestPrices.mockImplementation(() => new Promise((resolve) => (arrives = () => resolve(answer))));
-    for (let step = 0; step < 50; step++) await pass(100);
+    await pass(5_000);
     expect(run).not.toHaveBeenCalled();
     expect(seen('venue-close-refused')).toBeNull();
     expect(seen('venue-close-holding')).not.toBeNull();
