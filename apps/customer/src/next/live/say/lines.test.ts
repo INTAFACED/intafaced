@@ -1,5 +1,5 @@
 /**
- * What each line has to do: 182 lines that people type or paste. A line that is read wrongly sends an order nobody meant; one that is
+ * What each line has to do, for lines that people type or paste. A line that is read wrongly sends an order nobody meant; one that is
  * refused costs a second look. Prices, positions and money are made up here.
  */
 import { describe, expect, it } from 'vitest';
@@ -214,6 +214,17 @@ describe('must not act on a misreading', () => {
   refuses('cancel btc orders, close btc', /one|two/i);
   refuses('close 100 btc', /0\.25/, [{ do: 'close', share: '1' }]);
   refuses('close 150% btc', /100/);
+  // A word for a part, and which part isn't said: never all of it.
+  refuses('close most btc', /most/i);
+  refuses('close most of my btc', /most/i);
+  refuses('trim btc', /how much/i);
+  refuses('reduce btc at 46000', /how much/i);
+  refuses('reduce everything', /how much/i);
+  reads('trim btc 25%', { do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+  // Cancel takes both sides of a market, so one side alone is refused.
+  refuses('cancel shorts', /all of them/i);
+  refuses('cancel all longs', /all of them/i);
+  refuses('cancel btc longs', /all of them/i);
   refuses('close btc 50', /0\.25/, [
     { do: 'close', share: '0.5' },
     { do: 'close', share: '1' },

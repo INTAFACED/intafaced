@@ -49,7 +49,9 @@ interface Num {
 
 const LONG = ['long', 'buy', 'bid', 'longing', 'buying'],
   SHORT = ['short', 'sell', 'shorting', 'selling'];
-const CLOSE = ['close', 'exit', 'out', 'reduce', 'trim'],
+/** They ask for a part, so without an amount they never mean all of it. */
+const SMALLER = ['reduce', 'trim'];
+const CLOSE = ['close', 'exit', 'out', ...SMALLER],
   FLIP = ['flip', 'reverse'],
   CANCEL = ['cancel'],
   ADD = ['add'];
@@ -83,7 +85,6 @@ const FILL = [
   'here',
   'it',
   'on',
-  'most',
 ];
 const TO = ['to', 'at', '@', 'price', '=', ':'],
   OR = ['or', 'vs', 'versus'],
@@ -888,8 +889,9 @@ export function say(
     }
     return done({ do: 'withdraw', asset, amount: text(size.n), to: address });
   }
+  const smaller = verbs.some((one) => SMALLER.includes(one.t.low));
   if (verb === 'cancel') {
-    if (except || named.length > 1 || (everything && named.length)) return no('market', 'Cancel takes one market, or all of them.');
+    if (except || only || named.length > 1 || (everything && named.length)) return no('market', 'Cancel takes one market, or all of them.');
     if (stopAim !== undefined || targetAim !== undefined) {
       const what = stopAim !== undefined ? 'stop' : 'target';
       return no(
@@ -912,6 +914,7 @@ export function say(
       );
     if (verb === null)
       return no('account', `What about ${only ? `every ${only}` : 'everything'}?`, only ? `close all ${only}s` : 'close everything');
+    if (smaller) return no('size', 'By how much? One market at a time.', 'close everything');
     if (stopAim !== undefined || targetAim !== undefined) return no('stop', 'Nothing is left to protect when everything closes.');
     if (!spare('all except market')) return done(null);
     const ids: MarketId[] = [];
@@ -1019,6 +1022,7 @@ export function say(
     if (!have) return nothing();
     if (!spare('size share entry stop target market')) return done(null);
     if (size && share !== null) return no('size', 'A part and a size. Keep one.');
+    if (smaller && share === null && !size) return no('size', 'By how much?', `close half ${coin}`, `close ${coin}`);
     let part = share ?? ONE;
     if (part > ONE || (size?.unit === '%' && size.n > 100n * ONE)) return no('size', 'Choose up to 100% to close.');
     if (size) {
