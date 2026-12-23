@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
-import {
-  tokenAmountSchema as amountString,
-  tokenStakeTierSchema as stakeTier,
-  tokenStakeViewSchema as stakeOutput,
-} from '@intafaced/contracts/token-governance';
-import { LedgerError, formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { LedgerError, formatAmount } from '@intafaced/ledger-client';
 import {
   ActionApprovalConsumeError,
   consumeTokenApproval,
@@ -36,8 +31,6 @@ function toTrpcError(err: unknown): TRPCError {
   if (err instanceof TokenError) {
     const message = err.code === 'token.params_unset' ? userCopy(err.code, err.config ? { config: err.config } : {}) : userCopy(err.code);
     switch (err.code) {
-      case 'token.stake_not_found':
-        return new TRPCError({ code: 'NOT_FOUND', message, cause: err });
       case 'token.fee_discount_stale':
         return new TRPCError({ code: 'CONFLICT', message, cause: err });
       case 'token.fee_discount_invalid':
@@ -58,12 +51,6 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (err) {
     throw toTrpcError(err);
-  }
-}
-
-function assertSelf(principalUserId: string | undefined, ownerId: string): void {
-  if (principalUserId !== ownerId) {
-    throw new TRPCError({ code: 'FORBIDDEN', message: userCopy('error.forbidden') });
   }
 }
 
@@ -88,12 +75,6 @@ function stakeToWire(s: {
 }
 
 const healthOutput = z.object({ ok: z.boolean(), service: z.literal('svc-token') });
-const stakeInput = z.object({
-  amount: amountString,
-  tier: stakeTier,
-  stakeId: z.string().guid(),
-});
-const unstakeInput = z.object({ stakeId: z.string().guid() });
 const publishInput = z.object({
   schedule: z
     .object({
@@ -136,46 +117,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         };
       }),
     ),
-
-    stake: scopedProcedure('token:stake', { module: 'token' })
-      .input(stakeInput)
-      .output(stakeOutput)
-      .mutation(async ({ ctx, input }) =>
-        guard(async () => {
-          const userId = ctx.principal.userId;
-          if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
-
-          const amount = parseAmount(input.amount);
-          if (amount <= 0n) {
-            throw new TRPCError({ code: 'BAD_REQUEST', message: 'Stake amount must be positive' });
-          }
-
-          const stake = await token.stake({
-            userId,
-            amount,
-            tier: input.tier,
-            stakeId: input.stakeId,
-          });
-          return stakeToWire(stake);
-        }),
-      ),
-
-    unstake: scopedProcedure('token:stake', { module: 'token' })
-      .input(unstakeInput)
-      .output(stakeOutput)
-      .mutation(async ({ ctx, input }) =>
-        guard(async () => {
-          const userId = ctx.principal.userId;
-          if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
-
-          const existing = await token.getStake(input.stakeId);
-          if (!existing) throw new TokenError(`Stake ${input.stakeId} not found`, 'token.stake_not_found');
-          assertSelf(userId, existing.userId);
-
-          const stake = await token.unstake(input.stakeId);
-          return stakeToWire(stake);
-        }),
-      ),
 
     listStakes: mountTokenRecord(TOKEN_LIST_STAKES, async ({ ctx, input }) =>
       guard(async () => {

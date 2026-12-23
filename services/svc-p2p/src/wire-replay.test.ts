@@ -33,7 +33,6 @@ import {
 } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { offerLimitsFromEnv } from './merchant-limits.js';
-import { createLedgerClient } from './ledger-client.js';
 import { unconfiguredCounterpartyState } from './counterparty-state.js';
 import { MerchantService } from './merchant-service.js';
 import { unwiredApprovalConsumer } from './action-approval-consume.js';
@@ -65,7 +64,6 @@ const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`
 const SHARD_BYTES = 350_000;
 const SECRET = 'a-p2p-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-p2p-wire-replay-internal-secret-long-enough';
-const NOWHERE = 'http://127.0.0.1:1';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
@@ -78,7 +76,6 @@ const BASE_ENV: NodeJS.ProcessEnv = {
   DATABASE_POOL_MAX: '1',
   EDGE_PRINCIPAL_SECRET: SECRET,
   INTERNAL_SERVICE_SECRET: INTERNAL,
-  LEDGER_URL: NOWHERE,
 };
 
 const BOOT_ENV: NodeJS.ProcessEnv = {
@@ -177,7 +174,6 @@ afterAll(async () => {
 
 function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
   const bus = new MemoryEventBus('svc-p2p');
-  const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, { s2s: undefined });
   const instrumentKeyProvider = createLocalTestKeyProvider(process.env);
   const instrumentKey = instrumentKeyHealth(instrumentKeyProvider?.kind);
   const instruments = new InstrumentService(sql, {
@@ -185,7 +181,7 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
     keyProvider: instrumentKeyProvider,
   });
   const offerLimits = offerLimitsFromEnv(env);
-  const p2p: P2pService = new P2pService(sql, ledger, bus, {
+  const p2p: P2pService = new P2pService(sql, bus, {
     instruments,
     feeBps: env.P2P_FEE_BPS,
     tradingEnabled: env.P2P_TRADING_ENABLED,
@@ -201,8 +197,6 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
       receiptPerTradeQuota: env.P2P_RECEIPT_PER_TRADE_QUOTA,
     },
     merchantStatusOf: async (userId: string) => (await merchants.get(userId))?.status ?? null,
-    affiliateAccrue: undefined,
-    affiliatePayout: undefined,
     counterpartyState: unconfiguredCounterpartyState(),
     verificationLimits: parseVerificationLimits(env.P2P_VERIFICATION_LIMITS),
     securityChangeLockSeconds: env.P2P_SECURITY_CHANGE_LOCK_SECONDS,
@@ -219,8 +213,6 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
       acceptances: new AdvertiserTermsAcceptances(sql),
       version: advertiserTermsVersion(env.P2P_ADVERTISER_TERMS_VERSION),
     }),
-    sellBalanceAtPost: env.LEDGER_CUSTODY_LAYER === 'on',
-    ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
     adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
     postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
     adMaxMethods: parseActiveOrderCap(env.P2P_AD_MAX_METHODS),
