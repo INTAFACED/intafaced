@@ -5,9 +5,10 @@ import { randomBytes } from 'node:crypto';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { ROOT, api, fromUnits, journeyState, toUnits } from './stack.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
-import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { ROOT, fromUnits, journeyState, toUnits } from './stack.mjs';
+import { signUp, verify } from './desk.mjs';
+import { addAuthenticator } from './identity-factors.mjs';
+import { personDoor, totp } from './person-door.mjs';
 import { ageRecord } from './test-age.mjs';
 import { MINUTE, clearOfWeekTurn, weekTurnWait } from './clock.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
@@ -65,7 +66,6 @@ const OWNER_VALUES = JSON.parse(readFileSync(path.join(ROOT, 'tooling/profiles/t
 /** INTAFACED's TEST builder address on the venue: an INTAFACED address, never a cold wallet. */
 const OURS = OWNER_VALUES.TRADE_USER_VENUE_BUILDER_ADDRESS.value;
 const READY = 'Profit lock ready';
-const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -82,32 +82,9 @@ function state() {
   return { ...s, key, owner: key.address.toLowerCase(), cold: privateKeyToAccount(s.coldKey).address };
 }
 
-// ---- sign-in: from #1 on the person has an authenticator, so every sign-in and confirmation takes a fresh code ----
-
-async function freshCode() {
-  const s = run.read();
-  const { code, step } = await nextCode(totp, s.secret, s.step);
-  run.write({ step });
-  return code;
-}
-
-async function signInNow(page, who) {
-  if (!run.read().secret) return signIn(page, who);
-  const code = await freshCode();
-  await page.goto('/login');
-  await page.fill('input[name=totp]', code);
-  await page.fill('input[name=identifier]', who.email);
-  await page.fill('input[name=password]', who.password);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
-}
-
-let session;
-test.beforeEach(() => {
-  session = undefined;
-});
-/** The person's own API through Edge, one sign-in per step with a fresh code. */
-const door = () => (session ??= (async () => api(state().who, { totpCode: await freshCode() }))());
+// From #1 on the person has an authenticator, so every sign-in and confirmation takes a fresh code: a step takes up the
+// sign-in the step before it left, and the walk's own reads share one session (person-door.mjs).
+const { codeFor, signInNow, door } = personDoor(J, run, test);
 
 // ---- the venue, signed by the person's own main wallet key and sent to the TEST venue itself ----
 
@@ -226,7 +203,7 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   // The venue door's reads and a withdrawal to another address of one's own need a verified person.
   await verify(page, who);
   // Security asks for a fresh sign-in after verification, as every journey that adds an authenticator signs in first.
-  await signIn(page, who);
+  await signInNow(page, who);
   run.write(await addAuthenticator(page, totp));
 
   // The Starts line: TEST USDC on the venue, 10x isolated on BTC-PERP, and the venue's TEST deposit address funded on the
@@ -407,7 +384,7 @@ test(`${J} #4 signs with their main wallet: one venue withdrawal, sent once; pen
   // The person's main wallet signs: the room asks for a fresh second factor, then the wallet signs the venue's withdrawal.
   const signedBefore = wallet.requests.length;
   await connectedNow(page);
-  const code = await freshCode();
+  const code = await codeFor();
   await offer.getByRole('button', { name: 'Sign withdrawal in my wallet', exact: true }).click();
   const stepUp = page.getByTestId('step-up-confirm');
   await expect(stepUp).toContainText('Confirm it’s you');
