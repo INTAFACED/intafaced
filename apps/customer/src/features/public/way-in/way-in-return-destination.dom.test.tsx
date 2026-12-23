@@ -199,6 +199,12 @@ describe('WayInSheet YouAreIn return destination', () => {
       buttons: ['Open the desk'],
       landed: '/trade/futures?symbol=ETH-PERP',
     });
+    // The desk's own "Sign in to trade" on a laptop names the desk as the place to come back to (#16713).
+    const market = '/trade/futures?symbol=ETH-PERP';
+    expect(await reachYouAreIn({ at: market, way: { returnTo: market }, beta: true })).toEqual({
+      buttons: ['Open the desk'],
+      landed: market,
+    });
     expect(await reachYouAreIn({ at: '/trade/futures', way: {}, beta: false, clickLabel: 'Add funds' })).toEqual({
       buttons: ['Look around first', 'Add funds'],
       landed: '/wallet/embedded',
