@@ -16,8 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { side: before, ref: 23f7ccb2a887316d2151f42deab846fc8ae71ccd }
-          - { side: cut, ref: 3168ee3f959cb4eb6ec4cd5a0ffbd0f2ae1a72f2 }
+          - { side: cut, ref: dcb3ca319b9d43c7b1bf2cfef2a55e6d03426e01 }
     services:
       postgres:
         image: postgres:16-alpine
@@ -46,3 +45,19 @@ jobs:
       - name: Follow the stuck order
         env: { CHECKER_SIDE: '${{ matrix.side }}' }
         run: cd services/svc-trade && pnpm exec vitest run src/admin/checker-stuck.pg.test.ts --disable-console-intercept
+  engine:
+    name: engine mistakes, ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        g: ['E01,E02,E03,E04', 'E05,E06,E07', 'E08,E09,E10']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 'dcb3ca319b9d43c7b1bf2cfef2a55e6d03426e01' }
+      - run: git fetch -q --depth=1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- checker
+      - run: rustup toolchain install
+      - name: Planted mistakes in the engine
+        env: { G: '${{ matrix.g }}' }
+        run: python3 checker/run.py "$G"
