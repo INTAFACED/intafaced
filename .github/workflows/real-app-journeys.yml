@@ -66,7 +66,6 @@ jobs:
     env:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-      SPEED_RULER_OUT: ${{ runner.temp }}/speed-ruler-out
     steps:
       - name: Screening placeholder is set
         run: |
