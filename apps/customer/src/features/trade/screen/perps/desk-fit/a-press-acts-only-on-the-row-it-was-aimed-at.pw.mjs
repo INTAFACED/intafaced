@@ -159,6 +159,8 @@ test('Cancel reaches the waiting order it was aimed at when the one above it goe
   const [first] = account.orders.splice(2, 1);
   expect(first.venueOrderId).toBe('810003');
   await expect(row('810003')).toHaveCount(0);
+  // Its name isn't in the first cell here: the box to pick it stands before it.
+  await expect(list.locator('tr[data-gone]').getByText('No longer open')).toHaveCSS('visibility', 'visible');
   await page.mouse.down();
   await page.mouse.up();
   await expect.poll(() => world.intents.length).toBe(1);
