@@ -1,11 +1,11 @@
 name: Checker (temporary)
 on:
   push:
-    branches: ['checker/campaigns-3']
+    branches: ['checker/campaigns-4']
 permissions:
   contents: read
 concurrency:
-  group: checker3-${{ github.ref }}
+  group: checker4-${{ github.ref }}
   cancel-in-progress: true
 env:
   OLD: 2fc117b6db7a03a00a51c7f267a8e5baf492a00d
@@ -14,26 +14,30 @@ jobs:
   campaigns:
     name: plants ${{ matrix.g }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         g:
           [
-            '0/14',
-            '1/14',
-            '2/14',
-            '3/14',
-            '4/14',
-            '5/14',
-            '6/14',
-            '7/14',
-            '8/14',
-            '9/14',
-            '10/14',
-            '11/14',
-            '12/14',
-            '13/14',
+            '0/18',
+            '1/18',
+            '2/18',
+            '3/18',
+            '4/18',
+            '5/18',
+            '6/18',
+            '7/18',
+            '8/18',
+            '9/18',
+            '10/18',
+            '11/18',
+            '12/18',
+            '13/18',
+            '14/18',
+            '15/18',
+            '16/18',
+            '17/18',
           ]
     services:
       postgres:
