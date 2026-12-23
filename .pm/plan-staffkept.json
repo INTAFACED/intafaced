@@ -1,0 +1,20 @@
+[
+  {
+    "name": "svc-bank-S34",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "svcs": ["svc-bank"],
+    "ids": ["S34", "S35"],
+    "rust": true,
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "svc-bank-S36",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "svcs": ["svc-bank"],
+    "ids": ["S36", "S37", "S38"],
+    "rust": true,
+    "cache": "svc-bank-1"
+  }
+]
