@@ -123,6 +123,13 @@ function attempt(m, dir, how) {
   }
   return { sec: r.sec, total: r.total, noReport: r.noReport, tail: r.tail, nFailed: r.failed.length, caught: real(dir, r.failed) };
 }
+// The new test reads the date and is not on the app's list of those yet: the list entry is added in this checkout only.
+if (job.dated) {
+  const LIST = 'apps/customer/scripts/clock-readers.json';
+  const list = JSON.parse(readFileSync(LIST, 'utf8'));
+  list.files = [...new Set([...list.files, ...job.dated])].sort();
+  writeFileSync(LIST, JSON.stringify(list, null, 2) + '\n');
+}
 const missed = [];
 if (job.group) for (const id of job.ids) missed.push(all.get(id));
 for (const id of job.group ? [] : job.ids) {

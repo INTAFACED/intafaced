@@ -1,16 +1,11 @@
 [
   {
-    "set": "fix",
+    "set": "fix2",
     "name": "app-1",
     "ref": "862a7f23df84821b79c723fc117c532ca1928a4d",
-    "ids": ["v-text-typed", "v-text-link"],
+    "ids": ["v-resend-new", "v-resend-unsure", "v-ticket-unlock", "v-ticket-found", "v-ticket-block"],
     "group": true,
-    "files": { "apps/customer": ["tests/real-app/step-picture.test.mjs"] }
-  },
-  {
-    "set": "fix",
-    "name": "app-2",
-    "ref": "862a7f23df84821b79c723fc117c532ca1928a4d",
-    "ids": ["v-resend-new", "v-resend-unsure", "v-ticket-unlock", "v-ticket-found", "v-ticket-block"]
+    "dated": ["src/features/trade/screen/desk/lost-order.render.test.tsx"],
+    "files": { "apps/customer": ["src/features/trade/screen/desk/lost-order.render.test.tsx"] }
   }
 ]
