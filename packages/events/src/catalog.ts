@@ -465,50 +465,6 @@ export const quantOrderFilled = defineEvent(
   'A paper strategy run filled an order under a fill alert. svc-notify writes one inbox notice per event id.',
 );
 
-const crewRoleSchema = z.enum(['anchor', 'scout', 'builder', 'catalyst']);
-
-export const blueprintCreated = defineEvent(
-  'blueprint',
-  'blueprint',
-  'created',
-  1,
-  z.object({
-    blueprintId: z.string().guid(),
-    userId: userIdSchema,
-    engineVersion: z.string().min(1),
-    visibility: z.enum(['private', 'crew', 'public']),
-  }),
-  "An Identity Blueprint exists. svc-identity sets profiles.blueprint_id on this signal — svc-blueprint never writes another service's tables (§2).",
-);
-
-export const blueprintDeleted = defineEvent(
-  'blueprint',
-  'blueprint',
-  'deleted',
-  1,
-  z.object({
-    blueprintId: z.string().guid(),
-    userId: userIdSchema,
-    erasedAt: z.string().datetime({ offset: true }),
-  }),
-  'Hard delete (§7.2 "deletion truly cascades"). svc-identity clears profiles.blueprint_id; every consumer drops cached profile data. Idempotent on user id.',
-);
-
-export const crewMemberCreated = defineEvent(
-  'blueprint',
-  'crew_member',
-  'created',
-  1,
-  z.object({
-    crewId: z.string().guid(),
-    userId: userIdSchema,
-    role: crewRoleSchema,
-    crewSize: z.number().int().min(1),
-    matchRunId: z.string().guid(),
-  }),
-  'Crew placement. svc-academy routes the lobby, svc-agents opens the crew channel.',
-);
-
 export const orderAccepted = defineEvent(
   'matching',
   'order',
@@ -1947,9 +1903,6 @@ export const EVENT_CATALOG = {
   bankScheduledReminder,
   bankScheduledFailed,
   bankCardCashbackEarned,
-  blueprintCreated,
-  blueprintDeleted,
-  crewMemberCreated,
   orderAccepted,
   orderFilled,
   orderCancelled,
@@ -2017,7 +1970,7 @@ export interface WiringSocket {
   readonly reason: string;
 }
 
-export const WIRING_SOCKETS = [
+export const WIRING_SOCKETS: readonly WiringSocket[] = [
   {
     event: 'staffCreated',
     missing: 'publisher',
@@ -2314,13 +2267,6 @@ export const WIRING_SOCKETS = [
       "No service consumes buybackExecuted. The flywheel it would describe is not a live buy — svc-token refuse-closes until a buyback ledger recipe exists — so no consumer is load-bearing; the subject exists so the public burn record (§17.3) can be built from the stream rather than from a query against another service's tables.",
   },
   {
-    event: 'crewMemberCreated',
-    missing: 'subscriber',
-    class: 'B',
-    reason:
-      'The description above names two consumers — "svc-academy routes the lobby, svc-agents opens the crew channel" — and NEITHER RUNS. Each service now has a crew-events.ts exporting subscribeCrewMemberCreated, and nothing imports either one outside its own unit test: svc-academy builds no bus at all (its index.ts says so in as many words), and svc-agents builds one and never calls the subscriber. A defined handler is not a mounted handler. Recorded rather than reworded: the description is the specification those two services owe, and deleting this entry because a subscribe call exists on disk is how the requirement went missing once already.',
-  },
-  {
     event: 'orderAccepted',
     missing: 'subscriber',
     class: 'A',
@@ -2495,7 +2441,7 @@ export const WIRING_SOCKETS = [
     reason:
       'The customer notice of a withdrawal move subscribes in a later svc-notify change, idempotent on (withdrawalId, seq). The customer reads the status from svc-pay meanwhile, so nobody is promised a notice.',
   },
-] satisfies readonly WiringSocket[];
+];
 
 export function wiringSocketReason(event: EventName, missing: 'publisher' | 'subscriber'): string | null {
   return WIRING_SOCKETS.find((s) => s.event === event && s.missing === missing)?.reason ?? null;

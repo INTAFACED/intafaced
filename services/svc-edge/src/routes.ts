@@ -18,7 +18,6 @@ export const UPSTREAMS: readonly Upstream[] = [
   { prefix: '/api/bank', module: 'bank', envVar: 'BANK_URL', devUrl: 'http://localhost:4009' },
   { prefix: '/api/p2p', module: 'p2p', envVar: 'P2P_URL', devUrl: 'http://localhost:4007' },
   { prefix: '/api/pay', module: 'pay', envVar: 'PAY_URL', devUrl: 'http://localhost:4006' },
-  { prefix: '/api/blueprint', module: 'blueprint', envVar: 'BLUEPRINT_URL', devUrl: 'http://localhost:4011' },
   { prefix: '/api/protocol', module: 'protocol', envVar: 'PROTOCOL_URL', devUrl: 'http://localhost:4012' },
   { prefix: '/api/dex', module: 'dex', envVar: 'DEX_URL', devUrl: 'http://localhost:4010' },
   { prefix: '/api/indexer', module: 'indexer', envVar: 'INDEXER_URL', devUrl: 'http://localhost:4013' },

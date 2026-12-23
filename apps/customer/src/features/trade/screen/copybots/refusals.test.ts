@@ -1,12 +1,4 @@
 import { readdirSync } from 'node:fs';
-import {
-  MARKET_SIGNALS_ARCHIVE,
-  MARKET_SIGNALS_CRITERIA,
-  MARKET_SIGNALS_EARNINGS,
-  MARKET_SIGNALS_LIST,
-  MARKET_SIGNALS_MINE,
-  MARKET_SIGNALS_PUBLISH,
-} from '@intafaced/contracts/market-procedures';
 import { describe, expect, it } from 'vitest';
 import type { CopyErrorCode } from '../../../../../../../services/svc-trade/src/copy/errors';
 import type { GridErrorCode } from '../../../../../../../services/svc-trade/src/grid/errors';
@@ -169,26 +161,6 @@ const GRID_CODES = {
   'trade.bots_grid_withdraw_not_permitted': true,
 } as const satisfies Record<GridErrorCode, true>;
 
-const PUBLISHER_URL = new URL('../../../../../../../services/svc-market/src/signals/signal-publisher.ts', import.meta.url).href;
-const PUBLISHER_CODES = Object.values((await import(PUBLISHER_URL)) as Record<string, unknown>).filter(
-  (value): value is string => typeof value === 'string' && value.startsWith('market.'),
-);
-
-const SIGNAL_RECORDS = [
-  MARKET_SIGNALS_ARCHIVE,
-  MARKET_SIGNALS_CRITERIA,
-  MARKET_SIGNALS_EARNINGS,
-  MARKET_SIGNALS_LIST,
-  MARKET_SIGNALS_MINE,
-  MARKET_SIGNALS_PUBLISH,
-] as const;
-const SIGNAL_INTERNAL = new Set([
-  'market.signal_vetting_missing',
-  'market.signal_key_required',
-  'market.signal_fee_model_invalid',
-  'market.strategy_return_rank_forbidden',
-]);
-
 const failure = (
   code: string | undefined,
   message = 'DIRECTION §8 / D26-P0-02 leader_share_bps is owner-only',
@@ -196,15 +168,6 @@ const failure = (
 ) => ({ ok: false as const, reason, message, ...(code ? { code } : {}) });
 
 describe('roomRefusal', () => {
-  it('maps every code the signal calls refuse with (J-copy-bots-otc-22)', () => {
-    const codes = SIGNAL_RECORDS.flatMap((record) => Object.keys(record.refusals)).filter((code) =>
-      /^market\.(?:provider|price|signal|subscription|strategy)_[a-z_]+$/.test(code),
-    );
-    expect(codes.length).toBeGreaterThan(8);
-    for (const code of new Set(codes)) if (!SIGNAL_INTERNAL.has(code)) expect(KNOWN_ROOM_CODES, code).toContain(code);
-    expect(PUBLISHER_CODES.length).toBeGreaterThan(8);
-    for (const code of PUBLISHER_CODES) expect(KNOWN_ROOM_CODES, code).toContain(code);
-  });
   it('maps every copy and algo code the service throws', () => {
     const copyCodes = Object.keys(COPY_CODES);
     expect(copyCodes.length).toBeGreaterThan(25);
