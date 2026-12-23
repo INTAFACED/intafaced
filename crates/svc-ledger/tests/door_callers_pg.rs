@@ -36,11 +36,11 @@ const SERVICES: [&str; 14] = [
     "svc-trade",
 ];
 
-/// Written out by hand, not read from the code: a service added to a door has to be added here too.
 /// The services in `LEFT` left the code, or no longer book or read money (`svc-pay`). They can still have a key, and that
 /// key opens no door.
 const LEFT: [&str; 4] = ["svc-academy", "svc-market", "svc-mining-pool", "svc-pay"];
 
+/// Written out by hand, not read from the code: a service added to a door has to be added here too.
 fn admits(door: &str, service: &str) -> bool {
     if LEFT.contains(&service) {
         return false;
