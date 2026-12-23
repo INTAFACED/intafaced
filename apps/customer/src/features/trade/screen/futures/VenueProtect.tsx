@@ -636,7 +636,9 @@ function ProtectionItem({
             ? t('Item cancelled closed')
             : p.cancelReason === 'linked'
               ? t('Item cancelled linked')
-              : t('Item cancelled')}
+              : p.cancelReason === 'entry_ended'
+                ? t('Item cancelled entry')
+                : t('Item cancelled')}
         </p>
       ) : null}
       {live && (p.restsOn === 'engine' || p.actionKey) ? (
