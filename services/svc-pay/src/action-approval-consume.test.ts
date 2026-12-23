@@ -39,6 +39,41 @@ function consumeResult(
 }
 
 describe('pay action-approval consume', () => {
+  it('a fetch that never resolves is aborted by the signal', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal == null) return;
+        const fail = () => reject(signal.reason);
+        if (signal.aborted) {
+          fail();
+          return;
+        }
+        signal.addEventListener('abort', fail, { once: true });
+      })) as typeof fetch;
+    try {
+      const consume = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined).consume({
+        approvalId: 'appr-1',
+        operationId: 'op-1',
+        payloadHash: 'sha256:abc',
+        targetService: 'svc-pay',
+        targetId: 'pay.kyb_decide',
+        expectedVersion: '1',
+      });
+      let caught: unknown;
+      try {
+        await consume;
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(['TimeoutError', 'AbortError']).toContain((caught as Error).name);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 10_000);
+
   describe('founder re-check at consume (no grandfathering)', () => {
     const cmd = { approvalId: 'appr-1', operationId: 'op-1' };
     const consume = (consumer: ActionApprovalConsumer) => consumePayApproval(consumer, cmd, 'pay.deposit_credit', { amount: '1' });
