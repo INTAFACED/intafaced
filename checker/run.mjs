@@ -53,17 +53,20 @@ export async function open(root, { slow = 30_000, only, pool } = {}) {
     v.state.clearErrors?.();
     process.exitCode = 0;
     const res = await v.runTestSpecifications(files.map((f) => specs.get(f)).filter(Boolean), false);
-    const bad = res.testModules.filter((m) => m.state() === 'failed');
+    const mine = new Set(files.map((f) => path.join(root, f)));
+    const mods = res.testModules.filter((m) => mine.has(m.moduleId));
+    if (mods.length !== files.length) throw new Error(`ran ${mods.length} of ${files.length}`);
+    const bad = mods.filter((m) => m.state() === 'failed');
     const why = bad.flatMap((m) => [
       ...m.errors().map((e) => e.message),
       ...[...m.children.allTests('failed')].map((t) => `${t.fullName}: ${t.result().errors?.[0]?.message ?? ''}`),
     ]);
-    const empty = res.testModules.filter((m) => m.state() === 'skipped').map((m) => path.relative(root, m.moduleId));
+    const empty = mods.filter((m) => m.state() === 'skipped').map((m) => path.relative(root, m.moduleId));
     return {
       failed: bad.length > 0 || res.unhandledErrors.length > 0,
       why: [...why, ...res.unhandledErrors.map((e) => String(e?.message ?? e))].map((x) => x.replace(/\s+/g, ' ').slice(0, 170)),
       empty,
-      ran: res.testModules.length,
+      ran: mods.length,
     };
   };
   return {
