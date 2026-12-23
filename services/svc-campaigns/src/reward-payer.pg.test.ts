@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CUSTODY_LAYER_OFF_CODE,
   LedgerError,
@@ -446,6 +446,30 @@ if (!db) {
       await expect(next()).rejects.toMatchObject({ code: 'campaigns.budget_exhausted' });
       expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
       await expect(next()).rejects.toMatchObject({ code: 'campaigns.budget_exhausted' });
+    });
+
+    // Catches: a reward written just before the service stopped is never picked up again, so somebody is promised what nobody pays.
+    it('a reward written when the service stopped is owed and paid once after it starts again', async () => {
+      await seed('50', '20');
+      const c = await joined();
+      await complete(c.id);
+      const claim = () => tasks.claim({ campaignId: c.id, accountId: ME, forwarded: FORWARDED });
+      vi.spyOn(PayoutSaga.prototype, 'attempt').mockRejectedValueOnce(new Error('TEST stopped'));
+      await expect(claim()).rejects.toThrow('TEST stopped');
+      expect((await claim()).reward.state).toBe('qualified');
+      const started = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+      });
+      await started.reconcile();
+      await started.reconcile();
+      expect((await claim()).reward.state).toBe('owed');
+      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
+      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
+      expect((await claim()).reward.state).toBe('paid');
+      await reconciles('20');
     });
 
     it('pays an owed reward once to the wallet connected at its claim, books it under its chain transaction, and it reads paid', async () => {
