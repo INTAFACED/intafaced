@@ -84,6 +84,25 @@ export function rAt(net: string | null, riskNet: string | null): string | null {
 export const guardsNow = (order: Pick<VenueOrder, 'trigger' | 'waitsForEntry'>): boolean =>
   order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
 
+/**
+ * What a stop is worth when the price falls fast. Only `counts` protects: it closes at the market, lives at the exchange, and its price
+ * comes before the liquidation. `unsure`: the exchange doesn't say where the liquidation is, so nobody can tell which comes first.
+ */
+export type StopWorth = 'counts' | 'late' | 'limit' | 'server' | 'unsure';
+
+/** The one judgement of a stop that waits at the exchange: every count of stops goes by it. */
+export function stopWorth(
+  position: Pick<VenuePosition, 'side' | 'liquidationPrice'>,
+  order: Pick<VenueOrder, 'type' | 'trigger'>,
+): Exclude<StopWorth, 'server'> {
+  if (/limit/i.test(order.type)) return 'limit';
+  const { liquidationPrice: end } = position;
+  if (!end.known) return end.none ? 'counts' : 'unsure';
+  const [stop, out] = [dec(order.trigger?.price), dec(end.value)];
+  if (stop === null || out === null) return 'unsure';
+  return (position.side === 'long' ? stop > out : stop < out) ? 'counts' : 'late';
+}
+
 export const restingExits = (
   position: Pick<VenuePosition, 'symbol' | 'side'>,
   orders: readonly VenueOrder[],
