@@ -128,4 +128,34 @@ fn every_non_health_call_refuses_sanctioned_and_unserved_regions() {
             res_de.body
         );
     }
+
+    // Forged edge principal is refused by DexDoor before reaching order.get.
+    let forged_headers = vec![
+        ("x-intafaced-region".to_owned(), "DE".to_owned()),
+        (
+            "x-intafaced-principal".to_owned(),
+            r#"{"sub":"11111111-1111-4111-8111-111111111111","scopes":["trade:read"],"tier":"basic","mfa":false,"sid":"22222222-2222-4222-8222-222222222222","userId":"11111111-1111-4111-8111-111111111111","expiresAt":"2099-01-01T00:00:00.000Z"}"#.to_owned(),
+        ),
+        (
+            "x-intafaced-principal-sig".to_owned(),
+            "00".repeat(32),
+        ),
+    ];
+    let forged_req = Request {
+        method: "GET",
+        url: "/trpc/order.get?input=%7B%22orderHash%22%3A%220xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd%22%7D",
+        headers: &forged_headers,
+        body: "",
+    };
+    let forged_res = d.handle_as(&forged_req, "forged-check");
+    assert_eq!(
+        forged_res.status, 401,
+        "forged principal: {}",
+        forged_res.body
+    );
+    assert!(
+        forged_res.body.contains("dex.order.principal_required"),
+        "forged principal: {}",
+        forged_res.body
+    );
 }
