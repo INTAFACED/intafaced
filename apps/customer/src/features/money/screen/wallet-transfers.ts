@@ -6,6 +6,7 @@ import { walletLines, type SourceLine } from './activity-sources';
 
 /** `unlisted`: the explorer answered that it doesn't read this network, so what moved there is not known. */
 export interface TransfersOn {
+  chainId: number;
   name: string;
   state: 'reading' | 'unread' | 'unlisted' | 'read';
   height: number | null;
@@ -33,10 +34,16 @@ function useTransfersOn(owner: string | null, chainId: number, asked: boolean, e
   );
   const name = networkLabel(chainId).name;
   const on = useMemo<TransfersOn>(() => {
-    if (!data) return { name, state: failure ? 'unread' : 'reading', height: null, lines: NO_LINES };
+    if (!data) return { chainId, name, state: failure ? 'unread' : 'reading', height: null, lines: NO_LINES };
     // External: svc-indexer reads one network. For any other it answers an empty page with no height, and not a refusal.
-    return { name, state: data.asOfHeight === null ? 'unlisted' : 'read', height: data.asOfHeight, lines: walletLines(data.rows, name) };
-  }, [data, failure, name]);
+    return {
+      chainId,
+      name,
+      state: data.asOfHeight === null ? 'unlisted' : 'read',
+      height: data.asOfHeight,
+      lines: walletLines(data.rows, name),
+    };
+  }, [data, failure, chainId, name]);
   return { on, reload };
 }
 
