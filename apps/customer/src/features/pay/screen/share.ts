@@ -1,14 +1,6 @@
 export const absoluteLink = (path: string): string => `${location.origin}${path}`;
 
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator.clipboard?.writeText !== 'function') return false;
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { copyText } from '../../../shared/copy-text';
 
 export const canShare = (): boolean => typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
