@@ -58,6 +58,7 @@ const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { .
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
+let resting: unknown[] = [];
 let defaults = {};
 /** What the exchange says each market may open. A market that isn't here has no answer yet. */
 let rooms: Record<string, { margin: string; size: string }> = {};
@@ -87,6 +88,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   held = [];
+  resting = [];
   defaults = {};
   rooms = {};
   books['xyz:NVDA-PERP'] = { bid: '179', ask: '180' };
@@ -143,7 +145,7 @@ function show(symbol = 'BTC-PERP') {
         account={{
           balances: read([{ ...recorded.balances[0]!, asset: 'USDC-PERP', free: '1000' }]),
           positions: read(held),
-          openOrders: read([]),
+          openOrders: read(resting),
           fills: read([]),
         }}
         actions={{ run, resend: vi.fn() }}
@@ -152,7 +154,7 @@ function show(symbol = 'BTC-PERP') {
           bestPrices,
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: MARKETS } }),
           positions: async () => ({ ok: true, data: { asOf: ASOF, value: held } }),
-          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: resting } }),
           protections: async () => ({ ok: true, data: { protections: [] } }),
         }}
         read={(_fn: unknown, key: string) => {
@@ -279,6 +281,48 @@ describe('a market we took off our list', () => {
     expect(key('Review short').disabled).toBe(false);
     await press('Review short');
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', reduceOnly: true, amount: '0.02' });
+  });
+});
+
+describe('an order that adds to a position with a stop', () => {
+  const says = (within: ParentNode) => within.querySelector('[data-testid="stops-cover-after"]')?.textContent ?? null;
+  const stopFor = (remaining: string) => ({
+    ...recorded.orders.find((order) => order.trigger?.role === 'stop_loss')!,
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'market',
+    amount: remaining,
+    remaining,
+    venueClientOrderId: '0xstop',
+    trigger: { role: 'stop_loss', price: '80000', source: 'mark', state: 'waiting', triggeredAt: null, failure: null },
+  });
+  const long = { symbol: 'BTC-PERP', side: 'long', size: '0.01', marginMode: 'isolated', liquidationPrice: { known: false } };
+
+  // Catches: a stop that keeps its size while the position grows, with nothing said before the yes; the row says it only afterwards.
+  it('says in the ticket and in its review what the stops then cover, and nothing where all of it is covered', async () => {
+    held = [long];
+    resting = [stopFor('0.01')];
+    show();
+    expect(says(host)).toBeNull();
+    await type(size(), '0.01');
+    expect(says(at('venue-ticket')!)).toBe('The stops cover 0.01 of 0.02. The rest has no stop.');
+    await press('Review long');
+    expect(says(review()!)).toBe('The stops cover 0.01 of 0.02. The rest has no stop.');
+    await press('Back', review()!);
+
+    await type(exit('stop_loss'), '80000');
+    expect(says(host)).toBeNull();
+    await press('Review long');
+    expect([review() !== null, says(review()!)]).toEqual([true, null]);
+    await press('Back', review()!);
+    await type(exit('stop_loss'), '');
+    expect(says(host)).not.toBeNull();
+    await press('Short');
+    expect(says(host)).toBeNull();
+    await press('Long');
+    resting = [stopFor('0.02')];
+    show();
+    expect(says(host)).toBeNull();
   });
 });
 

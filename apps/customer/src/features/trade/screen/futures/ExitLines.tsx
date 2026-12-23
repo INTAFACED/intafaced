@@ -140,7 +140,7 @@ export function ExitLines({
     const others = orders.filter(
       (one) => one !== exit && !(exit?.venueClientOrderId && one.venueClientOrderId === exit.venueClientOrderId),
     );
-    const path = onTheWay({ position: of, mark, to: price, orders: others, basis, size });
+    const path = onTheWay({ position: of, mark, to: price, orders: others, basis, size, rests: exit?.remaining ?? null });
     return { ...path, r: rAt(path.net, opened ? netAt(of, opened, basis, { size, before: '0' }) : null) };
   };
   const saidAt = (f: Pick<ReturnType<typeof figures>, 'net' | 'met'>) => countedWords(t, resultWords(t, f.net, market.quoteAsset), f.met);

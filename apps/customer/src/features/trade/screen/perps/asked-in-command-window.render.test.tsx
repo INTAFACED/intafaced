@@ -525,6 +525,31 @@ describe('Enter on a typed trade, and Enter once more in its review', () => {
     },
   );
 
+  // Catches: an order that adds to a position past what its stop covers, sent by the second Enter before that was read.
+  it.each([
+    ['only what was held', '0.25', 'The stops cover 0.25 of 0.35. The rest has no stop.', 0],
+    ['all of it', '0.35', null, 1],
+  ])('an order that adds while the stop covers %s', async (_name, remaining, says, times) => {
+    const trigger = { role: 'stop_loss', price: '54000', source: 'mark', state: 'waiting', triggeredAt: null, failure: null };
+    const stop = {
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      status: 'open',
+      reduceOnly: true,
+      amount: remaining,
+      remaining,
+      trigger,
+    };
+    Object.assign(venue, { positions: [LONG], orders: [{ ...stop, venueClientOrderId: '0xstop', price: null }] });
+    desk();
+    await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', byKey: true } as DeskAsk);
+    expect(said('stops-cover-after')?.textContent ?? null).toBe(says);
+    await pass(1_000);
+    await enter();
+    expect(run).toHaveBeenCalledTimes(times);
+  });
+
   // Catches: Enter sending at a price that ran out, or at the one that took its place before it could be read.
   it('sends nothing on a price that ran out, and goes on once the new one has stood', async () => {
     await ask(TYPED);

@@ -83,22 +83,25 @@ class Walked {
   }
 }
 
-export function onTheWay({
-  position,
-  mark,
-  to,
-  orders,
-  basis,
-  size: asked,
-}: {
-  position: VenuePosition;
-  mark: string | null;
-  to: string;
+interface Asked {
+  readonly position: VenuePosition;
+  readonly mark: string | null;
+  readonly to: string;
   /** Without the order that is being moved to this price. */
-  orders: readonly VenueOrder[];
-  basis: FeeBasis | null;
-  size: string | null;
-}): PathResult {
+  readonly orders: readonly VenueOrder[];
+  readonly basis: FeeBasis | null;
+  readonly size: string | null;
+}
+
+/** `rests`: the size of the exit that stands at this price. It keeps that size, so what an order adds beyond it isn't closed there. */
+export function onTheWay({ rests = null, ...asked }: Asked & { readonly rests?: string | null }): PathResult {
+  const own = dec(rests);
+  if (own === null) return walked(asked, null);
+  return { ...walked(asked, own), left: walked({ ...asked, size: rests }, null).left };
+}
+
+/** `most`: an order that adds counts only as far as the position stays within this size. */
+function walked({ position, mark, to, orders, basis, size: asked }: Asked, most: Scaled | null): PathResult {
   const [from, price, whole, entry, closes] = [dec(mark), dec(to), dec(position.size), dec(position.entryPrice), dec(asked)];
   const plain: PathResult = {
     net: basis && asked !== null ? netAt(position, to, basis, { size: asked, before: '0' }) : null,
@@ -124,7 +127,9 @@ export function onTheWay({
     const { order, at, rests } = nearest;
     const open = walk.open;
     const reduces = open !== 0n && open > 0n === (order.side === 'sell');
-    const amount = order.reduceOnly ? (reduces ? (nearest.size < size(open) ? nearest.size : size(open)) : ZERO) : nearest.size;
+    const fits = most === null || reduces ? nearest.size : most > size(open) ? most - size(open) : ZERO;
+    const upTo = order.reduceOnly ? (reduces ? size(open) : ZERO) : fits;
+    const amount = nearest.size < upTo ? nearest.size : upTo;
     if (amount === ZERO) continue;
     walk.fill(order.side, amount, at, rests ? (rates.restingFeeBps ?? rates.closeFeeBps) : rates.closeFeeBps);
     met.push(order);
