@@ -798,7 +798,7 @@ function VenueOrderBody({
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
   const quote = market ? market.quoteAsset : '';
-  const base = o.symbol.split('-')[0] ?? '';
+  const base = deskName(o.symbol.split('-')[0] ?? '');
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
   const origin = o.origin ?? ours.origin ?? orderOrigin(o);
   const originRef = o.originRef ?? ours.originRef ?? null;
