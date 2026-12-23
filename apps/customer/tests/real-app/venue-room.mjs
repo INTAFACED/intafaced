@@ -40,29 +40,3 @@ export async function connectAndSign(page, button = 'Connect to my account') {
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
 }
-
-/** One action through svc-trade's user-venue door as `who`, signed by the journey's own TEST trader key (a viem account). */
-export function ownerDoor(traderKey) {
-  const traderOwner = traderKey.address.toLowerCase();
-  return async function door(who, intent, actionKey) {
-    const session = await api(who);
-    const signer = { role: 'owner', address: traderOwner };
-    const prepared = await session.post('/api/v1/venue/prepare', {
-      owner: traderOwner,
-      signer,
-      intent,
-      ...(actionKey ? { actionKey } : {}),
-    });
-    expect(prepared.status, JSON.stringify(prepared.body).slice(0, 400)).toBe(200);
-    const p = prepared.body.prepared;
-    const t = p.typedData;
-    const signature = await traderKey.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-    const sent = await session.post('/api/v1/venue/submit', {
-      actionKey: prepared.body.actionKey,
-      signature: { digest: p.digest, signature, signedBy: traderOwner },
-    });
-    expect(sent.status, JSON.stringify(sent.body).slice(0, 400)).toBe(200);
-    expect(sent.body.outcome, JSON.stringify(sent.body.outcome).slice(0, 400)).toMatchObject({ definite: true, accepted: true });
-    return sent.body;
-  };
-}

@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, actedAs, mailedConfirmLinks } from './stack.mjs';
@@ -9,7 +9,7 @@ import { heldPasskey } from './held-passkey.mjs';
 
 /** The stack's TEST bank transfer method (`local-test-gates.mjs p2p` registers it): DE, account holder and IBAN. */
 export const METHOD = 'test-bank-transfer';
-export const TEST_IBAN = 'DE89370400440532013000';
+const TEST_IBAN = 'DE89370400440532013000';
 
 // Edge allows 6000 requests a minute per address on the stack (local-stack-services/edge.mjs): keep the setup well under it.
 const pace = () => new Promise((resolve) => setTimeout(resolve, 75));
@@ -281,17 +281,8 @@ export async function unconfirmedAccount(prefix) {
   return who;
 }
 
-/**
- * A taker who meets every take requirement: email confirmed and a TEST passkey to confirm takes with. Pass the
- * account's passkey when it already has one.
- */
-export async function readyTaker(session, who, passkey = null) {
-  await confirmEmail(session, who);
-  return p2p(session, passkey ?? (await testPasskey(session)));
-}
-
 /** The TEST legal name a journey person's payment accounts are held in (P-ads-merchant-18's own-name rule). */
-export const holderOf = (who) => `TEST ${who.handle}`;
+const holderOf = (who) => `TEST ${who.handle}`;
 
 const recordedNames = new Map();
 /**
@@ -299,7 +290,7 @@ const recordedNames = new Map();
  * protected detail, which opens a compliance review, and founder B passes it (identity accountControls.detailsEdit /
  * detailsDecide). svc-p2p's own-name rule then accepts a payment account held in that name. Returns the name.
  */
-export async function verifiedName(session, who, name = holderOf(who)) {
+async function verifiedName(session, who, name = holderOf(who)) {
   const me = await session.get('/api/identity/trpc/me');
   const userId = me.body?.result?.data?.userId;
   if (me.status !== 200 || !userId) throw new Error(`identity me refused: ${me.status} ${JSON.stringify(me.body).slice(0, 300)}`);
@@ -370,98 +361,6 @@ async function operators() {
   return { ctx: operatorCtx, pair: operatorPair };
 }
 
-/** svc-p2p's approval payload hash (p2pActionPayloadHash): the action and its fields, in the router's order. */
-const p2pActionHash = (actionType, fields) =>
-  `sha256:${createHash('sha256')
-    .update(JSON.stringify({ actionType, ...fields }))
-    .digest('hex')}`;
-
-/** A's change to the method registry, approved by B first. Returns the stored method schema. */
-async function operatorMethodChange(proc, actionType, fields, input) {
-  const { ctx, pair } = await operators();
-  const payloadHash = p2pActionHash(actionType, fields);
-  const proposal = {
-    actionType,
-    targetService: 'svc-p2p',
-    targetId: actionType,
-    expectedVersion: '1',
-    payloadHash,
-    policyVersion: gates.MARKERS.policyVersion,
-  };
-  const proposed = await ctx.edge.mutate('identity', 'actionApproval.propose', proposal, await pair.a.approvalToken());
-  const ids = proposed.json?.result?.data;
-  if (!ids?.approvalId) throw new Error(`actionApproval.propose refused (${proposed.status}): ${proposed.text.slice(0, 300)}`);
-  const approved = await ctx.edge.mutate(
-    'identity',
-    'actionApproval.approve',
-    { approvalId: ids.approvalId, expectedPayloadHash: payloadHash },
-    await pair.b.approvalToken(),
-  );
-  if (approved.json?.result?.data?.status !== 'APPROVED')
-    throw new Error(`actionApproval.approve refused (${approved.status}): ${approved.text.slice(0, 300)}`);
-  const res = await ctx.edge.mutate(
-    'p2p',
-    proc,
-    { ...input, approvalId: ids.approvalId, operationId: ids.operationId },
-    await pair.a.complianceToken(),
-  );
-  const row = res.json?.result?.data;
-  if (!row?.methodId) throw new Error(`p2p ${proc} refused (${res.status}): ${res.text.slice(0, 300)}`);
-  return row;
-}
-
-/**
- * A second LOCAL TEST method, the same TEST bank transfer under another id, which a journey retires. The shared
- * test-bank-transfer is never retired: every other P2P journey pays with it.
- */
-export const RETIRING_METHOD = 'test-retiring-transfer';
-
-/**
- * Registers a LOCAL TEST method switched on under `methodId`, the same TEST bank transfer as the shared one (DE, account
- * holder in the person's own name, IBAN), with an optional settlement profile. Registering again brings it back from an
- * earlier run's retirement. A journey that retires a method registers its own, so no other journey loses it.
- */
-async function registerTestMethod(methodId, label, settlement = null) {
-  const [base] = (await import('../../../../tooling/scripts/local-test-gates.mjs')).TEST_P2P_METHODS;
-  const method = { methodId, country: base.country, label, fields: base.fields };
-  return operatorMethodChange(
-    'instruments.methods.register',
-    'p2p.method_register',
-    {
-      ...method,
-      fields: JSON.stringify(method.fields),
-      enabled: 'true',
-      ...(settlement ? { settlement: JSON.stringify(settlement) } : {}),
-    },
-    { ...method, enabled: true, ...(settlement ? { settlement } : {}) },
-  );
-}
-
-/** Retires a LOCAL TEST method in its market (DE) with the operator's `reason`, as the founder pair does. */
-async function retireTestMethod(methodId, reason) {
-  return operatorMethodChange(
-    'instruments.methods.setEnabled',
-    'p2p.method_set_enabled',
-    { methodId, country: 'DE', enabled: 'false', reason },
-    { methodId, country: 'DE', enabled: false, reason },
-  );
-}
-
-/** Registers the retiring TEST method switched on, which also brings it back from an earlier run's retirement. */
-export const registerRetiringMethod = () => registerTestMethod(RETIRING_METHOD, 'TEST retiring transfer');
-
-/**
- * P-disputes-security-09: a third LOCAL TEST method, the same TEST bank transfer under another id, whose money takes up
- * to two days to arrive (not instant). Registered switched on with that settlement profile, as the founder pair does.
- */
-export const SLOW_METHOD = 'test-slow-transfer';
-export const SLOW_WINDOW_SECONDS = 172_800;
-export const registerSlowMethod = () =>
-  registerTestMethod(SLOW_METHOD, 'TEST slow transfer', { instant: false, windowSeconds: SLOW_WINDOW_SECONDS });
-
-/** Retires the retiring TEST method in its market with the operator's `reason`. */
-export const retireRetiringMethod = (reason) => retireTestMethod(RETIRING_METHOD, reason);
-
 /**
  * The browser's virtual authenticator holding the account's TEST passkey, so the person confirms in the app with the
  * passkey their account already has (an account with one cannot add another without confirming first). The page must
@@ -480,29 +379,4 @@ export async function browserHoldsPasskey(page, saved) {
       signCount: saved.signCount + 1,
     },
   });
-}
-
-let sweepCtx;
-/**
- * One whole pass of svc-p2p's sweeps, begun after this call, through its signed job door (`/internal/jobs/sweep`): what
- * the timer's next pass does, without waiting for it. Answers what that pass handed over again (`handed`); anything but
- * a 200 fails the step with the answer.
- */
-export async function sweepP2p() {
-  sweepCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
-  const ctx = await sweepCtx;
-  const raw = '{}';
-  const res = await fetch(`${ctx.url('p2p')}/internal/jobs/sweep`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
-    },
-    body: raw,
-    signal: AbortSignal.timeout(60_000),
-  });
-  const answer = await res.json().catch(() => null);
-  if (res.status !== 200) throw new Error(`svc-p2p sweep door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
-  return answer;
 }

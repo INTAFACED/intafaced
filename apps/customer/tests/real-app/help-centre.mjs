@@ -82,18 +82,6 @@ const data = (res, what) => {
   return row;
 };
 
-/** The settings a signed-out visitor reads. */
-export async function helpCentre() {
-  const { ctx } = await founders();
-  return data(await ctx.edge.query('support', 'helpCentre'), 'helpCentre');
-}
-
-/** The published contact details a signed-out visitor reads. */
-export async function contactChannels() {
-  const { ctx } = await founders();
-  return data(await ctx.edge.query('support', 'contactChannels'), 'contactChannels');
-}
-
 /** A token for founder A as a support lead. */
 async function leadToken() {
   const { ctx, pair } = await founders();
@@ -115,93 +103,6 @@ async function leadToken() {
   return token;
 }
 
-/** Change the given settings from the revision just read. Returns the stored settings. */
-export async function setHelpCentre(changes, reason) {
-  const { ctx } = await founders();
-  const token = await leadToken();
-  const current = await helpCentre();
-  const payload = await approveSetting('setHelpCentre', { ...changes, expectedRevision: current.revision, reason });
-  return data(await ctx.edge.mutate('support', 'setHelpCentre', payload, token), 'setHelpCentre');
-}
-
-/** Set the published contact details (a field `null` clears it) from the revision just read. Returns the stored details. */
-export async function setContact(changes, reason) {
-  const { ctx } = await founders();
-  const current = await contactChannels();
-  const payload = await approveSetting('setContactChannels', { ...changes, expectedRevision: current.revision, reason });
-  return data(await ctx.edge.mutate('support', 'setContactChannels', payload, await leadToken()), 'setContactChannels');
-}
-
-/** Create or change a help library category as the support lead. */
-export async function saveCategory(row) {
-  const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'kbSaveCategory', row, await leadToken()), 'kbSaveCategory');
-}
-
-/** Create or change a section under a category as the support lead. */
-export async function saveSection(row) {
-  const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'kbSaveSection', row, await leadToken()), 'kbSaveSection');
-}
-
-/**
- * Publish an article typed as text into a section, through review (SP-kb-02): the lead saves a draft and submits it, the
- * desk's second operator (founder B, the agent) approves it, and the lead publishes. Returns the live version.
- */
-export async function publishText(row) {
-  const { ctx } = await founders();
-  const lead = await leadToken();
-  const draft = data(await ctx.edge.mutate('support', 'kbSaveDraft', row, lead), 'kbSaveDraft');
-  const ref = { id: draft.id, revision: draft.revision };
-  data(await ctx.edge.mutate('support', 'kbSubmitForReview', ref, lead), 'kbSubmitForReview');
-  data(await ctx.edge.mutate('support', 'kbApprove', ref, await agentToken()), 'kbApprove');
-  return data(await ctx.edge.mutate('support', 'kbPublishDraft', ref, lead), 'kbPublishDraft');
-}
-
-/** Take an article off the help centre (a new hidden version). */
-export async function unpublish(id, baseRevision) {
-  const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'unpublishKb', { id, baseRevision }, await leadToken()), 'unpublishKb');
-}
-
-/** Vote counts per article version, as the support desk reads them (no reader id). */
-export async function feedbackSummary() {
-  const { ctx } = await founders();
-  return data(await ctx.edge.query('support', 'kbFeedbackSummary', { limit: 500 }, await leadToken()), 'kbFeedbackSummary');
-}
-
-/** Narrow or widen who may read an article (public, signed_in, staff) as the support lead. */
-export async function setAudience(id, baseRevision, audience) {
-  const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'setKbAudience', { id, baseRevision, audience }, await leadToken()), 'setKbAudience');
-}
-
-/** A public reply from the support team on a request, written by the support lead. */
-export async function replyAsLead(ticketId, body) {
-  const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'comment', { ticketId, body }, await leadToken()), 'comment');
-}
-
-/** Move a request to a status as the support lead, with the reason on its trail. */
-export async function setStatusAsLead(ticketId, status, note) {
-  const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'setStatus', { ticketId, status, note }, await leadToken()), 'setStatus');
-}
-
-/** Define or change a ticket field (SP-tickets-03) as the support lead. */
-export async function defineRequestField(row) {
-  const { ctx } = await founders();
-  const payload = await approveSetting('defineRequestField', row);
-  return data(await ctx.edge.mutate('support', 'defineRequestField', payload, await leadToken()), 'defineRequestField');
-}
-
-/** Define or change a request type's form as the support lead. */
-export async function defineRequestForm(row) {
-  const { ctx } = await founders();
-  const payload = await approveSetting('defineRequestForm', row);
-  return data(await ctx.edge.mutate('support', 'defineRequestForm', payload, await leadToken()), 'defineRequestForm');
-}
-
 /** The desk group with this name, made by the support lead when the desk has none (the TEST fraud-report route). */
 export async function ensureDeskGroup(name) {
   const { ctx } = await founders();
@@ -210,20 +111,6 @@ export async function ensureDeskGroup(name) {
   return (
     groups.find((group) => group.name === name) ??
     data(await ctx.edge.mutate('support', 'groupsSave', { name, idempotencyKey: `group:${name}` }, token), 'groupsSave')
-  );
-}
-
-/** Set a request's priority and type as the support lead (SP-tickets-04). */
-export async function setPropertiesAsLead(ticketId, priority, ticketType) {
-  const { ctx } = await founders();
-  return data(
-    await ctx.edge.mutate(
-      'support',
-      'setProperties',
-      { ticketId, priority, ticketType, reason: 'TEST', clientRequestId: `props:${ticketId}:${priority}:${ticketType}` },
-      await leadToken(),
-    ),
-    'setProperties',
   );
 }
 

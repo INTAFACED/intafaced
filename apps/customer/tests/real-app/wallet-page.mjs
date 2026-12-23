@@ -1,5 +1,4 @@
 import { expect } from './journey.mjs';
-import { TEST_WALLET } from './test-wallet.mjs';
 
 // The Wallet page (/wallet) as the journeys use it: the card opens the sheet with the wallet's other rooms and its
 // holdings; "Connect the one I use" opens the sheet with the browser wallet.
@@ -8,7 +7,7 @@ const CONNECT = 'Connect the one I use';
 const roomsNav = (page) => page.getByRole('navigation', { name: 'Wallet sections', exact: true });
 
 /** The sheet with the browser wallets and, once one is connected, its name, address and network. */
-export async function openBrowserWallet(page) {
+async function openBrowserWallet(page) {
   await page.getByRole('button', { name: CONNECT, exact: true }).click();
   const sheet = page.getByRole('dialog', { name: CONNECT });
   await expect(sheet).toBeVisible();
@@ -25,15 +24,6 @@ async function openWalletCard(page) {
 export async function chooseSendToken(form, name) {
   const option = form.locator('option').filter({ hasText: new RegExp(`^${name}(?: · .+)?$`) });
   await form.getByRole('combobox', { name: 'Token', exact: true }).selectOption(await option.getAttribute('value'));
-}
-
-/** Connects the TEST wallet in this page on /wallet, until the page shows that wallet's own address. */
-export async function connectBrowserWallet(page) {
-  await page.goto('/wallet');
-  const sheet = await openBrowserWallet(page);
-  await sheet.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
-  await expect(page.locator('[data-route="wallet"][data-wallet-source="browser"]')).toBeVisible();
-  await expect(sheet).toHaveCount(0);
 }
 
 /**

@@ -17,8 +17,6 @@ const SCRIPTS = [
   'tooling/ci/open-flaky.mjs',
   'tooling/infra/probe-targets.mjs',
   'tooling/lint/deep-entries.mjs',
-  'tooling/scripts/local-test-merchant-fee-parts.mjs',
-  'tooling/scripts/local-test-merchant-pricing.mjs',
   'tooling/scripts/rust-test-roots.mjs',
 ];
 

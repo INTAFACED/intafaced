@@ -76,7 +76,7 @@ try {
       '-e',
       `const w = await import(${JSON.stringify(join(realApp, 'world-restore.mjs'))});
        await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-10-custodial.pw.mjs'))});
-       await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-04.pw.mjs'))});`,
+       await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-05.pw.mjs'))});`,
     ],
     { env: { ...process.env, HOME: home, TEST_PARALLEL_INDEX: 'hold-leak' }, encoding: 'utf8' },
   );

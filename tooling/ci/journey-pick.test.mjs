@@ -73,11 +73,11 @@ test('a listed journey exists and runs whole', () => {
 
 test('a change runs the walks it edits, their recordings too, and those of the steps its title claims', () => {
   assert.deepEqual(pick([`${JOURNEY_DIR}rooms-fit.pw.mjs`]), ['rooms-fit.pw.mjs']);
-  assert.deepEqual(pick([`${JOURNEY_DIR}J-bank-13.pw.mjs`]), ['J-bank-13.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}J-p2p-21.pw.mjs`]), ['J-p2p-21.pw.mjs']);
   assert.deepEqual(pick([`${JOURNEY_DIR}J-gone-01.pw.mjs`]), [], 'a walk it deletes cannot run');
   assert.deepEqual(journeys(['packages/venue-hyperliquid/recordings/J-derivatives-01-hl-venue.json']), ['J-derivatives-01']);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-bank: J-bank-13 a card (#1-3)' }), []);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-bank: J-bank-13 #1-3 a card' }), ['J-bank-13.pw.mjs']);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-p2p: J-p2p-21 a dispute (#1-3)' }), []);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-p2p: J-p2p-21 #1-3 a dispute' }), ['J-p2p-21.pw.mjs']);
 });
 
 // Catches: the owner's switch doing nothing (project-state#5091).
@@ -88,8 +88,8 @@ test('PR_JOURNEYS=all brings every walk back, for a change a walk can meet', () 
 });
 
 test('the steps a title claims, less the ones the body leaves; a revert claims none', () => {
-  const title = 'svc-bank: J-bank-13 #1 to #3 and #5, a card';
-  assert.deepEqual(claimedSteps({ title, body: '' }), ['J-bank-13#1', 'J-bank-13#2', 'J-bank-13#3', 'J-bank-13#5']);
-  assert.deepEqual(claimedSteps({ title, body: 'Left-or-replaced: J-bank-13 #2 #5' }), ['J-bank-13#1', 'J-bank-13#3']);
+  const title = 'svc-p2p: J-p2p-21 #1 to #3 and #5, a dispute';
+  assert.deepEqual(claimedSteps({ title, body: '' }), ['J-p2p-21#1', 'J-p2p-21#2', 'J-p2p-21#3', 'J-p2p-21#5']);
+  assert.deepEqual(claimedSteps({ title, body: 'Left-or-replaced: J-p2p-21 #2 #5' }), ['J-p2p-21#1', 'J-p2p-21#3']);
   assert.deepEqual(claimedSteps({ title: `Revert "${title}"`, body: '' }), []);
 });

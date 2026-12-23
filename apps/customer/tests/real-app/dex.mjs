@@ -1,21 +1,8 @@
 import { expect } from './journey.mjs';
-import { connectBrowserWallet, walletSection as openSection } from './wallet-page.mjs';
-import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { journeyState, tool, toUnits } from './stack.mjs';
-import { installTestWallet, testWalletKey, TEST_WALLET } from './test-wallet.mjs';
-
-// Shared parts of the Web3 journeys (J-dex-protocol-NN) written ahead of their rooms. The app's network on the stack is
-// Base Sepolia (84532), as in J-dex-protocol-01; the person's wallet is the TEST wallet (test-wallet.mjs). A step whose
-// room or control is not built fails at its first missing part within UNBUILT, never by waiting out the whole test.
-// A table is found the way the app's DataTable draws one: a region named by the table's label, holding the table.
-
-/** The wait for a part a step needs that may not be built yet: short, so an unbuilt step fails fast and says where. */
-export const UNBUILT = { timeout: 5_000 };
+import { journeyState, tool } from './stack.mjs';
+import { testWalletKey, TEST_WALLET } from './test-wallet.mjs';
 export const CHAIN_ID = 84532;
-// TEST tokens at fixed addresses, so rows can be read. The TEST wallet answers their domain, decimals and nonce itself;
-// on the stack's TEST chain the same tokens are deployed at these addresses (services/svc-protocol/scripts/seed-test-chain.ts).
-export const TOKEN_A = { address: '0x00000000000000000000000000000000000a11ce', name: 'TEST Token A', version: '1', decimals: 6, nonce: 0 };
 /** TEST USD, the stack's TEST dollar token. */
 export const TOKEN_USD = { address: '0x000000000000000000000000000000000000d011', name: 'TEST USD', decimals: 6 };
 /** TEST USDC, the chain's dollar coin Money values at one dollar (seed-test-chain.ts TEST_TOKENS.USDC); `usdc` funds 25. */
@@ -80,31 +67,6 @@ export function dexRun(journey) {
 }
 
 /**
- * The stack's seeded TEST wallet: one fixed TEST key, derived from a public phrase, that the stack's seeded TEST sales,
- * vaults, campaigns and cards name as their member, owner or heir. A step that reads seeded state as the person connects
- * this wallet instead of the run's new one. TEST only: it never holds anything outside the stack.
- */
-export const seededWallet = { key: () => keccak256(toHex('INTAFACED LOCAL TEST seeded wallet')) };
-
-/** The one decimal amount in a line such as "1,250.5 TEST Token A", in scaled units; none or several fails by name. */
-export function oneAmount(text) {
-  const found = text.match(/\d[\d,]*(?:\.\d+)?/g) ?? [];
-  expect(found, `one amount in "${text}"`).toHaveLength(1);
-  return toUnits(found[0].replaceAll(',', ''));
-}
-
-/**
- * Installs the run's TEST wallet in `page`, opens /wallet and connects it; returns the wallet handle. A journey on the
- * TEST chain gets a wallet connected to that node (through its gate, as svc-protocol reads it).
- */
-export async function connectWallet(page, dex, { tokens = [], chainId = CHAIN_ID } = {}) {
-  const rpcUrl = dex.onChain ? testChain().gateUrl : null;
-  const wallet = await installTestWallet(page, { chainId, tokens, privateKey: dex.key(), rpcUrl });
-  await connectBrowserWallet(page);
-  return wallet;
-}
-
-/**
  * The TEST wallet connected in the open room, until `connected` shows: Connect is pressed once when the room asks for it,
  * and not at all when the room restored the wallet itself. `within` is the part of the page whose Connect is meant.
  */
@@ -123,11 +85,6 @@ export async function openMoneyBreakdown(page) {
   await expect(fold).toBeVisible({ timeout: 30_000 });
   if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click();
   await expect(fold).toHaveAttribute('open', '');
-}
-
-/** Opens one room of the wallet (Activity, Approvals, Session keys, Accounts, Safety, ...) by its name. */
-export async function walletSection(page, name) {
-  await openSection(page, name, UNBUILT);
 }
 
 /**
