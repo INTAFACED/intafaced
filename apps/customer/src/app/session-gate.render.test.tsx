@@ -67,7 +67,7 @@ async function open(path: string) {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
 }
 
-const BOTH = ['/', '/help', '/fees/my-tier', '/learn', '/wallet', '/ops'];
+const BOTH = ['/', '/help', '/fees/my-tier', '/app', '/wallet'];
 
 describe('no room renders while the stored session is still restoring (#8658)', () => {
   for (const path of BOTH) {

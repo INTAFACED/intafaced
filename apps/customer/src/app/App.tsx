@@ -21,7 +21,6 @@ import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
 import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { SessionNotice } from './SessionNotice';
-import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
 import { ARRIVAL_PATHS } from './desk-paths';
@@ -34,10 +33,8 @@ const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m
 const PublicRoutes = lazyRoom(loadPublic);
 const VisitorHome = lazyRoom(() => import('../features/home/screen/VisitorHome'));
 const SignInGate = lazyRoom(() => import('../features/public/way-in-desk/SignInGate').then((m) => ({ default: m.SignInGate })));
-const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
-const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
 const BetaAccessSync = lazyPart(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })), STAY_ON_PAGE);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
@@ -126,8 +123,6 @@ function NotOfferedNote({ path }: { path: string }) {
   );
 }
 
-const isAcademyPath = (path: string) => path.startsWith('/academy/');
-
 function legacyArea(room: Room): LegacyArea | undefined {
   return room.area === 'money' || room.area === 'trade' || room.area === 'pay' || room.area === 'more' || room.area === 'person'
     ? room.area
@@ -173,8 +168,7 @@ export function App() {
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
   const destination = session ? signedInArrival : DESK_PATH;
   const redirectTo = room && alias ? resolveAlias(room, path, search, alias) : arrival && sessionKnown ? destination : notOffered;
-  useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
-  const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
+  useCustomerRoomArrival(path, devFeatures || !room || !['public', 'web3'].includes(room.area), Boolean(redirectTo));
   useWhenSet(redirectTo ?? null, (to) => {
     navigate(to.includes('#') ? to : to + location.hash, true);
     if (to === notOffered) noteNotOffered(path, to);
@@ -216,11 +210,7 @@ export function App() {
   }
   const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
   const needsSession =
-    room &&
-    !visitorHome &&
-    !(room.open && !restoreFailed) &&
-    ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
-    !isAcademyPath(path);
+    room && !visitorHome && !(room.open && !restoreFailed) && ['home', 'money', 'pay', 'more', 'person'].includes(room.area);
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
@@ -313,9 +303,10 @@ export function App() {
   ) : (room?.area === 'public' && (!room.publicFrame || wayInDesk)) || (guestSupport && desktop) ? (
     <Shell door={undefined} path={path}>
       {ribbon}
+      <NotOfferedNote path={path} />
       <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
-          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} framed />
+          <PublicRoutes path={path} search={search} framed />
         </Suspense>
       </RoomBoundary>
     </Shell>
@@ -325,25 +316,19 @@ export function App() {
         {ribbon}
         <SessionNotice />
         <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+          <PublicRoutes path={path} search={search} />
         </Suspense>
       </>
     ) : (
       <div className="legacy-room">
         {ribbon}
+        <NotOfferedNote path={path} />
         <SessionNotice />
         <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+          <PublicRoutes path={path} search={search} />
         </Suspense>
       </div>
     )
-  ) : room?.area === 'team' ? (
-    <Shell door={undefined} path={path}>
-      {ribbon}
-      <Suspense fallback={fallback}>
-        <TeamDesk href={teamHref} />
-      </Suspense>
-    </Shell>
   ) : (
     <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}

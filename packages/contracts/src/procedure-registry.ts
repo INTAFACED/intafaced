@@ -204,7 +204,6 @@ import * as m_identity_bind_api_key_ip_allowlist_procedures from './identity-bin
 import * as m_identity_compliance_procedures from './identity-compliance-procedures.js';
 import * as m_identity_developer_keys_procedures from './identity-developer-keys-procedures.js';
 import * as m_identity_developer_keys_records from './identity-developer-keys-records.js';
-import * as m_identity_developer_sandboxes_procedures from './identity-developer-sandboxes-procedures.js';
 import * as m_identity_developer_support_procedures from './identity-developer-support-procedures.js';
 import * as m_identity_device_key_procedures from './identity-device-key-procedures.js';
 import * as m_identity_embedded_wallet_procedures from './identity-embedded-wallet-procedures.js';
@@ -214,7 +213,6 @@ import * as m_identity_handle_procedures from './identity-handle-procedures.js';
 import * as m_identity_handles from './identity-handles.js';
 import * as m_identity_kyc_procedures from './identity-kyc-procedures.js';
 import * as m_identity_kyc_profile_procedures from './identity-kyc-profile-procedures.js';
-import * as m_identity_learner_card_procedures from './identity-learner-card-procedures.js';
 import * as m_identity_link_provider_start_procedures from './identity-link-provider-start-procedures.js';
 import * as m_identity_link_signin_method_procedures from './identity-link-signin-method-procedures.js';
 import * as m_identity_list_orgs_procedures from './identity-list-orgs-procedures.js';
@@ -286,7 +284,6 @@ import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
 import * as m_p2p_procedures from './p2p-procedures.js';
 import * as m_pay_account_controls_procedures from './pay-account-controls-procedures.js';
 import * as m_pay_founder_admin_procedures from './pay-founder-admin-procedures.js';
-import * as m_pay_sandbox_funds_procedures from './pay-sandbox-funds-procedures.js';
 import * as m_pay_withdrawal_procedures from './pay-withdrawal-procedures.js';
 import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
@@ -777,11 +774,7 @@ const part_agents_agent_procedures: readonly ProcedureRecord[] = [
 
 const part_agents_analytics_procedures: readonly ProcedureRecord[] = [m_agents_analytics_procedures.AGENTS_ANALYTICS_SUMMARY];
 
-const part_agents_coach_procedures: readonly ProcedureRecord[] = [
-  m_agents_coach_procedures.AGENTS_COACH_SESSION,
-  m_agents_coach_procedures.AGENTS_COACH_RUN_SESSION,
-  m_agents_coach_procedures.AGENTS_COACH_JOURNAL,
-];
+const part_agents_coach_procedures: readonly ProcedureRecord[] = [m_agents_coach_procedures.AGENTS_COACH_JOURNAL];
 
 const part_agents_fleet_procedures: readonly ProcedureRecord[] = [
   m_agents_fleet_procedures.AGENTS_FLEET_REGISTRY,
@@ -1915,13 +1908,6 @@ const part_identity_developer_keys_records: readonly ProcedureRecord[] = [
   m_identity_developer_keys_records.IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 ];
 
-const part_identity_developer_sandboxes_procedures: readonly ProcedureRecord[] = [
-  m_identity_developer_sandboxes_procedures.IDENTITY_DEVELOPER_SANDBOXES_LIST,
-  m_identity_developer_sandboxes_procedures.IDENTITY_DEVELOPER_SANDBOXES_GET,
-  m_identity_developer_sandboxes_procedures.IDENTITY_DEVELOPER_SANDBOXES_CREATE,
-  m_identity_developer_sandboxes_procedures.IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
-];
-
 const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
   m_identity_developer_support_procedures.IDENTITY_DEVELOPER_SUPPORT_KEYS,
   m_identity_developer_support_procedures.IDENTITY_DEVELOPER_SUPPORT_CALLS,
@@ -1995,8 +1981,6 @@ const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
   m_identity_kyc_profile_procedures.IDENTITY_KYC_PROFILE_SUBMIT,
   m_identity_kyc_profile_procedures.IDENTITY_KYC_PROFILE_GET,
 ];
-
-const part_identity_learner_card_procedures: readonly ProcedureRecord[] = [m_identity_learner_card_procedures.IDENTITY_LEARNER_CARD_LOOKUP];
 
 const part_identity_link_provider_start_procedures: readonly ProcedureRecord[] = [
   m_identity_link_provider_start_procedures.IDENTITY_LINK_PROVIDER_START,
@@ -2552,12 +2536,6 @@ const part_pay_account_controls_procedures: readonly ProcedureRecord[] = [
 const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_LIST,
   m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_CUSTOMER,
-];
-
-const part_pay_sandbox_funds_procedures: readonly ProcedureRecord[] = [
-  m_pay_sandbox_funds_procedures.PAY_SANDBOX_FUNDS_BALANCE,
-  m_pay_sandbox_funds_procedures.PAY_SANDBOX_FUNDS_FUND,
-  m_pay_sandbox_funds_procedures.PAY_SANDBOX_FUNDS_RESET,
 ];
 
 const part_pay_withdrawal_procedures: readonly ProcedureRecord[] = [
@@ -3397,7 +3375,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_compliance_procedures,
   ...part_identity_developer_keys_procedures,
   ...part_identity_developer_keys_records,
-  ...part_identity_developer_sandboxes_procedures,
   ...part_identity_developer_support_procedures,
   ...part_identity_device_key_procedures,
   ...part_identity_embedded_wallet_procedures,
@@ -3407,7 +3384,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_handles,
   ...part_identity_kyc_procedures,
   ...part_identity_kyc_profile_procedures,
-  ...part_identity_learner_card_procedures,
   ...part_identity_link_provider_start_procedures,
   ...part_identity_link_signin_method_procedures,
   ...part_identity_list_orgs_procedures,
@@ -3479,7 +3455,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_p2p_procedures,
   ...part_pay_account_controls_procedures,
   ...part_pay_founder_admin_procedures,
-  ...part_pay_sandbox_funds_procedures,
   ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,

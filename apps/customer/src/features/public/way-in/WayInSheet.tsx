@@ -62,8 +62,7 @@ export default function WayInSheet({ way }: { way: WayIn }) {
 
   const leave = (to?: string) => {
     const onSignIn = location.pathname.startsWith('/login');
-    const back =
-      to ?? (context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : (returnTo ?? (onSignIn ? DESK_PATH : undefined)));
+    const back = to ?? returnTo ?? (onSignIn ? DESK_PATH : undefined);
     closeWayIn({ changed: userId !== null });
     if (back && back !== currentReturnLocation()) navigate(back, onSignIn);
   };
@@ -149,7 +148,6 @@ export default function WayInSheet({ way }: { way: WayIn }) {
         <WalletStep
           onReady={() => setStep('done')}
           onOpen={leave}
-          invited={Boolean(context.invite)}
           returnTo={returnTo}
           again={again}
           onAgain={setAgain}
@@ -179,7 +177,6 @@ function SignedIn({ left, onDone, onSecurity }: { left: number | undefined; onDo
 function WalletStep({
   onReady,
   onOpen,
-  invited,
   returnTo,
   again,
   onAgain,
@@ -189,7 +186,6 @@ function WalletStep({
 }: {
   onReady: () => void;
   onOpen: (to?: string) => void;
-  invited: boolean;
   returnTo: string | undefined;
   again: boolean;
   onAgain: (again: boolean) => void;
@@ -213,9 +209,7 @@ function WalletStep({
         onMade={onMade}
         foot={(key) => <WayInFoot label={t('cardOf', { n: 4, of: 4 })}>{key}</WayInFoot>}
       >
-        {(wallet) => (
-          <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} returnTo={returnTo} passedAt={passedAt} />
-        )}
+        {(wallet) => <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} returnTo={returnTo} passedAt={passedAt} />}
       </YourWallet>
     </WalletProvider>
   );
@@ -238,14 +232,12 @@ function YouAreIn({
   wallet,
   onReady,
   onOpen,
-  invited,
   returnTo,
   passedAt,
 }: {
   wallet: ConnectedWallet;
   onReady: () => void;
   onOpen: (to?: string) => void;
-  invited: boolean;
   returnTo: string | undefined;
   passedAt: number | null;
 }) {
@@ -255,7 +247,7 @@ function YouAreIn({
   const beta = Boolean(betaRooms());
   const practice = usePractice();
   const { api } = useSession();
-  const hasDestination = invited || returnTo !== undefined;
+  const hasDestination = returnTo !== undefined;
   const desk = () => onOpen(hasDestination ? undefined : location.pathname.startsWith('/trade/') ? currentReturnLocation() : DESK_PATH);
   return (
     <div className="app-wi__form" data-testid="way-in-done">

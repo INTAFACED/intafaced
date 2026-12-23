@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms, searchRooms } from './navigation';
 import { matchPath } from './path-match';
 import { APP_LINKS, appMenuLinks, appTab } from './app-links';
@@ -19,19 +19,13 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
   });
-  // Catches: a quant room added to public.ts without its path in the quant row, so the beta opens it while algo trading is off; the route table and the registry are separate lists and no type ties them.
-  it('keeps a shared backtest link off with the rest of algo trading (issue 15059)', () => {
-    expect(blockedFeatureFor('/quant/share/abc123')?.id).toBe('quant');
-  });
   it('keeps the old dead ends and the live rooms reachable, never hidden', () => {
     for (const path of [
       '/portfolio/BTC/repeat-buy',
       '/bank',
       '/bank/earn',
       '/p2p',
-      '/academy/intro',
       '/notice/42',
-      '/partner',
       '/home',
       '/money',
       '/money/activity',
@@ -55,7 +49,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    for (const id of ['repeat-buy', 'mining']) expect(featureById(id)?.status, id).toBe('blocked');
+    expect(featureById('repeat-buy')?.status).toBe('blocked');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
   });
@@ -67,12 +61,10 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   });
   it('names the landing page of each tab, and none of those homes is hidden', () => {
     expect(tabHome(featureById('repeat-buy')!)).toBe('/money');
-    expect(tabHome(featureById('mining')!)).toBe('/more');
     expect(tabHome(featureById('agents')!)).toBe('/more');
     expect(tabHome(featureById('notices')!)).toBe('/');
     expect(tabHome(featureById('official-channels')!)).toBe('/');
     expect(isFeatureLive('official-channels')).toBe(true);
-    expect(tabHome(featureById('public-extras')!)).toBe('/');
     for (const feature of features) expect(isHiddenPath(tabHome(feature)), feature.id).toBe(false);
   });
 });

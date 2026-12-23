@@ -6,18 +6,10 @@ import { isHiddenPath } from '../../feature-registry';
 import { directoryCopy } from './directory-copy';
 
 const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'] as const satisfies readonly Door[];
-const OPEN_TO_ALL = ['/help', '/status', '/fees', '/notice', '/developers', '/rulebook', '/security'];
+const OPEN_TO_ALL = ['/help', '/status', '/fees', '/notice', '/developers'];
 
 export function listedRoom(room: Room): boolean {
-  return (
-    !room.hidden &&
-    !room.alias &&
-    !room.business &&
-    !room.path.includes(':') &&
-    room.area !== 'team' &&
-    room.area !== 'public' &&
-    !isHiddenPath(room.path)
-  );
+  return !room.hidden && !room.alias && !room.business && !room.path.includes(':') && room.area !== 'public' && !isHiddenPath(room.path);
 }
 
 function unique(list: readonly Room[]): Room[] {

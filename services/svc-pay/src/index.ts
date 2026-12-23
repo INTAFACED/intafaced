@@ -18,8 +18,6 @@ import { registerCustodyOpenItemsRoute } from './custody/deposits/open-items-rou
 import { CustodyOpenItems } from './custody/deposits/open-items.js';
 import { custodyDepositRecords } from './custody/deposits/records.js';
 import { registerCustodyDepositRoutes } from './custody/deposits/routes.js';
-import { createSandboxFundsRouter } from './developer-sandbox-funds/router.js';
-import { loadSandboxFundSettings } from './developer-sandbox-funds/settings.js';
 import { env } from './env.js';
 import { createFounderAuthority } from './founder-authority.js';
 import { drainPendingIdentityIntents } from './identity-intents.js';
@@ -100,7 +98,6 @@ const identityAdmission = createIdentityOperationDecisionClient({
 
 export const appRouter = mergeRouters(
   createCustomerLimitsRouter(limitReader),
-  createSandboxFundsRouter({ sql, settings: loadSandboxFundSettings(process.env) }),
   createWorkItemsRouter(payoutWaitingFromSql(sql)),
   createMerchantStateRouter(
     new MerchantAccountControls(sql, founderAuthority, (tx, merchantId) => drainPendingIdentityIntents(tx, merchantId, identityAdmission)),

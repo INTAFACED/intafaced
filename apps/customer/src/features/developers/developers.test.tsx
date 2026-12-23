@@ -42,7 +42,7 @@ describe('a section whose page the beta leaves out (#13188)', () => {
   it('keeps Published for a section the beta shows, and for every section in other builds', () => {
     expect(row('business-cards')).toContain('Published');
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    expect(row('sandbox')).toContain('Published');
+    expect(row('apps')).toContain('Published');
   });
 });
 

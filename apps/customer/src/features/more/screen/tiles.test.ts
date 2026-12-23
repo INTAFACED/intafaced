@@ -43,14 +43,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
 
   it('draws the sections in IA-SPEC order, with the spec tiles', () => {
     const groups = visibleSections(allLive);
-    expect(groups.map((group) => group.section)).toEqual([
-      'Your trading',
-      'Learn and build',
-      'Markets and assets',
-      'Money and pay',
-      'Help',
-      'Account',
-    ]);
+    expect(groups.map((group) => group.section)).toEqual(['Your trading', 'Learn and build', 'Money and pay', 'Help', 'Account']);
     expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
       [
         'markets',
@@ -69,7 +62,6 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
         'risk',
       ],
       ['agents'],
-      ['mining'],
       ['bank', 'spaces', 'p2p'],
       ['help'],
       ['overview', 'account', 'security', 'verification', 'display', 'notifications'],
@@ -83,13 +75,12 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       p2p: '/p2p',
       overview: '/money?at=trading',
       agents: '/agents',
-      mining: '/mining',
     });
   });
 
   it('drops only a tile whose screen is hidden, and a section left empty; a blocked registry row stays', () => {
-    const groups = visibleSections({ hidden: (path) => path === '/view' || path === '/mining' });
-    expect(groups.map((group) => group.section)).not.toContain('Markets and assets');
+    const groups = visibleSections({ hidden: (path) => path === '/view' || path === '/agents' });
+    expect(groups.map((group) => group.section)).not.toContain('Learn and build');
     expect(groups.map((group) => group.section)).toContain('Help');
     expect(groups.find((group) => group.section === 'Account')!.tiles.map((tile) => tile.id)).toEqual([
       'overview',
@@ -152,7 +143,7 @@ describe('All services (generated from the route table)', () => {
     const groups = allServices({ hidden: (path) => path === '/p2p' });
     expect(groups.flatMap((group) => group.rooms.map((room) => room.path))).not.toContain('/p2p');
     expect(groups.find((group) => group.id === 'Information')!.rooms.map((room) => room.path)).toEqual(
-      expect.arrayContaining(['/help', '/notice', '/invite']),
+      expect.arrayContaining(['/help', '/notice']),
     );
   });
 });

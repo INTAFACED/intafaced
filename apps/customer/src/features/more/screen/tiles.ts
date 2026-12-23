@@ -13,7 +13,6 @@ import {
   Landmark,
   Layers,
   OctagonAlert,
-  Pickaxe,
   Repeat2,
   ShieldCheck,
   ScrollText,
@@ -32,7 +31,7 @@ import type { moreCopy } from './copy';
 
 type Key = Parameters<typeof moreCopy.t>[0];
 
-export type Section = 'Your trading' | 'Learn and build' | 'Markets and assets' | 'Money and pay' | 'Help' | 'Account';
+export type Section = 'Your trading' | 'Learn and build' | 'Money and pay' | 'Help' | 'Account';
 
 export interface Tile {
   id: string;
@@ -87,7 +86,6 @@ export const TILES: readonly Tile[] = [
   { id: 'journal', href: '/trade/journal', icon: BookOpen, title: 'Journal tile', line: 'Journal line', section: 'Your trading' },
   { id: 'risk', href: '/trade/risk/rules', icon: OctagonAlert, title: 'Risk tile', line: 'Risk line', section: 'Your trading' },
   { id: 'agents', href: '/agents', icon: Bot, title: 'Agents tile', line: 'Agents line', section: 'Learn and build' },
-  { id: 'mining', href: '/mining', icon: Pickaxe, title: 'Mining tile', line: 'Mining line', section: 'Markets and assets' },
   { id: 'bank', href: '/bank', icon: Landmark, title: 'Bank tile', line: 'Bank line', section: 'Money and pay' },
   { id: 'spaces', href: bankPath('spaces'), icon: Wallet, title: 'Spaces tile', line: 'Spaces line', section: 'Money and pay' },
   { id: 'p2p', href: '/p2p', icon: Users, title: 'P2P tile', line: 'P2P line', section: 'Money and pay' },
@@ -121,7 +119,7 @@ export const TILES: readonly Tile[] = [
   },
 ];
 
-export const SECTIONS: readonly Section[] = ['Your trading', 'Learn and build', 'Markets and assets', 'Money and pay', 'Help', 'Account'];
+export const SECTIONS: readonly Section[] = ['Your trading', 'Learn and build', 'Money and pay', 'Help', 'Account'];
 
 export interface Live {
   hidden: (path: string) => boolean;
@@ -146,7 +144,7 @@ interface ServiceGroup {
 }
 const GROUP_ORDER: readonly ServiceGroupId[] = ['Home', 'Money', 'Trade', 'Pay', 'More', 'Web3', 'Account', 'Information'];
 function groupOf(room: Room): ServiceGroupId | undefined {
-  if (room.alias || room.hidden || room.area === 'team' || /[:*]/.test(room.path)) return undefined;
+  if (room.alias || room.hidden || /[:*]/.test(room.path)) return undefined;
   if (room.business && room.path !== '/bank/business') return undefined;
   if (room.area === 'public') return 'Information';
   if (room.area === 'web3') return 'Web3';
