@@ -34,16 +34,19 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<'start' | 'end' | null>(null);
+  const answered = useRef(0);
+  const [sent, setSent] = useState<SentApproval | null>(null);
   const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
+      const after = answered.current;
       const answer = await sessions.session(owner, signal);
       if (answer.ok && userId) {
         const kept = heldKey(userId);
         const next = bindLiveKey(userId, answer.data.current, kept) ?? (await joinLiveSession(userId, answer.data.current, kept));
         if (next && !signal.aborted) setHeld(next);
       }
-      return answer;
+      return answer.ok ? { ...answer, data: { ...answer.data, after } } : answer;
     },
     `venue-session:${userId ?? ''}:${owner ?? ''}:${on ? 'on' : 'off'}`,
     VENUE_POLL_MS,
@@ -52,6 +55,13 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const live = on && read.data && keyFor(current, held) === 'use' ? held : null;
   const signing: SessionSigning = useMemo(() => ({ tradesSignedBy, live }), [tradesSignedBy, live]);
   const replaces = read.data?.next?.replaces ?? null;
+  // A read that began before the approval was answered knows nothing of it, so it says nothing about it.
+  const approval = sent && (sent.answer === null || (read.data?.after ?? 0) < sent.nth) ? sent : null;
+  const sending = useCallback(() => setSent({ answer: null }), []);
+  const sentWith = useCallback(
+    (answer: 'accepted' | 'unknown' | null) => setSent(answer ? { answer, nth: (answered.current += 1) } : null),
+    [],
+  );
   return {
     on,
     read: read.data !== null,
@@ -67,8 +77,12 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
     inFlight,
     busy,
     setBusy,
+    approval,
+    sending,
+    sentWith,
   };
 }
+type SentApproval = { readonly answer: null } | { readonly answer: 'accepted' | 'unknown'; readonly nth: number };
 export type DeskSession = ReturnType<typeof useDeskSession>;
 
 const DeskSessionContext = createContext<{ session: DeskSession; owner: string | null; status: VenueUp } | null>(null);
@@ -205,6 +219,7 @@ export function useSessionStart(session: DeskSession, owner: string, onStart?: (
     try {
       await work();
     } catch {
+      session.sentWith(null);
       setSaid({ tone: 'alert', text: t('Session start failed') });
     } finally {
       inFlight.current = false;
@@ -218,7 +233,12 @@ export function useSessionStart(session: DeskSession, owner: string, onStart?: (
       if (!session.userId) return;
       const result = await startSession({
         sessions: session.sessions,
-        submit: venue.submit,
+        submit: async (actionKey, signature) => {
+          session.sending();
+          const answer = await venue.submit(actionKey, signature);
+          if (!answer.ok && answer.reason !== 'uncertain') session.sentWith(null);
+          return answer;
+        },
         sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }),
         connect,
         userId: session.userId,
@@ -228,6 +248,7 @@ export function useSessionStart(session: DeskSession, owner: string, onStart?: (
         hold: session.setHeld,
         forget: () => session.setHeld(null),
       });
+      session.sentWith(result.kind === 'sent' && result.answer !== 'refused' ? result.answer : null);
       setSaid(startWords(result, t));
       setUnconnected(result.kind === 'unconnected');
       onStart?.(result);
@@ -257,7 +278,8 @@ export function VenueSessionPanel({
   const { timeZone } = usePreferences();
   const { wallet, venue, once, start, busy, said, setSaid, unconnected } = useSessionStart(session, owner, onStart);
   if (!session.on || !session.userId) return null;
-  const line = session.read ? sessionLine(session.current, session.held) : null;
+  const sent = approvalWords(session, t);
+  const line = session.read && !sent ? sessionLine(session.current, session.held) : null;
 
   const at = (iso: string) => stamp(iso, timeZone);
   const replaces = line?.offer === 'start' ? session.replaces : null;
@@ -305,6 +327,10 @@ export function VenueSessionPanel({
           {lineText()}
           {line.line === 'live' && (standing || whyFolded) ? ` ${t('Session keeps')}` : null}
         </p>
+      ) : sent ? (
+        <p role="status" data-testid="venue-session-line" data-session="sent">
+          {sent}
+        </p>
       ) : startOnly ? (
         <p role="status" data-testid="venue-session-line" data-session="unread">
           {session.failure ? t('Session unread', { detail: session.failure.message }) : t('Session reading')}
@@ -334,17 +360,17 @@ export function VenueSessionPanel({
           </Button>
         </div>
       ) : null}
-      {line && !(startOnly && line.offer === 'end') ? (
+      {sent || (line && !(startOnly && line.offer === 'end')) ? (
         <div className="lt-actions">
-          {line.offer === 'start' ? (
+          {line?.offer !== 'end' ? (
             <Button
               tone={standing || whyFolded ? 'secondary' : 'primary'}
               size={whyFolded ? 'sm' : undefined}
-              disabled={busy !== null}
+              disabled={busy !== null || sent !== null}
               onClick={() => void start()}
               data-testid="venue-session-start"
             >
-              {busy === 'start' ? t('Session starting') : t('Session start')}
+              {busy === 'start' && !sent ? t('Session starting') : t('Session start')}
             </Button>
           ) : (
             <Button tone="secondary" disabled={busy !== null} onClick={() => void end()} data-testid="venue-session-end">
@@ -377,6 +403,13 @@ export function notRunningText(
   return detail ? t('Session line refused', { detail }) : t('Session refused no detail');
 }
 
+export function approvalWords({ approval, failure }: DeskSession, t: ReturnType<typeof venueCopy.useCopy>['t']): string | null {
+  if (!approval) return null;
+  if (approval.answer === null) return t('Session sending');
+  if (approval.answer === 'unknown') return t('Session unknown');
+  return `${t('Session accepted')} ${failure ? t('Session unread', { detail: failure.message }) : t('Session reading')}`;
+}
+
 function startWords(
   result: SessionStartResult,
   t: ReturnType<typeof venueCopy.useCopy>['t'],
@@ -385,8 +418,7 @@ function startWords(
     case 'joined':
       return null;
     case 'sent':
-      if (result.answer === 'accepted') return null;
-      if (result.answer === 'unknown') return { tone: 'status', text: t('Session unknown') };
+      if (result.answer !== 'refused') return null;
       return { tone: 'alert', text: result.detail ? t('Session line refused', { detail: result.detail }) : t('Session refused no detail') };
     case 'refused':
       return { tone: 'alert', text: result.message ? t('Session start refused', { detail: result.message }) : t('Session start failed') };
