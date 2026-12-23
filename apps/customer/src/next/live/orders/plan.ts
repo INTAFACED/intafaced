@@ -34,7 +34,7 @@ export type Step = { readonly words: string } & (
   | { readonly do: 'exit'; readonly role: ExitLeg[0]; readonly side: 'buy' | 'sell'; readonly size: string; readonly at: string }
   | { readonly do: 'move'; readonly order: VenueOrder; readonly at: string }
   /** After a close: what it leaves behind goes too, so that no old stop sits on the next position. */
-  | { readonly do: 'sweep'; readonly orders: 'cancel' | 'keep' }
+  | { readonly do: 'sweep'; readonly orders: 'cancel' | 'keep'; /** Nothing should be open any more. */ readonly whole: boolean }
 );
 
 export interface Plan {
@@ -258,7 +258,7 @@ function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {
       steps: [
         { do: 'order', words: close, intent, together: null },
         ...(order.whole || orders === 'cancel'
-          ? [{ do: 'sweep', words: `What still rested in ${coin} is cancelled.`, orders } as const]
+          ? [{ do: 'sweep', words: `What still rested in ${coin} is cancelled.`, orders, whole: order.whole } as const]
           : []),
       ],
       spends: false,

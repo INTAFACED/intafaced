@@ -75,6 +75,8 @@ interface Made {
   readonly plan: Plan;
   readonly turn: number;
   readonly owner: string;
+  /** When our service judged it, by its own clock: the same order signed after that, on whatever device, isn't sent again. */
+  readonly judgedAt: string | null;
   sending?: Promise<Outcome>;
   /** What was written down last before something left this browser. Null while nothing has. */
   left: string | null;
@@ -292,12 +294,14 @@ export function createOrders(deps: OrdersDeps) {
     const { facts, from } = read;
     const planned = plan(draft, facts, depth?.(market));
     if (!planned.ok) return planned.refusal;
+    let judgedAt: string | null = null;
     if (!planned.plan.closes)
       // Our service and the exchange judge a new order too: limits, freezes and what the exchange itself refuses.
       for (const step of planned.plan.steps) {
         if (step.do !== 'order') continue;
         const judged = await venue().preview(facts.owner, step.intent);
         if (!judged.ok) return notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!;
+        judgedAt = judged.data.asOf;
       }
     reviews += 1;
     const { preview, words } = planned.plan;
@@ -313,7 +317,7 @@ export function createOrders(deps: OrdersDeps) {
       until: (from === null ? facts.at : Date.now()) + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),
     }) as Reviewed;
-    made.set(reviewed, { plan: planned.plan, turn, owner: owner!, left: null });
+    made.set(reviewed, { plan: planned.plan, turn, owner: owner!, judgedAt, left: null });
     return reviewed;
   }
 
@@ -403,10 +407,11 @@ export function createOrders(deps: OrdersDeps) {
     const parts: Part[] = [];
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
+    let ordered = false;
     for (const step of mine.plan.steps) {
       const before = hold.sent.length;
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
-      const sent = await sendStep(step, now.facts, note).catch((): Sent =>
+      const sent = await sendStep(step, now.facts, note, mine.judgedAt).catch((): Sent =>
         hold.sent.length > before
           ? { is: 'unanswered' }
           : { is: 'refused', refusal: { refused: 'next.failed', words: 'That went wrong before anything was sent.' } },
@@ -429,6 +434,7 @@ export function createOrders(deps: OrdersDeps) {
       hold = { ...hold, sent: [], asked: [] };
       parts.push(...(sent.parts ?? [{ market, words: step.words, state: 'done' as const }]));
       if (main === null || step.do === 'order') main = sent;
+      if (step.do === 'order') ordered = true;
     }
     try {
       holdsHere.drop(reviewed.id);
@@ -438,6 +444,11 @@ export function createOrders(deps: OrdersDeps) {
     tellHolds();
     moved?.();
     if (main === null) return refused(stopped ?? { refused: 'next.failed', words: 'Nothing was sent.' });
+    // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
+    if (stopped && !ordered && mine.plan.steps.some((step) => step.do === 'order')) {
+      const went = parts.filter((part) => part.state === 'done').map((part) => part.words);
+      return refused({ refused: stopped.refused, words: [stopped.words, 'This did go through before it:', ...went].join(' ') });
+    }
     const after = await read(market);
     const position = after.ok ? positionIn(after.facts) : null;
     const isProtected = after.ok ? position !== null && covered(position, after.facts.orders) : (main.protected ?? false);
@@ -451,10 +462,10 @@ export function createOrders(deps: OrdersDeps) {
     };
   }
 
-  async function sendStep(step: Step, facts: Facts, note: Note): Promise<Sent> {
+  async function sendStep(step: Step, facts: Facts, note: Note, judgedAt: string | null = null): Promise<Sent> {
     switch (step.do) {
       case 'order':
-        return sendOrder(step, facts, note);
+        return sendOrder(step, facts, note, judgedAt);
       case 'act': {
         const { key } = step;
         const onSigned = () => note(step.gone.length > 0 ? { by: 'gone', ids: [...step.gone], key } : { by: 'answer', key });
@@ -470,14 +481,14 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** Cancels what a close leaves behind. A stop goes only when the exchange shows that nothing is open any more. */
-  async function sweep({ orders }: Extract<Step, { do: 'sweep' }>, { market: { symbol }, owner }: Facts, note: Note): Promise<Sent> {
+  async function sweep({ orders, whole }: Extract<Step, { do: 'sweep' }>, { market: { symbol }, owner }: Facts, note: Note): Promise<Sent> {
     const nothing: Sent = { is: 'taken', filled: '0', price: null, ids: [], parts: [] };
     for (let look = 0; look < 4; look += 1) {
       if (look > 0) await new Promise((resolve) => setTimeout(resolve, 700));
       const now = await read(symbol);
       if (!now.ok) continue;
       const open = positionIn(now.facts) !== null;
-      if (open && orders === 'keep' && look < 3) continue;
+      if (open && whole && look < 3) continue;
       const entries = orders === 'cancel' ? now.facts.orders.filter((o) => o.symbol === symbol && !o.reduceOnly) : [];
       const gone = [...entries, ...(open ? [] : leftovers(now.facts))].map((o) => o.venueClientOrderId).filter((id) => id !== null);
       if (gone.length === 0) return nothing;
@@ -512,10 +523,16 @@ export function createOrders(deps: OrdersDeps) {
     };
   }
 
-  async function sendOrder({ intent, together, words }: Extract<Step, { do: 'order' }>, facts: Facts, note: Note): Promise<Sent> {
+  async function sendOrder(
+    { intent, together, words }: Extract<Step, { do: 'order' }>,
+    facts: Facts,
+    note: Note,
+    judgedAt: string | null,
+  ): Promise<Sent> {
     const { owner } = facts;
     const sentAt = Date.now();
     const result = await actions.run(together?.intent ?? intent, {
+      ...(judgedAt ? { reviewedAt: judgedAt } : {}),
       onSigned: () => {
         const key = together?.intent.actionKey ?? intent.clientOrderKey;
         note({ by: 'order', id: together?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey), key });

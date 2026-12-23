@@ -28,7 +28,7 @@ type Ask = { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' };
 /** An exchange with our service in front of it: every order it holds, and what the way back to the browser does. */
 function world() {
   const held = new Map<string, { id: string; intent: Intent; stop: string | null }>();
-  const prepared = new Map<string, { intent: Intent; signed: boolean; withdrawn: boolean; accepted: boolean }>();
+  const prepared = new Map<string, { intent: Intent; reviewedAt?: string; signed: number | null; withdrawn: boolean; accepted: boolean }>();
   const box = new Map<string, string>();
   const state = {
     submits: 0,
@@ -41,7 +41,12 @@ function world() {
     exitsWithEntry: true,
     stopRefused: false,
     preview: null as null | { code: string; message: string },
+    /** The exchange takes everything but an order. */
+    noOrders: false,
     position: null as null | { side: 'long' | 'short'; size: string },
+    /** How often the exchange still shows a position that was just closed. Its stop rests until somebody cancels it. */
+    slow: 0,
+    closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
   const stamp = (at = Date.now()) => new Date(at).toISOString();
@@ -73,6 +78,7 @@ function world() {
     row.accepted = true;
     const [entry, ...exits] = legsOf(row.intent);
     held.set(key, { id: key, intent: entry, stop: state.stopRefused ? null : (exits[0]?.trigger?.price ?? null) });
+    if (entry.reduceOnly && state.slow > 0) state.closed = state.position;
     if (entry.kind === 'place_order' && entry.type === 'market')
       state.position = entry.reduceOnly ? null : { side: entry.side === 'buy' ? 'long' : 'short', size: entry.amount };
   };
@@ -125,13 +131,14 @@ function world() {
         slippageCapBps: { known: true, value: '50' },
       }),
     ),
-    positions: read(() =>
-      state.position
+    positions: read(() => {
+      const open = state.position ?? (state.closed && state.slow-- > 0 ? state.closed : null);
+      return open
         ? [
             {
               symbol: 'ETH-PERP',
-              side: state.position.side,
-              size: state.position.size,
+              side: open.side,
+              size: open.size,
               entryPrice: '3000',
               markPrice: '3000',
               liquidationPrice: { known: false },
@@ -141,10 +148,10 @@ function world() {
               margin: '100',
             },
           ]
-        : [],
-    ),
+        : [];
+    }),
     openOrders: read(() =>
-      state.position
+      state.position || state.closed
         ? [...held.values()].flatMap(({ id, intent, stop }) =>
             stop
               ? [
@@ -172,21 +179,21 @@ function world() {
     leverage: read(() => ({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'cross' })),
     protectionAgent: vi.fn(async () => ok({ approved: true })),
     builderFeeApproval: vi.fn(async () => as('1')),
-    preview: vi.fn(async () => (state.preview ? { ok: false as const, reason: 'refused' as const, ...state.preview } : ok({}))),
+    preview: vi.fn(async () => (state.preview ? { ok: false as const, reason: 'refused' as const, ...state.preview } : as({}))),
     orderByClientId: vi.fn(async (_owner: string, id: string) => {
       if (!state.settle) return lost;
       const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
       return as(row ? orderOf(row.intent) : null);
     }),
-    prepare: vi.fn(async ({ intent, actionKey }: { intent: Intent; actionKey: string }) => {
+    prepare: vi.fn(async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) => {
       const key = intent.actionKey ?? intent.clientOrderKey ?? actionKey;
-      if (!prepared.has(key)) prepared.set(key, { intent, signed: false, withdrawn: false, accepted: false });
+      if (!prepared.has(key)) prepared.set(key, { intent, reviewedAt, signed: null, withdrawn: false, accepted: false });
       const row = prepared.get(key)!;
       const id = intent.clientOrderKey ? idOf(intent.clientOrderKey) : null;
       return ok({
         actionKey: key,
         reused: false,
-        signed: row.signed,
+        signed: row.signed !== null,
         lastOutcome: null,
         prepared: {
           digest: `0x${key}`,
@@ -210,7 +217,30 @@ function world() {
             asOf: stamp(),
           },
         });
-      row.signed = true;
+      // The service's own rule: the same order, signed after this review was opened, isn't sent again.
+      const asks = (intent: Intent) =>
+        JSON.stringify(
+          legsOf(intent)
+            .slice(0, 1)
+            .map((o) => [o.kind, o.side, o.type, o.amount, o.reduceOnly]),
+        );
+      const since = row.reviewedAt ? Date.parse(row.reviewedAt) : Infinity;
+      if (
+        [...prepared.values()].some(
+          (one) => one !== row && one.signed !== null && one.signed >= since && asks(one.intent) === asks(row.intent),
+        )
+      )
+        return {
+          ok: false as const,
+          reason: 'refused' as const,
+          code: 'trade.venue_same_order_sent',
+          message: 'This same order was already sent.',
+        };
+      row.signed ??= Date.now();
+      if (state.noOrders && legsOf(row.intent)[0].kind === 'place_order')
+        return ok({
+          outcome: { definite: true, accepted: false, refusal: { venueId: 'sim', code: 'bad', detail: 'not today' }, asOf: stamp() },
+        });
       if (state.way === 'exchange silent') return lost;
       apply(key);
       return state.way === 'cut after' ? lost : ok({ outcome: answer(key) });
@@ -221,7 +251,7 @@ function world() {
       if (record.name !== 'trade.venueAction.settle') return ok({ today: null, cooling: null });
       if (!state.settle) return lost;
       const row = prepared.get(input.actionKey)!;
-      if (!row.signed) {
+      if (row.signed === null) {
         row.withdrawn = true;
         return ok({ state: 'never_sent', detail: null });
       }
@@ -292,6 +322,21 @@ function world() {
     }) as never;
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
   const tab = (over: Partial<OrdersDeps> = {}) => createOrders({ ...deps(), ...over });
+  /** The same person on another device: nothing is shared at all but the account. */
+  const device = () => {
+    const kept = new Map<string, string>();
+    const own = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+      key: (i: number) => [...kept.keys()][i] ?? null,
+      get length() {
+        return kept.size;
+      },
+    };
+    const alone = { request: (_name: string, a: Turn | Ask, b?: Turn) => (b ?? (a as Turn))({ name: 'own' }) };
+    return tab({ box: own, locks: alone } as never);
+  };
   /** Today's desk in the same browser, with its own way to send and the same memory. */
   const desk = () => {
     vi.stubGlobal('navigator', { locks });
@@ -299,7 +344,7 @@ function world() {
     const actions = createVenueActions(acting as never, memory);
     return { press: (draft: string) => actions.run(deskBuy(draft)) };
   };
-  return { state, held, market, venue, api, box, tab, desk };
+  return { state, held, market, venue, api, box, tab, device, desk };
 }
 let idOf: (key: string) => string;
 
@@ -370,6 +415,20 @@ describe('one confirmation is one order', () => {
     expect(results).toEqual(['accepted', 'refused']);
     expect(await b.send(three)).toMatchObject({ result: 'refused', code: 'next.turn_passed' });
     expect(w.state.submits).toBe(1);
+  });
+
+  // Catches: an order without the time of its review, which our service then can't tell from one that is wanted twice.
+  it('sends one order when two devices confirm the same at once, and another after a new review', async () => {
+    const w = world();
+    const [a, b] = [w.device(), w.device()];
+    const [one, two] = [await reviewed(a), await reviewed(b)];
+    const answers = await Promise.all([a.send(one), b.send(two)]);
+    expect(answers.map((answer) => answer.result).sort()).toEqual(['accepted', 'refused']);
+    expect(answers.find((answer) => answer.result === 'refused')).toMatchObject({ code: 'trade.venue_same_order_sent' });
+    expect(w.held.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await b.send(await reviewed(b))).toMatchObject({ result: 'accepted' });
+    expect(w.held.size).toBe(2);
   });
 
   it('sends nothing that no review made: a copy, a changed copy, an invented one', async () => {
@@ -675,6 +734,30 @@ describe('a close', () => {
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect([...w.held.values()].at(-1)).toMatchObject({ intent: { reduceOnly: true, side: 'sell', amount: '0.25' } });
   });
+
+  // Catches: a stop left behind, because the exchange still showed the position at the first look.
+  it.each(['cancel', 'keep'] as const)('takes its stop with it when the exchange is slow to show that it closed (%s)', async (orders) => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const made = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market', orders });
+    w.state.slow = 2;
+    const sent = tab.send(made);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await sent).toMatchObject({ result: 'accepted' });
+    expect(w.venue.prepare.mock.calls.map(([asked]) => asked.intent.kind)).toEqual(['place_orders', 'place_order', 'cancel_orders']);
+  });
+});
+
+// Catches: "accepted" over an order that the exchange refused, because the leverage before it was taken.
+it('never calls an order accepted that was refused, and tells what went through before it', async () => {
+  const w = world();
+  const tab = w.tab();
+  w.state.noOrders = true;
+  const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
+  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10x/) });
+  expect(w.state.submits).toBe(2);
+  expect(w.state.position).toBeNull();
 });
 
 // The invariant: whatever is pressed, in whatever tab, with the way back cut at random, the exchange never holds more
