@@ -1,10 +1,12 @@
 import { drawsSpark, venueSpark, MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
 import { useMemo, useState } from 'react';
 import { HistoryChart } from '../../../../shared/HistoryChart';
+import { PaneChart } from '../../../../shared/PaneChart';
 import { ChipGroup, Coin, Figures, Icon, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
 import { usePreferences } from '../../../../shared/preferences';
 import { dates } from '../../../../data/dates';
 import { num } from '../../../../data/figures';
+import { useVenueSpan } from '../../../../data/venue-day';
 import { useSession } from '../../../session';
 import { marketsCopy, phoneAssetName } from './copy';
 import { direction, isHiddenPath, marketName } from './deps';
@@ -14,6 +16,8 @@ import {
   baseName,
   bitcoinFirst,
   byVolume,
+  coinPageOf,
+  coinTarget,
   displayName,
   entryTarget,
   fundingText,
@@ -90,7 +94,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
                       </span>
                     ) : undefined
                   }
-                  href={entryTarget(entry, mode, isHiddenPath, signedIn) ?? undefined}
+                  href={coinTarget(entry, mode, isHiddenPath, signedIn) ?? undefined}
                 />
               );
             })}
@@ -124,10 +128,7 @@ function FeaturedMarket({
   const pair = displayName(hero);
   const base = baseName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
-  const details =
-    signedIn && !isPerp(hero) && market.venue && !isHiddenPath('/coin/:asset') && (market.quote === 'USDC' || market.quote === 'USDT')
-      ? '/coin/' + encodeURIComponent(market.base) + '?quote=' + encodeURIComponent(market.quote)
-      : null;
+  const details = !signedIn || (!isPerp(hero) && market.venue) ? coinPageOf(hero, isHiddenPath) : null;
   const identity = (
     <>
       <Coin asset={market.base} large />
@@ -160,6 +161,11 @@ function FeaturedMarket({
       : { value, tick: '#' + (index + 1), at: `${index + 1} / ${samples.length}` };
   });
   const chartLabel = t('{pair}, last 24 hours', { pair });
+  const fine = useVenueSpan(readsVenueDay(hero) ? market.symbol : null, '1d');
+  const change = direction(ticker?.changePct24h);
+  const baselineOf = (bars: Parameters<typeof marketDirection>[0]) =>
+    marketDirection(bars, change === 'up' ? 'gain' : change === 'down' ? 'loss' : 'flat', { requireTimed: true, requireOpen: true })
+      .baseline;
   const stats: Array<[string, string]> = [
     [t('24h high'), num.marketPrice(market, ticker?.high24h)],
     [t('24h low'), num.marketPrice(market, ticker?.low24h)],
@@ -205,19 +211,25 @@ function FeaturedMarket({
       <div>
         <Pct value={ticker?.changePct24h} /> <span className="app-label app-t2">{t('in 24h')}</span>
       </div>
-      {points.length > 0 ? (
+      {fine.status === 'ready' ? (
+        <div className="app-history">
+          <PaneChart
+            key={market.symbol}
+            candles={fine.data}
+            asOf={fine.asOf}
+            span="1d"
+            market={market}
+            label={chartLabel}
+            baseline={baselineOf(fine.data.map((c) => ({ value: c.closePrice, open: c.openPrice, time: Date.parse(c.openAt) })))}
+          />
+        </div>
+      ) : points.length > 0 ? (
         <div className="app-history">
           <HistoryChart
             key={market.symbol}
             points={points}
             kind="market"
-            baseline={
-              marketDirection(
-                points,
-                direction(ticker?.changePct24h) === 'up' ? 'gain' : direction(ticker?.changePct24h) === 'down' ? 'loss' : 'flat',
-                { requireTimed: true, requireOpen: true },
-              ).baseline
-            }
+            baseline={baselineOf(points)}
             asset={base}
             quote={market.quote}
             tickSize={market.tickSize}

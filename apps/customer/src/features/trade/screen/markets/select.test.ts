@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { num } from '../../../../data/figures';
 import type { MarketData, TickerRow } from './deps';
 import {
+  coinTarget,
   entriesFor,
   fundingText,
   interestText,
@@ -92,6 +93,22 @@ describe('marketTarget', () => {
   it('a limit-only venue USDC market opens its spot desk, signed in or out', () => {
     const zoned = market('XRSK', 'USDC', { symbol: 'XRSK-USDC', venue: true, limitOnly: true });
     for (const signedIn of [true, false]) expect(marketTarget(zoned, 'simple', () => false, signedIn)).toBe('/trade/spot/XRSK-USDC');
+  });
+});
+
+describe('coinTarget', () => {
+  // Catches: a visitor pressing a coin on Markets landing on the trading desk instead of the coin's own page (#16700); both are valid paths, so no type sees it.
+  it("opens a coin's own page for a visitor, while a signed-in row and pro mode keep the desk", () => {
+    const btc = {
+      market: market('BTC', 'USDC', { symbol: 'BTC-PERP', venue: true }),
+      ticker: undefined,
+      perp: { maxLeverage: '40', funding1h: null, openInterest: null },
+    };
+    const purr = { market: market('PURR', 'USDC', { symbol: 'PURR-USDC', venue: true }), ticker: undefined };
+    expect(coinTarget(btc, 'simple', () => false, false)).toBe('/coin/BTC');
+    expect(coinTarget(purr, 'simple', () => false, false)).toBe('/coin/PURR?quote=USDC');
+    expect(coinTarget(btc, 'simple', () => false, true)).toBe('/trade/futures/BTC-PERP');
+    expect(coinTarget(btc, 'pro', () => false, false)).toBe('/trade/futures/BTC-PERP');
   });
 });
 

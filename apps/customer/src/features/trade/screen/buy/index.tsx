@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
+import { coinOptions } from './order-plan';
 import { VenueTradeChecking, VenueTradeRoom } from '../venue-trade/VenueTrade';
 import { YourOrders } from './YourOrders';
 import { BuyPrices } from './BuyPrices';
@@ -11,6 +12,7 @@ import { SheetStateFrame } from './BuyTicket';
 import { DeskPage, TradePageHead } from '../sheet-page';
 import { venueTradeCopy } from '../venue-trade/copy';
 import { useBusiestCoin, VisitorAside, VisitorDesk } from '../venue-trade/VisitorDesk';
+import { VisitorPrice } from '../venue-trade/VisitorCoin';
 import { useWhenSet } from '../../../../shared/outside';
 import { useFormMarkets } from '../../../../data';
 import { useAppProduct } from '@intafaced/ui/app';
@@ -19,7 +21,7 @@ import type { ScreenProps } from '../../../../app/screen-types';
 function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell' } {
   const query = new URLSearchParams(search);
   const asset = query.get('asset')?.trim().toUpperCase() ?? '';
-  return { asset: /^[A-Z0-9]{2,12}$/.test(asset) ? asset : null, side: query.get('side') === 'sell' ? 'sell' : 'buy' };
+  return { asset: /^[A-Z0-9]{1,12}$/.test(asset) ? asset : null, side: query.get('side') === 'sell' ? 'sell' : 'buy' };
 }
 
 export default function TradeBuyScreen({ search }: ScreenProps) {
@@ -81,8 +83,20 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
     setJump((now) => ({ asset: base, turn: now.turn + 1 }));
   };
   const lead = useBusiestCoin(form);
-  useWhenSet(desktop && visiting && picked === null ? lead : null, pick);
-  const card = <BuyCard look="app" initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />;
+  const first = form.markets.status === 'ready' ? (coinOptions(form.markets.data)[0]?.base ?? null) : null;
+  // `pick` draws the card again, which would empty an amount typed before the busiest coin was known
+  useWhenSet(visiting && picked === null ? lead : null, (base) => (base === first ? setPicked(base) : pick(base)));
+  const card = (
+    <BuyCard
+      key={jump.turn}
+      look="app"
+      initialAsset={jump.asset}
+      initialSide={side}
+      onAssetChange={setPicked}
+      onSideChange={setSide}
+      lead={visiting ? lead : null}
+    />
+  );
   if (desktop)
     return (
       <div data-testid="if-buy">
@@ -95,17 +109,7 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
             action={history}
             label={selling ? t('Sell crypto') : t('Buy crypto')}
             formLabel={t('Trade')}
-            form={
-              <BuyCard
-                key={jump.turn}
-                look="app"
-                initialAsset={jump.asset}
-                initialSide={side}
-                onAssetChange={setPicked}
-                onSideChange={setSide}
-                lead={visiting ? lead : null}
-              />
-            }
+            form={card}
             aside={visiting ? <VisitorAside chosen={picked} side={side} /> : undefined}
           >
             <EmailProofNotice />
@@ -130,6 +134,7 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
           action={history}
         />
         <EmailProofNotice />
+        {visiting ? <VisitorPrice base={picked ?? first} /> : null}
         <div data-testid="buy-desk" className="app-tradepage">
           {card}
           <div className="app-tradepage__side">

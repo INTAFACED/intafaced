@@ -74,6 +74,7 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
     venueMarket('SOL-PERP', 'SOL', 'perpetual'),
     venueMarket('HYPE-PERP', 'HYPE', 'perpetual'),
     venueMarket('xyz:GOLD-PERP', 'xyz:GOLD', 'perpetual'),
+    venueMarket('xyz:NVDA-PERP', 'xyz:NVDA', 'perpetual'),
     venueMarket('ARB-PERP', 'ARB', 'perpetual'),
     venueMarket('AVAX-USDC', 'AVAX', 'spot'),
   ];
@@ -550,6 +551,24 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(widgets()?.textContent).not.toMatch(/44,041|443\.42/);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
   });
+  // Catches: the row that opens a share's activity naming it by the exchange's code ("xyz:NVDA"), or filtering on that code, which no trade is kept under.
+  it('names the share in its activity row and filters on the coin its trades carry (#16708)', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', ctrlKey: true });
+    await typeInFinder('nvidia');
+    const row = () => dialog()!.querySelector<HTMLElement>('[role="option"][aria-label="Activity, filtered to NVIDIA"]');
+    await vi.waitFor(() => expect(row()).not.toBeNull());
+    expect(dialog()!.textContent).not.toContain('xyz:');
+    await act(async () => row()!.click());
+    expect(window.location.pathname + window.location.search).toBe('/money/activity?asset=NVDA');
+  });
+
   // Catches: a trade made on the exchange that Money > Activity lists but the search window can't find or open, or a masked result told by the search.
   it('finds a past trade by its own words from another screen and opens that trade (#16669)', async () => {
     installClosedTrade();

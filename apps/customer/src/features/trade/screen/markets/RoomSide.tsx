@@ -19,6 +19,7 @@ import { permille, premiumOf, yearlyFunding, type AssetFacts } from './room-mode
 import { placed } from './RoomTable';
 import {
   baseName,
+  coinTarget,
   displayName,
   entryTarget,
   fundingPlaces,
@@ -156,7 +157,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
 function Facts({ entry, entries, signedIn }: { entry: Entry; entries: readonly Entry[]; signedIn: boolean }) {
   const { t } = marketsCopy.useCopy();
   const { market, ticker, perp } = entry;
-  const target = entryTarget(entry, 'simple', isHiddenPath, signedIn);
+  const target = (isPerp(entry) ? entryTarget : coinTarget)(entry, 'simple', isHiddenPath, signedIn);
   const siblings = entries.filter((e) => e.market.base === market.base && e.market.orderable);
   const oneQuote = siblings.every((e) => e.market.quote === market.quote) ? market.quote : null;
   const spot = siblings.find((e) => !isPerp(e) && e.market.quote === 'USDC') ?? siblings.find((e) => !isPerp(e));

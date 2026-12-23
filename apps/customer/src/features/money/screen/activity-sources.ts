@@ -2,6 +2,7 @@ import { formatUnits } from 'viem';
 import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
+import { marketName } from '../../../data/market-name';
 import { collateralPar } from './standing';
 import type { LineType } from './activity-filter';
 
@@ -216,7 +217,7 @@ function trimZeros(decimal: string): string {
 }
 
 function sides(symbol: string, feeAsset: string): { base: string; quote: string } {
-  const [base, quote] = symbol.split('-');
+  const [base, quote] = marketName(symbol).split('-');
   if (!base) return { base: symbol, quote: feeAsset };
   return { base, quote: !quote || quote === 'PERP' ? feeAsset : quote };
 }
@@ -367,7 +368,7 @@ export function perpFillOf(line: SourceLine): PerpFill | null {
           ? { amount: abs(fee), asset: feeAsset, up: fee < 0n }
           : null;
   return {
-    market: detail.records[0]!.market,
+    market: marketName(detail.records[0]!.market),
     move: unbroken ? move : null,
     closing,
     result: closing && known ? signedText(result) : null,

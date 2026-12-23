@@ -7,6 +7,7 @@ import {
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
+  venueMarketRow,
   venueModeOf,
   type VenueMarketState,
   type VenueModeKey,
@@ -14,7 +15,7 @@ import {
 } from '../../../data/venue-market-states';
 import { compareDecimal, dec, str, sumOf } from '../../../data/decimal';
 import { num } from '../../../data/figures';
-import { marketName } from '../../../data/market-name';
+import { marketName, marketVenue } from '../../../data/market-name';
 import { NO_FIGURE } from '../../../shared/money';
 import type { Loadable } from '../../../data/types';
 import { isHiddenPath } from '../../../app/feature-registry';
@@ -47,6 +48,9 @@ export function useLiveMarkets() {
 }
 
 export type LiveMarkets = ReturnType<typeof useLiveMarkets>;
+
+/** A market that isn't open, or that another venue lists, has no coin page: only the desk shows it. */
+const hasCoinPage = (market: VenueMarketState) => venueMarketRow(market).orderable && marketVenue(market.symbol) === null;
 
 function failed(load: Loadable<unknown>): boolean {
   return load.status === 'error' || load.status === 'refused';
@@ -190,9 +194,9 @@ export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; r
                 <th scope="row">
                   <a
                     href={
-                      perp && !isHiddenPath('/trade/futures')
+                      perp && !isHiddenPath('/trade/futures') && !hasCoinPage(market)
                         ? `/trade/futures/${encodeURIComponent(market.symbol)}`
-                        : coinHref(market.baseAsset, false)
+                        : coinHref(market.baseAsset)
                     }
                   >
                     <Coin asset={market.baseAsset} />

@@ -6,7 +6,15 @@ import type { Entry } from './select';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const reads = vi.hoisted(() => ({ days: { status: 'loading' } as unknown, spot: { status: 'empty' } as unknown }));
+const reads = vi.hoisted(() => ({
+  days: { status: 'loading' } as unknown,
+  spot: { status: 'empty' } as unknown,
+  fine: { status: 'loading' } as unknown,
+}));
+vi.mock('../../../../data/venue-day', async (original) => ({
+  ...(await original<object>()),
+  useVenueSpan: (symbol: string | null) => (symbol === null ? { status: 'empty' } : reads.fine),
+}));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
   const asked = (read: unknown, symbols: readonly string[]) => {
@@ -78,6 +86,7 @@ const expectTrade = (base: string) => {
 beforeEach(() => {
   reads.days = { status: 'loading' };
   reads.spot = { status: 'empty' };
+  reads.fine = { status: 'loading' };
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -277,4 +286,34 @@ it('draws a row chart as one whole line, level where nobody traded, and none fro
   expect(path()).toBe('M0 92L500 50L1000 8');
   show({ opensAt: [hr(0), hr(5)], closes: [null, '3'] });
   expect(host.querySelector('[data-testid="mkt-mover"] .app-spark, [data-testid="mkt-mover"] [role="img"]')).toBeNull();
+});
+
+// Catches: the board's chart keeping only the hourly closes, which hide a move that came and went inside an hour (#16715).
+it('draws the day by five minutes once that is read, and the hours until then', () => {
+  const start = Date.UTC(2026, 11, 14);
+  const bar = (minutes: number, close: string) => ({
+    openAt: new Date(start + minutes * 60_000).toISOString(),
+    openPrice: '100',
+    highPrice: close,
+    lowPrice: '100',
+    closePrice: close,
+    baseVolume: '1',
+  });
+  const hours = [bar(0, '100'), bar(60, '100')];
+  reads.days = {
+    status: 'ready',
+    asOf: 1,
+    data: { 'BTC-PERP': { candles: hours, opensAt: hours.map((h) => h.openAt), closes: ['100', '100'], high: '103', low: '100' } },
+  };
+  const rows = () => host.querySelectorAll('[data-testid="mkt-hero"] tbody th').length;
+  const chart = () => host.querySelector('[data-testid="mkt-hero"] .app-history')?.textContent;
+  draw(perp('BTC', '100'));
+  expect(chart()).toContain('1h close');
+  expect(rows()).toBe(2);
+  const fine = Array.from({ length: 24 }, (_, i) => bar(i * 5, i === 6 ? '103' : '100'));
+  reads.fine = { status: 'ready', asOf: start + 23 * 5 * 60_000, data: fine };
+  draw(perp('BTC', '100'));
+  expect(chart()).toContain('5m close');
+  expect(rows()).toBe(24);
+  expect(chart()).toContain('103.0 USDC');
 });

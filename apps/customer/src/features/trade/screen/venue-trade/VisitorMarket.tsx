@@ -2,17 +2,16 @@ import { useState, type CSSProperties } from 'react';
 import { ChipGroup, Coin, Pairs, Pane, PaneEmpty, Skel, Stats, type Pair, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/visitor.css';
 import { dates, marketName, num, type MarketRow } from '../../../../data';
-import { useVenueDays, useVenueYear } from '../../../../data/venue-day';
+import { useVenueDays, useVenueSpan, type VenueSpan } from '../../../../data/venue-day';
 import { useVenueMarketStates, useVenueTickers, type VenueMarketState } from '../../../../data/venue-market-states';
 import { useVenuePublicBook } from '../../../../data/venue-public-book';
-import { HistoryChart } from '../../../../shared/HistoryChart';
+import { PaneChart } from '../../../../shared/PaneChart';
 import { usePreferences } from '../../../../shared/preferences';
 import { venueTradeCopy } from './copy';
 import { visitorCopy } from './visitor-copy';
 import { depthShares, moveShare, spreadShare, walkBook, type BookLevel } from './visitor-math';
 
-type Span = 'day' | 'month' | 'year';
-type Point = { openAt: string; closePrice: string };
+type Span = Extract<VenueSpan, '1d' | '30d' | '1y'>;
 type Depth = CSSProperties & Record<'--vm-depth', string>;
 
 const BOOK_ROWS = 8;
@@ -70,7 +69,7 @@ export function MarketStrip({ market }: { market: MarketRow }) {
 
 export function PriceHistory({ market, facts = true }: { market: MarketRow; facts?: boolean }) {
   const { t } = venueTradeCopy.useCopy();
-  const [span, setSpan] = useState<Span>('day');
+  const [span, setSpan] = useState<Span>('1d');
   const asset = marketName(market.base);
   return (
     <Pane
@@ -83,64 +82,25 @@ export function PriceHistory({ market, facts = true }: { market: MarketRow; fact
           chosen={span}
           onChoose={setSpan}
           options={[
-            { id: 'day', label: t('24 h') },
-            { id: 'month', label: t('30 days') },
-            { id: 'year', label: t('1 year') },
+            { id: '1d', label: t('24 h') },
+            { id: '30d', label: t('30 days') },
+            { id: '1y', label: t('1 year') },
           ]}
         />
       }
     >
       <div className="vm-chart">
-        {span === 'day' ? (
-          <DayLine market={market} asset={asset} facts={facts} />
-        ) : (
-          <LongLine market={market} asset={asset} span={span} facts={facts} />
-        )}
+        <Line market={market} asset={asset} span={span} facts={facts} />
       </div>
     </Pane>
   );
 }
 
-function DayLine({ market, asset, facts }: { market: MarketRow; asset: string; facts: boolean }) {
-  const read = useVenueDays([market.symbol]);
-  const candles = read.status === 'ready' ? (read.data[market.symbol]?.candles ?? []) : [];
-  return <Line market={market} asset={asset} span="day" points={candles} reading={read.status === 'loading'} facts={facts} />;
-}
-
-function LongLine({ market, asset, span, facts }: { market: MarketRow; asset: string; span: 'month' | 'year'; facts: boolean }) {
-  const read = useVenueYear(market.symbol);
-  const candles = read.status === 'ready' ? read.data : [];
-  return (
-    <Line
-      market={market}
-      asset={asset}
-      span={span}
-      points={span === 'month' ? candles.slice(-30) : candles}
-      reading={read.status === 'loading'}
-      facts={facts}
-    />
-  );
-}
-
-function Line({
-  market,
-  asset,
-  span,
-  points,
-  reading,
-  facts,
-}: {
-  market: MarketRow;
-  asset: string;
-  span: Span;
-  points: readonly Point[];
-  reading: boolean;
-  facts: boolean;
-}) {
+function Line({ market, asset, span, facts }: { market: MarketRow; asset: string; span: Span; facts: boolean }) {
   const { t } = venueTradeCopy.useCopy();
-  const { timeZone } = usePreferences();
-  if (reading) return <Skel rows={4} label={t('Price of', { asset })} />;
-  if (points.length < 2)
+  const read = useVenueSpan(market.symbol, span);
+  if (read.status === 'loading') return <Skel rows={4} label={t('Price of', { asset })} />;
+  if (read.status !== 'ready')
     return (
       <div className="vm-nohistory">
         <PaneEmpty>{t('No price history', { asset })}</PaneEmpty>
@@ -148,27 +108,21 @@ function Line({
       </div>
     );
   return (
-    <HistoryChart
-      key={span}
-      kind="market"
-      quote={market.quote}
-      tickSize={market.tickSize}
-      label={t(span === 'day' ? 'Price over a day' : span === 'month' ? 'Price over a month' : 'Price over a year', { asset })}
-      points={points.map((p) => ({
-        value: p.closePrice,
-        at: dates.stamp(p.openAt, timeZone),
-        time: Date.parse(p.openAt),
-        tick: span === 'day' ? dates.clock(p.openAt, timeZone, { bare: true }) : dates.day(p.openAt, timeZone),
-      }))}
+    <PaneChart
+      candles={read.data}
+      asOf={read.asOf}
+      span={span}
+      market={market}
+      label={t(span === '1d' ? 'Price over a day' : span === '30d' ? 'Price over a month' : 'Price over a year', { asset })}
     />
   );
 }
 
-function MarketFacts({ market }: { market: MarketRow }) {
+export function useMarketFacts(market: MarketRow): Pair[] {
   const { t } = visitorCopy.useCopy();
   const { timeZone } = usePreferences();
   const perp = market.symbol.endsWith('-PERP');
-  const items: Pair[] = [
+  return [
     { key: 'pair', label: t('Pair'), value: marketName(market.symbol) },
     { key: 'kind', label: t('Kind'), value: t(perp ? 'Kind perp' : 'Kind spot') },
     { key: 'quote', label: t('Priced in'), value: market.quote },
@@ -186,7 +140,11 @@ function MarketFacts({ market }: { market: MarketRow }) {
     },
     { key: 'listed', label: t('Listed since'), value: market.listedAt ? dates.day(market.listedAt, timeZone) : t('Not reported') },
   ];
-  return <Pairs items={items} label={t('Known', { pair: marketName(market.symbol) })} />;
+}
+
+function MarketFacts({ market }: { market: MarketRow }) {
+  const { t } = visitorCopy.useCopy();
+  return <Pairs items={useMarketFacts(market)} label={t('Known', { pair: marketName(market.symbol) })} />;
 }
 
 export function FactsPane({ market }: { market: MarketRow }) {
@@ -260,20 +218,23 @@ export function CostLadder({ market, side, compact = false }: { market: MarketRo
   const base = marketName(market.base);
   const book = read.status === 'ready' ? read.data.value : null;
   const levels = book ? (side === 'buy' ? book.asks : book.bids) : [];
+  // a future is an order of a size: nobody pays the whole amount or receives the coin
+  const perp = market.symbol.endsWith('-PERP');
+  const title = t(perp ? 'Future cost' : side === 'buy' ? 'Buy cost' : 'Sell cost');
   return (
-    <Pane flush title={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} sub={t(compact ? 'Cost sub short' : 'Cost sub')} testId="visitor-cost">
+    <Pane flush title={title} sub={t(compact ? 'Cost sub short' : 'Cost sub')} testId="visitor-cost">
       {read.status === 'loading' ? (
-        <Skel rows={4} label={t(side === 'buy' ? 'Buy cost' : 'Sell cost')} />
+        <Skel rows={4} label={title} />
       ) : !book ? (
         <PaneEmpty>{t('Book unread')}</PaneEmpty>
       ) : levels.length === 0 ? (
         <PaneEmpty>{t('Book empty')}</PaneEmpty>
       ) : (
-        <table className="app-table vm-table" aria-label={t(side === 'buy' ? 'Buy cost' : 'Sell cost')}>
+        <table className="app-table vm-table" aria-label={title}>
           <thead>
             <tr>
-              <th scope="col">{t(side === 'buy' ? 'You pay' : 'You sell for', { asset: market.quote })}</th>
-              <th scope="col">{t(side === 'buy' ? 'You get' : 'You give', { asset: base })}</th>
+              <th scope="col">{t(perp ? 'Order in' : side === 'buy' ? 'You pay' : 'You sell for', { asset: market.quote })}</th>
+              <th scope="col">{t(perp ? 'Size in' : side === 'buy' ? 'You get' : 'You give', { asset: base })}</th>
               {compact ? null : <th scope="col">{t('Average in', { asset: market.quote })}</th>}
               <th scope="col">{t('Off best')}</th>
             </tr>

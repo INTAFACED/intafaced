@@ -7,6 +7,7 @@ import { useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useTicker as useTickerRow } from './deps';
 import { DeskTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { BookPanel, STALE_BOOK_MS, Tape, type BookPick } from './OrderBook';
 import { ArrangeBar, ArrangeChrome, DeskLayoutMenu, dropTarget, useDeskLayout } from './DeskLayout';
 import { isUntouched, type WidgetId } from './workspace';
@@ -401,11 +402,14 @@ export default function TradeDeskScreen(props: ScreenProps) {
 }
 
 function PublicDeskScreen(props: ScreenProps) {
-  const { markets, venue } = useFormMarkets();
+  const desktop = useAppProduct() === 'desktop';
+  const form = useFormMarkets();
+  const { markets } = form;
+  const venue = desktop && form.venue;
   const pair = normalizePair(props.params.pair ?? defaultDeskPair);
   if (venue && markets.status === 'loading') return <DeskSkeleton />;
   const market = venue && markets.status === 'ready' ? markets.data.find((m) => normalizePair(m.symbol) === pair) : undefined;
-  return market ? <VisitorSpotDesk market={market} signIn={signInHref()} /> : <TodayDeskScreen {...props} />;
+  return market ? <VisitorSpotDesk market={market} /> : <TodayDeskScreen {...props} />;
 }
 
 /** Without a sign-in this desk lists only our own markets, so a coin the venue lists asks for one. */

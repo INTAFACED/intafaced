@@ -35,6 +35,7 @@ describe('tabs', () => {
   it('reads ?asset= as an upper-case coin, and nothing or blank as no filter', () => {
     expect(assetFromSearch('?tab=trades&asset=BTC')).toBe('BTC');
     expect(assetFromSearch('?asset=eth')).toBe('ETH');
+    expect(assetFromSearch('?asset=xyz%3ANVDA'), 'the coin its trades are kept under, without the exchange’s code').toBe('NVDA');
     expect(assetFromSearch('?asset=')).toBeNull();
     expect(assetFromSearch('?asset=%20')).toBeNull();
     expect(assetFromSearch('?tab=all')).toBeNull();

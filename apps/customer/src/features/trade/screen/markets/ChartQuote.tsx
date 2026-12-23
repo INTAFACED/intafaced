@@ -48,7 +48,7 @@ export function ChartQuote({ symbol }: { symbol: string }) {
       : []),
   ];
   return (
-    <section className="mk-strip" aria-label={t('Market {pair}', { pair: symbol })} data-testid="cw-quote">
+    <section className="mk-strip" aria-label={t('Market {pair}', { pair: marketName(symbol) })} data-testid="cw-quote">
       <Coin asset={market.base} />
       <b className="mk-strip__name">{assetName(marketName(market.base), copy) ?? market.base}</b>
       <span className="app-tag">{perp ? t('Perp') : t('Spot')}</span>
