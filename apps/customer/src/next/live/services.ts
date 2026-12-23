@@ -1,0 +1,203 @@
+import { fetchMe } from '../../data/identity';
+import { defaultPoller } from '../../data/poll';
+import type { DataEnv } from '../../data/queries';
+import type { Source } from '../../data/source';
+import type { Loadable } from '../../data/types';
+import { createEmbeddedWalletApi } from '../../features/protocol/embedded-wallet/embedded-wallet-api';
+import { createWalletConnection } from '../../features/protocol/wallet/connection';
+import { browserStore } from '../../features/protocol/wallet/remembered';
+import { sessionApi } from '../../features/session/session-api';
+import { pageSession } from '../../features/session/page-session';
+import { venueApi, type VenueApi, type VenueUp } from '../../features/trade/venue-api';
+import { publicVenueApi } from '../../features/trade/venue/public-reads';
+import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
+import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { derive, LOADING, type Answer, type Store } from './store';
+
+// ---------------------------------------------------------------- who
+
+/** The one sign-in of this browser: the same cookie, the same tabs and the same rules as the old front. */
+const session = pageSession;
+export const signIn: Store<ReturnType<typeof session.getState>> = { read: session.getState, watch: session.subscribe };
+export const userId = derive((get) => get(signIn).session?.userId ?? null);
+const accessToken = derive((get) => get(signIn).session?.accessToken);
+export const api = derive((get) => sessionApi(session, get(accessToken)));
+
+// ---------------------------------------------------------------- reads
+
+type Failure = Extract<ApiResult<unknown>, { ok: false }>;
+export interface Reading<T> {
+  data: T | null;
+  failure: Failure | null;
+  at: number;
+}
+
+const readings = new Map<string, Store<Reading<unknown>>>();
+
+/**
+ * One read of our services, repeated for as long as somebody watches it. The old front's desk uses the same reads under
+ * the same keys, so both fronts ask the same question in the same way.
+ */
+export function read<T>(
+  key: string,
+  load: (signal: AbortSignal) => Promise<ApiResult<T>>,
+  everyMs: number,
+  live?: LiveRead<T>,
+  retryMs?: number,
+): Store<Reading<T>> {
+  const kept = readings.get(key);
+  if (kept) return kept as Store<Reading<T>>;
+  const one = venueRead(key, load, everyMs, live, retryMs);
+  let made: Reading<T> = { data: null, failure: null, at: 0 };
+  const readingNow = (): Reading<T> => {
+    const { data, failure } = one.getSnapshot();
+    const stamp = clockOf(data as { asOf: string } | null).asOf();
+    const at = stamp ? Math.min(Date.parse(stamp), Date.now()) || Date.now() : 0;
+    if (made.data === data && made.failure === failure && (made.at === at || stamp === null)) return made;
+    return (made = { data, failure, at });
+  };
+  const store: Store<Reading<T>> = {
+    read: readingNow,
+    watch(onChange) {
+      let clock: () => void = () => undefined;
+      let of: unknown;
+      const follow = () => {
+        const { data } = one.getSnapshot();
+        if (data === of) return;
+        of = data;
+        clock();
+        clock = clockOf(data as { asOf: string } | null).watch(onChange);
+      };
+      const stop = one.subscribe(() => {
+        follow();
+        onChange();
+      });
+      follow();
+      return () => {
+        stop();
+        clock();
+      };
+    },
+  };
+  readings.set(key, store);
+  return store;
+}
+
+/** A venue answer (`{ value, asOf }`) as this front counts it. A failed newest read makes the last good one late. */
+export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be read.'): Answer<T> {
+  if (one.data) return { value: one.data.value, at: one.at, ...(one.failure ? { late: true } : {}) };
+  return one.failure ? { missing: 'unread', why: one.failure.message || why } : LOADING;
+}
+
+/** One of the app's shared sources (`data/poll.ts`), which Home and Markets read in the old front. */
+export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store<Answer<T>> {
+  let made: { api: ApiClient; source: Source<T> } | null = null;
+  const own = () => {
+    const now = api.read();
+    if (made?.api !== now) made = { api: now, source: make({ poller: defaultPoller(), api: now, userId: userId.read() }) };
+    return made.source;
+  };
+  const snapshot: Store<Loadable<T>> = {
+    read: () => own().getSnapshot(),
+    watch: (onChange) => own().subscribe(onChange),
+  };
+  return derive((get) => {
+    const one = get(snapshot);
+    if (one.status === 'ready') return { value: one.data, at: one.asOf };
+    return one.status === 'loading' ? LOADING : { missing: 'unread', why };
+  });
+}
+
+// ---------------------------------------------------------------- the venue
+
+const MARKETS_MS = 5_000;
+/** Every market with its rules and figures, as the desk reads it. Only a confirmed person gets it. */
+export const listing = read('venue-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS);
+
+/** What this person must do first before the services show them more than the public market: nothing when null. */
+export const firstStep = derive((get): 'sign-in' | 'verify' | null => {
+  if (get(userId) === null) return 'sign-in';
+  const { data, failure } = get(listing);
+  return !data && failure && isVerifyFirst(failure) ? 'verify' : null;
+});
+export const venue: Store<VenueApi> = derive((get) => (get(firstStep) ? publicVenueApi(get(api)) : venueApi(get(api))));
+
+export const statusRead = (user: string) =>
+  read(
+    `next-venue-status:${user}`,
+    async (signal) => {
+      const now = await venue.read().status(signal);
+      return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+    },
+    60_000,
+    undefined,
+    4_000,
+  );
+/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
+export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {
+  const user = get(userId);
+  if (user === null) return { up: null, closed: null };
+  const { data } = get(statusRead(user));
+  if (!data) return { up: null, closed: null };
+  if (!data.value.enabled) return { up: null, closed: 'Trading is switched off here.' };
+  return data.value.available ? { up: data.value, closed: null } : { up: null, closed: data.value.refusal.detail };
+});
+
+const meRead = (user: string) =>
+  read(
+    `next-me:${user}`,
+    async () => {
+      const me = await fetchMe(api.read());
+      if (me.kind !== 'ok') return { ok: false, reason: 'error', message: 'Your name could not be read.' };
+      return { ok: true, data: { value: me, asOf: new Date().toISOString() } };
+    },
+    300_000,
+    undefined,
+    10_000,
+  );
+export const me = derive((get) => {
+  const user = get(userId);
+  const one = user === null ? null : get(meRead(user)).data?.value;
+  return one && one.userId === user ? one : null;
+});
+
+// ---------------------------------------------------------------- the wallet
+
+/** The wallet this tab signs with: the same connection, remembered in the same place, as in the old front. */
+export const wallet = createWalletConnection(browserStore());
+export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
+
+const madeWallet = (user: string) =>
+  read(
+    `next-made-wallet:${user}`,
+    async (signal) => {
+      const now = await createEmbeddedWalletApi(api.read()).status(signal);
+      return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+    },
+    60_000,
+    undefined,
+    5_000,
+  );
+
+/** The wallet INTAFACED made for this person, with who signs for it. */
+export const made = derive((get) => {
+  const user = get(userId);
+  return user === null ? null : (get(madeWallet(user)).data?.value ?? null);
+});
+
+/**
+ * The address this person trades from: the connected wallet, or else the one made for them. `unknown` while that is
+ * still being read, so that nobody is told they have no positions before we know whose to read.
+ */
+export const owner = derive((get): { address: string | null; from: 'connected' | 'made' | null; unknown: boolean } => {
+  const user = get(userId);
+  if (user === null) return { address: null, from: null, unknown: get(signIn).restoring };
+  const { status, address, chainId } = get(walletNow);
+  const chain = get(venueStatus).up?.chainId ?? null;
+  if (status === 'connected' && address && (chain === null || chain === chainId))
+    return { address: address.toLowerCase(), from: 'connected', unknown: false };
+  const { data } = get(madeWallet(user));
+  const own = data?.value.wallet?.address;
+  if (own) return { address: own.toLowerCase(), from: 'made', unknown: false };
+  return { address: null, from: null, unknown: !data || status === 'restoring' };
+});

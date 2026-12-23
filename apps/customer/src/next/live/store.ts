@@ -1,0 +1,128 @@
+import { share } from '../../shared/same-answer';
+import type { Known, Live, Time } from '../plug';
+
+/** Something that has a value now and says when it changes. `read` returns the same object until then. */
+export interface Store<T> {
+  read(): T;
+  watch(onChange: () => void): () => void;
+}
+
+export type Get = <U>(one: Store<U>) => U;
+
+/**
+ * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
+ * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
+ */
+export function derive<T>(work: (get: Get) => T): Store<T> {
+  let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
+  const watchers = new Set<() => void>();
+  const links = new Map<Store<unknown>, () => void>();
+
+  const read = (): T => {
+    if (made && [...made.from].every(([one, seen]) => one.read() === seen)) return made.value;
+    const from = new Map<Store<unknown>, unknown>();
+    const value = work((one) => {
+      if (!from.has(one)) from.set(one, one.read());
+      return from.get(one) as ReturnType<typeof one.read>;
+    });
+    made = { value: made ? (share(made.value, value) as T) : value, from };
+    if (watchers.size > 0) link(from);
+    return made.value;
+  };
+  const link = (from: ReadonlyMap<Store<unknown>, unknown>) => {
+    // the new ones first: two that share a read keep it going
+    for (const one of from.keys()) if (!links.has(one)) links.set(one, one.watch(changed));
+    for (const [one, unlink] of links)
+      if (!from.has(one)) {
+        links.delete(one);
+        unlink();
+      }
+  };
+  const changed = () => {
+    const before = made?.value;
+    if (watchers.size === 0 || read() === before) return;
+    for (const watcher of watchers) watcher();
+  };
+
+  return {
+    read,
+    watch(onChange) {
+      const own = () => onChange();
+      watchers.add(own);
+      if (watchers.size === 1) {
+        read();
+        if (made) link(made.from);
+      }
+      return () => {
+        watchers.delete(own);
+        if (watchers.size > 0) return;
+        for (const unlink of links.values()) unlink();
+        links.clear();
+      };
+    },
+  };
+}
+
+/** One of a kind for each key, so that everybody who asks for the same market or wallet shares it. */
+export function perKey<T>(make: (key: string) => T): (key: string) => T {
+  const kept = new Map<string, T>();
+  return (key) => {
+    const known = kept.get(key);
+    if (known !== undefined) return known;
+    const one = make(key);
+    kept.set(key, one);
+    return one;
+  };
+}
+
+/** What one reading of the services says. `late`: this is the last good answer, and the newest read failed. */
+export type Answer<T> = { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string };
+
+export const LOADING = { missing: 'loading' } as const;
+export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: boolean } => 'value' in one;
+
+/**
+ * An answer as a screen gets it. Once there was a good one it never goes away because a read is slow or fails: it stays,
+ * as `old`, with the time it was true. `whose` says what it is about (a person's wallet, a market): when that changes,
+ * the last answer was about something else and is gone.
+ */
+export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>): Live<T> {
+  let last: { whose: string; value: T; at: Time } | null = null;
+  return derive<Known<T>>((get) => {
+    const about = whose(get);
+    if (last?.whose !== about) last = null;
+    const now = work(get);
+    if (has(now)) {
+      last = { whose: about, value: now.value, at: now.at };
+      return { is: now.late ? 'old' : 'known', value: now.value, at: now.at };
+    }
+    if (last) return { is: 'old', value: last.value, at: last.at };
+    return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
+  });
+}
+
+/** The same answer, about something worked out from it. */
+export function map<T, R>(one: Answer<T>, work: (value: T) => R): Answer<R> {
+  return has(one) ? { ...one, value: work(one.value) } : one;
+}
+
+/** Several answers as one: the oldest time counts, one late answer makes it late, one missing makes it missing. */
+export function all<T extends readonly Answer<unknown>[], R>(
+  answers: readonly [...T],
+  join: (...values: { [K in keyof T]: T[K] extends Answer<infer V> ? V : never }) => R,
+): Answer<R> {
+  const values: unknown[] = [];
+  let at = Infinity;
+  let late = false;
+  let loading = false;
+  for (const one of answers) {
+    if (has(one)) {
+      values.push(one.value);
+      at = Math.min(at, one.at);
+      late ||= one.late === true;
+    } else if (one.missing === 'unread') return one;
+    else loading = true;
+  }
+  if (loading) return LOADING;
+  return { value: join(...(values as { [K in keyof T]: T[K] extends Answer<infer V> ? V : never })), at, ...(late ? { late } : {}) };
+}

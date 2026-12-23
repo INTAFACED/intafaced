@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
@@ -22,8 +22,8 @@ export interface LiveRead<T> {
   readonly skips?: (read: T, update: LiveUpdate) => boolean;
 }
 
-type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = {
+export type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
+export type Subscriber = {
   current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined; keepsLastAnswer: boolean };
 };
 type Entry = {
@@ -125,6 +125,9 @@ export const watchLive: LiveMarket['watch'] = (channel, watcher) => market.watch
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 
+/** What a read knows now. The same object until something changes. */
+export const readSnapshot = (key: string): SharedRead<unknown> => entries.get(key)?.snapshot ?? NOTHING_YET;
+
 export function useVenueRead<T>(
   load: Load<T>,
   key: string | null,
@@ -139,7 +142,7 @@ export function useVenueRead<T>(
   const latest = useRef(now);
   latest.current = now;
   const subscribe = useCallback(
-    (listener: () => void) => (activeKey === null ? () => undefined : attach(activeKey, latest, listener)),
+    (listener: () => void) => (activeKey === null ? () => undefined : attachRead(activeKey, latest, listener)),
     [activeKey],
   );
   const snapshot = useCallback(() => {
@@ -151,7 +154,7 @@ export function useVenueRead<T>(
   return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
 
-function attach(key: string, subscriber: Subscriber, listener: () => void): () => void {
+export function attachRead(key: string, subscriber: Subscriber, listener: () => void): () => void {
   let entry = entries.get(key);
   if (!entry) {
     const created: Entry = {
@@ -465,15 +468,23 @@ export function useFreshStep(answer: { asOf: string } | null | undefined, stepMs
 }
 
 function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: string) => V): V | null {
+  const clock = useMemo(() => clockOf(answer), [answer]);
+  const now = () => {
+    const at = clock.asOf();
+    return at === null ? null : pick(at);
+  };
+  return useSyncExternalStore(clock.watch, now, now);
+}
+
+/** The clock of the read an answer came from: it moves on while the figures stay the same. */
+export function clockOf(answer: { asOf: string } | null | undefined): { asOf(): string | null; watch(changed: () => void): () => void } {
   const entry = answer ? answers.get(answer) : undefined;
-  const subscribe = useCallback(
-    (changed: () => void) => {
+  return {
+    asOf: () => (answer ? (entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf) : null),
+    watch(changed) {
       if (!entry) return () => undefined;
       entry.clocks.add(changed);
       return () => void entry.clocks.delete(changed);
     },
-    [entry],
-  );
-  const now = () => (answer ? pick(entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf) : null);
-  return useSyncExternalStore(subscribe, now, now);
+  };
 }
