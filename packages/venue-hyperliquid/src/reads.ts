@@ -1507,7 +1507,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       throw refusal(
         this.venue.id,
         'not_offered',
-        `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
+        "only the perpetual account's USDC can be withdrawn here; move spot funds to the perpetual account first",
       );
     return this.asOf({
       asset,
