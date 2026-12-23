@@ -128,7 +128,7 @@ fn the_service_that_holds_the_grant_still_posts_it_under_the_shared_secret() {
     let Some((_db, k)) = production() else { return };
     seed(&k);
     let (status, body) = k.shared(
-        "svc-token",
+        "svc-identity",
         "/trpc/post",
         &sweep("test:claimed-names:sweep-2"),
     );

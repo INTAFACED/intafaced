@@ -107,11 +107,7 @@ export const LEDGER_POST_ALLOWLIST = {
     withdrawSettle: g('ledger', 'services/svc-pay/src/user-money-service.ts'),
   },
   'svc-token': {
-    burn: g('token', 'services/svc-token/src/token-service.ts'),
-    mintEmission: g('token', 'services/svc-token/src/token-service.ts'),
-    rewardPay: g('token', 'services/svc-token/src/token-service.ts'),
     stake: g('token', 'services/svc-token/src/token-service.ts'),
-    sweepFeesToRewards: g('token', 'services/svc-token/src/token-service.ts'),
     unstake: g('token', 'services/svc-token/src/token-service.ts'),
   },
   'svc-trade': {

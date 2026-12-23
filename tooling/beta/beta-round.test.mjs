@@ -103,6 +103,7 @@ function fakes(
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
     reapAnvil: () => ({ stopped: [], line: null }),
     takeBuild: async () => false,
+    takeFronts: async () => null,
     check: async () => (look('check'), checkFor(current)),
     readied: async () => {
       const first = calls++ === 0;

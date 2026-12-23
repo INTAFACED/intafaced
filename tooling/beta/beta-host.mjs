@@ -933,6 +933,40 @@ export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = wal
   }
 }
 
+/** The two pages GitHub built on the beta's own settings beside the walks (`fronts` below): the stack takes them, or builds its own. */
+export async function takeTestedFronts(paths, sha, { runWith = run, walksOf = walksNow } = {}) {
+  if (readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === sha) return null;
+  const from = path.join(paths.root, 'tested-fronts');
+  try {
+    fs.rmSync(from, { recursive: true, force: true });
+    const passed = newestFirst(walksOf(sha)).find((r) => r.event === 'push' && r.conclusion === 'success');
+    if (!passed) throw new Error('no passed walks of main hold them');
+    const get = ['300', 'gh', 'run', 'download', String(passed.id), '-n', 'beta-fronts', '-R', REPORT_REPO, '-D', from];
+    if ((await runWith(paths, 'timeout', get, { cwd: paths.root, env: process.env })) !== 0)
+      throw new Error('their download failed (round.log)');
+    return from;
+  } catch (err) {
+    log(paths, `build: the pages of ${sha.slice(0, 9)} are built here, because the tested ones can't be taken: ${err.message}`);
+    return null;
+  }
+}
+
+/** On GitHub, beside the walks and on their build: the Customer app and the invitation site as this beta serves them. */
+function buildFronts(into) {
+  const paths = { ...betaPaths(path.join(into, 'home')), state: path.join(into, 'state') };
+  const env = { ...stackEnv(paths, process.env, false), LOCAL_STACK_BACKEND_PREBUILT: '1' };
+  const repo = path.join(HERE, '..', '..');
+  const r = spawnSync('node', [path.join(repo, 'tooling', 'scripts', 'local-test-stack.mjs'), 'build', '--no-admin'], {
+    cwd: repo,
+    env,
+    stdio: 'inherit',
+  });
+  if (r.status !== 0) throw new Error(`the build exited ${r.status}`);
+  const out = path.join(into, 'fronts');
+  for (const app of ['customer', 'invitation']) fs.cpSync(path.join(repo, 'apps', app, 'dist'), path.join(out, app), { recursive: true });
+  fs.copyFileSync(path.join(paths.state, 'build-stamp.json'), path.join(out, 'build-stamp.json'));
+}
+
 const roundIo = {
   git,
   run,
@@ -943,6 +977,7 @@ const roundIo = {
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
   takeBuild: takeTestedBuild,
+  takeFronts: takeTestedFronts,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
@@ -960,6 +995,7 @@ export async function round(paths = betaPaths(), io = {}) {
     anvil,
     reapAnvil,
     takeBuild,
+    takeFronts,
     sleep,
     now,
     newer,
@@ -1115,7 +1151,12 @@ export async function round(paths = betaPaths(), io = {}) {
       if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
         return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
-    const buildEnv = { ...env, ...((await takeBuild(paths, sha)) ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}) };
+    const [backend, fronts] = await Promise.all([takeBuild(paths, sha), takeFronts(paths, sha)]);
+    const buildEnv = {
+      ...env,
+      ...(backend ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}),
+      ...(fronts ? { LOCAL_STACK_FRONTS_PREBUILT: fronts } : {}),
+    };
     if (serving()) {
       // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
       const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env: buildEnv });
@@ -1624,6 +1665,10 @@ async function main(argv) {
     console.log(`asked: the supervisor moves the beta to main within 15 seconds (${paths.moveNow}); status: beta-host.mjs status`);
     return;
   }
+  if (cmd === 'fronts') {
+    if (!rest[0]) throw new Error('fronts <folder>: where the two pages go');
+    return buildFronts(path.resolve(rest[0]));
+  }
   if (cmd === 'back') {
     const s = readJson(paths.status, {}) ?? {};
     const current = s.sha ?? git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
@@ -1702,7 +1747,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | fronts <folder> | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
   );
   process.exit(2);
 }
