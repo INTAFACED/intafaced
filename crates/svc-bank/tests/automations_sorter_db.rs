@@ -1,20 +1,5 @@
-//! Part `sorter` of slice `automations` against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! `sorter/income-sorter.db.test.ts`, each test named after the TypeScript test's words. A call through the router is a
-//! door call here (`sorter.*`, `transfers.toUser`, `transfers.create`); `bank.sorter.sweep(limit, now)` is the Rust
-//! function it became (`sorter::Sorter::sweep`), given the dependencies the door gives it. Bob's payments to Ada go
-//! through the door's own send, so every test also holds the hand-off from a posted send to the recipient's sorter
-//! (`onCreditPosted`), which the transfers port left to this slice. Two more check the job door
-//! `POST /internal/jobs/run-income-sorter`, which the TypeScript suite does not reach.
-//!
-//! The ledger is a stand-in that books `bankTransfer` as svc-ledger does (once per key) and refuses too little money
-//! with a single attempt stamped, as the TypeScript's proxy stamps it. For a sorter split (a key holding `:sorter:`) it
-//! can lose the reply after booking, drop the post before the book (`socket hang up`), or fail it on its one attempt
-//! with a given failure (`ledger.frozen`, or unreachable), as the TypeScript's flaky proxy does.
-//!
-//! Left: "a hanging ledger never holds the payer: the send answers within its bound". The TypeScript bounds the
-//! hand-off with a 5 s timeout and lets the hung promise run on; the Rust door is synchronous and a call cannot be
-//! abandoned mid-flight, so the hand-off waits as long as the ledger post's own budget (`POST_BUDGET`: 10 s an attempt,
-//! two retries, 25 s in all) and no test makes a post hang.
+//! The income sorter's calls (`sorter.*`) against the door on a real Postgres: when it can be made, what it refuses, and
+//! who may read it. Nothing carries a sorter out.
 //!
 //! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(

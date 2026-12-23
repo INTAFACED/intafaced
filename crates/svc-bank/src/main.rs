@@ -692,7 +692,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
                 "scheduledTransfers",
                 field(&ready_body, "scheduledTransfers"),
             ),
-            ("interestAccrual", field(&ready_body, "interestAccrual")),
             ("autoInvest", field(&ready_body, "autoInvest")),
             (
                 "stepUpMoneyOut",

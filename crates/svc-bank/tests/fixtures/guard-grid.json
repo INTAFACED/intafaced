@@ -302,6 +302,7 @@
         "earn.positions",
         "ownMoves.list",
         "ownMoves.message",
+        "partnerHolds",
         "payYourself.summary",
         "portfolio.allocation",
         "portfolio.balanceBreakdown",
