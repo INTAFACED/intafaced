@@ -15,6 +15,7 @@ export interface HyperliquidWalletReadsOptions {
   readonly warn: (message: string) => void;
   readonly accountStream?: {
     readonly onMoved: (move: AccountMove) => void;
+    readonly onLive?: (user: string, live: boolean) => void;
     readonly over?: HyperliquidTestnetOptions['marketStream'];
   };
 }
@@ -37,7 +38,11 @@ export class HyperliquidWalletReads extends HyperliquidReads {
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         ...(options.perpDexs ? { perpDexs: options.perpDexs } : {}),
         ...(options.accountStream
-          ? { marketStream: options.accountStream.over ?? true, onAccountMoved: options.accountStream.onMoved }
+          ? {
+              marketStream: options.accountStream.over ?? true,
+              onAccountMoved: options.accountStream.onMoved,
+              ...(options.accountStream.onLive ? { onAccountLive: options.accountStream.onLive } : {}),
+            }
           : {}),
       },
       (stream) => new HyperliquidMarketStream(stream),
