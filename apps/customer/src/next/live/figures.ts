@@ -37,6 +37,49 @@ export function slippageBps(book: Pick<Book, 'bids' | 'asks'>): NonNullable<Book
   return Object.fromEntries(SIZES.map((size) => [size, { buy: costOf(book.asks, size), sell: costOf(book.bids, size) }]));
 }
 
+/** Joins the levels that fall in one step: bids go down to it and asks up, so no level looks better than it is. */
+function grouped(levels: readonly Level[], step: Dec, side: 'bids' | 'asks'): Level[] {
+  const size = dec(step);
+  if (size === null || size <= ZERO) return [...levels];
+  const joined = new Map<bigint, bigint>();
+  for (const one of levels) {
+    const price = dec(one.price);
+    const amount = dec(one.size);
+    if (price === null || amount === null) continue;
+    const down = (price / size) * size;
+    const at = side === 'asks' && down !== price ? down + size : down;
+    joined.set(at, (joined.get(at) ?? ZERO) + amount);
+  }
+  return [...joined]
+    .sort(([a], [b]) => (side === 'asks' ? compare(a, b) : compare(b, a)))
+    .map(([price, amount]) => ({ price: str(price), size: str(amount) }));
+}
+
+/**
+ * How many leading figures of a price the exchange keeps when it joins its levels in steps no wider than this one: at 46,000 a step of
+ * 10 is four figures. Null: its own levels are that fine already. It joins at two figures at most.
+ */
+export function figuresAt(price: Dec | undefined, step: Dec): '2' | '3' | '4' | null {
+  const [near, size] = [dec(price), dec(step)];
+  if (near === null || size === null || near <= ZERO || size <= ZERO) return null;
+  const figures = String(near).length - String(size).length + 1;
+  if (figures > 4) return null;
+  return figures === 4 ? '4' : figures === 3 ? '3' : '2';
+}
+
+/** The live levels in this step, and behind the last of them what the exchange's own wide book says still rests. */
+export function joined(near: readonly Level[], far: readonly Level[], step: Dec, side: 'bids' | 'asks'): Level[] {
+  const close = grouped(near, step, side);
+  const behind = grouped(far, step, side);
+  const edge = close.at(-1);
+  if (!edge) return behind;
+  const at = dec(edge.price)!;
+  // The live book can end in the middle of its last step: whichever saw more there is right.
+  const same = behind.find((one) => dec(one.price) === at);
+  const last = same && compare(dec(same.size)!, dec(edge.size)!) > 0 ? same : edge;
+  return [...close.slice(0, -1), last, ...behind.filter((one) => (side === 'bids' ? dec(one.price)! < at : dec(one.price)! > at))];
+}
+
 /** The highest and lowest price of the last 24 hours. Null while the candles don't reach back that far. */
 export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Time): { high: Dec; low: Dec } | null {
   const from = now - DAY_MS;
