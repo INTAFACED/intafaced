@@ -214,6 +214,26 @@ describe('the console cannot arm a kill the edge cannot enforce', () => {
   });
 });
 
+describe('the audit trail, read back over HTTP', () => {
+  it('names who pulled it, when, what, and what it was before', async () => {
+    const h = await edge();
+    await flip(h, 'trade', true, 'incident 2026-07-30, book quoting stale prices');
+
+    const read = await h.app.inject({ method: 'GET', url: '/admin/kill-switches', headers: { authorization: await asOperator() } });
+    const [entry] = read.json().audit;
+
+    expect(entry).toMatchObject({
+      module: 'trade',
+      actor: OPERATOR,
+      reason: 'incident 2026-07-30, book quoting stale prices',
+      previous: false,
+      next: true,
+      changed: true,
+    });
+    expect(Date.parse(entry.at)).not.toBeNaN();
+  });
+});
+
 describe('the ledger freeze — the switch that halts all value movement', () => {
   const WHY = 'reconciliation mismatch on BTC, halting posting';
 
