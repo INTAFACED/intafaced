@@ -38,7 +38,7 @@ import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { cents, clock, coinOf, shown } from './words';
+import { cents, clock, coinOf, passedWords, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -372,6 +372,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         `At ${shown(price)} it would trade at once, and post only means that it waits. Set a price ${side === 'buy' ? 'below' : 'above'} ${shown(meets!)}.`,
       );
   }
+  const passed = draft.kind === 'limit' && draft.lasts !== 'maker only' && price && meets ? passedWords(draft.side, price, meets) : null;
+  if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
   const against = rests ? price : mark;
   const exits: ExitLeg[] = [];
   for (const [kind, at] of [
@@ -767,6 +769,8 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
 }
 
 export const PAST_END = 'next.stop_past_liquidation';
+/** An order with a price of its own that goes through at once. */
+export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
   `The exchange would close this trade near ${shown(liquidation)}, before your stop is reached.`;
 /** The stops on a position that would come too late once it is closed by force at this price: they never fire. */
