@@ -284,12 +284,16 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
+  /** Every point since then, and the last one before it. */
   points(no: number, since: number): (UserVenueHistoryPoint & { readonly pnl: Amount })[] {
-    return this.rows('SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? ORDER BY at', no, since).map((r) => ({
-      at: new Date(whole(r, 'at')),
-      value: BigInt(text(r, 'value')),
-      pnl: BigInt(text(r, 'pnl')),
-    }));
+    const from = 'COALESCE((SELECT MAX(at) FROM points WHERE account = ? AND at < ?), ?)';
+    return this.rows(`SELECT at, value, pnl FROM points WHERE account = ? AND at >= ${from} ORDER BY at`, no, no, since, since).map(
+      (r) => ({
+        at: new Date(whole(r, 'at')),
+        value: BigInt(text(r, 'value')),
+        pnl: BigInt(text(r, 'pnl')),
+      }),
+    );
   }
 
   point(no: number, at: number, p: { readonly value: Amount; readonly pnl: Amount }): void {
