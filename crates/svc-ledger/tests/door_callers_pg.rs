@@ -45,16 +45,14 @@ fn admits(door: &str, service: &str) -> bool {
             !["svc-market", "svc-matching", "svc-tax", "svc-mining-pool"].contains(&service)
         }
         "balance" | "balances" | "txById" | "history" | "historyPage" | "assetsList"
-        | "assetsGet" => {
-            ![
-                "svc-academy",
-                "svc-campaigns",
-                "svc-market",
-                "svc-matching",
-                "svc-ops",
-            ]
-            .contains(&service)
-        }
+        | "assetsGet" => ![
+            "svc-academy",
+            "svc-campaigns",
+            "svc-market",
+            "svc-matching",
+            "svc-ops",
+        ]
+        .contains(&service),
         "txByKey" => !["svc-market", "svc-matching"].contains(&service),
         "holdingsHistory" => service == "svc-bank",
         "restoreWatermark"

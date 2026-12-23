@@ -7,11 +7,8 @@
 )]
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use svc_dex::env::{self, DexEnv};
-use svc_dex::quote::set::{INTERNAL_BOOK_FEE_UNSET, venues_for};
 
 fn load_with(overrides: &[(&str, &str)]) -> Result<DexEnv, String> {
     let mut source: BTreeMap<String, String> = [
@@ -25,26 +22,6 @@ fn load_with(overrides: &[(&str, &str)]) -> Result<DexEnv, String> {
         source.insert((*k).to_owned(), (*v).to_owned());
     }
     env::load(&source).map_err(|e| e.message)
-}
-
-struct NoWire;
-
-impl Fetch for NoWire {
-    fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
-        panic!("building the venue set fetched {}", req.url)
-    }
-}
-
-fn venue_env(loaded: &DexEnv) -> DexEnv {
-    let mut e = loaded.clone();
-    e.quote_max_age_ms = Some(2_000);
-    e.dex_quote_depth = Some(50);
-    e.external_venues = Vec::new();
-    e
-}
-
-fn fetch() -> Arc<dyn Fetch> {
-    Arc::new(NoWire)
 }
 
 #[test]

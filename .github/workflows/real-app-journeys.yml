@@ -192,6 +192,12 @@ jobs:
             crates/*/dist
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      # An older cache still holds the build of a crate that has left, and Cargo reads its folder as a broken member.
+      - name: Drop the builds of crates that left
+        run: |
+          for dir in crates/*/; do
+            [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || rm -rf -- "$dir"
+          done
       - name: Restore Rust release deps cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

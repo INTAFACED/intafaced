@@ -103,13 +103,13 @@ export class VenueDepthSource implements DepthSource {
   }
 
   async snapshot(marketId: string, limit: number): Promise<DepthSnapshot> {
-    const notCarried = () => new DepthSourceError(`${marketId}: the venue carries no such market`, null);
-    if (isEngineMarketUuid(marketId)) throw notCarried();
+    if (isEngineMarketUuid(marketId)) throw new DepthNoBookError(marketId);
     const res = await probeVenue(
       this.options,
       `/api/v1/venue/public-book?symbol=${encodeURIComponent(marketId)}&depth=${Math.min(Math.max(1, limit), 50)}`,
     );
-    if (res.kind !== 'ok') throw notCarried();
+    if (res.kind === 'door_off') throw new DepthSourceError(`${marketId}: the venue door is off`, null);
+    if (res.kind !== 'ok') throw new DepthNoBookError(marketId);
     return venueDepthSnapshot(marketId, res.body);
   }
 }

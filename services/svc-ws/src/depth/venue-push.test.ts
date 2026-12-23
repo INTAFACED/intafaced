@@ -80,15 +80,14 @@ const log = { info: vi.fn(), warn: vi.fn() };
 
 function rig(stand: Stand) {
   const venue = new CountingSource();
-  const engine = new CountingSource();
   const hub = new DepthHub(venue, { depthLimit: 20, highWaterBytes: 1_000_000, maxLagTicks: 5, maxConnections: 10, marketsRefreshMs: 0 });
   let poller: DepthPoller;
   const books = new VenueBookPush(
     { tradeUrl: stand.url, log, retryMs: 20 },
     { book: (s) => poller.pushed(s), down: (m, err) => poller.pushDown(m, err) },
   );
-  poller = new DepthPoller(venue, hub, { intervalMs: 250, depthLimit: 20, marketsRefreshMs: 0, push: { books, engine } }, log);
-  return { hub, poller, books, venue, engine };
+  poller = new DepthPoller(venue, hub, { intervalMs: 250, depthLimit: 20, marketsRefreshMs: 0, push: { books } }, log);
+  return { hub, poller, books, venue };
 }
 
 const until = (check: () => boolean, timeout = 2000) =>
@@ -126,33 +125,33 @@ describe('a venue book, pushed', () => {
 
   it('reads nothing upstream on a tick for a pushed market: the poll of svc-trade is gone', async () => {
     const stand = await svcTrade();
-    const { hub, poller, books, venue, engine } = rig(stand);
+    const { hub, poller, books, venue } = rig(stand);
     hub.attach(MARKET, new RecordingSink());
     await until(() => venue.calls.length === 1);
     await poller.tick();
     await until(() => books.mode(MARKET) === 'push');
     for (let i = 0; i < 10; i += 1) await poller.tick();
     expect(venue.calls).toEqual([MARKET]);
-    expect(engine.calls).toEqual([]);
     expect(stand.opened).toBe(1);
     poller.stop();
   });
 
-  it('reads our own engine only when the venue door is off, and asks for the stream again later', async () => {
+  it('polls the book on a tick only when the venue door is off', async () => {
     const stand = await svcTrade();
     stand.answer = { status: 404, body: { intafacedCode: 'trade.user_venue_off' } };
-    const { hub, poller, books, engine } = rig(stand);
+    const { hub, poller, books, venue } = rig(stand);
     hub.attach(MARKET, new RecordingSink());
     await poller.tick();
     await until(() => books.mode(MARKET) === 'engine');
+    const seeded = venue.calls.length;
     await poller.tick();
-    expect(engine.calls).toEqual([MARKET]);
+    expect(venue.calls.slice(seeded)).toEqual([MARKET]);
     poller.stop();
   });
 
-  it('names the book unavailable when the stream breaks or svc-trade refuses, never falling back to our own book, and recovers', async () => {
+  it('names the book unavailable when the stream breaks or svc-trade refuses, never polling in its place, and recovers', async () => {
     const stand = await svcTrade();
-    const { hub, poller, books, engine } = rig(stand);
+    const { hub, poller, books, venue } = rig(stand);
     const sink = new RecordingSink();
     hub.attach(MARKET, sink);
     await poller.tick();
@@ -163,8 +162,9 @@ describe('a venue book, pushed', () => {
     await until(() => hub.isEngineUnavailable(MARKET));
     expect(books.mode(MARKET)).toBe('down');
     await until(() => stand.opened >= 2);
+    const seeded = venue.calls.length;
     await poller.tick();
-    expect(engine.calls).toEqual([]);
+    expect(venue.calls.slice(seeded)).toEqual([]);
     expect(hub.isEngineUnavailable(MARKET)).toBe(true);
 
     stand.answer = null;

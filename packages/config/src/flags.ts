@@ -97,7 +97,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
     operatorApi('svc-ledger', 'LEDGER_POSTING_ENABLED', '/admin/ledger/freeze'),
   ),
   def('ledger.reconciliation', 'ledger', '0', 'Hourly snapshot + replay reconciliation job', NOT_ENFORCED),
-  def('matching.engine', 'matching', null, 'Order matching engine accepts orders', serviceEnv('svc-matching', 'MATCHING_ENGINE_ENABLED')),
 
   def('trade.futures', 'trade', null, 'Perp futures markets', serviceEnv('svc-trade', 'TRADE_FUTURES_ENABLED')),
   def('trade.options', 'trade', null, 'Options markets (v1: full-collateral)', NOT_ENFORCED),

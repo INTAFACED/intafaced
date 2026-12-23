@@ -32,7 +32,6 @@ const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
-const matchingRoot = join(here, '..', '..', '..', '..', 'crates', 'svc-matching');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -202,7 +201,7 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
     expect(fence.notInForce).toEqual([]);
   });
 
-  it('router.ts / matching / position-service.ts / trade-service.ts not recut; index.ts applies the layers', async () => {
+  it('router.ts / position-service.ts / trade-service.ts not recut; index.ts applies the layers', async () => {
     for (const entry of ['router.ts', 'spot/trade-service.ts', 'futures/position-service.ts']) {
       const fence = await loadsRefusing(entry, ['futures/position-mode.ts']);
       expect(fence.reached, entry).toEqual([]);
@@ -210,9 +209,6 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
       expect(fence.notInForce, entry).toEqual([]);
     }
     expect(tradeRouterPaths().filter((path) => /position.?mode/i.test(path))).toEqual([]);
-    const matchingFiles = readdirSync(join(matchingRoot, 'src'), { recursive: true, encoding: 'utf8' }) as string[];
-    expect(matchingFiles.length).toBeGreaterThan(0);
-    expect(matchingFiles.some((f) => f.includes('position-mode') || f.includes('position_mode'))).toBe(false);
     const booted = await bootTrade(
       {},
       {
