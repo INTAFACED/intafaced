@@ -71,6 +71,20 @@ impl FakeLedger {
                 .unwrap_or(Amount::ZERO),
         )
     }
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.by_key.contains_key(&key) {
+            return true;
+        }
+        let have = b.available.get(user).copied().unwrap_or(Amount::ZERO);
+        if have < amount {
+            return false;
+        }
+        *b.available.entry(user.to_owned()).or_default() -= amount;
+        b.by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn house(&self) -> String {
         format_amount(self.0.lock().unwrap().house)
     }
@@ -83,21 +97,8 @@ impl Ledger for FakeLedger {
         if let Some(tx) = b.by_key.get(&key) {
             return Ok(tx.clone());
         }
-        match recipe {
-            Recipe::FeeCharge {
-                user_id, amount, ..
-            } => {
-                let have = b.available.get(user_id).copied().unwrap_or(Amount::ZERO);
-                if have < *amount {
-                    return Err(LedgerError {
-                        code: Some("ledger.insufficient_funds".to_owned()),
-                        message: "Insufficient funds".to_owned(),
-                    });
-                }
-                *b.available.entry(user_id.clone()).or_default() -= *amount;
-                b.house += *amount;
-            }
-            other => panic!("only the custodial fee charge is posted here, got {other:?}"),
+        if let Recipe::ChargeCollect { amount, .. } = recipe {
+            b.house += *amount;
         }
         let tx = format!("tx-{}", b.by_key.len() + 1);
         b.by_key.insert(key, tx.clone());
@@ -276,6 +277,10 @@ impl World {
         let mut m = Metering::unwired(ASSET, 60);
         m.enabled = enabled;
         m.ledger = Box::new(self.ledger.clone());
+        m.payment = Box::new(support::TestPartner({
+            let book = self.ledger.clone();
+            move |key: &str, user: &str, amount| book.take(key, user, amount)
+        }));
         m.bus = Box::new(self.bus.clone());
         m
     }

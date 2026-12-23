@@ -157,7 +157,6 @@
   { "path": "copy.resume", "type": "mutation", "caller": "scope" },
   { "path": "copy.setMaxRatio", "type": "mutation", "caller": "scope" },
   { "path": "copy.setProfitShare", "type": "mutation", "caller": "scope" },
-  { "path": "copy.settleFeeShare", "type": "mutation", "caller": "scope" },
   { "path": "copy.skipLog", "type": "query", "caller": "scope" },
   { "path": "copy.stop", "type": "mutation", "caller": "scope" },
   { "path": "copy.unfollow", "type": "mutation", "caller": "scope" },
