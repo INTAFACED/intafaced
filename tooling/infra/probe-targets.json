@@ -24,10 +24,6 @@
     "labels": { "service": "redis", "__param_module": "tcp_connect" }
   },
   {
-    "targets": ["http://svc-academy:4016/health"],
-    "labels": { "service": "svc-academy", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-agents:4008/health"],
     "labels": { "service": "svc-agents", "__param_module": "http_2xx" }
   },
@@ -62,10 +58,6 @@
   {
     "targets": ["http://svc-matching:4005/health"],
     "labels": { "service": "svc-matching", "__param_module": "http_2xx" }
-  },
-  {
-    "targets": ["http://svc-mining-pool:4023/health"],
-    "labels": { "service": "svc-mining-pool", "__param_module": "http_2xx" }
   },
   {
     "targets": ["http://svc-notify:4015/health"],

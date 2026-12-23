@@ -21,7 +21,7 @@ import { rustScope } from './ci-affected.mjs';
 
 const metadata = {
   workspace_root: '/w',
-  workspace_members: ['kit', 'bank', 'agents', 'ledger', 'academy', 'tax'],
+  workspace_members: ['kit', 'bank', 'agents', 'ledger', 'tax'],
   packages: [
     {
       id: 'kit',
@@ -68,16 +68,6 @@ const metadata = {
       ],
     },
     {
-      id: 'academy',
-      name: 'svc-academy',
-      manifest_path: '/w/crates/svc-academy/Cargo.toml',
-      dependencies: [{ name: 'service-kit', path: '/w/crates/service-kit' }],
-      targets: [
-        { name: 'svc-academy', kind: ['lib'] },
-        { name: 'it', kind: ['test'] },
-      ],
-    },
-    {
       id: 'tax',
       name: 'svc-tax',
       manifest_path: '/w/crates/svc-tax/Cargo.toml',
@@ -91,9 +81,7 @@ const metadata = {
 };
 const graph = crateGraph(metadata);
 const args = (files) =>
-  scopeArgs(rustScope(files, { crates: ['service-kit', 'svc-bank', 'svc-agents', 'svc-ledger', 'svc-academy', 'svc-tax'] }), graph).join(
-    ' ',
-  );
+  scopeArgs(rustScope(files, { crates: ['service-kit', 'svc-bank', 'svc-agents', 'svc-ledger', 'svc-tax'] }), graph).join(' ');
 
 test('a change to one crate builds and tests it and every crate that depends on it', () => {
   assert.equal(args(['crates/svc-tax/src/lib.rs']), '-p svc-tax');
@@ -149,7 +137,6 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
   }
   assert.deepEqual(partArgs('svc-bank-1', ['--workspace'], graph), ['-p', 'svc-bank']);
   assert.deepEqual(partArgs('svc-bank-3', ['--workspace'], graph), ['-p', 'svc-bank']);
-  assert.deepEqual(partArgs('svc-academy', ['--workspace'], graph), ['-p', 'svc-academy']);
   assert.deepEqual(partArgs('rest', ['--workspace'], graph), ['-p', 'service-kit', '-p', 'svc-tax'], 'never --workspace');
   assert.deepEqual(partArgs('svc-bank-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
   assert.deepEqual(partArgs('rest', ['-p', 'svc-bank', '-p', 'svc-ledger'], graph), []);
@@ -159,7 +146,6 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
 
   assert.deepEqual(partInfo('svc-bank-1'), { crate: 'svc-bank', shard: 1, shards: 3, cacheGroup: 'svc-bank', saveCache: true });
   assert.deepEqual(partInfo('svc-bank-2'), { crate: 'svc-bank', shard: 2, shards: 3, cacheGroup: 'svc-bank', saveCache: false });
-  assert.deepEqual(partInfo('svc-academy'), { crate: 'svc-academy', shard: 1, shards: 1, cacheGroup: 'svc-academy', saveCache: true });
   assert.deepEqual(partInfo('rest'), { crate: null, shard: 1, shards: 1, cacheGroup: 'rest', saveCache: true });
 
   const sample = parseListedTests('b::t2: test\na::t1: test\na::t2: test\nc::t1: test\n4 tests, 0 benchmarks\nignored: benchmark\n');

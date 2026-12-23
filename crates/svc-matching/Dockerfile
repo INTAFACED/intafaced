@@ -1,5 +1,5 @@
 # svc-matching, the Rust service. Not the Node fleet image: one binary on a slim Debian, as non-root, like svc-ledger's,
-# svc-tax's and svc-academy's. Built from the workspace root (context `.`): the workspace manifest, its lockfile and the
+# svc-tax's. Built from the workspace root (context `.`): the workspace manifest, its lockfile and the
 # pinned toolchain decide the build, `--locked` refuses a lockfile that does not match. There is no database: the engine
 # journal lives on the `matchingjournal` volume at /data/matching, which the process must be able to write.
 
