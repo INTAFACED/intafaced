@@ -550,7 +550,7 @@ async function closeAll(page, opened) {
       await expect(line(review, 'close-size')).toContainText('0.04 BTC');
       await expect(line(review, 'close-side')).toHaveAttribute('data-value', 'sell');
       await expect(line(review, 'close-side')).toContainText('Sell, reduce-only, at the market');
-      expect(await line(review, 'worst-price').getAttribute('data-value')).toMatch(/^\d+(\.\d+)?$/);
+      await expect(line(review, 'worst-price')).toHaveAttribute('data-value', /^\d+(\.\d+)?$/);
       await expect(line(review, 'worst-price')).toContainText('USDC');
       await expect(line(review, 'venue-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
       await expect(line(review, 'builder-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
