@@ -74,8 +74,6 @@ export const opsReversalExecuteInputSchema = z.object({
 });
 export type OpsReversalExecuteInput = z.infer<typeof opsReversalExecuteInputSchema>;
 
-export const opsReversalGetInputSchema = z.object({ requestNo });
-
 export const opsReversalListInputSchema = z.object({ originalTxId: txId, limit: z.number().int().min(1).max(100) });
 export const opsReversalListSchema = z.object({ reversals: z.array(opsLedgerReversalSchema), asOf: iso });
 export type OpsReversalList = z.infer<typeof opsReversalListSchema>;

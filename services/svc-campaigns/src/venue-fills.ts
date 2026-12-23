@@ -1,7 +1,21 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { z } from 'zod';
-import type { CompetitionFillSource } from './competitions.js';
+
+export interface VenueFill {
+  readonly fillId: string;
+  readonly venueAccount: string;
+  readonly symbol: string;
+  readonly quoteAsset: string;
+  readonly notional: string;
+  readonly builderFee: string;
+  readonly feeAsset?: string;
+  readonly filledAt: string;
+}
+
+export interface VenueFillSource {
+  ourFills(userId: string, since: Date): Promise<{ venueId: string; asOf: string; fills: readonly VenueFill[] } | { unread: string }>;
+}
 
 const decimal = z.string().regex(/^-?\d+(\.\d+)?$/);
 const fillsSchema = z.object({
@@ -23,12 +37,12 @@ const fillsSchema = z.object({
   ),
 });
 
-export function createCompetitionFillSource(options: {
+export function createVenueFillSource(options: {
   tradeUrl: string;
   internalSecret: string;
   s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetchFn?: typeof globalThis.fetch;
-}): CompetitionFillSource {
+}): VenueFillSource {
   const trade = options.tradeUrl.replace(/\/$/, '');
   const fetchFn = options.fetchFn ?? globalThis.fetch;
   const sign = serviceCallSigner({

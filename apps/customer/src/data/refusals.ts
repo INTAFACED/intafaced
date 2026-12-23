@@ -321,7 +321,7 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   },
   statusSubUnset: {
     title: 'Status updates are switched off',
-    body: 'Subscribing is closed because its safeguards are not set.',
+    body: 'Status emails are closed right now.',
   },
   agentSpendCapUnset: {
     title: 'No spend cap is set',

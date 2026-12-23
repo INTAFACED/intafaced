@@ -8,7 +8,7 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { ChipGroup, Choice, Fail, Icon, Key, Note, Panel, Row, Rows, Skel, TextField } from '@intafaced/ui/app';
+import { ChipGroup, Choice, Fail, Icon, Key, Panel, Row, Rows, TextField } from '@intafaced/ui/app';
 import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
@@ -20,15 +20,35 @@ type Policy = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Outcome = { kind: 'sent' } | { kind: 'pending' } | { kind: 'failed' } | { kind: 'refused'; refusal: Refusal };
 
-export function StatusSubscribe({ components }: { components: StatusPage['components'] }) {
-  const { t } = statusSubscribeCopy.useCopy();
+export interface StatusEmails {
+  policy: Policy | null;
+  open: boolean;
+  failed: boolean;
+  reload: () => void;
+}
+
+/** Status emails are offered only when a request would be taken and its confirmation really sent. */
+export function useStatusEmails(): StatusEmails {
   const { api } = useDataEnv();
   const policyRead = useResource(
     (): Promise<ApiResult<Policy>> => api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY, undefined),
     `status-subscribe-policy:${keyOf(api)}`,
   );
   const policy = useKept(policyRead.resource.status === 'ready' ? policyRead.resource.data : null);
-  const policyFailed = policyRead.resource.status === 'failed';
+  // Kept while a retry runs, so the panel and the button somebody just pressed stay in place.
+  const failed = useKept(policyRead.resource.status === 'failed' ? true : null);
+  return {
+    policy,
+    open: policy !== null && policy.challengeBits !== null && policy.rateLimitSet && policy.email === null,
+    failed: policy === null && failed === true,
+    reload: policyRead.reload,
+  };
+}
+
+export function StatusSubscribe({ components, emails }: { components: StatusPage['components']; emails: StatusEmails }) {
+  const { t } = statusSubscribeCopy.useCopy();
+  const { api } = useDataEnv();
+  const { policy } = emails;
   const [email, setEmail] = useState('');
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
@@ -68,32 +88,21 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
     else setOutcome({ kind: answer.data.state === 'confirmation_pending' ? 'pending' : 'sent' });
   }
 
-  const closed = policy !== null && (policy.challengeBits === null || !policy.rateLimitSet);
+  if (!emails.open && !emails.failed) return null;
   return (
     <Panel surface="ledger" title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
-      {policy === null && !policyFailed ? <Skel rows={1} label={t('policyLoading')} /> : null}
-      {policyFailed ? (
+      {emails.failed ? (
         <Fail
           icon="refresh"
           name={t('policyFailed')}
           action={
-            <Key variant="grey" onClick={policyRead.reload}>
+            <Key variant="grey" onClick={emails.reload}>
               {t('retry')}
             </Key>
           }
         />
       ) : null}
-      {policy?.email ? (
-        <div data-testid="status-subscribe-email-off">
-          <Note name={t('emailOff')} sub={<small lang="zxx">{policy.email}</small>} />
-        </div>
-      ) : null}
-      {closed ? (
-        <div role="status" data-testid="status-subscribe-closed">
-          <Note name={t('unset')} sub={policy?.challengeBits === null ? undefined : <small lang="zxx">status.rate_limit_unset</small>} />
-        </div>
-      ) : null}
-      {policy && !closed ? (
+      {policy ? (
         <form className="app-panelform" onSubmit={(event) => void submit(event)}>
           <TextField
             label={t('email')}

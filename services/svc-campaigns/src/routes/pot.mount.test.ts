@@ -4,9 +4,11 @@ import { partial } from '@intafaced/service-kit/testing';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { CAMPAIGNS_OPS_POT_APPROVE, CAMPAIGNS_OPS_POT_REQUEST } from '@intafaced/contracts/campaigns-pot-procedures';
+import type { CampaignService } from '../campaigns.js';
 import { CampaignsError } from '../codes.js';
 import { createCampaignsRouter, type CampaignServices } from '../router.js';
 import { TaskService } from '../tasks.js';
+import type { TrialPassService } from '../trial-passes.js';
 
 const SECRET = 'a-campaigns-pot-mount-test-edge-secret-long';
 const FOUNDER_A = '11111111-1111-4111-8111-111111111111';
@@ -152,5 +154,35 @@ describe('ops.pot.request through the real TaskService', () => {
       expect(err.code).toBe('BAD_REQUEST');
       expect(err.message).toContain('[campaigns.number_on_wire]');
     }
+  });
+});
+
+describe('participation.join, mounted from its record', () => {
+  // Catches: a live campaign of a kind nothing runs refuses with a code the record does not declare, so a caller that
+  // trusts the record's list has no words for it; the Postgres suite calls the service and never meets the record.
+  it('the refusal for a kind nothing runs keeps its declared code and status', async () => {
+    const campaigns = partial<CampaignService>({
+      join: async () => {
+        throw new CampaignsError('owner.decision', 'TEST refused');
+      },
+    });
+    const api = createCampaignsRouter(partial<CampaignServices>({ campaigns })).createCaller(caller({ scopes: ['campaigns:write'] }));
+    const err = await refusalOf(api.participation.join({ campaignId: 'cmp_TEST' }));
+    expect(err).toMatchObject({ code: 'PRECONDITION_FAILED', message: expect.stringContaining('[owner.decision]') });
+  });
+});
+
+describe('ops.campaigns.trialPass.grant, mounted without a record', () => {
+  // Catches: a refused trial pass reaches staff as a blank server error, without its code or its words.
+  it('a refused trial pass keeps its code, status and words', async () => {
+    const trialPasses = partial<TrialPassService>({
+      grant: async () => {
+        throw new CampaignsError('campaigns.not_trial_pass', 'TEST refused');
+      },
+    });
+    const api = createCampaignsRouter(partial<CampaignServices>({ trialPasses })).createCaller(caller());
+    const input = { campaignId: 'cmp_TEST', accountId: '33333333-3333-4333-8333-333333333333', reason: 'TEST reason' };
+    const err = await refusalOf(api.ops.campaigns.trialPass.grant(input));
+    expect(err).toMatchObject({ code: 'BAD_REQUEST', message: 'TEST refused [campaigns.not_trial_pass]' });
   });
 });

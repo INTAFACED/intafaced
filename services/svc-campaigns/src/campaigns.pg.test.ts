@@ -116,6 +116,11 @@ if (!db) {
         [{ reward: null }, 'campaigns.reward_unset'],
         [{ type: 'gift_card' }, 'owner.decision'],
         [{ type: 'points' }, 'owner.decision'],
+        [{ type: 'competition' }, 'owner.decision'],
+        [{ type: 'draw' }, 'owner.decision'],
+        [{ type: 'pool' }, 'owner.decision'],
+        [{ type: 'distribution' }, 'owner.decision'],
+        [{ type: 'drop' }, 'owner.decision'],
       ];
       for (const [i, [over, expected]] of blanks.entries()) {
         const c = await s.create({ definition: full({ name: `TEST blank ${i}`, ...over }), actor: A });
@@ -138,6 +143,62 @@ if (!db) {
         'campaigns.per_customer_limit_unset',
         'campaigns.reward_unset',
       ]);
+    });
+
+    // Catches: a task campaign, which can go live, that shows a prize table, a draw or a daily pool no code pays.
+    it('a campaign that can go live carries no prize terms of a kind nothing runs', async () => {
+      const make = (over: Partial<CampaignDefinitionInput>) => service().create({ definition: full(over), actor: A });
+      const prizes = [{ rank: 1, amount: '5' }];
+      const competition = { basis: 'volume' as const, volumeAsset: 'USDT', threshold: '1', seats: 2, prizes, milestones: [] };
+      expect(await code(make({ competition }))).toBe('campaigns.competition_invalid');
+      expect(await code(make({ draw: { chancesPerFill: 1, caps: [], prizes } }))).toBe('campaigns.draw_invalid');
+      const distribution = { kind: 'airdrop' as const, snapshotAt: null, equityAsset: 'USDT' };
+      expect(await code(make({ distribution }))).toBe('campaigns.distribution_invalid');
+      const pool = { activityAsset: 'USDT', dailySlice: '1', perUserCap: '1', minBalance: '1', daySeconds: 600 };
+      expect(await code(make({ pool }))).toBe('campaigns.pool_invalid');
+    });
+
+    // Catches: an old campaign of a kind nothing runs loses the terms people were shown, when it is written, edited or read.
+    it('a campaign of a kind nothing runs keeps its terms as written, for staff and for customers', async () => {
+      const s = service();
+      const prizes = [
+        { rank: 2, amount: '1.50' },
+        { rank: 1, amount: '5' },
+      ];
+      const terms = {
+        competition: { basis: 'volume' as const, volumeAsset: 'USDT', threshold: '1.0', seats: 2, prizes, milestones: [] },
+        draw: { chancesPerFill: 1, caps: [{ userType: 'none' as const, cap: 3 }], prizes },
+        distribution: { kind: 'airdrop' as const, snapshotAt: '2026-10-25T08:00:00+08:00', equityAsset: 'USDT' },
+        pool: { activityAsset: 'USDT', dailySlice: '1.50', perUserCap: '1', minBalance: '0', daySeconds: 600 },
+      };
+      for (const kind of ['competition', 'draw', 'distribution', 'pool'] as const) {
+        const definition = full({ name: `TEST ${kind}`, type: kind, [kind]: terms[kind] });
+        const c = await s.create({ definition, actor: A });
+        expect(c[kind]).toEqual(terms[kind]);
+        await s.update({ id: c.id, revision: 1, definition: { ...definition, rules: 'TEST other rules' }, actor: A });
+        expect((await s.getForOps({ id: c.id }))[kind]).toEqual(terms[kind]);
+        const old = await live({ name: `TEST old ${kind}` });
+        const column = db!.sql(kind);
+        await db!.sql`
+          UPDATE campaigns.campaigns SET type = ${kind}, ${column} = (SELECT ${column} FROM campaigns.campaigns WHERE id = ${c.id})
+          WHERE id = ${old.id}`;
+        expect((await s.get({ id: old.id, accountId: ME }))[kind]).toEqual(terms[kind]);
+      }
+    });
+
+    it('a campaign of a kind nothing runs takes nobody, goes live no way and takes no change, whatever its row says', async () => {
+      const s = service();
+      const c = await live();
+      await db!.sql`UPDATE campaigns.campaigns SET type = 'competition' WHERE id = ${c.id}`;
+      expect(await code(s.join({ campaignId: c.id, accountId: ME }))).toBe('owner.decision');
+      expect(await db!.sql`SELECT 1 FROM campaigns.participations WHERE campaign_id = ${c.id}`).toHaveLength(0);
+      await s.transition({ id: c.id, action: 'pause', revision: 1, actor: A });
+      expect(await code(s.transition({ id: c.id, action: 'resume', revision: 1, actor: A }))).toBe('owner.decision');
+      await db!.sql`UPDATE campaigns.campaigns SET state = 'approved' WHERE id = ${c.id}`;
+      expect(await code(s.transition({ id: c.id, action: 'activate', revision: 1, actor: A }))).toBe('owner.decision');
+      await s.update({ id: c.id, revision: 1, definition: full({ type: 'competition', rules: 'TEST more prizes' }), actor: A });
+      await db!.sql`UPDATE campaigns.campaign_changes SET state = 'pending_approval', submitted_by = ${A}`;
+      expect(await code(s.transition({ id: c.id, action: 'approve', revision: 2, actor: B }))).toBe('owner.decision');
     });
 
     it('a campaign time zone left blank by the builder refuses activation; only the platform zone is accepted', async () => {
@@ -168,6 +229,7 @@ if (!db) {
       expect(await code(make({ reward: { asset: 'USDT', amount: '1e3' } }))).toBe('campaigns.reward_unset');
       expect(await code(make({ type: 'lottery' }))).toBe('campaign.type_unknown');
       expect(await code(make({ startsAt: '2026-10-24T11:00:00' }))).toBe('campaigns.timezone_unset');
+      expect(await code(make({ startsAt: 'next week' }))).toBe('campaigns.window_invalid');
       expect(await code(make({ endsAt: '2026-10-24T10:00:00Z' }))).toBe('campaigns.window_invalid');
       expect(await code(make({ hours: { from: '18:00', to: '09:00' } }))).toBe('campaigns.window_invalid');
       const rules = (exclusions: ParticipationRules['exclusions']) =>
