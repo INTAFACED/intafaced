@@ -130,6 +130,12 @@ export function weekdayShort(at: When, zone: Zone = shown): string {
   return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).weekday;
 }
 
+export function weekdayLong(at: When, zone: Zone = shown): string {
+  const ms = instant(at);
+  if (Number.isNaN(ms)) return NO_TIME;
+  return dateTimeFormatter({ weekday: 'long', timeZone: zoneOf(at, zone) }, displayLocale()).format(ms);
+}
+
 export function yearOf(at: When, zone: Zone = shown): string {
   const ms = instant(at);
   return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).year;
