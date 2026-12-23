@@ -5,6 +5,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
 import { needsVerification } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
+import { levelName, uiCopy } from '../../../shared/ui-copy';
 import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
@@ -373,6 +374,7 @@ function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue;
 
 function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnType<typeof useSpendingSpaces> }) {
   const { t } = tradingAccountCopy.useCopy();
+  const ui = uiCopy.useCopy().t;
   const { api, userId } = useSession();
   const cards = usePolled(
     async (signal) => {
@@ -392,12 +394,13 @@ function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnT
   );
   const held = (spaces.data ?? []).filter((s) => s.heldAt);
   const partner = held[0]?.heldAt?.label ?? null;
+  const gap = spaces.failure?.messageCopy?.gap;
   return (
     <section className="lt-stack" aria-label="Spending" data-testid="group-spending">
       <h2>{t('spendingTitle')}</h2>
       {spaces.failure && !spaces.data && needsVerification(spaces.failure.code, spaces.failure.message) ? (
         <p className="lt-hint" data-testid="spending-unopened">
-          {t('spendingUnopened')}
+          {gap ? t('spendingNeedsLevel', { level: levelName(ui, gap.needs) }) : t('spendingUnopened')}
         </p>
       ) : spaces.failure && !spaces.data ? (
         <p className="lt-refusal" role="alert">

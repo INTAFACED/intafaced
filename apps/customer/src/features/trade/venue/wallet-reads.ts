@@ -33,6 +33,8 @@ export type WalletRead =
   | 'accountSummary'
   | 'accountHistory'
   | 'openOrders'
+  /** Somebody else's: without our own labels, which our server is asked for by address. */
+  | 'theirOpenOrders'
   | 'orderByClientId'
   | 'orderHistory'
   | 'leverage'
@@ -121,7 +123,8 @@ export function walletReader(
           const shown = await labelled(account.owner, open.value);
           if (!shown.ok) return shown;
           value = { ...open, value: shown.data };
-        } else if (read === 'orderByClientId') {
+        } else if (read === 'theirOpenOrders') value = await reads.openOrders(account);
+        else if (read === 'orderByClientId') {
           const one = await reads.orderByClientId(account, typeof arg === 'string' ? arg : '');
           if (one.value === null) value = one;
           else {
