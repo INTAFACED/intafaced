@@ -45,10 +45,10 @@ struct OneJournal;
 
 impl JournalReader for OneJournal {
     fn after_loss(&self, _: &[(String, String)], _: &str) -> Result<Json, &'static str> {
-        Ok(json::parse(
-            r#"{"feeAsset":"USDC","netPnl":"-12","r":"-1","rCount":1,"trades":[]}"#,
+        Ok(
+            json::parse(r#"{"feeAsset":"USDC","netPnl":"-12","r":"-1","rCount":1,"trades":[]}"#)
+                .unwrap(),
         )
-        .unwrap())
     }
 }
 
