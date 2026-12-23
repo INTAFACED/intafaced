@@ -104,6 +104,14 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
 
 type Failure = { readonly kind: 'not_sent' | 'timeout' | 'connection_lost' | 'error_after_send'; readonly detail: string };
 
+/** People read these on their screens, so they name no address of ours. The address and the reason are the error's cause, for the log. */
+const NO_READ: Readonly<Record<Failure['kind'], string>> = {
+  not_sent: 'could not be reached',
+  timeout: 'did not answer in time',
+  connection_lost: 'could not be reached',
+  error_after_send: 'gave no usable answer',
+};
+
 const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
 function causeCode(err: unknown): string | undefined {
@@ -246,7 +254,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   private async read<T>(path: string, body: unknown): Promise<T> {
     this.opts.onRead?.(path);
     const answer = await this.post<T>(path, body);
-    if (!answer.ok) throw this.down(`${this.venue.displayName}: ${path}: ${answer.failure.detail}`);
+    if (!answer.ok) {
+      const refused = this.down(`${this.venue.displayName} ${NO_READ[answer.failure.kind]}`);
+      refused.cause = new Error(`${path}: ${answer.failure.detail}`);
+      throw refused;
+    }
     return answer.value;
   }
 
