@@ -1,0 +1,135 @@
+[
+  {
+    "id": "every fault reads as an outage",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [["if (err instanceof ChainUnavailableError) {", "if (true) {"]],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "every fault reads as a session rule",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [["if (err instanceof SessionScopeError) {", "if (true) {"]],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "every fault reads as an address rule",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [["if (err instanceof AddressDerivationError) {", "if (true) {"]],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "a session rule reads as our fault",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [["if (err instanceof SessionScopeError) {", "if (false) {"]],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "our fault under another name",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [
+      ["code: 'INTERNAL_SERVER_ERROR', message: 'Protocol request failed'", "code: 'BAD_REQUEST', message: 'Protocol request failed'"]
+    ],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "our fault shows its text",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [["message: 'Protocol request failed', cause: err", "message: String(err), cause: err"]],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "pools: the refusal swallowed",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [
+      [
+        "          return await readPairs(factory);\n        } catch (err) {\n          throw toTrpcError(err);",
+        "          return await readPairs(factory);\n        } catch (err) {\n          void err; return undefined as never;"
+      ]
+    ],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "refuses the list of pools"
+  },
+  {
+    "id": "grant: the refusal swallowed",
+    "svc": "services/svc-protocol",
+    "file": "src/router.ts",
+    "edits": [
+      [
+        "          validUntil: spec.validUntil,\n        };\n      } catch (err) {\n        throw toTrpcError(err);",
+        "          validUntil: spec.validUntil,\n        };\n      } catch (err) {\n        void err; return undefined as never;"
+      ]
+    ],
+    "nth": null,
+    "test": "src/router.mount.test.ts",
+    "name": "a session grant says why"
+  },
+  {
+    "id": "slip: a larger one allowed",
+    "svc": "services/svc-protocol",
+    "file": "src/amm/slippage.ts",
+    "edits": [["MAX_SWAP_SLIPPAGE_BPS = 5_000", "MAX_SWAP_SLIPPAGE_BPS = 5_001"]],
+    "nth": null,
+    "test": "src/amm/slippage.test.ts",
+    "name": "swap slippage"
+  },
+  {
+    "id": "judge: everything is a refusal",
+    "svc": "services/svc-protocol",
+    "file": "src/chain/revert.ts",
+    "edits": [["if (links.some((link) => link.code === 3)) return true;", "return true;"]],
+    "nth": null,
+    "test": "src/escrow/judge-read.test.ts",
+    "name": ""
+  },
+  {
+    "id": "judge: the refusal code unknown",
+    "svc": "services/svc-protocol",
+    "file": "src/chain/revert.ts",
+    "edits": [["if (links.some((link) => link.code === 3)) return true;", ""]],
+    "nth": null,
+    "test": "src/escrow/judge-read.test.ts",
+    "name": ""
+  },
+  {
+    "id": "judge: the code compared the wrong way",
+    "svc": "services/svc-protocol",
+    "file": "src/chain/revert.ts",
+    "edits": [["if (links.some((link) => link.code === 3)) return true;", "if (links.some((link) => link.code !== 3)) return true;"]],
+    "nth": null,
+    "test": "src/escrow/judge-read.test.ts",
+    "name": ""
+  },
+  {
+    "id": "judge: a sick server page is a refusal",
+    "svc": "services/svc-protocol",
+    "file": "src/chain/revert.ts",
+    "edits": [
+      ["  if (links.some((link) => link.code === -32603)) return false;\n", ""],
+      ["  if (links.some((link) => TRANSPORT_NAMES.has(String(link.name)) && link.code !== 3)) return false;\n", ""],
+      ["  if (links.some((link) => typeof link.status === 'number' && link.status >= 500)) return false;\n", ""]
+    ],
+    "nth": null,
+    "test": "src/escrow/judge-read.test.ts",
+    "name": ""
+  }
+]
