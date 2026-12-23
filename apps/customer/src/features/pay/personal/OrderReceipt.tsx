@@ -6,7 +6,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { PayAmount, PayDetails, PayFailure, PaySection, PayTime, payTimeText } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { OrderReceipt as Receipt, Trade } from '../schemas';
-import { csvCell, downloadText } from '../portal/csv';
+import { csvCell, downloadText } from '../p2p-csv';
 import { historyRefusal } from './OrderHistory';
 import { orderHistoryCopy } from './order-history-copy';
 

@@ -51,7 +51,7 @@ async function verifyDeployment(origin) {
   if (!/<div\s+id="root"/.test(index) || !/src="\/assets\/[^"\s]+\.js"/.test(index)) {
     throw new Error('origin does not serve the built React customer entry');
   }
-  const deepLink = await (await deployed(origin, '/bank/transfers')).text();
+  const deepLink = await (await deployed(origin, '/bank/spaces')).text();
   if (deepLink !== index) throw new Error('customer deep-link SPA fallback is missing');
 }
 

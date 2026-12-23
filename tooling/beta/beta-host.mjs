@@ -17,7 +17,7 @@ import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
-import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
+import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -275,7 +275,9 @@ const NO_HOSTS = new Set();
 
 export const BETA_OWN_HOSTS = Object.freeze(new Set([new URL(PUBLIC_ORIGIN).host]));
 
-export const BETA_ROUND_HOSTS = Object.freeze(new Set([...BETA_OWN_HOSTS, new URL(HL_TESTNET_WALLET_NODE.url).host]));
+export const BETA_ROUND_HOSTS = Object.freeze(
+  new Set([...BETA_OWN_HOSTS, new URL(HL_TESTNET_WALLET_NODE.url).host, new URL(HL_TESTNET_BALANCE_NODE.url).host]),
+);
 
 export function outsideAddresses(entries, allow = NO_HOSTS) {
   const out = [];

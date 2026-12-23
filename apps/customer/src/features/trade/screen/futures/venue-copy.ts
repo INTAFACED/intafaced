@@ -470,6 +470,13 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review worst': 'Worst price',
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
+  'Hold hint': 'Tap to review first. Hold to send without a review.',
+  'Hold reading': 'Reading the price. Keep holding, or let go to cancel.',
+  'Hold sends': 'Keep holding: {side} {amount} {asset} at the market, never worse than {price}. Let go to cancel.',
+  'Hold sending': 'Sending the close.',
+  'Hold let go': 'You let go, so nothing was sent.',
+  'Hold price passed': 'The price moved past {price} while you held, so nothing was sent.',
+  'Hold price unread': 'The price could not be read while you held, so nothing was sent.',
   'Close part small':
     '{size} {base} is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse it. Nothing is signed or sent. You can close all {whole} {base} instead.',
   'Close whole small':

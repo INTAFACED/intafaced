@@ -19,14 +19,6 @@ const failed = (readId: string, over: Record<string, unknown> = {}): ReadOutcome
   asOf: AT,
   part: { kind: 'failed', message: 'svc-bank refused this read.', code: null, notBuilt: false, forbidden: false, ...over },
 });
-const LOAN_BOOK = {
-  asOf: AT,
-  openCount: 3,
-  outstandingPrincipal: [{ assetId: 'USDC', amount: '10' }],
-  bands: { healthy: 3, marginCall: 0, liquidation: 0, unpriced: 0 },
-  unpriced: [],
-  oldestPending: null,
-};
 const view = (deskId: OpsDeskId, outcomes: ReadOutcome[]): DeskView => ({
   deskId,
   asOf: AT,
@@ -89,26 +81,26 @@ describe('p2p desk', () => {
 describe('plain "could not load" for a service that does not answer', () => {
   it('names the read in plain words, with the time it was tried, and still shows its neighbours', () => {
     const html = render(
-      props('bank', view('bank', [failed('bank.pool-totals', { message: 'svc-bank did not answer.' }), failed('bank.loan-book')])),
+      props('p2p', view('p2p', [failed('p2p.counts', { message: 'svc-p2p did not answer.' }), failed('p2p.dispute-rate')])),
     );
-    expect(html).toContain('Could not load pool balances');
-    expect(html).toContain('Could not load the loan book');
+    expect(html).toContain('Could not load P2P counts');
+    expect(html).toContain('Could not load the dispute rate');
     expect(html).toContain('As of 03:00:00 UTC');
-    expect(html).toContain('svc-bank did not answer.');
-    expect(html).not.toMatch(/ops\.poolTotals/);
+    expect(html).toContain('svc-p2p did not answer.');
+    expect(html).not.toMatch(/ops\.counts/);
   });
   it('a refused read shows the plain permission sentence and no figure, while the others still render', () => {
     const html = render(
       props(
         'bank',
         view('bank', [
-          failed('bank.pool-totals', { forbidden: true, message: 'Your console session does not have bank read permission.' }),
-          okOutcome('bank', 'bank.loan-book', LOAN_BOOK),
+          failed('bank.pools', { forbidden: true, message: 'Your console session does not have bank read permission.' }),
+          okOutcome('bank', 'bank.health', { ok: true, service: 'svc-bank' }),
         ]),
       ),
     );
-    expect(html).toContain('Could not load pool balances');
+    expect(html).toContain('Earn pools offered: refused your session');
     expect(html).toContain('Your console session does not have bank read permission.');
-    expect(html).toMatch(/<dt>Open loans<\/dt><dd>3<\/dd>/);
+    expect(html).toMatch(/<dt>Service<\/dt><dd>svc-bank<\/dd>/);
   });
 });
