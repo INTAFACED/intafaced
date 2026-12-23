@@ -214,8 +214,6 @@ export const IDENTITY_AFFILIATES_UNPAID_COMMISSIONS = defineProcedure({
         accruedAt: z.string(),
         status: z.enum(['owed', 'held']),
         reason: z.string().nullable(),
-        attempts: z.number().int(),
-        nextAttemptAt: z.string().nullable(),
       }),
     ),
   }),

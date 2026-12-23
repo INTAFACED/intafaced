@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { actionApprovalSchema, createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,7 @@ import { ANY_COUNTRY } from '../instruments.js';
 import { OpsReads } from './ops-reads.js';
 import { P2pService } from '../p2p-service.js';
 import { createP2pRouter } from '../router.js';
-import { p2pLedgerOver } from '../ledger-client.js';
+import { testDeals } from '../testing/contract-deals.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..', '..', '..');
@@ -54,8 +54,7 @@ describe('svc-p2p operator desk', () => {
   let sql!: TestDatabase['sql'];
   let p2p!: P2pService;
   let instruments!: InstrumentService;
-  let ledger!: MemoryLedger;
-  let posts = 0;
+  const deals = testDeals(() => p2p);
 
   beforeAll(async () => {
     vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
@@ -69,15 +68,8 @@ describe('svc-p2p operator desk', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
-    posts = 0;
-    const post = ledger.post.bind(ledger);
-    ledger.post = async (recipe) => {
-      posts += 1;
-      return post(recipe);
-    };
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       deadlines: {
@@ -137,21 +129,10 @@ describe('svc-p2p operator desk', () => {
     return createP2pRouter(p2p, instruments, undefined, {
       moderatorUserIds: [MODERATOR],
       opsReads: new OpsReads(sql),
+      contractEscrow: deals.setting(ASSET),
       ...(options.approvals ? { approvals: options.approvals } : {}),
       ...(options.disputeResolveRequiresApproval ? { disputeResolveRequiresApproval: true } : {}),
     });
-  }
-
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({
-        userId,
-        assetId: ASSET,
-        amount: parseAmount(amount),
-        rail: 'test',
-        railRef: `${userId}:${amount}:${crypto.randomUUID()}`,
-      }),
-    );
   }
 
   async function sell() {
@@ -170,7 +151,7 @@ describe('svc-p2p operator desk', () => {
   }
 
   async function take(offerId: string) {
-    return p2p.takeOffer({
+    return deals.take({
       offerId,
       takerId: TAKER,
       amount: parseAmount('20'),
@@ -183,7 +164,6 @@ describe('svc-p2p operator desk', () => {
     const caller = desk().createCaller(sign(['admin:compliance'], MODERATOR));
     expect(await caller.ops.disputeRate24h()).toEqual({ disputesOpened24h: 0, tradesCreated24h: 0, rate: null });
 
-    await fund(MAKER, '1000');
     const older = await sell();
     const newer = await sell();
     const paused = await sell();
@@ -208,10 +188,10 @@ describe('svc-p2p operator desk', () => {
     const offer = newer;
     const escrowed = await take(offer.id);
     const fiatSent = await take(offer.id);
-    await p2p.markFiatSent(fiatSent.id, TAKER);
+    await deals.paid(fiatSent.id);
     const disputed = await take(offer.id);
-    await p2p.markFiatSent(disputed.id, TAKER);
-    const dispute = await p2p.openDispute({ tradeId: disputed.id, openedBy: TAKER, reason: 'not released' });
+    await deals.paid(disputed.id);
+    const dispute = await deals.disputed(disputed.id, TAKER);
     await p2p.sendChatMessage({ tradeId: disputed.id, senderId: TAKER, clientId: 'chat-1', text: CHAT, asModerator: false });
 
     expect((await caller.ops.trades({ status: 'escrowed', limit: 10 })).trades.map((row) => row.id)).toEqual([escrowed.id]);
@@ -270,7 +250,6 @@ describe('svc-p2p operator desk', () => {
   });
 
   it('refuses ops reads without admin:compliance, including a trade party', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
     await take(offer.id);
     const caller = desk().createCaller(sign(['p2p:read', 'p2p:write'], TAKER));
@@ -292,13 +271,11 @@ describe('svc-p2p operator desk', () => {
     });
   });
 
-  it('re-arms an open dispute once, records the actor, and does not call the ledger', async () => {
-    await fund(MAKER, '1000');
+  it('re-arms an open dispute once and records the actor', async () => {
     const offer = await sell();
     const trade = await take(offer.id);
-    await p2p.markFiatSent(trade.id, TAKER);
-    const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'waiting' });
-    const postsBefore = posts;
+    await deals.paid(trade.id);
+    const dispute = await deals.disputed(trade.id, TAKER);
     const caller = desk().createCaller(sign(['p2p:read'], MODERATOR));
     const first = await caller.disputes.escalate({
       disputeId: dispute.id,
@@ -320,7 +297,6 @@ describe('svc-p2p operator desk', () => {
     const delta = Number(row!.delta_ms);
     expect(delta).toBeGreaterThan(3_500_000);
     expect(delta).toBeLessThanOrEqual(3_600_000);
-    expect(posts).toBe(postsBefore);
 
     const again = await caller.disputes.escalate({
       disputeId: dispute.id,
@@ -330,7 +306,6 @@ describe('svc-p2p operator desk', () => {
     expect(again.replay).toBe(true);
     expect(again.escalations).toBe(1);
     expect(again.deadlineAt).toBe(first.deadlineAt);
-    expect(posts).toBe(postsBefore);
     const [still] = await sql<Array<{ escalations: number }>>`
       SELECT escalations FROM p2p.p2p_disputes WHERE id = ${dispute.id}
     `;
@@ -345,17 +320,14 @@ describe('svc-p2p operator desk', () => {
           clientRequestId: 'escalate-002',
         }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(posts).toBe(postsBefore);
   });
 
   it('refuses to escalate a resolved dispute', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
     const trade = await take(offer.id);
-    await p2p.markFiatSent(trade.id, TAKER);
-    const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'waiting' });
-    await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund', notes: 'return it' });
-    const postsBefore = posts;
+    await deals.paid(trade.id);
+    const dispute = await deals.disputed(trade.id, TAKER);
+    await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund', notes: 'return it' });
     await expect(
       desk()
         .createCaller(sign(['p2p:read'], MODERATOR))
@@ -365,16 +337,13 @@ describe('svc-p2p operator desk', () => {
           clientRequestId: 'escalate-003',
         }),
     ).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/already resolved/) });
-    expect(posts).toBe(postsBefore);
   });
 
   it('with the flag on, refuses a ruling that has no valid approval and leaves escrow where it is', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
     const trade = await take(offer.id);
-    await p2p.markFiatSent(trade.id, TAKER);
-    const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'waiting' });
-    const postsBefore = posts;
+    await deals.paid(trade.id);
+    const dispute = await deals.disputed(trade.id, TAKER);
     const caller = desk({ disputeResolveRequiresApproval: true }).createCaller(sign(['p2p:read', 'admin:compliance'], MODERATOR));
     await expect(caller.disputes.resolve({ tradeId: trade.id, resolution: 'release', notes: 'paid' })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
@@ -386,18 +355,16 @@ describe('svc-p2p operator desk', () => {
        WHERE d.id = ${dispute.id}
     `;
     expect(row).toMatchObject({ status: 'open', four_eyes: null, trade_status: 'disputed' });
-    expect(posts).toBe(postsBefore);
   });
 
   it('consumes one matching approval and refuses a second use or a different ruling', async () => {
-    await fund(MAKER, '1000');
     const offer = await sell();
     const trade = await take(offer.id);
-    await p2p.markFiatSent(trade.id, TAKER);
-    const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'waiting' });
+    await deals.paid(trade.id);
+    const dispute = await deals.disputed(trade.id, TAKER);
     const other = await take(offer.id);
-    await p2p.markFiatSent(other.id, TAKER);
-    const otherDispute = await p2p.openDispute({ tradeId: other.id, openedBy: TAKER, reason: 'other' });
+    await deals.paid(other.id);
+    const otherDispute = await deals.disputed(other.id, TAKER);
 
     let used = 0;
     const hash = disputeResolvePayloadHash({ disputeId: dispute.id, winner: 'buyer', note: 'paid' });
@@ -436,7 +403,6 @@ describe('svc-p2p operator desk', () => {
     const caller = desk({ disputeResolveRequiresApproval: true, approvals }).createCaller(
       sign(['p2p:read', 'admin:compliance'], MODERATOR),
     );
-    const postsBefore = posts;
     await expect(
       caller.disputes.resolve({
         tradeId: trade.id,
@@ -447,7 +413,6 @@ describe('svc-p2p operator desk', () => {
       }),
     ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', message: expect.stringContaining('p2p.dispute_resolve_approval_mismatch') });
     expect(used).toBe(0);
-    expect(posts).toBe(postsBefore);
     const [open] = await sql<Array<{ status: string }>>`SELECT status FROM p2p.p2p_disputes WHERE id = ${dispute.id}`;
     expect(open!.status).toBe('open');
 
@@ -458,12 +423,11 @@ describe('svc-p2p operator desk', () => {
       approvalId: 'appr-ops-1',
       operationId: 'op-ops-1',
     });
-    expect(resolved.status).toBe('released');
+    expect(resolved.status).toBe('disputed');
+    expect((await deals.released(trade.id)).status).toBe('released');
     expect(used).toBe(1);
-    expect(posts).toBe(postsBefore + 1);
     const [ruled] = await sql<Array<{ four_eyes: boolean }>>`SELECT four_eyes FROM p2p.p2p_disputes WHERE id = ${dispute.id}`;
     expect(ruled!.four_eyes).toBe(true);
-    expect(formatAmount((await ledger.balance(userAvailable(TAKER, ASSET))).amount)).toBe('19.8');
 
     await expect(
       caller.disputes.resolve({
@@ -482,33 +446,22 @@ describe('svc-p2p operator desk', () => {
     expect(otherRow).toMatchObject({ status: 'open', trade_status: 'disputed' });
   });
 
-  it('with the flag off, resolves as before and records fourEyes false', async () => {
-    await fund(MAKER, '1000');
+  it('with the flag off, a ruling without an approval is still refused and the dispute stays open', async () => {
     const offer = await sell();
     const trade = await take(offer.id);
-    await p2p.markFiatSent(trade.id, TAKER);
-    const dispute = await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'waiting' });
-    let consumed = 0;
-    const approvals: ActionApprovalConsumer = {
-      async consume() {
-        consumed += 1;
-        throw new Error('must not consume');
-      },
-    };
-    const resolved = await desk({ approvals })
-      .createCaller(sign(['p2p:read'], MODERATOR))
-      .disputes.resolve({
-        tradeId: trade.id,
-        resolution: 'refund',
-        notes: 'return',
-        approvalId: 'ignored',
-        operationId: 'ignored',
-      });
-    expect(resolved.status).toBe('cancelled');
-    expect(consumed).toBe(0);
-    const [row] = await sql<Array<{ four_eyes: boolean; resolution: string }>>`
-      SELECT four_eyes, resolution FROM p2p.p2p_disputes WHERE id = ${dispute.id}
+    await deals.paid(trade.id);
+    const dispute = await deals.disputed(trade.id, TAKER);
+    await expect(
+      desk()
+        .createCaller(sign(['p2p:read'], MODERATOR))
+        .disputes.resolve({ tradeId: trade.id, resolution: 'refund', notes: 'return' }),
+    ).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringContaining('p2p.dispute_resolve_no_four_eyes'),
+    });
+    const [row] = await sql<Array<{ status: string; resolution: string | null }>>`
+      SELECT status, resolution FROM p2p.p2p_disputes WHERE id = ${dispute.id}
     `;
-    expect(row).toEqual({ four_eyes: false, resolution: 'refund' });
+    expect(row).toEqual({ status: 'open', resolution: null });
   });
 });

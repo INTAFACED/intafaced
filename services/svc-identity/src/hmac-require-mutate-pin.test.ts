@@ -11,7 +11,6 @@ import {
 } from './agents/navigator-session-routes.js';
 import type { NavigatorSessionStore } from './agents/navigator-session-store.js';
 import { AFFILIATE_PRODUCER_PATH } from './affiliates/producer-accrue.js';
-import { AFFILIATE_PRODUCER_PAYOUT_PATH } from './affiliates/producer-payout.js';
 import { API_KEY_OWNERSHIP_PATH } from './auth/api-key-ownership-route.js';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type IdentityBoot } from './boot.testkit.js';
 
@@ -141,15 +140,18 @@ describe('the deployed svc-identity mutate mounts require body-bound HMAC', () =
   );
 
   it(
-    'affiliate accrue/payout require body-bound HMAC whatever the env says',
+    'affiliate accrue requires body-bound HMAC whatever the env says',
     async () => {
       const boot = await bootUnder('accept-both');
       const body = JSON.stringify({ feeEventId: 'fee-evt-hmac-pin' });
-      for (const url of [AFFILIATE_PRODUCER_PATH, AFFILIATE_PRODUCER_PAYOUT_PATH]) {
-        const res = await boot.app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json', ...v1() }, payload: body });
-        expect(res.statusCode, url).toBe(401);
-        expect(res.json(), url).toMatchObject({ code: 'identity.unauthenticated' });
-      }
+      const res = await boot.app.inject({
+        method: 'POST',
+        url: AFFILIATE_PRODUCER_PATH,
+        headers: { 'content-type': 'application/json', ...v1() },
+        payload: body,
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
     },
     BOOT_TIMEOUT_MS,
   );

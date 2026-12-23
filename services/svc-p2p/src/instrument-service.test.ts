@@ -5,18 +5,18 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { P2pService } from './p2p-service.js';
+import { CONTRACT_TAKE, testDeals } from './testing/contract-deals.js';
 import { InstrumentService, maskedValue } from './instrument-service.js';
-import { ANY_COUNTRY, InstrumentError, methodIdKey } from './instruments.js';
+import { ANY_COUNTRY, InstrumentError } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { P2pErasure } from './erasure.js';
 import { BlockRfqService } from './block-rfq.js';
 import { MemoryBlockQuoteStore } from './block-rfq-store.js';
 import { confirmedInstrumentStepUp, confirmedReleaseStepUp, confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 beforeEach(() => {
   vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
@@ -79,10 +79,9 @@ describe('svc-p2p payment instruments', () => {
   let sql!: TestDatabase['sql'];
   let instruments!: InstrumentService;
   const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-p2p' });
-
-  let ledger: MemoryLedger;
   let bus: MemoryEventBus;
   let p2p: P2pService;
+  const deals = testDeals(() => p2p);
   let api: ReturnType<typeof createP2pRouter>;
 
   beforeAll(async () => {
@@ -117,18 +116,6 @@ describe('svc-p2p payment instruments', () => {
     );
   }
 
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({
-        userId,
-        assetId: ASSET,
-        amount: amt(amount),
-        rail: 'test',
-        railRef: `${userId}:${amount}:${crypto.randomUUID()}`,
-      }),
-    );
-  }
-
   async function registerMethod(overrides: Partial<Parameters<InstrumentService['registerMethodSchema']>[0]> = {}) {
     return instruments.registerMethodSchema({
       methodId: METHOD,
@@ -158,7 +145,6 @@ describe('svc-p2p payment instruments', () => {
   }
 
   async function liveTrade(amount = '100') {
-    await fund(SELLER, '1000');
     const offer = await p2p.createOffer({
       makerId: SELLER,
       side: 'sell',
@@ -171,7 +157,7 @@ describe('svc-p2p payment instruments', () => {
       totalAmt: amt('500'),
       methods: [METHOD],
     });
-    const trade = await p2p.takeOffer({
+    const trade = await deals.take({
       offerId: offer.id,
       takerId: BUYER,
       amount: amt(amount),
@@ -183,9 +169,8 @@ describe('svc-p2p payment instruments', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+    p2p = new P2pService(sql, bus, {
       instruments,
       feeBps: 0,
       deadlines: {
@@ -197,6 +182,7 @@ describe('svc-p2p payment instruments', () => {
       },
     });
     api = createP2pRouter(p2p, instruments, new P2pErasure(sql), {
+      contractEscrow: deals.setting(ASSET),
       blockRfq: new BlockRfqService(new MemoryBlockQuoteStore()),
       takeGate: metTakeGate(),
       takeStepUp: confirmedTakeStepUp(),
@@ -450,7 +436,6 @@ describe('svc-p2p payment instruments', () => {
 
     it('a leftover destination is not payable once the operator registry is empty', async () => {
       const created = await sellerInstrument();
-      await fund(SELLER, '1000');
       const offer = await p2p.createOffer({
         makerId: SELLER,
         side: 'sell',
@@ -470,7 +455,7 @@ describe('svc-p2p payment instruments', () => {
       expect(created.status).toBe('active');
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.take_refused',
       });
@@ -481,7 +466,6 @@ describe('svc-p2p payment instruments', () => {
 
     it('a leftover destination is not payable after the operator disables the schema', async () => {
       await sellerInstrument();
-      await fund(SELLER, '1000');
       const offer = await p2p.createOffer({
         makerId: SELLER,
         side: 'sell',
@@ -497,7 +481,7 @@ describe('svc-p2p payment instruments', () => {
       await instruments.setMethodSchemaEnabled(METHOD, ANY_COUNTRY, false, 'provider_withdrawn');
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.method_delisted',
         limit: { until: null, reason: 'provider_withdrawn' },
@@ -622,7 +606,6 @@ describe('svc-p2p payment instruments', () => {
 
   describe('taking an offer', () => {
     it('refuses before any lock when the seller has nowhere to be paid', async () => {
-      await fund(SELLER, '1000');
       await sellerInstrument({ fiatCurrency: 'USD' });
       await expect(
         p2p.createOffer({
@@ -655,14 +638,13 @@ describe('svc-p2p payment instruments', () => {
       await instruments.removeInstrument({ instrumentId: header!.id, ownerId: SELLER });
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.take_refused',
       });
 
       expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
       expect(await sql`SELECT trade_id FROM p2p.trade_payment_instruments`).toHaveLength(0);
-      expect(ledger.totalsByAsset()[ASSET] ?? '0').toBe('0');
       await expect(p2p.getOffer(offer.id)).rejects.toMatchObject({ code: 'p2p.offer_not_found' });
     });
 
@@ -678,7 +660,6 @@ describe('svc-p2p payment instruments', () => {
     });
 
     it('completes a take when the maker capitalised the method id and the instrument did not', async () => {
-      await fund(SELLER, '1000');
       await registerMethod({ methodId: 'Bank_Transfer' });
 
       const created = await instruments.createInstrument({
@@ -706,7 +687,7 @@ describe('svc-p2p payment instruments', () => {
       });
       expect(offer.methods).toEqual(['Bank_Transfer']);
 
-      const trade = await p2p.takeOffer({
+      const trade = await deals.take({
         offerId: offer.id,
         takerId: BUYER,
         amount: amt('100'),
@@ -727,7 +708,6 @@ describe('svc-p2p payment instruments', () => {
     });
 
     it('accepts either spelling from the taker, since neither was ever shown to matter', async () => {
-      await fund(SELLER, '1000');
       await registerMethod({ methodId: 'bank_transfer' });
       await instruments.createInstrument({
         ownerId: SELLER,
@@ -753,12 +733,11 @@ describe('svc-p2p payment instruments', () => {
       });
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: '  BANK_Transfer  ', tradeId: crypto.randomUUID() }),
+        deals.take({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: '  BANK_Transfer  ', tradeId: crypto.randomUUID() }),
       ).resolves.toBeTruthy();
     });
 
     it('still refuses a method the seller genuinely has no destination for', async () => {
-      await fund(SELLER, '1000');
       await registerMethod({ methodId: 'Bank_Transfer' });
       await registerMethod({ methodId: 'other_rail' });
       await instruments.createInstrument({
@@ -785,7 +764,7 @@ describe('svc-p2p payment instruments', () => {
       });
 
       await expect(
-        p2p.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: 'Other_Rail', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: 'Other_Rail', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.take_refused',
       });
@@ -793,44 +772,40 @@ describe('svc-p2p payment instruments', () => {
   });
 
   describe('the take oracle', () => {
-    async function offerListing(methodId: string, fiatCurrency = 'USD') {
-      await fund(SELLER, '1000');
-      const existing = await instruments.listInstruments(SELLER, false, 200);
-      const has = existing.some((h) => h.methodId === methodIdKey(methodId) && h.fiatCurrency === fiatCurrency && h.status === 'active');
-      if (!has) {
-        await instruments.createInstrument({
-          ownerId: SELLER,
-          methodId,
-          country: 'DE',
-          fiatCurrency,
-          label: 'for board',
-          details: { account_reference: CANARY, holder_name: 'A Seller' },
-          instrumentId: crypto.randomUUID(),
-        });
-      }
-      return p2p.createOffer({
+    /** An ad for two methods whose seller took the account behind one of them away; the ad stays up for the other. */
+    async function adMissingOneAccount() {
+      await registerMethod();
+      await registerMethod({ methodId: 'other-rail' });
+      await registerMethod({ methodId: 'third-rail' });
+      await sellerInstrument();
+      const other = await instruments.createInstrument({
+        ownerId: SELLER,
+        methodId: 'other-rail',
+        country: 'DE',
+        fiatCurrency: 'USD',
+        label: 'for board',
+        details: { account_reference: CANARY, holder_name: 'A Seller' },
+        instrumentId: crypto.randomUUID(),
+      });
+      const offer = await p2p.createOffer({
         makerId: SELLER,
         side: 'sell',
         asset: ASSET,
-        fiatCurrency,
+        fiatCurrency: 'USD',
         priceType: 'fixed',
         price: amt('1'),
         minAmt: amt('10'),
         maxAmt: amt('500'),
         totalAmt: amt('500'),
-        methods: [methodId],
+        methods: ['other-rail', METHOD],
       });
-    }
-
-    async function removeAllSellerInstruments() {
-      for (const h of await instruments.listInstruments(SELLER, false, 200)) {
-        if (h.status === 'active') await instruments.removeInstrument({ instrumentId: h.id, ownerId: SELLER });
-      }
+      await instruments.removeInstrument({ instrumentId: other.id, ownerId: SELLER });
+      return offer;
     }
 
     async function refusalShape(offerId: string, method: string) {
       const err = await callerFor(BUYER)
-        .trades.take({ offerId, amount: '100', method, tradeId: crypto.randomUUID() })
+        .trades.take({ offerId, amount: '100', method, tradeId: crypto.randomUUID(), ...CONTRACT_TAKE })
         .then(
           () => null,
           (e: unknown) => e as { code?: string; message?: string; shape?: unknown; data?: unknown },
@@ -844,21 +819,9 @@ describe('svc-p2p payment instruments', () => {
     }
 
     it('refuses "no such instrument" and "offer does not accept it" identically', async () => {
-      await registerMethod();
-      await registerMethod({ methodId: 'other-rail' });
-
-      const noInstrument = await offerListing('other-rail');
-      await removeAllSellerInstruments();
-      const a = await refusalShape(noInstrument.id, 'other-rail');
-
-      await sellerInstrument();
-      const notAccepted = await offerListing('other-rail');
-      for (const h of await instruments.listInstruments(SELLER, false, 200)) {
-        if (h.methodId === 'other-rail' && h.status === 'active') {
-          await instruments.removeInstrument({ instrumentId: h.id, ownerId: SELLER });
-        }
-      }
-      const b = await refusalShape(notAccepted.id, METHOD);
+      const offer = await adMissingOneAccount();
+      const a = await refusalShape(offer.id, 'other-rail');
+      const b = await refusalShape(offer.id, 'third-rail');
 
       expect(a.code).toBe('BAD_REQUEST');
       expect(a).toEqual(b);
@@ -870,16 +833,12 @@ describe('svc-p2p payment instruments', () => {
     });
 
     it('costs the prober nothing to attempt and everything to hide', async () => {
-      await registerMethod();
-      await registerMethod({ methodId: 'other-rail' });
-      const offer = await offerListing('other-rail');
-      await removeAllSellerInstruments();
+      const offer = await adMissingOneAccount();
 
       await expect(refusalShape(offer.id, 'other-rail')).resolves.toMatchObject({ code: 'BAD_REQUEST' });
 
       expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-      await expect(p2p.getOffer(offer.id)).rejects.toMatchObject({ code: 'p2p.offer_not_found' });
-      expect(ledger.totalsByAsset()[ASSET] ?? '0').toBe('0');
+      expect((await p2p.getOffer(offer.id)).remainingAmt).toBe(amt('500'));
 
       const log = await instruments.accessLogFor(SELLER, 100);
       expect(log).toHaveLength(1);
@@ -894,21 +853,9 @@ describe('svc-p2p payment instruments', () => {
     });
 
     it('logs both refusals the same way, so the log does not restore the distinction', async () => {
-      await registerMethod();
-      await registerMethod({ methodId: 'other-rail' });
-
-      const noInstrument = await offerListing('other-rail');
-      await removeAllSellerInstruments();
-      await refusalShape(noInstrument.id, 'other-rail');
-
-      await sellerInstrument();
-      const notAccepted = await offerListing('other-rail');
-      for (const h of await instruments.listInstruments(SELLER, false, 200)) {
-        if (h.methodId === 'other-rail' && h.status === 'active') {
-          await instruments.removeInstrument({ instrumentId: h.id, ownerId: SELLER });
-        }
-      }
-      await refusalShape(notAccepted.id, METHOD);
+      const offer = await adMissingOneAccount();
+      await refusalShape(offer.id, 'other-rail');
+      await refusalShape(offer.id, 'third-rail');
 
       const log = await instruments.accessLogFor(SELLER, 100);
       expect(log).toHaveLength(2);
@@ -923,10 +870,7 @@ describe('svc-p2p payment instruments', () => {
     });
 
     it('enumerating a seller is now a visible act, not a silent one', async () => {
-      await registerMethod();
-      await registerMethod({ methodId: 'other-rail' });
-      const offer = await offerListing('other-rail');
-      await removeAllSellerInstruments();
+      const offer = await adMissingOneAccount();
 
       for (let i = 0; i < 5; i++) await refusalShape(offer.id, 'other-rail');
 
@@ -945,7 +889,7 @@ describe('svc-p2p payment instruments', () => {
       expect(view.methodId).toBe(METHOD);
       expect(view.fiatCurrency).toBe('USD');
 
-      await p2p.markFiatSent(trade.id, BUYER);
+      await deals.paid(trade.id);
       await expect(callerFor(BUYER).trades.paymentInstrument({ tradeId: trade.id })).resolves.toMatchObject({
         details: { account_reference: CANARY },
       });
@@ -983,8 +927,8 @@ describe('svc-p2p payment instruments', () => {
 
       await expect(callerFor(BUYER).trades.paymentInstrument({ tradeId: trade.id })).resolves.toBeTruthy();
 
-      await p2p.markFiatSent(trade.id, BUYER);
-      await p2p.confirmFiatReceived(trade.id, SELLER);
+      await deals.paid(trade.id);
+      await deals.released(trade.id);
 
       await expect(callerFor(BUYER).trades.paymentInstrument({ tradeId: trade.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(callerFor(SELLER).trades.paymentInstrument({ tradeId: trade.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -993,7 +937,7 @@ describe('svc-p2p payment instruments', () => {
     it('stops showing it on a refunded trade too', async () => {
       await sellerInstrument();
       const { trade } = await liveTrade();
-      await p2p.cancelTrade(trade.id, SELLER, 'changed_mind');
+      await deals.refunded(trade.id);
 
       await expect(callerFor(BUYER).trades.paymentInstrument({ tradeId: trade.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
@@ -1005,14 +949,14 @@ describe('svc-p2p payment instruments', () => {
 
       await expect(moderator().trades.paymentInstrument({ tradeId: trade.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
-      await p2p.markFiatSent(trade.id, BUYER);
-      await p2p.openDispute({ tradeId: trade.id, openedBy: BUYER, reason: 'paid, not released' });
+      await deals.paid(trade.id);
+      await deals.disputed(trade.id, BUYER);
 
       await expect(moderator().trades.paymentInstrument({ tradeId: trade.id })).resolves.toMatchObject({
         details: { account_reference: CANARY },
       });
 
-      await p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
+      await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
       await expect(moderator().trades.paymentInstrument({ tradeId: trade.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
   });
@@ -1143,7 +1087,6 @@ describe('svc-p2p payment instruments', () => {
         'access.eligibility': undefined,
         'merchants.advertiserTerms': undefined,
         'merchants.acceptAdvertiserTerms': { version: 'TEST' },
-        'offers.sellBalance': { asset: 'USDT' },
         'merchants.postingEligibility': { fiatCurrency: 'EUR' },
         'trades.reportSensitiveRemark': { caseId: crypto.randomUUID(), tradeId: trade.id, remark: 'probe' },
         'disputes.remarkCases': { limit: 50 },
@@ -1637,7 +1580,7 @@ describe('svc-p2p payment instruments', () => {
 
       expect(await callerFor(SELLER).instruments.list({ limit: 200 })).toEqual([]);
       await expect(
-        p2p.takeOffer({ offerId: trade.offerId, takerId: BUYER, amount: amt('50'), method: METHOD, tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: trade.offerId, takerId: BUYER, amount: amt('50'), method: METHOD, tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.offer_not_active',
       });
@@ -1771,15 +1714,14 @@ describe('svc-p2p payment instruments', () => {
     it('wipes the details off a closed trade past the window and keeps the fingerprint', async () => {
       await sellerInstrument();
       const { trade } = await liveTrade();
-      await p2p.markFiatSent(trade.id, BUYER);
-      await p2p.confirmFiatReceived(trade.id, SELLER);
+      await deals.paid(trade.id);
+      await deals.released(trade.id);
 
       const short = new InstrumentService(sql, { retentionDays: 30 });
       expect(await short.purgeExpiredSnapshots(500)).toEqual({ purged: 0 });
 
       const expiredTrade = (await liveTrade()).trade;
       await sql`UPDATE p2p.p2p_trades SET status = 'released', resolution = 'released', resolution_reason = 'seller.confirmed', resolved_at = now() - interval '45 days', deadline_at = null WHERE id = ${expiredTrade.id}`;
-      await p2p.settle(expiredTrade.id);
       expect(await short.purgeExpiredSnapshots(500)).toEqual({ purged: 1 });
 
       const rows = await sql<Array<{ details: unknown; fingerprint: string; purged_at: Date | null }>>`

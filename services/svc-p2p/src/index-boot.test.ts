@@ -38,13 +38,11 @@ async function freePort(): Promise<number> {
   });
 }
 
-const sweepSettlements = vi.spyOn(P2pService.prototype, 'sweepSettlements');
 const sweepDeadlines = vi.spyOn(P2pService.prototype, 'sweepDeadlines');
 const purgeExpiredSnapshots = vi.spyOn(InstrumentService.prototype, 'purgeExpiredSnapshots');
 let base = '';
 
 beforeAll(async () => {
-  sweepSettlements.mockResolvedValue({ settled: 0, failed: 0, failures: [] });
   sweepDeadlines.mockResolvedValue({ expired: 0, escalated: 0, failures: [] } as never);
   purgeExpiredSnapshots.mockResolvedValue({ purged: 0 });
   const port = await freePort();
@@ -62,7 +60,6 @@ beforeAll(async () => {
     REDIS_URL: 'redis://127.0.0.1:6379',
     EDGE_PRINCIPAL_SECRET: 'p2p-boot-test-edge-principal-secret-32-chars',
     INTERNAL_SERVICE_SECRET: INTERNAL_SECRET,
-    LEDGER_URL: 'http://ledger.test:4001',
     IDENTITY_URL,
     P2P_MODERATOR_USER_IDS: MODERATOR,
     P2P_ESCROW_DEADLINE_SECONDS: '120',

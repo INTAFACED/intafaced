@@ -22,7 +22,6 @@ const FOUNDER_ACTION_TYPES: readonly string[] = [
   IDENTITY_LIMIT_CHANGE_ACTION_TYPE,
   IDENTITY_TIER_MOVE_ACTION_TYPE,
   IDENTITY_ARCHIVE_ACTION_TYPE,
-  'affiliates.payout',
   'identity.auth_key_rotate',
   'identity.auth_key_remove_old',
   'identity.approval_policy.set',

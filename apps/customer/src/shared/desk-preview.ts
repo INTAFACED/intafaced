@@ -2,12 +2,14 @@ import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react';
 
 /** The market ⌘K shows on the desk's chart while a person steps through its rows. It is only shown: nothing on the desk follows it. */
 let shown: string | null = null;
+let last: string | null = null;
 const listeners = new Set<() => void>();
 const charts = new Set<HTMLElement>();
 
 function show(symbol: string | null): void {
   if (symbol === shown) return;
   shown = symbol;
+  last = symbol ?? last;
   for (const listener of listeners) listener();
 }
 
@@ -22,6 +24,9 @@ export const usePreviewedMarket = (): string | null =>
     () => shown,
     () => null,
   );
+
+/** The market that was looked at most lately, also once the window has gone. */
+export const lastPreviewed = (): string | null => last;
 
 /** Shows a market until another one is named, and gives the chart back when the window goes. */
 export function usePreviewOnDesk(symbol: string | null): void {

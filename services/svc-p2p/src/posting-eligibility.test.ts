@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdvertiserTermsAcceptances, createAdvertiserTerms, type AdvertiserTerms } from './advertiser-terms.js';
@@ -11,7 +11,6 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parsePostingThresholds, type PostingThresholds } from './posting-eligibility.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -27,7 +26,6 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
   let instruments!: InstrumentService;
-  let ledger!: MemoryLedger;
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -36,7 +34,6 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
     await instruments.registerMethodSchema({
       methodId: 'sepa',
@@ -54,9 +51,6 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
         details: { account_reference: `ref-maker-${fiatCurrency}` },
         instrumentId: crypto.randomUUID(),
       });
-    await ledger.post(
-      recipes.deposit({ userId: MAKER, assetId: ASSET, amount: parseAmount('100'), rail: 'test', railRef: `${MAKER}:fund` }),
-    );
   });
 
   afterAll(async () => {
@@ -64,7 +58,7 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
   }, 30_000);
 
   const service = (postingThresholds: PostingThresholds | null = THRESHOLDS, advertiserTerms?: AdvertiserTerms) =>
-    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       ...(postingThresholds === null ? {} : { postingThresholds }),
