@@ -27,10 +27,13 @@ export function useNearLiquidation(rows: readonly VenuePosition[]): ReadonlySet<
 
 const inRows = (at: EventTarget | null) => at instanceof Element && at.closest('tbody') !== null;
 
-export function useHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => string, sorts: readonly unknown[]) {
-  const sort = JSON.stringify(sorts);
+export function useHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => string, sorts: readonly unknown[], pinned = false) {
+  const now = JSON.stringify(sorts);
   const [held, setHeld] = useState<{ sort: string; keys: readonly string[] } | null>(null);
+  if (pinned && held === null) setHeld({ sort: now, keys: rows.map(keyOf) });
+  const sort = pinned && held ? held.sort : now;
   const hold = (on: boolean) => {
+    if (pinned) return;
     if (!on) setHeld(null);
     else if (held?.sort !== sort) setHeld({ sort, keys: rows.map(keyOf) });
   };

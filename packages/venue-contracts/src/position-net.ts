@@ -124,3 +124,23 @@ export function netIfClosedAt(input: {
   const q = num / den;
   return q * den > num ? q - 1n : q;
 }
+
+/** The exact price at which closing gives back the fees both ways, rounded against the trader; whoever sends it puts it on the venue's price rule. */
+export function breakevenAt(input: {
+  readonly side: 'long' | 'short';
+  readonly size: Amount;
+  readonly entryPrice: Amount;
+  readonly openingFees: Amount;
+  readonly closeFeeBps: Amount;
+}): Amount {
+  const { side, size, entryPrice, openingFees, closeFeeBps } = input;
+  if (size <= ZERO) throw new RangeError('a position to break even has a size above zero');
+  if (closeFeeBps < ZERO || closeFeeBps >= BPS * SCALE) throw new RangeError('the close fee rate is between 0 and 10000 bps');
+  const cost = entryPrice * size + (side === 'long' ? openingFees : -openingFees) * SCALE;
+  const keep = side === 'long' ? BPS * SCALE - closeFeeBps : BPS * SCALE + closeFeeBps;
+  const num = cost * BPS * SCALE;
+  const den = size * keep;
+  if (num <= 0n) throw new RangeError('the opening fees are larger than the position is worth: no price breaks even');
+  const floor = num / den;
+  return side === 'long' && floor * den !== num ? floor + 1n : floor;
+}
