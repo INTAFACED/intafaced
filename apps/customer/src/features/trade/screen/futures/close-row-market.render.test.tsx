@@ -8,6 +8,7 @@ import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit'
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { VENUE_POLL_MS } from '../../venue/poll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -386,12 +387,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
           actions={{ run, resend: vi.fn() }}
           api={{ preview, bestPrices, createProtection, orderByClientId, ...freshReads }}
           read={(_fn: unknown, key: string) => ({
-            data:
-              key === 'venue-markets'
-                ? { asOf: ASOF, value: mockState.markets }
-                : key.startsWith('rb:') && readBack
-                  ? { asOf: ASOF, value: readBack }
-                  : null,
+            data: key === 'venue-markets' ? { asOf: ASOF, value: mockState.markets } : null,
             failure: null,
             reload: vi.fn(),
           })}
@@ -404,7 +400,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     );
   let owner = '';
   let owners = 0;
-  let readBack: { status: string; amount: string; filled: string } | null = null;
   const orderByClientId = vi.fn();
   const LOST = { kind: 'unknown', clientOrderId: 'c-1', nonce: '1' };
   const closeAgain = async (share: string) => {
@@ -418,7 +413,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
   };
   beforeEach(async () => {
     owner = `0x${String((owners += 1)).padStart(40, '0')}`;
-    readBack = null;
     orderByClientId.mockReset().mockResolvedValue({ ok: true, data: { asOf: ASOF, value: null } });
     root = createRoot(host);
     show();
@@ -567,9 +561,8 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     run.mockResolvedValueOnce(LOST);
     await press();
     expect(words('venue-close-outcome')).toContain('Not known');
-    readBack = order;
-    show();
-    await pass(10);
+    orderByClientId.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: order } });
+    await pass(VENUE_POLL_MS);
     expect(words('venue-close-outcome')).toBe(said);
     expect([words('venue-close-unanswered'), words('venue-read-back')]).toEqual([null, null]);
   });
