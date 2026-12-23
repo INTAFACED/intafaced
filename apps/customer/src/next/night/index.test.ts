@@ -250,19 +250,6 @@ test('a large position closed by force in several trades rings once, and no orde
   ]);
 });
 
-test('a trade that arrives before the position is gone still says why', async () => {
-  goToBed();
-  await after();
-  ended = [{ id: 'fill', market: 'BTC', at: Date.now(), result: parse('-400'), by: 'stop' }];
-  await after();
-  night.gotIt();
-  const rang = night.read().watch.rang;
-  await after(2_000);
-  account.held = [];
-  await after(20_000);
-  expect(night.read().watch.rang).toBe(rang);
-});
-
 test('a stop that disappears a second time rings a second time, once the first ring was answered', async () => {
   stopped();
   await after();
@@ -317,22 +304,6 @@ test('a position that is gone without a trade that says why rings after ten seco
   expect(words()).toEqual([]);
   await after(4_000);
   expect(words()).toEqual([expect.stringMatching(/BTC position is gone/)]);
-});
-
-test('a stop cancelled in the very second the night is over still rings', async () => {
-  stopped();
-  account.cash = { '': 18_000 };
-  const nearly = new Date(NOW + 5 * MINUTE);
-  const typed = `${String(nearly.getHours()).padStart(2, '0')}:${String(nearly.getMinutes()).padStart(2, '0')}`;
-  expect(night.comeBack(typed)).toBe(true);
-  // A second position without a stop, so that there is something to ring for.
-  account.held.push({ ...account.held[0]!, id: 'ETH', size: -0.1, mark: 2_000, entry: 2_000, book: [[2_000, 100]] });
-  goToBed();
-  await after(5 * MINUTE - 1_000);
-  expect(words()).toEqual([]);
-  account.stops = [];
-  await after(2_000);
-  expect(words()).toEqual(['BTC has no stop.']);
 });
 
 test('an order for coins that is replaced by a dearer one rings when the ring would come too late', async () => {

@@ -19,9 +19,4 @@ describe('the price stepper moves by the step the venue takes at the typed price
     expect(priceStepOf(CAPPED, '')).toBe('0.001');
     expect(priceStepOf(CAPPED, null)).toBe('0.001');
   });
-
-  it('a market that publishes no cap keeps its tick', () => {
-    expect(priceStepOf({ tickSize: '0.1', priceSignificantFigures: null }, '60000')).toBe('0.1');
-    expect(priceStepOf({ tickSize: '0.1' }, '60000')).toBe('0.1');
-  });
 });

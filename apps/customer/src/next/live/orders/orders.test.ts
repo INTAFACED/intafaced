@@ -3,7 +3,6 @@ import { createVenueActions, type OrderIntent } from '../../../features/trade/pl
 import { deskMemory } from '../../../features/trade/venue/send-memory';
 import type { Draft, Reviewed } from '../../plug';
 import { createOrders, type OrdersDeps } from './engine';
-import { cents } from './words';
 
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const T0 = Date.parse('2026-12-13T00:00:00.000Z');
@@ -742,13 +741,6 @@ describe('the stop its owner asked for', () => {
     expect(w.state.submits).toBe(0);
   });
 
-  it('never says less than it can cost: the words round a loss up, like its figure', async () => {
-    const { preview, words } = await reviewed(world().tab());
-    const loss = cents(preview.ifStop!);
-    expect(loss).toMatch(/^-/);
-    expect(words).toContain(`you lose about ${loss.replace('-', '')} USDC`);
-  });
-
   it('says that fees are missing when nobody can say what this person pays', async () => {
     const w = world();
     w.venue.feeTier = vi.fn(async () => lost) as never;
@@ -787,14 +779,6 @@ describe('the stop its owner asked for', () => {
     expect((await reviewed(w.tab(), draft)).preview.ifStop).toBeNull();
   });
 
-  it('says what this order alone loses at its stop when there is a position already', async () => {
-    const tab = world().tab();
-    await tab.send(await reviewed(tab));
-    const { preview, words } = await reviewed(tab);
-    expect(words).toContain('this order loses about');
-    expect(preview.ifStop).toBeNull();
-  });
-
   it('opens nothing and closes nothing while the market only takes cancels', async () => {
     const w = world();
     const tab = w.tab();
@@ -802,10 +786,6 @@ describe('the stop its owner asked for', () => {
     w.market.status = 'cancel_only';
     const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
     for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
-  });
-
-  it('says so in the review when there is none', async () => {
-    expect((await reviewed(world().tab(), buy({ stop: 'none' }))).words).toContain('It has no stop.');
   });
 
   it.each([

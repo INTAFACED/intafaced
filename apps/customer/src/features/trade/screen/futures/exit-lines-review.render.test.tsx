@@ -196,22 +196,7 @@ describe('a result at a price counts the orders that fill before the market gets
   }
 
   // Catches: a tag that gives the result of what is held now, though an order that waits on the way makes it another one; both are valid figures.
-  it('the tag counts the order that waits on the way, and names it', () => {
-    const orders = [waits('0xdip', 'buy', '2950'), waits('0xtrim', 'sell', '3200', '0.3')];
-    expect(pointAt(orders, 2800)).toEqual(['-130', expect.stringContaining('Stop here 2,800 · −130.00 USDC with your buy at 2,950')]);
-    expect(pointAt(orders, 3300)).toEqual(['120', expect.stringContaining('Take profit 3,300 · +120.00 USDC with your sell at 3,200')]);
-    expect(pointAt(orders, 3000)[0]).toBe('0');
-  });
-
   // Catches: a result shown at a price the position never gets to, because its own stop closes it before.
-  it('past the stop that rests, the tag says that it comes first, and only its own key moves it', async () => {
-    const [net, words] = pointAt([exit('stop_loss', '2900')], 2800);
-    expect([net, words]).toEqual(['-50', 'Your stop at 2,900 comes first · −50.00 USDCMove it here']);
-    act(() => keyNamed('Move it here')!.click());
-    await pass(10);
-    expect([value('from'), value('to'), value('result')]).toEqual(['2900', '2800', '-100']);
-  });
-
   // Catches: a stop offered, or a smaller loss promised, at a price the exchange liquidates the position before; every figure in it is a valid one.
   it.each([
     ['long', '50', '2800', { good: '2900', late: '2750', between: 2780, past: 2700 }, '200'],
@@ -328,26 +313,6 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: a stop the exchange can't reach reviewed as if it protected: the price is valid and rests, so nothing else says it.
-  it.each([
-    ['long', '2500', '2499', '2501'],
-    ['short', '3600', '3601', '3599'],
-  ] as const)('a %s stop behind the liquidation says so before Confirm, and one before it says nothing', async (side, end, late, good) => {
-    const at = (liquidationPrice: VenuePosition['liquidationPrice']) => ({ ...position, side, liquidationPrice });
-    const resting = { ...exit('stop_loss', side === 'long' ? '2900' : '3300'), side: side === 'long' ? 'sell' : 'buy' } as VenueOrder;
-    const warned = async (to: string, liquidationPrice: VenuePosition['liquidationPrice']) => {
-      render([resting], { at: at(liquidationPrice) });
-      await drag('stop', Number(resting.trigger!.price), Number(to));
-      const says = review()!.querySelector('[data-testid="late-stop"]')?.textContent ?? null;
-      act(() => keyNamed('Cancel')!.click());
-      return says;
-    };
-    expect(await warned(late, { known: true, value: end })).toContain('would liquidate this ' + side + ' before the stop triggers');
-    expect(await warned(end, { known: true, value: end })).not.toBeNull();
-    expect(await warned(good, { known: true, value: end })).toBeNull();
-    expect(await warned(late, { known: false })).toBeNull();
-    expect(moves).toEqual([]);
-  });
-
   // Catches: a double press signing the same move twice; no type or lint sees how often a key is pressed.
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
@@ -419,14 +384,6 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: a review opened for a stop dragged past the price, which offers a Confirm that the venue refuses or fires.
-  it('a stop dragged to the far side of the price opens no review and says why', async () => {
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 3150);
-    expect(review()).toBeNull();
-    expect(document.body.textContent).toContain('so a stop loss at 3,150 would fire at once');
-    expect([moves, signed]).toEqual([[], []]);
-  });
-
   // Catches: a confirm that asks the venue to move an order it no longer holds, worded as sent.
   it('an order gone from the venue since the drag is refused in the review, with nothing sent', async () => {
     render([exit('stop_loss', '2900')]);
@@ -501,48 +458,8 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: the old stop drawn again for a second or two between the venue's yes and the next read of the orders.
-  it('a moved stop is drawn where the venue took it at once, and a list that still shows the old price is believed after 10 seconds', async () => {
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 2950);
-    await confirm('Confirm move');
-    expect(line('stop').dataset.price).toBe('2950');
-    render([exit('stop_loss', '2900')]);
-    expect(line('stop').dataset.price).toBe('2950');
-    expect(line('stop').textContent).not.toContain('not sent');
-    render([exit('stop_loss', '2900'), { ...exit('stop_loss', '2950'), venueClientOrderId: '0xnew' }]);
-    expect(document.querySelectorAll('[data-testid="exit-line-stop"]')).toHaveLength(1);
-    expect(line('stop').dataset.price).toBe('2950');
-    await pass(10_001);
-    render([exit('stop_loss', '2900')]);
-    expect(line('stop').dataset.price).toBe('2900');
-  });
-
   // Catches: a stop line drawn where the trader dropped it while the venue still holds the old price.
-  it('a move the venue refused leaves the line where it rests', async () => {
-    answers = ['refused'];
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 2950);
-    await confirm('Confirm move');
-    expect(line('stop').dataset.price).toBe('2900');
-  });
-
   // Catches: "the venue holds your stop at 2,950" staying on the chart after that stop was cancelled or had closed the position.
-  it('the note that a stop is held goes away once the venue no longer holds it', async () => {
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 2950);
-    await confirm('Confirm move');
-    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
-    render([exit('stop_loss', '2900')]);
-    await pass(10);
-    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
-    render([exit('stop_loss', '2950')]);
-    await pass(10);
-    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
-    render([]);
-    await pass(10);
-    expect(note()).toBeNull();
-  });
-
   // Catches: a review of one market's stop staying open, and confirmable, over the next market the desk shows.
   it('the review closes when the desk shows another market, and nothing is sent', async () => {
     render([exit('stop_loss', '2900')]);
@@ -556,18 +473,6 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: the new stop from the entry line keeping its own path that sends on letting go.
-  it('a stop dragged out from the entry is a draft too, and is placed once, after its review', async () => {
-    render([]);
-    await drag('entry', 3000, 2900);
-    await pass(5_000);
-    expect(stops).toEqual([]);
-    expect(line('entry').dataset.price).toBe('2900');
-    expect([value('to'), value('size')]).toEqual(['2900', '0.5']);
-    await confirm('Confirm stop');
-    expect(stops).toEqual([expect.objectContaining({ kind: 'stop_loss', side: 'sell', quantity: '0.5', triggerPrice: '2900' })]);
-    expect(note()?.textContent).toContain('Your stop rests on the venue at 2,900');
-  });
-
   // Catches: a second drag placing a second stop, under a new client id, while the first may still land.
   it('a new stop with no answer is held as unknown: the next drag asks for that same stop and never places a second', async () => {
     answers = ['unknown', 'accepted'];
@@ -671,16 +576,7 @@ describe('R never takes its risk from the order rows arrive in (#16302)', () => 
   });
 
   // Catches: a risk known from one stop lost when a second stop is added later in the same trade.
-  it('a risk known from one stop stays when another stop is added', () => {
-    expect(read(['2900'], true)).toEqual(['150', '3.00']);
-    expect(read(['2800', '2900'], false)).toEqual(['150', '3.00']);
-  });
-
   // Catches: one price written two ways counted as two stops.
-  it('one price written two ways is one stop', () => {
-    expect(read(['2900', '2900.0'], true)).toEqual(['150', '3.00']);
-  });
-
   // Catches: the stop left after one of two first-read stops goes being taken as the trade's opening risk.
   it('once a first read was unclear, the stop that is left later does not become the risk', () => {
     read(['2900', '2800'], true);

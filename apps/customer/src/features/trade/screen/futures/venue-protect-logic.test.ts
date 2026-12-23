@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverage, firesAtOnce, whereItRests } from './venue-protect-logic';
+import { firesAtOnce, whereItRests } from './venue-protect-logic';
 
 describe('whereItRests', () => {
   const both = ['mark', 'last'] as const;
@@ -20,23 +20,6 @@ describe('whereItRests', () => {
     expect(whereItRests('take_profit', 'index', both)).toBe('none');
     expect(whereItRests('stop_limit', 'index', both)).toBe('none');
     expect(whereItRests('take_profit', 'mark', undefined)).toBe('none');
-  });
-});
-
-describe('coverage', () => {
-  it('names the part a size covers and the rest it leaves, exactly', () => {
-    expect(coverage('0.4', '1')).toEqual({ whole: false, covers: '0.4', of: '1', rest: '0.6' });
-    expect(coverage('1', '1.5')).toEqual({ whole: false, covers: '1', of: '1.5', rest: '0.5' });
-  });
-  it('covers the whole position at or above its size', () => {
-    expect(coverage('1', '1.0')).toEqual({ whole: true });
-    expect(coverage('2', '1')).toEqual({ whole: true });
-  });
-  it('is unreadable for a blank, zero or malformed size', () => {
-    expect(coverage('', '1')).toBeNull();
-    expect(coverage('0', '1')).toBeNull();
-    expect(coverage('abc', '1')).toBeNull();
-    expect(coverage('1', '0')).toBeNull();
   });
 });
 

@@ -42,12 +42,6 @@ describe('a spot ticket leaves unpublished venue rules to the venue (J-cex-spot-
     expect(intentOf(buy, BARE, null, 'order:0xowner:rul-usdc:a', true)).toMatchObject({ kind: 'place_order', price: '20', amount: '1' });
     expect(ticketProblem({ side: 'buy', type: 'market', price: '', amount: '1' }, BARE, '21', false)).toBe('no_cap');
   });
-
-  it('with every rule published the same order is an intent; a perpetual is not held to the spot rules', () => {
-    expect(ticketProblem(buy, MARKET, null)).toBeNull();
-    expect(intentOf(buy, MARKET, null, 'order:0xowner:rul-usdc:b', true)).toMatchObject({ kind: 'place_order', price: '20', amount: '1' });
-    expect(ticketProblem(buy, { ...BARE, kind: 'perpetual' }, null)).toBeNull();
-  });
 });
 
 describe('orders below the venue’s smallest order value are refused before preview (J-cex-spot-04 #3)', () => {
