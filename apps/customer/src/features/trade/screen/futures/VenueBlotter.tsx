@@ -885,7 +885,7 @@ function useWholeClose(owner: string, markets: readonly VenueMarket[]) {
   }
   return {
     say,
-    /** Its row is gone and its answer never came. */
+    /** Its row is gone and its answer never came, or the venue took it without saying yet what became of it. */
     findOut: async (intent: OrderIntent, clientOrderId: string | null) => say(intent, await endOfLostClose(venue, owner, clientOrderId)),
   };
 }
@@ -1048,8 +1048,12 @@ export function CloseControl({
       setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
       if (part === 100 && !asked) {
         const rowGone = !lostClosesOf(owner, facts.position).some((one) => one.intent.clientOrderKey === intent.clientOrderKey);
-        if (answer.kind === 'outcome' && answer.outcome.accepted) wholeClose.say(intent, answer.outcome.order);
-        else if (answer.kind === 'unknown' && rowGone) void wholeClose.findOut(intent, answer.clientOrderId);
+        if (answer.kind === 'unknown' && rowGone) void wholeClose.findOut(intent, answer.clientOrderId);
+        else if (answer.kind === 'outcome' && answer.outcome.accepted) {
+          const { order } = answer.outcome;
+          if (order) wholeClose.say(intent, order);
+          else void wholeClose.findOut(intent, answer.clientOrderId);
+        }
       }
       onDone();
     },

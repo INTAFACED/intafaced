@@ -169,6 +169,16 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: a whole position that disappears without a word because the venue took the close before it could say that it was filled.
+  it('a whole close that the venue only took is asked for once more, and then said to be filled', async () => {
+    now.order = partial<VenueOrder>({ status: 'filled', amount: '0.25', filled: '0.25' });
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-slot="toast"]')?.textContent).toBe('Close of 0.25 BTC: Filled on the venue.');
+  });
+
   // Catches: a hold that sends any other part without the review that part keeps.
   it.each(['1', '40', '49', '51', '93'])('a hold on Close at %s percent opens the review and sends nothing', async (part) => {
     await percent(part);
