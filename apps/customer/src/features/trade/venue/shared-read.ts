@@ -310,16 +310,28 @@ function start(entry: Entry, firstInMs = 0) {
   else void loop();
 }
 
-function park(entry: Entry, live: NonNullable<Entry['live']>) {
+function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LIVE_MS) {
   entry.parked = true;
+  clearTimeout(entry.timer);
+  if (pageHidden()) {
+    entry.timer = undefined;
+    entry.pausedHidden = true;
+    return;
+  }
+  entry.pausedHidden = false;
   const readOnceQuiet = (ms: number) => {
     entry.timer = setTimeout(() => {
+      if (pageHidden()) {
+        entry.timer = undefined;
+        entry.pausedHidden = true;
+        return;
+      }
       const quietFor = Date.now() - live.heardAt;
       if (quietFor >= QUIET_LIVE_MS) entry.again();
       else readOnceQuiet(Math.min(QUIET_LIVE_MS, QUIET_LIVE_MS - quietFor));
     }, ms);
   };
-  readOnceQuiet(QUIET_LIVE_MS);
+  readOnceQuiet(Math.max(1, firstMs));
 }
 
 function stop(entry: Entry) {
@@ -344,8 +356,9 @@ const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
 };
 
 function readMoved(owner: string, part: AccountPart) {
+  const who = owner.toLowerCase();
   for (const entry of entries.values()) {
-    if (SHOWN_BY[part].some((shown) => `${entry.key.toLowerCase()}:`.startsWith(`${shown}${owner}:`))) restart(entry);
+    if (SHOWN_BY[part].some((shown) => `${entry.key.toLowerCase()}:`.startsWith(`${shown}${who}:`))) restart(entry);
   }
 }
 
@@ -471,7 +484,7 @@ function watchTheLink(): () => void {
   const visibilityChanged = () => {
     if (pageHidden()) {
       for (const entry of entries.values()) {
-        if (entry.timer !== undefined && !entry.parked) {
+        if (entry.timer !== undefined) {
           clearTimeout(entry.timer);
           entry.timer = undefined;
           entry.pausedHidden = true;
@@ -498,6 +511,12 @@ function resumeHidden() {
   for (const entry of entries.values()) {
     if (!entry.pausedHidden || entry.controller === null) continue;
     entry.pausedHidden = false;
+    if (entry.parked && entry.live) {
+      const quietFor = now - entry.live.heardAt;
+      if (quietFor >= QUIET_LIVE_MS) restart(entry);
+      else park(entry, entry.live, QUIET_LIVE_MS - quietFor);
+      continue;
+    }
     const { failure } = entry.snapshot;
     const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
     const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;

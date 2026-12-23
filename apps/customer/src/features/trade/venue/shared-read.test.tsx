@@ -705,6 +705,38 @@ describe('visibility pause and adaptive account polling', () => {
     expect(seen.get('p')?.data).toBe(2);
   });
 
+  it('pauses parked live-backed reads while hidden and catches up on return', async () => {
+    let push: LiveWatcher | undefined;
+    const was = setLiveMarketForTests({
+      watch: (_channel: LiveChannel, watcher: LiveWatcher) => {
+        push = watcher;
+        return () => undefined;
+      },
+    });
+    const load = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    const live: LiveRead<number> = { channel: { ch: 'book', market: 'BTC-PERP' }, apply: () => 2 };
+    function Parked() {
+      seen.set('parked', useVenueRead(load, 'vis:parked', VENUE_POLL_MS, live));
+      return null;
+    }
+    try {
+      await act(async () => root.render(<Parked />));
+      await flush();
+      act(() => push?.update({ ch: 'book', bids: [['2', '1']], asks: [], at: 0 }));
+      expect(load).toHaveBeenCalledTimes(1);
+
+      await act(async () => setHidden(true));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+      expect(load).toHaveBeenCalledTimes(1);
+
+      await act(async () => setHidden(false));
+      await flush();
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      setLiveMarketForTests(was);
+    }
+  });
+
   it('relaxes account polling to VENUE_IDLE_POLL_MS when flat and tightens back to VENUE_POLL_MS on activity', async () => {
     let orders: unknown[] = [];
     let positions: unknown[] = [];

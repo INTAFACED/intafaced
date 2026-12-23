@@ -1,4 +1,5 @@
 import { reloadVenueReads, useAccountPollMs, useFreshAsOf, useVenueRead } from './shared-read';
+import { orderSettled } from './account-moves';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -226,7 +227,8 @@ export function useVenueAccount(owner: string | null, { positions = false }: { p
     fills.reload();
     held.reload();
     approval.reload();
-  }, [balances, openOrders, fills, held, approval]);
+    if (owner) orderSettled(owner);
+  }, [balances, openOrders, fills, held, approval, owner]);
   return { balances, openOrders, fills, positions: held, approval, reload };
 }
 export type VenueAccount = ReturnType<typeof useVenueAccount>;
@@ -243,6 +245,7 @@ function accountKeys(owner: string | null, positions: boolean) {
 
 export function reloadVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
   reloadVenueReads(...Object.values(accountKeys(owner, positions)));
+  if (owner) orderSettled(owner);
 }
 
 export { SESSION_KEY_GONE, SESSION_NEEDED, type ActionResult, type RunAction } from './send-action';

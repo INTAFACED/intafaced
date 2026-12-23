@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { displayAmount, parseAmount, formatAmount } from '../../../shared/money';
+import { useRunning } from '../../../shared/running';
 import { usePolled } from '../../protocol';
 import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeRead, type VenueBalance } from '../venue-api';
+import { watchAccountMoves, watchOrderSettled } from '../venue/account-moves';
+import { useAccountPollMs } from '../venue/shared-read';
 import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { useSendReview, type SendReview } from '../venue/use-send-review';
 import { SendReviewSheet } from '../screen/desk/SendReviewSheet';
@@ -19,7 +22,7 @@ type Direction = 'perps_to_spot' | 'spot_to_perps';
 const MODES: readonly VenueAccountMode[] = ['standard', 'unified', 'portfolio_margin'];
 const USDC = 'USDC';
 const NEAR_LIMIT_SHARE = 0.9;
-const ACCOUNT_MODE_POLL_MS = 30_000;
+const NOOP_WATCH = { start() {}, stop() {} };
 
 export type AccountModeState =
   | { state: 'loading' }
@@ -28,11 +31,37 @@ export type AccountModeState =
 
 export function useAccountMode(owner: string | null, revision = 0, venueId?: string) {
   const api = useVenueApi();
+  const pollMs = useAccountPollMs(owner);
   const read = usePolled(
     (signal) => (owner ? api.accountMode(owner, signal, venueId) : Promise.resolve(null)),
     `account-mode:${owner ?? ''}:${venueId ?? ''}:${revision}`,
-    ACCOUNT_MODE_POLL_MS,
+    pollMs,
     'foreground',
+  );
+  const reloadRef = useRef(read.reload);
+  reloadRef.current = read.reload;
+  const lower = owner?.toLowerCase() ?? null;
+  useRunning(
+    useMemo(() => {
+      if (!lower) return NOOP_WATCH;
+      let stopMoves: (() => void) | null = null;
+      let stopSettled: (() => void) | null = null;
+      return {
+        start() {
+          const onMove = (movedOwner: string) => {
+            if (movedOwner.toLowerCase() === lower) reloadRef.current();
+          };
+          stopMoves = watchAccountMoves(onMove);
+          stopSettled = watchOrderSettled(onMove);
+        },
+        stop() {
+          stopMoves?.();
+          stopSettled?.();
+          stopMoves = null;
+          stopSettled = null;
+        },
+      };
+    }, [lower]),
   );
   const data: AsOf<VenueAccountModeRead> | null = read.data;
   const state: AccountModeState =

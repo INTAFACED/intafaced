@@ -1,8 +1,11 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useDataEnv, useSource, type Loadable } from '../../../data';
+import type { Fetcher, Poller } from '../../../data/poll';
 import { constantSource } from '../../../data/source';
 import type { ApiResult } from '../../../shared/api';
+import { useRunning } from '../../../shared/running';
+import { watchAccountMoves, watchOrderReview, watchOrderSettled } from '../venue/account-moves';
 import {
   DAILY_LOSS_GET,
   DAILY_LOSS_OFF,
@@ -53,25 +56,72 @@ export function TestRiskProvider({ value = EMPTY_RISK, children }: { value?: Ris
   return createElement(RiskOverrideContext.Provider, { value }, children);
 }
 
-const DAILY_LOSS_INTERVAL = 60_000;
+const IDLE_LIMIT_INTERVAL = 60_000;
+const ACTIVE_LIMIT_INTERVAL = 5_000;
+const NOOP_POLL = { start() {}, stop() {} };
+
+interface RiskPollBinding {
+  readonly poller: Poller;
+  readonly key: string | null;
+  readonly owner: string | null;
+  readonly fetcher: Fetcher<unknown> | null;
+  readonly active: boolean;
+}
+
+function useRiskPolling({ poller, key, owner, fetcher, active }: RiskPollBinding) {
+  const lower = owner?.toLowerCase() ?? null;
+  useRunning(
+    useMemo(() => {
+      if (!key || !lower || !fetcher) return NOOP_POLL;
+      let stopMoves: (() => void) | null = null;
+      let stopSettled: (() => void) | null = null;
+      let stopReview: (() => void) | null = null;
+      let stopFast: (() => void) | null = null;
+      return {
+        start() {
+          const refresh = (movedOwner: string) => {
+            if (movedOwner.toLowerCase() === lower) poller.refresh(key);
+          };
+          stopMoves = watchAccountMoves(refresh);
+          stopSettled = watchOrderSettled(refresh);
+          stopReview = watchOrderReview(refresh);
+          if (active) stopFast = poller.source(key, fetcher, { intervalMs: ACTIVE_LIMIT_INTERVAL }).subscribe(() => undefined);
+        },
+        stop() {
+          stopMoves?.();
+          stopSettled?.();
+          stopReview?.();
+          stopFast?.();
+          stopMoves = null;
+          stopSettled = null;
+          stopReview = null;
+          stopFast = null;
+        },
+      };
+    }, [poller, key, lower, fetcher, active]),
+  );
+}
+
+const hasActiveRule = (view: Loadable<{ active: unknown; pending?: unknown }>): boolean =>
+  view.status === 'ready' && (view.data.active !== null || (view.data.pending ?? null) !== null);
 
 const viewKey = (userId: string, owner: string) => `trade-daily-loss:${userId}:${owner.toLowerCase()}`;
 
 export function useDailyLoss(owner: string | null, { terms = false }: { terms?: boolean } = {}): Loadable<DailyLossView> {
   const override = useContext(RiskOverrideContext);
   const env = useDataEnv();
-  return useSource(
-    useMemo(() => {
-      if (override?.dailyLoss) return constantSource<DailyLossView>(override.dailyLoss);
-      if (!owner) return constantSource<DailyLossView>({ status: 'empty' });
-      if (!env.userId) return constantSource<DailyLossView>({ status: 'refused', code: 'auth.required' });
-      return env.poller.source<DailyLossView>(
-        `${viewKey(env.userId, owner)}${terms ? ':terms' : ''}`,
-        (signal) => env.api.call(DAILY_LOSS_GET, terms ? { owner, terms } : { owner }, { signal }),
-        { intervalMs: DAILY_LOSS_INTERVAL },
-      );
-    }, [env, owner, terms, override?.dailyLoss]),
-  );
+  const binding = useMemo(() => {
+    if (override?.dailyLoss) return { key: null, fetcher: null, source: constantSource<DailyLossView>(override.dailyLoss) };
+    if (!owner) return { key: null, fetcher: null, source: constantSource<DailyLossView>({ status: 'empty' }) };
+    if (!env.userId)
+      return { key: null, fetcher: null, source: constantSource<DailyLossView>({ status: 'refused', code: 'auth.required' }) };
+    const key = `${viewKey(env.userId, owner)}${terms ? ':terms' : ''}`;
+    const fetcher: Fetcher<DailyLossView> = (signal) => env.api.call(DAILY_LOSS_GET, terms ? { owner, terms } : { owner }, { signal });
+    return { key, fetcher, source: env.poller.source<DailyLossView>(key, fetcher, { intervalMs: IDLE_LIMIT_INTERVAL }) };
+  }, [env, owner, terms, override?.dailyLoss]);
+  const view = useSource(binding.source);
+  useRiskPolling({ poller: env.poller, key: binding.key, owner, fetcher: binding.fetcher, active: hasActiveRule(view) });
+  return view;
 }
 
 export type DailyLossChange = { kind: 'set'; mode: DailyLossMode; limit: string } | { kind: 'off' };
@@ -106,16 +156,18 @@ const coolKey = (userId: string, owner: string) => `trade-cool-down:${userId}:${
 export function useCoolDown(owner: string | null): Loadable<CoolDownView> {
   const override = useContext(RiskOverrideContext);
   const env = useDataEnv();
-  return useSource(
-    useMemo(() => {
-      if (override?.coolDown) return constantSource<CoolDownView>(override.coolDown);
-      if (!owner) return constantSource<CoolDownView>({ status: 'empty' });
-      if (!env.userId) return constantSource<CoolDownView>({ status: 'refused', code: 'auth.required' });
-      return env.poller.source<CoolDownView>(coolKey(env.userId, owner), (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal }), {
-        intervalMs: DAILY_LOSS_INTERVAL,
-      });
-    }, [env, owner, override?.coolDown]),
-  );
+  const binding = useMemo(() => {
+    if (override?.coolDown) return { key: null, fetcher: null, source: constantSource<CoolDownView>(override.coolDown) };
+    if (!owner) return { key: null, fetcher: null, source: constantSource<CoolDownView>({ status: 'empty' }) };
+    if (!env.userId)
+      return { key: null, fetcher: null, source: constantSource<CoolDownView>({ status: 'refused', code: 'auth.required' }) };
+    const key = coolKey(env.userId, owner);
+    const fetcher: Fetcher<CoolDownView> = (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal });
+    return { key, fetcher, source: env.poller.source<CoolDownView>(key, fetcher, { intervalMs: IDLE_LIMIT_INTERVAL }) };
+  }, [env, owner, override?.coolDown]);
+  const view = useSource(binding.source);
+  useRiskPolling({ poller: env.poller, key: binding.key, owner, fetcher: binding.fetcher, active: hasActiveRule(view) });
+  return view;
 }
 
 export type CoolDownChange = { kind: 'set'; mode: CoolDownMode; minutes: number } | { kind: 'off' };
@@ -149,18 +201,18 @@ const tradeLimitKey = (userId: string, owner: string) => `trade-limit:${userId}:
 export function useTradeLimit(owner: string | null): Loadable<TradeLimitView> {
   const override = useContext(RiskOverrideContext);
   const env = useDataEnv();
-  return useSource(
-    useMemo(() => {
-      if (override?.tradeLimit) return constantSource<TradeLimitView>(override.tradeLimit);
-      if (!owner) return constantSource<TradeLimitView>({ status: 'empty' });
-      if (!env.userId) return constantSource<TradeLimitView>({ status: 'refused', code: 'auth.required' });
-      return env.poller.source<TradeLimitView>(
-        tradeLimitKey(env.userId, owner),
-        (signal) => env.api.call(TRADE_LIMIT_GET, { owner }, { signal }),
-        { intervalMs: DAILY_LOSS_INTERVAL },
-      );
-    }, [env, owner, override?.tradeLimit]),
-  );
+  const binding = useMemo(() => {
+    if (override?.tradeLimit) return { key: null, fetcher: null, source: constantSource<TradeLimitView>(override.tradeLimit) };
+    if (!owner) return { key: null, fetcher: null, source: constantSource<TradeLimitView>({ status: 'empty' }) };
+    if (!env.userId)
+      return { key: null, fetcher: null, source: constantSource<TradeLimitView>({ status: 'refused', code: 'auth.required' }) };
+    const key = tradeLimitKey(env.userId, owner);
+    const fetcher: Fetcher<TradeLimitView> = (signal) => env.api.call(TRADE_LIMIT_GET, { owner }, { signal });
+    return { key, fetcher, source: env.poller.source<TradeLimitView>(key, fetcher, { intervalMs: IDLE_LIMIT_INTERVAL }) };
+  }, [env, owner, override?.tradeLimit]);
+  const view = useSource(binding.source);
+  useRiskPolling({ poller: env.poller, key: binding.key, owner, fetcher: binding.fetcher, active: hasActiveRule(view) });
+  return view;
 }
 
 export type TradeLimitChange = { kind: 'set'; mode: TradeLimitMode; perHour: number | null; perDay: number | null } | { kind: 'off' };

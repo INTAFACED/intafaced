@@ -94,6 +94,7 @@ import {
   type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
 import { serviceWords, tellListed } from './venue/desk-name';
+import { orderReviewOpened } from './venue/account-moves';
 
 export * from '@intafaced/contracts/trade-venue-door';
 
@@ -635,13 +636,18 @@ export function venueApi(api: ApiClient) {
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     marketVenues: (symbol: string, owner: string, side: 'buy' | 'sell', signal?: AbortSignal) =>
       api.rest(`/venue/markets/${encodeURIComponent(symbol)}/venues`, marketVenuesSchema, { query: { owner, side }, signal }),
-    routePreview: (owner: string, intent: OrderIntent) => write('/route-preview', routePreviewSchema, { owner, intent }),
+    routePreview: (owner: string, intent: OrderIntent) => {
+      orderReviewOpened(owner);
+      return write('/route-preview', routePreviewSchema, { owner, intent });
+    },
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
-    preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
-      throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
+    preview: (owner: string, intent: OrderIntent, wait?: HoldWait) => {
+      orderReviewOpened(owner);
+      return throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait);
+    },
     prepare: (input: {
       owner: string;
       subAccount?: string | null;
