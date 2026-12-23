@@ -5,7 +5,6 @@ const PROCEDURE_RUNTIME = /\/packages\/contracts\/dist\/procedure\.js$/;
 const PROCEDURE_STRICT_SCHEMA = /\/packages\/contracts\/dist\/procedure-strict-schema\.js$/;
 const SERVER_ONLY_PROCEDURE_EXPORTS = new Set(['procedureJsonSchema', 'procedureSchemaFiles']);
 const STRIPPED_METADATA = new Set(['samples', 'checks', 'outputChecks', 'access']);
-const KEEP_INPUT_PROCEDURES = new Set(['market.listing']);
 
 const BROWSER_STRICT_SCHEMA = [
   "import { z } from 'zod';",
@@ -35,14 +34,6 @@ function propKeyName(prop) {
   if (prop.type !== 'Property' || prop.computed || prop.kind !== 'init') return null;
   if (prop.key.type === 'Identifier') return prop.key.name;
   if (prop.key.type === 'Literal' && typeof prop.key.value === 'string') return prop.key.value;
-  return null;
-}
-
-function procedureNameOf(obj) {
-  for (const prop of obj.properties) {
-    if (propKeyName(prop) !== 'name') continue;
-    if (prop.value.type === 'Literal' && typeof prop.value.value === 'string') return prop.value.value;
-  }
   return null;
 }
 
@@ -145,12 +136,10 @@ function stripContractsSource(id, code, options = {}) {
     if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || node.callee.name !== 'defineProcedure') return;
     const arg = node.arguments[0];
     if (arg?.type !== 'ObjectExpression') return;
-    const procName = procedureNameOf(arg);
-    const dropInput = stripInput && (procName === null || !KEEP_INPUT_PROCEDURES.has(procName));
     for (const prop of arg.properties) {
       const key = propKeyName(prop);
       if (key === null) continue;
-      if (!STRIPPED_METADATA.has(key) && !(dropInput && key === 'input')) continue;
+      if (!STRIPPED_METADATA.has(key) && !(stripInput && key === 'input')) continue;
       edits.push({ start: prop.start, end: endWithTrailingComma(code, prop.end), text: '', order: 1 });
     }
   });

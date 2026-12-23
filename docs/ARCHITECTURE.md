@@ -31,7 +31,6 @@ One Postgres schema and role per service. Seven are Rust under `crates/`: `svc-m
 | `svc-campaigns`   | Campaigns, tasks, seasons, drops, the TGE claim; holds no balance: rewards post through `rewardPay` in `packages/ledger-client`. |
 | `svc-notify`      | Bus events to inbox rows and channels; price alerts.                                                                             |
 | `svc-support`     | Tickets and knowledge base.                                                                                                      |
-| `svc-market`      | Vendor listings and purchases. Not the price feed.                                                                               |
 | `svc-quant`       | Paper strategy sandbox; its fills never post to the ledger and its marks are fixtures.                                           |
 | `svc-ops`         | Operator CRM, team directory, warehouse revenue; not a money book.                                                               |
 | `svc-mining-pool` | Mining shares and epoch payouts.                                                                                                 |

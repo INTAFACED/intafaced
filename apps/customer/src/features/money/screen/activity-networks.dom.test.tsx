@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { APP_CHAIN_ID, TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
+
+const OWNER = '0x00000000000000000000000000000000000000aa';
+const VENUE_CHAIN = 421614;
+const STATUS = { available: true, test: true, chainId: VENUE_CHAIN, venue: { id: 'test-venue', displayName: 'TEST venue' } };
+
+vi.mock('../../../data/activity', async (original) => ({
+  ...(await original<typeof import('../../../data/activity')>()),
+  useActivity: () => ({ status: 'refused', code: 'bank.capability_required' }),
+}));
+vi.mock('../../trade', async (original) => ({
+  ...(await original<typeof import('../../trade')>()),
+  WalletBar: () => null,
+  useTradingAddress: () => '0x00000000000000000000000000000000000000aa',
+  useVenueMode: () => ({
+    mode: 'on',
+    status: { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } },
+  }),
+}));
+
+import Activity from './Activity';
+import { NO_FILTERS } from './activity-filter';
+import { SourceActivity } from './SourceActivity';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const paid = (hash: string, symbol: string, amount: string) => ({
+  hash,
+  timestamp: 1_766_404_800,
+  from: '0x00000000000000000000000000000000000000f1',
+  to: '0x00000000000000000000000000000000000000e1',
+  status: 'success',
+  transfers: [
+    {
+      token: { address: '0x00000000000000000000000000000000000000e1', symbol, decimals: 6 },
+      from: '0x00000000000000000000000000000000000000f1',
+      to: OWNER,
+      amount,
+      direction: 'in',
+    },
+  ],
+});
+const page = (rows: unknown[], asOfHeight: number | null = 16) => ({ data: { rows, asOfHeight }, failure: null });
+const FAILED = { data: null, failure: { ok: false, reason: 'unreachable', status: 503, message: 'TEST' } };
+const ON_BASE = page([paid(`0x${'ab'.repeat(32)}`, 'TESTUSD', '200000000')]);
+const NOT_LISTED = page([], null);
+const VENUE = {
+  fills: [],
+  deposits: [],
+  depositsOffered: true,
+  arrivals: [],
+  withdrawals: [],
+  conversions: [],
+  orders: [],
+  funding: [],
+  missing: false,
+  asOf: '2026-12-22T12:00:00.000Z',
+};
+const unanswered = async () => ({ ok: false as const, reason: 'unreachable' as const, status: 503, message: 'TEST' });
+
+let root: Root | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+async function open(product: 'desktop' | 'phone', screen: ReactNode, onVenue: unknown, onApp: unknown) {
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: product === 'desktop' }));
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () =>
+    root!.render(
+      <TestResourceProvider value={() => ({ resource: { status: 'loading' }, reload: () => undefined })}>
+        <TestSessionProvider value={{ api: { rest: unanswered, call: unanswered }, userId: 'u1' }}>
+          <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: VENUE_CHAIN }}>
+            <TestPolledProvider
+              value={(_load, key) => ({
+                ...((key.startsWith(`activity:wallet:${VENUE_CHAIN}:`)
+                  ? onVenue
+                  : key.startsWith(`activity:wallet:${APP_CHAIN_ID}:`)
+                    ? onApp
+                    : { data: key.startsWith('activity:venue:') ? VENUE : null, failure: null }) as { data: never; failure: null }),
+                reload: () => undefined,
+              })}
+            >
+              {screen}
+            </TestPolledProvider>
+          </TestWalletProvider>
+        </TestSessionProvider>
+      </TestResourceProvider>,
+    ),
+  );
+  return {
+    text: document.body.textContent ?? '',
+    lines: [...document.querySelectorAll('[data-testid="money-act"][data-source="wallet"]')].map((row) => row.textContent ?? ''),
+  };
+}
+
+describe.each(['desktop', 'phone'] as const)('Activity on the %s reads both networks of the wallet (#16539)', (product) => {
+  // Catches: a payment to the address Receive gives with no line in Activity, and an explorer that doesn't read the other
+  // network passing for a wallet where nothing moved; both answers have one type.
+  it('lists the payment that arrived on Base Sepolia, and says Arbitrum Sepolia isn’t read', async () => {
+    const { text, lines } = await open(product, <Activity search="" />, NOT_LISTED, ON_BASE);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('200');
+    expect(lines[0]).toContain('Base Sepolia');
+    expect(text).toContain('Your wallet’s token transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
+  });
+
+  // Catches: one network's failure hiding what the other one answered, or passing without a word.
+  it('keeps what was read and names the network that failed', async () => {
+    const { text, lines } = await open(product, <Activity search="" />, page([paid(`0x${'cd'.repeat(32)}`, 'USDC', '5000000')]), FAILED);
+    expect(lines).toHaveLength(1);
+    expect(text).toContain('Your wallet (Base Sepolia)');
+  });
+
+  // Catches: "What makes this number" for a coin on Base Sepolia opening on nothing.
+  it('the records behind a coin list its arrival and say what was read on each network', async () => {
+    const records = (
+      <SourceActivity status={STATUS as never} filters={NO_FILTERS} asset="TESTUSD" hidden={false} source="wallet" includeOrders={false} />
+    );
+    const { text, lines } = await open(product, records, FAILED, ON_BASE);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('Your wallet on Base Sepolia');
+    expect(text).toContain('Your wallet’s token transfers on Base Sepolia, read from the chain at block 16.');
+    expect(text).toContain('Your wallet’s token transfers on Arbitrum Sepolia couldn’t be read from the chain right now');
+  });
+});

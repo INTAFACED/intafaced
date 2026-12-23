@@ -50,6 +50,8 @@ export interface SplitReviewData {
 export function VenueSplitReview({
   effect,
   expiryNotice,
+  priceNotice,
+  unsettled = false,
   data,
   size,
   market,
@@ -69,6 +71,8 @@ export function VenueSplitReview({
   data: SplitReviewData;
   effect: PositionEffect;
   expiryNotice?: string | null;
+  priceNotice?: ReactNode;
+  unsettled?: boolean;
   size?: ReactNode;
   market: VenueMarket;
   status: VenueUp;
@@ -283,17 +287,19 @@ export function VenueSplitReview({
         </dl>
         <AsOfLine asOf={first.asOf} />
         {approved === false ? (
-          <Button tone="primary" disabled={busy || !!expiryNotice} onClick={() => void approve()}>
+          <Button tone="primary" disabled={busy || unsettled || !!expiryNotice} onClick={() => void approve()}>
             {v('Approve in wallet')}
           </Button>
         ) : null}
         <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
-        {expiryNotice && !result ? <p role="alert">{expiryNotice}</p> : null}
+        {priceNotice}
+        {expiryNotice ? <p role="alert">{expiryNotice}</p> : null}
         {holds.ticks}
         {hold.ticks}
         <Button
           tone={approved === false ? 'secondary' : 'primary'}
           disabled={
+            unsettled ||
             !!expiryNotice ||
             approved !== true ||
             holds.waits ||
