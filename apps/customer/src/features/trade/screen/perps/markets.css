@@ -379,8 +379,10 @@
 
 /* A new price tints only the digits that changed, and fades. The two beats are one fade under two names: taking turns restarts it
    without replacing the element, which would make the browser match the whole desk's styles again for every price. */
+/* The colour stands still for 360ms before it fades. That is a delay and not a keyframe: the browser draws the whole page anew
+   at every frame of a running animation, also when nothing in it moves (issue 16851). */
 .pdm-tick {
-  animation: pdm-tick 900ms var(--lit-ease);
+  animation: pdm-tick 540ms var(--lit-ease) 360ms backwards;
 }
 .pdm-tick[data-beat='1'] {
   animation-name: pdm-tick-again;
@@ -392,14 +394,12 @@
   --pdm-way: var(--lit-down-text);
 }
 @keyframes pdm-tick {
-  from,
-  40% {
+  from {
     color: var(--pdm-way, currentcolor);
   }
 }
 @keyframes pdm-tick-again {
-  from,
-  40% {
+  from {
     color: var(--pdm-way, currentcolor);
   }
 }
