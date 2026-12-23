@@ -60,7 +60,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Doctrine gates (the same list `pnpm verify` runs)
+      - name: Doctrine gates
         timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates --without-tooling-tests
 
@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        shard: ['1/2', '2/2']
     permissions:
       contents: read
     env:
@@ -1112,31 +1112,3 @@ jobs:
           LEDGER_DATABASE_URL: postgres://svc_ledger:svc_ledger@127.0.0.1:5432/intafaced_test
           TRADE_DATABASE_URL: postgres://svc_trade:svc_trade@127.0.0.1:5432/intafaced_test
           IDENTITY_DATABASE_URL: postgres://svc_identity:svc_identity@127.0.0.1:5432/intafaced_test
-
-  # For one pull request only: it wakes the seal main has until project-state#5207's last change lands. The next one
-  # deletes this job.
-  seal-start:
-    name: Start the seal
-    # prettier-ignore
-    needs: [gates, tooling-tests, rules, changes, rust-parts, rust-check, rust, build, test-full, gitleaks, audit, model, model-check, money-rooms, desk, money, order-path]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 70
-    permissions:
-      contents: read
-      actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
-      pull-requests: read # the pull requests on the head, their titles and changed files
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-      - name: Start the seal
-        env:
-          API_BUDGET_WAIT_MIN: 61
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          FINISHED: CI
-        run: if [ -f tooling/ci/journey-seal.mjs ]; then node tooling/ci/journey-seal.mjs --recheck; fi

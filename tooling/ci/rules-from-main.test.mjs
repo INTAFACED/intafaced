@@ -90,7 +90,7 @@ test('fails (planted): the Doctrine gates job that ran the guards after the pull
     '        with:',
     '          fetch-depth: 0',
     '      - run: pnpm install --frozen-lockfile',
-    '      - name: Doctrine gates (the same list `pnpm verify` runs)',
+    '      - name: Doctrine gates',
     '        run: pnpm gates',
     '      - name: Test-diff guard (rules from main)',
     '        run: |',

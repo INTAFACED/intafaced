@@ -177,8 +177,8 @@ if (causes.has('contended')) {
 }
 lines.push('');
 lines.push('     Make the run mean something:   docker compose up -d');
-lines.push('     Make a skip fail instead:      REQUIRE_POSTGRES=1 pnpm verify');
-lines.push('                                    REQUIRE_EVM_CHAIN=1 pnpm verify');
+lines.push('     Make a skip fail instead:      REQUIRE_POSTGRES=1 pnpm test');
+lines.push('                                    REQUIRE_EVM_CHAIN=1 pnpm test');
 lines.push(RULE);
 lines.push('');
 

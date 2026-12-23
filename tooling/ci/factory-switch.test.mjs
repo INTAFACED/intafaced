@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeAgain, judgeSwitch, readSwitch, switchProblem, sweep } from './factory-switch.mjs';
+import { judgeAgain, judgeSwitch, readSwitch, switchProblem } from './factory-switch.mjs';
 
 test('run passes, with or without a trailing newline', () => {
   assert.equal(judgeSwitch('run').pass, true);
@@ -34,25 +34,6 @@ test('a missing branch or file, or any refusal, throws so the seal fails closed'
     const fetchImpl = async () => ({ ok: false, status, text: async () => 'run' });
     await assert.rejects(readSwitch({ repo: 'o/r', token: 't', fetchImpl }), new RegExp(`HTTP ${status}`));
   }
-});
-
-test('sweep reports a head it could not sweep and fails', async () => {
-  const get = async (path) => {
-    if (path.includes('/pulls?')) return [{ number: 1, head: { sha: 'a' } }];
-    throw new Error('HTTP 500');
-  };
-  const errors = [];
-  const orig = console.error;
-  console.error = (m) => errors.push(m);
-  try {
-    assert.equal(
-      await sweep({ repo: 'o/r', base: 'main', paused: true, get, post: async () => ({}), sleep: async () => {}, log: () => {} }),
-      false,
-    );
-  } finally {
-    console.error = orig;
-  }
-  assert.match(errors[0], /Not swept::#1: HTTP 500/);
 });
 
 test('switchProblem: only a readable `run` is no problem; a refused, unreadable or thrown read fails closed', async () => {
@@ -109,7 +90,7 @@ test('judgeAgain re-runs the newest seal, and waits first for one that is judgin
   assert.deepEqual(posted, ['/repos/o/r/actions/runs/2/rerun', '/repos/o/r/actions/runs/2/rerun']);
   assert.equal(waits.length, 2);
   states.push('in_progress');
-  assert.equal(await ask(1), 'its seal is running now', 'the sweep does not wait');
+  assert.equal(await ask(1), 'its seal is running now', 'one try does not wait');
   states.push('completed');
   answers.push({ status: 403, message: 'API rate limit exceeded' });
   await assert.rejects(ask(3), /HTTP 403 API rate limit exceeded/);
