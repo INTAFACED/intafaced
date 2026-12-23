@@ -1002,10 +1002,8 @@ function cmdCustomerDist(args) {
 
 const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
 
-function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
-  return (
-    indexExists && stamp.customerBuilt !== false && stamp.customerTeamUrl === teamUrl && (stamp.customerBetaVolt === true) === betaVolt
-  );
+function ownCustomerDistOk(stamp, { indexExists, betaVolt = betaVoltBuild() }) {
+  return indexExists && stamp.customerBuilt !== false && (stamp.customerBetaVolt === true) === betaVolt;
 }
 
 function activeBackendPkgs() {
@@ -1245,10 +1243,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (!override) {
     say('  build: customer app…');
-    buildBeside('customer', P.customerDist, {
-      VITE_TEAM_URL: TEAM_TLS_ORIGIN,
-      ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-    });
+    buildBeside('customer', P.customerDist, betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {});
   }
   writePrivate(
     P.buildStamp,
@@ -1260,7 +1255,6 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         edits,
         builtAt: new Date().toISOString(),
         customerBuilt: !override,
-        customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
         customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
       },
       null,
