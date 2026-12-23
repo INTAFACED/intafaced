@@ -8,7 +8,7 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { levelName, uiCopy } from '../../../shared/ui-copy';
 import { moneyCopy, assetName } from './copy';
 import { VALUATION_REFRESH_MS, vaultsUnavailable, type PartnerRead, type VenueRead } from './standing-data';
-import { noPartner, partlyRead } from './partner-read';
+import { noPartner, partlyRead, someUnread } from './partner-read';
 import { type PartId, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
 import { StandingTotal } from './StandingTotal';
@@ -122,7 +122,7 @@ export function MoneyDesk(props: DeskProps) {
                   {!hidden && standing.unpriced.length > 0 ? (
                     <p className="money-desk__note">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
                   ) : null}
-                  {vaultsUnavailable(venue.data) || partial ? (
+                  {vaultsUnavailable(venue.data) || someUnread(props) ? (
                     <p role="status" className="money-desk__note">
                       {t('Incomplete')}
                     </p>
@@ -389,12 +389,12 @@ function HoldingsTable({
       </p>
     );
   const places = standing.parts.filter((p) => p.id !== 'moving');
-  const unreadIn = (row: DeskHolding) =>
-    new Set(
+  const missingIn = (row: DeskHolding) =>
+    new Map(
       places
         .filter((p) => p.id !== 'wallet' || (!row.perp && !row.vault))
         .filter((p) => !p.unopened && (p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, row.asset)))
-        .map((p) => p.id),
+        .map((p) => [p.id, p.state === 'reading' ? 'Reading' : 'Desk ready unknown'] as const),
     );
   const elsewhere = places.flatMap((p) => p.elsewhere);
   if (holdings.rows.length === 0)
@@ -445,7 +445,7 @@ function HoldingsTable({
               row={row}
               hidden={hidden}
               hasPartner={hasPartner}
-              unread={unreadIn(row)}
+              missing={missingIn(row)}
               walletPartly={elsewhere.length > 0}
               t={t}
               name={assetName(row.shown, money)}
@@ -476,7 +476,7 @@ function HoldingRow({
   row,
   hidden,
   hasPartner,
-  unread,
+  missing,
   walletPartly,
   t,
   name,
@@ -484,14 +484,15 @@ function HoldingRow({
   row: DeskHolding;
   hidden: boolean;
   hasPartner: boolean;
-  unread: ReadonlySet<PartId>;
+  /** The places whose amount isn't here, each with the word for it: still being read, or not known. */
+  missing: ReadonlyMap<PartId, 'Reading' | 'Desk ready unknown'>;
   /** Another network of the wallet was not read, so a coin with no amount here may still be there. */
   walletPartly: boolean;
   t: T;
   name: string | null;
 }) {
   const none = (part: PartId) =>
-    t(unread.has(part) || (part === 'wallet' && walletPartly && !row.perp && !row.vault) ? 'Desk ready unknown' : 'Desk none');
+    t(missing.get(part) ?? (part === 'wallet' && walletPartly && !row.perp && !row.vault ? 'Desk ready unknown' : 'Desk none'));
   const change = row.changeRatio;
   const trend = change === null ? undefined : num.trend(change) === 'gain' ? 'gain' : num.trend(change) === 'loss' ? 'loss' : undefined;
   const coin = row.perp || row.vault ? null : coinHref(row.shown);
@@ -546,8 +547,8 @@ function HoldingRow({
       {amountCell(row.locked, hidden, 'locked', t('Desk col locked'), none('venue'))}
       {hasPartner ? amountCell(row.spending, hidden, 'spending', t('Desk col spending'), none('partner')) : null}
       <td className="app-num money-desk__value">
-        {unread.size > 0 ? (
-          t('Desk ready unknown')
+        {missing.size > 0 ? (
+          t([...missing.values()].includes('Desk ready unknown') ? 'Desk ready unknown' : 'Reading')
         ) : row.valueUsd === null ? (
           t('Not valued')
         ) : (

@@ -134,6 +134,7 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
     const said = err.refusal.retryAfterSeconds;
     const wait = down && typeof said === 'number' && Number.isInteger(said) && said > 0 ? said : null;
     if (wait !== null) reply.header('retry-after', String(wait));
+    if (err.cause) reply.log.warn({ err: err.cause, venueId: err.refusal.venueId }, 'a venue read had no usable answer');
     return reply.code(down ? 503 : 422).send({
       code: down ? 'ExchangeNotAvailable' : 'InvalidOrder',
       message: err.refusal.detail,
