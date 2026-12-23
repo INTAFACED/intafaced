@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { hiddenText, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -147,7 +147,9 @@ test('desk at 390x844 with touch: Long opens the ticket and sends one order, and
   await continueInWallet(page);
   await expect.poll(() => sent.orders.length).toBe(2);
   expect(sent.orders[1]).toMatchObject({ kind: 'place_order', symbol: 'BTC-PERP', side: closeSide, amount: closeSize, reduceOnly: true });
-  await expect(close.getByTestId('venue-close-outcome')).toBeVisible();
+  const outcome = close.getByTestId('venue-close-outcome');
+  await expect(outcome).toBeVisible();
+  await expect.poll(() => hiddenText(outcome), { message: 'the whole answer can be read without scrolling' }).toEqual([]);
   expect(sent.orders).toHaveLength(2);
   expect(sent.previews).toHaveLength(2);
 });
