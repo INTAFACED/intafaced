@@ -43,12 +43,6 @@ const SWEEP = {
   'bank-analytics': { proof: 'its reason is that no journey proves the room' },
   'bank-business': { at: '/bank/business', waitsFor: true },
   'bank-credit-previews': { at: '/bank/loans/overdraft', shows: 'needs a licence we do not hold' },
-  'margin-futures-options': { at: '/trade/options', shows: 'The rule for which asset settles an option is not published.' },
-  copy: {
-    proof:
-      'the desk closes, naming its blank owner value, only while the service reports it blank; the TEST stack sets both, and J-copy-bots-otc-01 #5 restarts trade with the country list blank and sees "Copy desk closed"',
-  },
-  'execution-quote': { proof: 'its reason is that it is not a first-release customer path' },
   'simulated-markets': { noRoute: true },
   'request-bills-global': { at: '/pay/bills', waitsFor: true },
   'pay-request-detail': { at: '/pay/request/TEST-not-a-record', shows: 'The request service is not connected' },
@@ -64,15 +58,11 @@ const SWEEP = {
     proof:
       'a bare /oauth/authorize names the missing request fields; a well-formed request is refused with oauth.lifetime_unset while the lifetimes are blank (svc-identity oauth.pg.test.ts), and the page shows that refusal in words',
   },
-  'trade-news-calendar': { at: '/trade/news', shows: 'News needs a news data feed.' },
   p2p: { at: '/uc/ad', waitsFor: true },
-  // The Web3 frame draws no shell note; Chain home's INTACHAIN line names the blocker in every state.
-  'chain-protocol': { at: '/chain', shows: 'INTACHAIN: not launched. Blocked: no INTACHAIN chain service or validator set is running' },
   // NOTIFY_SECURITY_PAGE_ON is off on the TEST stack until the owner approves the page's public text.
   'security-page': { at: '/security', shows: 'This page is not published' },
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
-  'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },
   quant: { proof: 'its reason is that it is not a first-release customer path' },
   // This TEST stack runs the pool; the beta's launch-desk profile does not (tooling/scripts/local-stack-profile.mjs).
   mining: { proof: 'its reason is that the beta, where it is hidden, does not run the mining pool service' },
@@ -92,7 +82,6 @@ const routes = (feature) =>
         .replace(/:asset\b/g, 'BTC')
         // A well-formed id that names no record: rooms that route only a uuid show their honest not-found state.
         .replace(/:(agentId|runId)\b/g, '00000000-0000-4000-8000-000000000000')
-        .replace(/:campaignId\b/g, 'cmp_TEST-not-a-record')
         .replace(/:[A-Za-z]+/g, 'TEST-not-a-record'),
     );
 

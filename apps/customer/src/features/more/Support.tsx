@@ -11,7 +11,6 @@ import { categoryLabel, topicFromAddress } from './support-category';
 import { KitDetails, useKitAction, type KitAction } from './volt-action';
 import { EmptyNote, KitRead } from './volt-parts';
 import { SupportHelpArticles } from './SupportHelpArticles';
-import { chatCopy } from './support-chat-copy';
 import { NoRequests, RequestNotFound, SupportRequest } from './SupportRequest';
 import { navigate } from '../../app/location';
 import { deskCopy } from './support-desk-copy';
@@ -219,13 +218,6 @@ export function Support({ path }: { path: string }) {
         onChange={(next) => navigate(VIEW_HREF[next])}
         label={copy.t('tabsLabel')}
       />
-      {route.view === 'help' && (
-        <p data-testid="support-chat-link">
-          <a className="lt-link lt-link-alone" href="/support/chat">
-            <chatCopy.Copy k="openChat" />
-          </a>
-        </p>
-      )}
       {route.view === 'help' && <SupportHelpArticles action={action} onStartRequest={() => navigate(VIEW_HREF.new)} />}
       {route.view === 'unknown' && <SupportAddressUnknown />}
       {route.view === 'requests' && (

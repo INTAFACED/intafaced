@@ -1,6 +1,6 @@
 import { receiptFee } from './transfer';
 
-export interface ReceiptLog {
+interface ReceiptLog {
   address: string;
   topics: string[];
   data: string;

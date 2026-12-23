@@ -48,7 +48,7 @@ const roomOf = (href: string) => href.split(/[?#]/)[0]!;
 describe("the beta's moves in code", () => {
   it('reads the navigate() targets', () => {
     expect(targets.length).toBeGreaterThan(40);
-    expect(targets.some(({ href }) => href === '/dex')).toBe(true);
+    expect(targets.some(({ href }) => href === '/uc/safe')).toBe(true);
   });
 
   it('lands every navigate() and leaveTo() target found in the sources on a room the beta shows', () => {
@@ -138,7 +138,7 @@ describe("the app's four places on the beta, the same on the laptop bar and the 
   const ACCESS_PROFILES: ReadonlyArray<readonly [string, Partial<BetaAccess>]> = [
     ['personal', {}],
     ['venue', { venue: true }],
-    ['all access', { business: true, venue: true, staking: true, vaults: true }],
+    ['all access', { business: true, venue: true }],
   ];
 
   it('opens a room the beta shows from each of the four places and Help, for every account', () => {

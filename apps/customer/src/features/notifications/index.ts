@@ -11,7 +11,6 @@ export {
   type AlertTrigger,
   CATEGORY_CHANNELS,
   type CategoryPrefRow,
-  channelStatus,
   createPriceAlert,
   deletePriceAlert,
   directionOfCondition,

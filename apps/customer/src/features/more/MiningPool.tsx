@@ -8,17 +8,14 @@ import {
   MINING_PROBE,
 } from '@intafaced/contracts/mining-procedures';
 import { useApi } from '../session';
-import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { useMounted, useTimeout } from '../../shared/outside';
-import { stamp } from '../../shared/time';
 import { Button, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { miningPoolCopy } from './mining-pool-copy';
 import { isPlaceholderAddress, shortReference } from '../../shared/reference';
 import type { ApiResult } from '../../shared/api';
 import type { Resource } from '../../shared/resource';
-import type { MiningHealth } from './mining-journey';
-import { CONNECTION_UNSET, OVERVIEW_UNSET, PROBE_REFUSALS, SECTIONS } from './mining-pool-codes';
+import { CONNECTION_UNSET } from './mining-pool-codes';
 
 export type PoolOverview = ProcedureOutput<typeof MINING_OVERVIEW>;
 export type PoolConnection = ProcedureOutput<typeof MINING_CONNECTION>;
@@ -35,22 +32,6 @@ export function workerNameFor(pattern: string | null, rig: string): string | nul
   return rig ? pattern.split('{worker}').join(rig) : null;
 }
 
-export function MiningPool({ probe }: { probe: Probe }) {
-  const { overview, connection, secret, issue } = useMiningPool();
-  return (
-    <div className="more-columns">
-      <div>
-        <PoolOverviewView read={overview} />
-        <PoolConnectView read={connection} />
-        <MinerSecretView read={secret} issue={issue} />
-      </div>
-      <div>
-        <PoolProbeView state={probe.state} onPress={probe.press} />
-      </div>
-    </div>
-  );
-}
-
 export function useMiningPool() {
   const api = useApi();
   const overview = useResource((signal) => api.call(MINING_OVERVIEW, undefined, { signal }), 'mining-overview');
@@ -58,29 +39,6 @@ export function useMiningPool() {
   const secret = useResource((signal) => api.call(MINING_MINER_SECRET_STATUS, undefined, { signal }), 'mining-miner-secret');
   const issue = () => api.call(MINING_MINER_SECRET_ISSUE, undefined, { accept: (issued) => issued.secret.length > 0 });
   return { overview, connection, secret, issue };
-}
-
-function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
-  const { t } = miningPoolCopy.useCopy();
-  const { resource } = read;
-  if (resource.status === 'loading') return <Loading />;
-  const unset = resource.status === 'failed' && resource.failure.code === OVERVIEW_UNSET;
-  if (resource.status === 'failed' && !unset) return <Failure result={resource.failure} retry={read.reload} />;
-  const data = resource.status === 'ready' ? resource.data : null;
-  return (
-    <Panel title={t('overviewTitle')}>
-      {data?.what ? <p>{data.what}</p> : null}
-      {SECTIONS.map(({ key, field }) => {
-        const text = data ? data[field] : null;
-        return (
-          <Panel key={key} title={t(key)} aria-label={t(key)} data-state={text === null ? 'unset' : 'set'}>
-            {text === null ? <p className="lt-muted">{t('notSet')}</p> : <p>{text}</p>}
-          </Panel>
-        );
-      })}
-      {data ? <p className="lt-muted">{t('overviewVersion', { version: data.version })}</p> : null}
-    </Panel>
-  );
 }
 
 export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
@@ -141,60 +99,6 @@ export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
             onChange={(event) => setRig(event.target.value.replace(/[^A-Za-z0-9_-]/g, ''))}
           />
           <p className="lt-muted">{t('accountIdNote')}</p>
-        </>
-      )}
-    </Panel>
-  );
-}
-
-function MinerSecretView({
-  read,
-  issue,
-  initial = null,
-}: {
-  read: Read<MinerSecretStatus>;
-  issue: () => Promise<ApiResult<IssuedMinerSecret>>;
-  initial?: IssuedMinerSecret | null;
-}) {
-  const { t } = miningPoolCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const [shown, setShown] = useState<IssuedMinerSecret | null>(initial);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failed | null>(null);
-  const { resource } = read;
-  async function press() {
-    setBusy(true);
-    setFailure(null);
-    const result = await issue();
-    setBusy(false);
-    if (result.ok) setShown(result.data);
-    else setFailure(result);
-  }
-  const issuedAt = shown?.issuedAt ?? (resource.status === 'ready' ? resource.data.issuedAt : null);
-  return (
-    <Panel title={t('secretTitle')} aria-label={t('secretTitle')}>
-      {resource.status === 'loading' ? (
-        <Loading />
-      ) : resource.status === 'failed' ? (
-        <Failure result={resource.failure} retry={read.reload} />
-      ) : (
-        <>
-          {shown ? (
-            <>
-              <dl>
-                <CopyLine id="mining-miner-secret" label={t('secretLabel')} copyLabel={t('copySecret')} value={shown.secret} />
-              </dl>
-              <p role="status">{t('secretShownOnce')}</p>
-            </>
-          ) : null}
-          <p data-testid="mining-miner-secret-issued" data-state={issuedAt ? 'issued' : 'none'}>
-            {issuedAt ? t('secretIssuedOn', { at: stamp(issuedAt, timeZone) }) : t('secretNone')}
-          </p>
-          <p className="lt-muted">{t('secretNote')}</p>
-          {failure ? <Failure result={failure} /> : null}
-          <Button variant="secondary" disabled={busy} onClick={() => void press()}>
-            {issuedAt ? t('secretReissue') : t('secretIssue')}
-          </Button>
         </>
       )}
     </Panel>
@@ -273,52 +177,4 @@ export function usePoolProbe(): Probe {
     setState(result.ok ? { status: 'done', probe: result.data } : { status: 'failed', failure: result, last });
   }
   return { state, press: () => void press() };
-}
-
-function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
-  const { t } = miningPoolCopy.useCopy();
-  const code = state.status === 'failed' ? state.failure.code : undefined;
-  const refusal = code !== undefined && Object.hasOwn(PROBE_REFUSALS, code) ? PROBE_REFUSALS[code] : undefined;
-  const shown = state.status === 'done' ? state.probe : state.status === 'idle' ? null : state.last;
-  return (
-    <Panel title={t('probeTitle')} aria-label={t('probeTitle')}>
-      <p data-testid="mining-reachability" data-result={shown ? shown.result : 'none'}>
-        {shown ? t(`probe_${shown.result}`, { ms: shown.roundTripMs }) : t('probeNone')}
-      </p>
-      {shown ? <p className="lt-muted">{t('probeViewpoint')}</p> : null}
-      {state.status === 'busy' ? <p className="lt-muted">{t('probeBusy')}</p> : null}
-      {state.status === 'failed' ? (
-        refusal ? (
-          <p role="alert" data-code={state.failure.code}>
-            {t(refusal)}
-          </p>
-        ) : (
-          <Failure result={state.failure} />
-        )
-      ) : null}
-      <Button variant="secondary" disabled={state.status === 'busy'} onClick={onPress}>
-        {t('probeAction')}
-      </Button>
-    </Panel>
-  );
-}
-
-export function MiningPoolStatus({ health, probe }: { health: Read<MiningHealth>; probe: Probe }) {
-  const { t } = miningPoolCopy.useCopy();
-  const state = health.resource.status === 'ready' ? 'answering' : health.resource.status === 'failed' ? 'silent' : 'unchecked';
-  return (
-    <div className="more-columns">
-      <div>
-        <Panel title={t('statusTitle')} aria-label={t('statusTitle')}>
-          <p data-testid="mining-pool-status" data-state={state}>
-            {t(`status_${state}`)}
-          </p>
-          <p className="lt-muted">{t('statusNote')}</p>
-        </Panel>
-      </div>
-      <div>
-        <PoolProbeView state={probe.state} onPress={probe.press} />
-      </div>
-    </div>
-  );
 }

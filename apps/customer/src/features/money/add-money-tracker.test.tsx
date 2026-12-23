@@ -68,7 +68,6 @@ describe('the add-money tracker', () => {
       );
       expect(states(html)).toEqual(['created:done', 'opened:done', 'pending:done', 'credited:done']);
       expect(html).toContain(`Delivered to ${WALLET}`);
-      expect(html).toContain(`href="/chain/tx/${TX}"`);
       expect(html).not.toContain('tracker-credited');
       expect(html).not.toContain('Credited');
     });

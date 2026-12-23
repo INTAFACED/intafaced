@@ -38,10 +38,6 @@ export function PublicLesson({ slug }: { slug: string }) {
   return (
     <Section title={data.title} className="lt-stack">
       <nav className="lt-actions" aria-label={t('breadcrumb')}>
-        <a className="lt-link lt-link-alone" href="/academy">
-          <Copy k="crumbAcademy" />
-        </a>
-        <span aria-hidden="true">/</span>
         <span>{isAcademyPath(data.path) ? pathLabel(t, data.path) : data.path}</span>
       </nav>
       <div data-testid="academy-lms-meta" className="lt-actions lt-hint">

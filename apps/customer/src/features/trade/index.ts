@@ -46,7 +46,6 @@ export { useAccountHistoryOf } from './venue/account-history';
 export { READ_OF, cutRange, type AccountRange } from './screen/perps/account-ranges';
 export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
-export { TradingPermissions } from './permissions/TradingPermissions';
 export { loadChartLibrary, loadMoveFromSpending, loadTradingAccountSheet } from './loaders';
 export { partnerFreeOf, routeBlock } from './account/move-route';
 export type { Order } from './trade-api';
@@ -74,7 +73,6 @@ export {
 export { deskCopy } from './screen/desk/copy';
 export { FillsTable as DeskFillsTable, LoadState, OrdersTable as DeskOrdersTable, precisionOf } from './screen/desk/OrderTables';
 export { forgetReviewId, reviewIdFor } from './screen/desk/review-id';
-export { futuresRefusal } from './screen/futures/refusals';
 export { legendValues, planUpdate, priceFormat, stepOf, toBar, toLinePoint, toSeconds } from './screen/chart/chart-data';
 export { partialWindowStart, sinceLabel } from './screen/markets/window';
 export { replaceKey } from './screen/desk/replace-key';

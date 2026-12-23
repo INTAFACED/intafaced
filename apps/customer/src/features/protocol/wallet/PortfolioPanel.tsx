@@ -1,24 +1,20 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import type { ProtocolPortfolio } from '@intafaced/contracts/protocol-portfolio';
 import { PRICE_SETTINGS_UNSET } from '@intafaced/contracts/protocol-swap';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
-import { ChipGroup, Fail, Figures, Key, Note, Panel, PLine, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
-import { isVerifyFirst, type ApiResult } from '../../../shared/api';
+import { ChipGroup, Fail, Figures, Key, Note, Panel, PLine, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
+import { isVerifyFirst } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
 import { usePolled } from './use-polled';
-import { conventionPath } from './portfolio-paths';
 import { useWalletAddress } from './use-wallet-address';
 import { num, marketName } from '../../../data';
 
 const READ_EVERY_MS = 3_000;
-
-const PNL_CONVENTIONS = ['pnl', 'drawdown', 'prices', 'entry'] as const;
-const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
 
 export function usePortfolio() {
   const wallet = useWalletAddress();
@@ -33,33 +29,14 @@ export function usePortfolio() {
   return { connected, ...read };
 }
 
-export function ReadState({
-  failure,
-  retry,
-  t,
-}: {
-  failure: Extract<ApiResult<unknown>, { ok: false }> | null;
-  retry: () => void;
-  t: PortfolioTranslate;
-}): ReactNode {
-  if (!failure) return <Skel rows={3} label={t('portfolioTitle')} />;
-  if (failure.code === PRICE_SETTINGS_UNSET)
-    return (
-      <p role="note" data-blocker="price_feed" data-code={PRICE_SETTINGS_UNSET}>
-        {failure.message}
-      </p>
-    );
-  return <PortfolioFailed failure={failure} retry={retry} t={t} />;
-}
-
 type Portfolio = ReturnType<typeof usePortfolio>;
 type PortfolioFailure = NonNullable<Portfolio['failure']>;
 
-export function PortfolioPanel({ portfolio, positions }: { portfolio: Portfolio; positions?: ReactNode }) {
+export function PortfolioPanel({ portfolio }: { portfolio: Portfolio }) {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);
   const { connected, data, failure, reload } = portfolio;
-  const [view, setView] = useState<'holdings' | 'pnl' | 'positions'>('holdings');
+  const [view, setView] = useState<'holdings' | 'pnl'>('holdings');
   return (
     <Panel title={t('portfolioTitle')} label={t('portfolioTitle')} count={data ? t('asOf', { block: data.blockNumber }) : undefined}>
       {!connected ? (
@@ -74,18 +51,12 @@ export function PortfolioPanel({ portfolio, positions }: { portfolio: Portfolio;
             options={[
               { id: 'holdings', label: t('holdingsButton') },
               { id: 'pnl', label: t('pnlButton') },
-              { id: 'positions', label: t('positionsButton') },
             ]}
             chosen={view}
             onChoose={setView}
           />
           {view === 'holdings' && <Holdings data={data} t={t} />}
           {view === 'pnl' && <ProfitAndLoss data={data} t={t} />}
-          {view === 'positions' && (
-            <section aria-label={t('positionsTitle')} data-wallet-view="positions">
-              {positions}
-            </section>
-          )}
         </>
       )}
       <PLine ruled>{t('portfolioNote')}</PLine>
@@ -166,10 +137,7 @@ function Holdings({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate 
             cells: {
               token: (
                 <TableMark>
-                  <a className="app-link" href={holdingPath(row.token)}>
-                    {row.name}
-                  </a>{' '}
-                  <span className="app-t2">{marketName(row.symbol)}</span>
+                  {row.name} <span className="app-t2">{marketName(row.symbol)}</span>
                 </TableMark>
               ),
               balance: <span className="app-num">{num.units(row.balance, row.decimals)}</span>,
@@ -220,13 +188,6 @@ function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTrans
           })}
         </p>
       )}
-      <Rows label={t('conventionsLabel')}>
-        {PNL_CONVENTIONS.map((id) => (
-          <li key={id}>
-            <Row size="one" name={t(`conv_${id}`)} href={conventionPath(id)} chevron />
-          </li>
-        ))}
-      </Rows>
     </section>
   );
 }

@@ -100,7 +100,7 @@ describe('header search: where a page lives and the Help group', () => {
     await mount();
     await type('earn');
     expect(rowTexts().some((text) => text?.includes('Money > '))).toBe(true);
-    await type('chain');
+    await type('wallet');
     expect(rowTexts().find((text) => text?.includes('More > '))).toContain('Opens to its blockers');
   });
 

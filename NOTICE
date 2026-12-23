@@ -5,8 +5,7 @@ This is an engineering record, not legal advice. What still needs a lawyer is in
 Code and fonts of others committed here carry their own licence file beside them:
 
   apps/customer/src/features/trade/vendor/       lightweight-charts (Apache-2.0)
-  apps/customer/src/features/more/vendor/        livekit-client (Apache-2.0)
-  apps/customer/public/licenses/, public/assets/ the same two and the Inter font, as the app serves them
+  apps/customer/public/licenses/, public/assets/ the same and the Inter font, as the app serves them
   apps/invitation/                               component-licenses.txt, font-OFL.txt, src/vendor/metal-fx/LICENSE
   crates/vendor/tiny_http/                       tiny_http (Apache-2.0 or MIT)
 

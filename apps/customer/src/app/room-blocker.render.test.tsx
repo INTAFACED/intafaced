@@ -58,16 +58,10 @@ const waitsForOf = (id: string) => features.find((feature) => feature.id === id)
 
 describe('a blocked room names what it waits for', () => {
   it.each([
-    ['/execution', 'execution-quote'],
-    ['/otc', 'execution-quote'],
-    ['/trade/copy', 'copy'],
-    ['/trade/options', 'margin-futures-options'],
     ['/uc/withdraw/address', 'withdraw'],
     ['/bank/ramps', 'bank-ramps'],
     ['/bank/analytics', 'bank-analytics'],
     ['/bank/business', 'bank-business'],
-    ['/quant', 'quant'],
-    ['/quant/editor', 'quant'],
   ])('%s names its row %s and its reason', async (path, id) => {
     const note = await blockerOn(path);
     expect(note?.getAttribute('data-room-blocker')).toBe(id);
@@ -76,7 +70,7 @@ describe('a blocked room names what it waits for', () => {
     expect(note?.textContent).toBe(`Waits for: ${waitsForOf(id)}`);
   });
   it('a live room names none', async () => {
-    expect(await blockerOn('/trade/bots')).toBeNull();
+    expect(await blockerOn('/trade/buy')).toBeNull();
   });
   it('a blocked row with no customer words names none: its reason is for the team', async () => {
     expect(features.find((feature) => feature.id === 'deposit')?.waitsFor).toBeUndefined();
@@ -88,8 +82,8 @@ describe("a blocked room says what it waits for in the reader's language", () =>
   it.each([
     ['es', '/bank/ramps', 'A la espera de: un socio de pagos, para poder vincular y verificar una cuenta bancaria'],
     ['fr', '/bank/ramps', 'En attente de : un partenaire de paiement, pour pouvoir lier et vérifier un compte bancaire'],
-    ['es', '/quant', 'A la espera de: una versión posterior: el trading algorítmico no forma parte de la primera'],
-    ['fr', '/trade/copy', 'En attente de : l’approbation de la part de commission du meneur et des pays où le copy trading est autorisé'],
+    ['es', '/bank/analytics', 'A la espera de: una comprobación completa de que esta sección muestra bien tus gastos'],
+    ['fr', '/bank/business', 'En attente de : les comptes d’entreprise : une entreprise n’a pas encore de compte à elle'],
   ] as const)('%s reads %s whole in its language', async (language, path, text) => {
     savePreferences({ language });
     const note = await blockerOn(path);

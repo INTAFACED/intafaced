@@ -1,18 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
-import { campaignsDepthCopy } from './campaigns-depth-copy';
-import { launchDepthCopy } from './launch-depth-copy';
-import { marketExplorerCopy } from './market-explorer-copy';
 import { miningDepthCopy } from './mining-depth-copy';
-import { tokenHoldingsCopy } from './token-holdings-copy';
 
 const catalogs = {
   agents: agentsCatalogueCopy,
-  campaigns: campaignsDepthCopy,
-  launch: launchDepthCopy,
-  market: marketExplorerCopy,
   mining: miningDepthCopy,
-  token: tokenHoldingsCopy,
 };
 
 describe('More depth copy', () => {

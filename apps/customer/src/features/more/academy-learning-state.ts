@@ -26,10 +26,10 @@ import { useAcademyTracking } from './academy-tracking';
 const ref = z.string().min(1);
 const unique = (values: string[]) => new Set(values).size === values.length;
 type Summary = AcademyCurriculumSummary;
-export const definitionsHold = (rows: AcademyCertDefinition[]) =>
+const definitionsHold = (rows: AcademyCertDefinition[]) =>
   unique(rows.map((row) => row.id)) && rows.every((row) => unique(row.requiredItemSlugs));
 type CurriculumAsk = NonNullable<ProcedureInput<typeof ACADEMY_CURRICULUM>>;
-export function progressFits(owner: string | null | undefined, certId: string, required: readonly string[]) {
+function progressFits(owner: string | null | undefined, certId: string, required: readonly string[]) {
   return (p: AcademyCertProgress) =>
     p.userId === owner &&
     p.certId === certId &&
@@ -180,7 +180,6 @@ export function useLearningState({
   const pending = originalPending(userId);
   const receipt = action.result?.ok ? academyItemCompletionSchema.safeParse(action.result.data) : null;
   const receiptMatches = receipt?.success && receipt.data.userId === userId && receipt.data.itemSlug === slug;
-  const certificateLink = `/academy/certificates${certId ? `?${new URLSearchParams({ cert: certId })}` : ''}`;
   function review(lesson: AcademyLocalizedItem, reviewContent: (lesson: AcademyLocalizedItem, certId: string) => ReactNode) {
     const expected = { ...context.current },
       originalLocale = language;
@@ -243,7 +242,6 @@ export function useLearningState({
     pending,
     receipt,
     receiptMatches,
-    certificateLink,
     review,
   };
 }

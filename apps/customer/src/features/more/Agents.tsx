@@ -1,6 +1,4 @@
-import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
-import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
 import { agentSessionCopy as sessionCopy } from './agents-session-copy';
 import { usePreferences } from '../../shared/preferences';
@@ -19,7 +17,6 @@ import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
-import { Campaigns } from './Campaigns';
 import { agentRefusal, coachReasonWords, MyAgents, refusalKeyWords } from './AgentsCatalogue';
 import { AgentsHome } from './agents-room/AgentsHome';
 import { MadeAgents, SharedAgents } from './agents-room/MadeAgents';
@@ -27,7 +24,6 @@ import { NavigatorOnChain } from './NavigatorOnChain';
 import { RefusalReference } from '../../shared/refusal-reference';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
 import { costRange, runCosts, SESSION_AGENT_IDS } from './agents-catalogue';
-import { preservePaperHref } from './trade-context';
 import { type NavigatorOrder } from '@intafaced/contracts/agents-onchain';
 import { BackgroundRunStart } from './AgentRun';
 import { ResearchProvenance, ResearchReply } from './ResearchProvenance';
@@ -93,7 +89,7 @@ function actionList(limit: number, selected?: Inspection | null) {
       }
     });
 }
-export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: boolean; tab: AgentTab; onTab: (tab: AgentTab) => void }) {
+export function AgentsSections({ tab, onTab: setTab }: { tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const api = useApi(),
     { userId } = useSession(),
     preferences = usePreferences(),
@@ -1011,13 +1007,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <ul>
                     {c.citations.map((r) => (
                       <li key={r.slug}>
-                        {betaDropsLink(`/academy/${encodeURIComponent(r.slug)}`) ? (
-                          r.title
-                        ) : (
-                          <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                            {r.title}
-                          </a>
-                        )}
+                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
+                          {r.title}
+                        </a>
                       </li>
                     ))}
                   </ul>
@@ -1026,8 +1018,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             }
           </Read>
         </Section>
-      ) : tab === 'Campaigns' && !isHiddenPath('/campaigns') ? (
-        <Campaigns />
       ) : (
         <Section className="lt-region" title={copyText('agents.product.agent.boundaries')}>
           <Details
@@ -1043,9 +1033,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               [copyText('agents.launch.and.risk.drafts'), copyText('agents.draft.assessment.is.not.issuance.screening.list')],
             ]}
           />
-          <a className="lt-link" href={preservePaperHref('/trade/copy', paper)}>
-            <Text k="agents.open.copy" />
-          </a>
           <a className="lt-link" href="/support">
             <Text k="agents.open.support" />
           </a>

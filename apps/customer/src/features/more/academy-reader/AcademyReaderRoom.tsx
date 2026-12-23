@@ -3,7 +3,6 @@ import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useProduct } from '../../../shared/product';
 import { useSession } from '../../session';
 import { t as copyText } from '../copy';
-import { AcademySectionSwitch } from '../academy-sections';
 import { rememberCertificate, selectedCertificate, useLearningState } from '../academy-learning-state';
 import { AcademyCourseOutline } from '../AcademyCourseOutline';
 import { useKitAcademyAction } from './academy-action-kit';
@@ -18,7 +17,6 @@ export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: strin
     return (
       <ReaderDesk
         visitor
-        meta={<AcademySectionSwitch current="Learning" />}
         side={
           <div className="ln-path">
             <PublicRelated slug={slug} />
@@ -35,7 +33,6 @@ export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: strin
           title={copyText('moreroutes.academy')}
           description={copyText('moreroutes.learn.practise.and.join.hosted.sessions')}
           state={{ kind: 'ready' }}
-          meta={<AcademySectionSwitch current="Learning" />}
           body={<PublicLesson slug={slug} />}
           related={<PublicRelated slug={slug} />}
         />
@@ -66,7 +63,6 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
     return (
       <>
         <ReaderDesk
-          meta={<AcademySectionSwitch current="Learning" onLeave={action.retire} />}
           outline={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
           side={
             <>
@@ -93,7 +89,6 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
         title={copyText('moreroutes.academy')}
         description={copyText('moreroutes.learn.practise.and.join.hosted.sessions')}
         state={{ kind: 'ready' }}
-        meta={<AcademySectionSwitch current="Learning" onLeave={action.retire} />}
         toc={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
         body={
           <div className="lt-stack">

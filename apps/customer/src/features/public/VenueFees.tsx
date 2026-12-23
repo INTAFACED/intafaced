@@ -1,4 +1,4 @@
-import { PanelLink, Sheet } from '@intafaced/ui/app';
+import { Sheet } from '@intafaced/ui/app';
 import { bpsToPercent, rateShown, type VenueFeeRates, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
 import { FeesTestMark as TestMark } from './venue-fees-kit';
@@ -170,11 +170,6 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
         {t('stakingBuilderNote')}
       </p>
       <StakingTable discount={discount} builder={builder} className="lt-table" t={t} />
-      <p>
-        <a className="lt-link lt-link-alone" href="/trade/staking">
-          {t('stakingMore')}
-        </a>
-      </p>
     </section>
   );
 }
@@ -200,9 +195,6 @@ export function StakingSheet({
         </p>
         <div className="app-feetable" role="region" aria-label={t('stakingTitle')} tabIndex={0}>
           <StakingTable discount={discount} builder={builder} className="app-table" t={t} />
-        </div>
-        <div className="app-pline">
-          <PanelLink href="/trade/staking">{t('stakingMore')}</PanelLink>
         </div>
       </Sheet>
     </div>
