@@ -7,6 +7,8 @@ permissions:
 concurrency:
   group: checker-${{ github.ref }}
   cancel-in-progress: true
+env:
+  CUT: 0f7f36e081aa147280dad23abb9c95da7fc4c57c
 jobs:
   old-files:
     name: old files, today's engine and the cut
@@ -17,7 +19,7 @@ jobs:
       - run: rustup toolchain install
       - name: Put the two tests in place
         run: |
-          git fetch -q --depth=1 origin 0f4be5a527c1f24a5d8edeb01debf51556ffc55a
+          git fetch -q --depth=1 origin "$(cat checker/today.sha)"
           git worktree add -q ../today "$(cat checker/today.sha)"
           cp checker/today.rs.txt ../today/crates/svc-matching/tests/checker.rs
           cp checker/cut.rs.txt crates/svc-matching/tests/checker.rs
@@ -36,17 +38,85 @@ jobs:
           cargo test -p svc-matching --locked --test it -- --exact checker::open_all --nocapture || rc=1
           (cd ../today && cargo test -p svc-matching --locked --test it -- --exact checker::again --nocapture) || rc=1
           exit $rc
-  plants:
-    name: journal mistakes, ${{ matrix.g }}
+  token:
+    name: token ${{ matrix.g }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        g: ['J01,J02,J03,J04', 'J05,J06,J07,J08', 'J09,J10,J11']
+        g:
+          - same
+          - 'K01,K02,K03,K04,K05,K06,K07'
+          - 'K08,K09,K10,K11,K12,K13,K14'
+          - 'K15,K16,K17,K18,K19,K20,K21'
+          - 'K22,K23,K24,K25,K26,K27,K28'
+          - ts
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced
+      REQUIRE_POSTGRES: '1'
+      G: '${{ matrix.g }}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install
-      - name: Planted mistakes in the journal
-        env: { G: '${{ matrix.g }}' }
-        run: python3 checker/run_j.py "$G"
+        with: { ref: '${{ env.CUT }}', fetch-depth: 2 }
+      - run: git fetch -q --depth=1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- checker
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - run: pnpm turbo run build --filter=@intafaced/svc-token^...
+      - name: The same calls on today's service and on the cut
+        if: matrix.g == 'same'
+        run: |
+          run() { cp "$1/checker/same.pg.test.ts.txt" services/svc-token/src/checker-same.pg.test.ts && (cd services/svc-token && CHECKER_OUT="$RUNNER_TEMP/$2.txt" pnpm exec vitest run src/checker-same.pg.test.ts --disable-console-intercept); }
+          here=$PWD; run "$here" cut
+          git worktree add -q ../today "$CUT^"; cd ../today
+          pnpm install --frozen-lockfile --prefer-offline >/dev/null
+          pnpm turbo run build --filter=@intafaced/svc-token^... >/dev/null
+          run "$here" today
+          wc -l "$RUNNER_TEMP"/cut.txt "$RUNNER_TEMP"/today.txt
+          grep -c . "$RUNNER_TEMP/cut.txt"
+          echo "SAMPLE"; grep -E "broke|mended|two at once|all out" "$RUNNER_TEMP/cut.txt" | cut -c1-700
+          echo "ANSWERS BY STATUS"; grep -oE -- '-> [0-9]{3}' "$RUNNER_TEMP/cut.txt" | sort | uniq -c
+          echo "DIFFERENCE"; diff "$RUNNER_TEMP/today.txt" "$RUNNER_TEMP/cut.txt" && echo "NONE"
+      - name: Planted mistakes in staking
+        if: startsWith(matrix.g, 'K')
+        run: python3 checker/run_t.py "$G"
+      - name: Planted mistakes in our list of who may post
+        if: matrix.g == 'ts'
+        run: python3 checker/run_allow.py ts
+  ledger:
+    name: who may post, the ledger's own list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ env.CUT }}' }
+      - run: git fetch -q --depth=1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- checker
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version }
+      - run: |
+          rustup toolchain install
+          psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test'
+          bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+          python3 checker/run_allow.py rust

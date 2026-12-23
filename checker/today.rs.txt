@@ -149,6 +149,7 @@ fn write(case: &str, shape: &str) {
             put(&mut e, "BTC-USDT", &order(n, p));
         }
         special(&mut e, case);
+        put(&mut e, "BTC-USDT", &order(5, "104")); // a listing alone writes no snapshot
         (e.serialize(), u64::try_from(e.journal().len()).unwrap())
     };
     let books = match shape {
