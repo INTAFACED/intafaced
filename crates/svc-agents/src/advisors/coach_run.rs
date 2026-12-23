@@ -3,9 +3,8 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
 
-use super::grounding::{Grounding, Lesson, Ruling, SessionAsk, rule};
 use super::journal::{JOURNAL_UNAVAILABLE, JournalReader, journal_system_prompt};
-use super::text::{asks_about_own_holdings, asks_for_advice};
+use super::text::asks_for_advice;
 use crate::db::{self, StoreError};
 use crate::gateway::digest_of_text;
 use crate::gateway::providers::{ChatMessage, Role};
@@ -16,7 +15,6 @@ use crate::runtime::{self, Rt, RunError, ThinkInput};
 
 pub const COACH_AGENT_ID: &str = "coach";
 pub const COACH_TASK: &str = "coach.answer";
-pub const COACH_MAX_CITATIONS: usize = 3;
 pub const COACH_RUN_LEASE_MS: i64 = 300_000;
 
 pub fn coach_guardrail(max_spend_per_session: &str) -> Result<Guardrail, String> {
@@ -27,87 +25,6 @@ pub fn coach_guardrail(max_spend_per_session: &str) -> Result<Guardrail, String>
     ))
     .map_err(|e| e.message)?;
     parse_guardrail(&raw).map_err(|e| e.0)
-}
-
-const STOPWORDS: &str = "the and for are but not you your yours with what when where which who whom why how does did doing done will would \
-could should can may might must this that these those there their them they then than from into onto over under \
-about after before again more most less much many some any all each every very just also only own same such too \
-its it is was were been being have has had having our ours out off down upon test me my mine myself explain tell \
-next week matter matters lesson lessons";
-
-pub fn stems_of(text: &str) -> Vec<String> {
-    let stop: Vec<&str> = STOPWORDS.split_whitespace().collect();
-    let lowered = text.to_lowercase();
-    let mut out: Vec<String> = Vec::new();
-    for raw in lowered
-        .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()))
-        .filter(|w| !w.is_empty())
-    {
-        if raw.len() < 3 || stop.contains(&raw) {
-            continue;
-        }
-        let mut stem = raw.to_owned();
-        for suffix in ["ing", "ies", "es", "ed", "s"] {
-            if stem.ends_with(suffix) && stem.len() - suffix.len() >= 3 {
-                stem.truncate(stem.len() - suffix.len());
-                break;
-            }
-        }
-        if (stem.ends_with('e') || stem.ends_with('y')) && stem.len() > 3 {
-            stem.pop();
-        }
-        if !out.contains(&stem) {
-            out.push(stem);
-        }
-    }
-    out
-}
-
-pub fn cite_lessons(question: &str, items: &[Lesson]) -> Vec<Lesson> {
-    let asked = stems_of(question);
-    let mut scored: Vec<(usize, usize, &Lesson)> = items
-        .iter()
-        .enumerate()
-        .filter_map(|(order, item)| {
-            let stems = stems_of(&format!("{} {}", item.title, item.slug.replace('-', " ")));
-            let score = asked.iter().filter(|s| stems.contains(s)).count();
-            (score > 0).then_some((score, order, item))
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored
-        .into_iter()
-        .take(COACH_MAX_CITATIONS)
-        .map(|(_, _, l)| l.clone())
-        .collect()
-}
-
-pub fn next_lesson_of(
-    items: &[Lesson],
-    lesson_slug: Option<&str>,
-    citations: &[Lesson],
-) -> Option<Lesson> {
-    let from = match lesson_slug {
-        Some(s) if !s.is_empty() && items.iter().any(|i| i.slug == s) => Some(s),
-        _ => citations.first().map(|c| c.slug.as_str()),
-    }?;
-    let at = items.iter().position(|i| i.slug == from)?;
-    items.get(at + 1).cloned()
-}
-
-pub fn coach_system_prompt(citations: &[Lesson]) -> String {
-    let mut lines =
-        vec!["You are the Academy Coach. Explain using only these Academy lessons:".to_owned()];
-    lines.extend(
-        citations
-            .iter()
-            .map(|c| format!("- {} ({})", c.title, c.slug)),
-    );
-    lines.push(
-        "Do not recommend trades, promise returns or discuss the reader\u{2019}s own positions."
-            .to_owned(),
-    );
-    lines.join("\n")
 }
 
 pub fn coach_run_key(session_id: &str, request_id: &str) -> String {
@@ -121,8 +38,6 @@ pub struct RunRow {
     pub question_digest: String,
     pub status: String,
     pub answer: Option<String>,
-    pub citations: Vec<Lesson>,
-    pub next_lesson: Option<Lesson>,
     pub journal: Option<Json>,
     pub engine: Option<String>,
     pub billed_amount: Option<String>,
@@ -131,8 +46,6 @@ pub struct RunRow {
 
 pub struct Answered<'a> {
     pub answer: &'a str,
-    pub citations: &'a [Lesson],
-    pub next_lesson: Option<&'a Lesson>,
     pub journal: Option<&'a Json>,
     pub engine: &'a str,
 }
@@ -166,20 +79,13 @@ pub trait RunStore {
 
 pub struct PgRunStore<'a>(pub &'a Pool);
 
-fn lessons_of(text: &str) -> Vec<Lesson> {
-    match json::parse(text) {
-        Ok(Json::Array(items)) => items.iter().filter_map(Lesson::from_json).collect(),
-        _ => Vec::new(),
-    }
-}
-
 impl RunStore for PgRunStore<'_> {
     fn find(&self, user_id: &str, request_id: &str) -> Result<Option<RunRow>, StoreError> {
         let rows = db::with_client(self.0, |c| {
             Ok(c.query(
                 &format!(
-                    "SELECT session_id::text, run_key, question_digest, status, answer, citations::text, next_lesson::text,
-                            engine, billed_amount::text, {}, journal::text
+                    "SELECT session_id::text, run_key, question_digest, status, answer, engine, billed_amount::text,
+                            {}, journal::text
                        FROM agents.coach_runs WHERE user_id = $1::text AND request_id = $2::text",
                     runtime::ms("created_at")
                 ),
@@ -189,26 +95,21 @@ impl RunStore for PgRunStore<'_> {
         let Some(r) = rows.first() else {
             return Ok(None);
         };
-        let billed: Option<String> = r.try_get(8)?;
-        let next: Option<String> = r.try_get(6)?;
-        let journal: Option<String> = r.try_get(10)?;
+        let billed: Option<String> = r.try_get(6)?;
+        let journal: Option<String> = r.try_get(8)?;
         Ok(Some(RunRow {
             session_id: r.try_get(0)?,
             run_key: r.try_get(1)?,
             question_digest: r.try_get(2)?,
             status: r.try_get(3)?,
             answer: r.try_get(4)?,
-            citations: lessons_of(&r.try_get::<_, String>(5)?),
-            next_lesson: next
-                .and_then(|n| json::parse(&n).ok())
-                .and_then(|j| Lesson::from_json(&j)),
             journal: journal.and_then(|j| json::parse(&j).ok()),
-            engine: r.try_get(7)?,
+            engine: r.try_get(5)?,
             billed_amount: billed
                 .map(|b| parse_amount(&b).map(format_amount))
                 .transpose()
                 .map_err(|e| StoreError::new(e, None))?,
-            created_at: Instant(r.try_get(9)?),
+            created_at: Instant(r.try_get(7)?),
         }))
     }
 
@@ -238,21 +139,17 @@ impl RunStore for PgRunStore<'_> {
         request_id: &str,
         a: &Answered<'_>,
     ) -> Result<bool, StoreError> {
-        let citations = Json::Array(a.citations.iter().map(Lesson::to_json).collect()).compact();
-        let next = a.next_lesson.map(|l| l.to_json().compact());
         let journal = a.journal.map(Json::compact);
         db::with_client(self.0, |c| {
             Ok(c.execute(
                 "UPDATE agents.coach_runs
-                    SET status = 'answered', answer = $3::text, citations = $4::text::jsonb,
-                        next_lesson = $5::text::jsonb, engine = $6::text, journal = $7::text::jsonb, answered_at = now()
+                    SET status = 'answered', answer = $3::text, engine = $4::text, journal = $5::text::jsonb,
+                        answered_at = now()
                   WHERE user_id = $1::text AND request_id = $2::text AND status = 'running'",
                 &[
                     &user_id,
                     &request_id,
                     &a.answer,
-                    &citations,
-                    &next,
                     &a.engine,
                     &journal,
                 ],
@@ -317,15 +214,9 @@ pub enum Charge {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one result per call, built once and written out at once"
-)]
 pub enum CoachResult {
     Answered {
         answer: String,
-        citations: Vec<Lesson>,
-        next_lesson: Option<Lesson>,
         journal: Option<Json>,
         engine: String,
         session_id: String,
@@ -334,7 +225,6 @@ pub enum CoachResult {
         charge: Charge,
         replayed: bool,
     },
-    NotCovered,
     Refused(&'static str),
 }
 
@@ -343,8 +233,6 @@ impl CoachResult {
         match self {
             CoachResult::Answered {
                 answer,
-                citations,
-                next_lesson,
                 journal,
                 engine,
                 session_id,
@@ -357,19 +245,7 @@ impl CoachResult {
                     ("status", Json::str("answered")),
                     ("answer", Json::str(answer.clone())),
                 ];
-                match journal {
-                    Some(j) => fields.push(("journal", j.clone())),
-                    None => {
-                        fields.push((
-                            "citations",
-                            Json::Array(citations.iter().map(Lesson::to_json).collect()),
-                        ));
-                        fields.push((
-                            "nextLesson",
-                            next_lesson.as_ref().map_or(Json::Null, Lesson::to_json),
-                        ));
-                    }
-                }
+                fields.push(("journal", journal.clone().unwrap_or(Json::Null)));
                 fields.extend([
                     ("engine", Json::str(engine.clone())),
                     ("sessionId", Json::str(session_id.clone())),
@@ -392,22 +268,11 @@ impl CoachResult {
                 ]);
                 Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
             }
-            CoachResult::NotCovered => Json::obj([
-                ("status", Json::str("not_covered")),
-                ("citations", Json::Array(Vec::new())),
-            ]),
             CoachResult::Refused(code) => {
                 Json::obj([("status", Json::str("refused")), ("code", Json::str(*code))])
             }
         }
     }
-}
-
-pub struct CoachAsk<'a> {
-    pub user_id: &'a str,
-    pub request_id: &'a str,
-    pub question: &'a str,
-    pub lesson_slug: Option<&'a str>,
 }
 
 fn error_code(e: &MeterError) -> String {
@@ -467,8 +332,6 @@ fn settle_run(
 fn answered_from(row: &RunRow, asset_id: &str, charge: Charge, replayed: bool) -> CoachResult {
     CoachResult::Answered {
         answer: row.answer.clone().unwrap_or_default(),
-        citations: row.citations.clone(),
-        next_lesson: row.next_lesson.clone(),
         journal: row.journal.clone(),
         engine: row.engine.clone().unwrap_or_else(|| "unknown".to_owned()),
         session_id: row.session_id.clone(),
@@ -481,14 +344,7 @@ fn answered_from(row: &RunRow, asset_id: &str, charge: Charge, replayed: bool) -
 
 struct Grounds {
     system: String,
-    citations: Vec<Lesson>,
-    next_lesson: Option<Lesson>,
     journal: Option<Json>,
-}
-
-enum Ungrounded {
-    NotCovered,
-    Refused(&'static str),
 }
 
 struct Run<'a> {
@@ -496,55 +352,6 @@ struct Run<'a> {
     request_id: &'a str,
     question: &'a str,
     digest: String,
-}
-
-pub fn run_coach_answer(
-    x: &Rt<'_>,
-    store: &dyn RunStore,
-    grounding: &Grounding,
-    ask: &CoachAsk<'_>,
-    lease_now: Instant,
-) -> Result<CoachResult, RunError> {
-    let question = service_kit::schema::js_trim(ask.question);
-    let ruling = rule(
-        grounding,
-        &SessionAsk {
-            as_advice: asks_for_advice(question),
-            include_positions: asks_about_own_holdings(question),
-            ..SessionAsk::default()
-        },
-    );
-    if let Ruling::Refuse { reason, .. } = ruling {
-        match reason {
-            "advice_forbidden" => return Ok(CoachResult::Refused("agents.advice_forbidden")),
-            "positions_not_decided" => {
-                return Ok(CoachResult::Refused("agents.positions_not_decided"));
-            }
-            "curriculum_empty" => return Ok(CoachResult::Refused("agents.coach_curriculum_empty")),
-            _ => {}
-        }
-    }
-    let run = Run {
-        user_id: ask.user_id,
-        request_id: ask.request_id,
-        question,
-        digest: digest_of_text(&format!(
-            "{}\n{question}",
-            ask.lesson_slug.unwrap_or_default()
-        )),
-    };
-    run_metered(x, store, &run, lease_now, || {
-        let citations = cite_lessons(question, &grounding.items);
-        if citations.is_empty() {
-            return Err(Ungrounded::NotCovered);
-        }
-        Ok(Grounds {
-            system: coach_system_prompt(&citations),
-            next_lesson: next_lesson_of(&grounding.items, ask.lesson_slug, &citations),
-            citations,
-            journal: None,
-        })
-    })
 }
 
 pub struct JournalAsk<'a> {
@@ -576,15 +383,11 @@ pub fn run_coach_journal(
     };
     run_metered(x, store, &run, lease_now, || {
         let Some(reader) = reader else {
-            return Err(Ungrounded::Refused(JOURNAL_UNAVAILABLE));
+            return Err(JOURNAL_UNAVAILABLE);
         };
-        let journal = reader
-            .after_loss(ask.forwarded, &owner)
-            .map_err(Ungrounded::Refused)?;
+        let journal = reader.after_loss(ask.forwarded, &owner)?;
         Ok(Grounds {
             system: journal_system_prompt(&journal),
-            citations: Vec::new(),
-            next_lesson: None,
             journal: Some(journal),
         })
     })
@@ -595,7 +398,7 @@ fn run_metered(
     store: &dyn RunStore,
     ask: &Run<'_>,
     lease_now: Instant,
-    grounds: impl FnOnce() -> Result<Grounds, Ungrounded>,
+    grounds: impl FnOnce() -> Result<Grounds, &'static str>,
 ) -> Result<CoachResult, RunError> {
     let fee = x.m.fee_asset_id.as_str();
     let digest = ask.digest.as_str();
@@ -629,8 +432,7 @@ fn run_metered(
     };
     let grounds = match grounds() {
         Ok(g) => g,
-        Err(Ungrounded::NotCovered) => return Ok(CoachResult::NotCovered),
-        Err(Ungrounded::Refused(code)) => return Ok(CoachResult::Refused(code)),
+        Err(code) => return Ok(CoachResult::Refused(code)),
     };
 
     let session = runtime::open_session(x, ask.user_id, COACH_AGENT_ID)?;
@@ -679,8 +481,6 @@ fn run_metered(
         ask.request_id,
         &Answered {
             answer: &text,
-            citations: &grounds.citations,
-            next_lesson: grounds.next_lesson.as_ref(),
             journal: grounds.journal.as_ref(),
             engine: &engine,
         },
@@ -691,8 +491,6 @@ fn run_metered(
     }
     Ok(CoachResult::Answered {
         answer: text,
-        citations: grounds.citations,
-        next_lesson: grounds.next_lesson,
         journal: grounds.journal,
         engine,
         session_id: session.id,
@@ -707,13 +505,6 @@ fn run_metered(
 mod tests {
     use super::*;
 
-    fn lesson(slug: &str, title: &str) -> Lesson {
-        Lesson {
-            slug: slug.to_owned(),
-            title: title.to_owned(),
-        }
-    }
-
     #[test]
     fn the_booted_coach_guardrail_is_the_shipped_one() {
         #![allow(clippy::unwrap_used, reason = "a test")]
@@ -725,50 +516,6 @@ mod tests {
         assert_eq!(
             row.guardrail,
             crate::runtime::guardrails::serialise_guardrail(&coach_guardrail("0").unwrap())
-        );
-    }
-
-    #[test]
-    fn retrieval_cites_only_curriculum_rows_best_first() {
-        assert_eq!(
-            stems_of("Sizing entries"),
-            vec!["siz".to_owned(), "entr".to_owned()]
-        );
-        assert_eq!(
-            stems_of("size entry"),
-            vec!["siz".to_owned(), "entr".to_owned()]
-        );
-        let spine = [
-            lesson("foundations-risk-first", "Risk first"),
-            lesson(
-                "foundations-position-sizing",
-                "Position sizing without inventing numbers",
-            ),
-            lesson(
-                "foundations-invalidation-first",
-                "Invalidation before entry",
-            ),
-        ];
-        let cited = cite_lessons(
-            "TEST: why does position size matter more than entry?",
-            &spine,
-        );
-        assert_eq!(cited, vec![spine[1].clone(), spine[2].clone()]);
-        assert!(cite_lessons("weather on mars", &spine).is_empty());
-        assert_eq!(
-            next_lesson_of(&spine, Some("foundations-risk-first"), &cited),
-            Some(spine[1].clone())
-        );
-        assert_eq!(next_lesson_of(&spine, None, &cited), Some(spine[2].clone()));
-        assert_eq!(
-            next_lesson_of(&spine, Some("elsewhere"), &[spine[2].clone()]),
-            None
-        );
-        assert_eq!(
-            coach_system_prompt(&cited[..1]),
-            "You are the Academy Coach. Explain using only these Academy lessons:\n\
-             - Position sizing without inventing numbers (foundations-position-sizing)\n\
-             Do not recommend trades, promise returns or discuss the reader\u{2019}s own positions."
         );
     }
 }

@@ -96,11 +96,9 @@ export const homeCopy = defineCopy('developers-home', {
   statusOpen: 'Status',
   statusRest: 'REST API',
   statusStreams: 'WebSocket streams',
-  statusSandbox: 'Sandbox',
   statusWorking: 'Working',
   statusChecking: 'Checking',
   statusSilent: 'Not answering',
-  statusNeedsAccount: 'Sign in to check',
 
   fileName: '{market} {kind}',
   kind_trades: 'trades',

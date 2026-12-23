@@ -1,11 +1,9 @@
-import { Suspense, type ComponentType } from 'react';
 import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
 import { ConfirmEmail } from './ConfirmEmail';
 import { FreezeConfirm } from './FreezeConfirm';
-import { Invitation } from './Invitation';
 import { DevelopersRoutes } from '../developers';
 import { PublicHelp as Help } from './PublicHelp';
 import { HelpLibraryRoom } from './help/HelpLibraryRoom';
@@ -15,13 +13,8 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
-import { AboutPage } from './AboutPage';
-import { PartnerPage } from './PartnerPage';
-import { LabPage } from './LabPage';
 import { helpPart } from './help/help-part';
 import { FeesPage, feesPart } from './FeesPage';
-import { RulebookRoom } from './rulebook/RulebookRoom';
-import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
 import { GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
@@ -31,8 +24,6 @@ const FOOTER = [
   ['/status', 'Status'],
   ['/fees', 'Fees'],
   ['/notice', 'Notices'],
-  ['/partner', 'Partners'],
-  ['/about-us', 'About'],
 ] as const;
 
 function Brand({ footer }: { footer?: boolean }) {
@@ -48,7 +39,7 @@ export function PublicHeader({ path }: { path: string }) {
   const alternateAuth = path.startsWith('/login') ? '/register' : '/login';
   const context = publicAuthContext(path, location.search);
   const authHref = publicAuthHref(context, alternateAuth);
-  const showSignup = !path.startsWith('/login') && path !== '/register' && path !== '/invite';
+  const showSignup = !path.startsWith('/login') && path !== '/register';
   return (
     <header className="public-header" data-layer="nav">
       <Brand />
@@ -84,17 +75,7 @@ export function PublicHeader({ path }: { path: string }) {
     </header>
   );
 }
-export function PublicRoutes({
-  path,
-  search = '',
-  SharedResult,
-  framed = false,
-}: {
-  path: string;
-  search?: string;
-  SharedResult: ComponentType<{ path: string }>;
-  framed?: boolean;
-}) {
+export function PublicRoutes({ path, search = '', framed = false }: { path: string; search?: string; framed?: boolean }) {
   const { t } = publicCopy.useCopy();
   const auth = path.startsWith('/login') || path === '/register';
   const library = helpLibraryPath(path);
@@ -110,14 +91,10 @@ export function PublicRoutes({
           <FreezeConfirm />
         ) : auth ? (
           <AuthForm register={false} />
-        ) : path === '/invite' ? (
-          <Invitation />
         ) : path === '/help' || path === '/helpdetail' ? (
           <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
-        ) : path === '/about-us' ? (
-          <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
           <DevelopersRoutes path={path} search={search} />
         ) : path === '/status' ? (
@@ -128,26 +105,12 @@ export function PublicRoutes({
           <GuestRequest />
         ) : path === '/support/new' ? (
           <GuestNewRequest />
-        ) : path === '/partner' ? (
-          <PartnerPage />
         ) : path === '/notice' ? (
           <StatusRoom at="notices" />
         ) : path.startsWith('/notice/') ? (
           <StatusRoom at="notices" noticeId={path.split('/')[2] ?? ''} />
-        ) : path.startsWith('/quant/share/') ? (
-          <Suspense fallback={null}>
-            <SharedResult path={path} />
-          </Suspense>
         ) : path === '/fees' ? (
           <FeesPage at={feesPart(search)} />
-        ) : path === '/rulebook' ? (
-          <RulebookRoom />
-        ) : path === '/security' ? (
-          <SecurityRoom />
-        ) : path === '/lab' ? (
-          <LabPage />
-        ) : path.startsWith('/lab/detail/') ? (
-          <LabPage detail />
         ) : (
           <PublicInformation path={path} />
         )}
