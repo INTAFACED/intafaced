@@ -14,12 +14,14 @@ export function PaneChart({
   asOf,
   market,
   label,
+  baseline,
 }: {
   candles: readonly VenueCandle[];
   span: VenueSpan;
   asOf: number;
   market: { base: string; quote: string; tickSize: string | null };
   label: string;
+  baseline?: string | null;
 }) {
   const { timeZone } = usePreferences();
   const { interval } = VENUE_SPANS[span];
@@ -47,6 +49,7 @@ export function PaneChart({
       quote={market.quote}
       tickSize={market.tickSize}
       label={label}
+      {...(baseline === undefined ? {} : { baseline })}
     />
   );
 }
