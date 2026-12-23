@@ -375,7 +375,8 @@ function effectOf(d: Draft, p: Preview, m: Market): string {
     return `${what}${a < ZERO ? 'Loses' : 'Makes'} ${usd(abs(a))}, ${p.earns.whole ? 'every fee and funding included' : 'the fee of leaving included'}.`;
   }
   if (d.do === 'open' && p.size) {
-    const at = p.ownIfStop ?? p.ifStop;
+    // Without a stop of its own, what `ifStop` holds is the position it adds to, and this line is about the order.
+    const at = d.stop === 'none' ? null : (p.ownIfStop ?? p.ifStop);
     const stop = at
       ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} if filled at the stop.`
       : d.stop === 'none'

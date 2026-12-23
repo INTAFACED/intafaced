@@ -183,7 +183,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     type: order.type,
     amount: order.size,
     price: order.price,
-    timeInForce: order.type === 'market' ? 'IOC' : 'GTC',
+    timeInForce: order.type === 'market' ? 'IOC' : draft.lasts === 'maker only' ? 'ALO' : 'GTC',
     reduceOnly: false,
     clientOrderKey: order.exits.length > 0 ? entryKeyOf(base) : base,
     builderFee: null,
@@ -200,7 +200,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const entry =
     order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
-      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better.`;
+      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
   const steps: Step[] = [];
   const old = positionIn(f) ? [] : leftovers(f);
   const oldIds = old.map((o) => o.venueClientOrderId).filter((id) => id !== null);

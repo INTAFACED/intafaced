@@ -204,6 +204,16 @@ beforeEach(() => {
 });
 
 describe('what the service is asked to keep', () => {
+  // Catches: the loss of the whole position said as if it were that of an order that brings no stop.
+  it('says of an order without a stop that it has none, also when the position it adds to has one', () => {
+    const previewAt = () =>
+      ({ problems: [], size: '0.1', price: '47000', ifStop: '-531.6', stops: { covers: '0.25', of: '0.35' } }) as never;
+    const { page } = world();
+    expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 no stop', 'BTC-PERP')?.effect).toBe(
+      '0.1 BTC at 47,000. No stop.',
+    );
+  });
+
   // Catches: a side, a price, a stop or a size that is not the one that was typed.
   it.each<[string, { direction: string; targetPrice: string; frame: string | null; plan: WaitPlan; held: string | null }]>([
     [

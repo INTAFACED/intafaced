@@ -63,6 +63,41 @@ describe('close everything', () => {
     expect(x.resting().map((o) => o.symbol)).toEqual([SOL, SOL]);
   });
 
+  // Catches: an answer that says only "closed", or a result that isn't the one the list of trades shows for it.
+  it('says what each trade that it ended earned, and all of them together', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    // Longer ago than the first look at its fills reaches back.
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    await press(tab, open(ETH, 'short', '2', '3200'));
+    const made = await reviewed(tab, { do: 'close all' });
+    x.state.fillsBehind = 1;
+    // BTC: 0.80 lost, and 5.5 in 10,000 of 20,000.4 and 19,999.6. ETH: 0.40 lost, and the same of 5,999.8 and 6,000.2.
+    expect(await running(tab.send(made))).toMatchObject({
+      parts: [
+        { market: BTC, state: 'done', result: '-22.8' },
+        { market: ETH, state: 'done', result: '-7' },
+      ],
+      earned: '-29.8',
+    });
+  });
+
+  it('leaves out a result that the exchange does not show, and then the sum too', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await evening(tab);
+    const made = await reviewed(tab, { do: 'close all' });
+    x.state.fillsBehind = 99;
+    const answer = await running(tab.send(made));
+    expect(words(answer)).toBe('done: BTC long 0.4 closed | done: ETH short 2 closed');
+    expect(answer).not.toHaveProperty('earned');
+    expect(answer).toHaveProperty('parts', [
+      expect.objectContaining({ result: '-22.8' }),
+      expect.not.objectContaining({ result: expect.anything() }),
+    ]);
+  });
+
   it('leaves what was named, and refuses a name that is no market', async () => {
     const x = exchange();
     const tab = x.tab();
@@ -108,6 +143,42 @@ describe('close everything', () => {
     expect(tab.holds.read()).toMatchObject({ value: [{ market: ETH }] });
     expect(x.held(ETH)).toBe('0');
     expect(await refusedIn(tab, { do: 'close all' })).toMatchObject({ refused: 'next.nothing_open' });
+  });
+});
+
+describe('post only', () => {
+  const post = (over = {}) => open(BTC, 'long', '0.4', '44000', { kind: 'limit', price: '45000', lasts: 'maker only', ...over });
+
+  it('rests with its stop, as an order that the exchange may not let trade at once, and stays one when it is changed', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const made = await reviewed(tab, post());
+    expect(made.words).toContain('Buy 0.4 BTC at 45,000 or better, post only: the exchange turns it down if it would trade at once.');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
+    const [order, stop] = x.resting(BTC);
+    expect([order!.timeInForce, stop!.trigger!.price]).toEqual(['ALO', '44000']);
+    await press(tab, { do: 'change order', orderId: order!.venueClientOrderId!, price: '46000' });
+    expect(x.resting(BTC)[0]).toMatchObject({ price: '46000', timeInForce: 'ALO' });
+  });
+
+  // Catches: an order that was only to wait, and trades at once with the fee of that.
+  it('never trades at once: not in its review, not when the price moves before it goes, and not on its way', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    expect(await refusedIn(tab, post({ kind: 'market', price: undefined }))).toMatchObject({ refused: 'next.post_needs_price' });
+    expect(await refusedIn(tab, post({ price: '50001' }))).toEqual({
+      refused: 'next.post_would_trade',
+      words: 'At 50,001 it would trade at once, and post only means that it waits. Set a price below 50,001.',
+    });
+    const near = post({ price: '49990' });
+    const made = await reviewed(tab, near);
+    x.priceTo(BTC, '49980');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'refused', code: 'next.post_would_trade' });
+    expect(x.state.submits).toBe(0);
+    x.priceTo(BTC, '50000');
+    x.state.onTheWay = () => x.priceTo(BTC, '49980');
+    expect(await press(tab, near)).toMatchObject({ result: 'refused', code: 'next.post_would_trade' });
+    expect([x.state.submits, x.took, x.resting()]).toEqual([1, [], []]);
   });
 });
 

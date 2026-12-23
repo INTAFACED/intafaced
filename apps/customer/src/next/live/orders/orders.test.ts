@@ -579,6 +579,30 @@ describe('one person on both fronts', () => {
     stop();
   });
 
+  // Catches: the next order refused with what the person has read already, or a double one because nobody had read it.
+  it.each([
+    ['at once', 0, false, 'next.arrived'],
+    ['once it stood on the screen', 3_000, false, undefined],
+    ['while nobody sees the page', 3_000, true, 'next.arrived'],
+  ])('takes the next one after it said what became of the last: %s', async (_, wait, hidden, refused) => {
+    const w = world();
+    const tab = w.tab();
+    vi.stubGlobal('document', { hidden });
+    const stop = startIn(tab);
+    let news = 0;
+    const leave = tab.told.watch(() => (news += 1));
+    w.state.way = 'cut after';
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    w.state.way = 'open';
+    while (news === 0) await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(wait);
+    const next = await tab.review(buy());
+    expect('refused' in next ? next.refused : undefined).toBe(refused);
+    leave();
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   // Catches: the other way round, also after a reload of the page.
   it('leaves an order that the new front lost to today’s desk, which sends no second one', async () => {
     const w = world();
