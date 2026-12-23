@@ -1,0 +1,17 @@
+/** Every word Room40 says, in one place. */
+export const words = {
+  title: 'Steps',
+  about: 'Steps you keep on this screen. They stay on this device.',
+  search: 'Find step',
+  none: 'You have no steps here yet.',
+  noMatch: 'No step has that name.',
+  showHidden: 'Show hidden steps',
+  close: 'Close',
+  up: 'Move up',
+  down: 'Move down',
+  pinned: 'Pinned',
+  hidden: 'Hidden',
+  reading: 'Reading your steps…',
+  failed: 'Your steps could not be read. Nothing was changed.',
+  actions: { first: 'Copy', second: 'Open', third: 'Rename' },
+} as const;
