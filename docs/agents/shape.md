@@ -8,7 +8,7 @@ Every call from the app to a service, or from one service to another, is one rec
 
 1. Write it with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file. Copy `packages/contracts/src/tax-procedures.ts`, and give it at least one `accept` and one `refuse` sample.
 2. Run `pnpm --filter @intafaced/contracts procedures:write`. Never edit what it writes.
-3. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-mining-pool/src/router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
+3. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-identity/src/saved-recipients.router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
 4. Call it from the app with `api.call(RECORD, input)`. Copy `apps/customer/src/features/money/screen/pnl-source.ts`. A check on the reply that every caller needs goes in the record's `accept`. One that only this caller needs goes in `api.call`'s `accept` option.
 
 Never call by name (`api.query(...)`, `api.mutate(...)`), and never write a second schema. Nothing checks yet for a call by name.
@@ -32,7 +32,7 @@ Held by these, which floor 4 includes: `tooling/ci/boundary-scan.mjs` (another s
 ## 4. There is one way to do each thing in the app
 
 - **Load data** with `useSource` (`apps/customer/src/data/hooks.ts`) or `useResource` (`apps/customer/src/shared/resource.ts`).
-- **Add a route** in the area's routes file, which `apps/customer/README.md` names. A new top-level screen id goes in `ScreenId` (`apps/customer/src/app/screen-types.ts`) first.
+- **Add a page** in two places: its row in `apps/customer/src/app/rooms/<area>.ts`, and its branch in the area's `features/*/<Area>Routes.tsx` (`person` is `AccountRoutes`, `web3` is `ProtocolRoutes`). A row with a `screen` id is drawn by that feature's `screen/` folder instead; a new id goes in `app/screen-types.ts` and `app/screens.ts` first. The beta shows only the pages in `app/beta-screens.json`, which `apps/customer/scripts/beta-screens.mjs` writes from a run of the launch journeys.
 - **Fix a screen that exists** with the parts it already uses. The look of a new one is open: [`.claude/rules/design.md`](../../.claude/rules/design.md). A part you only move keeps its exact output, bugs included.
 - **Reach the trading wallet** with `useTradingAddress()` or `useTradingWallet()` (`apps/customer/src/features/trade/venue/VenueKit.tsx`) and the one `WalletBar`. Open live streams only with `useLiveSocket`.
 
