@@ -85,6 +85,9 @@ describe('audience table: what each registered approval type needs', () => {
     expect(
       audienceOfApproval({ actionType: 'identity.change_fee_tier', targetService: 'svc-identity', targetId: 'identity.change_fee_tier' }),
     ).toBe('founder');
+    expect(
+      audienceOfApproval({ actionType: 'identity.change_limit', targetService: 'svc-identity', targetId: 'identity.change_limit' }),
+    ).toBe('founder');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-x', targetId: 'pay.deposit_credit' })).toBe('founder');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-edge', targetId: 'open:market-1' })).toBe('operator');
     expect(audienceOfApproval({ actionType: 'harmless.note', targetService: 'svc-x', targetId: 'matching.open' })).toBe('founder');

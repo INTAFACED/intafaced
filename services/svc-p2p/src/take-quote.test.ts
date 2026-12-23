@@ -194,6 +194,62 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await nothingReserved(offer.id);
   });
 
+  it('a floating ad is placed at the price it was quoted at while the quote holds, and a re-margined ad refuses', async () => {
+    let reference = parseAmount('0.90');
+    const fed = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
+      instruments,
+      feeBps: 100,
+      referencePrices: { price: async () => reference },
+      deadlines: {
+        escrowSeconds: 120,
+        paymentSeconds: 900,
+        releaseSeconds: 1800,
+        disputeSeconds: 604_800,
+        escalationRecheckSeconds: 3_600,
+      },
+    });
+    const offer = await fed.createOffer({
+      makerId: MAKER,
+      side: 'sell',
+      asset: ASSET,
+      fiatCurrency: 'EUR',
+      priceType: 'float',
+      price: parseAmount('1.02'),
+      minAmt: parseAmount('10'),
+      maxAmt: parseAmount('50'),
+      totalAmt: parseAmount('100'),
+      methods: ['sepa'],
+    });
+    const quoteId = crypto.randomUUID();
+    const locked = await fed.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
+    expect(formatAmount(locked.price)).toBe('0.918');
+    reference = parseAmount('0.95');
+    const trade = await deals.take({
+      offerId: offer.id,
+      takerId: TAKER,
+      amount: parseAmount('10'),
+      method: 'sepa',
+      tradeId: crypto.randomUUID(),
+      quoteId,
+    });
+    expect(formatAmount(trade.price)).toBe('0.918');
+    expect(formatAmount(trade.fiatAmount)).toBe('9.18');
+
+    const second = crypto.randomUUID();
+    await fed.lockQuote({ quoteId: second, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
+    await sql`UPDATE p2p.offers SET price = 1.05 WHERE id = ${offer.id}`;
+    await expect(
+      deals.order({
+        offerId: offer.id,
+        takerId: TAKER,
+        amount: parseAmount('10'),
+        method: 'sepa',
+        tradeId: crypto.randomUUID(),
+        quoteId: second,
+      }),
+    ).rejects.toMatchObject({ code: 'p2p.quote_changed' });
+  });
+
   it('a quote is the taker’s own and for the take it names', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();

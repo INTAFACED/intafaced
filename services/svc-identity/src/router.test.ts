@@ -621,6 +621,42 @@ describe('kyc.profile.get is compliance-only with MFA and four-eyes (#6596)', ()
 });
 
 describe('kyc.capabilities (I-kyc-compliance-07)', () => {
+  it('set switches one off with a listed code; the four-eyes approval binds the person, the capability and the code', async () => {
+    const hashes: string[] = [];
+    const approvals = {
+      ...stubActionApprovals(CONFIRM_KYC),
+      async consume(...args: Parameters<ReturnType<typeof stubActionApprovals>['consume']>) {
+        hashes.push(args[1].payloadHash);
+        return stubActionApprovals(CONFIRM_KYC).consume(...args);
+      },
+    };
+    const api = createIdentityRouter(stub.auth, stub.rank, { actionApprovals: approvals, kycCapabilityReasons: KYC_REASONS }).createCaller(
+      await ctx(['admin:compliance'], { userId: OPERATOR }),
+    );
+    await api.kyc.capabilities.set({
+      userId: USER,
+      capability: 'trade_crypto',
+      state: 'inactive',
+      reasonCode: 'document_unreadable',
+      ...kycDual,
+    });
+    expect(hashes).toEqual([
+      identityActionPayloadHash('kyc.capabilities.set', {
+        userId: USER,
+        capability: 'trade_crypto',
+        state: 'inactive',
+        reasonCode: 'document_unreadable',
+      }),
+    ]);
+    const call = stub.calls.find((c) => c.method === 'deactivateKycCapability')!;
+    expect(call.args[0]).toMatchObject({
+      userId: USER,
+      capability: 'trade_crypto',
+      reasonCode: 'document_unreadable',
+      reviewerId: OPERATOR,
+    });
+  });
+
   it('refuses before the approval is spent: no MFA, own account, unlisted code, a state other than inactive, a recorded other code', async () => {
     const consumed: unknown[] = [];
     const approvals = {
@@ -965,6 +1001,61 @@ describe('kyc document procedures — meta only, no free cross-user bytes', () =
     expect(meta).not.toHaveProperty('bytes');
     expect(meta).not.toHaveProperty('bytesBase64');
     expect(meta).not.toHaveProperty('ciphertext');
+  });
+
+  it('storeDocument without a distinct confirmOperatorId refuses and does not put', async () => {
+    const { r, store } = vaultRouter();
+    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+    const bytes = {
+      userId: DOC_USER,
+      contentType: 'image/jpeg',
+      bytesBase64: Buffer.from('scan').toString('base64'),
+    };
+
+    const missing = await op.kyc.storeDocument(bytes).catch((e: unknown) => e);
+    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
+    expect(String((missing as { message?: string }).message)).toMatch(/typed-in second name|approvalId/);
+    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
+
+    const same = await op.kyc.storeDocument({ ...bytes, confirmOperatorId: OPERATOR }).catch((e: unknown) => e);
+    expect(codeOf(same)).toBe('PRECONDITION_FAILED');
+    expect((same as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
+
+    expect(await store.listMetaForUser(DOC_USER, 200)).toEqual([]);
+  });
+
+  it('bindDocument without a distinct confirmOperatorId refuses and does not bind', async () => {
+    const docId = '55555555-5555-4555-8555-555555555555';
+    let bound = 0;
+    const bind = async (input: BindProviderRefInput): Promise<BindProviderRefResult> => {
+      bound += 1;
+      return {
+        recordId: input.recordId,
+        userId: DOC_USER,
+        providerRef: input.documentId,
+        document: {
+          id: input.documentId,
+          userId: DOC_USER,
+          contentType: 'image/jpeg',
+          byteLength: 12,
+          storedBy: OPERATOR,
+          createdAt: new Date('2026-08-10T00:00:00.000Z'),
+        },
+      };
+    };
+    const { r } = vaultRouter(bind);
+    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
+
+    const missing = await op.kyc.bindDocument({ recordId: RECORD, documentId: docId }).catch((e: unknown) => e);
+    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
+    expect(String((missing as { message?: string }).message)).toMatch(/typed-in second name|approvalId/);
+    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
+
+    const same = await op.kyc.bindDocument({ recordId: RECORD, documentId: docId, confirmOperatorId: OPERATOR }).catch((e: unknown) => e);
+    expect(codeOf(same)).toBe('PRECONDITION_FAILED');
+    expect((same as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
+
+    expect(bound).toBe(0);
   });
 });
 
