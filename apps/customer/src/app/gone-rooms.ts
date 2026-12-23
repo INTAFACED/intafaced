@@ -7,7 +7,7 @@ const leftFor = (gone: string, area: Area, rows: readonly (readonly [path: strin
   rows.map(([path, title]) => ({ path, title, description: title, area, hidden: true, gone }));
 
 // The addresses of the rooms that left the app. Old links and notifications still carry them, so each opens the page in `gone`, with a note that names the room.
-// The payment rows count in every build, because choosing a business in the account menu opens `/pay/merchant`.
+// The payment rows count in every build: their pages left all of them.
 const paymentRooms: readonly Room[] = [
   ...leftFor('/home', 'money', [
     ['/uc/recharge', 'Deposit'],
