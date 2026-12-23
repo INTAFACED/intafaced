@@ -461,6 +461,41 @@
     scrollbar-width: thin;
     scrollbar-color: var(--ds-summit-scroll) transparent;
   }
+  /* The account's name and its keys lie in the panel's head, as Ladder's and Order's names do. */
+  & .pd-panel-head > .pd-head-title-at > .account-head {
+    flex: 1;
+    gap: 0;
+    min-inline-size: 0;
+    margin: 0;
+    padding-inline: 0.625rem 0;
+    & > h2 {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow: hidden;
+      font-weight: 550;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .deposit {
+      flex: none;
+    }
+  }
+  & [data-type='account'] > .pd-panel-head {
+    /* The two keys keep their size and stand closer together; what is left of the head is the name's. */
+    & .chrome-btn {
+      margin-inline: -0.3125rem;
+    }
+    & > .pd-head-title-at {
+      z-index: 1;
+    }
+    /* So the account's whole name still stands beside "Practice" in the narrowest rail. */
+    & .practice-mark {
+      margin-inline: 0;
+    }
+    & .practice {
+      padding-inline: 0.25rem;
+    }
+  }
   & [data-type='account'] .pd-panel-body {
     container: account / inline-size;
     --account-pad: 0.75rem;
@@ -569,7 +604,7 @@
         color: var(--ds-summit-text);
       }
     }
-    & > .sm-account-unavailable {
+    & > :is(.sm-account-unavailable, .lt-quiet) {
       padding-inline: var(--account-pad);
     }
     & .sm-risk-info,
@@ -692,13 +727,41 @@
         padding-inline-end: 2.25rem;
       }
     }
-    @container markets (width < 14.5rem) {
-      & .lt-table[data-view] :is(th, td):first-child {
-        padding-inline: 0.1875rem 0;
+    /* Where the rail is narrow the figures come first: a long name ends in dots before the day's change is cut. A scrollbar is not
+       counted in the container's width, so the bound is the whole rail's at 1440. */
+    @container markets (width < 15rem) {
+      & .lt-market-table .lt-table[data-view] thead th:last-child {
+        min-inline-size: 1.5rem;
+      }
+      & .lt-table[data-view] :is(th, td):nth-child(2) {
+        inline-size: 100%;
+        min-inline-size: 3.625rem;
+        max-inline-size: 3.625rem;
+      }
+      & :is(.lt-market-pick, .lt-market-name, .lt-market-text, .lt-market-full) {
         min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* Ranks of three figures would take the room of a market's name. */
+      & .lt-table[data-view]:has(> tbody > tr:nth-child(100)) :is(th, td):first-child {
+        display: none;
+      }
+      & .lt-table[data-view]:has(> tbody > tr:nth-child(100)) :is(th, td):nth-child(2) {
+        padding-inline-start: 0.625rem;
+      }
+    }
+    @container markets (width < 14.5rem) {
+      /* The narrowest list has no room for ranks beside a market's name. */
+      & .lt-table[data-view] :is(th, td):first-child {
+        display: none;
       }
       & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
         padding-inline: 0.09375rem;
+      }
+      & .lt-table[data-view] :is(th, td):nth-child(2):not(:last-child) {
+        padding-inline-start: 0.625rem;
       }
     }
   }
@@ -1194,7 +1257,7 @@
   & .pd-blotter > .widget-title {
     margin-block: calc(0.5rem - 1px) 0.25rem;
   }
-  &[data-type='account'] > .pd-panel-body:not(:has(.account-head)) {
+  &[data-type='account'] > .pd-panel-body:not(:has(.account-head, .account-step, .spot-account)) {
     padding-inline: var(--pd-inset);
     overflow-wrap: anywhere;
   }

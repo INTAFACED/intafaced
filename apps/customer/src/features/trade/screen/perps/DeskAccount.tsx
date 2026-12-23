@@ -11,7 +11,7 @@ import { saidBy } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
-import { amountAtStep, moneyAtStep } from '../../venue/own-step';
+import { amountAtStep, moneyAtCent, moneyDownToCent } from '../../venue/own-step';
 import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { lazyPart, STAY_ON_PAGE } from '../../../../shared/lazy-room';
@@ -23,6 +23,8 @@ import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
+import { HeadTitle } from './HeadTitle';
+import { useSaidForTheDesk } from './read-problem';
 import { deskMarketsCopy } from './markets-copy';
 import { stamp } from '../../../../shared/time';
 import { usePractice } from '../../../../shared/practice';
@@ -86,14 +88,16 @@ export function AccountInfo({
   const practice = usePractice();
   return (
     <>
-      <div className="account-head">
-        <h2 data-panel-title="">{t('Perp account')}</h2>
-        {practice ? null : (
-          <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
-            {t('Deposit')}
-          </ButtonLink>
-        )}
-      </div>
+      <HeadTitle
+        name={t('Perp account')}
+        keys={
+          practice ? null : (
+            <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
+              {t('Deposit')}
+            </ButtonLink>
+          )
+        }
+      />
       <div className="account-step">{nextStep}</div>
       {warning}
       {accountSheetAsked(here) && !owner && !unverified ? (
@@ -148,10 +152,10 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
-        [t('Free to trade'), equity.free],
-        [t('Can withdraw'), equity.withdrawable],
-        [t('Margin in use'), equity.usedMargin],
-      ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
+        { name: t('Free to trade'), value: equity.free, inCents: moneyDownToCent },
+        { name: t('Can withdraw'), value: equity.withdrawable, inCents: moneyDownToCent },
+        { name: t('Margin in use'), value: equity.usedMargin, inCents: moneyAtCent },
+      ].flatMap(({ name, value, inCents }) => (value === undefined ? [] : [{ name, text: inCents(value) }]))
     : [];
   const summit = useSummit();
   const unavailable = (message: string, retry: () => void) =>
@@ -164,6 +168,10 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       </span>
     ) : undefined;
   const dayFailed = summit && day.failure && day.failure.code !== NOT_OFFERED;
+  // The desk says why its reads stopped once; the box then says "Not read." once too, for all it is missing.
+  const nothingRead = useSaidForTheDesk(summary.failure) && said.data === null;
+  const daySilent = useSaidForTheDesk(day.failure) && nothingRead;
+  const rangeSilent = useSaidForTheDesk(ranged.failure) && nothingRead;
   const rangeFailed = summit && ranged.failure && ranged.failure.code !== NOT_OFFERED;
   const risk = <div className="account-risk">{figures}</div>;
   const overview = (
@@ -173,7 +181,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         <div key={row.name} className="overview-row">
           <span className="overview-label">{row.name}</span>
           <span className="overview-value lt-num">
-            {shown(moneyAtStep(row.value))} {asset}
+            {shown(row.text)} {asset}
           </span>
         </div>
       ))}
@@ -184,10 +192,10 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
         <span data-testid="perps-account-equity">
-          {equity ? <Rolling text={`${shown(moneyAtStep(equity.equity))} ${perpUnit(equity.asset)}`} /> : '—'}
+          {equity ? <Rolling text={`${shown(moneyAtCent(equity.equity))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
-      {dayFailed ? (
+      {dayFailed && daySilent ? null : dayFailed ? (
         <div className="account-change" data-testid="perps-account-today">
           <ReadProblem
             failure={day.failure}
@@ -233,7 +241,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         kept={said.data !== null}
       />
       {said.quiet ? <LastSaidLine of={said.data} /> : null}
-      {!(dayFailed && READ_OF[range] === 'day') && (
+      {!(dayFailed && READ_OF[range] === 'day') && !rangeSilent && (
         <ReadProblem
           failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure}
           venueName={status.venue.displayName}
@@ -248,7 +256,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
             points={points}
             keys={t('Value keys')}
             empty={t('Value empty')}
-            readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) })}
+            readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(moneyAtCent(p.value)), asset, time: timeText(p.at) })}
             marks={{ 'data-testid': 'perps-account-chart' }}
           />
         </div>
@@ -314,7 +322,7 @@ function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | n
 
 export function todayChange(pnl: PnlSeries | null): string | null {
   const change = dayPnl(pnl);
-  return change === null ? null : amountAtStep(change, 'USDC');
+  return change === null ? null : moneyAtCent(change);
 }
 
 export function rangeChange(pnl: PnlSeries | null): string | null {
