@@ -52,6 +52,7 @@ export interface PreparedActionStore {
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
+  claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
   releaseSend(userId: string, businessKey: string): Promise<void>;
   listSignedOrders(
     userId: string,
@@ -78,6 +79,7 @@ export interface PreparedActionStore {
   orderLabels(
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+    venueClientOrderIds?: readonly string[],
   ): Promise<OwnOrderNotes>;
 
   unsettledAgentCapActions(
@@ -476,9 +478,24 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return out;
   }
 
-  async orderLabels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+  async orderLabels(
+    userId: string,
+    account: { venueId: string; owner: string; subAccount: string | null },
+    venueClientOrderIds?: readonly string[],
+  ) {
+    if (venueClientOrderIds !== undefined && venueClientOrderIds.length === 0) {
+      return { labels: new Map(), types: new Map() };
+    }
+    const wanted = venueClientOrderIds ? new Set(venueClientOrderIds.map((id) => id.toLowerCase())) : null;
     const rows = [...this.rows.values()]
-      .filter((r) => r.userId === userId)
+      .filter((r) => {
+        if (r.userId !== userId) return false;
+        if (wanted === null) return true;
+        if (r.prepared.intent.kind === 'place_order') {
+          return r.prepared.venueClientOrderId !== null && wanted.has(r.prepared.venueClientOrderId.toLowerCase());
+        }
+        return r.prepared.intent.kind === 'place_orders' || r.prepared.intent.kind === 'replace_order';
+      })
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
     return notesFromRows(rows, account);
   }
@@ -754,13 +771,25 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date) {
     const json = encodeVenueWire(outcome) as Parameters<Sql['json']>[0];
-    const updated = await this.sql<Array<{ last_outcome: unknown }>>`
-      UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
-      WHERE user_id = ${userId} AND business_key = ${businessKey}
-        AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
-          OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
-      RETURNING last_outcome`;
-    if (outcome.definite) await this.releaseMarkets({ userId, businessKey });
+    const updated = outcome.definite
+      ? await this.sql<Array<{ last_outcome: unknown }>>`
+          WITH upd AS (
+            UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
+            WHERE user_id = ${userId} AND business_key = ${businessKey}
+              AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
+                OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
+            RETURNING last_outcome
+          ),
+          rel AS (
+            DELETE FROM trade.user_venue_market_claims WHERE user_id = ${userId} AND business_key = ${businessKey}
+          )
+          SELECT last_outcome FROM upd`
+      : await this.sql<Array<{ last_outcome: unknown }>>`
+          UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
+          WHERE user_id = ${userId} AND business_key = ${businessKey}
+            AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
+              OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
+          RETURNING last_outcome`;
     if (updated[0]?.last_outcome) return decodeVenueWire<VenueSubmitOutcome>(updated[0].last_outcome);
     const stored = await this.find(userId, businessKey);
     if (!stored?.lastOutcome) throw new Error(`no prepared venue action under ${businessKey}`);
@@ -773,6 +802,14 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
       RETURNING 1`;
     return rows.length === 1;
+  }
+
+  async claimSendRow(userId: string, businessKey: string, { at, until }: SendClaim) {
+    const rows = await this.sql<Row[]>`
+      UPDATE trade.user_venue_actions SET sending_until = ${until}
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
+      RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
+    return rows[0] ? fromRow(rows[0]) : null;
   }
 
   async releaseSend(userId: string, businessKey: string) {
@@ -888,13 +925,25 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return out;
   }
 
-  async orderLabels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+  async orderLabels(
+    userId: string,
+    account: { venueId: string; owner: string; subAccount: string | null },
+    venueClientOrderIds?: readonly string[],
+  ) {
+    if (venueClientOrderIds !== undefined && venueClientOrderIds.length === 0) {
+      return { labels: new Map(), types: new Map() };
+    }
     const StoredRow = inlineSchema2;
+    const filter =
+      venueClientOrderIds === undefined
+        ? this.sql`AND kind IN ('place_order', 'place_orders', 'replace_order')`
+        : this
+            .sql`AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array(venueClientOrderIds.map((id) => id.toLowerCase()))})) OR kind IN ('place_orders', 'replace_order'))`;
     const rows = StoredRow.array().parse(
       await this.sql`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
-        AND kind IN ('place_order', 'place_orders', 'replace_order')
+        ${filter}
         AND lower(prepared->'account'->>'owner') = lower(${account.owner})
       ORDER BY created_at, business_key`,
     );
