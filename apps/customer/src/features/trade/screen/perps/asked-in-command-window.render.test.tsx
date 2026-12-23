@@ -528,36 +528,112 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
   });
 });
 
-describe('an order that waited counts as answered once its review can be read', () => {
+describe('an order that waited is answered only by the person, on a review they could read', () => {
   const answers = () => answered.mock.calls.map((call) => call[1]).filter((input) => JSON.stringify(input)?.includes('opened'));
+  const ONCE = [{ id: 'w1', answer: 'opened' }];
+  const BUY: DeskAsk = { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', wait: 'w1' };
+  const WAITED: DeskAsk = { ...HALF, wait: 'w1' };
+  const BUSY_VENUE = { ok: false, reason: 'error', status: 503, message: 'the venue gave no answer', code: 'trade.venue.venue_down' };
+  const FILLED = {
+    kind: 'outcome',
+    outcome: { definite: true, accepted: true, order: null },
+    reused: false,
+    clientOrderId: null,
+    nonce: '1',
+  };
+  const leave = async (testId: string) => {
+    await act(async () => open(testId)!.closest('dialog')!.querySelector<HTMLElement>('button[aria-label="Close dialog"]')!.click());
+    await pass(10);
+  };
 
-  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read.
-  it.each<[string, DeskAsk, string]>([
-    ['a close', { ...HALF, wait: 'w1' }, 'venue-close-review'],
-    ['a stop', { ...STOP, wait: 'w1' }, 'protect-arm-review'],
-  ])('%s keeps asking while the position cannot be read, and opens by itself when it can', async (_name, asked, review) => {
+  // Catches: an order lost for good because its review was opened while the exchange was too busy to be read, or because the page was
+  // loaded again before the person had said yes or no.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', WAITED, 'venue-close-review', 'Cancel'],
+    ['a stop', { ...STOP, wait: 'w1' }, 'protect-arm-review', 'Cancel'],
+  ])('%s keeps asking while the position cannot be read, and until its review is closed', async (_name, asked, review, no) => {
     venue.busy = true;
     desk();
     await ask(asked);
     expect(open(review)).toBeNull();
     expect(open('venue-position-asked')!.closest('dialog')!.textContent).toContain('Reading the venue again in a moment');
-    expect(answers()).toEqual([]);
     venue.busy = false;
     desk();
     await pass(10);
     expect(open(review)).not.toBeNull();
-    expect(answers()).toEqual([{ id: 'w1', answer: 'opened' }]);
-    desk();
-    await pass(10);
-    expect(answers()).toHaveLength(1);
+    expect(answers()).toEqual([]);
+    await press(review, no);
+    expect(answers()).toEqual(ONCE);
     expect(sent()).toEqual(NOTHING);
   });
 
-  it('an order is answered when the ticket holds it, and stays when its market is not listed', async () => {
-    await ask({ kind: 'order', symbol: 'GONE-PERP', side: 'buy', size: '0.1', wait: 'w1' });
+  // Catches: an order that leaves the list while its review still reads the exchange's prices, and is gone after a reload.
+  it('a close whose price is still being read stays when it is left, and when the page goes', async () => {
+    preview.mockReturnValue(new Promise(() => {}));
+    await ask(WAITED);
+    expect(open('venue-close-reading')).not.toBeNull();
     expect(answers()).toEqual([]);
-    await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', wait: 'w1' });
-    expect(answers()).toEqual([{ id: 'w1', answer: 'opened' }]);
+    await leave('venue-close-reading');
+    expect(open('venue-close-reading')).toBeNull();
+    expect(answers()).toEqual([]);
+  });
+
+  // Catches: one refusal of the exchange that costs the person the order, with no way to ask again.
+  it('a close whose review failed can be tried again, and is answered once it went out', async () => {
+    preview.mockResolvedValueOnce(BUSY_VENUE);
+    await ask(WAITED);
+    expect(open('venue-close-refused')?.textContent).toContain('the venue gave no answer');
+    expect(answers()).toEqual([]);
+    await press('venue-close-refused', 'Try again');
+    expect(line('venue-close-review', 'close-size')).toBe('0.125');
+    expect(answers()).toEqual([]);
+    run.mockResolvedValue(FILLED as never);
+    await press('venue-close-review', 'Confirm close');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(answers()).toEqual(ONCE);
+  });
+
+  it('a close that was refused after the yes stays', async () => {
+    run.mockResolvedValue({ kind: 'refused', code: 'trade.venue.venue_down', message: 'TEST', beforeWallet: true });
+    await ask(WAITED);
+    await press('venue-close-review', 'Confirm close');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(answers()).toEqual([]);
+  });
+
+  it('a close with nothing left to close is answered when the person has read that', async () => {
+    venue.positions = [];
+    desk();
+    await ask(WAITED);
+    expect(answers()).toEqual([]);
+    await leave('venue-position-asked');
+    expect(answers()).toEqual(ONCE);
+  });
+
+  it('an order stays while its review reads or fails, and when its market is not listed', async () => {
+    await ask({ ...BUY, symbol: 'GONE-PERP' });
+    preview.mockResolvedValueOnce(BUSY_VENUE);
+    await ask(BUY);
+    expect(open('venue-review')).toBeNull();
+    expect(answers()).toEqual([]);
+    await ask(BUY);
+    expect(open('venue-review')).not.toBeNull();
+    expect(answers()).toEqual([]);
+    await press('venue-review', 'Back');
+    expect(answers()).toEqual(ONCE);
+  });
+
+  it('an order is answered once by the yes, and not by a yes to another order', async () => {
+    run.mockResolvedValue(FILLED as never);
+    preview.mockResolvedValueOnce(BUSY_VENUE);
+    await ask(BUY);
+    await ask({ ...BUY, wait: undefined });
+    await press('venue-review', 'Add to long');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(answers()).toEqual([]);
+    await ask(BUY);
+    await press('venue-review', 'Add to long');
+    expect(answers()).toEqual(ONCE);
   });
 });
 

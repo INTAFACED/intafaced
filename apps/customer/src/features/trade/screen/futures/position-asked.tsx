@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { marketName } from '../../../../data';
 import type { DeskAsk } from '../../../../shared/desk-ask';
-import { useWhenSet } from '../../../../shared/outside';
 import { parseAmount } from '../../../../shared/money';
 import { uiCopy } from '../../../../shared/ui-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
@@ -22,15 +21,15 @@ export function PositionAsked({
   perps,
   status,
   owner,
-  onRead,
+  onAnswered,
   onClose,
 }: {
   ask: PositionAsk;
   perps: readonly VenueMarket[];
   status: VenueUp;
   owner: string;
-  /** The position this asks about was read, or was found to be gone. */
-  onRead?: () => void;
+  /** The person confirmed or closed a review they could read, or read that nothing is open to close. */
+  onAnswered?: () => void;
   onClose: () => void;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -43,7 +42,6 @@ export function PositionAsked({
     data?.value.find((one) => one.symbol === ask.symbol && (ask.side ?? one.side) === one.side && parseAmount(one.size) > 0n) ?? null;
   const [found, setFound] = useState(now);
   if (!found && now) setFound(now);
-  useWhenSet(data ? ask : null, () => onRead?.());
   const position = found ?? now;
   const market = perps.find((one) => one.symbol === ask.symbol) ?? null;
   const venueName = status.venue.displayName;
@@ -53,7 +51,10 @@ export function PositionAsked({
         open
         title={marketName(ask.symbol)}
         mark={<PracticeMark />}
-        onClose={onClose}
+        onClose={() => {
+          if (data && !old && !position) onAnswered?.();
+          onClose();
+        }}
         closeLabel={ui('closeDialog')}
         closeLang={languageFor('closeDialog')}
         testId="venue-position-asked"
@@ -79,6 +80,7 @@ export function PositionAsked({
         owner={owner}
         venueName={venueName}
         run={run}
+        onAnswered={onAnswered}
         onClose={onClose}
         fills={account.fills.data?.value ?? null}
         resting={account.openOrders.data?.value ?? null}
@@ -124,7 +126,7 @@ export function PositionAsked({
       run={run}
       closeSlippageBps={status.closeSlippageBps ?? null}
       onDone={account.reload}
-      asked={{ percent: ask.percent, onClose }}
+      asked={{ percent: ask.percent, onAnswered, onClose }}
     />
   );
 }

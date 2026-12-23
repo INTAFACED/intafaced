@@ -2,7 +2,8 @@ import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
-import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
+import { surelyNotSent } from '../../venue/send-action';
+import { couldBeRead, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -878,7 +879,7 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
-  asked?: { percent: number; onClose: () => void };
+  asked?: { percent: number; onAnswered?: () => void; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -963,6 +964,7 @@ export function CloseControl({
       const { intent, asset, market, part } = facts;
       const answer = await sendClose(run, owner, facts);
       if (sessionRefused(answer)) return setReopens({ market, part });
+      if (!surelyNotSent(answer)) asked?.onAnswered?.();
       setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
       onDone();
     },
@@ -1081,6 +1083,7 @@ export function CloseControl({
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
+    if (couldBeRead(review)) asked?.onAnswered?.();
     review.close();
     asked?.onClose();
   };
@@ -1302,7 +1305,16 @@ export function CloseControl({
             closeLabel={ui('closeDialog')}
             closeLang={uiLanguage('closeDialog')}
           >
-            <div className="lt-stack">{notes}</div>
+            <div className="lt-stack">
+              {notes}
+              {refused && market && !reading ? (
+                <div className="lt-actions">
+                  <Button tone="secondary" onClick={reviewClose} data-testid="venue-close-again">
+                    {v('Try again')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </Sheet>
         )}
       </div>

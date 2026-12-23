@@ -49,8 +49,8 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
   };
 }
 
-/** Says that the review of a waiting order was read, so it stops asking. Before that a failed read would lose the order. */
-export function useWaitReviewed(): (wait: string | undefined) => void {
+/** Says that the person answered the review of a waiting order, so it stops asking. Any sooner, a failed read or a reload loses the order. */
+export function useWaitAnswered(): (wait: string | undefined) => void {
   const { api } = useSession();
   return (wait) => {
     if (wait) void answerWait(api, wait, 'opened');
