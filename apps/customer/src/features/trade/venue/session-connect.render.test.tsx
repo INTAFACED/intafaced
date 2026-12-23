@@ -213,6 +213,12 @@ describe('a wallet not connected to the account starts a trading session from th
   });
 });
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 describe('an approval on its way to the venue, and just answered (#16746)', () => {
   const line = () => find('venue-session-line');
   const button = () => find('venue-session-start');
@@ -227,7 +233,7 @@ describe('an approval on its way to the venue, and just answered (#16746)', () =
   });
   const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: '' };
   async function approve() {
-    const submit = Promise.withResolvers<unknown>();
+    const submit = deferred<unknown>();
     Object.assign(world, { connected: true, submit: submit.promise });
     await vi.waitFor(() => expect(button()).not.toBeNull());
     await act(async () => button()!.click());
@@ -242,7 +248,7 @@ describe('an approval on its way to the venue, and just answered (#16746)', () =
     const submit = await approve();
     await vi.waitFor(() => expect(line()?.textContent).toBe('Sending your approval to the venue…'));
     expect(button()?.hasAttribute('disabled')).toBe(true);
-    const read = Promise.withResolvers<void>();
+    const read = deferred<void>();
     world.read = read.promise;
     await act(async () => submit.resolve({ ok: true, data: { actionKey: 'session-key:1', outcome: accepted, readBack: null } }));
     await vi.waitFor(() => expect(line()?.textContent).toContain('The venue accepted your approval.'));
@@ -255,7 +261,7 @@ describe('an approval on its way to the venue, and just answered (#16746)', () =
 
   it('without an answer: the desk says it is not known, then only what the next read shows', async () => {
     const submit = await approve();
-    const read = Promise.withResolvers<void>();
+    const read = deferred<void>();
     world.read = read.promise;
     await act(async () => submit.resolve({ ok: false, reason: 'uncertain', message: 'TEST: no answer' }));
     await vi.waitFor(() => expect(line()?.textContent).toContain("isn't known whether your approval reached the venue"));
