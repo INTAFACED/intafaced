@@ -17,17 +17,11 @@ import { CHAIN_PUBLIC_TEXT, classifyChainError, isZeroAddress } from './chain/av
 import { SessionRelay } from './session/relay.js';
 import { ChainObserver } from './events.js';
 import { protocolHealthHonesty } from './health-honesty.js';
-import { createPeers } from './blockers/peers.js';
 import { createProtocolRouter } from './router.js';
-import { parseGasPercentileSetting } from './chain/gas-price.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
-import { PostgresAddressRiskStore } from './address-risk/risk.pg.js';
-import { PostgresComplianceStore } from './address-risk/compliance.pg.js';
-import { PostgresTrustDeskStore } from './address-risk/trust-desk.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
 import { PostgresAddressBookStore } from './address-book/book.pg.js';
-import { PostgresBridgeTransferStore } from './bridge/transfers.pg.js';
 import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
@@ -40,8 +34,6 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
-import { challengeTtlFromSetting } from './listing/ownership.js';
-import { PostgresListingStore } from './listing/ownership.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
@@ -65,11 +57,6 @@ for (const tableName of [
   'wallet_contacts',
   'wallet_groups',
   'wallet_group_members',
-  'listing_challenges',
-  'listing_ownership_proofs',
-  'address_labels',
-  'address_label_history',
-  'address_reports',
   'venue_wallet_connections',
   'venue_wallet_nonces',
   'embedded_wallets',
@@ -100,7 +87,6 @@ const chain = new ProtocolChain({
   factory: env.PROTOCOL_FACTORY_ADDRESS as Address,
   implementation: env.PROTOCOL_IMPLEMENTATION_ADDRESS as Address,
   tokenFactory: env.PROTOCOL_TOKEN_FACTORY_ADDRESS as Address,
-  ...(env.PROTOCOL_BUNDLER_URL ? { bundlerUrl: env.PROTOCOL_BUNDLER_URL } : {}),
 });
 
 const gasPosture = protocolGasPosture({ bundlerUrl: env.PROTOCOL_BUNDLER_URL });
@@ -157,31 +143,12 @@ const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
 const testGifts = new PostgresTestGiftStore(db.sql);
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
-const listingChallengeTtl = challengeTtlFromSetting(env.PROTOCOL_LISTING_CHALLENGE_TTL_SECONDS, process.env.APP_ENV);
 
 export const appRouter = createProtocolRouter({
-  chainIdentity,
-  loadNetworks,
-  gasPercentiles: () => parseGasPercentileSetting(env.PROTOCOL_GAS_PERCENTILES, env.PROTOCOL_GAS_HISTORY_BLOCKS),
   chain,
   relay,
   relayEnabled: () => relayEnabled,
   ammFactoryAddress: () => env.PROTOCOL_AMM_FACTORY_ADDRESS as `0x${string}`,
-  liquidityRouter: () => env.PROTOCOL_LIQUIDITY_ROUTER_ADDRESS as `0x${string}`,
-  feeTiers: () => env.PROTOCOL_AMM_FEE_TIERS_BPS,
-  swapSlippageBps: () => env.PROTOCOL_SWAP_SLIPPAGE_BPS,
-  swapQuoteTtlSeconds: () => env.PROTOCOL_SWAP_QUOTE_TTL_SECONDS,
-  swapConfirmations: () => env.PROTOCOL_SWAP_CONFIRMATIONS,
-  swapFeeCapWei: () => env.PROTOCOL_SWAP_MAX_FEE_PER_GAS_WEI,
-  swapPaymasterAddress: () => (isZeroAddress(env.PROTOCOL_SWAP_PAYMASTER_ADDRESS) ? null : env.PROTOCOL_SWAP_PAYMASTER_ADDRESS),
-  feeRelay: () =>
-    !isZeroAddress(env.PROTOCOL_FEE_RELAY_ADDRESS) && env.PROTOCOL_FEE_RELAY_URL && env.PROTOCOL_FEE_RELAY_GAS_LIMIT !== null
-      ? {
-          relay: env.PROTOCOL_FEE_RELAY_ADDRESS as `0x${string}`,
-          url: env.PROTOCOL_FEE_RELAY_URL,
-          gasLimit: env.PROTOCOL_FEE_RELAY_GAS_LIMIT,
-        }
-      : null,
   pqAccount: () =>
     !isZeroAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS) &&
     env.PROTOCOL_PQ_RELAY_URL &&
@@ -190,43 +157,19 @@ export const appRouter = createProtocolRouter({
       ? { factory: getAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS), relayUrl: env.PROTOCOL_PQ_RELAY_URL, relaySendsPerDay: pqRelaySendsPerDay }
       : null,
   pqRelaySends: new PostgresRelaySendStore(db.sql),
-  claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
   p2pEscrow: () => ({
     escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
     judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
     mainnet: chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks()),
   }),
-  venue: () => env.PROTOCOL_VENUE_ADDRESS as `0x${string}`,
-  bridgeTransfers: new PostgresBridgeTransferStore(db.sql),
-  lendingMarket: () => env.PROTOCOL_LENDING_MARKET_ADDRESS as `0x${string}`,
-  swapV2: () =>
-    isZeroAddress(env.PROTOCOL_ROUTER_V2_ADDRESS) ||
-    isZeroAddress(env.PROTOCOL_SOVEREIGN_PERMIT_ADDRESS) ||
-    isZeroAddress(env.PROTOCOL_WRAPPED_NATIVE_ADDRESS)
-      ? null
-      : {
-          router: env.PROTOCOL_ROUTER_V2_ADDRESS as `0x${string}`,
-          sovereignPermit: env.PROTOCOL_SOVEREIGN_PERMIT_ADDRESS as `0x${string}`,
-          wrappedNative: env.PROTOCOL_WRAPPED_NATIVE_ADDRESS as `0x${string}`,
-        },
-  permitLifetimeCapSeconds: () => env.PROTOCOL_PERMIT_LIFETIME_CAP_SECONDS,
-  replacement: () => ({ bumpBps: env.PROTOCOL_TX_FEE_BUMP_BPS, ceilingWei: env.PROTOCOL_TX_FEE_CEILING_WEI }),
   priceSetting: () =>
     env.PROTOCOL_PRICE_USD_TOKENS && env.PROTOCOL_PRICE_MIN_RESERVE_USD !== null
       ? { usdTokens: env.PROTOCOL_PRICE_USD_TOKENS, minReserveUsd: env.PROTOCOL_PRICE_MIN_RESERVE_USD }
       : null,
-  tokensQuoteToken: () => env.PROTOCOL_TOKENS_QUOTE_TOKEN,
-  probeTimeoutMs: () => env.PROTOCOL_PEER_TIMEOUT_MS,
-  listing: {
-    store: new PostgresListingStore(db.sql),
-    ttlSeconds: () => listingChallengeTtl,
-  },
   representation: {
     store: new PostgresRepresentationStore(db.sql),
     setting: () => representationSetting,
   },
-  addressRisk: { store: new PostgresAddressRiskStore(db.sql), screeningLoaded: () => false },
-  compliance: { store: new PostgresComplianceStore(db.sql), trustDesk: new PostgresTrustDeskStore(db.sql) },
   addressBook: {
     store: new PostgresAddressBookStore(db.sql),
     session: () => walletSessionSetting,
@@ -251,10 +194,6 @@ export const appRouter = createProtocolRouter({
     nodes: () => walletNodes,
   },
   testGifts,
-  peers: createPeers({
-    indexer: { url: env.INDEXER_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
-    dex: { url: env.DEX_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
-  }),
 });
 export type AppRouter = typeof appRouter;
 

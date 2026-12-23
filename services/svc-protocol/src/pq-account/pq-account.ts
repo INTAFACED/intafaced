@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ProtocolTypedData } from '@intafaced/contracts/protocol-swap';
-import { revertName } from '../amm/fee-relay.js';
+import { revertName } from '../chain/revert.js';
 
 export interface PqAccountSetting {
   factory: Address;

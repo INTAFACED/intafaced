@@ -1,11 +1,7 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { decodeFunctionData } from 'viem';
-import type { Address, Hex } from 'viem';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { ChainUnavailableError } from './chain/availability.js';
-import { poolAbi } from './amm/abi.js';
-import { getAmountOut } from './amm/math.js';
 import { createProtocolRouter } from './router.js';
 import type { ProtocolRouterDeps } from './router.js';
 
@@ -73,7 +69,6 @@ function stubDeps(overrides: Partial<Record<string, unknown>> = {}): ProtocolRou
     relay: {},
     relayEnabled: () => true,
     ammFactoryAddress: () => ZERO as `0x${string}`,
-    swapSlippageBps: () => null,
     ...overrides,
   } as unknown as ProtocolRouterDeps;
 }
@@ -145,15 +140,6 @@ describe('svc-protocol mount — strict screening', () => {
 });
 
 describe('svc-protocol mount — the public surface', () => {
-  it('serves auditStatus to an anonymous caller, hashed and not audited', async () => {
-    const status = await createProtocolRouter(stubDeps()).createCaller(anonymous()).auditStatus();
-    expect(status.kind).toBe('internal');
-    expect(status.audited).toBe(false);
-    expect(status.signedBy).toBe('shehzad002');
-    expect(status.artifactHash).toMatch(/^0x[0-9a-f]{64}$/);
-    expect(status.packagePath).toBe('docs/audits/protocol-smart-accounts-2026-08-08.md');
-  });
-
   it('serves health to an anonymous caller without a custodial stamp', async () => {
     const health = await createProtocolRouter(stubDeps()).createCaller(anonymous()).health();
     expect(health).toEqual({
@@ -190,18 +176,6 @@ function deadChain(overrides: Record<string, unknown> = {}) {
     isDeployed: async () => {
       throw unreachable('isDeployed');
     },
-    poolReserves: async () => {
-      throw unreachable('poolReserves');
-    },
-    poolToken0: async () => {
-      throw unreachable('poolToken0');
-    },
-    poolToken1: async () => {
-      throw unreachable('poolToken1');
-    },
-    poolFeeBps: async () => {
-      throw unreachable('poolFeeBps');
-    },
     status: async () => ({
       reachable: false,
       configuredChainId: CHAIN_ID,
@@ -220,22 +194,11 @@ function deadChain(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const POOL = '0x5555555555555555555555555555555555555555';
-const TOKEN_A = '0x6666666666666666666666666666666666666666';
-const TOKEN_B = '0x7777777777777777777777777777777777777777';
-
 describe('no chain — every dependent path refuses with a typed reason', () => {
   const caller = () => createProtocolRouter(stubDeps({ chain: deadChain() })).createCaller(anonymous());
 
   it('refuses predictAddress rather than returning an address it could not confirm', async () => {
     await expect(caller().predictAddress({ owner: OWNER })).rejects.toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-      message: expect.stringContaining('protocol.chain_unreachable'),
-    });
-  });
-
-  it('refuses the AMM quote that sources its own reserves', async () => {
-    await expect(caller().amm.quoteFromPool({ pool: POOL, tokenIn: TOKEN_A, amountIn: '1000' })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
       message: expect.stringContaining('protocol.chain_unreachable'),
     });
@@ -261,208 +224,5 @@ describe('no chain — every dependent path refuses with a typed reason', () => 
 
   it('still serves health as ok, because liveness is not chain reachability', async () => {
     await expect(caller().health()).resolves.toMatchObject({ ok: true, factoryConfigured: true });
-  });
-});
-
-describe('the AMM will not quote a side the pool does not trade', () => {
-  it('refuses a tokenIn that is neither pool token, rather than assuming token1', async () => {
-    const chain = deadChain({
-      poolReserves: async () => ({ reserve0: 1_000_000n, reserve1: 2_000_000n, blockTimestampLast: 1 }),
-      poolToken0: async () => TOKEN_A,
-      poolToken1: async () => TOKEN_B,
-      poolFeeBps: async () => 30,
-    });
-    const router = createProtocolRouter(stubDeps({ chain })).createCaller(anonymous());
-
-    await expect(
-      router.amm.quoteFromPool({ pool: POOL, tokenIn: '0x8888888888888888888888888888888888888888', amountIn: '1000' }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('amm.token_not_in_pool') });
-  });
-
-  it('orients the reserves by token0 and quotes both directions differently', async () => {
-    const chain = deadChain({
-      poolReserves: async () => ({ reserve0: 1_000_000n, reserve1: 2_000_000n, blockTimestampLast: 7 }),
-      poolToken0: async () => TOKEN_A,
-      poolToken1: async () => TOKEN_B,
-      poolFeeBps: async () => 30,
-    });
-    const router = createProtocolRouter(stubDeps({ chain })).createCaller(anonymous());
-
-    const aToB = await router.amm.quoteFromPool({ pool: POOL, tokenIn: TOKEN_A, amountIn: '10000' });
-    const bToA = await router.amm.quoteFromPool({ pool: POOL, tokenIn: TOKEN_B, amountIn: '10000' });
-
-    expect(aToB.reserveIn).toBe('1000000');
-    expect(aToB.reserveOut).toBe('2000000');
-    expect(bToA.reserveIn).toBe('2000000');
-    expect(bToA.reserveOut).toBe('1000000');
-    expect(BigInt(bToA.amountOut)).toBeLessThan(BigInt(aToB.amountOut));
-  });
-
-  it('marks a chain-sourced quote as such', async () => {
-    const chain = deadChain({
-      poolReserves: async () => ({ reserve0: 1_000_000n, reserve1: 2_000_000n, blockTimestampLast: 7 }),
-      poolToken0: async () => TOKEN_A,
-      poolToken1: async () => TOKEN_B,
-      poolFeeBps: async () => 30,
-    });
-    const router = createProtocolRouter(stubDeps({ chain })).createCaller(anonymous());
-
-    await expect(router.amm.quoteFromPool({ pool: POOL, tokenIn: TOKEN_A, amountIn: '10000' })).resolves.toMatchObject({
-      reservesFromChain: true,
-    });
-  });
-});
-
-describe('swap builder refuses an unbounded minAmountOut before it builds calldata', () => {
-  const RESERVE_IN = 1_000_000n;
-  const RESERVE_OUT = 2_000_000n;
-  const FEE_BPS = 30;
-  const AMOUNT_IN = 10_000n;
-  const SLIPPAGE_BPS = 100;
-  const quote = getAmountOut(AMOUNT_IN, RESERVE_IN, RESERVE_OUT, FEE_BPS);
-  const floor = (quote * BigInt(10_000 - SLIPPAGE_BPS)) / 10_000n;
-
-  function chain(reads: { n: number }) {
-    return deadChain({
-      poolReserves: async (pool: Address) => {
-        if (pool !== POOL) throw new Error(`quoted ${pool}, not the pool`);
-        reads.n += 1;
-        return { reserve0: RESERVE_IN, reserve1: RESERVE_OUT, blockTimestampLast: 1 };
-      },
-      poolToken0: async (pool: Address) => {
-        if (pool !== POOL) throw new Error(`quoted ${pool}, not the pool`);
-        return TOKEN_A;
-      },
-      poolToken1: async (pool: Address) => {
-        if (pool !== POOL) throw new Error(`quoted ${pool}, not the pool`);
-        return TOKEN_B;
-      },
-      poolFeeBps: async (pool: Address) => {
-        if (pool !== POOL) throw new Error(`quoted ${pool}, not the pool`);
-        return FEE_BPS;
-      },
-    });
-  }
-
-  function caller(slippageBps: number | null, reads: { n: number } = { n: 0 }, blocked: readonly string[] = []) {
-    const trustDesk = { blockedAmong: async (_chainId: number, tokens: readonly string[]) => tokens.filter((t) => blocked.includes(t)) };
-    return {
-      reads,
-      api: createProtocolRouter(
-        stubDeps({ chain: chain(reads), swapSlippageBps: () => slippageBps, compliance: { store: {}, trustDesk } }),
-      ).createCaller(anonymous()),
-    };
-  }
-
-  it('a pool trading a blocked token is not routed: the swap refuses protocol.token_blocked and quotes nothing', async () => {
-    const { api, reads } = caller(SLIPPAGE_BPS, { n: 0 }, [TOKEN_B.toLowerCase()]);
-    await expect(api.amm.buildSwapExactIn(swap(floor))).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-      message: expect.stringContaining('protocol.token_blocked'),
-    });
-    expect(reads.n).toBe(0);
-  });
-
-  it('with no blocklist wired the swap refuses rather than routing unchecked', async () => {
-    const reads = { n: 0 };
-    const api = createProtocolRouter(stubDeps({ chain: chain(reads), swapSlippageBps: () => SLIPPAGE_BPS })).createCaller(anonymous());
-    await expect(api.amm.buildSwapExactIn(swap(floor))).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
-    expect(reads.n).toBe(0);
-  });
-
-  const swap = (minAmountOut: bigint) => ({
-    pool: POOL,
-    tokenIn: TOKEN_A,
-    amountIn: AMOUNT_IN.toString(),
-    minAmountOut: minAmountOut.toString(),
-    to: OWNER,
-  });
-
-  it('blank slippage config refuses and does not read the pool', async () => {
-    const { api, reads } = caller(null);
-    await expect(api.amm.buildSwapExactIn(swap(floor))).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: expect.stringContaining('protocol.swap_slippage_unset'),
-    });
-    expect(reads.n).toBe(0);
-  });
-
-  it('a tolerance above the max is the same refusal, not a default', async () => {
-    const { api, reads } = caller(5_001);
-    await expect(api.amm.buildSwapExactIn(swap(floor))).rejects.toMatchObject({
-      message: expect.stringContaining('protocol.swap_slippage_unset'),
-    });
-    expect(reads.n).toBe(0);
-  });
-
-  it('refuses minAmountOut below the fresh-quote floor, including 0', async () => {
-    expect(floor).toBeGreaterThan(1n);
-    const below = caller(SLIPPAGE_BPS);
-    await expect(below.api.amm.buildSwapExactIn(swap(floor - 1n))).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: expect.stringContaining('protocol.swap_min_out_below_bound'),
-    });
-    const zero = caller(SLIPPAGE_BPS);
-    await expect(zero.api.amm.buildSwapExactIn(swap(0n))).rejects.toMatchObject({
-      message: expect.stringContaining('protocol.swap_min_out_below_bound'),
-    });
-  });
-
-  it('accepts minAmountOut exactly at the floor and encodes that value', async () => {
-    const { api } = caller(SLIPPAGE_BPS);
-    const built = await api.amm.buildSwapExactIn(swap(floor));
-    const decoded = decodeFunctionData({ abi: poolAbi, data: built.data as Hex });
-    expect(decoded.functionName).toBe('swapExactIn');
-    expect(decoded.args[2]).toBe(floor);
-    expect(built.to).toBe(POOL);
-  });
-});
-
-describe('amm v2 calls naming a blocked token refuse protocol.token_blocked', () => {
-  const BLOCKED = '0x7777777777777777777777777777777777777777';
-  const OTHER = '0x6666666666666666666666666666666666666666';
-  const api = createProtocolRouter(
-    stubDeps({
-      chain: { config: { chainId: CHAIN_ID, rpcUrl: 'http://localhost:8545', factory: ZERO, implementation: ZERO }, client: {} },
-      swapSlippageBps: () => 100,
-      swapV2: () => ({
-        router: '0x2222222222222222222222222222222222222222',
-        sovereignPermit: '0x3333333333333333333333333333333333333333',
-        wrappedNative: '0x4444444444444444444444444444444444444444',
-      }),
-      compliance: {
-        store: {},
-        trustDesk: { blockedAmong: async (_chainId: number, tokens: readonly string[]) => tokens.filter((t) => t === BLOCKED) },
-      },
-    }),
-  ).createCaller(anonymous());
-
-  const refusal = (call: Promise<unknown>) =>
-    call.then(
-      () => null,
-      (err: unknown) => err,
-    );
-
-  it('amm.paths refuses FORBIDDEN / protocol.token_blocked', async () => {
-    expect(
-      await refusal(api.amm.paths({ tokenIn: OTHER, tokenOut: BLOCKED, kind: 'exact_in', amount: '1000', hops: 1, maxHops: null })),
-    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
-  });
-
-  it('amm.buildSwapV2 refuses FORBIDDEN / protocol.token_blocked', async () => {
-    expect(
-      await refusal(
-        api.amm.buildSwapV2({
-          owner: OWNER,
-          kind: 'exact_in',
-          path: [OTHER, BLOCKED],
-          pools: ['0x5555555555555555555555555555555555555555'],
-          amount: '1000',
-          slippageBps: 50,
-          deadline: '1900000000',
-          pull: 'allowance',
-        }),
-      ),
-    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
   });
 });

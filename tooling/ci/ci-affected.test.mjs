@@ -34,7 +34,7 @@ const SHARD_LIST_FOR_TEST = shardList(testPackages(ROOT_FOR_TEST), SHARD_COUNT);
 
 test('classify: each path lands in full, affected or neither', () => {
   const cases = [
-    { files: ['services/svc-protocol/src/audit/pipeline.ts'], expected: { full: false, affected: true } },
+    { files: ['services/svc-protocol/src/amm/pairs.ts'], expected: { full: false, affected: true } },
     { files: ['services/svc-token/src/token-service.ts', 'apps/customer/src/x.tsx'], expected: { full: false, affected: true } },
     { files: ['packages/ledger-client/src/index.ts'], expected: { full: true, affected: false } },
     { files: ['packages/config/src/index.ts'], expected: { full: true, affected: false } },

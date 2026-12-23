@@ -117,7 +117,6 @@ const ENV_FOR_ROW: readonly (readonly [row: string, key: string])[] = [
   ['SmartAccount', 'PROTOCOL_IMPLEMENTATION_ADDRESS'],
   ['PoolFactory', 'PROTOCOL_AMM_FACTORY_ADDRESS'],
   ['TokenFactory', 'PROTOCOL_TOKEN_FACTORY_ADDRESS'],
-  ['SovereignVenue', 'PROTOCOL_VENUE_ADDRESS'],
   ['SovereignEscrow', 'PROTOCOL_P2P_ESCROW_ADDRESS'],
   ['SovereignVenue', 'INDEXER_VENUE_ADDRESS'],
 ];
