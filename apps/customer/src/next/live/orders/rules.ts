@@ -766,7 +766,7 @@ function exitFor(
   const one = now.length === 1 ? now[0]! : null;
   const covers = one ? compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) : -1;
   if (one && covers >= 0 && canonical(one.trigger!.price) === at) return { ok: true, changes: [] };
-  // Moving keeps its size, and an exchange refuses a stop for more than is open.
+  // Moving keeps its size, and an exchange may refuse a stop for more than is open.
   if (one && covers === 0 && !partGoes) return { ok: true, changes: [{ kind: 'move', order: one, role, at }] };
   // The new one stands before an old one goes, so the position is never without.
   return { ok: true, changes: [{ kind: 'place', role, at }, ...now.map((order) => ({ kind: 'drop', order, role }) as const)] };

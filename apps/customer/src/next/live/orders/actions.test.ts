@@ -336,7 +336,7 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
   });
 
-  // Catches: a stop moved with its old size after half has closed, which an exchange refuses as more than is open.
+  // Catches: a stop moved with its old size after half has closed, which an exchange may refuse as more than is open.
   it('replaces a stop that is for more than is open, and keeps the old one when the new one is refused', async () => {
     const x = exchange();
     const tab = x.tab();
