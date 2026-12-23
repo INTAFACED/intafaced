@@ -4,7 +4,6 @@ import { OverviewTemplate, Table, type Column } from '@intafaced/ui/lit/template
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
 import { isVerifyFirst } from '../../../shared/api';
 import { ReadView } from '../../../shared/read-state';
-import { betaHidden } from '../../../app/feature-registry';
 import { useSession } from '../../session';
 import { BankSection, BankTabs, Continuation, NoRows, bankRoomProps } from '../bank-frame/BankFrame';
 import { shownBankRooms } from '../bank-frame/bank-rooms';
@@ -58,9 +57,6 @@ function SpaceActions({
           </Button>
         </>
       )}
-      <a className="lt-button lt-button-secondary" href={`/bank/transfers?from=${encodeURIComponent(space.id)}`}>
-        <Text k="rooms.transfer" />
-      </a>
       <SpaceLockActions space={space} open={open} />
       <BillsPotActions space={space} open={open} />
       {space.kind === 'named' && (
@@ -99,7 +95,7 @@ function SpacesList({
     <ReadView resource={spaces.resource} reload={spaces.reload}>
       {(returned) => {
         const rows = context.status === 'valid' ? returned.filter((row) => row.id !== context.id) : returned;
-        const acts = !desk || !betaHidden('/bank/transfers') || rows.some((space) => space.kind === 'named');
+        const acts = !desk || rows.some((space) => space.kind === 'named');
         const actions: Column<Space> = {
           key: 'actions',
           label: copyText('rooms.actions'),

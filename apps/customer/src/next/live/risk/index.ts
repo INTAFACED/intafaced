@@ -1,0 +1,72 @@
+/** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
+import { dec, type Scaled } from '../../../data/decimal';
+import type { Danger, Draft, Known, Live, MarketId, Preview } from '../../plug';
+import type { Leaving } from '../../plug/waits';
+import { account, atRisk, leaveBps, positions, readFills, whose } from '../account';
+import type { After } from '../act';
+import { markets, quotes } from '../market';
+import { derive, has, live, map, type Get } from '../store';
+import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
+import { supposed } from './suppose';
+
+const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
+
+export interface RiskDeps {
+  /** Orders that have no answer yet. While nobody can read them, nothing new is proposed. */
+  readonly holds: Live<readonly { readonly market: MarketId }[]>;
+  readonly preview: (draft: Draft) => Preview;
+  /** The leverage and margin a new trade there would use. Null: not read yet. */
+  readonly setting: (market: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
+}
+
+export function createRisk({ holds, preview, setting }: RiskDeps) {
+  const around = (get: Get, own: Around['account']): Around => {
+    const waiting = valueOf(get(holds));
+    const all = valueOf(get(markets));
+    const rows = valueOf(get(positions)) ?? [];
+    const now = valueOf(get(quotes));
+    const made = readFills(get);
+    return {
+      account: own,
+      fills: has(made) ? made.value : null,
+      equity: dec(valueOf(get(account))?.equity ?? null),
+      atStop: (market): Scaled | null => {
+        const row = rows.find((one) => one.market === market);
+        const several = (row?.guards ?? []).filter((one) => one.kind === 'stop').length > 1;
+        return several ? null : dec(row?.stop?.rest ?? row?.stop?.result ?? null);
+      },
+      leaveBps: (market) => leaveBps(get, market),
+      closed: (market) => {
+        const one = all?.find((x) => x.id === market);
+        return one ? one.closed : 'We do not know whether this market is open.';
+      },
+      silent: (market) => waiting === null || waiting.some((one) => one.market === market),
+      funding: (market) => now?.[market]?.funding ?? null,
+      now: Date.now(),
+    };
+  };
+  const reading: Get = (one) => one.read();
+  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(atRisk(get), (own) => dangersOf(around(get, own))));
+  const leaving: Live<Leaving> = live(whose, (get) => map(atRisk(get), (own) => leavingOf(around(get, own))));
+  const now = derive(atRisk);
+  /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
+  const after = (draft: Draft | null | undefined): After | null => {
+    const own = now.read();
+    if (!has(own) || draft?.do !== 'open') return null;
+    const then = preview(draft);
+    const made = supposed(own.value, draft, then, setting(draft.market));
+    return made && { account: made, sums: then.after };
+  };
+  return {
+    dangers,
+    leaving,
+    after,
+    dangersWith(draft: Draft): readonly Danger[] {
+      const own = now.read();
+      if (!has(own)) return [];
+      const base = around(reading, own.value);
+      const then = after(draft);
+      return then && draft.do === 'open' ? dangersAfter(base, then.account, draft.market) : dangersOf(base);
+    },
+  };
+}
