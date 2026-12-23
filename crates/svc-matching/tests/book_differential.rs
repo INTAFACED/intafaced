@@ -726,7 +726,6 @@ impl RefBook {
                 taker_side: t.side,
                 price: maker.price,
                 qty,
-                legs: None,
             });
             remaining -= qty;
             self.resting[i].remaining = maker.remaining - qty;
@@ -1132,7 +1131,6 @@ impl Watch {
                 f.maker_account_id, f.taker_account_id,
                 "{at}: a self-trade printed {f:?}"
             );
-            assert!(f.legs.is_none(), "{at}: an outright fill with legs");
             let Some((side, limit)) = limit else {
                 panic!("{at}: a fill with no taker {f:?}");
             };

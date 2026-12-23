@@ -16,7 +16,6 @@ import {
 
 const CHART_FEED_CONTROL_ACTION = 'trade.chart_feed_control' as const;
 const CHART_FEED_AUDIT_KIND = 'chart_feed.control' as const;
-const CHART_FEED_EXPORT_AUDIT_KIND = 'chart_feed.export' as const;
 
 const PRIMARY_SOURCE = 'primary' as const;
 
@@ -41,8 +40,6 @@ const CHART_FEED_DELISTED = 'trade.chart_feed.delisted' as const;
 const CHART_FEED_STALE = 'trade.chart_feed.stale' as const;
 const CHART_FEED_NOT_WRITTEN = 'trade.chart_feed.not_written' as const;
 const CHART_FEED_APPROVAL_SPENT = 'trade.chart_feed.approval_spent' as const;
-const CHART_FEED_EXPORT_LIMIT_UNSET = 'trade.chart_feed.export_row_limit_unset' as const;
-const CHART_FEED_EXPORT_OVER_LIMIT = 'trade.chart_feed.export_over_limit' as const;
 const CHART_FEED_DISABLED = 'trade.chart_feed.disabled' as const;
 const CHART_FEED_SOURCE_NOT_CONNECTED = 'trade.chart_feed.source_not_connected' as const;
 
@@ -300,7 +297,6 @@ const MarketRow = z.object({
   updated_at: z.date().nullable(),
 });
 
-const CountRow = z.object({ n: z.string() });
 const SymbolRow = z.object({ symbol: z.string(), test: z.boolean() });
 
 function isUniqueViolation(error: unknown): boolean {
@@ -325,14 +321,6 @@ function requireApprovalId(value: string): string {
     throw new TradeOpsError('approval_required', 'approvalId is required: a chart feed change needs a second operator');
   }
   return trimmed;
-}
-
-function isoOrNull(value: string | null | undefined, label: string): string | null {
-  const text = value?.trim() ?? '';
-  if (text === '') return null;
-  const at = new Date(text);
-  if (Number.isNaN(at.getTime())) throw new TradeOpsError('trade.chart_feed.window_invalid', `${label} is not a time`);
-  return at.toISOString();
 }
 
 export class ChartFeedControlsAdmin {
@@ -457,45 +445,6 @@ export class ChartFeedControlsAdmin {
     const applied = await this.replay(approvalId, input);
     if (!applied) throw new TradeOpsError(CHART_FEED_NOT_WRITTEN, 'the change was written but could not be read back');
     return applied;
-  }
-
-  async export(principal: Principal, input: { from?: string | null; to?: string | null }): Promise<ChartFeedExport> {
-    requireOperator(principal);
-    const { sql } = this.deps;
-    const limit = this.deps.owner.exportRowLimit;
-    if (limit === null) {
-      throw new TradeOpsError(
-        CHART_FEED_EXPORT_LIMIT_UNSET,
-        "the owner's export row limit is not set (TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT), so no chart control audit file is built",
-      );
-    }
-    const from = isoOrNull(input.from, 'from');
-    const to = isoOrNull(input.to, 'to');
-    const where = sql`WHERE true ${from ? sql`AND at >= ${from}` : sql``} ${to ? sql`AND at < ${to}` : sql``}`;
-    const [count] = CountRow.array().parse(await sql`SELECT count(*)::text AS n FROM trade.chart_feed_controls ${where}`);
-    const n = Number(count?.n ?? '0');
-    if (n > limit) {
-      throw new TradeOpsError(
-        CHART_FEED_EXPORT_OVER_LIMIT,
-        `${n} chart control changes match, over the owner's export row limit of ${limit}; narrow the window`,
-      );
-    }
-    const rows = await readControls(sql, where, sql`ORDER BY at ASC, chart_feed_controls.id ASC`);
-    const at = this.deps.now();
-    await writeOperatorAudit(
-      sql,
-      {
-        kind: CHART_FEED_EXPORT_AUDIT_KIND,
-        operatorId: principal.userId,
-        accountId: null,
-        objectId: 'chart_feed_controls',
-        approverId: null,
-        reason: null,
-        detail: { from, to, rowCount: rows.length, rowLimit: limit },
-      },
-      at,
-    );
-    return { asOf: at.toISOString(), from, to, rowLimit: limit, rows };
   }
 
   private async check(input: ChartFeedChangeInput) {

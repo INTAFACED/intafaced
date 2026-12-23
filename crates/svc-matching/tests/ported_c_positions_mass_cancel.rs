@@ -269,18 +269,6 @@ fn mass_cancel_missing_account_refuses_no_invented_owner() {
 }
 
 #[test]
-fn mass_cancel_session_id_refuses_the_engine_does_not_invent_a_session() {
-    let door = mount();
-    post(&door, ORDERS, &rest(ONE, "sell", "100")).ok();
-    let res = mass_cancel(&door, desk().s("sessionId", "sess-1"));
-    res.ok();
-    assert!(!res.accepted(), "{}", res.body.compact());
-    assert_eq!(res.rejected_code().as_deref(), Some("session_unsupported"));
-    assert!(res.list("cancellations").is_empty());
-    ask_stays(&door);
-}
-
-#[test]
 fn mass_cancel_empty_book_is_an_accepted_no_op() {
     let door = mount();
     let res = mass_cancel(&door, desk());
@@ -310,18 +298,6 @@ fn mass_cancel_missing_side_still_cancels_both() {
     assert_eq!(res.list("cancellations").len(), 2, "{}", res.body.compact());
     assert_eq!(levels(&door, "bids"), 0);
     assert_eq!(levels(&door, "asks"), 0);
-}
-
-#[test]
-fn mass_cancel_session_id_with_a_side_still_refuses() {
-    let door = mount();
-    post(&door, ORDERS, &rest(ONE, "sell", "100")).ok();
-    let res = mass_cancel(&door, desk().s("side", "sell").s("sessionId", "sess-1"));
-    res.ok();
-    assert!(!res.accepted(), "{}", res.body.compact());
-    assert_eq!(res.rejected_code().as_deref(), Some("session_unsupported"));
-    assert!(res.list("cancellations").is_empty());
-    ask_stays(&door);
 }
 
 #[test]

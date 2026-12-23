@@ -190,7 +190,7 @@ if (!e2e) {
     ['previous:', 'that the audit trail records the prior state'],
     ['money modules — same kill surface (D26-P2-10)', 'that every live money module is armed from /admin/kill-switches'],
     ['REFUSES each money module sample door once killed', 'that pay/bank/p2p/token/market/trade refuse under kill'],
-    ['/api/trade/trpc/convert.execute', 'that convert is proved under the shared kill surface'],
+    ['/api/trade/trpc/convert.accept', 'that convert is proved under the shared kill surface'],
     ['/api/agents/trpc/run.complete', 'that agents metering is killable from the same surface'],
   ];
   for (const [needle, what] of required) {
@@ -224,7 +224,7 @@ if (!e2e) {
     for (const [needle, what] of [
       ['MONEY_KILL_RESIDUAL_DOOR_IDS', 'that residual money door ids are named'],
       ['assertMoneyKillResidualsPresent', 'that residual completeness is machine-checked'],
-      ['trade.convert.execute', 'that convert is in the money kill catalogue'],
+      ['trade.convert.accept', 'that convert is in the money kill catalogue'],
       ['pay.withdrawal.create', 'that withdrawal is in the money kill catalogue'],
       ['agents.run.complete', 'that agents metering is in the money kill catalogue'],
       ['assertMoneyRoutesHaveKillMapping', 'that an unmapped money prefix fails closed'],

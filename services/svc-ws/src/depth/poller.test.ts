@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { applyDelta, bookFromSnapshot, type DepthBook, type DepthDelta, type DepthSnapshot } from '@intafaced/market-data';
 import { DepthHub, snapshotHasRestingDepth, toSnapshot, type DepthSink } from './hub.js';
 import { DepthPoller } from './poller.js';
-import type { DepthSource, NativeL3Queue } from './source.js';
+import type { DepthSource } from './source.js';
 
 const MARKET = 'BTC-USDT';
 const OTHER = 'ETH-USDT';
@@ -43,16 +43,6 @@ class CountingSource implements DepthSource {
       throw new Error('svc-matching unreachable');
     }
     return snapshot(marketId, (this.sequence += 1));
-  }
-
-  async l3Queue(marketId: string): Promise<NativeL3Queue> {
-    this.l3Calls.push(marketId);
-    return {
-      level: 'L3',
-      marketId,
-      bids: [],
-      asks: [{ price: '101', orders: [{ orderId: 'o1', remaining: '1', sequence: 1 }] }],
-    };
   }
 }
 

@@ -136,10 +136,10 @@ describe('otc.settle attribution is the existing trade:write path', () => {
     await desk.app.close();
   });
 
-  it('source pin: orders.create uses the same trade:write guard settle uses', async () => {
+  it('source pin: convert.accept uses the same trade:write guard settle uses', async () => {
     expect(TRADE_OTC_SETTLE.access).toMatchObject({ caller: 'scope', scope: 'trade:write' });
     const desk = await buildDesk({ law: PUBLISHED });
-    for (const path of ['orders.create', 'otc.settle']) {
+    for (const path of ['convert.accept', 'otc.settle']) {
       const readOnly = await callMutation(desk, path, { quoteId: randomUUID() }, principal(USER, ['trade:read']));
       expect(errorCode(readOnly), path).toBe('FORBIDDEN');
       const unsigned = await desk.app.inject({

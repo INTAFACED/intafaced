@@ -8,15 +8,13 @@ use crate::ported_c_common;
 use ported_c_common::{mount, send, signed};
 use svc_matching::door::{Guard, ROUTES, Scope};
 
-const ANYBODY: [&str; 10] = [
+const ANYBODY: [&str; 8] = [
     "/metrics",
     "/health",
     "/ready",
     "/markets/:marketId/depth/l3",
     "/markets/:marketId/depth",
     "/markets",
-    "/spreads",
-    "/spreads/:spreadId/book",
     "/rulebook",
     "/rulebook/versions",
 ];
@@ -67,8 +65,7 @@ fn each_door_refuses_nobody_and_every_service_not_named_here() {
             .path
             .replace(":marketId", "BTC-USDT")
             .replace(":orderId", "11111111-1111-4111-8111-111111111111")
-            .replace(":accountId", "desk")
-            .replace(":spreadId", "test-spread");
+            .replace(":accountId", "desk");
         if ANYBODY.contains(&route.path) {
             assert_eq!(route.guard, Guard::Open, "{named}");
             continue;

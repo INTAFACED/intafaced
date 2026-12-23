@@ -145,7 +145,6 @@ describe('the websocket gateway, over a real socket', () => {
       hub,
       tradeHub,
       privateHub,
-      source,
       depthLimit: 50,
       serviceName: 'svc-ws-test',
       upstream: 'http://matching.test',

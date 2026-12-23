@@ -1,19 +1,14 @@
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { requireOperator, TradeOpsError } from './common.js';
+import { requireOperator } from './common.js';
 import { readChartScalars } from './chart-owner-values.js';
 
 const FEED_STATES = ['live', 'delayed', 'stale', 'no_ticks', 'threshold_not_set'] as const;
 export type FeedState = (typeof FEED_STATES)[number];
 
-export const FEED_GAP_WINDOW_MAX_MINUTES = 1_440;
-const FEED_LIST_MAX = 200;
 const MAX_MARKETS = 500;
-const BUCKET_MS = 60_000;
 
 export const FEED_WATCH_INTERVAL_MS = 5_000;
-
-const FEED_SYMBOL_UNKNOWN = 'trade.feed.symbol_unknown' as const;
 
 export interface FeedRow {
   readonly symbol: string;
@@ -108,48 +103,6 @@ export function feedStateOf(lastTick: Date | null, ages: FeedAges, now: Date): O
   return { lastTickAt: lastTick.toISOString(), ageSeconds, state };
 }
 
-export function candleGaps(
-  filled: ReadonlySet<number>,
-  firstTickMs: number | null,
-  windowStartMs: number,
-  nowMs: number,
-): { gaps: FeedGap[]; truncated: boolean } {
-  if (firstTickMs === null) return { gaps: [], truncated: false };
-  const start = Math.max(Math.floor(windowStartMs / BUCKET_MS), Math.floor(firstTickMs / BUCKET_MS)) * BUCKET_MS;
-  const openBucket = Math.floor(nowMs / BUCKET_MS) * BUCKET_MS;
-  const runs: FeedGap[] = [];
-  let runStart: number | null = null;
-  const close = (end: number) => {
-    if (runStart === null) return;
-    runs.push({
-      from: new Date(runStart).toISOString(),
-      to: new Date(end).toISOString(),
-      minutes: (end - runStart) / BUCKET_MS,
-    });
-    runStart = null;
-  };
-  for (let bucket = start; bucket < openBucket; bucket += BUCKET_MS) {
-    if (filled.has(bucket)) close(bucket);
-    else runStart ??= bucket;
-  }
-  close(openBucket);
-  runs.reverse();
-  return { gaps: runs.slice(0, FEED_LIST_MAX), truncated: runs.length > FEED_LIST_MAX };
-}
-
-type EventRow = { id: string; kind: 'drop' | 'reconnect'; at: Date; observed_at: Date; reason: string; actor: 'system' };
-
-function eventView(row: EventRow): FeedEvent {
-  return {
-    id: row.id,
-    kind: row.kind,
-    at: row.at.toISOString(),
-    observedAt: row.observed_at.toISOString(),
-    reason: row.reason,
-    actor: row.actor,
-  };
-}
-
 export class FeedHealthDesk {
   constructor(private readonly deps: FeedHealthDeps) {}
 
@@ -165,52 +118,6 @@ export class FeedHealthDesk {
       delayedAgeSeconds: ages.delayedSeconds,
       watcher: { intervalMs: FEED_WATCH_INTERVAL_MS, writing: ages.staleSeconds !== null },
       markets: rows.map((row) => ({ symbol: row.symbol, test: row.test, ...feedStateOf(row.last_tick, ages, now) })),
-    };
-  }
-
-  async market(principal: Principal, input: { symbol: string; gapWindowMinutes: number }): Promise<FeedMarketView> {
-    requireOperator(principal);
-    const { sql } = this.deps;
-    const window = input.gapWindowMinutes;
-    if (!Number.isInteger(window) || window < 1 || window > FEED_GAP_WINDOW_MAX_MINUTES) {
-      throw new TradeOpsError('trade.feed.gap_window_invalid', `the gap window is 1 to ${FEED_GAP_WINDOW_MAX_MINUTES} minutes`);
-    }
-    const ages = await readAges(sql);
-    const now = this.deps.now();
-    const [row] = await readTicks(sql, input.symbol);
-    if (!row) throw new TradeOpsError(FEED_SYMBOL_UNKNOWN, `no spot market ${input.symbol}`);
-    const windowStart = new Date(now.getTime() - window * BUCKET_MS);
-    const [first] = await sql<Array<{ first_tick: Date | null }>>`
-      SELECT min(f.ts) AS first_tick
-        FROM trade.fills f
-        JOIN trade.orders o ON o.id = f.order_id
-        JOIN trade.orders c ON c.id = f.counter_order_id
-       WHERE f.market_id = ${row.market_id}::uuid AND f.liquidity = 'taker' AND o.seeded = false AND c.seeded = false`;
-    const buckets = await sql<Array<{ bucket_ms: string }>>`
-      SELECT DISTINCT (floor(extract(epoch from f.ts) * 1000 / ${BUCKET_MS}::bigint)::bigint * ${BUCKET_MS}::bigint)::text AS bucket_ms
-        FROM trade.fills f
-        JOIN trade.orders o ON o.id = f.order_id
-        JOIN trade.orders c ON c.id = f.counter_order_id
-       WHERE f.market_id = ${row.market_id}::uuid AND f.liquidity = 'taker' AND o.seeded = false AND c.seeded = false
-         AND f.ts >= ${windowStart}`;
-    const filled = new Set(buckets.map((b) => Number(b.bucket_ms)));
-    const { gaps, truncated } = candleGaps(filled, first?.first_tick?.getTime() ?? null, windowStart.getTime(), now.getTime());
-    const journal = await sql<EventRow[]>`
-      SELECT id::text AS id, kind, at, observed_at, reason, actor
-        FROM trade.feed_events WHERE symbol = ${row.symbol}
-       ORDER BY feed_events.id DESC LIMIT ${FEED_LIST_MAX}`;
-    const market = { symbol: row.symbol, test: row.test, ...feedStateOf(row.last_tick, ages, now) };
-    return {
-      asOf: now.toISOString(),
-      staleAgeSeconds: ages.staleSeconds,
-      delayedAgeSeconds: ages.delayedSeconds,
-      watcher: { intervalMs: FEED_WATCH_INTERVAL_MS, writing: ages.staleSeconds !== null },
-      markets: [market],
-      market,
-      gapWindowMinutes: window,
-      gaps,
-      gapsTruncated: truncated,
-      journal: journal.map(eventView),
     };
   }
 }

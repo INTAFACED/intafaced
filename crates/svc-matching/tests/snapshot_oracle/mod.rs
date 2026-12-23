@@ -52,7 +52,6 @@ fn started(journal: AfterSnapshot, clock: fn() -> i64) -> MatchingEngine {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     engine.recover().unwrap();
     engine

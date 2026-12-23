@@ -73,7 +73,6 @@ const schema = serviceEnvSchema
       TRADE_USER_VENUE_TEST_LISTINGS: z.string().default(''),
       TRADE_BOTS_VERIFICATION: z.enum(['required', 'off']).optional(),
       TRADE_BOTS_VERIFICATION_LEVEL: z.string().default(''),
-      TRADE_OPS_METRICS_WINDOW_SECONDS: z.string().default(''),
       /** J-charts-desk-19 #3 (C-ops-03 (b)): the owner's fallback chart feed sources, a comma list of names (`^[a-z][a-z0-9_-]{0,31}$`, never `primary`). NO DEFAULT: blank or malformed refuses every switch to a fallback `trade.chart_feed.fallback_sources_unset` (admin/chart-feed-controls.ts). A switch back to primary needs no list. */
       TRADE_CHART_FEED_FALLBACK_SOURCES: z.string().default(''),
       /** J-charts-desk-19 #4 (C-ops-03 (c)): the most chart control changes one audit export holds, 1 to 1000000. NO DEFAULT:
@@ -217,13 +216,6 @@ const schema = serviceEnvSchema
 
       TRADE_OPTIONS_SETTLEMENT_FIXING: z.string().default(''),
 
-      TRADE_OPTIONS_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_OPTIONS_JOBS_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(15_000),
-
       /** Auto delta-hedge owner sockets (R-E6 / PTX-M11-R09 / PX-S08-O11).
        * NO DEFAULT */
       TRADE_DELTA_HEDGE_TARGET: z.string().default(''),
@@ -233,11 +225,6 @@ const schema = serviceEnvSchema
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */
       TRADE_QUANT_LIVE_DEPLOY_PIN: z.string().default(''),
-
-      /** Promotion budget/end (R-promo / PTX-M21-R06 / socket.promotion-law).
-       * NO DEFAULT */
-      TRADE_PROMO_BUDGET: z.string().default(''),
-      TRADE_PROMO_END: z.string().default(''),
 
       TRADE_FUTURES_SETTLEMENT_FIXING: z.string().default(''),
 
@@ -334,35 +321,6 @@ const schema = serviceEnvSchema
 
       /** The futures price band (slice 6): a decimal fraction of the mark, for example 0.05 for five per cent either side. EMPTY BY DEFAULT — and empty refuses a matched futures order with `trade.futures_price_band_unset`. */
       TRADE_FUTURES_PRICE_BAND: z.string().default(''),
-
-      /** Market-maker seed job (trade.mm-bot residual).
-       * NO DEFAULT */
-      TRADE_MM_SEED_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_MM_SEED_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).optional(),
-
-      TRADE_MM_SEED_MARKETS: z.string().default(''),
-
-      TRADE_MM_SEED_MIDS: z.string().default(''),
-
-      /** When true, after env mid map miss, try public venue book mid (same venue id + symbol map as TRADE_VENUE_MARK_*). Default OFF.
-       * NO DEFAULT */
-      TRADE_MM_SEED_MID_FROM_VENUE: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      /** First-level half-spread from mid, in bps. NO DEFAULT. Blank / unset / non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10. */
-      TRADE_MM_SEED_HALF_SPREAD_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      /** Extra bps between successive seed levels. NO DEFAULT. Blank / unset / non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10. */
-      TRADE_MM_SEED_STEP_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      TRADE_MM_SEED_LEVELS: z.coerce.number().int().min(1).max(50).default(3),
-      TRADE_MM_SEED_QTY: z.string().default('1'),
-
-      TRADE_MM_SEED_STATE_PATH: z.string().default('.data/mm-seed-last-run.json'),
 
       TRADE_FUTURES_INDEX_SPOT_MARKETS: z.string().default(''),
 

@@ -2,12 +2,10 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PUBLIC_WS_DEFLATE_OPTIONS } from '../compression.js';
-import { resolveWsCopy, WS_COPY } from '../copy.js';
-import { CLOSE_GOING_AWAY, CLOSE_POLICY, CLOSE_TRY_LATER, type DepthHub, type DepthSink, type HubLogger } from '../depth/hub.js';
-import type { NativeL3Hub, NativeL3Probe } from '../depth/l3-hub.js';
+import { resolveWsCopy } from '../copy.js';
+import { CLOSE_GOING_AWAY, type DepthHub, type DepthSink, type HubLogger } from '../depth/hub.js';
 import { DROP_COPY_STREAM_PATH } from '../drop-copy/gateway.js';
-import { DEPTH_L3_UNAVAILABLE, isNativeL3Ask, marketDataFeedRefuse, writeMarketDataFeedRefuse } from '../gateway-policy.js';
-import { isPublishedConnectionCeiling } from '../max-connections.js';
+import { marketDataFeedRefuse, writeMarketDataFeedRefuse } from '../gateway-policy.js';
 import type { MuxGateway } from '../mux/gateway.js';
 import { PER_IP_CAP_UNSET, type PerIpAdmission } from '../per-ip.js';
 import { publicCallerIp } from '../private/caller-ip.js';
@@ -15,26 +13,6 @@ import { PRIVATE_STREAM_PATH } from '../private/gateway.js';
 import type { TradeHub } from '../trade/hub.js';
 
 const MARKET_ID = /^[A-Za-z0-9._:-]{1,64}$/;
-
-const NATIVE_L3_PROBE_EXPIRED = Symbol('native-l3-probe-expired');
-
-function nativeL3ProbeBoundMs(configured: number | undefined, heartbeatMs: number): number {
-  if (typeof configured === 'number' && Number.isInteger(configured) && configured >= 1) return configured;
-  return heartbeatMs;
-}
-
-function probeWithinBound(probe: Promise<NativeL3Probe>, boundMs: number): Promise<NativeL3Probe | typeof NATIVE_L3_PROBE_EXPIRED> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<typeof NATIVE_L3_PROBE_EXPIRED>((resolve) => {
-    timer = setTimeout(() => resolve(NATIVE_L3_PROBE_EXPIRED), boundMs);
-    timer.unref?.();
-  });
-  const finished = probe.finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
-  void finished.catch(() => undefined);
-  return Promise.race([finished, expired]);
-}
 
 export const STREAM_PATH = '/stream';
 
@@ -48,8 +26,6 @@ export interface WebSocketGatewayOptions {
   readonly heartbeatMs: number;
   readonly log: HubLogger;
   readonly enabled: () => boolean;
-  readonly l3Hub?: NativeL3Hub;
-  readonly l3ProbeBoundMs?: number;
   readonly mux?: MuxGateway;
   readonly admitNewConnection?: () => boolean;
   readonly admitAddress?: (address: string | null) => PerIpAdmission;
@@ -107,8 +83,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     heartbeatMs,
     log,
     enabled,
-    l3Hub,
-    l3ProbeBoundMs,
     mux,
     admitNewConnection,
     admitAddress,
@@ -123,36 +97,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
   });
 
   const alive = new WeakSet<WebSocket>();
-  let closed = false;
-  let l3ProbesInFlight = 0;
-
-  const dropRaw = (socket: Duplex): void => {
-    try {
-      socket.destroy();
-    } catch {}
-  };
-
-  const refuseNativeL3AtCapacity = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    if (closed) {
-      dropRaw(socket);
-      return;
-    }
-    wss.handleUpgrade(request, socket, head, (ws) => {
-      if (closed) {
-        try {
-          ws.terminate();
-        } catch {}
-        return;
-      }
-      try {
-        sinkFor(ws).close(CLOSE_TRY_LATER, resolveWsCopy(WS_COPY.atCapacity));
-      } catch {
-        try {
-          ws.terminate();
-        } catch {}
-      }
-    });
-  };
 
   const onUpgrade = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
     let url: URL;
@@ -186,65 +130,10 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     const marketId = url.searchParams.get('market');
     if (!marketId || !MARKET_ID.test(marketId)) return reject(socket, 400, 'Bad Request');
 
-    const feedRefuse = marketDataFeedRefuse(url.searchParams, { allowNativeL3: true });
+    const feedRefuse = marketDataFeedRefuse(url.searchParams);
     if (feedRefuse) return writeMarketDataFeedRefuse(socket, feedRefuse);
 
     if (admitNewConnection && !admitNewConnection()) return reject(socket, 429, 'Too Many Requests');
-
-    if (isNativeL3Ask(url.searchParams)) {
-      if (!l3Hub) return writeMarketDataFeedRefuse(socket, DEPTH_L3_UNAVAILABLE);
-      const nativeL3 = l3Hub;
-      void (async () => {
-        let counted = false;
-        try {
-          const ceiling = nativeL3.maxConnections;
-          if (isPublishedConnectionCeiling(ceiling) && nativeL3.connections + l3ProbesInFlight >= ceiling) {
-            refuseNativeL3AtCapacity(request, socket, head);
-            return;
-          }
-          if (isPublishedConnectionCeiling(ceiling)) {
-            l3ProbesInFlight += 1;
-            counted = true;
-          }
-          const probe = await probeWithinBound(nativeL3.probe(marketId), nativeL3ProbeBoundMs(l3ProbeBoundMs, heartbeatMs));
-          if (closed || probe === NATIVE_L3_PROBE_EXPIRED) {
-            dropRaw(socket);
-            return;
-          }
-          if (probe === 'unavailable') return writeMarketDataFeedRefuse(socket, DEPTH_L3_UNAVAILABLE);
-          wss.handleUpgrade(request, socket, head, (ws) => {
-            if (closed) {
-              try {
-                ws.terminate();
-              } catch {}
-              return;
-            }
-            const detach = nativeL3.attach(marketId, sinkFor(ws));
-            if (!detach) {
-              try {
-                ws.terminate();
-              } catch {}
-              return;
-            }
-            alive.add(ws);
-            ws.on('pong', () => alive.add(ws));
-            ws.on('message', () => undefined);
-            ws.on('error', () => ws.terminate());
-            ws.on('close', detach);
-          });
-        } finally {
-          if (counted) l3ProbesInFlight -= 1;
-        }
-      })().catch((err: unknown) => {
-        log.warn({ err: String(err), marketId }, 'ws: native L3 upgrade failed');
-        try {
-          writeMarketDataFeedRefuse(socket, DEPTH_L3_UNAVAILABLE);
-        } catch {
-          socket.destroy();
-        }
-      });
-      return;
-    }
 
     const channel = parseChannel(url.searchParams.get('channel'));
     if (channel === null) return reject(socket, 400, 'Bad Request');
@@ -292,13 +181,11 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       return wss.clients.size;
     },
     async close(reason: string) {
-      closed = true;
       clearInterval(heartbeat);
       server.off('upgrade', onUpgrade);
       const copy = resolveWsCopy(reason);
       hub.closeAll(CLOSE_GOING_AWAY, copy);
       tradeHub.closeAll(CLOSE_GOING_AWAY, copy);
-      l3Hub?.closeAll(CLOSE_GOING_AWAY, copy);
       await mux?.close(copy);
       for (const ws of wss.clients) ws.close(CLOSE_GOING_AWAY, closeReason(copy));
       await new Promise<void>((resolve) => wss.close(() => resolve()));

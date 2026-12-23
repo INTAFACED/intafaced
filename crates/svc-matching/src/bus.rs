@@ -14,7 +14,6 @@ pub fn subject_of(name: &str) -> Option<&'static str> {
         "orderFilled" => Some("intafaced.matching.order.filled"),
         "orderCancelled" => Some("intafaced.matching.order.cancelled"),
         "orderTriggered" => Some("intafaced.matching.order.triggered"),
-        "spreadFilled" => Some("intafaced.matching.spread.filled"),
         _ => None,
     }
 }

@@ -79,7 +79,7 @@ function flagOn(params: URLSearchParams, key: string): boolean {
   return params.getAll(key).includes('1');
 }
 
-export function isNativeL3Ask(params: URLSearchParams): boolean {
+function isNativeL3Ask(params: URLSearchParams): boolean {
   const levelKeys = ['level', 'book', 'dataLevel', 'data_level'] as const;
   return (
     anyAlias(params, ['channel'], (value) => NATIVE_L3_TOKENS.has(value)) ||
@@ -121,17 +121,10 @@ function isDepthPushAsk(params: URLSearchParams): boolean {
   );
 }
 
-export function marketDataFeedRefuse(
-  params: URLSearchParams,
-  opts: { readonly allowNativeL3?: boolean } = {},
-): MarketDataFeedRefuseCode | null {
+export function marketDataFeedRefuse(params: URLSearchParams): MarketDataFeedRefuseCode | null {
   if (isQueueProbabilityAsk(params)) return DEPTH_L3_UNAVAILABLE;
   if (isDepthPushAsk(params)) return DEPTH_PUSH_UNAVAILABLE;
-  if (isNativeL3Ask(params)) {
-    if (!opts.allowNativeL3) return DEPTH_L3_UNAVAILABLE;
-    if (isBinaryAsk(params)) return DEPTH_BINARY_UNAVAILABLE;
-    return null;
-  }
+  if (isNativeL3Ask(params)) return DEPTH_L3_UNAVAILABLE;
   if (isBinaryAsk(params)) return DEPTH_BINARY_UNAVAILABLE;
   return null;
 }
@@ -141,7 +134,7 @@ function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
     return 'matching native L3 is unavailable; L2 depth is not L3';
   }
   if (code === DEPTH_PUSH_UNAVAILABLE) {
-    return 'depth and native L3 are polled from matching HTTP; poll is not push';
+    return 'depth is polled from matching HTTP; poll is not push';
   }
   return 'binary/SBE feed does not exist; JSON depth is not binary';
 }
@@ -201,18 +194,6 @@ export const DROP_COPY_GAP = 'drop_copy.gap' as const;
 
 const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
 
-const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
-
-const GATEWAY_COD_REFUSE_CODES = [
-  'cod.malformed',
-  COD_LEASE_RANGE_UNCONFIGURED,
-  'cod.write_required',
-  'cod.excluded_classes_unconfigured',
-  'cod.scope_unsupported',
-  'cod.ttl_out_of_range',
-  'cod.unarmed',
-] as const;
-
 export function describeGatewayPolicy() {
   return {
     emptyBookStaysEmpty: true as const,
@@ -220,15 +201,13 @@ export function describeGatewayPolicy() {
     noFakeDepth: true as const,
     noSynthesizeL3FromL2: true as const,
     noPretendJsonIsBinary: true as const,
-    l3FeedPublished: true as const,
+    l3FeedPublished: false as const,
     binaryFeedPublished: false as const,
     depthTransport: DEPTH_TRANSPORT_POLL,
-    l3Transport: DEPTH_TRANSPORT_POLL,
     tradesTransport: TRADES_TRANSPORT_PUSH,
     privateTransport: TRADES_TRANSPORT_PUSH,
     dropCopyTransport: TRADES_TRANSPORT_PUSH,
     depthPush: false as const,
-    l3Push: false as const,
     noInventMid: true as const,
     noSeedFillsAsLiveTape: true as const,
     engineDownNamesUnavailable: true as const,
@@ -240,13 +219,9 @@ export function describeGatewayPolicy() {
     dropCopyIndependentOfTradingSession: true as const,
     dropCopyReadOnly: true as const,
     dropCopyReplayDurable: false as const,
-    cancelOnDisconnectLease: true as const,
-    codClientClockIgnored: true as const,
-    codInventedMassSuccess: false as const,
     refuseCodes: [...GATEWAY_DEPTH_REFUSE_CODES],
     privateRefuseCodes: [...GATEWAY_PRIVATE_REFUSE_CODES],
     dropCopyRefuseCodes: [...GATEWAY_DROP_COPY_REFUSE_CODES],
-    codRefuseCodes: [...GATEWAY_COD_REFUSE_CODES],
     inventsQuietMarket: false as const,
     inventsFuturesPositions: false as const,
   };

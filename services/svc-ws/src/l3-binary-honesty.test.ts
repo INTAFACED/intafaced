@@ -123,7 +123,6 @@ describe('L3 / binary subscribe honesty', () => {
       hub,
       tradeHub,
       privateHub,
-      source,
       depthLimit: 50,
       serviceName: 'svc-ws-test',
       upstream: 'http://matching.test',

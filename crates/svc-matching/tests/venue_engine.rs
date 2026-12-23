@@ -65,7 +65,6 @@ fn engine_on(journal: MemoryJournal, clocked: bool) -> MatchingEngine {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -870,7 +869,7 @@ mod prelaunch {
         sw(&mut engine, Switch::Prelaunch, MARKET, &ops12());
         let before = jlen(&engine);
 
-        let result = engine.mass_cancel(MARKET, "desk", None, None).unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", None).unwrap();
 
         assert!(result.accepted);
         assert!(result.cancellations.is_empty());
