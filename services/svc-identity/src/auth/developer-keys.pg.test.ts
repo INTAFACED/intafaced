@@ -567,6 +567,39 @@ if (!available) {
       expect(await keysOf(s.userId)).toHaveLength(2);
     });
 
+    // Catches: a replacement that may do more than the key it replaces: from any address, without signing, past its end date or on the main account; or a dead key brought back.
+    it('a replacement keeps every limit of the key it replaces, and a dead key gets none', async () => {
+      const s = await register();
+      const c = await caller(s);
+      const passkey = [{ credentialId: 'cred-1', publicKey: 'pk', counter: 0, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }];
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json(passkey)}`;
+      const limited = { ips: ['203.0.113.7'], expiresAt: '2099-01-01T00:00:00.000Z' };
+      const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1', limited), factorProof: await proof(s) });
+      const [sub] = await db.sql<Array<{ id: string }>>`
+        INSERT INTO sub_accounts (parent_user_id, label) VALUES (${s.userId}, 'TEST desk') RETURNING id`;
+      await db.sql`
+        UPDATE api_keys SET require_signature = true, kind = 'agent', account_id = ${sub!.id} WHERE id = ${made.record.id}`;
+      const limits = async (id: string) =>
+        (
+          await db.sql`
+            SELECT scopes, ip_allowlist, expires_at, require_signature, kind, account_id, product_scopes FROM api_keys WHERE id = ${id}`
+        )[0];
+      const before = await limits(made.record.id);
+      const done = await c.developerKeys.rotate({
+        keyId: made.record.id,
+        overlapSeconds: 0,
+        factorProof: await proof(s, made.record.id),
+      });
+      expect(await limits(done.record.id)).toEqual(before);
+      expect(done.signingSecret).toEqual(expect.any(String));
+
+      const ended = done.record.id;
+      await db.sql`UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE id = ${ended}`;
+      await expect(c.developerKeys.rotate({ keyId: ended, overlapSeconds: 0, factorProof: await proof(s, ended) })).rejects.toMatchObject({
+        message: expect.stringContaining('[identity.key_not_live]'),
+      });
+    });
+
     it('lets only one of two creates racing for the last place through', async () => {
       const s = await register();
       const c = await caller(s);
