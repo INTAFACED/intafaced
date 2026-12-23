@@ -1,0 +1,31 @@
+name: Desk checks (temporary)
+on:
+  push:
+    branches: [tmp/desk-checks-5207]
+permissions:
+  contents: read
+jobs:
+  again:
+    name: ${{ matrix.what }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [KEYSNOW, KEYSFIXED, ORDERSNOW, ORDERSFIXED]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@intafaced/customer^...
+      - timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - env:
+          TIMES: ${{ startsWith(matrix.what, 'KEYS') && 50 || 18 }}
+          WHAT: ${{ matrix.what }}
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --grep "$WHAT" --repeat-each "$TIMES"
