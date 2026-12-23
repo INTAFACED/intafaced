@@ -99,7 +99,7 @@ export function VenueDeposit(props: {
   const gas = gasToken(route.chainId);
   const shown = (r: Read, symbol: string) => (r.known ? `${plainDecimal(r.amount)} ${symbol}` : t('notKnown'));
   const listed = routes.resource.status === 'ready' ? routes.resource.data.value : [];
-  const asset = another ? another.asked : (picked ?? route.asset);
+  const asset = another ? another.asked && namedAsset(another.asked, route, listed) : (picked ?? route.asset);
   const found = asset === null ? null : assetWay(asset, route, listed);
   // An unread list never says that the venue publishes no route.
   const way = found?.kind === 'not_offered' && routes.resource.status !== 'ready' ? null : found;
@@ -294,7 +294,7 @@ export function VenueDeposit(props: {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (another.typed.trim()) setAnother({ ...another, asked: namedAsset(another.typed, route, listed) });
+                if (another.typed.trim()) setAnother({ ...another, asked: another.typed.trim() });
               }}
             >
               <Field
@@ -309,7 +309,7 @@ export function VenueDeposit(props: {
               </Button>
             </form>
           ) : null}
-          {asset !== null && !way && routes.resource.status === 'loading' ? <p role="status">{t('loading')}</p> : null}
+          {routes.resource.status === 'loading' ? <p role="status">{t('routesLoading')}</p> : null}
           {routes.resource.status === 'failed' ? (
             <p role="alert">{t('routesUnread', { message: routes.resource.failure.message })}</p>
           ) : null}

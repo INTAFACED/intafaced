@@ -133,9 +133,8 @@ export function depositable(route: VenueDepositRoute, routes: readonly VenueAsse
 
 /** The venue's own spelling of an asset name a person typed, or what they typed when the venue lists no such asset. */
 export function namedAsset(typed: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): string {
-  const name = typed.trim();
   const names = [route.asset, ...routes.map((r) => r.asset)];
-  return names.find((n) => n === name) ?? names.find((n) => n.toLowerCase() === name.toLowerCase()) ?? name;
+  return names.find((n) => n === typed) ?? names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
 }
 
 export function assetWay(asset: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): AssetWay {
