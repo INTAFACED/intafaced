@@ -84,7 +84,7 @@ describe('a builder-deployed market', () => {
     expect(session?.getAttribute('data-state')).toBe('unknown');
     expect(text('venue-home-market')).toBe('not published by this venue');
     expect(text('venue-session-unknown')).toBe(
-      'TEST Venue publishes no home-market hours or session for xyz:XSTK, a market a HIP-3 deployer lists: it may trade while its home market is closed, priced under the deployer’s own rules.',
+      'TEST Venue publishes no home-market hours or session for XSTK, a market a HIP-3 deployer lists: it may trade while its home market is closed, priced under the deployer’s own rules.',
     );
   });
 
@@ -109,7 +109,7 @@ describe('a builder-deployed market', () => {
     expect(host.querySelector('[data-testid="venue-session"]')?.getAttribute('data-state')).toBe('closed');
     expect(text('venue-home-market')).toBe('TEST home exchange: closed, as the venue reports it');
     expect(text('venue-off-hours')).toBe(
-      'TEST Venue reports TEST home exchange closed: xyz:XSTK is in the venue’s off-hours mode. The venue’s own rule: TEST rule',
+      'TEST Venue reports TEST home exchange closed: XSTK is in the venue’s off-hours mode. The venue’s own rule: TEST rule',
     );
     expect(host.querySelector('[data-testid="venue-reopens"] time')?.getAttribute('datetime')).toBe('2026-12-03T14:30:00.000Z');
     expect(text('venue-reopens')).toBe(stamp('2026-12-03T14:30:00.000Z', 'device'));

@@ -10,6 +10,7 @@ import { useSendReview, type ReviewCheck, type ReviewRead } from '../venue/use-s
 import { keepsDraft, useDeskSigning, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
 import { OutcomeLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
+import { deskName } from '../venue/desk-name';
 
 type CloseVenue = ClosesOn['venue'];
 export interface HeldRow {
@@ -271,7 +272,12 @@ export function useCloseMany({
           <ul className="lt-rows" aria-label={t('closeAnswers')} data-testid={`${testId}-answers`}>
             {closing.map(({ id, venue: on, position, answer }) => (
               <li key={id} data-venue={on.id} data-symbol={position.symbol}>
-                {t('closeAllRow', { side: t(`side_${position.side}`), size: position.size, symbol: position.symbol, venue: on.name })}
+                {t('closeAllRow', {
+                  side: t(`side_${position.side}`),
+                  size: position.size,
+                  symbol: deskName(position.symbol),
+                  venue: on.name,
+                })}
                 {answer ? (
                   <OutcomeLine result={answer.result} owner={owner} venueId={on.id} approval={answer.toApproval ? {} : undefined} />
                 ) : null}

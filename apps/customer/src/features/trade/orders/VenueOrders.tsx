@@ -51,6 +51,7 @@ import { fromMarket } from './orders-records-math';
 import { ordersRecordsCopy } from './orders-records-copy';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
+import { deskName } from '../venue/desk-name';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -286,7 +287,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                     data-chosen={isChosen(id, records) || undefined}
                   >
                     <td data-cell="venue">{venueName || read.data?.venueId}</td>
-                    <td>{o.symbol}</td>
+                    <td>{deskName(o.symbol)}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
                     <td className="lt-num">{displayAmount(orderPrice(o))}</td>
@@ -505,7 +506,7 @@ function VenueHistory({ path, ctx, records }: { path: string; ctx: VenueRoomCont
                   >
                     <td>{time(placedAt)}</td>
                     <td data-cell="venue">{shownVenue}</td>
-                    <td>{o.symbol}</td>
+                    <td>{deskName(o.symbol)}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
                     <td className="lt-num">{displayAmount(orderPrice(o))}</td>
@@ -617,7 +618,7 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                   <tr key={`fill:${row.fill.fillId}`} data-fill={row.fill.fillId} data-client-order-id={row.fill.venueClientOrderId ?? ''}>
                     <td>{time(row.at)}</td>
                     <td data-cell="venue">{venueName || resource.data.venueId}</td>
-                    <td>{row.fill.symbol}</td>
+                    <td>{deskName(row.fill.symbol)}</td>
                     <td data-cell="kind">{t('kindTrade')}</td>
                     <td>{word(v, 'side', row.fill.side)}</td>
                     <td className="lt-num" data-cell="price">
@@ -649,7 +650,7 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                   <tr key={`liq:${row.part.partId}`} data-part={row.part.partId}>
                     <td>{time(row.at)}</td>
                     <td data-cell="venue">{venueName || resource.data.venueId}</td>
-                    <td>{row.symbol}</td>
+                    <td>{deskName(row.symbol)}</td>
                     <td data-cell="kind">{t('kindLiquidation')}</td>
                     <td>{word(v, 'side', row.side)}</td>
                     <td className="lt-num" data-cell="price">
@@ -806,7 +807,7 @@ function VenueOrderBody({
   return sheet(
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
-        {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
+        {t('detailHeading', { side: word(v, 'side', o.side), symbol: deskName(o.symbol) })}{' '}
         <span data-cell="status">{word(v, 'status', o.status)}</span>
       </h2>
       <dl className="orders-list" data-testid="venue-order-facts">

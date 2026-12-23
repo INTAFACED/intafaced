@@ -6,6 +6,7 @@ import { LostStops } from './LostStops';
 import type { CancelTerms, StopLost } from './stop-cover';
 import { venueProtectCopy } from './venue-protect-copy';
 import { coverage } from './venue-protect-logic';
+import { deskName } from '../../venue/desk-name';
 
 export type ReviewRow = readonly [line: string, label: string, value: string, data?: string];
 
@@ -59,7 +60,7 @@ export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAs
 function useWords(market: ReviewedMarket) {
   const { t } = venueProtectCopy.useCopy();
   const price = (value: string) => `${num.exact(value)} ${market.quoteAsset}`.trim();
-  const size = (value: string) => `${num.exact(value)} ${market.baseAsset}`;
+  const size = (value: string) => `${num.exact(value)} ${deskName(market.baseAsset)}`;
   const order = (side: 'buy' | 'sell', quantity: string) =>
     t('Review order value', { side: t(`order_side_${side}`), size: size(quantity) });
   const held = (position: VenuePosition | null): ReviewRow =>
@@ -115,7 +116,7 @@ export function ArmReview<A>({
     <SendReviewSheet
       review={review}
       testId="protect-arm-review"
-      title={t('Arm review title', { kind: t(`kind_${request.kind}`), symbol: market.symbol })}
+      title={t('Arm review title', { kind: t(`kind_${request.kind}`), symbol: deskName(market.symbol) })}
       confirmLabel={t('Arm confirm')}
       asOf={shown.readAt}
       note={note}
@@ -144,7 +145,7 @@ export function MoveReview<A>({ review, shown, market }: { review: SendReview<A,
     <SendReviewSheet
       review={review}
       testId="protect-move-review"
-      title={t('Move review title', { kind: t(`kind_${p.kind}`), symbol: market.symbol })}
+      title={t('Move review title', { kind: t(`kind_${p.kind}`), symbol: deskName(market.symbol) })}
       confirmLabel={t('Move confirm')}
       asOf={shown.readAt}
       note={t('Move review note')}
@@ -169,13 +170,13 @@ export function DropReview<A>({ review, shown, market }: { review: SendReview<A,
     <SendReviewSheet
       review={review}
       testId="protect-cancel-review"
-      title={t('Cancel review title', { kind: t(`kind_${p.kind}`).toLowerCase(), symbol: market.symbol })}
+      title={t('Cancel review title', { kind: t(`kind_${p.kind}`).toLowerCase(), symbol: deskName(market.symbol) })}
       backLabel={t('Keep order')}
       confirmLabel={t('Cancel confirm')}
       asOf={shown.readAt}
       signedBy={signerWhere(p.restsOn)}
     >
-      <LostStops lost={lost} unitOf={() => market.baseAsset} />
+      <LostStops lost={lost} unitOf={() => deskName(market.baseAsset)} />
       <ReviewRows rows={rows} />
     </SendReviewSheet>
   );
@@ -197,7 +198,7 @@ export function RevokeReview<A>({ review, shown }: { review: SendReview<A, Revok
       <ReviewRows
         rows={shown.ends.map((p) => [
           p.id,
-          `${t(`kind_${p.kind}`)} ${p.symbol}`,
+          `${t(`kind_${p.kind}`)} ${deskName(p.symbol)}`,
           t('Review order value', { side: t(`order_side_${p.side}`), size: num.exact(p.quantity) }),
           p.quantity,
         ])}

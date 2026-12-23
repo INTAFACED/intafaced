@@ -8,6 +8,7 @@ import { dates } from '../../../data';
 import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
 import { journalTradesCopy } from './journal-trades-copy';
+import { deskName } from '../venue/desk-name';
 
 type T = ReturnType<typeof journalTradesCopy.useCopy>['t'];
 type Excursion = NonNullable<JournalTrade['excursion']['mae']>;
@@ -208,7 +209,7 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
       <h3 className="lt-heading">
         {t('Journal trade title', {
           side: trade.side === 'long' ? t('Journal long') : t('Journal short'),
-          symbol: trade.symbol,
+          symbol: deskName(trade.symbol),
         })}{' '}
       </h3>
       <div className="lt-row">

@@ -43,6 +43,7 @@ import {
 } from './workspace';
 import { Button, Radio } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
+import { deskName } from '../../venue/desk-name';
 
 const DRAG_TYPE = 'text/x-intafaced-desk-widget';
 const KEY_PREFIX = 'intafaced.desk.layout.v1';
@@ -330,7 +331,7 @@ export function DeskLayoutMenu({
                     <li key={layout.id} className="lt-row" data-layout-id={layout.id}>
                       <span className="lt-strong">{layout.name}</span>{' '}
                       {layout.id === saved.value.active ? <span className="lt-label">{l('In use')}</span> : null}{' '}
-                      <span className="lt-note">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
+                      <span className="lt-note">{l('Layout facts', { symbol: deskName(layout.symbol), interval: layout.interval })}</span>{' '}
                       <span className="lt-row">
                         <Button
                           tone="bare"
@@ -436,7 +437,7 @@ export function DeskLayoutMenu({
                     {saved.value.deleted.map((layout) => (
                       <li key={layout.id} className="lt-row" data-deleted-id={layout.id}>
                         <span className="lt-strong">{layout.name}</span>{' '}
-                        <span className="lt-note">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
+                        <span className="lt-note">{l('Layout facts', { symbol: deskName(layout.symbol), interval: layout.interval })}</span>{' '}
                         <span className="lt-row">
                           <Button
                             tone="bare"

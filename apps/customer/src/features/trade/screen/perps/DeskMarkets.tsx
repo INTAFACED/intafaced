@@ -67,6 +67,7 @@ import {
 } from './markets-logic';
 import type { DeskKind } from './layouts';
 import './markets.css';
+import { deskName } from '../../venue/desk-name';
 
 type Lists = ReturnType<typeof useWatchlists>;
 type Notice = { text: string; undo?: Parameters<Lists['commit']>[0]; show?: string };
@@ -233,7 +234,7 @@ export function DeskMarkets({
       choose(symbol);
       setRecent(rememberRecent(symbol));
     } else if (row.kind !== 'unlisted') navigate(deskPathOf(row.kind, symbol));
-    else setNotice({ text: t('Not listed', { symbol, venue }) });
+    else setNotice({ text: t('Not listed', { symbol: deskName(symbol), venue }) });
   };
 
   const save = async (update: Parameters<Lists['commit']>[0], done: Notice | null = null) => {
@@ -249,7 +250,7 @@ export function DeskMarkets({
     const was = placeOf(from, symbol);
     if (!was) return;
     void save((latest) => removeSymbol(latest, from.id, symbol), {
-      text: t('Removed symbol', { symbol, list: from.name }),
+      text: t('Removed symbol', { symbol: deskName(symbol), list: from.name }),
       undo: (latest) => putSymbolBack(latest, from.id, symbol, was),
     });
   };
@@ -258,7 +259,7 @@ export function DeskMarkets({
     if (!ownOrder) return setNotice({ text: t('Sorted, not moved', { list: shown.name }) });
     const to = symbols.indexOf(symbol) + by;
     if (to < 0 || to >= symbols.length) return;
-    say(t('Moved to', { symbol, place: String(to + 1), count: String(symbols.length) }));
+    say(t('Moved to', { symbol: deskName(symbol), place: String(to + 1), count: String(symbols.length) }));
     void save((latest) => moveSymbol(latest, shown.id, symbol, by));
   };
   const placeAt = (symbol: string, target: string, after: boolean) => {
@@ -706,13 +707,25 @@ function RowKeys({
     <span className="pdm-row-keys" data-lit-keys={summit ? 'watchlist' : undefined}>
       {own ? (
         <>
-          <Button tone="quiet" size="sm" disabled={!own.up} aria-label={t('Move up', { symbol })} onClick={() => own.move(-1)}>
+          <Button
+            tone="quiet"
+            size="sm"
+            disabled={!own.up}
+            aria-label={t('Move up', { symbol: deskName(symbol) })}
+            onClick={() => own.move(-1)}
+          >
             <ArrowUp aria-hidden="true" />
           </Button>
-          <Button tone="quiet" size="sm" disabled={!own.down} aria-label={t('Move down', { symbol })} onClick={() => own.move(1)}>
+          <Button
+            tone="quiet"
+            size="sm"
+            disabled={!own.down}
+            aria-label={t('Move down', { symbol: deskName(symbol) })}
+            onClick={() => own.move(1)}
+          >
             <ArrowDown aria-hidden="true" />
           </Button>
-          <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol, list: own.list })} onClick={own.remove}>
+          <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol: deskName(symbol), list: own.list })} onClick={own.remove}>
             <X aria-hidden="true" />
           </Button>
         </>
@@ -721,7 +734,7 @@ function RowKeys({
         tone="quiet"
         size="sm"
         align="end"
-        triggerLabel={t('Row menu', { symbol })}
+        triggerLabel={t('Row menu', { symbol: deskName(symbol) })}
         label={<DeskIcon name="kebab" />}
         testId="perps-watchlist-row-menu"
         items={menu}

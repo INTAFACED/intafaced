@@ -6,6 +6,7 @@ import { useResource } from '../../../../../shared/resource';
 import { readDeskQuotes, watchDeskQuotes, type DeskQuotesBackend } from './desk-quotes-adapter';
 import { deskQuotesCopy } from './desk-quotes-copy';
 import { changePct, liveReducer, quoteRows } from './desk-quotes-state';
+import { deskName } from '../../../venue/desk-name';
 
 const SNAPSHOT_MS = 30_000;
 const DASH = '–';
@@ -46,7 +47,7 @@ export function DeskQuotes({ symbols, backend }: { readonly symbols: readonly st
           {rows.map((row) => (
             <tr key={row.symbol} data-symbol={row.symbol} data-live={row.live ? 'yes' : 'no'}>
               <th scope="row">
-                {row.symbol}
+                {deskName(row.symbol)}
                 {row.live ? null : <span className="sr-only"> {t('Delayed')}</span>}
                 {row.halted ? <span> {t('Halted')}</span> : null}
               </th>

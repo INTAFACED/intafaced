@@ -10,6 +10,7 @@ import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-l
 import { onDesk, signedText } from './signed';
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
+import { deskName } from '../../venue/desk-name';
 
 export function VenueCalculator({
   market,
@@ -134,7 +135,7 @@ export function VenueCalculator({
               setSize(v);
               touch();
             }}
-            unit={market.baseAsset}
+            unit={deskName(market.baseAsset)}
           />
           <DecimalInput
             label={t('Entry price')}
@@ -224,13 +225,13 @@ export function VenueCalculator({
                     venue: venueName,
                     tier: String(shown.result.leverageWarning.tier),
                     maxLeverage: shown.result.leverageWarning.maxLeverage,
-                    symbol: market.symbol,
+                    symbol: deskName(market.symbol),
                   })
                 : t('Leverage above market', {
                     leverage: leverage.trim(),
                     venue: venueName,
                     maxLeverage: shown.result.leverageWarning.maxLeverage,
-                    symbol: market.symbol,
+                    symbol: deskName(market.symbol),
                   })}
             </p>
           ) : null}

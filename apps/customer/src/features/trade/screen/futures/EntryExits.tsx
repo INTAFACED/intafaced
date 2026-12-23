@@ -6,6 +6,7 @@ import { useVenueApi } from '../../venue/VenueKit';
 import { useBalance } from './desk-view';
 import { RefusalAlert, useApproveProtectionAgent, type Refusal } from './VenueProtect';
 import { venueProtectCopy } from './venue-protect-copy';
+import { deskName } from '../../venue/desk-name';
 
 const READ_MS = 5_000;
 const AGENT_READ_MS = 15_000;
@@ -29,10 +30,14 @@ export function EntryExits({ owner }: { owner: string }) {
         return (
           <p key={e.id} role={e.status === 'failed' || bare ? 'alert' : 'status'}>
             {e.status === 'failed'
-              ? t('Entry exit failed', { symbol: e.symbol, kind, price, detail: e.failure ?? '' })
+              ? t('Entry exit failed', { symbol: deskName(e.symbol), kind, price, detail: e.failure ?? '' })
               : bare
-                ? t('Entry exit unprotected', { symbol: e.symbol, kind, unprotected: shown(e.unprotected) })
-                : t(e.venueHolds ? 'Entry exit held' : 'Entry exit waits', { symbol: e.symbol, kind: t(`kind_${e.kind}`), price })}
+                ? t('Entry exit unprotected', { symbol: deskName(e.symbol), kind, unprotected: shown(e.unprotected) })
+                : t(e.venueHolds ? 'Entry exit held' : 'Entry exit waits', {
+                    symbol: deskName(e.symbol),
+                    kind: t(`kind_${e.kind}`),
+                    price,
+                  })}
           </p>
         );
       })}
