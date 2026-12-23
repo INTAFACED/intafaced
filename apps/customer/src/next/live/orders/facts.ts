@@ -49,6 +49,14 @@ export interface Facts {
   readonly at: number;
 }
 
+/** The same moment with one market's price changed. */
+export const shifted = (f: Facts, price: string): Facts => ({
+  ...f,
+  market: { ...f.market, mark: { known: true, value: price } },
+  best: { symbol: f.market.symbol, bid: price, ask: price },
+  positions: f.positions.map((one) => (one.symbol === f.market.symbol ? { ...one, markPrice: price } : one)),
+});
+
 export const positionIn = (f: Facts): VenuePosition | null => f.positions.find((p) => p.symbol === f.market.symbol) ?? null;
 
 type Read = Pick<
