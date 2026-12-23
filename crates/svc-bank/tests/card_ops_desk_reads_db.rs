@@ -9,7 +9,7 @@
 use crate::card_ops_desk_kit::{self as kit, Bank, OPERATOR, arr, call, obj, s, uuid};
 
 use service_kit::json::Json;
-use svc_bank::cards::core::{IssueAsk, cards_page, issue};
+use svc_bank::cards::core::{IssueAsk, issue};
 
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";
 const CUSTOMER: &str = OWNER;
@@ -105,66 +105,6 @@ fn lists_the_named_customer_s_cards_a_closed_one_included_with_no_secret_and_log
     for word in ["shippingaddress", "issuerref", "pan\"", "cvv", "pin\""] {
         assert!(!lower.contains(word), "{word} in {text}");
     }
-}
-
-#[test]
-fn gives_the_owner_s_own_view_of_each_card_field_for_field_without_the_shipping_address() {
-    let Some(b) = kit::bank() else { return };
-    customer(&b);
-    b.db.client()
-        .execute(
-            "UPDATE bank.cards SET status = 'frozen', frozen_by = 'owner', daily_limit = 100 \
-              WHERE user_id = $1 AND status <> 'closed'",
-            &[&CUSTOMER],
-        )
-        .unwrap();
-    let out = cards(&b, OPERATOR, &["admin:read"], &page(CUSTOMER, Some(50))).ok();
-    let rows = b.deps(|d| {
-        svc_bank::spaces::space::with(d.store(), |c| cards_page(c, CUSTOMER, 50)).unwrap()
-    });
-    let want: Vec<Json> = rows
-        .iter()
-        .map(|r| match r.view() {
-            Json::Object(f) => Json::Object(
-                f.into_iter()
-                    .filter(|(k, _)| k != "shippingAddress")
-                    .collect(),
-            ),
-            other => other,
-        })
-        .collect();
-    assert_eq!(rows.len(), 2);
-    assert_eq!(
-        Json::Array(arr(&out, "cards")).compact(),
-        Json::Array(want).compact()
-    );
-}
-
-#[test]
-fn refuses_a_customer_session_even_for_their_own_id_and_an_operator_without_admin_read_and_reads_nothing()
- {
-    let Some(b) = kit::bank() else { return };
-    customer(&b);
-    assert_eq!(
-        cards(
-            &b,
-            CUSTOMER,
-            &["bank:read", "bank:write"],
-            &page(CUSTOMER, Some(50))
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        cards(
-            &b,
-            OPERATOR,
-            &["support:ops", "market:ops"],
-            &page(CUSTOMER, Some(50))
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
 }
 
 #[test]

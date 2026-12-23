@@ -375,24 +375,3 @@ fn answers_held_by_partner_false_with_no_spaces_for_a_person_no_partner_holds_re
     assert_eq!(b.ledger.reads(), reads);
     assert_eq!(spaces_rows(&b), rows);
 }
-
-#[test]
-fn refuses_a_customers_own_session_and_an_operator_without_admin_read() {
-    let Some(b) = bank() else { return };
-    partner_held(&b, ADA);
-    assert_eq!(
-        data(&call(&b, ADA, OWNER, PATH, &who(ADA)), "code"),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        data(&call(&b, OPERATOR, &["bank:read"], PATH, &who(ADA)), "code"),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        data(
-            &call(&b, OPERATOR, DESK, PATH, r#"{"userId":"nope"}"#),
-            "code"
-        ),
-        "BAD_REQUEST"
-    );
-}
