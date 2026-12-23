@@ -226,13 +226,20 @@ describe('what a futures account held then (#16812)', () => {
   const BTC_PERP: VenueMarketSides = { symbol: 'BTC-PERP', kind: 'perpetual', baseAsset: 'BTC', quoteAsset: 'USDC' };
   const NOW = '2026-12-23T07:00:00.000Z';
   const WEEK_AGO = '2026-12-16T07:00:00.000Z';
-  const trade = (fillId: string, side: 'buy' | 'sell', filledAt: string, realisedPnl: string | null, venueFee: string): VenueFill => ({
+  const trade = (
+    fillId: string,
+    side: 'buy' | 'sell',
+    filledAt: string,
+    realisedPnl: string | null,
+    venueFee: string,
+    { price = '90000', amount = '0.01' } = {},
+  ): VenueFill => ({
     fillId,
     venueClientOrderId: null,
     symbol: 'BTC-PERP',
     side,
-    price: '90000',
-    amount: '0.01',
+    price,
+    amount,
     role: 'taker',
     venueFee,
     builderFee: '0.1',
@@ -244,7 +251,7 @@ describe('what a futures account held then (#16812)', () => {
   const futures = (total: string): VenueBalance[] => [{ asset: 'USDC-PERP', free: total, locked: '0', total }];
   const lost = [
     trade('open', 'buy', '2026-12-20T08:00:00.000Z', null, '0.4'),
-    trade('close', 'sell', '2026-12-20T09:00:00.000Z', '-13', '0.4'),
+    trade('close', 'sell', '2026-12-20T09:00:00.000Z', '-13', '0.4', { price: '88700' }),
   ];
   const history = (over: Partial<VenueHistory> = {}): VenueHistory => ({
     arrivals: [gift('2026-12-19T08:00:00.000Z')],
@@ -289,10 +296,32 @@ describe('what a futures account held then (#16812)', () => {
 
   it('counts the result of a position open now, and is not known for a moment a position was open', () => {
     const open = history({ fills: [lost[0]!], funding: [] });
-    const now = { history: open, balances: futures('22.5'), positions: [{ symbol: 'BTC-PERP', unrealisedPnl: '-2' }] };
+    const position = { symbol: 'BTC-PERP', side: 'long' as const, size: '0.01', markPrice: '89800', unrealisedPnl: '-2' };
+    const now = { history: open, balances: futures('22.5'), positions: [position] };
     expect(held(now)).toEqual([{ assetId: 'USDC', startAmount: '0', endAmount: '22.5', change: '22.5' }]);
+    // The TEST venue keeps the result so far out of the balance.
+    expect(held({ ...now, balances: futures('24.5') })).toEqual([{ assetId: 'USDC', startAmount: '0', endAmount: '24.5', change: '24.5' }]);
     expect(held({ ...now, fromIso: '2026-12-22T07:00:00.000Z' })).toEqual([
       { assetId: 'USDC', startAmount: null, endAmount: '22.5', change: null },
+    ]);
+  });
+
+  // Catches: "Not known" for whoever got into a big position in parts: the venue rounds the average entry price it takes the result from.
+  // Prices as a beta tester traded them on 23 December, a thousand times the size: the result is 248.38, and the venue says 248.4.
+  it('stays known when the venue rounds the result of a trade', () => {
+    const big = history({
+      arrivals: [{ ...gift('2026-12-10T08:00:00.000Z'), amount: '1000' }],
+      fills: [
+        trade('in-1', 'buy', '2026-12-20T08:00:00.000Z', null, '10.7', { price: '46902', amount: '0.46' }),
+        trade('in-2', 'buy', '2026-12-20T08:00:00.000Z', null, '12.6', { price: '46905', amount: '0.54' }),
+        trade('out', 'sell', '2026-12-20T09:00:00.000Z', '248.4', '23.5', { price: '47152', amount: '1' }),
+      ],
+      funding: [],
+    });
+    const now = { history: big, balances: futures('1201.28') };
+    expect(held(now)).toEqual([{ assetId: 'USDC', startAmount: '1000', endAmount: '1201.28', change: '201.28' }]);
+    expect(held({ ...now, fromIso: '2026-12-22T07:00:00.000Z' })).toEqual([
+      { assetId: 'USDC', startAmount: '1201.28', endAmount: '1201.28', change: '0' },
     ]);
   });
 
