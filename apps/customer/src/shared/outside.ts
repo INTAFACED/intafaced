@@ -52,7 +52,7 @@ type Target = EventTarget | null | undefined;
 
 export function useEventListener<E extends Event = Event>(
   target: Target | RefObject<EventTarget | null>,
-  type: string,
+  type: string | readonly string[],
   handler: (event: E) => void,
   options?: boolean | AddEventListenerOptions,
 ): void {
@@ -63,8 +63,11 @@ export function useEventListener<E extends Event = Event>(
     const node = target && 'current' in target ? target.current : target;
     if (!node) return;
     const listener = (event: Event) => latest.current(event as E);
-    node.addEventListener(type, listener, { capture, passive });
-    return () => node.removeEventListener(type, listener, { capture });
+    const types = typeof type === 'string' ? [type] : type;
+    for (const one of types) node.addEventListener(one, listener, { capture, passive });
+    return () => {
+      for (const one of types) node.removeEventListener(one, listener, { capture });
+    };
   }, [target, type, capture, passive, latest]);
 }
 

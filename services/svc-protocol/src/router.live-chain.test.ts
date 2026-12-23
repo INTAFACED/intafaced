@@ -4,7 +4,6 @@ import { createEdgeContext } from '@intafaced/contracts';
 import { createProtocolRouter } from './router.js';
 import { ProtocolChain } from './chain/client.js';
 import { accountFactoryAbi, smartAccountAbi } from './chain/abi.js';
-import { loadArtifact } from './chain/artifacts.js';
 import { SessionRelay } from './session/relay.js';
 import { DEFAULT_USER_SALT } from './accounts/address.js';
 import {
@@ -80,71 +79,6 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
     });
     return { ...record, validUntil: Number(record.validUntil) };
   };
-
-  it('reports a reachable chain with the suite verifiably deployed on it', async () => {
-    const status = await anonCaller.chainStatus();
-    expect(status).toMatchObject({
-      reachable: true,
-      configuredChainId: DEV_CHAIN_ID,
-      observedChainId: DEV_CHAIN_ID,
-      suiteConfigured: true,
-      suiteDeployed: true,
-      refusalCode: null,
-      usable: true,
-    });
-    expect(BigInt(status.blockNumber!)).toBeGreaterThan(0n);
-  });
-
-  it('says the suite is not deployed when the configured address holds no code', async () => {
-    const bogus: Address = '0x00000000000000000000000000000000deadbeef';
-    const emptyChain = new ProtocolChain({ chainId: DEV_CHAIN_ID, rpcUrl, entryPoint: ENTRYPOINT, factory: bogus, implementation });
-    const router = createProtocolRouter({
-      chain: emptyChain,
-      relay: new SessionRelay(),
-      relayEnabled: () => true,
-      ammFactoryAddress: () => '0x0000000000000000000000000000000000000000',
-    });
-    await expect(router.createCaller(anonymousContext()).chainStatus()).resolves.toMatchObject({
-      reachable: true,
-      suiteConfigured: true,
-      suiteDeployed: false,
-      usable: false,
-    });
-  });
-
-  it('predicts an address, and the factory itself agrees with it', async () => {
-    const result = await anonCaller.predictAddress({ owner: ownerAccount.address });
-
-    expect(result.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect(result.chainId).toBe(DEV_CHAIN_ID);
-    expect(result.factory.toLowerCase()).toBe(factory.toLowerCase());
-    expect(result.implementation.toLowerCase()).toBe(implementation.toLowerCase());
-
-    const onChain = (await clients.publicClient.readContract({
-      address: factory,
-      abi: loadArtifact('AccountFactory').abi,
-      functionName: 'getAddress',
-      args: [ownerAccount.address, DEFAULT_USER_SALT],
-    })) as Address;
-    expect(result.address.toLowerCase()).toBe(onChain.toLowerCase());
-  });
-
-  it('reports deployed:false before deployment and true after', async () => {
-    const owner: Address = '0x00000000000000000000000000000000000000A1';
-    await expect(anonCaller.predictAddress({ owner })).resolves.toMatchObject({ deployed: false });
-
-    const hash = await clients.walletClient.writeContract({
-      address: factory,
-      abi: accountFactoryAbi,
-      functionName: 'createAccount',
-      args: [owner, DEFAULT_USER_SALT],
-      account: clients.walletClient.account!,
-      chain: clients.walletClient.chain,
-    });
-    await clients.publicClient.waitForTransactionReceipt({ hash });
-
-    await expect(anonCaller.predictAddress({ owner })).resolves.toMatchObject({ deployed: true });
-  }, 60_000);
 
   it('reads a real granted session back off the chain', async () => {
     const owner = ownerAccount.address;

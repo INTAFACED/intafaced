@@ -21,7 +21,7 @@ async function gate(page, address) {
 }
 
 // Catches: a hold that a real mouse cannot make or cannot take back, a row that moves away under it, and a worst price said below the panel's edge.
-test('holding Close 50% with the mouse sends one order that can only reduce, and sliding off sends nothing', async ({ page }) => {
+test('holding Close 50% with the mouse sends one order that can only reduce, and every way to back out sends nothing', async ({ page }) => {
   test.setTimeout(90_000);
   let world;
   await openDesk(page, 1440, 900, async () => {
@@ -58,6 +58,25 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
   fees.open();
   await feesTooLate;
   await expect(half).toBeEnabled();
+  expect(world.intents).toEqual([]);
+
+  for (const backOut of [
+    () => page.keyboard.press('Escape'),
+    () => page.mouse.wheel(0, 40),
+    () => page.mouse.down({ button: 'right' }).then(() => page.mouse.up({ button: 'right' })),
+  ]) {
+    const read = page.waitForResponse(FEES);
+    await half.hover();
+    await page.mouse.down();
+    await read;
+    prices.shut();
+    await expect(page.getByTestId('venue-close-holding')).toBeVisible();
+    await backOut();
+    await expect(close.getByTestId('venue-close-let-go')).toBeVisible();
+    prices.open();
+    await page.mouse.up();
+    await expect(review).toHaveCount(0);
+  }
   expect(world.intents).toEqual([]);
 
   const feesRead = page.waitForResponse(FEES);
