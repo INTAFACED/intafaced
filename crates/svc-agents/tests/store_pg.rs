@@ -104,6 +104,7 @@ const TABLES: &[&str] = &[
 fn the_binary_makes_the_whole_database_once_then_skips_it() {
     let Some(db) = TestDb::new() else { return };
     let ups: Vec<&str> = MIGRATIONS.ups().into_iter().map(|(n, _)| n).collect();
+    let steps = i64::try_from(ups.len()).unwrap();
 
     let (code, out) = db.binary();
     assert_eq!(code, 0, "{out}");
@@ -116,7 +117,7 @@ fn the_binary_makes_the_whole_database_once_then_skips_it() {
         ]
         .concat()
     );
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 1);
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), steps);
     assert_eq!(TABLES.len(), 72);
     for table in TABLES {
         assert!(
@@ -131,9 +132,9 @@ fn the_binary_makes_the_whole_database_once_then_skips_it() {
         out.lines()
             .filter(|l| l.ends_with("(already applied)"))
             .count(),
-        1
+        ups.len()
     );
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 1);
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), steps);
 }
 
 #[test]

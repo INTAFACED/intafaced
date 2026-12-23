@@ -71,7 +71,7 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
         "own.limits.set" => {
             let view = limits::set(
                 pool_of(d.store)?,
-                user,
+                &d.own.asked(ctx.principal, input),
                 id,
                 input.get("perCall").as_str(),
                 input.get("perSession").as_str(),
@@ -88,7 +88,7 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
         }
         "own.usageLimits.set" => usage_limits::set(
             pool_of(d.store)?,
-            user,
+            &d.own.asked(ctx.principal, input),
             id,
             &usage_limits::Wanted {
                 alert_at: input.get("alertAt").as_str(),
