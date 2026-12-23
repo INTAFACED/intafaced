@@ -1,5 +1,5 @@
 use crate::errors::{self, Failure};
-use crate::posting::recorded::{ALLOWLIST, CATALOG, KEY_REQUIRED, Repeat};
+use crate::posting::recorded::{ALLOWLIST, CATALOG, Repeat};
 use crate::posting::rules::{AccountRef, Direction, Entry, PostRequest};
 
 pub const RECIPE_REQUIRED: &str = "ledger.recipe_required";
@@ -60,16 +60,6 @@ fn two(r: &PostRequest) -> Option<(&Entry, &Entry)> {
     }
 }
 
-fn matches_fee_charge(r: &PostRequest) -> bool {
-    two(r).is_some_and(|(a, b)| {
-        a.direction == Direction::Credit
-            && a.account.owner_type == "user"
-            && a.account.kind == "available"
-            && b.direction == Direction::Debit
-            && is_house_fees(&b.account)
-    })
-}
-
 fn matches_fee_sweep(r: &PostRequest) -> bool {
     r.module == "token"
         && r.reason == "token.fee.swept"
@@ -78,17 +68,6 @@ fn matches_fee_sweep(r: &PostRequest) -> bool {
                 && is_house_fees(&a.account)
                 && b.direction == Direction::Debit
                 && is_rewards_engine(&b.account)
-        })
-}
-
-fn matches_reward_pay(r: &PostRequest) -> bool {
-    r.module == "token"
-        && two(r).is_some_and(|(a, b)| {
-            a.direction == Direction::Credit
-                && is_rewards_engine(&a.account)
-                && b.direction == Direction::Debit
-                && b.account.owner_type == "user"
-                && b.account.kind == "available"
         })
 }
 
@@ -120,12 +99,6 @@ fn catalog_recipe(r: &PostRequest) -> Option<&'static str> {
 
 pub fn recipe_candidates(r: &PostRequest) -> Vec<&'static str> {
     let mut found = Vec::new();
-    if matches_fee_charge(r) {
-        found.push("feeCharge");
-    }
-    if matches_reward_pay(r) {
-        found.push("rewardPay");
-    }
     if matches_fee_sweep(r) {
         found.push("sweepFeesToRewards");
     }
@@ -282,7 +255,6 @@ fn violation_message(v: &Violation) -> String {
 pub fn apply_binding(
     caller: &Caller,
     r: &PostRequest,
-    keys_configured: bool,
     claimed_names_bind: bool,
 ) -> (Vec<Violation>, Result<(), Failure>) {
     let judgment = judge(caller, r);
@@ -307,27 +279,6 @@ pub fn apply_binding(
     {
         let refused = Failure::ledger(v.code, violation_message(v));
         return (seen, Err(refused));
-    }
-    if let Caller::Legacy(claimed) = caller
-        && keys_configured
-        && recipe_candidates(r)
-            .iter()
-            .any(|c| KEY_REQUIRED.contains(c))
-    {
-        let v = Violation {
-            code: errors::CALLER_UNBOUND,
-            why: Why::Unbound,
-            service: claimed.clone(),
-            module: r.module.clone(),
-            recipe: None,
-        };
-        return (
-            seen,
-            Err(Failure::ledger(
-                errors::CALLER_UNBOUND,
-                violation_message(&v),
-            )),
-        );
     }
     (seen, Ok(()))
 }

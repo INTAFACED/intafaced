@@ -4,10 +4,10 @@ Open http://localhost:3210 for passkeys (bound to a hostname); http://127.0.0.1:
 
 ## Commands
 
-- `LOCAL_STACK_S2S=dual` needs a stopped stack; `keypair` is refused because `local:fund` and the seeds sign with the shared secret. With keys on, an operator's KYC review is refused (`auth.kyc_agent_refused`), so most journeys fail at step one.
+- `LOCAL_STACK_S2S=dual` needs a stopped stack; `keypair` is refused because `seed-own-record` signs with the shared secret. With keys on, an operator's KYC review is refused (`auth.kyc_agent_refused`), so most journeys fail at step one.
 - `LOCAL_STACK_STATE=<absolute path>` selects another state folder; use it for every later command.
 - One stack per checkout. An agent gets slots 0 and 1 only (`LOCAL_STACK_SLOT`), never on a Mac, and only for a change a person can see (`tooling/scripts/stack-rule.mjs`). One takes about 6.5 GB (`tooling/scripts/stack-slots.json`), so start them one after another.
-- `LOCAL_STACK_CUSTODY_LAYER=off` starts with `LEDGER_CUSTODY_LAYER` off (beta, launch-desk CI shards and the launch build, `docs/adr/2026-11-10-launch-money-model.md`). svc-ledger refuses to boot it off on a book holding a customer balance (`ledger.custody_layer_open_balances`): switch only onto a fresh database. Then `local:fund <person>` refuses (exit 3, `local_test.custody_layer_off`; the tools follow the switch recorded in `run/processes.json` (`local-test-stack.mjs custody`), not their own environment), the living test market does not start, the seed leaves out earn pools and loan products, and Edge's kill-state file is written once as an explicit all-on list (without it Edge halts every module).
+- INTAFACED holds no customer money, so a TEST person's money is at the TEST partner (`testPartner.fund`), on their TEST venue account or in their TEST wallet. Edge's kill-state file is written once as an explicit all-on list; without it Edge halts every module.
 - `/ws` has the owner's limits blank, so streams refuse by `ws.*_unset`.
 
 ## Check your own journey
@@ -30,7 +30,7 @@ Not started: DEX. A start with a new TEST chain empties the Indexer's rows first
 
 ## A fresh stack, or a cloud container (root)
 
-A wiped state folder trades only after these steps, in order (the journeys workflow runs the same); without the last, Earn and Loans show empty states:
+A wiped state folder trades only after these steps, in order (the journeys workflow runs the same); without the last, P2P has no payment method:
 
 ```sh
 pnpm local:stack
@@ -53,8 +53,8 @@ Screening: Edge refuses every `/api/*` call with `edge.screening_unset` (503) un
 
 **Local test founders:** `local_test_founder_a` and `_b`, credentials in `~/.intafaced/local-test-stack/founders.json`; not the Docker stack founders. A founder session carries extra scopes (`IDENTITY_FOUNDER_SESSION_SCOPES`), a LOCAL TEST grant; which founder holds which scope on a real stack is the owner's decision.
 
-Production refuses `local-test:` lifecycle records, any test sanctions list, `INTAFACED_SCREENING_FAIL_CLOSED=off`, `LOCAL_TEST_KMS` and `INTAFACED_TEST_BUSINESS_BLOCKS` outside `APP_ENV` dev or test (#4606/#4607/#4611); nothing yet refuses the other stand-ins (#4612). The LOCAL TEST trade values (`TRADE_MAX_*`, `TRADE_FEE_SCHEDULE`, slippage, spread, convert, cancel-all) are not owner decisions. Convert settles against house inventory: `pnpm local:fund house BTC 100`, `pnpm local:fund house USDT 5000000`.
+Production refuses `local-test:` lifecycle records, any test sanctions list, `INTAFACED_SCREENING_FAIL_CLOSED=off`, `LOCAL_TEST_KMS` and `INTAFACED_TEST_BUSINESS_BLOCKS` outside `APP_ENV` dev or test (#4606/#4607/#4611); nothing yet refuses the other stand-ins (#4612). The LOCAL TEST trade values (`TRADE_MAX_*`, `TRADE_FEE_SCHEDULE`, slippage, spread, convert, cancel-all) are not owner decisions.
 
 ## Local test content
 
-`local-test-seed.mjs apply|status|unseed` needs `LOCAL_TEST=1` and `APP_ENV` (if set) `dev` or `test`. `unseed` deletes no rows and reverses no ledger credits. Home content comes from `local-test-seed.mjs home`, not `apply`. The `seed` compose service exits 2 unless `APP_ENV` is `dev` or `test`; first generate `.env.tester.local` with `local-test-compose-env.mjs` (mode 600, git-ignored).
+`local-test-seed.mjs apply|status|unseed` needs `LOCAL_TEST=1` and `APP_ENV` (if set) `dev` or `test`. `unseed` deletes no rows. Home content comes from `local-test-seed.mjs home`, not `apply`. The `seed` compose service exits 2 unless `APP_ENV` is `dev` or `test`; first generate `.env.tester.local` with `local-test-compose-env.mjs` (mode 600, git-ignored).

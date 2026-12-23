@@ -700,7 +700,6 @@ pub fn from_env(env: &BTreeMap<String, String>) -> Result<Ports, String> {
             base: env_value(env, "LEDGER_URL")
                 .unwrap_or("http://localhost:4001")
                 .to_owned(),
-            post: None,
             signer,
             fetch: Box::new(UreqFetch::new()),
         },

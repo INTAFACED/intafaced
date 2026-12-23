@@ -88,8 +88,6 @@ services:
       - ${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}:${LOCAL_STACK_STATE:?LOCAL_STACK_STATE names the tester state folder}
 
   # The seed writes the founder vault and the TEST wallet into the state folder, so it runs as the folder's owner too.
-  # Its image adds svc-bank's binary to the app image (tooling/infra/tester-seed.Dockerfile), for the content seed's
-  # `svc-bank test-seed`.
   seed:
     image: intafaced/tester-seed:dev
     build:
@@ -98,11 +96,9 @@ services:
       target: seed
       additional_contexts:
         app: service:svc-identity
-        bank: service:svc-bank
         foundry: docker-image://ghcr.io/foundry-rs/foundry:v1.5.1
-    # The content seed opens svc-bank's TEST products and posts through the ledger; Home's seed funds founder a's TEST
-    # wallet on the TEST chain, pays into the TEST venue and files the inbox row and notice through svc-notify. All are
-    # up first. LOCAL_STACK_SLOT puts the TEST adapters on slot 3's loopback ports (local-test-facts.mjs slotPorts), clear
+    # Home's seed funds founder a's TEST wallet on the TEST chain, keeps their TEST balance at svc-bank's TEST partner,
+    # pays into the TEST venue and files the inbox row and notice through svc-notify. All are up first. LOCAL_STACK_SLOT puts the TEST adapters on slot 3's loopback ports (local-test-facts.mjs slotPorts), clear
     # of a `pnpm local:stack` in slot 0 on the same machine.
     depends_on:
       svc-bank:
@@ -146,7 +142,6 @@ services:
       target: seed
       additional_contexts:
         app: service:svc-identity
-        bank: service:svc-bank
         foundry: docker-image://ghcr.io/foundry-rs/foundry:v1.5.1
     container_name: intafaced-test-chain
     profiles: ['tester']

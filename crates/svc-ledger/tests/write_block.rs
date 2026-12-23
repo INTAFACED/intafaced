@@ -79,25 +79,23 @@ fn a_post_against_a_store_that_is_down_refuses_with_store_unavailable_not_an_unt
     let p = Posting::new(
         Arc::new(MemoryBus::default()),
         "svc-ledger".to_owned(),
-        true,
         EngineOptions {
             conflict: Conflict::Refuse,
             clock_skew_bound_ms: None,
             clock_ms: || 1_795_000_000_000,
         },
-        false,
         None,
     );
-    let deposit = json::parse(
-        r#"{"idempotencyKey":"deposit:test:write-block-1","module":"ledger","reason":"deposit.credited","entries":[{"account":{"ownerType":"treasury","ownerId":"rail:test","assetId":"USDT","kind":"available"},"direction":"credit","amount":"1"},{"account":{"ownerType":"user","ownerId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","assetId":"USDT","kind":"available"},"direction":"debit","amount":"1"}],"meta":{"rail":"test","railRef":"write-block-1"}}"#,
+    let own = json::parse(
+        r#"{"idempotencyKey":"fee-share:budget-fund:test-venue:write-block-1","module":"trade","reason":"trade.fee_share.budget_funded","entries":[{"account":{"ownerType":"house","ownerId":"fees:builder","assetId":"USDC","kind":"available"},"direction":"credit","amount":"1"},{"account":{"ownerType":"module","ownerId":"trade:fee-share-budget:test-venue","assetId":"USDC","kind":"available"},"direction":"debit","amount":"1"}],"meta":{"venueId":"test-venue","claimId":"write-block-1","claimKey":"builder-fee-payout:test-venue:write-block-1","claimAmount":"1"}}"#,
     )
     .unwrap();
     let refused = posting::post(
         &store,
         &p,
-        Some(&Caller::Legacy(Some("svc-wallet".to_owned()))),
+        Some(&Caller::Legacy(Some("svc-trade".to_owned()))),
         "dual",
-        &deposit,
+        &own,
         None,
     )
     .unwrap_err();

@@ -15,9 +15,11 @@ import {
   fileDurations,
   fileGaps,
   journeyFiles,
+  journeyIdOf,
   launchFiles,
   longestDurations,
   planShards,
+  readListedJourneyIds,
   sourceTitles,
   stepTime,
   targetFiles,
@@ -26,14 +28,13 @@ import {
   titleEstimates,
   withFileTime,
 } from './journey-shards.mjs';
-import { fileCustody, journeyIdOf, readListedJourneyIds } from './launch-custody.mjs';
 
 const MIN = 60_000;
 const planner = (...args) => spawnSync(process.execPath, ['tooling/scripts/journey-shards.mjs', ...args], { encoding: 'utf8' });
 const filesOf = (run) => JSON.parse(run.stdout).map((shard) => shard.split(' '));
 
 // Catches: a launch walk that no machine runs, so main and the beta go on without it.
-test('the plan main runs holds every launch walk exactly once, and no machine mixes the two custody switches', () => {
+test('the plan main runs holds every launch walk exactly once', () => {
   const listed = readListedJourneyIds();
   const launch = launchFiles(journeyFiles(JOURNEY_DIR), listed);
   assert.deepEqual(
@@ -46,7 +47,13 @@ test('the plan main runs holds every launch walk exactly once, and no machine mi
   const plan = filesOf(run);
   assert.deepEqual(plan.flat().sort(), [...launch].sort());
   assert.ok(plan.length <= MAX_SHARDS);
-  for (const files of plan) assert.equal(new Set(files.map((f) => fileCustody(f))).size, 1, files.join(' '));
+});
+
+test('a journey file names its journey; a part file names its journey too', () => {
+  assert.equal(journeyIdOf('J-cex-spot-10.pw.mjs'), 'J-cex-spot-10');
+  assert.equal(journeyIdOf('J-cex-spot-10-venue.pw.mjs'), 'J-cex-spot-10');
+  assert.equal(journeyIdOf('apps/customer/tests/real-app/J-identity-06-trusted.pw.mjs'), 'J-identity-06');
+  assert.equal(journeyIdOf('no-journey.pw.mjs'), null);
 });
 
 test('main runs the launch journeys and the walks of no single journey; the rest wait for their turn', () => {
@@ -54,17 +61,13 @@ test('main runs the launch journeys and the walks of no single journey; the rest
   assert.deepEqual(launchFiles(files, new Set(['J-a-1'])), ['J-a-1.pw.mjs', 'J-a-1-venue.pw.mjs', 'shared.pw.mjs']);
 });
 
-test('the walks of each machine end within the target, a longer file runs alone, and each custody switch is planned apart', () => {
+test('the walks of each machine end within the target, and a longer file runs alone', () => {
   const minutes = { a: 14, b: 4, c: 3, d: 3, e: 2, f: 2, g: 1, h: 5, i: 2 };
   const files = Object.keys(minutes);
-  const custody = (f) => (f === 'h' || f === 'i' ? 'on' : 'off');
-  const plan = planShards(files, new Map(files.map((f) => [f, minutes[f] * MIN])), 6 * MIN, custody);
+  const plan = planShards(files, new Map(files.map((f) => [f, minutes[f] * MIN])), 6 * MIN);
   assert.deepEqual(plan.flatMap((bin) => bin.files).sort(), files);
-  for (const { files: own, ms } of plan) {
-    assert.ok(ms <= 6 * MIN || own.length === 1, `${own} take ${ms / MIN} min`);
-    assert.equal(new Set(own.map(custody)).size, 1, own.join(' '));
-  }
-  assert.deepEqual(planShards(files, new Map(files.map((f) => [f, minutes[f] * MIN])), 6 * MIN, custody), plan, 'the same plan again');
+  for (const { files: own, ms } of plan) assert.ok(ms <= 6 * MIN || own.length === 1, `${own} take ${ms / MIN} min`);
+  assert.deepEqual(planShards(files, new Map(files.map((f) => [f, minutes[f] * MIN])), 6 * MIN), plan, 'the same plan again');
 });
 
 test('refuses a file name that would match other files as a glob', () => {

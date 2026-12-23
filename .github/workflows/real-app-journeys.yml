@@ -35,7 +35,6 @@ on:
       - 'tooling/scripts/local-test-*.mjs'
       - 'tooling/scripts/journey-world.mjs'
       - 'tooling/scripts/journey-shards.mjs'
-      - 'tooling/scripts/launch-custody.mjs'
       - 'tooling/ci/journey-shard.sh'
       - 'docs/roadmap/journeys.json'
       - '.github/actions/**'
@@ -354,10 +353,8 @@ jobs:
         run: |
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
-          custody=$(bash tooling/ci/journey-shard.sh custody "$files")
-          echo "stack $stack, custody $custody (tooling/scripts/launch-custody.mjs)"
+          echo "stack $stack"
           { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
-          echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser

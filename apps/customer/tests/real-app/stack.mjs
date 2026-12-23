@@ -543,12 +543,6 @@ export async function signUpUnchecked(page, ...people) {
   }
 }
 
-/** TEST funding through the real ledger; `ref` makes a replay of the same deposit. */
-export function fund(email, asset, amount, ref) {
-  const out = tool('local-test-stack.mjs', 'fund', email, asset, amount, ...(ref ? ['--ref', ref] : []));
-  return { out, tx: /ledger tx\s+(\S+)/.exec(out)?.[1], ref: /--ref\s+([A-Za-z0-9-]+)/.exec(out)?.[1] };
-}
-
 /** Waits `ms` on the real clock: the stack's own pace, which no event or door reports. */
 export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

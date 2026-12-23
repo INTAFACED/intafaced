@@ -10,7 +10,6 @@ import {
   ORIGIN,
   ROOT,
   api,
-  fund,
   json,
   mailedAnywhere,
   mailedCodes,
@@ -18,7 +17,6 @@ import {
   nextMailedCode,
   restartWith,
   signUpInBrowser,
-  toUnits,
 } from './stack.mjs';
 import { verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, nextCode, virtualAuthenticator } from './identity-factors.mjs';
@@ -393,36 +391,6 @@ function founders() {
   return founderSessions;
 }
 
-/**
- * What the ledger itself holds free for `userId` (its `available` accounts at `user:<id>`), in units per asset, read
- * at svc-ledger's operator account search with founder a's session (second factor) carrying `admin:treasury`. A
- * frozen owner cannot sign in, so their balances are read as an operator reads them.
- */
-async function ledgerFree(userId) {
-  const { ctx, sessions } = await founders();
-  const treasuryToken = await sessions.a.treasuryToken();
-  const res = await fetch(`${ctx.url('ledger')}/operator/accounts?prefix=${encodeURIComponent(`user:${userId}`)}`, {
-    headers: { authorization: `Bearer ${treasuryToken}` },
-  });
-  const text = await res.text();
-  expect(res.status, text).toBe(200);
-  const page = JSON.parse(text);
-  expect(page.nextCursor, 'one page holds every account of one owner').toBeNull();
-  const free = {};
-  for (const row of page.accounts) {
-    if (row.address !== `user:${userId}` || row.kind !== 'available') continue;
-    free[row.assetId] = (free[row.assetId] ?? 0n) + toUnits(row.balance);
-  }
-  return free;
-}
-
-/** The free balance per asset the customer's own API answers, in units. */
-async function apiFree(client) {
-  const out = {};
-  for (const [asset, b] of Object.entries(await client.balances())) out[asset] = toUnits(b.free);
-  return out;
-}
-
 /** One identity call as a member of Support (founder `a` or `b` of the local stack), answering its data or its refusal. */
 async function support(kind, procedure, input, founder = 'a') {
   const { ctx, sessions } = await founders();
@@ -621,8 +589,8 @@ test.describe('factor notices', () => {
 
 /**
  * #7 is served by two slices, one test each: RC-identity-07 (the owner sets recovery keys and names the account that
- * receives the balances) and RC-identity-08 (after a confirmed death notice, those keys claim the trading balances for
- * that account). The keys confirm with a passkey, so the steps run on the passkey origin. "People they trust" are the
+ * receives the balances) and RC-identity-08 (after a confirmed death notice, those keys open the claim for that account;
+ * our ledger holds no customer money, so the claim finds nothing to move). The keys confirm with a passkey, so the steps run on the passkey origin. "People they trust" are the
  * holders of the keys the owner makes; staff never hold one and are refused by every recovery door.
  */
 test.describe('recovery keys', () => {
@@ -681,13 +649,13 @@ test.describe('recovery keys', () => {
     await expect(card).toContainText('It no longer counts.');
   });
 
-  test(`${J} #7 (RC-identity-08) after a confirmed death notice, the keys claim the trading balances for the named account`, async ({
+  test(`${J} #7 (RC-identity-08) after a confirmed death notice, the account is frozen and only the named account's keys open the claim`, async ({
     page,
     browser,
   }) => {
     test.setTimeout(240_000);
     const { owner, heir, keys } = await setUpRecovery(page, browser);
-    // The heir is a fully verified customer, so the bank answers them; the owner holds TEST balances before they die.
+    // The heir is a fully verified customer, so the bank answers them.
     const heirSetup = await browser.newContext();
     const heirSetupPage = await heirSetup.newPage();
     await heirSetupPage.goto('/login');
@@ -697,11 +665,6 @@ test.describe('recovery keys', () => {
     await expect(heirSetupPage).not.toHaveURL(/\/login/);
     await verify(heirSetupPage, heir);
     await heirSetup.close();
-    const heirApi = await api(heir);
-    const heirBefore = await apiFree(heirApi);
-    const heirLedgerBefore = await ledgerFree(heirApi.userId);
-    expect(fund(owner.email, 'USDT', '125').tx).toBeTruthy();
-    expect(fund(owner.email, 'BTC', '0.02').tx).toBeTruthy();
     // Two staff confirm a death notice on the owner (RC-identity-02). Recording it changes nothing; without a second
     // person's approval it is not confirmed; with one, the account is frozen and nobody signs in to it.
     const found = await support('query', 'accountDirectory.search', { email: owner.email });
@@ -716,10 +679,6 @@ test.describe('recovery keys', () => {
     });
     expect(recorded.data, recorded.text).toMatchObject({ status: 'received', userId: ownerId });
     const { noticeId } = recorded.data;
-    // Before the claim, the ledger holds exactly the funded amounts free on the owner.
-    const ownerBefore = await ledgerFree(ownerId);
-    expect(ownerBefore.USDT).toBe(toUnits('125'));
-    expect(ownerBefore.BTC).toBe(toUnits('0.02'));
     const alone = await support('mutate', 'deathNotice.confirm', { noticeId, approvalId: 'apr-none' });
     expect(typed(alone), alone.text).toBe('identity.death_notice_approval_required');
     const { gates, ctx, sessions } = await founders();
@@ -738,7 +697,7 @@ test.describe('recovery keys', () => {
 
     // Staff never hold a key and every recovery door refuses them. Founder a's own signed-in session is staff: it holds
     // the desk scopes and the customer scopes those doors ask for, so only the staff check can refuse it. Each door is
-    // tried once and refused by its one typed code; then both sides' balances read exactly what they read before.
+    // tried once and refused by its one typed code.
     const staffToken = sessions.a.token;
     const staffScopes = JSON.parse(Buffer.from(staffToken.split('.')[1], 'base64url').toString('utf8')).scopes;
     expect(staffScopes, 'a founder desk scope makes this session staff').toEqual(expect.arrayContaining(['admin:read']));
@@ -801,13 +760,10 @@ test.describe('recovery keys', () => {
         const res = await ctx.edge[kind](service, procedure, input, staffToken);
         expect(typed(res), `${service} ${procedure}: ${res.text?.slice(0, 300)}`).toBe(code);
       }
-      expect(await ledgerFree(ownerId)).toEqual(ownerBefore);
-      expect(await ledgerFree(heirApi.userId)).toEqual(heirLedgerBefore);
-      expect(await apiFree(heirApi)).toEqual(heirBefore);
     });
 
-    // The heir opens the claim room from the bank, pastes the two keys, and the owner's free balances move to the
-    // heir's main account. The keys sign in the browser; staff hold none.
+    // The heir opens the claim room from the bank and pastes the two keys, which sign in the browser; staff hold none. Our
+    // ledger holds no customer money, so the page says there is nothing to move, before and after the claim.
     const heirContext = await browser.newContext();
     const heirPage = await heirContext.newPage();
     await heirPage.goto('/login');
@@ -820,42 +776,14 @@ test.describe('recovery keys', () => {
     await expect(heirPage.getByRole('heading', { name: 'Recovery claim', level: 1, exact: true })).toBeVisible();
     await expect(heirPage.getByText(`Account of @${owner.handle}`, { exact: true })).toBeVisible();
     await expect(heirPage.getByText('2 of their 2 live keys must sign.', { exact: true })).toBeVisible();
-    const moving = heirPage.getByTestId('recovery-sweepable');
-    await expect(moving).toContainText('125 USDT');
-    await expect(moving).toContainText('0.02 BTC');
-    await heirPage.getByLabel('Recovery key 1', { exact: true }).fill(keys[0]);
-    await heirPage.getByLabel('Recovery key 2', { exact: true }).fill(keys[1]);
-    await heirPage.getByRole('button', { name: 'Sign and claim', exact: true }).click();
-    const moved = heirPage.getByTestId('recovery-moved');
-    await expect(moved).toContainText('Moved to your main account:', { timeout: 20_000 });
-    await expect(moved).toContainText('125 USDT');
-    await expect(moved).toContainText('0.02 BTC');
-    await expect(moved).not.toContainText('Refused');
     await expect(heirPage.getByText('Nothing is left to move.', { exact: true })).toBeVisible();
-    await expect(heirPage.getByText(/^Claimed /)).toBeVisible();
-    // Balances, not the page: the heir gained exactly 125 USDT and 0.02 BTC, read both from their own API and from the
-    // ledger, and the ledger holds nothing free on the owner in any asset.
-    const heirAfter = await apiFree(heirApi);
-    expect(heirAfter.USDT ?? 0n).toBe((heirBefore.USDT ?? 0n) + toUnits('125'));
-    expect(heirAfter.BTC ?? 0n).toBe((heirBefore.BTC ?? 0n) + toUnits('0.02'));
-    const heirLedgerAfter = await ledgerFree(heirApi.userId);
-    expect(heirLedgerAfter.USDT ?? 0n).toBe((heirLedgerBefore.USDT ?? 0n) + toUnits('125'));
-    expect(heirLedgerAfter.BTC ?? 0n).toBe((heirLedgerBefore.BTC ?? 0n) + toUnits('0.02'));
-    const ownerAfter = await ledgerFree(ownerId);
-    expect(ownerAfter, "the owner's USDT account is still read").toHaveProperty('USDT');
-    expect(ownerAfter, "the owner's BTC account is still read").toHaveProperty('BTC');
-    for (const [asset, units] of Object.entries(ownerAfter)) expect(units, `owner's free ${asset}`).toBe(0n);
-    // Claiming again moves nothing twice.
     await heirPage.getByLabel('Recovery key 1', { exact: true }).fill(keys[0]);
     await heirPage.getByLabel('Recovery key 2', { exact: true }).fill(keys[1]);
     await heirPage.getByRole('button', { name: 'Sign and claim', exact: true }).click();
     await expect(heirPage.getByText('Nothing new to move. Everything free was moved already.', { exact: true })).toBeVisible({
       timeout: 20_000,
     });
-    // The second claim moved nothing, by balance: both sides read exactly what they read after the first.
-    expect(await apiFree(heirApi)).toEqual(heirAfter);
-    expect(await ledgerFree(heirApi.userId)).toEqual(heirLedgerAfter);
-    expect(await ledgerFree(ownerId)).toEqual(ownerAfter);
+    await expect(heirPage.getByTestId('recovery-moved')).toHaveCount(0);
     await heirContext.close();
   });
 });

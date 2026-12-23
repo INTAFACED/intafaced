@@ -14,7 +14,7 @@ if (process.env.TZ !== 'UTC') {
 const lc = await import('../../../packages/ledger-client/src/index.ts');
 const { recipeCatalogRows, recipeGateSamples, recipeCandidates } = await import('../../../packages/ledger-client/src/gate/recipe-gate.ts');
 const { LEDGER_POST_ALLOWLIST } = await import('../../../packages/ledger-client/src/gate/caller-allowlist.ts');
-const { KEY_REQUIRED_RECIPES, judgeCallerPost } = await import('../../../packages/ledger-client/src/gate/caller-judge.ts');
+const { judgeCallerPost } = await import('../../../packages/ledger-client/src/gate/caller-judge.ts');
 const { LEDGER_DOOR_CALLERS } = await import('../../../packages/ledger-client/src/gate/door-callers.ts');
 
 const catalog = recipeCatalogRows();
@@ -24,7 +24,6 @@ const allowlist = Object.entries(LEDGER_POST_ALLOWLIST).map(([service, grants]) 
     .filter(([, grant]) => grant)
     .map(([recipe, grant]) => [recipe, grant.module]),
 ]);
-const keyRequired = [...KEY_REQUIRED_RECIPES].sort();
 const heldNegative = [...lc.OWN_FUNDS_PLACE_PREFIXES, lc.CHARGE_RECEIVABLE_PREFIX, lc.PARTNER_FEE_RECEIVABLE_PREFIX];
 
 const wire = (post) => ({
@@ -197,6 +196,10 @@ const HANDMADE = [
     },
   ],
   [
+    'space money',
+    { ...base, entries: [leg(avail(U, 'USDT', 'subaccount'), 'credit', '1'), leg(avail('rail:card', 'USDT', 'treasury'), 'debit', '1')] },
+  ],
+  [
     'merchant money',
     {
       ...base,
@@ -269,9 +272,6 @@ ${catalog
 pub const ALLOWLIST: [(&str, &[(&str, &str)]); ${allowlist.length}] = [
 ${allowlist.map(([s, grants]) => `    (${rs(s)}, &[${grants.map(([r, m]) => `(${rs(r)}, ${rs(m)})`).join(', ')}]),`).join('\n')}
 ];
-
-/// \`KEY_REQUIRED_RECIPES\`.
-pub const KEY_REQUIRED: [&str; ${keyRequired.length}] = [${keyRequired.map(rs).join(', ')}];
 
 /// A treasury account under one of these holds its balance as a negative (\`OWN_FUNDS_PLACE_PREFIXES\`,
 /// \`CHARGE_RECEIVABLE_PREFIX\`, \`PARTNER_FEE_RECEIVABLE_PREFIX\`).

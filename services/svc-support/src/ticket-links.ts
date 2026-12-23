@@ -1,14 +1,10 @@
 import type { Sql } from 'postgres';
 import { SUPPORT_TICKET_LINK_KINDS } from '@intafaced/contracts/support-desk-procedures';
-import type { ServiceAuthMode, ServiceSigner, SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
+import type { SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
 import type { SupportMyLinkedRecord } from '@intafaced/contracts/support-customer-procedures';
 import type { SupportLinkedRecord, SupportLinkedRecordInput, SupportVenueLink } from '@intafaced/contracts/support-read-grants';
 import { SUPPORT_READ_DESTINATIONS_MAX, supportWithdrawalIdSchema } from '@intafaced/contracts/support-read-grants';
-import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import { SUPPORT_RECORD_OWNERSHIP_PATH, supportRecordOwnershipResultSchema } from '@intafaced/contracts/support-record-ownership';
 import { SupportError } from './support-service.js';
-import type { TicketOrderSource } from './ticket-order.js';
-import { identitySecretSet } from './identity-grounding-honesty.js';
 
 export type TicketLinkKind = (typeof SUPPORT_TICKET_LINK_KINDS)[number];
 
@@ -22,10 +18,6 @@ export interface TicketLink {
   readonly recoveryRequired: boolean;
   readonly linkedBy: string;
   readonly linkedAt: string;
-}
-
-export interface PayOwnership {
-  owned(input: { kind: 'withdrawal' | 'deposit'; recordId: string; userId: string }): Promise<boolean | null>;
 }
 
 export type VenueWithdrawalOwner = (input: { userId: string; withdrawalIds: string[] }) => Promise<SupportWithdrawalDestination[] | null>;
@@ -50,33 +42,26 @@ type TicketReader = {
   getTicket(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicket>;
 };
 
-const UNRESOLVED_HOLD_STATUSES: ReadonlySet<string> = new Set(['recovery_required', 'hold_unknown']);
-
 const RECOVERY_LIVE_READS_MAX = 50;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const noAnswer = async () => null;
 
 export class TicketLinks {
   constructor(
     private readonly book: LinkBook,
     private readonly support: TicketReader,
-    private readonly orders: TicketOrderSource | null,
-    private readonly pay: PayOwnership | null,
+    private readonly venueWithdrawals: VenueWithdrawalOwner = noAnswer,
+    private readonly venueLinks: VenueLinkOwner = noAnswer,
+    private readonly linkedRecords: LinkedRecordOwner = noAnswer,
     private readonly now: () => Date = () => new Date(),
-    private readonly venueWithdrawals: VenueWithdrawalOwner | null = null,
-    private readonly venueLinks: VenueLinkOwner | null = null,
-    private readonly linkedRecords: LinkedRecordOwner | null = null,
   ) {}
 
   async mine(userId: string, ticketId: string): Promise<SupportMyLinkedRecord[]> {
     const ticket = await this.support.getTicket({ userId, ticketId });
     const links = (await this.book.list(ticket.id)).slice(0, SUPPORT_READ_DESTINATIONS_MAX);
     if (links.length === 0) return [];
-    const read = this.linkedRecords
-      ? await this.linkedRecords({ userId: ticket.userId, records: links.map(({ kind, recordId }) => ({ kind, recordId })) }).catch(
-          () => null,
-        )
-      : null;
+    const records = links.map(({ kind, recordId }) => ({ kind, recordId }));
+    const read = await this.linkedRecords({ userId: ticket.userId, records }).catch(() => null);
     return links.map(({ kind, recordId, linkedAt }) => ({
       kind,
       recordId,
@@ -93,43 +78,22 @@ export class TicketLinks {
   async link(operatorId: string, input: { ticketId: string; kind: TicketLinkKind; recordId: string }): Promise<TicketLink> {
     const ticket = await this.support.getTicket({ userId: operatorId, ticketId: input.ticketId, asOperator: true });
     if (ticket.status === 'closed') throw new SupportError('a closed request takes no links', 'support.ticket_closed');
-    if (input.kind === 'withdrawal' && this.venueWithdrawals)
-      return this.linkVenueWithdrawal(this.venueWithdrawals, { operatorId, ticket, recordId: input.recordId });
-    if (input.kind !== 'withdrawal' && this.venueLinks)
-      return this.linkVenueRecord(this.venueLinks, { operatorId, ticket, kind: input.kind, recordId: input.recordId });
-    if (!UUID.test(input.recordId)) throw notOwned();
-    const recordId = input.recordId.toLowerCase();
-    let recoveryRequired = false;
-    if (input.kind === 'order') {
-      if (!this.orders) throw unverifiable('svc-trade');
-      const read = await this.orders.read(recordId);
-      if (read.kind === 'missing') throw notOwned();
-      if (read.kind === 'unknown') throw unverifiable('svc-trade');
-      const owner = read.kind === 'order' ? read.order : read.owner;
-      if (owner.orderId !== recordId || owner.userId !== ticket.userId) throw notOwned();
-      recoveryRequired = UNRESOLVED_HOLD_STATUSES.has(owner.status);
-    } else {
-      if (!this.pay) throw unverifiable('svc-pay');
-      const owned = await this.pay.owned({ kind: input.kind, recordId, userId: ticket.userId });
-      if (owned === null) throw unverifiable('svc-pay');
-      if (!owned) throw notOwned();
-    }
-    return this.book.put({
-      ticketId: ticket.id,
-      kind: input.kind,
-      recordId,
-      recoveryRequired,
-      linkedBy: operatorId,
-      linkedAt: this.now().toISOString(),
-    });
+    return input.kind === 'withdrawal'
+      ? this.linkVenueWithdrawal({ operatorId, ticket, recordId: input.recordId })
+      : this.linkVenueRecord({ operatorId, ticket, kind: input.kind, recordId: input.recordId });
   }
 
-  private async linkVenueWithdrawal(
-    owner: VenueWithdrawalOwner,
-    { operatorId, ticket, recordId }: { operatorId: string; ticket: SupportTicket; recordId: string },
-  ): Promise<TicketLink> {
+  private async linkVenueWithdrawal({
+    operatorId,
+    ticket,
+    recordId,
+  }: {
+    operatorId: string;
+    ticket: SupportTicket;
+    recordId: string;
+  }): Promise<TicketLink> {
     if (!supportWithdrawalIdSchema.safeParse(recordId).success) throw notOwned();
-    const answered = await owner({ userId: ticket.userId, withdrawalIds: [recordId] }).catch(() => null);
+    const answered = await this.venueWithdrawals({ userId: ticket.userId, withdrawalIds: [recordId] }).catch(() => null);
     if (answered === null) throw unverifiable('svc-trade');
     if (!answered.some((w) => w.withdrawalId === recordId)) throw notOwned();
     return this.book.put({
@@ -142,12 +106,19 @@ export class TicketLinks {
     });
   }
 
-  private async linkVenueRecord(
-    owner: VenueLinkOwner,
-    { operatorId, ticket, kind, recordId }: { operatorId: string; ticket: SupportTicket; kind: 'order' | 'deposit'; recordId: string },
-  ): Promise<TicketLink> {
+  private async linkVenueRecord({
+    operatorId,
+    ticket,
+    kind,
+    recordId,
+  }: {
+    operatorId: string;
+    ticket: SupportTicket;
+    kind: 'order' | 'deposit';
+    recordId: string;
+  }): Promise<TicketLink> {
     if (!supportWithdrawalIdSchema.safeParse(recordId).success) throw notOwned();
-    const answered = await owner({ userId: ticket.userId, kind, recordIds: [recordId] }).catch(() => null);
+    const answered = await this.venueLinks({ userId: ticket.userId, kind, recordIds: [recordId] }).catch(() => null);
     if (answered === null) throw unverifiable('svc-trade');
     const mine = answered.find((r) => r.recordId === recordId);
     if (!mine) throw notOwned();
@@ -163,28 +134,13 @@ export class TicketLinks {
 
   async recoveryTickets(): Promise<Set<string>> {
     const links = await this.book.openOrderLinks();
-    if (this.venueLinks) return this.venueRecoveryTickets(this.venueLinks, links);
-    const live = links.slice(0, RECOVERY_LIVE_READS_MAX);
-    const statuses = this.orders
-      ? await Promise.all(live.map((link) => this.orders!.read(link.recordId).catch(() => null)))
-      : live.map(() => null);
-    const out = new Set<string>();
-    links.forEach((link, i) => {
-      const read = statuses[i] ?? null;
-      const status = read?.kind === 'order' ? read.order.status : read?.kind === 'fee_mixed' ? read.owner.status : null;
-      if (status === null ? link.recoveryRequired : UNRESOLVED_HOLD_STATUSES.has(status)) out.add(link.ticketId);
-    });
-    return out;
-  }
-
-  private async venueRecoveryTickets(owner: VenueLinkOwner, links: readonly OpenOrderLink[]): Promise<Set<string>> {
     const live = links.slice(0, RECOVERY_LIVE_READS_MAX);
     const byUser = new Map<string, string[]>();
     for (const link of live) byUser.set(link.userId, [...new Set([...(byUser.get(link.userId) ?? []), link.recordId])]);
     const answers = new Map<string, Map<string, boolean> | null>();
     await Promise.all(
       [...byUser].map(async ([userId, recordIds]) => {
-        const read = await owner({ userId, kind: 'order', recordIds }).catch(() => null);
+        const read = await this.venueLinks({ userId, kind: 'order', recordIds }).catch(() => null);
         answers.set(userId, read === null ? null : new Map(read.map((r) => [r.recordId, r.unresolved])));
       }),
     );
@@ -278,36 +234,4 @@ export class MemoryLinkBook implements LinkBook {
   async openOrderLinks(): Promise<OpenOrderLink[]> {
     return [...this.rows.values()].filter((row) => row.kind === 'order').map((row) => ({ ...row, userId: this.userOf(row.ticketId) }));
   }
-}
-
-export function createPayOwnershipClient(
-  baseUrl: string,
-  internalSecret: string,
-  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
-): PayOwnership | null {
-  if (!baseUrl || !identitySecretSet(internalSecret)) return null;
-  const target = new URL(`${baseUrl.replace(/\/$/, '')}${SUPPORT_RECORD_OWNERSHIP_PATH}`);
-  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-pay', legacySecret: internalSecret, s2s });
-  return {
-    async owned(input) {
-      const body = JSON.stringify(input);
-      try {
-        const res = await fetch(target, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            accept: 'application/json',
-            ...sign(body, { method: 'POST', url: target, contentType: 'application/json' }),
-          },
-          body,
-          signal: AbortSignal.timeout(5_000),
-        });
-        if (!res.ok) return null;
-        const parsed = supportRecordOwnershipResultSchema.safeParse(await res.json());
-        return parsed.success ? parsed.data.owned : null;
-      } catch {
-        return null;
-      }
-    },
-  };
 }

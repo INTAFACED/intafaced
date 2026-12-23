@@ -11,14 +11,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::Client;
-use service_kit::json::{self, Json};
+use service_kit::json;
 use support::TestDb;
 use svc_ledger::db::Store;
 use svc_ledger::desk::{self, Actor};
 use svc_ledger::freeze::MemoryBus;
+use svc_ledger::posting::Posting;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
-use svc_ledger::posting::gate::Caller;
-use svc_ledger::posting::{self, Posting};
 
 const CHECK_VIOLATION: &str = "23514";
 const FK_VIOLATION: &str = "23503";
@@ -113,13 +112,11 @@ fn engine() -> Posting {
     Posting::new(
         Arc::new(MemoryBus::default()),
         "svc-ledger".to_owned(),
-        true,
         EngineOptions {
             conflict: Conflict::Refuse,
             clock_skew_bound_ms: None,
             clock_ms: || 1_795_000_000_000,
         },
-        false,
         None,
     )
 }
@@ -129,19 +126,7 @@ fn deposit(store: &Store, p: &Posting, user: &str, amount: &str, rail_ref: &str)
         r#"{{"idempotencyKey":"deposit:test:{rail_ref}","module":"ledger","reason":"deposit.credited","entries":[{{"account":{{"ownerType":"treasury","ownerId":"rail:test","assetId":"USDT","kind":"available"}},"direction":"credit","amount":"{amount}"}},{{"account":{{"ownerType":"user","ownerId":"{user}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":"{amount}"}}],"meta":{{"rail":"test","railRef":"{rail_ref}"}}}}"#
     ))
     .unwrap();
-    let ack = posting::post(
-        store,
-        p,
-        Some(&Caller::Legacy(Some("svc-wallet".to_owned()))),
-        "dual",
-        &body,
-        None,
-    )
-    .unwrap();
-    match ack.get("txId") {
-        Some(Json::String(id)) => id.clone(),
-        other => panic!("txId: {other:?}"),
-    }
+    support::engine_post(store, p, &body).id
 }
 
 fn real_tx_and_account(c: &mut Client, asset: &str) -> (String, String) {

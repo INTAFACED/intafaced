@@ -60,7 +60,6 @@ fn wired() -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
         &Setup {
             mode: Some(Mode::Keypair),
             services: &["svc-agents", "svc-trade"],
-            custody_on: false,
         },
     ));
     let signer = CallSigner::new(

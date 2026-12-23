@@ -23,13 +23,7 @@ pub fn chain_tip(store: &Store) -> Result<String, StoreError> {
     }
 }
 
-pub fn assert_custody_layer_bootable(
-    store: &Store,
-    custody_layer_on: bool,
-) -> Result<(), StoreError> {
-    if custody_layer_on {
-        return Ok(());
-    }
+pub fn assert_no_customer_balances(store: &Store) -> Result<(), StoreError> {
     let open: i32 = with_client(store.pool()?, |c| {
         Ok(c.query_one(
             "SELECT count(*)::int AS n FROM ledger.accounts
@@ -43,9 +37,9 @@ pub fn assert_custody_layer_bootable(
     if open > 0 {
         return Err(StoreError::new(
             format!(
-                "LEDGER_CUSTODY_LAYER is off, but {open} customer account(s) still hold a balance in this book. Switching \
-                 custody off now would strand that money in its holds: set LEDGER_CUSTODY_LAYER=on, unwind them through their \
-                 recipes, then switch it off."
+                "{open} customer account(s) still hold a balance in this book, and INTAFACED holds no customer money (OWNER \
+                 226). This version has no recipe that could return it, so starting would strand that money: unwind it \
+                 first with the version that still has them (git tag before-purge-2026-12-22)."
             ),
             Some(CUSTODY_LAYER_OPEN_BALANCES),
         ));

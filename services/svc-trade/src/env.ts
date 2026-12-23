@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
-import { parseCustodyLayer, resolveOwnOrderBook } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { HEADLINES_SOURCES } from './market-facts/headlines.js';
@@ -95,25 +94,6 @@ const schema = serviceEnvSchema
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
-
-      TRADE_SPOT_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .optional()
-        .transform((v) =>
-          v === undefined ? undefined : typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()),
-        ),
-
-      LEDGER_CUSTODY_LAYER: z
-        .string()
-        .optional()
-        .transform((raw, ctx) => {
-          try {
-            return parseCustodyLayer(raw);
-          } catch (err) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: err instanceof Error ? err.message : String(err) });
-            return z.NEVER;
-          }
-        }),
 
       /** Worst price a market BUY may be funded at, above the best ask.
        * NO DEFAULT trade.slippage_cap_unset */
@@ -278,15 +258,7 @@ const schema = serviceEnvSchema
        * NO DEFAULT trade.developer_bot_policy_unset */
       TRADE_DEVELOPER_BOT_POLICY: z.string().default(''),
     }),
-  )
-  .transform((raw, ctx) => {
-    const book = resolveOwnOrderBook('TRADE_SPOT_ENABLED', raw.TRADE_SPOT_ENABLED, raw.LEDGER_CUSTODY_LAYER);
-    if ('refusal' in book) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TRADE_SPOT_ENABLED'], message: book.refusal });
-      return z.NEVER;
-    }
-    return { ...raw, TRADE_SPOT_ENABLED: book.enabled };
-  });
+  );
 
 export const tradeEnvSchema = schema;
 export const env = loadEnv(schema);

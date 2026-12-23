@@ -87,38 +87,8 @@ function answer(caller, body) {
   }
 }
 
-const BANK_RECIPES = [
-  'bankTransfer',
-  'payReceivedHold',
-  'payReceivedRelease',
-  'payReceivedReturn',
-  'earnDeposit',
-  'earnWithdraw',
-  'earnPoolFund',
-  'earnInterest',
-];
-const BANK_RECIPES_2 = [
-  'loanCollateralLock',
-  'loanCollateralRelease',
-  'loanDraw',
-  'loanRepay',
-  'loanReserveFund',
-  'loanLiquidate',
-  'loanBadDebt',
-  'businessApprovalHold',
-  'businessApprovalRelease',
-  'businessApprovalSettle',
-  'businessPayroll',
-  'deposit',
-  'withdrawHold',
-  'withdrawSettle',
-  'withdrawReverse',
-];
-const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
-const TOKEN_RECIPES = ['stake', 'unstake', 'burn', 'mintEmission'];
 const CAMPAIGNS_RECIPES = [
   'campaignRewardLock',
-  'campaignRewardUnlock',
   'campaignRewardForfeit',
   'campaignBudgetFund',
   'rewardOwe',
@@ -126,44 +96,8 @@ const CAMPAIGNS_RECIPES = [
   'rewardReclaim',
   'sweepFeesToRewards',
 ];
-const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
-const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe', 'rewardPay'];
-const TRADE_RECIPES_6 = [
-  'orderHold',
-  'orderHoldRelease',
-  'marketMakerOrderHold',
-  'marketMakerOrderHoldRelease',
-  'marketMakerMakerFill',
-  'futuresInsuranceTopup',
-  'futuresRealizeProfit',
-  'futuresRealizeLoss',
-  'futuresMarginRelease',
-];
-const TRADE_RECIPES_2 = [
-  'futuresMarginLock',
-  'futuresMarginAdd',
-  'futuresOrderMarginHold',
-  'futuresOrderMarginRelease',
-  'futuresOrderMarginApply',
-  'futuresFundingPay',
-];
-const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
-const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
-const TRADE_RECIPES_5 = ['feeCharge'];
-const PAY_RECIPES = ['depositReverse'];
-const PAY_CHARGEBACK_RECIPES = ['chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'];
-const PAY_FX_RECIPES = ['fxConversionHold', 'fxConversionRelease', 'fxConversion', 'fxConversionReverse', 'fxConversionLateFill'];
-const PAY_RECIPES_2 = ['paymentCapture', 'merchantFeeEarn', 'partnerFeeEarn', 'paymentRefund', 'paymentRefundReverse'];
-const PAY_RECIPES_3 = [
-  'merchantSettlement',
-  'merchantProceedsPayoutHold',
-  'merchantProceedsPayoutSettle',
-  'merchantProceedsPayoutReverse',
-  'withdrawReturned',
-];
-const SUPERSEDED = [];
-const FEE_SUPERSEDED = [];
+const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe'];
+const PAY_RECIPES = ['merchantFeeEarn', 'partnerFeeEarn'];
 
 const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
 {
@@ -173,30 +107,8 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
   for (const line of lines) {
     const [text, said] = JSON.parse(line);
     const body = text === null ? undefined : JSON.parse(text);
-    if (
-      isRecord(body) &&
-      [
-        ...BANK_RECIPES,
-        ...BANK_RECIPES_2,
-        ...OPS_RECIPES,
-        ...TOKEN_RECIPES,
-        ...CAMPAIGNS_RECIPES,
-        ...P2P_RECIPES,
-        ...MARKET_RECIPES,
-        ...TRADE_RECIPES,
-        ...TRADE_RECIPES_6,
-        ...TRADE_RECIPES_2,
-        ...TRADE_RECIPES_3,
-        ...TRADE_RECIPES_4,
-      ].includes(body.recipe)
-    ) {
-      SUPERSEDED.push(body);
-      continue;
-    }
-    if (isRecord(body) && TRADE_RECIPES_5.includes(body.recipe)) {
-      FEE_SUPERSEDED.push(body);
-      continue;
-    }
+    // The recordings below ask these, with today's rights.
+    if (isRecord(body) && [...CAMPAIGNS_RECIPES, ...TRADE_RECIPES].includes(body.recipe)) continue;
     callers.forEach((caller, i) => {
       const got = answer(caller, body);
       if (got !== answers[said[i]]) {
@@ -209,183 +121,14 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
       replayed++;
     });
   }
-  console.log(
-    `${replayed} frozen answers replayed, all the same; ${SUPERSEDED.length} bodies held by svc-bank's recording, ${FEE_SUPERSEDED.length} by the fee charge's`,
-  );
+  console.log(`${replayed} frozen answers replayed, all the same`);
 }
 
-const CALLERS = [
-  { kind: 'bound', service: 'svc-bank' },
-  { kind: 'bound', service: 'svc-academy' },
-  { kind: 'bound', service: 'svc-pay' },
-  { kind: 'legacy', claimed: 'svc-bank' },
-  { kind: 'legacy', claimed: null },
-  null,
-];
 const USER = '22222222-2222-4222-8222-222222222222';
 const PAYEE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const SPACE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-const user = (ownerId, assetId = 'USDC') => ({ ownerType: 'user', ownerId, assetId, kind: 'available' });
-const space = (ownerId, assetId = 'USDC') => ({ ownerType: 'subaccount', ownerId, assetId, kind: 'available' });
-const rail = (railId, assetId = 'USDC') => ({ ownerType: 'treasury', ownerId: `rail:${railId}`, assetId, kind: 'available' });
-const TRANSFER = {
-  transferId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-  occurrence: 0,
-  from: user(USER),
-  to: user(PAYEE),
-  amount: '12.5',
-  kind: 'manual',
-  keySpace: 'p2p',
-};
-const HOLD = { holdId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', userId: PAYEE, assetId: 'USDC', amount: '12.5' };
-const OUTCOME = { ...HOLD, heldAmount: '12.5' };
-const RETURN = { ...OUTCOME, payerUserId: USER };
-const POOL = '99999999-9999-4999-8999-999999999999';
-const POSITION = { positionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', poolId: POOL, userId: USER, assetId: 'USDT', amount: '100' };
-const FUND = { poolId: POOL, fundingId: 'treasury-2026-11', assetId: 'USDT', amount: '50' };
-const INTEREST = {
-  poolId: POOL,
-  date: '2026-11-22',
-  assetId: 'USDT',
-  payouts: [
-    { userId: USER, amount: '0.013698630136986301' },
-    { userId: PAYEE, amount: '0.5' },
-  ],
-};
 const MAX = `${'9'.repeat(20)}.${'9'.repeat(18)}`;
 
-const AMOUNTS = [
-  '0',
-  '0.0',
-  '00',
-  '01',
-  '1.',
-  '.5',
-  '+1',
-  '-1',
-  '1e3',
-  ' 1',
-  '12.50',
-  '0.000000000000000001',
-  '1.0000000000000000001',
-  '9'.repeat(20),
-  `${'9'.repeat(20)}.${'9'.repeat(18)}`,
-  `1${'0'.repeat(20)}`,
-  '9'.repeat(64),
-  '9'.repeat(65),
-  '',
-  12.5,
-  null,
-];
-const IDS = [USER.toUpperCase(), USER.replaceAll('-', ''), `${USER}0`, 'x', '', 7, null];
-const ACCOUNTS = [
-  user(USER),
-  user(PAYEE),
-  space(SPACE),
-  space(USER),
-  rail('card-sandbox'),
-  rail('crypto-native:base'),
-  rail('A_b.c'),
-  user(PAYEE, 'USDT'),
-  user(PAYEE, 'U'.repeat(16)),
-  user(PAYEE, 'U'.repeat(17)),
-  user(PAYEE, ' USDC'),
-  user(PAYEE, ''),
-  user(PAYEE.toUpperCase()),
-  user('fees:bank'),
-  space('rail:x'),
-  { ...rail('x'), ownerId: 'rail:' },
-  { ...rail('x'), ownerId: 'rail:a b' },
-  { ...rail('x'), ownerId: `rail:${'r'.repeat(123)}` },
-  { ...rail('x'), ownerId: `rail:${'r'.repeat(124)}` },
-  { ...rail('x'), ownerId: 'fees:bank' },
-  { ...rail('x'), ownerId: PAYEE },
-  { ...user(PAYEE), ownerType: 'house', ownerId: 'fees:bank' },
-  { ...user(PAYEE), ownerType: 'module', ownerId: 'bank:x' },
-  { ...user(PAYEE), kind: 'hold', purpose: 'x' },
-  { ...user(PAYEE), purpose: '' },
-  { ...user(PAYEE), extra: 1 },
-  { ownerType: 'user', ownerId: PAYEE, assetId: 'USDC' },
-  { ownerId: PAYEE, assetId: 'USDC', kind: 'available' },
-  'user',
-  null,
-];
-const FIELDS = {
-  bankTransfer: {
-    transferId: ['x', 'a:b', 'a b', '', ' x', 'x ', 't'.repeat(160), 't'.repeat(161), 7, null],
-    occurrence: [1, 2_147_483_647, 2_147_483_648, -1, 1.5, '0', true, null],
-    from: ACCOUNTS,
-    to: ACCOUNTS,
-    amount: AMOUNTS,
-    kind: ['scheduled', 'auto', '', null],
-    keySpace: ['own', 'sched', 'rail', 'recovery', 'legacy', '', null],
-  },
-  payReceivedHold: {
-    holdId: ['x', 'a:b', 'a b', '', ' h', 'h'.repeat(119), 'h'.repeat(120), 7, null],
-    userId: IDS,
-    assetId: ['BTC', '', 'U'.repeat(16), 'U'.repeat(17), ' USDC', 'US DC', 'ü', 7, null],
-    amount: AMOUNTS,
-  },
-};
-FIELDS.payReceivedRelease = { ...FIELDS.payReceivedHold, heldAmount: [...AMOUNTS, '5'] };
-FIELDS.payReceivedReturn = { ...FIELDS.payReceivedRelease, payerUserId: [PAYEE, ...IDS] };
-const EARN_ASSETS = FIELDS.payReceivedHold.assetId;
-FIELDS.earnDeposit = { positionId: IDS, poolId: IDS, userId: IDS, assetId: EARN_ASSETS, amount: AMOUNTS };
-FIELDS.earnWithdraw = FIELDS.earnDeposit;
-FIELDS.earnPoolFund = {
-  poolId: IDS,
-  fundingId: ['x', 'a:b', 'a b', '', ' f', 'ü', 'f'.repeat(128), 'f'.repeat(129), 7, null],
-  assetId: EARN_ASSETS,
-  amount: AMOUNTS,
-  from: [{ ownerType: 'house', ownerId: 'fees:bank', assetId: 'USDT', kind: 'available' }],
-};
-const payout = (userId, amount) => ({ userId, amount });
-FIELDS.earnInterest = {
-  poolId: IDS,
-  date: [
-    '2026-02-31',
-    '2026-02-29',
-    '2028-02-29',
-    '2000-02-29',
-    '2100-02-29',
-    '0000-02-29',
-    '2026-04-31',
-    '2026-04-30',
-    '2026-12-31',
-    '2026-13-01',
-    '2026-00-10',
-    '2026-01-00',
-    '2026-01-32',
-    '2026-1-01',
-    '2026-01-01T00:00:00Z',
-    ' 2026-01-01',
-    '2026/01/01',
-    '',
-    20260101,
-    null,
-  ],
-  assetId: EARN_ASSETS,
-  payouts: [
-    [],
-    [payout(USER, '0')],
-    [payout(USER, '1'), payout(PAYEE, '0')],
-    [payout(USER, '1')],
-    [payout(USER, '1'), payout(USER, '2')],
-    [payout(USER, MAX)],
-    [payout(USER, MAX), payout(PAYEE, '0.000000000000000001')],
-    [payout(USER, MAX), payout(PAYEE, MAX)],
-    [payout(USER, '1'), payout(PAYEE, '9'.repeat(21))],
-    ...AMOUNTS.map((a) => [payout(USER, a)]),
-    ...IDS.map((id) => [payout(id, '1')]),
-    [{ userId: USER }],
-    [{ amount: '1' }],
-    [{ ...payout(USER, '1'), extra: 1 }],
-    [null],
-    'x',
-    {},
-    null,
-  ],
-};
+const FIELDS = {};
 
 // Bodies made field by field: of these, one of each shape is enough. A body written by hand always keeps its case.
 const MADE = new WeakSet();
@@ -404,365 +147,16 @@ function fuzz(bodies, recipe, base) {
   make({ recipe, input: { ...base, extra: 1 } });
   make({ recipe, input: base, idempotencyKey: 'mine' });
 }
-const BODIES = [
-  { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'own', to: space(SPACE) } },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'own', from: space(SPACE), to: user(USER) } },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, occurrence: 4, kind: 'scheduled', keySpace: 'sched' } },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, keySpace: 'rail', to: rail('card-sandbox') } },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, occurrence: 1, keySpace: 'rail', from: rail('card-sandbox'), to: user(USER) } },
-  {
-    recipe: 'bankTransfer',
-    input: {
-      ...TRANSFER,
-      transferId: `ffffffff-ffff-4fff-8fff-ffffffffffff:user:${USER}:USDC:available:`,
-      occurrence: 2,
-      keySpace: 'recovery',
-    },
-  },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, occurrence: 4, kind: 'scheduled', keySpace: 'p2p' } },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, kind: 'manual', keySpace: 'sched' } },
-  { recipe: 'bankTransfer', input: { ...TRANSFER, transferId: 't'.repeat(160), occurrence: 2_147_483_647, keySpace: 'recovery' } },
-  { recipe: 'payReceivedHold', input: { ...HOLD, holdId: 'h'.repeat(119), assetId: 'U'.repeat(16) } },
-  { recipe: 'payReceivedRelease', input: { ...OUTCOME, amount: '5' } },
-  { recipe: 'payReceivedRelease', input: { ...OUTCOME, amount: '13' } },
-  { recipe: 'payReceivedRelease', input: { ...OUTCOME, heldAmount: `1${'0'.repeat(20)}` } },
-  { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '13' } },
-  { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '5' } },
-  { recipe: 'payReceivedReturn', input: { ...RETURN, amount: '12.50', heldAmount: '12.5' } },
-  { recipe: 'payReceivedReturn', input: { ...RETURN, payerUserId: PAYEE } },
-  { recipe: 'academyPurchase', input: { ...TRANSFER } },
-  { recipe: 'bankTransfer', input: HOLD },
-  { recipe: 'payReceivedHold', input: TRANSFER },
-  { recipe: 'payReceivedHold', input: OUTCOME },
-  { recipe: 'payReceivedRelease', input: RETURN },
-  { recipe: 'earnPoolFund', input: POSITION },
-  { recipe: 'earnInterest', input: FUND },
-  { recipe: 'earnDeposit', input: FUND },
-  { recipe: 'bankTransfer', input: POSITION },
-  { recipe: 'earnPoolFund', input: { ...FUND, fundingId: `ops:${'x'.repeat(60)}` } },
-  { recipe: 'earnDeposit', input: { ...POSITION, assetId: 'BTC', amount: '0.000000000000000001' } },
-  { recipe: 'earnWithdraw', input: { ...POSITION, amount: MAX } },
-];
-for (const [recipe, base] of [
-  ['bankTransfer', TRANSFER],
-  ['payReceivedHold', HOLD],
-  ['payReceivedRelease', OUTCOME],
-  ['payReceivedReturn', RETURN],
-  ['earnDeposit', POSITION],
-  ['earnWithdraw', POSITION],
-  ['earnPoolFund', FUND],
-  ['earnInterest', INTEREST],
-]) {
-  fuzz(BODIES, recipe, base);
-}
-
-const LOAN = '55555555-5555-4555-8555-555555555555';
-const SEQUENCES = [1, 2_147_483_648, -1, '0'];
 const ASSETS = ['BTC', 'U'.repeat(16), 'U'.repeat(17), ' USDC', ''];
 const SOME_AMOUNTS = ['0', '12.50', '0.000000000000000001', MAX, `1${'0'.repeat(20)}`, '-1', 12.5];
 const SOME_IDS = [USER.toUpperCase(), 'x', null];
-const COLLATERAL = { loanId: LOAN, userId: USER, collateralAssetId: 'BTC', amount: '0.5', sequence: 0 };
-const DRAW = { loanId: LOAN, userId: USER, debtAssetId: 'USDT', principal: '1000' };
-const REPAY = { ...DRAW, principal: '100', interest: '1.25', sequence: 1 };
-const RESERVE = { fundingId: 'treasury-2026-11', debtAssetId: 'USDT', amount: '50000' };
-const mm = (assetId) => ({ ownerType: 'house', ownerId: 'market-maker', assetId, kind: 'available' });
-const LIQUIDATE = {
-  loanId: LOAN,
-  userId: USER,
-  tranche: 0,
-  collateralAssetId: 'BTC',
-  collateralSold: '0.1',
-  debtAssetId: 'USDT',
-  proceeds: '6000',
-  principalRepaid: '5000',
-  interestRepaid: '10',
-  penalty: '300',
-  surplusToBorrower: '690',
-  buyer: { collateralTo: mm('BTC'), proceedsFrom: mm('USDT') },
-  markPrice: '60000',
-};
-const BAD_DEBT = { loanId: LOAN, debtAssetId: 'USDT', shortfall: '12.5' };
-const APPROVAL = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
-const APPROVE = { approvalId: APPROVAL, from: user(USER), amount: '250' };
-const SETTLE = { ...APPROVE, to: space(SPACE) };
-const PAYROLL = {
-  payrollId: APPROVAL,
-  from: user(USER),
-  recipients: [
-    { to: space(SPACE), amount: '100' },
-    { to: user(PAYEE), amount: '50' },
-  ],
-};
-const DEPOSIT = { userId: USER, assetId: 'USDC', amount: '25', rail: 'bank-crypto-ledger', railRef: '0xabc' };
-const WITHDRAW = { userId: USER, assetId: 'USDC', amount: '25', rail: 'bank-crypto-ledger', withdrawalId: SPACE };
-const REWARD = { rewardId: `bank.card.cashback:${SPACE}`, userId: USER, assetId: 'USDC', amount: '0.25', reason: 'bank.card.cashback' };
 const SWEEP = { windowId: 'bank.card:2026-11', sourceModule: 'bank', assetId: 'USDC', amount: '10' };
-const SPACE_ACCOUNTS = [
-  space(SPACE),
-  user(USER, 'USDT'),
-  rail('card-sandbox'),
-  { ...user(PAYEE), ownerType: 'house', ownerId: 'fees:bank' },
-  { ...user(PAYEE), kind: 'hold', purpose: 'x' },
-  null,
-];
-const RAILS = ['card-sim', 'crypto-native:base', 'r'.repeat(123), 'r'.repeat(124), 'a b', 'a:', ''];
-FIELDS.loanCollateralLock = { loanId: SOME_IDS, userId: SOME_IDS, collateralAssetId: ASSETS, amount: SOME_AMOUNTS, sequence: SEQUENCES };
-FIELDS.loanCollateralRelease = FIELDS.loanCollateralLock;
-FIELDS.loanDraw = { loanId: SOME_IDS, userId: SOME_IDS, debtAssetId: ASSETS, principal: SOME_AMOUNTS };
-FIELDS.loanRepay = { ...FIELDS.loanDraw, interest: SOME_AMOUNTS, sequence: SEQUENCES };
-FIELDS.loanReserveFund = {
-  fundingId: FIELDS.earnPoolFund.fundingId,
-  debtAssetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  from: [{ ownerType: 'house', ownerId: 'fees:bank', assetId: 'USDT', kind: 'available' }],
-};
-FIELDS.loanLiquidate = {
-  loanId: ['x'],
-  userId: ['x'],
-  tranche: SEQUENCES,
-  collateralAssetId: ['USDT', 'U'.repeat(17), ''],
-  collateralSold: ['0', '1.0000000000000000001', MAX],
-  debtAssetId: ['BTC', ''],
-  proceeds: ['6001', '0', '-1', 6000],
-  principalRepaid: ['5001', '6000', MAX],
-  interestRepaid: ['9', MAX],
-  penalty: ['301', MAX],
-  surplusToBorrower: ['691', '0'],
-  buyer: [
-    { collateralTo: mm('USDT'), proceedsFrom: mm('USDT') },
-    { collateralTo: mm('BTC'), proceedsFrom: mm('BTC') },
-    { collateralTo: user(USER, 'BTC'), proceedsFrom: mm('USDT') },
-    { collateralTo: mm('BTC'), proceedsFrom: { ...mm('USDT'), ownerId: 'fees:bank' } },
-    { collateralTo: mm('BTC') },
-    { collateralTo: mm('BTC'), proceedsFrom: mm('USDT'), extra: 1 },
-    null,
-  ],
-  markPrice: ['0', 60000],
-};
-FIELDS.loanBadDebt = { loanId: SOME_IDS, debtAssetId: ASSETS, shortfall: SOME_AMOUNTS };
-FIELDS.businessApprovalHold = { approvalId: SOME_IDS, from: SPACE_ACCOUNTS, amount: SOME_AMOUNTS };
-FIELDS.businessApprovalRelease = FIELDS.businessApprovalHold;
-FIELDS.businessApprovalSettle = { ...FIELDS.businessApprovalHold, to: [user(USER), ...SPACE_ACCOUNTS] };
-const line = (to, amount) => ({ to, amount });
-FIELDS.businessPayroll = {
-  payrollId: [APPROVAL.toUpperCase(), ...SOME_IDS],
-  from: SPACE_ACCOUNTS,
-  recipients: [
-    [],
-    [line(user(USER), '1')],
-    [line(space(SPACE), '1'), line(space(SPACE), '2')],
-    [line(space(SPACE), '0')],
-    [line(user(PAYEE, 'USDT'), '1')],
-    [line(space(SPACE), MAX), line(user(PAYEE), MAX)],
-    [line(space(SPACE), MAX)],
-    [line(space(SPACE), '-1')],
-    [line(user(PAYEE.toUpperCase()), '1')],
-    [line(rail('card-sandbox'), '1')],
-    [{ to: space(SPACE) }],
-    [{ ...line(space(SPACE), '1'), extra: 1 }],
-    [null],
-    'x',
-    null,
-  ],
-};
-FIELDS.deposit = {
-  userId: SOME_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  rail: RAILS,
-  railRef: ['tx 0xabc', `cash-out-return:${SPACE}`, 'r'.repeat(256), 'r'.repeat(257), '', 7, null],
-  subAccountId: [SPACE],
-  confirmed: [true, false],
-};
-FIELDS.withdrawHold = {
-  userId: SOME_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  rail: RAILS,
-  withdrawalId: [`cash-out:${SPACE}`, 'w'.repeat(119), 'w'.repeat(120), 'a b', ''],
-  fee: ['0', '0.0', '1', '0.000000000000000001', '12.50', MAX, '-1', '1e3', '', 7, null],
-};
-FIELDS.withdrawSettle = FIELDS.withdrawHold;
-FIELDS.withdrawReverse = FIELDS.withdrawHold;
-FIELDS.rewardPay = {
-  rewardId: ['r', 'r'.repeat(160), 'r'.repeat(161), 'a b', '', 7, null],
-  userId: SOME_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  reason: ['staking.yield', 'Cash Back', '', 'r'.repeat(65), 7, null],
-};
 FIELDS.sweepFeesToRewards = {
   windowId: ['w', 'w'.repeat(128), 'w'.repeat(129), 'a b', '', 7, null],
   sourceModule: ['trade', 'Bank', '', 'm'.repeat(32), 'm'.repeat(33), 'fees:bank', 7, null],
   assetId: ASSETS,
   amount: SOME_AMOUNTS,
 };
-
-const BODIES_2 = [
-  { recipe: 'loanRepay', input: { ...REPAY, principal: '0' } },
-  { recipe: 'loanRepay', input: { ...REPAY, interest: '0' } },
-  { recipe: 'loanRepay', input: { ...REPAY, principal: '0', interest: '0' } },
-  { recipe: 'loanRepay', input: { ...REPAY, principal: MAX, interest: '1' } },
-  { recipe: 'loanLiquidate', input: { ...LIQUIDATE, interestRepaid: '0', penalty: '0', principalRepaid: '5310' } },
-  { recipe: 'loanLiquidate', input: { ...LIQUIDATE, surplusToBorrower: '0', principalRepaid: '5690' } },
-  { recipe: 'loanLiquidate', input: { ...LIQUIDATE, principalRepaid: '0', surplusToBorrower: '5690' } },
-  { recipe: 'businessApprovalRelease', input: { ...APPROVE, from: space(SPACE) } },
-  { recipe: 'businessApprovalSettle', input: { ...SETTLE, from: space(SPACE), to: user(USER) } },
-  { recipe: 'businessApprovalSettle', input: { ...SETTLE, to: space(SPACE, 'USDT') } },
-  { recipe: 'withdrawHold', input: { ...WITHDRAW, rail: 'card-sim' } },
-  { recipe: 'deposit', input: { ...DEPOSIT, railRef: `cash-out-return:${SPACE}` } },
-  { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(131) } },
-  { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(132) } },
-  ...['trade', 'pay', 'identity'].map((sourceModule) => ({
-    recipe: 'sweepFeesToRewards',
-    input: { windowId: `affiliate:fill-7:${PAYEE}:h1`, sourceModule, assetId: 'USDT', amount: '1.25' },
-  })),
-  {
-    recipe: 'rewardPay',
-    input: {
-      rewardId: `affiliate:fill-7:${PAYEE}:h1`,
-      userId: PAYEE,
-      assetId: 'USDT',
-      amount: '1.25',
-      reason: 'identity.affiliate.commission',
-    },
-  },
-  { recipe: 'loanDraw', input: COLLATERAL },
-  { recipe: 'loanCollateralLock', input: DRAW },
-  { recipe: 'withdrawHold', input: DEPOSIT },
-  { recipe: 'deposit', input: WITHDRAW },
-  { recipe: 'businessApprovalSettle', input: APPROVE },
-  ...SUPERSEDED,
-];
-for (const [recipe, base] of [
-  ['loanCollateralLock', COLLATERAL],
-  ['loanCollateralRelease', COLLATERAL],
-  ['loanDraw', DRAW],
-  ['loanRepay', REPAY],
-  ['loanReserveFund', RESERVE],
-  ['loanLiquidate', LIQUIDATE],
-  ['loanBadDebt', BAD_DEBT],
-  ['businessApprovalHold', APPROVE],
-  ['businessApprovalRelease', APPROVE],
-  ['businessApprovalSettle', SETTLE],
-  ['businessPayroll', PAYROLL],
-  ['deposit', DEPOSIT],
-  ['withdrawHold', WITHDRAW],
-  ['withdrawSettle', WITHDRAW],
-  ['withdrawReverse', WITHDRAW],
-  ['rewardPay', REWARD],
-  ['sweepFeesToRewards', SWEEP],
-]) {
-  fuzz(BODIES_2, recipe, base);
-}
-
-const OPS_CALLERS = [
-  { kind: 'bound', service: 'svc-ops' },
-  { kind: 'bound', service: 'svc-bank' },
-  { kind: 'legacy', claimed: 'svc-ops' },
-  { kind: 'legacy', claimed: null },
-  null,
-];
-const STAFF_APPROVAL = 'abababab-abab-4bab-8bab-abababababab';
-const STAFF_HOLD = { holdNo: '12', userId: USER, assetId: 'USDC', amount: '25' };
-const STAFF_RELEASE = { ...STAFF_HOLD, releaseNo: '1', cause: { kind: 'approval', approvalId: STAFF_APPROVAL } };
-const STAFF_CONFIRM = { ...STAFF_HOLD, heldRemaining: '25', attempt: '1', approvalId: STAFF_APPROVAL, confirmAccount: 'ops-review' };
-const STAFF_SEQUENCES = ['1', '9'.repeat(19), '1'.repeat(20), '0', '01', '-1', ' 1', 7, null];
-const STAFF_APPROVALS = [' x ', 'a b', '   ', '', 'a'.repeat(128), 'a'.repeat(129), 7, null];
-FIELDS.staffHoldPlace = { holdNo: STAFF_SEQUENCES, userId: SOME_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.staffHoldRelease = {
-  ...FIELDS.staffHoldPlace,
-  releaseNo: STAFF_SEQUENCES,
-  cause: [
-    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00Z' },
-    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.123456Z' },
-    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.1234567Z' },
-    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00+00:00' },
-    { kind: 'expiry', expiresAt: '2026-11-30' },
-    { kind: 'expiry', expiresAt: '２０２６-11-30T15:00:00Z' },
-    { kind: 'expiry', expiresAt: '' },
-    { kind: 'expiry', expiresAt: 'x'.repeat(65) },
-    { kind: 'expiry' },
-    ...STAFF_APPROVALS.map((approvalId) => ({ kind: 'approval', approvalId })),
-    { kind: 'approval' },
-    { kind: 'approval', approvalId: STAFF_APPROVAL, extra: 1 },
-    { kind: 'founder', approvalId: STAFF_APPROVAL },
-    null,
-  ],
-};
-FIELDS.staffHoldConfirm = {
-  ...FIELDS.staffHoldPlace,
-  heldRemaining: ['24', '25.0', '0', MAX, '-1', 25],
-  attempt: STAFF_SEQUENCES,
-  approvalId: STAFF_APPROVALS,
-  confirmAccount: ['a', 'a'.repeat(63), 'a'.repeat(64), 'a'.repeat(65), 'Ops', '1ops', 'ops_review', 'ops review', '', 7, null],
-};
-const OPS_BODIES = [
-  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, amount: '0.000000000000000001', releaseNo: '4' } },
-  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: MAX, heldRemaining: MAX } },
-  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '26' } },
-  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '12.50' } },
-  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '0.000000000000000001' } },
-  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '25.5', heldRemaining: '25.50' } },
-  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.000Z' } } },
-  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30' } } },
-  { recipe: 'staffHoldPlace', input: STAFF_RELEASE },
-  { recipe: 'staffHoldRelease', input: STAFF_CONFIRM },
-  { recipe: 'staffHoldConfirm', input: STAFF_HOLD },
-  { recipe: 'payReceivedHold', input: STAFF_HOLD },
-];
-for (const [recipe, base] of [
-  ['staffHoldPlace', STAFF_HOLD],
-  ['staffHoldRelease', STAFF_RELEASE],
-  ['staffHoldConfirm', STAFF_CONFIRM],
-]) {
-  fuzz(OPS_BODIES, recipe, base);
-}
-
-const TOKEN_CALLERS = [
-  { kind: 'bound', service: 'svc-token' },
-  { kind: 'bound', service: 'svc-ops' },
-  { kind: 'legacy', claimed: 'svc-token' },
-  { kind: 'legacy', claimed: null },
-  null,
-];
-const STAKE = { stakeId: 'abababab-abab-4bab-8bab-abababababab', userId: USER, assetId: 'IFC', amount: '1000', tier: 'flex' };
-const BURN = { runId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', assetId: 'IFC', amount: '12.5' };
-const MINT = { epoch: 3, assetId: 'IFC', amount: '136000' };
-const RUN_IDS = ['r1', 'r'.repeat(160), 'r'.repeat(161), 'r 1', ' r1', '', 7, null];
-FIELDS.stake = {
-  stakeId: SOME_IDS,
-  userId: SOME_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  tier: ['m3', 'm12', 'm6', 'FLEX', '', 7, null],
-};
-FIELDS.unstake = FIELDS.stake;
-FIELDS.burn = { runId: RUN_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.mintEmission = {
-  epoch: [0, 2_147_483_647, 2_147_483_648, -1, 1.5, '3', null],
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-};
-const TOKEN_BODIES = [
-  { recipe: 'burn', input: { ...BURN, assetId: 'U'.repeat(16), runId: 'r'.repeat(160) } },
-  { recipe: 'unstake', input: { ...STAKE, amount: '0.000000000000000001', tier: 'm3' } },
-  { recipe: 'mintEmission', input: { ...MINT, epoch: 0, amount: MAX } },
-  { recipe: 'burn', input: { ...BURN, from: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
-  { recipe: 'mintEmission', input: { ...MINT, destination: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
-  { recipe: 'stake', input: BURN },
-  { recipe: 'burn', input: MINT },
-  { recipe: 'mintEmission', input: STAKE },
-  { recipe: 'rewardPay', input: STAKE },
-];
-for (const [recipe, base] of [
-  ['stake', STAKE],
-  ['unstake', STAKE],
-  ['burn', BURN],
-  ['mintEmission', MINT],
-]) {
-  fuzz(TOKEN_BODIES, recipe, base);
-}
 
 const CAMPAIGNS_CALLERS = [
   { kind: 'bound', service: 'svc-campaigns' },
@@ -825,7 +219,6 @@ const REWARD_IDS = [
 const REFERENCES = ['c', 'a:b', 'a.b', 'a b', 'r'.repeat(128), 'r'.repeat(129), '', 7, null];
 const USDC_ONLY = ['USDT', 'usdc', ' USDC', '', null];
 FIELDS.campaignRewardLock = { rewardKey: REWARD_KEYS, userId: SOME_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.campaignRewardUnlock = FIELDS.campaignRewardLock;
 FIELDS.campaignRewardForfeit = FIELDS.campaignRewardLock;
 FIELDS.campaignBudgetFund = { campaignId: CAMPAIGN_IDS, decisionId: REFERENCES, assetId: USDC_ONLY, amount: SOME_AMOUNTS };
 FIELDS.rewardOwe = {
@@ -896,17 +289,12 @@ const CAMPAIGNS_BODIES = [
   },
   { recipe: 'campaignBudgetFund', input: { ...BUDGET_FUND, campaignId: 'c'.repeat(50), decisionId: 'd'.repeat(128) } },
   {
-    recipe: 'rewardPay',
-    input: { rewardId: 'r'.repeat(193), userId: USER, assetId: 'USDC', amount: '1', reason: 'campaigns.task.reward' },
-  },
-  {
-    recipe: 'rewardPay',
-    input: { rewardId: 'r'.repeat(194), userId: USER, assetId: 'USDC', amount: '1', reason: 'campaigns.task.reward' },
-  },
-  { recipe: 'rewardPay', input: { rewardId: REWARD_KEY, userId: USER, assetId: 'USDC', amount: '1', reason: 'campaigns.task.reward' } },
-  {
     recipe: 'sweepFeesToRewards',
     input: { windowId: `campaigns:${'f'.repeat(40)}`, sourceModule: 'trade', assetId: 'USDC', amount: '10' },
+  },
+  {
+    recipe: 'sweepFeesToRewards',
+    input: { windowId: `affiliate:fill-7:${PAYEE}:h1`, sourceModule: 'trade', assetId: 'USDT', amount: '1.25' },
   },
   { recipe: 'campaignRewardLock', input: OWE },
   { recipe: 'rewardOwe', input: LOCK },
@@ -915,152 +303,14 @@ const CAMPAIGNS_BODIES = [
 ];
 for (const [recipe, base] of [
   ['campaignRewardLock', LOCK],
-  ['campaignRewardUnlock', LOCK],
   ['campaignRewardForfeit', LOCK],
   ['campaignBudgetFund', BUDGET_FUND],
   ['rewardOwe', OWE],
   ['rewardPayOut', PAY_OUT],
   ['rewardReclaim', RECLAIM],
+  ['sweepFeesToRewards', SWEEP],
 ]) {
   fuzz(CAMPAIGNS_BODIES, recipe, base);
-}
-
-const P2P_CALLERS = [
-  { kind: 'bound', service: 'svc-p2p' },
-  { kind: 'bound', service: 'svc-ops' },
-  { kind: 'legacy', claimed: 'svc-p2p' },
-  { kind: 'legacy', claimed: null },
-  null,
-];
-const TRADE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const BUYER = '33333333-3333-4333-8333-333333333333';
-const ESCROW = { tradeId: TRADE, sellerId: USER, buyerId: BUYER, assetId: 'USDT', amount: '100' };
-const RELEASE = { ...ESCROW, feeBps: 30 };
-const REFUND = { ...ESCROW, resolution: 'seller.cancelled' };
-const ESCROW_IDS = [USER.toUpperCase(), USER.replaceAll('-', ''), 'trade-1', '', 7, null];
-FIELDS.escrowLock = { tradeId: ESCROW_IDS, sellerId: ESCROW_IDS, buyerId: ESCROW_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.escrowRelease = { ...FIELDS.escrowLock, feeBps: [0, 1, 9_999, 10_000, -1, 1.5, '30', null] };
-FIELDS.escrowRefund = {
-  ...FIELDS.escrowLock,
-  resolution: [
-    'cancelled',
-    'buyer.reason:changed_mind',
-    'moderator:refunded',
-    'timeout.payment_window_elapsed',
-    'timeout.seller_did_not_confirm',
-    'timeout',
-    ' Timeout ',
-    'TIMEOUT.x',
-    'backstop',
-    'auto',
-    'Auto-Refund',
-    'auto-refunded',
-    'system:p2p-backstop',
-    'SYSTEM:x',
-    'timer:1',
-    'automation:x',
-    'autom',
-    '\u017Fystem:x',
-    'r'.repeat(256),
-    'r'.repeat(257),
-    '   ',
-    '',
-    7,
-    null,
-  ],
-};
-const P2P_BODIES = [
-  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000001', feeBps: 1 } },
-  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000001', feeBps: 9_999 } },
-  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000002', feeBps: 9_999 } },
-  { recipe: 'escrowRelease', input: { ...RELEASE, amount: MAX, feeBps: 9_999 } },
-  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '12.345678901234567891', feeBps: 0 } },
-  { recipe: 'escrowLock', input: { ...ESCROW, amount: MAX, assetId: 'U'.repeat(16) } },
-  { recipe: 'escrowRelease', input: { ...RELEASE, ruling: { disputeId: 'd1', rulingBy: USER } } },
-  { recipe: 'escrowRefund', input: { ...REFUND, ruling: { disputeId: 'd1', rulingBy: USER } } },
-  { recipe: 'escrowLock', input: RELEASE },
-  { recipe: 'escrowRelease', input: REFUND },
-  { recipe: 'escrowRefund', input: ESCROW },
-  { recipe: 'staffHoldPlace', input: ESCROW },
-];
-for (const [recipe, base] of [
-  ['escrowLock', ESCROW],
-  ['escrowRelease', RELEASE],
-  ['escrowRefund', REFUND],
-]) {
-  fuzz(P2P_BODIES, recipe, base);
-}
-
-const MARKET_CALLERS = [
-  { kind: 'bound', service: 'svc-market' },
-  { kind: 'bound', service: 'svc-p2p' },
-  { kind: 'legacy', claimed: 'svc-market' },
-  { kind: 'legacy', claimed: null },
-  null,
-];
-const PURCHASE = '12121212-1212-4212-8212-121212121212';
-const LISTING = '34343434-3434-4434-8434-343434343434';
-const MARKET = { purchaseId: PURCHASE, listingId: LISTING, buyerId: USER, assetId: 'USDC' };
-const SALE = { ...MARKET, vendorUserId: PAYEE, price: '25', commissionBps: 500 };
-const MARKET_HOLD = { ...MARKET, amount: '25' };
-const MARKET_REFUND = { ...MARKET_HOLD, refundNo: 1 };
-const MARKET_RELEASE = { ...MARKET_HOLD, heldAmount: '25', refundedAmount: '0', vendorUserId: PAYEE, commissionBps: 500 };
-const MARKET_IDS = [USER.toUpperCase(), USER.replaceAll('-', ''), 'purchase-1', '', 7, null];
-const BPS = [0, 1, 9_999, 10_000, -1, 1.5, '500', null];
-FIELDS.marketPurchase = {
-  purchaseId: MARKET_IDS,
-  listingId: MARKET_IDS,
-  buyerId: [...MARKET_IDS, PAYEE],
-  assetId: ASSETS,
-  vendorUserId: [...MARKET_IDS, USER],
-  price: SOME_AMOUNTS,
-  commissionBps: BPS,
-};
-FIELDS.marketPurchaseHold = { purchaseId: MARKET_IDS, listingId: MARKET_IDS, buyerId: MARKET_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.marketPurchaseRefund = { ...FIELDS.marketPurchaseHold, refundNo: [1, 2, 2_147_483_647, 2_147_483_648, 0, -1, 1.5, '1', null] };
-FIELDS.marketPurchaseRelease = {
-  ...FIELDS.marketPurchaseHold,
-  heldAmount: SOME_AMOUNTS,
-  refundedAmount: SOME_AMOUNTS,
-  vendorUserId: [...MARKET_IDS, USER],
-  commissionBps: BPS,
-};
-const MARKET_BODIES = [
-  { recipe: 'marketPurchase', input: { ...SALE, price: '0.000000000000000001', commissionBps: 9_999 } },
-  { recipe: 'marketPurchase', input: { ...SALE, price: '0.000000000000000002', commissionBps: 9_999 } },
-  { recipe: 'marketPurchase', input: { ...SALE, price: MAX, commissionBps: 9_999 } },
-  { recipe: 'marketPurchase', input: { ...SALE, price: '12.345678901234567891', commissionBps: 0 } },
-  { recipe: 'marketPurchase', input: { ...SALE, price: '12.345678901234567891', commissionBps: 333 } },
-  { recipe: 'marketPurchaseHold', input: { ...MARKET_HOLD, amount: MAX, assetId: 'U'.repeat(16) } },
-  { recipe: 'marketPurchaseRefund', input: { ...MARKET_REFUND, amount: '0.000000000000000001', refundNo: 2_147_483_647 } },
-  {
-    recipe: 'marketPurchaseRelease',
-    input: { ...MARKET_RELEASE, amount: '0.000000000000000001', heldAmount: '0.000000000000000001', commissionBps: 9_999 },
-  },
-  { recipe: 'marketPurchaseRelease', input: { ...MARKET_RELEASE, amount: '15', refundedAmount: '10' } },
-  { recipe: 'marketPurchaseRelease', input: { ...MARKET_RELEASE, amount: '15', refundedAmount: '9.999999999999999999' } },
-  { recipe: 'marketPurchaseRelease', input: { ...MARKET_RELEASE, amount: MAX, heldAmount: MAX, refundedAmount: MAX } },
-  {
-    recipe: 'marketPurchaseRelease',
-    input: { ...MARKET_RELEASE, amount: MAX, heldAmount: MAX, refundedAmount: '0', commissionBps: 9_999 },
-  },
-  {
-    recipe: 'marketPurchaseRelease',
-    input: { ...MARKET_RELEASE, amount: '12.345678901234567891', heldAmount: '12.345678901234567891', commissionBps: 333 },
-  },
-  { recipe: 'marketPurchase', input: MARKET_RELEASE },
-  { recipe: 'marketPurchaseHold', input: MARKET_REFUND },
-  { recipe: 'marketPurchaseRefund', input: MARKET_HOLD },
-  { recipe: 'marketPurchaseRelease', input: SALE },
-  { recipe: 'escrowLock', input: MARKET_HOLD },
-];
-for (const [recipe, base] of [
-  ['marketPurchase', SALE],
-  ['marketPurchaseHold', MARKET_HOLD],
-  ['marketPurchaseRefund', MARKET_REFUND],
-  ['marketPurchaseRelease', MARKET_RELEASE],
-]) {
-  fuzz(MARKET_BODIES, recipe, base);
 }
 
 const TRADE_CALLERS = [
@@ -1246,466 +496,16 @@ TRADE_BODIES.push(
   { recipe: 'feeShareBudgetFund', input: OWE_SHARE },
   { recipe: 'feeShareOwe', input: SHARE_FUND },
   { recipe: 'feeShareOwe', input: CLAIM },
-  { recipe: 'sweepFeesToRewards', input: { windowId: 'copy-fee:fill-1', sourceModule: 'trade', assetId: 'USDT', amount: '0.5' } },
-  {
-    recipe: 'rewardPay',
-    input: { rewardId: `copy-leader-share:fill-1:${LEAD}`, userId: LEAD, assetId: 'USDT', amount: '0.5', reason: 'trade.copy.fee_share' },
-  },
-);
-const TAKER_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
-const MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
-const ORDER_HOLD = { orderId: TAKER_ORDER, userId: USER, assetId: 'USDT', amount: '100' };
-const ORDER_RELEASE = { ...ORDER_HOLD, sequence: 0 };
-const MM_HOLD = { orderId: MM_ORDER, assetId: 'BTC', amount: '0.001' };
-const MM_RELEASE = { ...MM_HOLD, sequence: 0 };
-const MM_FILL = {
-  fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
-  takerId: USER,
-  makerOrderId: MM_ORDER,
-  takerOrderId: TAKER_ORDER,
-  baseAsset: 'BTC',
-  quoteAsset: 'USDT',
-  qty: '0.001',
-  quoteAmount: '100',
-  takerSide: 'buy',
-  makerFeeBps: 0,
-  takerFeeBps: 0,
-};
-const ORDER_IDS = [TAKER_ORDER.toUpperCase(), USER.replaceAll('-', ''), 'order-1', 'a:b', '', 7, null];
-const FILL_BPS = [0, 1, 9_999, 10_000, -1, 1.5, '10', null];
-FIELDS.orderHold = { orderId: ORDER_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.orderHoldRelease = { ...FIELDS.orderHold, sequence: SEQUENCES };
-FIELDS.marketMakerOrderHold = { orderId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.marketMakerOrderHoldRelease = { ...FIELDS.marketMakerOrderHold, sequence: SEQUENCES };
-FIELDS.marketMakerMakerFill = {
-  fillId: ORDER_IDS,
-  takerId: ORDER_IDS,
-  makerOrderId: ORDER_IDS,
-  takerOrderId: ORDER_IDS,
-  baseAsset: ASSETS,
-  quoteAsset: ASSETS,
-  qty: SOME_AMOUNTS,
-  quoteAmount: SOME_AMOUNTS,
-  takerSide: ['sell', 'long', 'BUY', '', null],
-  makerFeeBps: FILL_BPS,
-  takerFeeBps: FILL_BPS,
-  product: ['convert', 'otc', '', null],
-};
-TRADE_BODIES.push(
-  { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 7 } },
-  { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 2_147_483_647 } },
-  { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, sequence: 7 } },
-  { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, sequence: 2_147_483_647 } },
-  { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, amount: '0.000000000000000001' } },
-  { recipe: 'orderHold', input: { ...ORDER_HOLD, amount: MAX } },
-  { recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0.000000000000000001' } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell' } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, product: 'convert' } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, makerFeeBps: 10, takerFeeBps: 25 } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell', makerFeeBps: 1, takerFeeBps: 0 } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000003', makerFeeBps: 1, takerFeeBps: 1 } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000001', takerFeeBps: 9_999 } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 9_999 } },
-  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: MAX, quoteAmount: MAX, makerFeeBps: 9_999, takerFeeBps: 9_999 } },
-  { recipe: 'orderHold', input: MM_HOLD },
-  { recipe: 'orderHoldRelease', input: ORDER_HOLD },
-  { recipe: 'orderHoldRelease', input: MM_RELEASE },
-  { recipe: 'marketMakerOrderHold', input: ORDER_HOLD },
-  { recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD },
-  { recipe: 'marketMakerMakerFill', input: MM_RELEASE },
-);
-const TOPUP = { topupId: 'ops-topup-2026-12-01', assetId: 'USDT', amount: '250' };
-FIELDS.futuresInsuranceTopup = {
-  topupId: ['x', 't'.repeat(128), 't'.repeat(129), 'top up', ' t', 'a:b', '', 7, null],
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-};
-TRADE_BODIES.push(
-  { recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: '0.000000000000000001' } },
-  { recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: MAX, topupId: 't'.repeat(128) } },
-  { recipe: 'futuresInsuranceTopup', input: ORDER_HOLD },
-  { recipe: 'orderHold', input: TOPUP },
-);
-const PROFIT = {
-  profitId: `fill:${TAKER_ORDER}:profit`,
-  positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
-  userId: USER,
-  assetId: 'USDT',
-  amount: '42.5',
-};
-FIELDS.futuresRealizeProfit = {
-  profitId: ['x', 'p'.repeat(185), 'p'.repeat(186), 'a b:profit', ' p', '', 7, null],
-  positionId: ['x', 'p'.repeat(128), 'p'.repeat(129), 'pos 1', '', 7, null],
-  userId: ORDER_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-};
-TRADE_BODIES.push(
-  { recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: '0.000000000000000001' } },
-  { recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: MAX, profitId: 'p'.repeat(185), positionId: 'p'.repeat(128) } },
-  { recipe: 'futuresRealizeProfit', input: ORDER_HOLD },
-  { recipe: 'orderHold', input: PROFIT },
-);
-const LOSS = {
-  lossId: `fill:BTC-PERP:7:${PROFIT.positionId}:loss`,
-  positionId: PROFIT.positionId,
-  userId: USER,
-  assetId: 'USDT',
-  fromMargin: '10',
-  fromInsurance: '2.5',
-};
-FIELDS.futuresRealizeLoss = {
-  lossId: ['x', 'l'.repeat(187), 'l'.repeat(188), 'a b:loss', '', 7, null],
-  positionId: ['x', 'p'.repeat(128), 'p'.repeat(129), 'pos 1', '', 7, null],
-  userId: ORDER_IDS,
-  assetId: ASSETS,
-  fromMargin: SOME_AMOUNTS,
-  fromInsurance: SOME_AMOUNTS,
-};
-const MARGIN_RELEASE = {
-  releaseId: `fill:BTC-PERP:7:${PROFIT.positionId}:release`,
-  positionId: PROFIT.positionId,
-  userId: USER,
-  assetId: 'USDT',
-  amount: '30',
-  fee: '0.25',
-};
-FIELDS.futuresMarginRelease = {
-  releaseId: ['2', 'r'.repeat(112), 'r'.repeat(113), 'a b', '', 7, null],
-  positionId: ['x', 'p'.repeat(64), 'p'.repeat(65), 'pos 1', '', 7, null],
-  userId: ORDER_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  fee: SOME_AMOUNTS,
-};
-TRADE_BODIES.push(
-  { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromInsurance: '0' } },
-  { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: '0' } },
-  { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: '0', fromInsurance: '0' } },
-  {
-    recipe: 'futuresRealizeLoss',
-    input: { ...LOSS, fromMargin: MAX, fromInsurance: '0', lossId: 'l'.repeat(187), positionId: 'p'.repeat(128) },
-  },
-  { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: MAX, fromInsurance: MAX } },
-  { recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: `1${'0'.repeat(20)}` } },
-  { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, fee: undefined, releaseId: '2' } },
-  { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, fee: '0' } },
-  { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: '0' } },
-  { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: '0', fee: '0' } },
-  { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: MAX, fee: '0.000000000000000001' } },
-  { recipe: 'futuresMarginRelease', input: { ...MARGIN_RELEASE, amount: MAX, releaseId: 'r'.repeat(112), positionId: 'p'.repeat(64) } },
-  { recipe: 'futuresRealizeLoss', input: MARGIN_RELEASE },
-  { recipe: 'futuresMarginRelease', input: LOSS },
-  { recipe: 'futuresRealizeProfit', input: LOSS },
 );
 for (const [recipe, base] of [
-  ['futuresInsuranceTopup', TOPUP],
-
-  ['futuresRealizeProfit', PROFIT],
-  ['futuresRealizeLoss', LOSS],
-  ['futuresMarginRelease', MARGIN_RELEASE],
-  ['orderHold', ORDER_HOLD],
-  ['orderHoldRelease', ORDER_RELEASE],
-  ['marketMakerOrderHold', MM_HOLD],
-  ['marketMakerOrderHoldRelease', MM_RELEASE],
-  ['marketMakerMakerFill', MM_FILL],
   ['builderFeeEarn', EARN],
   ['builderFeeReceive', CLAIM],
   ['ownFundsMove', MOVE],
   ['feeShareBudgetFund', SHARE_FUND],
   ['feeShareOwe', OWE_SHARE],
-  ['rewardPay', REWARD],
 ]) {
   fuzz(TRADE_BODIES, recipe, base);
 }
-const FUT_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
-const MARGIN_LOCK = { positionId: PROFIT.positionId, userId: USER, assetId: 'USDT', amount: '40' };
-const MARGIN_ADD = { ...MARGIN_LOCK, amount: '5', sequence: 2 };
-const FUT_HOLD = { orderId: FUT_ORDER, userId: USER, assetId: 'USDT', amount: '41' };
-const FUT_RELEASE = { ...FUT_HOLD, amount: '0.75', sequence: 0 };
-const FUT_APPLY = {
-  orderId: FUT_ORDER,
-  userId: USER,
-  assetId: 'USDT',
-  positionId: PROFIT.positionId,
-  fillId: `${FUT_ORDER}:7:${PROFIT.positionId}`,
-  amount: '40',
-  fee: '0.25',
-};
-const POSITION_IDS = ['x', 'p'.repeat(128), 'p'.repeat(129), 'pos 1', '', 7, null];
-FIELDS.futuresMarginLock = { positionId: POSITION_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.futuresMarginAdd = { ...FIELDS.futuresMarginLock, sequence: SEQUENCES };
-FIELDS.futuresOrderMarginHold = { orderId: ORDER_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.futuresOrderMarginRelease = { ...FIELDS.futuresOrderMarginHold, sequence: SEQUENCES };
-FIELDS.futuresOrderMarginApply = {
-  orderId: ORDER_IDS,
-  userId: ORDER_IDS,
-  assetId: ASSETS,
-  positionId: POSITION_IDS,
-  fillId: ['x', 'f'.repeat(187), 'f'.repeat(188), 'a b', '', 7, null],
-  amount: SOME_AMOUNTS,
-  fee: SOME_AMOUNTS,
-};
-const TRADE_BODIES_2 = [];
-TRADE_BODIES_2.push(
-  { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 1 } },
-  { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 0 } },
-  { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, amount: '0', sequence: 0 } },
-  { recipe: 'futuresMarginLock', input: { ...MARGIN_LOCK, amount: MAX, positionId: 'p'.repeat(128) } },
-  { recipe: 'futuresOrderMarginRelease', input: { ...FUT_RELEASE, sequence: 3 } },
-  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fee: undefined } },
-  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fee: '0' } },
-  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, amount: '0' } },
-  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, amount: MAX, fee: '0.000000000000000001' } },
-  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fillId: 'f'.repeat(187), positionId: 'p'.repeat(128) } },
-  { recipe: 'futuresMarginLock', input: MARGIN_ADD },
-  { recipe: 'futuresMarginAdd', input: MARGIN_LOCK },
-  { recipe: 'futuresOrderMarginHold', input: FUT_RELEASE },
-  { recipe: 'futuresOrderMarginRelease', input: FUT_HOLD },
-  { recipe: 'futuresOrderMarginApply', input: FUT_HOLD },
-);
-const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
-const FUNDING = {
-  fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PROFIT.positionId}:${PAYEE_POSITION}`,
-  payerUserId: USER,
-  payerPositionId: PROFIT.positionId,
-  payeeUserId: PAYEE,
-  payeePositionId: PAYEE_POSITION,
-  assetId: 'USDT',
-  amount: '2.5',
-};
-FIELDS.futuresFundingPay = {
-  fundingId: ['x', 'f'.repeat(184), 'f'.repeat(185), 'a b', '', 7, null],
-  payerUserId: ORDER_IDS,
-  payerPositionId: POSITION_IDS,
-  payeeUserId: ORDER_IDS,
-  payeePositionId: POSITION_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-};
-TRADE_BODIES_2.push(
-  { recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: USER } },
-  { recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184), payerPositionId: 'p'.repeat(128) } },
-  { recipe: 'futuresFundingPay', input: MARGIN_LOCK },
-  { recipe: 'futuresMarginLock', input: FUNDING },
-);
-for (const [recipe, base] of [
-  ['futuresFundingPay', FUNDING],
-  ['futuresMarginLock', MARGIN_LOCK],
-  ['futuresMarginAdd', MARGIN_ADD],
-  ['futuresOrderMarginHold', FUT_HOLD],
-  ['futuresOrderMarginRelease', FUT_RELEASE],
-  ['futuresOrderMarginApply', FUT_APPLY],
-]) {
-  fuzz(TRADE_BODIES_2, recipe, base);
-}
-
-const BUYBACK_HOLD = { orderId: TAKER_ORDER, quoteAsset: 'USDT', amount: '100' };
-const BUYBACK_RELEASE = { ...BUYBACK_HOLD, amount: '12.5', sequence: 0 };
-FIELDS.buybackOrderHold = { orderId: ORDER_IDS, quoteAsset: ASSETS, amount: SOME_AMOUNTS };
-FIELDS.buybackOrderHoldRelease = { ...FIELDS.buybackOrderHold, sequence: SEQUENCES };
-const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
-const ATTRIBUTIONS = [
-  { sessionId: SESSION, apiKeyId: null },
-  { sessionId: null, apiKeyId: 'house-buyback' },
-  { sessionId: SESSION, apiKeyId: 'k'.repeat(256) },
-  { sessionId: null, apiKeyId: null },
-  { sessionId: SESSION },
-  { apiKeyId: 'house-mm' },
-  { sessionId: SESSION, apiKeyId: null, extra: 1 },
-  { sessionId: '', apiKeyId: 'house-mm' },
-  { sessionId: null, apiKeyId: 'k'.repeat(257) },
-  { sessionId: ' x', apiKeyId: null },
-  { sessionId: 7, apiKeyId: null },
-  {},
-  null,
-  'house-mm',
-];
-const TRADE_BODIES_3 = [
-  { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 7 } },
-  { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 2_147_483_647 } },
-  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: MAX } },
-  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0.000000000000000001' } },
-  { recipe: 'buybackOrderHold', input: ORDER_HOLD },
-  { recipe: 'orderHold', input: BUYBACK_HOLD },
-  { recipe: 'buybackOrderHoldRelease', input: BUYBACK_HOLD },
-];
-for (const [recipe, base] of [
-  ['buybackOrderHold', BUYBACK_HOLD],
-  ['buybackOrderHoldRelease', BUYBACK_RELEASE],
-]) {
-  fuzz(TRADE_BODIES_3, recipe, base);
-}
-for (const attribution of ATTRIBUTIONS) {
-  for (const [recipe, input] of [
-    ['orderHold', ORDER_HOLD],
-    ['orderHoldRelease', ORDER_RELEASE],
-    ['buybackOrderHold', BUYBACK_HOLD],
-    ['buybackOrderHoldRelease', BUYBACK_RELEASE],
-  ]) {
-    TRADE_BODIES_3.push({ recipe, input, attribution });
-  }
-}
-for (const attribution of ATTRIBUTIONS.slice(0, 3)) {
-  TRADE_BODIES_3.push(
-    { recipe: 'marketMakerMakerFill', input: MM_FILL, attribution },
-    { recipe: 'futuresMarginLock', input: MARGIN_LOCK, attribution },
-    { recipe: 'escrowLock', input: ESCROW, attribution },
-    { recipe: 'bankTransfer', input: TRANSFER, attribution },
-  );
-}
-TRADE_BODIES_3.push(
-  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0' }, attribution: ATTRIBUTIONS[0] },
-  { attribution: ATTRIBUTIONS[1], recipe: 'orderHold', input: ORDER_HOLD },
-);
-
-const MAKER = '33333333-3333-4333-8333-333333333333';
-const MAKER_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
-const TRADE_FILL = { ...MM_FILL, makerId: MAKER, makerOrderId: MAKER_ORDER, makerFeeBps: 10, takerFeeBps: 20 };
-const REBATE = { ...TRADE_FILL, makerFeeBps: 0, makerRebateBps: 5 };
-const BUYBACK_FILL = {
-  fillId: MM_FILL.fillId,
-  makerId: MAKER,
-  makerOrderId: MAKER_ORDER,
-  takerOrderId: TAKER_ORDER,
-  baseAsset: 'IFC',
-  quoteAsset: 'USDT',
-  qty: '5',
-  quoteAmount: '100',
-  makerFeeBps: 10,
-};
-const { product: _product, ...FILL_FIELDS } = FIELDS.marketMakerMakerFill;
-FIELDS.tradeFill = { ...FILL_FIELDS, makerId: ORDER_IDS };
-FIELDS.tradeFillMakerRebate = { ...FIELDS.tradeFill, makerRebateBps: FILL_BPS };
-FIELDS.buybackTakerFill = {
-  fillId: ORDER_IDS,
-  makerId: ORDER_IDS,
-  makerOrderId: ORDER_IDS,
-  takerOrderId: ORDER_IDS,
-  baseAsset: ASSETS,
-  quoteAsset: ASSETS,
-  qty: SOME_AMOUNTS,
-  quoteAmount: SOME_AMOUNTS,
-  makerFeeBps: FILL_BPS,
-};
-const TRADE_BODIES_4 = [
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, takerSide: 'sell' } },
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, makerFeeBps: 0, takerFeeBps: 0 } },
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 1 } },
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 0, makerFeeBps: 0 } },
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: MAX, quoteAmount: MAX } },
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, makerId: USER } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerSide: 'sell' } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 20 } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 21 } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerFeeBps: 1 } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0.000000000000000001' } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0', makerRebateBps: 0 } },
-  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerFeeBps: 0 } },
-  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, makerFeeBps: 0 } },
-  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, baseAsset: 'USDT' } },
-  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 1 } },
-  { recipe: 'tradeFill', input: MM_FILL },
-  { recipe: 'tradeFill', input: REBATE },
-  { recipe: 'tradeFillMakerRebate', input: TRADE_FILL },
-  { recipe: 'buybackTakerFill', input: TRADE_FILL },
-  { recipe: 'marketMakerMakerFill', input: TRADE_FILL },
-];
-for (const [recipe, base] of [
-  ['tradeFill', TRADE_FILL],
-  ['tradeFillMakerRebate', REBATE],
-  ['buybackTakerFill', BUYBACK_FILL],
-]) {
-  fuzz(TRADE_BODIES_4, recipe, base);
-}
-const STAMPS = ATTRIBUTIONS.slice(0, 3);
-const FILL_ATTRIBUTIONS = [
-  ...STAMPS.flatMap((maker) => STAMPS.map((taker) => ({ maker, taker }))),
-  ...ATTRIBUTIONS.slice(3).map((bad) => ({ maker: STAMPS[0], taker: bad })),
-  ...ATTRIBUTIONS.slice(3).map((bad) => ({ maker: bad, taker: STAMPS[1] })),
-  { maker: STAMPS[0] },
-  { taker: STAMPS[0] },
-  { maker: STAMPS[0], taker: STAMPS[1], extra: 1 },
-  { maker: STAMPS[0], taker: STAMPS[1], sessionId: STAMPS[0].sessionId },
-  { ...STAMPS[0], maker: STAMPS[0], taker: STAMPS[1] },
-];
-for (const attribution of FILL_ATTRIBUTIONS) {
-  for (const [recipe, input] of [
-    ['tradeFill', TRADE_FILL],
-    ['buybackTakerFill', BUYBACK_FILL],
-    ['marketMakerMakerFill', MM_FILL],
-  ]) {
-    TRADE_BODIES_4.push({ recipe, input, attribution });
-  }
-}
-for (const attribution of STAMPS) {
-  TRADE_BODIES_4.push(
-    { recipe: 'tradeFill', input: TRADE_FILL, attribution },
-    { recipe: 'tradeFillMakerRebate', input: REBATE, attribution },
-  );
-}
-TRADE_BODIES_4.push(
-  { recipe: 'tradeFillMakerRebate', input: REBATE, attribution: FILL_ATTRIBUTIONS[1] },
-  { recipe: 'orderHold', input: ORDER_HOLD, attribution: FILL_ATTRIBUTIONS[0] },
-  { recipe: 'tradeFill', input: { ...TRADE_FILL, takerFeeBps: 10_000 }, attribution: FILL_ATTRIBUTIONS[0] },
-);
-
-const FEE_CALLERS = [
-  { kind: 'bound', service: 'svc-trade' },
-  { kind: 'bound', service: 'svc-agents' },
-  { kind: 'bound', service: 'svc-p2p' },
-  { kind: 'legacy', claimed: 'svc-trade' },
-  { kind: 'legacy', claimed: null },
-  null,
-];
-const TOKEN_FEE = {
-  chargeId: `ifc:${TAKER_ORDER}:7:taker`,
-  userId: USER,
-  module: 'trade',
-  reason: 'trade.fill.fee_ifc',
-  mode: 'token',
-  tokenAssetId: 'IFC',
-  grossTokenAmount: '100',
-  discountBps: 2000,
-};
-const ASSET_FEE = { chargeId: 'agent.usage:w1', userId: USER, module: 'agents', mode: 'asset', assetId: 'USDC', amount: '0.25' };
-const CHARGE_IDS = ['a:b', 'x', '', 'a b', 'c'.repeat(128), 'c'.repeat(129), 7, null];
-const FEE_MODULES = ['agents', 'Trade', 'a.b', '', 7, null];
-const FEE_REASONS = ['fee.charged', 'Fee', 'r'.repeat(64), 'r'.repeat(65), '', 7, null];
-FIELDS.feeCharge = {
-  chargeId: CHARGE_IDS,
-  userId: SOME_IDS,
-  module: FEE_MODULES,
-  reason: FEE_REASONS,
-  mode: ['asset', 'TOKEN', '', null],
-  tokenAssetId: ASSETS,
-  grossTokenAmount: SOME_AMOUNTS,
-  discountBps: FILL_BPS,
-};
-const FEE_BODIES = [
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100.000000000000000001' } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000003', discountBps: 3_333 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: MAX, discountBps: 9_999 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}` } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}`, discountBps: 0 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `18${'0'.repeat(19)}`, discountBps: 5_000 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `${'9'.repeat(24)}.${'9'.repeat(18)}`, discountBps: 9_999 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(24)}`, discountBps: 9_999 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '9'.repeat(64), discountBps: 9_999 } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 0 } },
-  { recipe: 'feeCharge', input: (({ reason: _r, ...rest }) => rest)(TOKEN_FEE) },
-  { recipe: 'feeCharge', input: { ...ASSET_FEE, mode: 'token' } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } },
-  { recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } },
-  { recipe: 'feeCharge', input: ASSET_FEE },
-  ...FEE_SUPERSEDED,
-];
-fuzz(FEE_BODIES, 'feeCharge', TOKEN_FEE);
-for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
-  FEE_BODIES.push({ recipe: 'feeCharge', input: TOKEN_FEE, attribution });
-}
-
 const PAY_CALLERS = [
   { kind: 'bound', service: 'svc-bank' },
   { kind: 'bound', service: 'svc-pay' },
@@ -1713,186 +513,7 @@ const PAY_CALLERS = [
   { kind: 'legacy', claimed: null },
   null,
 ];
-const CHAIN_REF = `base-sepolia:0x${'ab'.repeat(32)}:0`;
-const PAY_DEPOSIT = { userId: USER, assetId: 'USDC', amount: '25', rail: 'crypto-native', railRef: CHAIN_REF };
-const PAY_REVERSE = { ...PAY_DEPOSIT, depositId: `crypto-native:${CHAIN_REF}` };
-const PAY_WITHDRAW = { userId: USER, assetId: 'USDC', amount: '25', rail: 'crypto-native', withdrawalId: `${SPACE}:0`, fee: '0.5' };
-FIELDS.depositReverse = {
-  ...FIELDS.deposit,
-  depositId: ['d', 'd'.repeat(184), 'd'.repeat(185), 'a b', ' d', '', 7, null],
-};
-const PAY_BODIES = [
-  { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: '0.000000000000000001' } },
-  { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: MAX, assetId: 'U'.repeat(16) } },
-  { recipe: 'depositReverse', input: { ...PAY_REVERSE, depositId: 'd'.repeat(184) } },
-  { recipe: 'deposit', input: PAY_DEPOSIT },
-  ...['withdrawHold', 'withdrawSettle', 'withdrawReverse'].flatMap((recipe) => [
-    { recipe, input: PAY_WITHDRAW },
-    { recipe, input: { ...PAY_WITHDRAW, fee: '0.000000000000000001' } },
-    { recipe, input: { ...PAY_WITHDRAW, amount: '0.000000000000000001', fee: '12.345678901234567891' } },
-    { recipe, input: { ...PAY_WITHDRAW, fee: '0' } },
-    { recipe, input: { ...PAY_WITHDRAW, amount: MAX, fee: '0.000000000000000001' } },
-    { recipe, input: { ...PAY_WITHDRAW, amount: `${'9'.repeat(19)}`, fee: `${'9'.repeat(19)}` } },
-    { recipe, input: { ...PAY_WITHDRAW, amount: '0', fee: '1' } },
-  ]),
-  { recipe: 'depositReverse', input: PAY_DEPOSIT },
-  { recipe: 'deposit', input: PAY_REVERSE },
-  { recipe: 'depositReverse', input: PAY_WITHDRAW },
-];
-fuzz(PAY_BODIES, 'depositReverse', PAY_REVERSE);
-
 const MERCHANT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const PAY_CHARGEBACK = {
-  disputeId: 'dsp_1',
-  paymentId: 'pay-cb-1',
-  merchantId: MERCHANT,
-  merchantUserId: USER,
-  assetId: 'USDT',
-  rail: 'card-sandbox',
-  fromClearing: '30',
-  fromMerchantBalance: '5',
-};
-const PAY_SHORTFALL = {
-  disputeId: 'dsp_1',
-  paymentId: 'pay-cb-1',
-  merchantId: MERCHANT,
-  assetId: 'USDT',
-  rail: 'card-sandbox',
-  amount: '10',
-};
-const CHARGEBACK_IDS = {
-  disputeId: ['d', 'd'.repeat(165), 'd'.repeat(166), 'd'.repeat(180), 'd'.repeat(181), 'a b', ' d', '', 7, null],
-  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
-  merchantId: ['m', 'm'.repeat(114), 'm'.repeat(115), 'a:b', 'a:', 'a b', '', 7, null],
-  assetId: ASSETS,
-  rail: RAILS,
-};
-FIELDS.chargebackOpen = {
-  ...CHARGEBACK_IDS,
-  merchantUserId: SOME_IDS,
-  fromClearing: SOME_AMOUNTS,
-  fromMerchantBalance: SOME_AMOUNTS,
-  settledPot: ['proceeds', 'user', 'house', '', null],
-};
-FIELDS.chargebackWon = FIELDS.chargebackOpen;
-FIELDS.chargebackShortfall = { ...CHARGEBACK_IDS, amount: SOME_AMOUNTS };
-FIELDS.chargebackShortfallRecovered = FIELDS.chargebackShortfall;
-const PAY_CHARGEBACK_BODIES = [];
-for (const recipe of ['chargebackOpen', 'chargebackWon']) {
-  PAY_CHARGEBACK_BODIES.push(
-    { recipe, input: { ...PAY_CHARGEBACK, fromMerchantBalance: '0' } },
-    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0' } },
-    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0', fromMerchantBalance: '0' } },
-    { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user' } },
-    { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user', fromMerchantBalance: '0' } },
-    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: MAX, fromMerchantBalance: '0.000000000000000001' } },
-    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: `${'9'.repeat(19)}`, fromMerchantBalance: `${'9'.repeat(19)}` } },
-    { recipe, input: PAY_SHORTFALL },
-  );
-  fuzz(PAY_CHARGEBACK_BODIES, recipe, PAY_CHARGEBACK);
-}
-for (const recipe of ['chargebackShortfall', 'chargebackShortfallRecovered']) {
-  PAY_CHARGEBACK_BODIES.push({ recipe, input: { ...PAY_SHORTFALL, amount: MAX } }, { recipe, input: PAY_CHARGEBACK });
-  fuzz(PAY_CHARGEBACK_BODIES, recipe, PAY_SHORTFALL);
-}
-
-const CONVERSION_ID_SAMPLE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
-const PAY_FX_HOLD = {
-  conversionId: CONVERSION_ID_SAMPLE,
-  merchantId: MERCHANT,
-  fromAsset: 'USD',
-  amount: '100',
-};
-const PAY_FX_FILL = {
-  conversionId: CONVERSION_ID_SAMPLE,
-  merchantId: MERCHANT,
-  merchantUserId: USER,
-  venueId: 'binance-spot',
-  fromAsset: 'USD',
-  toAsset: 'USDT',
-  fromAmount: '100',
-  toAmount: '99.5',
-  feeAmount: '0.3',
-  spreadAmount: '0.2',
-};
-const PAY_FX_LATE = {
-  ...PAY_FX_FILL,
-  auditId: 'audit-late-1',
-  funding: 'merchant',
-};
-const FX_CONVERSION_IDS = ['c', 'c'.repeat(117), 'c'.repeat(118), 'a b', ' c', '', 7, null];
-const FX_MERCHANT_IDS = ['m', 'm'.repeat(114), 'm'.repeat(115), 'a:b', 'a:', 'a b', '', 7, null];
-const FX_VENUES = ['binance-spot', 'BINANCE', 'v'.repeat(122), 'v'.repeat(123), 'a:b', 'a:', 'a b', '', 7, null];
-const FX_AUDIT_IDS = ['a', 'a'.repeat(180), 'a'.repeat(181), 'a b', ' a', '', 7, null];
-FIELDS.fxConversionHold = {
-  conversionId: FX_CONVERSION_IDS,
-  merchantId: FX_MERCHANT_IDS,
-  fromAsset: ASSETS,
-  amount: SOME_AMOUNTS,
-};
-FIELDS.fxConversionRelease = {
-  ...FIELDS.fxConversionHold,
-  sequence: [0, 1, 2_147_483_647, 2_147_483_648, -1, 1.5, '0', null],
-};
-FIELDS.fxConversion = {
-  conversionId: FX_CONVERSION_IDS,
-  merchantId: FX_MERCHANT_IDS,
-  merchantUserId: SOME_IDS,
-  venueId: FX_VENUES,
-  fromAsset: ASSETS,
-  toAsset: ASSETS,
-  fromAmount: SOME_AMOUNTS,
-  toAmount: SOME_AMOUNTS,
-  feeAmount: SOME_AMOUNTS,
-  spreadAmount: SOME_AMOUNTS,
-};
-FIELDS.fxConversionReverse = FIELDS.fxConversion;
-FIELDS.fxConversionLateFill = {
-  ...FIELDS.fxConversion,
-  auditId: FX_AUDIT_IDS,
-  funding: ['merchant', 'inventory', 'house', '', null],
-};
-const PAY_FX_BODIES = [
-  { recipe: 'fxConversionHold', input: { ...PAY_FX_HOLD, amount: MAX } },
-  { recipe: 'fxConversionHold', input: { ...PAY_FX_HOLD, sequence: 0 } },
-  { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, amount: MAX } },
-  { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, sequence: 0 } },
-  { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, sequence: 1 } },
-];
-fuzz(PAY_FX_BODIES, 'fxConversionHold', PAY_FX_HOLD);
-fuzz(PAY_FX_BODIES, 'fxConversionRelease', PAY_FX_HOLD);
-for (const recipe of ['fxConversion', 'fxConversionReverse']) {
-  PAY_FX_BODIES.push(
-    { recipe, input: { ...PAY_FX_FILL, feeAmount: '0' } },
-    { recipe, input: { ...PAY_FX_FILL, spreadAmount: '0' } },
-    { recipe, input: { ...PAY_FX_FILL, feeAmount: '0', spreadAmount: '0' } },
-    { recipe, input: { ...PAY_FX_FILL, toAsset: 'USD' } },
-    { recipe, input: { ...PAY_FX_FILL, toAmount: MAX, feeAmount: '0.000000000000000001', spreadAmount: '0' } },
-    { recipe, input: { ...PAY_FX_FILL, toAmount: `${'9'.repeat(19)}`, feeAmount: `${'9'.repeat(19)}`, spreadAmount: '1' } },
-    { recipe, input: PAY_FX_HOLD },
-  );
-  fuzz(PAY_FX_BODIES, recipe, PAY_FX_FILL);
-}
-PAY_FX_BODIES.push(
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, funding: 'inventory' } },
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, feeAmount: '0' } },
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, spreadAmount: '0' } },
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, feeAmount: '0', spreadAmount: '0' } },
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, funding: 'inventory', feeAmount: '0', spreadAmount: '0' } },
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, toAsset: 'USD' } },
-  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, toAmount: MAX, feeAmount: '0', spreadAmount: '0.000000000000000001' } },
-  { recipe: 'fxConversionLateFill', input: PAY_FX_FILL },
-);
-fuzz(PAY_FX_BODIES, 'fxConversionLateFill', PAY_FX_LATE);
-
-const PAY_CAPTURE = {
-  paymentId: 'pay-cap-1',
-  merchantId: MERCHANT,
-  assetId: 'USDT',
-  amount: '100',
-  rail: 'card-sandbox',
-  railRef: 'cap_ref_1',
-};
 const PAY_MERCHANT_FEE = {
   module: 'pay',
   merchantId: MERCHANT,
@@ -1908,16 +529,6 @@ const PAY_PARTNER_FEE = {
   assetId: 'USDC',
   grossAmount: '100',
   rate: { bps: 100 },
-};
-const PAY_REFUND = {
-  refundId: 'pay-cap-1:1',
-  paymentId: 'pay-cap-1',
-  merchantId: MERCHANT,
-  merchantUserId: USER,
-  assetId: 'USDT',
-  amount: '25',
-  rail: 'card-sandbox',
-  source: 'clearing',
 };
 const PAY_FEE_MODULES = ['pay', 'trade', 'm'.repeat(64), 'm'.repeat(65), 'Pay', 'a:b', 'a.b', '', 7, null];
 const PAY_FEE_REFS = ['p', 'p'.repeat(128), 'p'.repeat(129), 'a:b', 'a b', '', 7, null];
@@ -1935,14 +546,6 @@ const PAY_FEE_RATES = [
   null,
   100,
 ];
-FIELDS.paymentCapture = {
-  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
-  merchantId: FX_MERCHANT_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  rail: RAILS,
-  railRef: ['r', 'r'.repeat(256), 'r'.repeat(257), ' ', '', 7, null],
-};
 FIELDS.merchantFeeEarn = {
   module: PAY_FEE_MODULES,
   merchantId: SOME_IDS,
@@ -1959,22 +562,7 @@ FIELDS.partnerFeeEarn = {
   grossAmount: SOME_AMOUNTS,
   rate: PAY_FEE_RATES,
 };
-FIELDS.paymentRefund = {
-  refundId: ['r', 'r'.repeat(180), 'r'.repeat(181), 'pay:1', 'a b', '', 7, null],
-  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
-  merchantId: FX_MERCHANT_IDS,
-  merchantUserId: SOME_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  rail: RAILS,
-  source: ['clearing', 'settled', 'house', '', null],
-  settledPot: ['proceeds', 'user', 'house', '', null],
-};
-FIELDS.paymentRefundReverse = FIELDS.paymentRefund;
-const PAY_BODIES_2 = [
-  { recipe: 'paymentCapture', input: { ...PAY_CAPTURE, amount: MAX } },
-  { recipe: 'paymentCapture', input: { ...PAY_CAPTURE, amount: '0.000000000000000001' } },
-  { recipe: 'paymentCapture', input: PAY_REFUND },
+const PAY_BODIES = [
   { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: '100.00' } },
   { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: '0.000000000000000001', rate: { bps: 1 } } },
   { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: MAX, rate: { bps: 10_000 } } },
@@ -1988,93 +576,8 @@ const PAY_BODIES_2 = [
   { recipe: 'partnerFeeEarn', input: { ...PAY_PARTNER_FEE, partnerId: 'p'.repeat(64), paymentId: 'q'.repeat(117) } },
   { recipe: 'partnerFeeEarn', input: PAY_MERCHANT_FEE },
 ];
-fuzz(PAY_BODIES_2, 'paymentCapture', PAY_CAPTURE);
-fuzz(PAY_BODIES_2, 'merchantFeeEarn', PAY_MERCHANT_FEE);
-fuzz(PAY_BODIES_2, 'partnerFeeEarn', PAY_PARTNER_FEE);
-for (const recipe of ['paymentRefund', 'paymentRefundReverse']) {
-  PAY_BODIES_2.push(
-    { recipe, input: { ...PAY_REFUND, source: 'settled' } },
-    { recipe, input: { ...PAY_REFUND, source: 'settled', settledPot: 'proceeds' } },
-    { recipe, input: { ...PAY_REFUND, source: 'settled', settledPot: 'user' } },
-    { recipe, input: { ...PAY_REFUND, source: 'clearing', settledPot: 'user' } },
-    { recipe, input: { ...PAY_REFUND, amount: MAX } },
-    { recipe, input: { ...PAY_REFUND, paymentId: 'p'.repeat(60), refundId: 'r'.repeat(116) } },
-    { recipe, input: { ...PAY_REFUND, paymentId: 'p'.repeat(60), refundId: 'r'.repeat(117) } },
-    { recipe, input: PAY_CAPTURE },
-  );
-  fuzz(PAY_BODIES_2, recipe, PAY_REFUND);
-}
-
-const PAY_SETTLEMENT = {
-  merchantId: MERCHANT,
-  window: '2026-12-02',
-  assetId: 'USDT',
-  gross: '100',
-  fee: '2.5',
-};
-const PAY_PROCEEDS_PAYOUT = {
-  merchantId: MERCHANT,
-  assetId: 'USDT',
-  amount: '97.5',
-  rail: 'crypto-native',
-  withdrawalId: `${SPACE}:0`,
-};
-const PAY_WITHDRAW_RETURNED = {
-  userId: USER,
-  assetId: 'USDT',
-  amount: '40',
-  rail: 'card-sandbox',
-  withdrawalId: `${SPACE}:0`,
-};
-FIELDS.merchantSettlement = {
-  merchantId: FX_MERCHANT_IDS,
-  window: ['w', 'w'.repeat(128), 'w'.repeat(129), 'a b', '', 7, null],
-  assetId: ASSETS,
-  gross: SOME_AMOUNTS,
-  fee: ['0', '2.5', '100', '100.000000000000000001', MAX, '-1', 2.5, null],
-};
-FIELDS.merchantProceedsPayoutHold = {
-  merchantId: FX_MERCHANT_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  rail: RAILS,
-  withdrawalId: ['w', 'w'.repeat(119), 'w'.repeat(120), 'a b', '', 7, null],
-};
-FIELDS.merchantProceedsPayoutSettle = FIELDS.merchantProceedsPayoutHold;
-FIELDS.merchantProceedsPayoutReverse = FIELDS.merchantProceedsPayoutHold;
-FIELDS.withdrawReturned = {
-  userId: SOME_IDS,
-  assetId: ASSETS,
-  amount: SOME_AMOUNTS,
-  rail: RAILS,
-  withdrawalId: ['w', 'w'.repeat(119), 'w'.repeat(120), 'a b', '', 7, null],
-};
-const PAY_BODIES_3 = [
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, fee: '0' } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: MAX, fee: '0' } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: MAX, fee: '0.000000000000000001' } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: '10', fee: '10' } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: '10', fee: '11' } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantUserId: USER } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantId: 'm'.repeat(100), window: 'w'.repeat(83) } },
-  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantId: 'm'.repeat(100), window: 'w'.repeat(84) } },
-  { recipe: 'merchantSettlement', input: PAY_PROCEEDS_PAYOUT },
-  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, amount: MAX } },
-  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, amount: '0.000000000000000001' } },
-  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, fee: '1' } },
-  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, fee: '0' } },
-  { recipe: 'withdrawReturned', input: PAY_PROCEEDS_PAYOUT },
-];
-fuzz(PAY_BODIES_3, 'merchantSettlement', PAY_SETTLEMENT);
-for (const recipe of ['merchantProceedsPayoutHold', 'merchantProceedsPayoutSettle', 'merchantProceedsPayoutReverse']) {
-  PAY_BODIES_3.push(
-    { recipe, input: { ...PAY_PROCEEDS_PAYOUT, amount: MAX } },
-    { recipe, input: { ...PAY_PROCEEDS_PAYOUT, amount: '0.000000000000000001' } },
-    { recipe, input: PAY_SETTLEMENT },
-  );
-  fuzz(PAY_BODIES_3, recipe, PAY_PROCEEDS_PAYOUT);
-}
-fuzz(PAY_BODIES_3, 'withdrawReturned', PAY_WITHDRAW_RETURNED);
+fuzz(PAY_BODIES, 'merchantFeeEarn', PAY_MERCHANT_FEE);
+fuzz(PAY_BODIES, 'partnerFeeEarn', PAY_PARTNER_FEE);
 
 function kindOf(asked, said) {
   const recipe = isRecord(asked) ? asked.recipe : null;
@@ -2095,90 +598,10 @@ function kindOf(asked, said) {
   });
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
-// The code that posted these left (project-state decision PRs #5314 and #5488). A door without service keys still shows what they book.
-const NO_SERVICE_POSTS = new Set([
-  'buybackOrderHold',
-  'buybackOrderHoldRelease',
-  'buybackTakerFill',
-  'futuresInsuranceTopup',
-  'burn',
-  'mintEmission',
-  'marketPurchase',
-  'marketPurchaseHold',
-  'marketPurchaseRefund',
-  'marketPurchaseRelease',
-  'earnPoolFund',
-  'loanCollateralLock',
-  'loanCollateralRelease',
-  'loanDraw',
-  'loanRepay',
-  'loanReserveFund',
-  'loanLiquidate',
-  'loanBadDebt',
-  'businessApprovalHold',
-  'businessApprovalRelease',
-  'businessApprovalSettle',
-  'businessPayroll',
-  'payReceivedHold',
-  'payReceivedRelease',
-  'payReceivedReturn',
-  'earnDeposit',
-  'earnWithdraw',
-  'earnInterest',
-  'deposit',
-  'withdrawHold',
-  'withdrawSettle',
-  'withdrawReverse',
-  'escrowLock',
-  'escrowRelease',
-  'escrowRefund',
-  'stake',
-  'unstake',
-  'staffHoldPlace',
-  'staffHoldRelease',
-  'staffHoldConfirm',
-  'campaignRewardUnlock',
-  'rewardPay',
-  'feeCharge',
-  'futuresFundingPay',
-  'futuresMarginAdd',
-  'futuresMarginLock',
-  'futuresMarginRelease',
-  'futuresOrderMarginApply',
-  'futuresOrderMarginHold',
-  'futuresOrderMarginRelease',
-  'futuresRealizeLoss',
-  'futuresRealizeProfit',
-  'marketMakerMakerFill',
-  'marketMakerOrderHold',
-  'marketMakerOrderHoldRelease',
-  'orderHold',
-  'orderHoldRelease',
-  'tradeFill',
-  'tradeFillMakerRebate',
-  'depositReverse',
-  'withdrawReturned',
-  'paymentCapture',
-  'paymentRefund',
-  'paymentRefundReverse',
-  'merchantFeeEarn',
-  'partnerFeeEarn',
-  'merchantSettlement',
-  'merchantProceedsPayoutHold',
-  'merchantProceedsPayoutSettle',
-  'merchantProceedsPayoutReverse',
-  'chargebackOpen',
-  'chargebackShortfall',
-  'chargebackWon',
-  'chargebackShortfallRecovered',
-  'fxConversionHold',
-  'fxConversionRelease',
-  'fxConversion',
-  'fxConversionReverse',
-  'fxConversionLateFill',
-]);
+// The code that posted these left (project-state decision PR #5314 and PR #5488). A door without service keys still shows what they book.
+const NO_SERVICE_POSTS = new Set(['merchantFeeEarn', 'partnerFeeEarn']);
 
-function recording(recipes, bodies, callers = CALLERS) {
+function recording(recipes, bodies, callers) {
   const answers = [];
   const answerIndex = new Map();
   const cases = [];
@@ -2211,29 +634,9 @@ function recording(recipes, bodies, callers = CALLERS) {
   const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
   return { cases: cases.length, posts, text };
 }
-const bank = recording(BANK_RECIPES, BODIES);
-const bank2 = recording(BANK_RECIPES_2, BODIES_2);
-const ops = recording(OPS_RECIPES, OPS_BODIES, OPS_CALLERS);
-const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
 const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
-const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
-const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
-const inTrade6 = (body) => isRecord(body) && TRADE_RECIPES_6.includes(body.recipe);
-const trade = recording(
-  TRADE_RECIPES,
-  TRADE_BODIES.filter((b) => !inTrade6(b)),
-  TRADE_CALLERS,
-);
-const trade6 = recording(TRADE_RECIPES_6, TRADE_BODIES.filter(inTrade6), TRADE_CALLERS);
-const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
-const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
-const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
-const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
+const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
-const payChargebacks = recording(PAY_CHARGEBACK_RECIPES, PAY_CHARGEBACK_BODIES, PAY_CALLERS);
-const payFx = recording(PAY_FX_RECIPES, PAY_FX_BODIES, PAY_CALLERS);
-const pay2 = recording(PAY_RECIPES_2, PAY_BODIES_2, PAY_CALLERS);
-const pay3 = recording(PAY_RECIPES_3, PAY_BODIES_3, PAY_CALLERS);
 
 const SCHEMAS = `${CRATE}src/door/schemas.json`;
 const tree = JSON.parse(readFileSync(SCHEMAS, 'utf8'));
@@ -2362,24 +765,9 @@ const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', im
 const pretty = (file, text) => execFileSync(PRETTIER, ['--stdin-filepath', file], { input: text, encoding: 'utf8', maxBuffer: 1 << 28 });
 const outputs = [
   [SCHEMAS, pretty(SCHEMAS, `${JSON.stringify({ nodes: nodesOut, inputs: inputsOut })}\n`)],
-  [`${CRATE}tests/fixtures/recipes/bank.jsonl`, bank.text],
-  [`${CRATE}tests/fixtures/recipes/bank-2.jsonl`, bank2.text],
-  [`${CRATE}tests/fixtures/recipes/ops.jsonl`, ops.text],
-  [`${CRATE}tests/fixtures/recipes/token.jsonl`, token.text],
   [`${CRATE}tests/fixtures/recipes/campaigns.jsonl`, campaigns.text],
-  [`${CRATE}tests/fixtures/recipes/p2p.jsonl`, p2p.text],
-  [`${CRATE}tests/fixtures/recipes/market.jsonl`, market.text],
   [`${CRATE}tests/fixtures/recipes/trade.jsonl`, trade.text],
-  [`${CRATE}tests/fixtures/recipes/trade-2.jsonl`, trade2.text],
-  [`${CRATE}tests/fixtures/recipes/trade-3.jsonl`, trade3.text],
-  [`${CRATE}tests/fixtures/recipes/trade-4.jsonl`, trade4.text],
-  [`${CRATE}tests/fixtures/recipes/trade-5.jsonl`, trade5.text],
-  [`${CRATE}tests/fixtures/recipes/trade-6.jsonl`, trade6.text],
   [`${CRATE}tests/fixtures/recipes/pay.jsonl`, pay.text],
-  [`${CRATE}tests/fixtures/recipes/pay-chargebacks.jsonl`, payChargebacks.text],
-  [`${CRATE}tests/fixtures/recipes/pay-fx.jsonl`, payFx.text],
-  [`${CRATE}tests/fixtures/recipes/pay-2.jsonl`, pay2.text],
-  [`${CRATE}tests/fixtures/recipes/pay-3.jsonl`, pay3.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -2394,7 +782,7 @@ for (const [file, text] of outputs) {
     }
   } else writeFileSync(file, text);
 }
-console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade6.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade6.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${payChargebacks.cases} + ${payFx.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${payChargebacks.posts} + ${payFx.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts`,
-);
+const groups = { campaigns, trade, pay };
+const counts = Object.entries(groups).map(([name, { cases, posts }]) => `${name} ${cases} bodies (${posts} distinct posts)`);
+console.log(`${counts.join(', ')}, ${nodesOut.length} schema parts`);
 if (stale) process.exit(1);

@@ -220,7 +220,7 @@ export function createSupportRouter(
   chat?: SupportChat,
   routing?: DeskRouting,
   freezes: WithdrawalFreezes = new WithdrawalFreezes(support, null),
-  links: TicketLinks = new TicketLinks(new MemoryLinkBook(), support, null, null),
+  links: TicketLinks = new TicketLinks(new MemoryLinkBook(), support),
   reads: ReadGrants = new ReadGrants({ book: new MemoryReadGrantBook(), support, linkedWithdrawals: async () => [] }),
   accountFreezes: AccountFreezes = new AccountFreezes(support, null),
 ) {

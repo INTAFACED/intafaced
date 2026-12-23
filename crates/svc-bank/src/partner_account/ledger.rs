@@ -60,34 +60,8 @@ pub struct Balance {
     pub amount: Amount,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BankTransfer {
-    pub transfer_id: String,
-    pub occurrence: i64,
-    pub from: AccountRef,
-    pub to: AccountRef,
-    pub amount: Amount,
-    pub key_space: &'static str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PostError {
-    Ledger { code: String, message: String },
-    Other(String),
-}
-
-pub const DEFINITE_POST_REFUSALS: [&str; 5] = [
-    "ledger.insufficient_funds",
-    "ledger.invalid_entry",
-    "ledger.unbalanced",
-    "ledger.owner_identity_space",
-    "ledger.frozen",
-];
-
 pub trait Ledger: Send + Sync {
     fn balances(&self, owner_type: &str, owner_id: &str) -> Result<Vec<Balance>, String>;
-    fn posts(&self) -> bool;
-    fn bank_transfer(&self, transfer: &BankTransfer) -> Result<String, PostError>;
 }
 
 pub struct Unwired;
@@ -95,16 +69,6 @@ pub struct Unwired;
 impl Ledger for Unwired {
     fn balances(&self, _: &str, _: &str) -> Result<Vec<Balance>, String> {
         Err("svc-ledger is not wired".to_owned())
-    }
-
-    fn posts(&self) -> bool {
-        false
-    }
-
-    fn bank_transfer(&self, _: &BankTransfer) -> Result<String, PostError> {
-        Err(PostError::Other(
-            "no svc-ledger post door is wired".to_owned(),
-        ))
     }
 }
 
@@ -117,30 +81,6 @@ pub struct HttpLedger {
     pub base: String,
     pub signer: CallSigner,
     pub fetch: Box<dyn Fetch>,
-    pub post: Option<Box<dyn crate::spaces::ports::RecipeDoor>>,
-}
-
-pub fn bank_transfer_input(t: &BankTransfer) -> (Json, String) {
-    let kind = if t.key_space == "sched" {
-        "scheduled"
-    } else {
-        "manual"
-    };
-    (
-        Json::obj([
-            ("transferId", Json::str(t.transfer_id.clone())),
-            ("occurrence", Json::int(t.occurrence)),
-            ("from", t.from.json()),
-            ("to", t.to.json()),
-            (
-                "amount",
-                Json::str(service_kit::money::format_amount(t.amount)),
-            ),
-            ("kind", Json::str(kind)),
-            ("keySpace", Json::str(t.key_space)),
-        ]),
-        crate::transfers::moves::bank_transfer_key(t.key_space, &t.transfer_id, t.occurrence),
-    )
 }
 
 impl HttpLedger {
@@ -251,26 +191,6 @@ impl Ledger for HttpLedger {
             &self.call_json("/trpc/balances", &body)?,
         )
     }
-
-    fn posts(&self) -> bool {
-        self.post.is_some()
-    }
-
-    fn bank_transfer(&self, t: &BankTransfer) -> Result<String, PostError> {
-        let Some(post) = self.post.as_ref() else {
-            return Err(PostError::Other(
-                "no svc-ledger post door is wired".to_owned(),
-            ));
-        };
-        let (input, key) = bank_transfer_input(t);
-        match post.post_recipe("bankTransfer", &input, &key) {
-            Ok(tx) => Ok(tx.id),
-            Err(crate::spaces::ports::PostFailure::Coded { code, message, .. }) => {
-                Err(PostError::Ledger { code, message })
-            }
-            Err(crate::spaces::ports::PostFailure::Unknown(m)) => Err(PostError::Other(m)),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -306,7 +226,6 @@ mod tests {
                 None,
             ),
             fetch: Box::new(seen.clone()),
-            post: None,
         };
         (l, seen)
     }
@@ -344,100 +263,5 @@ mod tests {
         assert!(l.balances("user", "u1").is_err());
         assert_eq!(seen.0.lock().unwrap().len(), 1);
         assert!(Unwired.balances("user", "u").is_err());
-    }
-
-    struct Recipes(
-        Arc<Mutex<Vec<(String, String, String)>>>,
-        Mutex<Vec<Result<&'static str, crate::spaces::ports::PostFailure>>>,
-    );
-
-    impl crate::spaces::ports::RecipeDoor for Recipes {
-        fn post_recipe(
-            &self,
-            recipe: &str,
-            input: &Json,
-            key: &str,
-        ) -> Result<crate::spaces::ports::LedgerTx, crate::spaces::ports::PostFailure> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((recipe.to_owned(), input.compact(), key.to_owned()));
-            self.1
-                .lock()
-                .unwrap()
-                .remove(0)
-                .map(|id| crate::spaces::ports::LedgerTx {
-                    id: id.to_owned(),
-                    key: key.to_owned(),
-                    posted_at: service_kit::time::Instant(0),
-                    entries: Vec::new(),
-                })
-        }
-    }
-
-    #[test]
-    fn a_sweep_posts_the_bank_transfer_recipe_under_the_key_its_row_records() {
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let (mut l, _) = ledger(Vec::new());
-        assert!(!l.posts(), "a reader with no post door posts nothing");
-        assert!(matches!(
-            l.bank_transfer(&BankTransfer {
-                transfer_id: "c".to_owned(),
-                occurrence: 1,
-                from: AccountRef::available("user", "owner", "USDT"),
-                to: AccountRef::available("user", "heir", "USDT"),
-                amount: parse_amount("1").unwrap(),
-                key_space: "recovery",
-            }),
-            Err(PostError::Other(_))
-        ));
-        l.post = Some(Box::new(Recipes(
-            calls.clone(),
-            Mutex::new(vec![
-                Ok("tx-1"),
-                Err(crate::spaces::ports::PostFailure::Coded {
-                    code: "ledger.insufficient_funds".to_owned(),
-                    message: "short".to_owned(),
-                    attempts: 1,
-                }),
-                Err(crate::spaces::ports::PostFailure::Unknown(
-                    "timeout".to_owned(),
-                )),
-            ]),
-        )));
-        assert!(l.posts());
-        let from = AccountRef::available("user", "owner", "USDT");
-        let row_key = format!("bank.transfer.recovery:claim-1:{}:2", from.key());
-        let t = BankTransfer {
-            transfer_id: format!("claim-1:{}", from.key()),
-            occurrence: 2,
-            from,
-            to: AccountRef::available("user", "heir", "USDT"),
-            amount: parse_amount("12.5").unwrap(),
-            key_space: "recovery",
-        };
-        assert_eq!(l.bank_transfer(&t), Ok("tx-1".to_owned()));
-        assert_eq!(
-            l.bank_transfer(&t),
-            Err(PostError::Ledger {
-                code: "ledger.insufficient_funds".to_owned(),
-                message: "short".to_owned()
-            })
-        );
-        assert_eq!(
-            l.bank_transfer(&t),
-            Err(PostError::Other("timeout".to_owned()))
-        );
-        let calls = calls.lock().unwrap();
-        assert_eq!(calls.len(), 3);
-        assert_eq!(calls[0].0, "bankTransfer");
-        assert_eq!(calls[0].2, row_key);
-        assert_eq!(
-            calls[0].1,
-            format!(
-                r#"{{"transferId":"claim-1:{}","occurrence":2,"from":{{"ownerType":"user","ownerId":"owner","assetId":"USDT","kind":"available"}},"to":{{"ownerType":"user","ownerId":"heir","assetId":"USDT","kind":"available"}},"amount":"12.5","kind":"manual","keySpace":"recovery"}}"#,
-                AccountRef::available("user", "owner", "USDT").key()
-            )
-        );
     }
 }

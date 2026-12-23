@@ -1,4 +1,3 @@
-import { startCustodyLayer } from '../local-test-state.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
@@ -9,8 +8,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     IDENTITY_URL: urlOf('identity'),
     BANK_URL: urlOf('bank'),
     TRADE_URL: urlOf('trade'),
-    PAY_URL: urlOf('pay'),
-    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     SUPPORT_COMMENT_CAP: '50',
     ...(process.env.LOCAL_STACK_SUPPORT_BULK_CAP === 'off' ? {} : { SUPPORT_BULK_CAP: '25' }),
     SUPPORT_VIEW_PERSONAL_CAP: '20',

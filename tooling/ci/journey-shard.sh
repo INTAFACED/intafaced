@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# The one setup of a Real-app journeys stack, after the runner is ready (.github/actions/journey-runner): the custody
-# switch, the stack, the TEST gates and content, then the journeys. Each machine of
-# a Real-app journeys run (.github/workflows/real-app-journeys.yml) runs it.
+# The one setup of a Real-app journeys stack, after the runner is ready (.github/actions/journey-runner): the stack, the
+# TEST gates and content, then the journeys. Each machine of a Real-app journeys run
+# (.github/workflows/real-app-journeys.yml) runs it.
 #
 # Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set.
 #
 #   journey-shard.sh stack "<journey files>"     prints `own` when every one brings up a stack of its own (a `// Stack: own`
 #                                                line), so none is started beside it, else `shared`
-#   journey-shard.sh custody "<journey files>"   prints the switch launch-custody.mjs gives those files (on or off)
-#   journey-shard.sh start                       starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS)
+#   journey-shard.sh start                       starts the stack (LOCAL_STACK_TEST_MARKETS)
 #   journey-shard.sh markets                     opens the TEST markets
 #   journey-shard.sh content                     loads the TEST content
 #   journey-shard.sh journeys                    runs JOURNEY_FILES in the running app
@@ -22,8 +21,6 @@ case "${1:-}" in
     echo own
     ;;
 
-  custody) node tooling/scripts/launch-custody.mjs --files "${2:?journey files}" ;;
-
   start)
     df -h /
     node tooling/scripts/local-test-stack.mjs start
@@ -36,7 +33,7 @@ case "${1:-}" in
     node tooling/scripts/local-test-gates.mjs verify
     ;;
 
-  # Labelled TEST rows (earn pools, a TEST P2P method) so those rooms show working, after the gates
+  # Labelled TEST rows (a TEST P2P method, what Home reads) so those rooms show working, after the gates
   # published the limits they need (docs/LOCAL-TEST-STACK.md, "Local test content"). Production stays blank.
   content)
     LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STACK_STATE"
@@ -50,7 +47,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "usage: journey-shard.sh stack|custody|start|markets|content|journeys" >&2
+    echo "usage: journey-shard.sh stack|start|markets|content|journeys" >&2
     exit 2
     ;;
 esac

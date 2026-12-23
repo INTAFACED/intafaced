@@ -40,8 +40,6 @@ import { createMerchantStateRouter } from './merchant-state-router.js';
 import { assertOwnerPayScopeStillGranted, ownedMerchantFromSql, teamMerchantStatusesFromSql } from './owner-pay-grant-recheck.js';
 import { readPayWatermark, registerRestoreWatermarkRoute } from './restore-watermark.js';
 import { refuseSandboxKeyCalls } from './sandbox-key-fence.js';
-import { recordOwned, registerSupportRecordOwnershipRoute } from './support-record-ownership.js';
-import { registerSupportWithdrawalDestinationsRoute, withdrawalDestinations } from './support-withdrawal-destinations.js';
 import { registerWithdrawalAddressRoute, withdrawalAddresses } from './withdrawal-addresses.js';
 import { createWorkItemsRouter, payoutWaitingFromSql } from './work-items.js';
 
@@ -131,8 +129,6 @@ registerMerchantEmailInviteRoutes(app, { ...door, claim: (input) => claimEmailTe
 
 registerRestoreWatermarkRoute(app, { ...door, read: () => readPayWatermark(sql) });
 registerClosureCheckRoute(app, { ...door, check: (input) => runPayClosureCheck(sql, input) });
-registerSupportRecordOwnershipRoute(app, { ...door, owned: (input) => recordOwned(sql, input) });
-registerSupportWithdrawalDestinationsRoute(app, { ...door, destinations: (input) => withdrawalDestinations(sql, input) });
 registerWithdrawalAddressRoute(app, { ...door, addresses: (input) => withdrawalAddresses(sql, input) });
 
 const custodyOpenItems = new CustodyOpenItems({ sql });

@@ -30,7 +30,6 @@ fn door() -> Option<(TestDb, Kit)> {
         &Setup {
             mode: Some(Mode::Keypair),
             services: &["svc-ops", "svc-bank"],
-            custody_on: false,
         },
     );
     Some((db, k))
@@ -316,7 +315,6 @@ fn an_original_that_moved_a_customers_balance_is_refused_invalid_entry_with_noth
         &Setup {
             mode: Some(Mode::Keypair),
             services: &["svc-ops"],
-            custody_on: true,
         },
     );
     let customer = account("user", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "USDT");

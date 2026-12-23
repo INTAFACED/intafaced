@@ -20,7 +20,7 @@ use crate::freeze::Bus;
 use crate::posting::bindings::Reader;
 use crate::posting::engine::{EngineOptions, Mismatch, Posted};
 use crate::posting::gate::{Caller, Violation, Why};
-use crate::posting::rules::{AccountRef, PostRequest};
+use crate::posting::rules::PostRequest;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PostError {
@@ -78,9 +78,7 @@ pub const TX_POSTED_SUBJECT: &str = "intafaced.ledger.tx.posted";
 pub struct Posting {
     pub bus: Arc<dyn Bus>,
     pub producer: String,
-    pub custody_layer_on: bool,
     pub engine: EngineOptions,
-    pub keys_configured: bool,
     pub claimed_names_bind: bool,
     pub log: Option<Logger>,
     counts: Mutex<BindingCounts>,
@@ -98,17 +96,13 @@ impl Posting {
     pub fn new(
         bus: Arc<dyn Bus>,
         producer: String,
-        custody_layer_on: bool,
         engine: EngineOptions,
-        keys_configured: bool,
         log: Option<Logger>,
     ) -> Posting {
         Posting {
             bus,
             producer,
-            custody_layer_on,
             engine,
-            keys_configured,
             claimed_names_bind: false,
             log,
             counts: Mutex::new(BindingCounts::default()),
@@ -200,11 +194,6 @@ impl Reader for BookReader<'_> {
         let pool = self.0.pool()?;
         with_client(pool, |c| Ok(engine::tx_by_key(c, key)))?
     }
-
-    fn account_id(&self, a: &AccountRef) -> Result<Option<String>, PostError> {
-        let pool = self.0.pool()?;
-        with_client(pool, |c| Ok(engine::account_id(c, a)))?
-    }
 }
 
 pub fn acknowledgement(tx: &Posted) -> Json {
@@ -245,30 +234,33 @@ pub fn post(
     let mut r = rules::read_post(body).map_err(|_| Failure::Fault)?;
     r.signed_at_s = signed_at_s;
     if let Some(caller) = caller {
-        let (seen, judged) =
-            gate::apply_binding(caller, &r, p.keys_configured, p.claimed_names_bind);
+        let (seen, judged) = gate::apply_binding(caller, &r, p.claimed_names_bind);
         p.observe(&seen, mode);
         judged?;
     }
+    refuse_customer_balance(store, &r)?;
     gate::assert_known_recipe(&r)?;
     let reader = BookReader(store);
-    bindings::maker_rebate(&reader, &r).map_err(as_fault)?;
     bindings::campaign_lock(&reader, &r).map_err(as_fault)?;
-    bindings::withdraw_return(&reader, &r).map_err(as_fault)?;
-    bindings::withdraw_fee(&reader, &r, caller).map_err(as_fault)?;
     let tx = book(store, p, &r)?;
     Ok(acknowledgement(&tx))
 }
 
-pub fn book(store: &Store, p: &Posting, r: &PostRequest) -> Result<Posted, Failure> {
-    if !p.custody_layer_on && r.moves_customer_balance() {
-        let booked = BookReader(store)
-            .tx_by_key(&r.idempotency_key)
-            .map_err(as_write_block)?;
-        if booked.is_none() {
-            return Err(rules::custody_layer_off(&r.module, &r.reason));
-        }
+/// INTAFACED holds no customer money (OWNER 226), and no setting changes that. A key that is already booked moves nothing,
+/// so a staff correction sent twice still gets its first answer.
+fn refuse_customer_balance(store: &Store, r: &PostRequest) -> Result<(), Failure> {
+    if !r.moves_customer_balance() {
+        return Ok(());
     }
+    match BookReader(store).tx_by_key(&r.idempotency_key) {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err(rules::custody_layer_off(&r.module, &r.reason)),
+        Err(e) => Err(as_write_block(e)),
+    }
+}
+
+pub fn book(store: &Store, p: &Posting, r: &PostRequest) -> Result<Posted, Failure> {
+    refuse_customer_balance(store, r)?;
     let pool = store.pool().map_err(|e| as_write_block(e.into()))?;
     let mut mismatches = Vec::new();
     let out = engine::post(pool, r, &p.engine, &mut mismatches);
