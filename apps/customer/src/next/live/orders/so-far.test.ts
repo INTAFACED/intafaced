@@ -3,7 +3,7 @@ import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../fea
 import { str } from './amounts';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
-import { leaves, soFar, wholeAt } from './so-far';
+import { evenAt, leaves, soFar, wholeAt } from './so-far';
 
 const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
 const fill = (
@@ -75,6 +75,21 @@ describe('what a trade made so far', () => {
     expect(str(leaves(held('long', '1'), '1', '95', BPS))).toBe('-5.05225');
     expect(str(leaves(held('short', '1'), '1', '95', BPS))).toBe('4.94775');
     expect(str(wholeAt(held('long', '1'), soFar(held('long', '1'), FILLS, PAID)!, '95', BPS))).toBe('4.17725');
+  });
+
+  // Catches: a price called break-even at which the trade still loses its fees, or one on the wrong side of the entry.
+  it('breaks even past its entry, with both fees, its funding and what closed before', () => {
+    const market = { symbol: 'X-PERP', tickSize: '0.1' } as Facts['market'];
+    const [bought, sold] = [[fill(0, 'buy', '1', '100', '0', '0.045')], [fill(0, 'sell', '1', '100', '0', '0.045')]];
+    const even = (side: 'long' | 'short', sum: ReturnType<typeof soFar>) => evenAt(held(side, '1'), sum!, market, BPS);
+    // a long: (100 + 0.045) / 0.99945 = 100.10005, so 100.1 still loses and 100.2 is the first price that doesn't
+    expect(even('long', soFar(held('long', '1'), bought, []))).toBe('100.2');
+    // a short: (100 - 0.045) / 1.00055 = 99.90005, so it is 99.9
+    expect(even('short', soFar(held('short', '1'), sold, []))).toBe('99.9');
+    // 9.2295 ahead already: (100 - 9.2295) / 0.99945 = 90.82045
+    expect(even('long', soFar(held('long', '1'), FILLS, PAID))).toBe('90.9');
+    // so far ahead that no price above zero makes it lose
+    expect(even('long', { ...soFar(held('long', '1'), FILLS, PAID)!, net: '150' })).toBeNull();
   });
 });
 
