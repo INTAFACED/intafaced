@@ -55,6 +55,7 @@ let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
 let spent: number | undefined;
+let stillKnown: boolean;
 let chartMarketsRead: VenueMarketsRead;
 const LOADING = { status: 'loading' as const };
 const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
@@ -115,6 +116,7 @@ beforeEach(() => {
   asked = [];
   failing = new Set();
   spent = undefined;
+  stillKnown = false;
   chartMarketsRead = { status: 'off' };
   sent.mockReset();
   reads = {
@@ -215,13 +217,13 @@ const draw = (testId = 'perps-chart', looksAt: Pick<ComponentProps<typeof PerpsC
         resource={loadingResource}
         read={(_load: unknown, key: string) => {
           asked.push(key);
+          const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
           if (failing.has(key))
             return {
-              data: null,
+              data: stillKnown ? { asOf: AS_OF, value } : null,
               failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down', retryAfterSeconds: spent },
               reload: vi.fn(),
             };
-          const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
           return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
         }}
         api={
@@ -259,6 +261,7 @@ const draw = (testId = 'perps-chart', looksAt: Pick<ComponentProps<typeof PerpsC
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
+const AGAIN = 'Reading the venue again in a moment…';
 const plot = () => document.querySelector('[data-testid="perps-chart"] [data-testid="pc-host"]');
 
 describe('the perp chart while a new range is read', () => {
@@ -292,6 +295,16 @@ describe('the perp chart while a new range is read', () => {
     const words = byId('perps-chart-preview').textContent;
     expect(byId('perps-chart-preview').querySelector('[data-testid="pc-host"]')).not.toBeNull();
     expect(words).not.toContain('No chart');
-    expect(words?.split('Reading the venue again in a moment…')).toHaveLength(2);
+    expect(words?.split(AGAIN)).toHaveLength(2);
+  });
+
+  // Catches: candles that no longer move without a word about it, when a held read leaves the last ones on the chart; the case above has none, so it can't show it.
+  it('says that it reads again while the last candles are still on the chart', () => {
+    spent = 7;
+    stillKnown = true;
+    failing.add('venue-candles:BTC-PERP:5m');
+    draw();
+    expect(plot()).not.toBeNull();
+    expect(byId('perps-chart').textContent?.split(AGAIN)).toHaveLength(2);
   });
 });

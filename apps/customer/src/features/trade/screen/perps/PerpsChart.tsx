@@ -565,7 +565,7 @@ export function PerpsChart({
               failure={candles.failure}
               reload={candles.reload}
               offersRetry={inSummit}
-              said={waits}
+              said={waits && (chart === null || reading)}
             />
             <PricesAway away={away} />
             {candles.failure || away ? null : <StatusBanner status={status} format={statusTime} />}
