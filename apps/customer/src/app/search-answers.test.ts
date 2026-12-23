@@ -65,7 +65,7 @@ const ACCOUNT: OwnAccount = {
   owner: OWNER,
   hidden: false,
   positions: [position('BTC-PERP', 'long', '0.25'), position('ETH-PERP', 'short', '3')],
-  orders: [order('1', 'ETH-PERP', 'buy'), order('2', 'ETH-PERP', 'sell', { reduceOnly: true }), order('3', 'BTC-PERP', 'buy')],
+  orders: [order('1', 'ETH-PERP', 'sell'), order('2', 'ETH-PERP', 'buy', { reduceOnly: true }), order('3', 'BTC-PERP', 'buy')],
   spotFree: (coin) => (coin === 'PURR' ? '1200' : '0'),
 };
 
@@ -139,7 +139,16 @@ describe('what the command window offers for a sentence', () => {
     const { rows } = ask('cancel my eth orders');
     expect(rows[0]).toMatchObject({ label: 'Cancel your 2 Ethereum orders', hint: '1 of them protects a position' });
     expect(handed('cancel my eth orders')[0]).toEqual({ kind: 'cancel', name: 'ETH', ids: ['c1', 'c2'] });
-    expect(handed('cancel eth buy orders')).toEqual([{ kind: 'cancel', name: 'ETH', ids: ['c1'] }]);
+    expect(handed('cancel eth sell orders')).toEqual([{ kind: 'cancel', name: 'ETH', ids: ['c1'] }]);
+    // An order that can only close protects nothing once its position is gone, or when it is on the side that opens more.
+    for (const positions of [
+      [],
+      [position('ETH-PERP', 'short', '0')],
+      [position('BTC-PERP', 'long', '1')],
+      [position('ETH-PERP', 'long', '1')],
+    ])
+      expect(ask('cancel my eth orders', { account: { ...ACCOUNT, positions } }).rows[0]!.hint).not.toContain('protects');
+    expect(ask('cancel my eth orders', { account: { ...ACCOUNT, positions: null } }).rows[0]!.hint).toContain('protects');
   });
 
   // Catches: half of the dollar balance sold instead of half of the coin.

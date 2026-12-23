@@ -1121,6 +1121,34 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await settle(() => expect(dialog()!.textContent).toContain('No results for "scalpx"'));
   });
 
+  // Catches: a line kept under a page's own name, so that the page can't be found by its name any more.
+  it('keeps no line under the name of a page, and shows the page beside a word that was kept before', async () => {
+    const line = 'long btc risk $200 stop 90000 target 2r';
+    const settle = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => undefined);
+        check();
+      });
+    const rows = () => [...dialog()!.querySelectorAll<HTMLElement>('.finder-results [role="option"]')].map((row) => row.textContent ?? '');
+    localStorage.setItem('intafaced.search.words.v1', JSON.stringify([['money', line]]));
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey();
+    for (const name of ['money', 'portfolio', 'settings', 'home', 'help']) {
+      await typeInFinder(`save ${line} as ${name}`);
+      await settle(() => expect([name, dialog()!.textContent]).toEqual([name, expect.stringContaining('already means something')]));
+      expect(rows().join()).not.toContain('Save as');
+    }
+    await typeInFinder('money');
+    await settle(() => expect(dialog()!.textContent).toContain('Connect your trading wallet'));
+    expect(rows().some((row) => row.includes('Money'))).toBe(true);
+  });
+
   describe('Enter on a line whose price is still being read', () => {
     const LINE = 'long eth risk $20 stop 3000';
     const read = <T,>(value: T) => ({ data: value, failure: null, reload: () => undefined });

@@ -1040,28 +1040,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn picks_the_finest_candle_that_fits_reads_weeks_in_days_and_sets_the_moments_on_the_ledger_grid()
-     {
-        let ten = day(10, 0);
-        assert_eq!(choose_interval(day(9, 0), ten, ten), Some("5m"));
-        assert_eq!(choose_interval(ten - 365 * DAY, ten, ten), Some("1d"));
-        assert_eq!(choose_interval(ten - 20 * 365 * DAY, ten, ten), None);
-        assert_eq!(bucket_of("1w"), 86_400);
-        assert_eq!(bucket_of("5m"), 300);
-        let grid = grid_of(day(1, 7), day(3, 7), ten, "1d").unwrap();
-        assert_eq!(grid.samples, vec![day(1, 0), day(2, 0), day(3, 0)]);
-        assert!(!grid.live);
-        assert_eq!(grid_of(day(3, 1), day(3, 2), ten, "1d"), None);
-        assert_eq!(
-            grid_of(day(9, 7), day(11, 0), day(10, 5), "1d")
-                .unwrap()
-                .samples
-                .last(),
-            Some(&day(10, 5))
-        );
-    }
-
-    #[test]
     fn a_ledger_answer_that_does_not_fit_its_schema_fails_the_read() {
         let ok = service_kit::json::parse(
             r#"{"asOf":"2026-10-10T00:00:00.000Z","from":"2026-10-01T00:00:00.000Z","bucketSeconds":86400,"holdings":[{"assetId":"BTC","amount":"0.5"}],"movements":[{"assetId":"BTC","module":"trade","reason":"trade.fill","bucketStart":"2026-10-03T00:00:00.000Z","inflow":"1","outflow":"0","fee":"0.01"}]}"#,

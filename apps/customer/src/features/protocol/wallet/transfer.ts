@@ -66,9 +66,11 @@ export function transferCalldata(to: string, units: bigint): string {
 }
 
 export function tokenLabel(token: { address: string; name: string }, all: ReadonlyArray<{ address: string; name: string }>): string {
-  const shared = all.filter((other) => nameKey(other.name) === nameKey(token.name)).length > 1;
+  const shared = all.filter((other) => sameName(other, token)).length > 1;
   return shared ? `${token.name} (${shortContract(token.address)})` : token.name;
 }
+
+export const sameName = (a: { name: string }, b: { name: string }) => nameKey(a.name) === nameKey(b.name);
 
 function nameKey(name: string): string {
   return name
@@ -77,4 +79,4 @@ function nameKey(name: string): string {
     .toLowerCase();
 }
 
-const shortContract = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+export const shortContract = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;

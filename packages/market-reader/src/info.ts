@@ -14,12 +14,13 @@ const HOLD_MAX_MS = 60_000;
 export const CANDLES_PER_READ = 5_000;
 export const FUNDINGS_PER_READ = 500;
 
-/** External: most reads weigh 20; candles add 1 for each 60 rows and funding rates 1 for each 20. */
+/** External: a book weighs 2, most reads 20; candles add 1 for each 60 rows and funding rates 1 for each 20. */
 function weightOf(request: InfoRequest): number {
   if (request.type === 'candleSnapshot') {
     const rows = Math.min(CANDLES_PER_READ, Math.ceil((request.endMs - request.startMs + 1) / intervalMsOf(request.interval)));
     return 20 + Math.ceil(rows / 60);
   }
+  if (request.type === 'l2Book') return 2;
   return request.type === 'fundingHistory' ? 20 + FUNDINGS_PER_READ / 20 : 20;
 }
 
@@ -36,7 +37,7 @@ export class InfoLine {
 
   async ask(request: InfoRequest): Promise<Json> {
     const weight = weightOf(request);
-    const limit = request.type === 'candleSnapshot' || request.type === 'fundingHistory' ? CHART_WEIGHT : ALL_WEIGHT;
+    const limit = request.type === 'metaAndAssetCtxs' || request.type === 'perpDexs' ? ALL_WEIGHT : CHART_WEIGHT;
     const giveUpMs = this.clock() + LONGEST_WAIT_MS;
     let got: InfoAnswer;
     for (;;) {

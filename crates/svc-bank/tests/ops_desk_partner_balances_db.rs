@@ -118,7 +118,6 @@ fn bank() -> Option<Bank> {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

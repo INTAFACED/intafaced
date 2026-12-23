@@ -12,11 +12,8 @@ pub const LOCK_KEY: &str = "singleton";
 
 pub const INTERVAL_MAX: Duration = Duration::from_millis(3_600_000);
 
-pub const JOBS: [(&str, Slice); 3] = [
-    ("bank.recovery.resume_pending_earn", Slice::Earn),
-    ("bank.recovery.announce_posted_transfers", Slice::Transfers),
-    ("bank.recovery.sweep_received_holds", Slice::Transfers),
-];
+pub const JOBS: [(&str, Slice); 1] =
+    [("bank.recovery.announce_posted_transfers", Slice::Transfers)];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RecoveryCounts {

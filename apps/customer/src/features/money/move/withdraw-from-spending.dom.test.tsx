@@ -155,3 +155,16 @@ it('a withdrawal left without an answer is offered again under its own id', asyn
   expect(sheet.says()).toContain('Sent to your wallet');
   sheet.close();
 });
+
+// Catches: "withdraw 5" from the search window opening an empty form, taking from the account that holds nothing, or
+// asking for a withdrawal before the person has pressed anything (intafaced#16664).
+it('opened with an amount, it is filled in from the account that holds money, and nothing is asked for yet', async () => {
+  const w = world();
+  const sheet = await open(w, '5');
+  expect(sheet.says()).toContain('1,000.00 available in your spending account');
+  expect(sheet.says()).toMatch(/Withdraw 5(\.00)? USDC/);
+  expect(w.server.approved).toEqual([]);
+  expect(w.server.asked).toEqual([]);
+  expect(w.server.signed).toEqual([]);
+  sheet.close();
+});

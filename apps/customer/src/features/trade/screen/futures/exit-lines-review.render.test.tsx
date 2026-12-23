@@ -210,6 +210,19 @@ describe('a result at a price counts the orders that fill before the market gets
     expect([value('from'), value('to'), value('result')]).toEqual(['2900', '2800', '-100']);
   });
 
+  // Catches: a stop's own line that shows the loss of an order waiting before it, though the stop closes only what it was placed for.
+  it('the line of a stop shows what that stop closes, and the review of its move says what stays open', async () => {
+    const stop = { ...exit('stop_loss', '2900'), amount: '0.5', remaining: '0.5' };
+    render([stop, waits('0xdip', 'buy', '2950')]);
+    expect(line('stop').dataset.net).toBe('-50');
+    await drag('stop', 2900, 2800);
+    expect([value('result'), value('counted'), value('left')]).toEqual(['-100', undefined, '0.2']);
+    expect(review()!.querySelector('[data-line="left"]')!.textContent).not.toContain('counted as closed');
+    act(() => keyNamed('Cancel')!.click());
+    render([{ ...stop, amount: '0.7', remaining: '0.7' }, waits('0xdip', 'buy', '2950')]);
+    expect(line('stop').dataset.net).toBe('-60');
+  });
+
   // Catches: a review that repeats the figure of the tag without the order it counts, or sends on a figure that order has changed since.
   it('the review counts the same order, says what stays open after it, and asks again once that order changed', async () => {
     render([waits('0xdip', 'buy', '2950')]);

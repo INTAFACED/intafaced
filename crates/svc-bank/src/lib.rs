@@ -10,7 +10,6 @@
 
 pub mod activity;
 pub mod automations;
-pub mod bills;
 pub mod business;
 pub mod card_ops_desk;
 pub mod cards;
@@ -20,7 +19,6 @@ pub mod earn;
 pub mod env;
 pub mod errors;
 pub mod errors_table;
-pub mod global;
 pub mod kyc_gates;
 pub mod locks;
 pub mod migrate;

@@ -47,7 +47,6 @@ const OFF_TEST: [&str; 2] = ["off", "test"];
 const ONRAMP_RATES: [&str; 2] = ["none", "ramp-sim"];
 const ONRAMP: [&str; 2] = ["none", "payin-sim"];
 const STEP_UP: [&str; 2] = ["off", "required"];
-const GLOBAL: [&str; 2] = ["none", "global-sim"];
 
 fn step_up_money_out(raw: Option<&str>, raw_app_env: Option<&str>) -> Result<String, String> {
     let dev_or_test = matches!(raw_app_env, Some("dev" | "test"));
@@ -76,13 +75,6 @@ fn digits_in_range(raw: &str, min: u64, max: u64) -> Option<u64> {
         return None;
     }
     t.parse::<u64>().ok().filter(|v| (min..=max).contains(v))
-}
-
-fn stranger_hold_days(raw: &str) -> bool {
-    let t = js_trim(raw);
-    (1..=3).contains(&t.len())
-        && t.bytes().all(|b| b.is_ascii_digit())
-        && t.parse::<u16>().is_ok_and(|d| (1..=365).contains(&d))
 }
 
 struct Out<'a, 'b> {
@@ -268,7 +260,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.url("PAY_URL", None);
     o.string("TOKEN_ASSET_ID", "IFC");
     o.switch("SCHEDULED_TRANSFERS_ENABLED", true);
-    o.switch("INTEREST_ACCRUAL_ENABLED", true);
     o.batch("TRANSFER_BATCH_SIZE", 1, 10_000, true);
     o.url("TRADE_URL", Some("http://localhost:4004"));
     o.choice("BANK_CARD_ISSUER", &CARD_ISSUER, "none");
@@ -276,17 +267,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.choice("BANK_TEST_PARTNER", &OFF_TEST, "off");
     o.opt_string("BANK_TEST_PARTNER_LABEL");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
-    let custody = match o.f.get("LEDGER_CUSTODY_LAYER") {
-        None => Ok("off".to_owned()),
-        Some(raw) => match js_trim(raw).to_lowercase().as_str() {
-            "" | "off" => Ok("off".to_owned()),
-            "on" => Ok("on".to_owned()),
-            _ => Err(format!(
-                "LEDGER_CUSTODY_LAYER must be \"on\" or \"off\", got \"{raw}\""
-            )),
-        },
-    };
-    o.checked("LEDGER_CUSTODY_LAYER", custody.map(Json::String));
     o.choice("BANK_ONRAMP_RATES", &ONRAMP_RATES, "none");
     o.opt_string("BANK_ONRAMP_SIM_JSON");
     for k in [
@@ -311,21 +291,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     let step_up = step_up_money_out(o.f.get("BANK_STEP_UP_MONEY_OUT"), raw_app_env);
     o.checked("BANK_STEP_UP_MONEY_OUT", step_up.map(Json::String));
     o.opt_string("BANK_PERSONAL_SEND_REVIEW_JSON");
-    o.opt_string("BANK_REQUEST_REMIND_POLICY_JSON");
-    if let Some(raw) = o.f.get("BANK_STRANGER_HOLD_DAYS") {
-        if js_trim(raw).is_empty() || stranger_hold_days(raw) {
-            o.set("BANK_STRANGER_HOLD_DAYS", Json::str(raw));
-        } else {
-            o.issue(
-                "BANK_STRANGER_HOLD_DAYS",
-                "BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank",
-            );
-        }
-    }
     for k in [
         "BANK_OFFRAMP_COOLING_HOURS",
-        "BANK_GLOBAL_HOLD_CANCEL_HOURS",
-        "BANK_GLOBAL_REFUND_FEE",
         "BANK_ADDRESS_BOOK_CAP",
         "BANK_DESTINATION_SANCTIONS",
         "BANK_DEPOSIT_ADDRESS_CAP",
@@ -352,16 +319,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         o.opt_string(k);
     }
     o.opt_string("BANK_SHARED_POT_PEOPLE_CAP");
-    o.opt_string("BANK_SEND_FIELD_RULES_JSON");
-    o.choice("BANK_GLOBAL_PARTNER", &GLOBAL, "none");
-    o.opt_string("BANK_GLOBAL_SIM_JSON");
-    for k in [
-        "BANK_PAYEE_CONTROLS_JSON",
-        "BANK_PROOF_LIMITS_JSON",
-        "BANK_EXCHANGE_ALLOWANCE_JSON",
-    ] {
-        o.opt_string(k);
-    }
     o.switch("AUTO_INVEST_ENABLED", true);
     o.recovery(
         "BANK_RECOVERY_JOBS_INTERVAL_MS",
@@ -561,7 +518,6 @@ mod tests {
         };
         for key in [
             "SCHEDULED_TRANSFERS_ENABLED",
-            "INTEREST_ACCRUAL_ENABLED",
             "BANK_CARDS_ENABLED",
             "AUTO_INVEST_ENABLED",
         ] {
@@ -574,7 +530,7 @@ mod tests {
     }
 
     #[test]
-    fn a_partner_or_custody_word_the_bank_does_not_know_refuses_the_start() {
+    fn a_partner_word_the_bank_does_not_know_refuses_the_start() {
         let refused = |key: &str, word: &str| {
             load(&prod_source(&[
                 ("BANK_STEP_UP_MONEY_OUT", "required"),
@@ -584,15 +540,12 @@ mod tests {
             .message
         };
         for key in [
-            "LEDGER_CUSTODY_LAYER",
             "BANK_CARD_ISSUER",
             "BANK_ONRAMP_PARTNER",
-            "BANK_GLOBAL_PARTNER",
             "BANK_TEST_PARTNER",
         ] {
             assert!(refused(key, "true").contains(key), "{key}");
         }
-        assert!(refused("BANK_STRANGER_HOLD_DAYS", "0").contains("from 1 to 365"));
     }
 
     #[test]

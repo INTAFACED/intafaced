@@ -48,7 +48,7 @@ fn amt(s: &str) -> Amount {
 #[derive(Default)]
 struct Faults {
     fail_next: usize,
-    refuse: bool,
+    refuse: Option<&'static str>,
     drain: Option<(String, String)>,
 }
 
@@ -147,10 +147,10 @@ impl Ledger for Book {
             "bank.transfer.{}:{}:{}",
             t.key_space, t.transfer_id, t.occurrence
         );
-        if s.faults.refuse {
+        if let Some(code) = s.faults.refuse {
             return Err(PostError::Ledger {
-                code: "ledger.invalid_entry".into(),
-                message: "TEST asset not listed".into(),
+                code: code.into(),
+                message: "TEST refusal".into(),
             });
         }
         if let Some((pot, owner)) = s.faults.drain.clone()
@@ -924,23 +924,25 @@ fn a_round_another_call_already_posted_is_not_planned_again_new_value_goes_in_th
 #[test]
 fn a_ledger_refusal_that_proves_nothing_posted_settles_the_row_and_a_claim_that_moved_nothing_stays_open()
  {
-    let Some(db) = db() else { return };
-    let m = mount(&db, &[(HEIR, NOTICE)]);
-    m.ledger.faults(|f| f.refuse = true);
-    m.ledger.fund(OWNER, "USDT", "100");
-    let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-    let done = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(
-        rows(&list(&done, "sweeps"), &["status", "refusalCode"]),
-        [r#"["refused","ledger.invalid_entry"]"#]
-    );
-    let c = field(&done, "claim");
-    assert_eq!(text(&c, "status"), "open");
-    assert_eq!(field(&c, "round"), Json::int(1));
-    assert_eq!(field(&c, "executedAt"), Json::Null);
-    let again = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(field(&again, "round"), Json::int(1));
-    assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "100");
+    for code in ["ledger.invalid_entry", "ledger.frozen"] {
+        let Some(db) = db() else { return };
+        let m = mount(&db, &[(HEIR, NOTICE)]);
+        m.ledger.faults(|f| f.refuse = Some(code));
+        m.ledger.fund(OWNER, "USDT", "100");
+        let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
+        let done = data(execute_as(&m.door, HEIR, &claim));
+        assert_eq!(
+            rows(&list(&done, "sweeps"), &["status", "refusalCode"]),
+            [format!(r#"["refused","{code}"]"#)]
+        );
+        let c = field(&done, "claim");
+        assert_eq!(text(&c, "status"), "open");
+        assert_eq!(field(&c, "round"), Json::int(1));
+        assert_eq!(field(&c, "executedAt"), Json::Null);
+        let again = data(execute_as(&m.door, HEIR, &claim));
+        assert_eq!(field(&again, "round"), Json::int(1));
+        assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "100");
+    }
 }
 
 #[test]

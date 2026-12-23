@@ -71,13 +71,15 @@ export function TriggerEdit({
                   }),
                   code: answer.code,
                 }
-              : answer.by === 'unknown'
-                ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(answer.at) }), code: null }
-                : {
-                    tone: 'bad',
-                    text: t(answer.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: answer.message }),
-                    code: answer.code,
-                  },
+              : answer.by === 'old'
+                ? { tone: 'bad', text: t('Old unknown', { kind, price: displayAmount(to), from: displayAmount(armedAt) }), code: null }
+                : answer.by === 'unknown'
+                  ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(answer.at) }), code: null }
+                  : {
+                      tone: 'bad',
+                      text: t(answer.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: answer.message }),
+                      code: answer.code,
+                    },
       );
     } catch {
       setNote({ tone: 'bad', text: t('No answer'), code: null });

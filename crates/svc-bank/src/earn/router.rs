@@ -77,7 +77,7 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
         }),
         "earn.deposit" => (|| {
             let amount = amount_of(text(input, "amount"))?;
-            let p = service::deposit(
+            match service::deposit(
                 d,
                 &DepositAsk {
                     pool_id: text(input, "poolId"),
@@ -85,11 +85,7 @@ fn customer(d: &Deps<'_>, user: &str, path: &str, input: &Value) -> Option<Resul
                     amount,
                     position_id: text(input, "positionId"),
                 },
-            )?;
-            Ok(Json::obj([
-                ("positionId", Json::str(p.id.clone())),
-                ("maturesAt", iso(p.matures_at)),
-            ]))
+            )? {}
         })(),
         "earn.withdraw" => (|| {
             let id = text(input, "positionId");

@@ -2,31 +2,17 @@ use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use service_kit::time::Instant;
 
 use super::Deps;
 use crate::door::Ctx;
-use crate::door::jobs::{job_failed, ok};
-use crate::door::rest::reply;
 use crate::errors::Refusal;
 use crate::partner::refuse;
-use crate::spaces::ports::{LedgerAccount, PostFailure};
 use crate::spaces::space::{self, at, in_tx, pg, with};
 use crate::transfers;
-use crate::transfers::holds::POST_IN_FLIGHT_BOUND_SECONDS;
-use crate::transfers::moves::{
-    bank_transfer_key, booked_matches, find_primary, post_bank_transfer, resolve_for_credit,
-    resolve_for_debit,
-};
-use crate::transfers::ports::{CreditPosted, IncomingCredit};
 
 pub const SORTER_MAX_LEGS: usize = 10;
 const FULL_BP: i64 = 10_000;
-const SWEEP_AFTER_MS: i64 = 60_000;
-
-pub const RUN_INCOME_SORTER: &str = "/internal/jobs/run-income-sorter";
-
 #[derive(Default, Clone)]
 pub struct Wiring {
     pub min_credit: Option<String>,
@@ -35,31 +21,6 @@ pub struct Wiring {
 impl Wiring {
     pub fn none() -> Wiring {
         Wiring::default()
-    }
-
-    pub fn hand_off(&self) -> HandOff {
-        HandOff {
-            min_credit: self.min_credit.clone(),
-        }
-    }
-}
-
-pub struct HandOff {
-    pub min_credit: Option<String>,
-}
-
-impl CreditPosted for HandOff {
-    fn credit_posted(
-        &self,
-        d: &transfers::Deps<'_>,
-        credit: &IncomingCredit,
-    ) -> Result<(), Refusal> {
-        Sorter {
-            t: d,
-            min_credit: self.min_credit.as_deref(),
-        }
-        .sort_credit(credit)
-        .map(|_| ())
     }
 }
 
@@ -74,14 +35,6 @@ pub fn parse_min_credit(raw: Option<&str>) -> Option<Amount> {
         return None;
     }
     parse_amount(v).ok()
-}
-
-pub fn leg_share(credit: Amount, share_bp: i64) -> Amount {
-    credit * i128::from(share_bp) / i128::from(FULL_BP)
-}
-
-pub fn sorter_transfer_id(sorter_id: &str, credit_tx_id: &str) -> String {
-    format!("sorter:{sorter_id}:{credit_tx_id}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,29 +143,6 @@ impl Run {
                         .collect(),
                 ),
             ),
-        ])
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SortOutcome {
-    Unsorted(&'static str),
-    Recorded(Run),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct SweepReport {
-    pub credits_recorded: i64,
-    pub runs_driven: i64,
-    pub legs_still_pending: i64,
-}
-
-impl SweepReport {
-    pub fn json(&self) -> Json {
-        Json::obj([
-            ("creditsRecorded", Json::int(self.credits_recorded)),
-            ("runsDriven", Json::int(self.runs_driven)),
-            ("legsStillPending", Json::int(self.legs_still_pending)),
         ])
     }
 }
@@ -339,28 +269,6 @@ fn not_found(sorter_id: &str) -> Refusal {
 
 fn invalid(message: impl Into<String>) -> Refusal {
     refuse("bank.sorter_invalid", message)
-}
-
-fn definite_refusal(f: &PostFailure) -> Option<&str> {
-    const DEFINITE: [&str; 5] = [
-        crate::transfers::NO_PARTNER_BANK,
-        "ledger.insufficient_funds",
-        "ledger.invalid_entry",
-        "ledger.unbalanced",
-        "ledger.owner_identity_space",
-    ];
-    let code = f.code()?;
-    (DEFINITE.contains(&code) && f.proves_not_committed()).then_some(code)
-}
-
-fn log(event: &str, fields: Vec<(&str, Json)>) {
-    let mut f = vec![
-        ("level".to_owned(), Json::str("error")),
-        ("service".to_owned(), Json::str("svc-bank")),
-        ("event".to_owned(), Json::str(event)),
-    ];
-    f.extend(fields.into_iter().map(|(k, v)| (k.to_owned(), v)));
-    eprintln!("{}", Json::Object(f).compact());
 }
 
 pub struct Sorter<'a> {
@@ -562,359 +470,6 @@ impl Sorter<'_> {
         self.with_legs(rows)
     }
 
-    pub fn sort_credit(&self, credit: &IncomingCredit) -> Result<SortOutcome, Refusal> {
-        if credit.from_user_id == credit.to_user_id {
-            return Ok(SortOutcome::Unsorted("own_money"));
-        }
-        if let Some(existing) = self.run_for_credit(&credit.transfer_id)? {
-            return Ok(SortOutcome::Recorded(
-                self.drive(&existing, &credit.to_user_id)?,
-            ));
-        }
-        let sorter = with(self.t.store, |c| {
-            let rows = c
-                .query(
-                    &format!(
-                        "SELECT {} FROM bank.income_sorters \
-                          WHERE user_id = $1 AND asset_id = $2 AND status = 'active' AND created_at <= {}",
-                        sorter_cols(""),
-                        at("$3")
-                    ),
-                    &[&credit.to_user_id, &credit.asset_id, &credit.posted_at.0],
-                )
-                .map_err(|e| pg(&e))?;
-            let Some(r) = rows.first() else {
-                return Ok(None);
-            };
-            let mut s = sorter_row(r)?;
-            s.legs = legs_of(c, &s.id)?;
-            Ok(Some(s))
-        })?;
-        let Some(sorter) = sorter else {
-            return Ok(SortOutcome::Unsorted("no_sorter"));
-        };
-        let skipped = match self.minimum_credit() {
-            None => Some("terms_unset"),
-            Some(min) if credit.amount < min => Some("below_minimum"),
-            Some(_) => None,
-        };
-        let created = in_tx(self.t.store, |tx| {
-            let rows = tx
-                .query(
-                    &format!(
-                        "INSERT INTO bank.income_sorter_runs \
-                           (sorter_id, credit_transfer_id, credit_tx_id, credit_amount, credit_posted_at, skipped_reason) \
-                         VALUES ($1::text::uuid, $2, $3, $4::text::numeric, {}, $6) \
-                         ON CONFLICT (credit_transfer_id) DO NOTHING RETURNING {}",
-                        at("$5"),
-                        run_cols("")
-                    ),
-                    &[
-                        &sorter.id,
-                        &credit.transfer_id,
-                        &credit.ledger_tx_id,
-                        &format_amount(credit.amount),
-                        &credit.posted_at.0,
-                        &skipped,
-                    ],
-                )
-                .map_err(|e| pg(&e))?;
-            let Some(r) = rows.first() else {
-                return Ok(None);
-            };
-            let run = run_row(r)?;
-            if skipped.is_some() {
-                return Ok(Some(run));
-            }
-            for (position, leg) in sorter.legs.iter().enumerate() {
-                let share = leg_share(credit.amount, leg.share_bp);
-                if share <= Amount::ZERO {
-                    continue;
-                }
-                let position = i16::try_from(position).unwrap_or(i16::MAX);
-                tx.execute(
-                    "INSERT INTO bank.income_sorter_run_legs (run_id, position, space_id, amount, status) \
-                     VALUES ($1::text::uuid, $2, $3::text::uuid, $4::text::numeric, 'pending')",
-                    &[&run.id, &position, &leg.space_id, &format_amount(share)],
-                )
-                .map_err(|e| pg(&e))?;
-            }
-            Ok(Some(run))
-        })?;
-        let run = match created {
-            Some(r) => r,
-            None => self.run_for_credit(&credit.transfer_id)?.ok_or_else(|| {
-                refuse(
-                    "bank.sorter_split_failed",
-                    format!("No sorter run for {}", credit.transfer_id),
-                )
-            })?,
-        };
-        Ok(SortOutcome::Recorded(self.drive(&run, &credit.to_user_id)?))
-    }
-
-    pub fn sweep(&self, limit: i64, now: Instant) -> Result<SweepReport, Refusal> {
-        let mut report = SweepReport::default();
-        let unsorted = with(self.t.store, |c| {
-            let rows = c
-                .query(
-                    &format!(
-                        "SELECT t.transfer_id, t.from_user_id, t.to_user_id, t.asset_id, t.amount::text, t.ledger_tx_id, {} \
-                           FROM bank.income_sorters s \
-                           JOIN bank.personal_transfers t \
-                             ON t.to_user_id = s.user_id AND t.asset_id = s.asset_id AND t.status = 'posted' \
-                            AND t.posted_at >= s.created_at \
-                          WHERE s.status = 'active' \
-                            AND t.from_user_id <> t.to_user_id \
-                            AND NOT EXISTS (SELECT 1 FROM bank.income_sorter_runs r WHERE r.credit_transfer_id = t.transfer_id) \
-                            AND NOT EXISTS (SELECT 1 FROM bank.received_holds h WHERE h.transfer_id = t.transfer_id AND h.state <> 'lapsed') \
-                          ORDER BY t.posted_at \
-                          LIMIT $1",
-                        ms("t.posted_at")
-                    ),
-                    &[&limit],
-                )
-                .map_err(|e| pg(&e))?;
-            rows.iter()
-                .map(|r| {
-                    Ok(IncomingCredit {
-                        transfer_id: g(r, 0)?,
-                        from_user_id: g(r, 1)?,
-                        to_user_id: g(r, 2)?,
-                        asset_id: g(r, 3)?,
-                        amount: amount_at(r, 4)?,
-                        ledger_tx_id: g::<Option<String>>(r, 5)?.ok_or_else(|| {
-                            Refusal::Other("a posted credit with no ledger transaction".to_owned())
-                        })?,
-                        posted_at: Instant(g(r, 6)?),
-                    })
-                })
-                .collect::<Result<Vec<_>, Refusal>>()
-        })?;
-        for credit in &unsorted {
-            if matches!(self.sort_credit(credit)?, SortOutcome::Recorded(_)) {
-                report.credits_recorded += 1;
-            }
-        }
-        let before = now.0 - SWEEP_AFTER_MS;
-        let pending = with(self.t.store, |c| {
-            let rows = c
-                .query(
-                    &format!(
-                        "SELECT {}, s.user_id \
-                           FROM bank.income_sorter_runs r \
-                           JOIN bank.income_sorters s ON s.id = r.sorter_id \
-                          WHERE r.created_at < {} \
-                            AND EXISTS (SELECT 1 FROM bank.income_sorter_run_legs l WHERE l.run_id = r.id AND l.status = 'pending') \
-                          ORDER BY r.driven_at NULLS FIRST, r.created_at \
-                          LIMIT $2",
-                        run_cols("r."),
-                        at("$1")
-                    ),
-                    &[&before, &limit],
-                )
-                .map_err(|e| pg(&e))?;
-            rows.iter()
-                .map(|r| Ok((run_row(r)?, g::<String>(r, 8)?)))
-                .collect::<Result<Vec<_>, Refusal>>()
-        })?;
-        for (row, user_id) in &pending {
-            let run = self.drive(row, user_id)?;
-            report.runs_driven += 1;
-            let stuck: Vec<i64> = run
-                .legs
-                .iter()
-                .filter(|l| l.status == "pending")
-                .map(|l| l.position)
-                .collect();
-            report.legs_still_pending += i64::try_from(stuck.len()).unwrap_or(i64::MAX);
-            if !stuck.is_empty()
-                && crate::door::system_now().0 - run.created_at.0
-                    >= POST_IN_FLIGHT_BOUND_SECONDS * 1000
-            {
-                log(
-                    "bank.sorter_split_pending",
-                    vec![
-                        ("runId", Json::str(run.id.clone())),
-                        ("creditTxId", Json::str(run.credit_tx_id.clone())),
-                        (
-                            "positions",
-                            Json::Array(stuck.iter().map(|p| Json::int(*p)).collect()),
-                        ),
-                    ],
-                );
-            }
-        }
-        Ok(report)
-    }
-
-    fn drive(&self, run: &Run, user_id: &str) -> Result<Run, Refusal> {
-        let asset = with(self.t.store, |c| find_sorter(c, &run.sorter_id))?
-            .ok_or_else(|| Refusal::Other(format!("sorter {} is gone", run.sorter_id)))?
-            .asset_id;
-        let legs = self.legs_of_runs(std::slice::from_ref(&run.id))?;
-        let owed: Vec<&RunLeg> = legs
-            .iter()
-            .map(|(_, l)| l)
-            .filter(|l| l.status == "pending")
-            .collect();
-        for leg in &owed {
-            self.drive_leg(run, &asset, user_id, leg)?;
-        }
-        if !owed.is_empty() {
-            with(self.t.store, |c| {
-                c.execute(
-                    "UPDATE bank.income_sorter_runs SET driven_at = now() WHERE id = $1::text::uuid",
-                    &[&run.id],
-                )
-                .map_err(|e| pg(&e))
-            })?;
-        }
-        let mut settled = self.with_legs(vec![run.clone()])?;
-        settled
-            .pop()
-            .ok_or_else(|| Refusal::Other(format!("run {} is gone", run.id)))
-    }
-
-    fn mark(&self, run: &Run, leg: &RunLeg, sql: &str, value: &str) -> Result<(), Refusal> {
-        let position = i16::try_from(leg.position).unwrap_or(i16::MAX);
-        with(self.t.store, |c| {
-            c.execute(
-                &format!(
-                    "UPDATE bank.income_sorter_run_legs SET {sql}, settled_at = {} \
-                      WHERE run_id = $1::text::uuid AND position = $2 AND status = 'pending'",
-                    at("$4")
-                ),
-                &[&run.id, &position, &value, &self.t.now.0],
-            )
-            .map_err(|e| pg(&e))?;
-            Ok(())
-        })
-    }
-
-    fn settle(&self, run: &Run, leg: &RunLeg, ledger_tx_id: &str) -> Result<(), Refusal> {
-        self.mark(
-            run,
-            leg,
-            "status = 'settled', ledger_tx_id = $3, rejection_code = NULL",
-            ledger_tx_id,
-        )
-    }
-
-    fn reject(&self, run: &Run, leg: &RunLeg, code: &str) -> Result<(), Refusal> {
-        self.mark(run, leg, "status = 'rejected', rejection_code = $3", code)
-    }
-
-    fn drive_leg(
-        &self,
-        run: &Run,
-        asset_id: &str,
-        user_id: &str,
-        leg: &RunLeg,
-    ) -> Result<(), Refusal> {
-        let d = self.t;
-        let transfer_id = sorter_transfer_id(&run.sorter_id, &run.credit_tx_id);
-        let key = bank_transfer_key("own", &transfer_id, leg.position);
-        let settled_on_booking = || -> Result<bool, Refusal> {
-            let Some(booked) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? else {
-                return Ok(false);
-            };
-            if booked_matches(
-                d,
-                &booked,
-                &LedgerAccount::user_available(user_id, asset_id),
-                &LedgerAccount::sub_account_available(&leg.space_id, asset_id),
-                leg.amount,
-            )? {
-                self.settle(run, leg, &booked.id)?;
-            }
-            Ok(true)
-        };
-        if settled_on_booking()? {
-            return Ok(());
-        }
-
-        let resolved = with(d.store, |c| {
-            let primary = find_primary(c, user_id, asset_id)?.ok_or_else(|| {
-                refuse(
-                    "bank.space_not_found",
-                    format!("No {asset_id} account to sort from"),
-                )
-            })?;
-            let from = resolve_for_debit(c, &primary.id, d.now)?;
-            let to = resolve_for_credit(d, c, &leg.space_id, Some(user_id), None)?;
-            if to.user_id != user_id || to.kind != "named" {
-                return Err(space::not_found(&leg.space_id));
-            }
-            if to.asset_id != asset_id {
-                return Err(refuse(
-                    "bank.asset_mismatch",
-                    format!(
-                        "Sorter asset {asset_id} does not match space asset {}",
-                        to.asset_id
-                    ),
-                ));
-            }
-            Ok((from.ledger_account(), to.ledger_account()))
-        });
-        let (accounts, refused) = match resolved {
-            Ok(a) => (Some(a), None),
-            Err(Refusal::Bank(e)) => (None, Some(e.row.code)),
-            Err(_) => return Ok(()),
-        };
-
-        let position = i16::try_from(leg.position).unwrap_or(i16::MAX);
-        let claimed = with(d.store, |c| {
-            c.query(
-                "UPDATE bank.income_sorter_run_legs SET attempted_at = now() \
-                  WHERE run_id = $1::text::uuid AND position = $2 AND status = 'pending' \
-                    AND (attempted_at IS NULL OR attempted_at < now() - make_interval(secs => $3::int8)) \
-                 RETURNING position",
-                &[&run.id, &position, &POST_IN_FLIGHT_BOUND_SECONDS],
-            )
-            .map_err(|e| pg(&e))
-        })?;
-        if claimed.is_empty() {
-            return Ok(());
-        }
-        if settled_on_booking()? {
-            return Ok(());
-        }
-        if let Some(code) = refused {
-            return self.reject(run, leg, code);
-        }
-        let Some((from, to)) = accounts else {
-            return Ok(());
-        };
-        match post_bank_transfer(d, &transfer_id, leg.position, &from, &to, leg.amount, "own") {
-            Ok(tx) => {
-                if booked_matches(d, &tx, &from, &to, leg.amount)? {
-                    self.settle(run, leg, &tx.id)?;
-                }
-                Ok(())
-            }
-            Err(f) => match definite_refusal(&f) {
-                Some(code) => self.reject(run, leg, code),
-                None => Ok(()),
-            },
-        }
-    }
-
-    fn run_for_credit(&self, transfer_id: &str) -> Result<Option<Run>, Refusal> {
-        with(self.t.store, |c| {
-            let rows = c
-                .query(
-                    &format!(
-                        "SELECT {} FROM bank.income_sorter_runs WHERE credit_transfer_id = $1",
-                        run_cols("")
-                    ),
-                    &[&transfer_id],
-                )
-                .map_err(|e| pg(&e))?;
-            rows.first().map(run_row).transpose()
-        })
-    }
-
     fn legs_of_runs(&self, ids: &[String]) -> Result<Vec<(String, RunLeg)>, Refusal> {
         with(self.t.store, |c| {
             let rows = c
@@ -1052,38 +607,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-fn pass_limit(body: &Value) -> Option<i64> {
-    let empty = Vec::new();
-    let fields = match body {
-        Value::Undefined | Value::Null => &empty,
-        Value::Object(f) => f,
-        _ => return None,
-    };
-    let mut limit = None;
-    for (k, v) in fields {
-        match (k.as_str(), v) {
-            ("limit", Value::Number(n)) if n.fract() == 0.0 && (1.0..=1000.0).contains(n) => {
-                limit = Some(service_kit::json::whole(*n)?);
-            }
-            _ => return None,
-        }
-    }
-    limit
-}
-
-pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
-    if path != RUN_INCOME_SORTER {
-        return None;
-    }
-    let Some(limit) = pass_limit(body) else {
-        return Some(reply(400, "body not in shape", "bank.validation_failed"));
-    };
-    Some(match sorter_of(d).sweep(limit, d.now()) {
-        Ok(report) => ok(&report.json()),
-        Err(r) => job_failed(r),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1096,12 +619,5 @@ mod tests {
         assert_eq!(parse_min_credit(Some("1.")), None);
         assert_eq!(parse_min_credit(Some(" 1 ")), parse_amount("1").ok());
         assert_eq!(parse_min_credit(Some("0.5")), parse_amount("0.5").ok());
-    }
-
-    #[test]
-    fn a_share_rounds_down_at_the_ledger_scale() {
-        let credit = parse_amount("10.01").unwrap_or_default();
-        assert_eq!(format_amount(leg_share(credit, 3333)), "3.336333");
-        assert_eq!(sorter_transfer_id("s", "tx-1"), "sorter:s:tx-1");
     }
 }

@@ -33,6 +33,8 @@ Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.fil
 
 ## Ledger
 
+The ledger lets this service post our own money only: `builderFeeEarn`, `builderFeeReceive`, `ownFundsMove`, `feeShareBudgetFund` and `feeShareOwe`. The recipes of our own book, below, have lost their rights there and are refused as `ledger.caller_forbidden`; their code leaves the service next (project-state decision PR #5488).
+
 Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement and refused if the perk table is unreadable; the fill path never calls identity, so a fill settles while it is down; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`.
 
 ## Operations

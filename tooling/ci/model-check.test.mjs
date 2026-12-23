@@ -30,7 +30,6 @@ test("the repo's own tree: every model is found, none unwired", () => {
   const { models, errors } = findModels(ROOT);
   assert.deepEqual(errors, []);
   assert.deepEqual(models.map((m) => `${m.dir}:${m.name}`).sort(), [
-    'crates/svc-bank/model:ReceivedHold',
     'services/svc-campaigns/model:RewardPay',
     'services/svc-identity/model:SessionApiKeyRevocation',
     'services/svc-trade/model:OneHold+OrderHoldLifecycle',
@@ -40,7 +39,6 @@ test("the repo's own tree: every model is found, none unwired", () => {
 
 test('a change to a modelled service runs every model', () => {
   for (const path of [
-    'crates/svc-bank/src/transfers/holds.rs',
     'services/svc-campaigns/src/reward-payer.ts',
     'services/svc-identity/src/router.ts',
     'services/svc-trade/src/index.ts',
@@ -48,7 +46,7 @@ test('a change to a modelled service runs every model', () => {
   ]) {
     const p = plan(ROOT, [path]);
     assert.equal(p.run, true, path);
-    assert.equal(p.models.length, 5, path);
+    assert.equal(p.models.length, 4, path);
   }
 });
 

@@ -23,6 +23,7 @@ const facts = (over: Partial<TradeFacts> = {}, on: Partial<VenueMarket> = {}): T
   feesUnread: false,
   book: { bid: '44999', ask: '45000' },
   slippageCapBps: '50',
+  margin: null,
   ...over,
 });
 const FIRST_LINE: TypedTrade = {

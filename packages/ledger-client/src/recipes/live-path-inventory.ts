@@ -158,7 +158,10 @@ export const RECIPE_SOCKETS = {
   businessApprovalRelease: BANK_FEATURE_IN_GIT,
   businessApprovalSettle: BANK_FEATURE_IN_GIT,
   businessPayroll: BANK_FEATURE_IN_GIT,
+  earnDeposit: BANK_FEATURE_IN_GIT,
+  earnInterest: BANK_FEATURE_IN_GIT,
   earnPoolFund: BANK_FEATURE_IN_GIT,
+  earnWithdraw: BANK_FEATURE_IN_GIT,
   loanBadDebt: BANK_FEATURE_IN_GIT,
   loanCollateralLock: BANK_FEATURE_IN_GIT,
   loanCollateralRelease: BANK_FEATURE_IN_GIT,
@@ -166,6 +169,13 @@ export const RECIPE_SOCKETS = {
   loanLiquidate: BANK_FEATURE_IN_GIT,
   loanRepay: BANK_FEATURE_IN_GIT,
   loanReserveFund: BANK_FEATURE_IN_GIT,
+  deposit: BANK_FEATURE_IN_GIT,
+  payReceivedHold: BANK_FEATURE_IN_GIT,
+  payReceivedRelease: BANK_FEATURE_IN_GIT,
+  payReceivedReturn: BANK_FEATURE_IN_GIT,
+  withdrawHold: BANK_FEATURE_IN_GIT,
+  withdrawReverse: BANK_FEATURE_IN_GIT,
+  withdrawSettle: BANK_FEATURE_IN_GIT,
   escrowLock: {
     kind: 'socket',
     socket: '§13',
@@ -219,6 +229,12 @@ export const RECIPE_SOCKETS = {
     socket: '§13',
     reason:
       "§13 — a campaign reward paid into a customer's balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  rewardPay: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a reward paid into a customer's balance. We hold no customer money, so its last callers left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
   },
   depositReverse: {
     kind: 'socket',

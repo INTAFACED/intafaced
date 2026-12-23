@@ -18,6 +18,7 @@ export interface UserVenueReadSpec<F> {
 export const USER_VENUE_READS = {
   markets: { path: '/markets', args: ['account'] },
   book: { path: '/book', args: ['symbol', 'depth'] },
+  wideBook: { path: '/wide-book', args: ['symbol', 'figures'] },
   preview: { path: '/preview', args: ['account', 'intent'] },
   bestPrices: { path: '/best-prices', args: ['symbol'] },
   perpetualPrices: { path: '/perpetual-prices', args: [] },

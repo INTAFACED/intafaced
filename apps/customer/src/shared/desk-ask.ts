@@ -6,7 +6,7 @@ export interface AskedExit {
 export type HeldLeg = { readonly symbol: string; readonly side: 'long' | 'short' };
 
 /**
- * `wait` is the waiting order an ask came from. It counts as answered only once its review can be read.
+ * `wait` is the waiting order an ask came from. It counts as answered only once the person answered a review they could read.
  * `byKey`: Enter on a typed line asked for it, so its review is ready for the next Enter.
  */
 export type DeskAsk = { wait?: string; byKey?: true } & Ask;

@@ -1,23 +1,22 @@
 use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
 
 use postgres::GenericClient;
-use service_kit::json::{self, Json};
+use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
 use super::interest::{
-    self, Accruing, DAY_MS, DAYS_PER_YEAR, Payout, accrual_boundary, accrual_date, daily_interest,
+    self, DAY_MS, DAYS_PER_YEAR, accrual_boundary, accrual_date, daily_interest,
 };
 use super::{
-    Deps, POOL_COLS, Pool, Position, code_of, custody_guard, definite_refusal, message_of, ms,
-    pool_not_found, position_closed, position_cols, position_not_found, rate_unset, rates,
-    stake_principal,
+    Deps, POOL_COLS, Pool, Position, ms, pool_not_found, position_closed, position_cols,
+    position_not_found, rate_unset, rates,
 };
 use crate::errors::Refusal;
 use crate::partner::refuse;
-use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{at, in_tx, owner_list_limit, pg, with};
-use crate::transfers::moves::post_refusal;
+use crate::transfers::no_partner_bank;
 
 pub fn pools_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(limit, "bank.earn_pools_list_limit_unset", "earn.pools")
@@ -36,44 +35,6 @@ pub fn interest_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
         limit,
         "bank.earn_interest_list_limit_unset",
         "earn.interestHistory",
-    )
-}
-
-pub fn job_batch_limit(
-    limit: Option<f64>,
-    unset: &str,
-    invented: i64,
-    max: i64,
-    name: &str,
-) -> Result<i64, Refusal> {
-    let Some(l) = limit.filter(|l| l.is_finite()) else {
-        return Err(refuse(
-            unset,
-            format!(
-                "{name} batch size is unset. Blank refuses — never {invented}. Pass a positive integer ({invented} is allowed if explicit)."
-            ),
-        ));
-    };
-    let top = i64::from(i32::try_from(max).unwrap_or(i32::MAX));
-    let Some(valid) = service_kit::json::whole(l).filter(|w| (1..=top).contains(w)) else {
-        return Err(refuse(
-            "bank.validation_failed",
-            format!(
-                "limit must be an integer 1..{max}, got {}",
-                Json::Number(l).compact()
-            ),
-        ));
-    };
-    Ok(valid)
-}
-
-pub fn resume_pending_limit(limit: Option<f64>) -> Result<i64, Refusal> {
-    job_batch_limit(
-        limit,
-        "bank.earn_resume_pending_limit_unset",
-        100,
-        1_000,
-        "earn.resumePending",
     )
 }
 
@@ -149,24 +110,6 @@ pub fn list_pools(
     .map_err(|e| pg(&e))?;
     if rows.is_empty() {
         return Err(rate_unset(asset_id));
-    }
-    rows.iter().map(Pool::from_row).collect()
-}
-
-fn pools_for_accrual(c: &mut impl GenericClient) -> Result<Vec<Pool>, Refusal> {
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {POOL_COLS} FROM bank.earn_pools pl \
-                  WHERE pl.status = 'open' \
-                     OR EXISTS (SELECT 1 FROM bank.earn_positions p WHERE p.pool_id = pl.id AND p.status = 'active') \
-                  ORDER BY asset_id ASC, apr_bps DESC"
-            ),
-            &[],
-        )
-        .map_err(|e| pg(&e))?;
-    if rows.is_empty() {
-        return Err(rate_unset(None));
     }
     rows.iter().map(Pool::from_row).collect()
 }
@@ -261,19 +204,6 @@ pub fn create_pool(d: &Deps<'_>, input: &NewPool) -> Result<Pool, Refusal> {
     })
 }
 
-fn post(
-    d: &Deps<'_>,
-    recipe: &str,
-    input: &Json,
-    key: &str,
-    customer: bool,
-) -> Result<Result<LedgerTx, PostFailure>, Refusal> {
-    if customer {
-        custody_guard(d)?;
-    }
-    Ok(d.ledger.post_recipe(recipe, input, key))
-}
-
 pub fn position(c: &mut impl GenericClient, position_id: &str) -> Result<Position, Refusal> {
     let rows = c
         .query(
@@ -336,52 +266,15 @@ pub struct DepositAsk<'a> {
     pub position_id: &'a str,
 }
 
-fn position_input(p: &Position, amount: Amount) -> Json {
-    Json::obj([
-        ("positionId", Json::str(p.id.clone())),
-        ("poolId", Json::str(p.pool_id.clone())),
-        ("userId", Json::str(p.user_id.clone())),
-        ("assetId", Json::str(p.asset_id.clone())),
-        ("amount", Json::str(format_amount(amount))),
-    ])
-}
-
-fn post_deposit(d: &Deps<'_>, p: &Position) -> Result<Result<LedgerTx, PostFailure>, Refusal> {
-    post(
-        d,
-        "earnDeposit",
-        &position_input(p, p.principal),
-        &format!("bank.earn.deposit:{}", p.id),
-        true,
-    )
-}
-
-fn activate(c: &mut impl GenericClient, position_id: &str) -> Result<(), Refusal> {
-    c.execute(
-        "UPDATE bank.earn_positions SET status = 'active' WHERE id = $1::text::uuid AND status = 'pending'",
-        &[&position_id],
-    )
-    .map_err(|e| pg(&e))?;
-    Ok(())
-}
-
-fn delete_claim(c: &mut impl GenericClient, position_id: &str) -> Result<(), Refusal> {
-    c.execute(
-        "DELETE FROM bank.earn_positions WHERE id = $1::text::uuid AND status = 'pending'",
-        &[&position_id],
-    )
-    .map_err(|e| pg(&e))?;
-    Ok(())
-}
-
-pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Position, Refusal> {
+/// Savings sit in no partner bank, and INTAFACED holds no customer money: once the pool's own terms are met, a deposit is
+/// refused.
+pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Infallible, Refusal> {
     if ask.position_id.is_empty() {
         return Err(refuse(
             "bank.position_id_required",
             "Earn deposit needs a caller-stable position id",
         ));
     }
-    let now = d.now;
     let p = with(d.store, |c| {
         let p = pool(c, ask.pool_id)?;
         assert_supply_open(c, &p.asset_id)?;
@@ -405,149 +298,7 @@ pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Position, Refusal> 
             ),
         ));
     }
-    let matures_at = match (p.kind.as_str(), p.term_days) {
-        ("fixed", Some(days)) => Some(Instant(now.0 + days * DAY_MS)),
-        _ => None,
-    };
-    let claimed = with(d.store, |c| {
-        c.query(
-            &format!(
-                "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, matures_at, status) \
-                 VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5::text::numeric, {}, {}, 'pending') \
-                 ON CONFLICT (id) DO NOTHING RETURNING id",
-                at("$6"),
-                at("$7")
-            ),
-            &[
-                &ask.position_id,
-                &p.id,
-                &ask.user_id,
-                &p.asset_id,
-                &format_amount(ask.amount),
-                &now.0,
-                &matures_at.map(|m| m.0),
-            ],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    if claimed.is_empty()
-        && let Some(done) = reuse_or_refuse(d, ask, &p.id)?
-    {
-        return Ok(done);
-    }
-    let claim = Position {
-        id: ask.position_id.to_owned(),
-        pool_id: p.id.clone(),
-        user_id: ask.user_id.to_owned(),
-        asset_id: p.asset_id.clone(),
-        principal: ask.amount,
-        opened_at: now,
-        matures_at,
-        status: "pending".to_owned(),
-        auto_renew: false,
-        unbonding_started_at: None,
-        unbonds_at: None,
-    };
-    if let Err(f) = post_deposit(d, &claim)? {
-        if definite_refusal(&f) {
-            with(d.store, |c| delete_claim(c, &claim.id))?;
-        }
-        return Err(post_refusal(&f));
-    }
-    with(d.store, |c| {
-        activate(c, &claim.id)?;
-        position(c, &claim.id)
-    })
-}
-
-fn reuse_or_refuse(
-    d: &Deps<'_>,
-    ask: &DepositAsk<'_>,
-    pool_id: &str,
-) -> Result<Option<Position>, Refusal> {
-    with(d.store, |c| {
-        let rows = c
-            .query(
-                "SELECT user_id, pool_id::text, principal::text, status::text FROM bank.earn_positions WHERE id = $1::text::uuid",
-                &[&ask.position_id],
-            )
-            .map_err(|e| pg(&e))?;
-        let Some(r) = rows.first() else {
-            return Err(refuse(
-                "bank.position_not_found",
-                format!("Position {} disappeared after a conflict", ask.position_id),
-            ));
-        };
-        let user: String = r.try_get(0).map_err(|e| pg(&e))?;
-        let pool: String = r.try_get(1).map_err(|e| pg(&e))?;
-        let principal = parse_amount(&r.try_get::<_, String>(2).map_err(|e| pg(&e))?)
-            .map_err(Refusal::Other)?;
-        let status: String = r.try_get(3).map_err(|e| pg(&e))?;
-        if user != ask.user_id || pool != pool_id || principal != ask.amount {
-            return Err(refuse(
-                "bank.position_conflict",
-                format!(
-                    "Position {} already exists on different terms — a deposit that is not a retry of that one needs a new position id",
-                    ask.position_id
-                ),
-            ));
-        }
-        if status == "pending" {
-            return Ok(None);
-        }
-        position(c, ask.position_id).map(Some)
-    })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Resumed {
-    pub position_id: String,
-    pub outcome: &'static str,
-    pub reason: Option<String>,
-}
-
-pub fn resume_pending(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, Refusal> {
-    let batch = resume_pending_limit(limit)?;
-    let rows = with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.earn_positions WHERE status = 'pending' ORDER BY opened_at ASC LIMIT $1",
-                    position_cols()
-                ),
-                &[&batch],
-            )
-            .map_err(|e| pg(&e))?;
-        rows.iter()
-            .map(Position::from_row)
-            .collect::<Result<Vec<_>, _>>()
-    })?;
-    let mut out = Vec::new();
-    for p in rows {
-        let outcome = match post_deposit(d, &p) {
-            Ok(Ok(_)) => with(d.store, |c| activate(c, &p.id)),
-            Ok(Err(f)) => {
-                if definite_refusal(&f) {
-                    with(d.store, |c| delete_claim(c, &p.id))?;
-                }
-                Err(Refusal::Other(f.message().to_owned()))
-            }
-            Err(r) => Err(r),
-        };
-        out.push(match outcome {
-            Ok(()) => Resumed {
-                position_id: p.id.clone(),
-                outcome: "completed",
-                reason: None,
-            },
-            Err(r) => Resumed {
-                position_id: p.id.clone(),
-                outcome: "failed",
-                reason: Some(message_of(&r)),
-            },
-        });
-    }
-    Ok(out)
+    Err(no_partner_bank())
 }
 
 pub fn rates_at_open(
@@ -819,394 +570,8 @@ pub fn withdraw(
                 format!("This saving is unbonding until {}", u.iso()),
             ));
         }
-        let book = d
-            .ledger
-            .balance(&LedgerAccount::earn_stake(
-                &row.user_id,
-                &row.asset_id,
-                &row.id,
-            ))
-            .map_err(Refusal::Other)?;
-        let principal = if book == Amount::ZERO && row.principal > Amount::ZERO {
-            row.principal
-        } else {
-            stake_principal(&row.id, row.principal, book)?
-        };
-        post(
-            d,
-            "earnWithdraw",
-            &position_input(&row, principal),
-            &format!("bank.earn.withdraw:{}", row.id),
-            true,
-        )?
-        .map_err(|f| post_refusal(&f))?;
-        tx.execute(
-            "UPDATE bank.earn_positions SET status = 'closed', closed_at = now() WHERE id = $1::text::uuid",
-            &[&position_id],
-        )
-        .map_err(|e| pg(&e))?;
-        Ok(Position {
-            status: "closed".to_owned(),
-            ..row
-        })
+        Err(no_partner_bank())
     })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AccrualResult {
-    pub pool_id: String,
-    pub date: String,
-    pub paid: Amount,
-    pub recipients: i64,
-    pub ledger_tx_id: Option<String>,
-    pub already_accrued: bool,
-}
-
-impl AccrualResult {
-    pub fn json(&self, with_paid: bool) -> Json {
-        let mut f = vec![
-            ("poolId".to_owned(), Json::str(self.pool_id.clone())),
-            ("date".to_owned(), Json::str(self.date.clone())),
-        ];
-        if with_paid {
-            f.push(("paid".to_owned(), Json::str(format_amount(self.paid))));
-        }
-        f.push(("recipients".to_owned(), Json::int(self.recipients)));
-        f.push((
-            "alreadyAccrued".to_owned(),
-            Json::Bool(self.already_accrued),
-        ));
-        Json::Object(f)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AccrualFailure {
-    pub pool_id: String,
-    pub reason: String,
-    pub code: Option<&'static str>,
-}
-
-impl AccrualFailure {
-    pub fn json(&self) -> Json {
-        let mut f = vec![
-            ("poolId".to_owned(), Json::str(self.pool_id.clone())),
-            ("reason".to_owned(), Json::str(self.reason.clone())),
-        ];
-        if let Some(c) = self.code {
-            f.push(("code".to_owned(), Json::str(c)));
-        }
-        Json::Object(f)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct AccrueAllReport {
-    pub results: Vec<AccrualResult>,
-    pub failures: Vec<AccrualFailure>,
-}
-
-impl AccrueAllReport {
-    pub fn json(&self, with_paid: bool) -> Json {
-        Json::obj([
-            (
-                "results",
-                Json::Array(self.results.iter().map(|r| r.json(with_paid)).collect()),
-            ),
-            (
-                "failures",
-                Json::Array(self.failures.iter().map(AccrualFailure::json).collect()),
-            ),
-        ])
-    }
-}
-
-fn encode(payouts: &[Payout]) -> Json {
-    Json::Array(
-        payouts
-            .iter()
-            .map(|p| {
-                Json::obj([
-                    ("userId", Json::str(p.user_id.clone())),
-                    ("amount", Json::str(format_amount(p.amount))),
-                ])
-            })
-            .collect(),
-    )
-}
-
-fn decode(stored: &str) -> Result<Vec<Payout>, Refusal> {
-    let bad =
-        || Refusal::Other("interest_accruals.planned_payouts is not a payout list".to_owned());
-    let Json::Array(rows) = json::parse(stored).map_err(|_| bad())? else {
-        return Err(bad());
-    };
-    rows.iter()
-        .map(|r| match (r.get("userId"), r.get("amount")) {
-            (Some(Json::String(u)), Some(Json::String(a))) => Ok(Payout {
-                user_id: u.clone(),
-                amount: parse_amount(a).map_err(Refusal::Other)?,
-            }),
-            _ => Err(bad()),
-        })
-        .collect()
-}
-
-enum Step {
-    Done(AccrualResult),
-    Resume {
-        accrual_id: String,
-        payouts: Vec<Payout>,
-        rate_bps: i64,
-    },
-}
-
-pub fn accrue(
-    d: &Deps<'_>,
-    pool_id: &str,
-    when: Instant,
-    days_per_year: i64,
-) -> Result<AccrualResult, Refusal> {
-    let date = accrual_date(when);
-    let boundary = accrual_boundary(when);
-    let p = with(d.store, |c| pool(c, pool_id))?;
-    let step = in_tx(d.store, |tx| {
-        let rate_bps = rates::rate_for_day(tx, &p.id, boundary, p.apr_bps)?;
-        let claimed = tx
-            .query(
-                "INSERT INTO bank.interest_accruals (pool_id, accrual_date, rate_bps, paid_amount, recipients) \
-                 VALUES ($1::text::uuid, $2::text::date, $3::int8, 0, 0) \
-                 ON CONFLICT (pool_id, accrual_date) DO NOTHING RETURNING id::text",
-                &[&p.id, &date, &rate_bps],
-            )
-            .map_err(|e| pg(&e))?;
-        let Some(claimed) = claimed.first() else {
-            let row = tx
-                .query_one(
-                    "SELECT id::text, paid_amount::text, recipients::int8, ledger_tx_id, planned_payouts::text, rate_bps::int8 \
-                       FROM bank.interest_accruals WHERE pool_id = $1::text::uuid AND accrual_date = $2::text::date",
-                    &[&p.id, &date],
-                )
-                .map_err(|e| pg(&e))?;
-            let ledger_tx_id: Option<String> = row.try_get(3).map_err(|e| pg(&e))?;
-            let planned: Option<String> = row.try_get(4).map_err(|e| pg(&e))?;
-            if let (None, Some(planned)) = (&ledger_tx_id, planned) {
-                return Ok(Step::Resume {
-                    accrual_id: row.try_get(0).map_err(|e| pg(&e))?,
-                    payouts: decode(&planned)?,
-                    rate_bps: row.try_get(5).map_err(|e| pg(&e))?,
-                });
-            }
-            return Ok(Step::Done(AccrualResult {
-                pool_id: p.id.clone(),
-                date: date.clone(),
-                paid: parse_amount(&row.try_get::<_, String>(1).map_err(|e| pg(&e))?)
-                    .map_err(Refusal::Other)?,
-                recipients: row.try_get(2).map_err(|e| pg(&e))?,
-                ledger_tx_id,
-                already_accrued: true,
-            }));
-        };
-        let accrual_id: String = claimed.try_get(0).map_err(|e| pg(&e))?;
-        let positions = tx
-            .query(
-                &format!(
-                    "SELECT id::text, user_id, principal::text FROM bank.earn_positions \
-                      WHERE pool_id = $1::text::uuid AND status = 'active' AND opened_at < {b} \
-                        AND (unbonding_started_at IS NULL OR unbonding_started_at >= {b}) \
-                      ORDER BY id ASC",
-                    b = at("$2")
-                ),
-                &[&p.id, &boundary.0],
-            )
-            .map_err(|e| pg(&e))?;
-        let mut accruing = Vec::new();
-        for r in &positions {
-            let id: String = r.try_get(0).map_err(|e| pg(&e))?;
-            let user: String = r.try_get(1).map_err(|e| pg(&e))?;
-            let recorded = parse_amount(&r.try_get::<_, String>(2).map_err(|e| pg(&e))?)
-                .map_err(Refusal::Other)?;
-            let book = d
-                .ledger
-                .balance(&LedgerAccount::earn_stake(&user, &p.asset_id, &id))
-                .map_err(Refusal::Other)?;
-            let principal = stake_principal(&id, recorded, book)?;
-            accruing.push(Accruing {
-                position_id: id,
-                user_id: user,
-                principal,
-            });
-        }
-        let plan = interest::plan_accrual(&accruing, rate_bps, days_per_year).ok_or_else(|| {
-            Refusal::Other(format!(
-                "APR must be a non-negative integer in bps, got {rate_bps}"
-            ))
-        })?;
-        if plan.payouts.is_empty() {
-            return Ok(Step::Done(AccrualResult {
-                pool_id: p.id.clone(),
-                date: date.clone(),
-                paid: Amount::ZERO,
-                recipients: 0,
-                ledger_tx_id: None,
-                already_accrued: false,
-            }));
-        }
-        tx.execute(
-            "UPDATE bank.interest_accruals SET planned_payouts = $2::text::jsonb WHERE id = $1::text::uuid",
-            &[&accrual_id, &encode(&plan.payouts).compact()],
-        )
-        .map_err(|e| pg(&e))?;
-        Ok(Step::Resume {
-            accrual_id,
-            payouts: plan.payouts,
-            rate_bps,
-        })
-    })?;
-    match step {
-        Step::Done(r) => Ok(r),
-        Step::Resume {
-            accrual_id,
-            payouts,
-            rate_bps,
-        } => settle(d, &p, &date, &accrual_id, &payouts, rate_bps, true),
-    }
-}
-
-fn settle(
-    d: &Deps<'_>,
-    p: &Pool,
-    date: &str,
-    accrual_id: &str,
-    payouts: &[Payout],
-    rate_bps: i64,
-    release: bool,
-) -> Result<AccrualResult, Refusal> {
-    let total: Amount = payouts.iter().map(|x| x.amount).sum();
-    let input = Json::obj([
-        ("poolId", Json::str(p.id.clone())),
-        ("date", Json::str(date)),
-        ("assetId", Json::str(p.asset_id.clone())),
-        ("payouts", encode(payouts)),
-    ]);
-    let posted = match post(
-        d,
-        "earnInterest",
-        &input,
-        &format!("bank.interest:{}:{date}", p.id),
-        true,
-    )? {
-        Ok(tx) => tx,
-        Err(f) if f.insufficient() => {
-            if release {
-                with(d.store, |c| {
-                    c.execute(
-                        "DELETE FROM bank.interest_accruals WHERE id = $1::text::uuid AND ledger_tx_id IS NULL",
-                        &[&accrual_id],
-                    )
-                    .map_err(|e| pg(&e))
-                })?;
-            }
-            return Err(refuse(
-                "bank.pool_underfunded",
-                format!(
-                    "Pool \"{}\" cannot cover {} {} of interest for {date}",
-                    p.name,
-                    format_amount(total),
-                    p.asset_id
-                ),
-            ));
-        }
-        Err(f) => return Err(Refusal::Other(f.message().to_owned())),
-    };
-    let recipients = i64::try_from(payouts.len()).unwrap_or(i64::MAX);
-    let paid = format_amount(total);
-    with(d.store, |c| {
-        let recorded = c
-            .execute(
-                "UPDATE bank.interest_accruals SET paid_amount = $2::text::numeric, recipients = $3::int8::int4, ledger_tx_id = $4 \
-                  WHERE id = $1::text::uuid",
-                &[&accrual_id, &paid, &recipients, &posted.id],
-            )
-            .map_err(|e| pg(&e))?;
-        if recorded == 0 {
-            c.execute(
-                "INSERT INTO bank.interest_accruals (pool_id, accrual_date, rate_bps, paid_amount, recipients, ledger_tx_id, planned_payouts) \
-                 VALUES ($1::text::uuid, $2::text::date, $3::int8, $4::text::numeric, $5::int8::int4, $6, $7::text::jsonb) \
-                 ON CONFLICT (pool_id, accrual_date) DO UPDATE \
-                    SET paid_amount = EXCLUDED.paid_amount, recipients = EXCLUDED.recipients, \
-                        ledger_tx_id = EXCLUDED.ledger_tx_id, planned_payouts = EXCLUDED.planned_payouts",
-                &[
-                    &p.id,
-                    &date,
-                    &rate_bps,
-                    &paid,
-                    &recipients,
-                    &posted.id,
-                    &encode(payouts).compact(),
-                ],
-            )
-            .map_err(|e| pg(&e))?;
-        }
-        Ok(())
-    })?;
-    Ok(AccrualResult {
-        pool_id: p.id.clone(),
-        date: date.to_owned(),
-        paid: total,
-        recipients,
-        ledger_tx_id: Some(posted.id),
-        already_accrued: false,
-    })
-}
-
-fn resume_earlier(d: &Deps<'_>, before: &str, report: &mut AccrueAllReport) -> Result<(), Refusal> {
-    let pending = with(d.store, |c| {
-        c.query(
-            "SELECT id::text, pool_id::text, accrual_date::text, rate_bps::int8, planned_payouts::text FROM bank.interest_accruals \
-              WHERE planned_payouts IS NOT NULL AND ledger_tx_id IS NULL AND accrual_date < $1::text::date \
-              ORDER BY accrual_date ASC, id ASC",
-            &[&before],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    for r in &pending {
-        let pool_id: String = r.try_get(1).map_err(|e| pg(&e))?;
-        let date: String = r.try_get(2).map_err(|e| pg(&e))?;
-        let out = (|| {
-            let p = with(d.store, |c| pool(c, &pool_id))?;
-            let id: String = r.try_get(0).map_err(|e| pg(&e))?;
-            let rate: i64 = r.try_get(3).map_err(|e| pg(&e))?;
-            let planned: String = r.try_get(4).map_err(|e| pg(&e))?;
-            settle(d, &p, &date, &id, &decode(&planned)?, rate, false)
-        })();
-        match out {
-            Ok(res) => report.results.push(res),
-            Err(e) => report.failures.push(AccrualFailure {
-                pool_id: pool_id.clone(),
-                reason: format!("{date}: {}", message_of(&e)),
-                code: code_of(&e),
-            }),
-        }
-    }
-    Ok(())
-}
-
-pub fn accrue_all(d: &Deps<'_>, when: Instant) -> Result<AccrueAllReport, Refusal> {
-    let pools = with(d.store, pools_for_accrual)?;
-    let mut report = AccrueAllReport::default();
-    resume_earlier(d, &accrual_date(when), &mut report)?;
-    for p in pools {
-        match accrue(d, &p.id, when, DAYS_PER_YEAR) {
-            Ok(r) => report.results.push(r),
-            Err(e) => report.failures.push(AccrualFailure {
-                pool_id: p.id.clone(),
-                reason: message_of(&e),
-                code: code_of(&e),
-            }),
-        }
-    }
-    Ok(report)
 }
 
 pub fn interest_history(

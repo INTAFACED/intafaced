@@ -327,7 +327,6 @@ fn door_for(db: &TestDb, b: &Book, desk: &Desk, handles: bool, freeze: FreezeAs)
     .with_partner(PartnerWiring {
         partner: None,
         freeze: Box::new(freeze),
-        custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -1786,6 +1785,22 @@ fn the_desk_lists_held_sends_oldest_first_and_a_reject_names_the_operator_and_mo
     )
     .ok();
     assert_eq!(s(&again, "status"), "rejected");
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'released', decided_by = 'operator-1', decided_at = now(), ledger_tx_id = 'TEST-tx' WHERE transfer_id = 'held-send-new'");
+    assert_eq!(
+        call(
+            &b,
+            OPERATOR,
+            &["admin:treasury"],
+            "ops.rejectHeldSend",
+            &obj(&[("transferId", Json::str("held-send-new"))]),
+        )
+        .cause(),
+        "bank.held_send_decided"
+    );
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.personal_send_reviews WHERE status = 'released'"),
+        1
+    );
     assert_eq!(
         call(&b, ADA, &["bank:read"], "ops.heldSends", &obj(&[])).trpc(),
         "FORBIDDEN"

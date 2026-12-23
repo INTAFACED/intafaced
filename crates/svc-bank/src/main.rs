@@ -15,7 +15,6 @@ use service_kit::telemetry::{Logger, Telemetry};
 
 use svc_bank::activity;
 use svc_bank::automations;
-use svc_bank::bills;
 use svc_bank::cards;
 use svc_bank::db::{self, Store};
 use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth, system_now};
@@ -126,7 +125,6 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
             url: env.str("LEDGER_URL").unwrap_or_default().to_owned(),
             fetch: Box::new(UreqFetch::new()),
         }),
-        custody_layer: env.str("LEDGER_CUSTODY_LAYER").unwrap_or("off").to_owned(),
         cash_legs,
         pay_in,
     })
@@ -188,7 +186,6 @@ fn spaces_wiring(env: &BankEnv) -> Result<spaces::Wiring, String> {
 }
 
 fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wiring, String> {
-    let sorter = sorter_wiring(env);
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
         env.str("S2S_KEYRING"),
@@ -214,10 +211,6 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
     let owned = |k: &str| env.raw.get(k).cloned().filter(|v| !v.trim().is_empty());
     let settings = transfers::Settings {
         send_review: owned("BANK_PERSONAL_SEND_REVIEW_JSON"),
-        remind_policy: owned("BANK_REQUEST_REMIND_POLICY_JSON"),
-        stranger_hold_days: env
-            .str("BANK_STRANGER_HOLD_DAYS")
-            .and_then(|d| d.trim().parse().ok()),
         step_up_required: env.str("BANK_STEP_UP_MONEY_OUT") == Some("required"),
         scheduled_transfers: env.flag("SCHEDULED_TRANSFERS_ENABLED").unwrap_or(false),
         batch_size: env.int("TRANSFER_BATCH_SIZE"),
@@ -244,7 +237,6 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
             )),
             bus,
             settings,
-            credit_posted: Some(Box::new(sorter.hand_off())),
         },
         None => transfers::Wiring {
             recipients: Box::new(NoIdentity),
@@ -255,7 +247,6 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
             approvals: Box::new(transfers::NoApprovals),
             bus,
             settings,
-            credit_posted: Some(Box::new(sorter.hand_off())),
         },
     })
 }
@@ -270,35 +261,16 @@ fn recovery_jobs<'a>(
     door: &'a BankDoor,
     _env: &'a BankEnv,
 ) -> Vec<(&'static str, recovery::Job<'a>)> {
-    vec![
-        (
-            "bank.recovery.resume_pending_earn",
-            Box::new(move |batch| {
-                let now = door.now();
-                door.earn_deps(now, |d| {
-                    earn::service::resume_pending(d, Some(f64::from(batch)))
-                        .map(|rows| rows.into_iter().map(|r| r.outcome.to_owned()).collect())
-                        .map_err(|e| format!("{e:?}"))
-                })
-            }),
-        ),
-        (
-            "bank.recovery.announce_posted_transfers",
-            Box::new(move |batch| {
-                door.transfers_deps(|d| {
-                    transfers::personal::announce_unannounced(d, i64::from(batch))
-                        .map(outcomes)
-                        .map_err(|e| format!("{e:?}"))
-                })
-            }),
-        ),
-        (
-            "bank.recovery.sweep_received_holds",
-            Box::new(move |batch| {
-                door.transfers_deps(|d| Ok(outcomes(transfers::holds::sweep(d, i64::from(batch)))))
-            }),
-        ),
-    ]
+    vec![(
+        "bank.recovery.announce_posted_transfers",
+        Box::new(move |batch| {
+            door.transfers_deps(|d| {
+                transfers::personal::announce_unannounced(d, i64::from(batch))
+                    .map(outcomes)
+                    .map_err(|e| format!("{e:?}"))
+            })
+        }),
+    )]
 }
 
 struct RecoveryLog<'a>(&'a Logger);
@@ -386,7 +358,6 @@ fn activity_wiring(env: &BankEnv) -> Result<activity::Wiring, String> {
 fn earn_settings(env: &BankEnv) -> earn::Settings {
     earn::Settings {
         native_asset_id: env.str("TOKEN_ASSET_ID").unwrap_or("IFC").to_owned(),
-        interest_accrual: env.flag("INTEREST_ACCRUAL_ENABLED").unwrap_or(true),
     }
 }
 
@@ -437,29 +408,6 @@ fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
                 "BANK_CARD_CASHBACK_RATES_JSON",
             )),
             spend_assets: cards::terms::parse_spend_assets(raw("BANK_CARD_SPEND_ASSETS")),
-        },
-    })
-}
-
-fn global_wiring(env: &BankEnv) -> Result<svc_bank::global::Wiring, String> {
-    let raw = |k: &str| env.raw.get(k).map(String::as_str);
-    let own = |k: &str| env.str(k).map(str::to_owned);
-    Ok(svc_bank::global::Wiring {
-        ports: svc_bank::global::sim::ports_for(
-            env.str("BANK_GLOBAL_PARTNER").unwrap_or("none"),
-            env.str("BANK_GLOBAL_SIM_JSON"),
-            raw("APP_ENV"),
-            raw("NODE_ENV"),
-            system_now,
-        )?,
-        settings: svc_bank::global::Settings {
-            send_field_rules: own("BANK_SEND_FIELD_RULES_JSON"),
-            payee_controls: own("BANK_PAYEE_CONTROLS_JSON"),
-            exchange_allowance: own("BANK_EXCHANGE_ALLOWANCE_JSON"),
-            proof_limits: own("BANK_PROOF_LIMITS_JSON"),
-            hold_cancel_hours: own("BANK_GLOBAL_HOLD_CANCEL_HOURS"),
-            refund_fee: own("BANK_GLOBAL_REFUND_FEE"),
-            receipt_secret: own("INTERNAL_SERVICE_SECRET"),
         },
     })
 }
@@ -622,9 +570,7 @@ fn door(env: &BankEnv, store: Store, bus: &Arc<JetStream>) -> Result<BankDoor, S
     .with_cards(cards)
     .with_ramps(ramps_wiring(env)?)
     .with_activity(activity_wiring(env)?)
-    .with_global(global_wiring(env)?)
-    .with_automations(automations_wiring(env)?)
-    .with_bills(bills::Wiring::none());
+    .with_automations(automations_wiring(env)?);
     Ok(door)
 }
 
@@ -746,7 +692,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
                 "scheduledTransfers",
                 field(&ready_body, "scheduledTransfers"),
             ),
-            ("interestAccrual", field(&ready_body, "interestAccrual")),
             ("autoInvest", field(&ready_body, "autoInvest")),
             (
                 "stepUpMoneyOut",
