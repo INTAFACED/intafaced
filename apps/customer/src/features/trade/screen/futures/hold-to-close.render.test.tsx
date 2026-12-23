@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { ToastProvider } from '@intafaced/ui/lit';
 import { authoredRefusal } from '../../../../shared/api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { clockTime } from '../../../../shared/time';
 import type { VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { createVenueActions, type Acting } from '../../venue/send-action';
 import { deskMemory } from '../../venue/send-memory';
@@ -16,6 +17,8 @@ import { CloseControl } from './VenueBlotter';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-23T00:00:00.000Z';
+/** The real one, taken before a case puts the clock by hand. */
+const nextTurn = setImmediate;
 let owners = 0;
 let OWNER = '';
 let market: VenueMarket;
@@ -41,7 +44,7 @@ const listed = <T,>(value: T) => ({ ok: true, data: { asOf: ASOF, value } });
 const api = {
   preview,
   bestPrices,
-  positions: async () => listed(now.positions),
+  positions: async () => ({ ok: true, data: { asOf: new Date().toISOString(), value: now.positions } }),
   orderByClientId: async () => listed(now.order),
 };
 
@@ -455,6 +458,35 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(says()).toBe('Close of 0.125 BTC: Filled on the venue.');
   });
 
+  // Catches: a first half that the venue has filled, called "Not known" again in the moment the second one is answered, so that somebody halves
+  // a third time. React draws in several steps there, so every step is looked at.
+  it('the answer to a second half never makes the first one unknown again', async () => {
+    run.mockImplementation(answers({ kind: 'unknown', clientOrderId: '0xc', nonce: '1' }));
+    now.order = DONE;
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(seen('venue-close-outcome')?.textContent).toContain('Filled on the venue.');
+    let arrives = () => {};
+    run.mockImplementation(answers(new Promise((resolve) => (arrives = () => resolve(FILLED)))));
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(run).toHaveBeenCalledTimes(2);
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const said = new Set<string>();
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    arrives();
+    for (let step = 0; step < 200; step++) {
+      await (step % 20 === 19 ? new Promise((resolve) => nextTurn(resolve)) : Promise.resolve());
+      said.add(seen('venue-close-outcome')?.textContent ?? '');
+    }
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    expect([...said].filter((words) => words.includes('Not known'))).toEqual([]);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   /** The desk's own way to send, on a service whose answers can be kept back: what became of an order, and what is to be signed. */
   function ownSender() {
     const box = new Map<string, string>();
@@ -468,11 +500,12 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
       },
     });
     const TYPED = { domain: { name: 'TEST' }, types: {}, primaryType: 'Order', message: {} };
-    const road = { read: Promise.resolve(), prepare: Promise.resolve() };
+    const road = { read: Promise.resolve(), prepare: Promise.resolve(), answerLost: false };
     /** Our service holds the market for an order from the moment it is ready, and refuses every other one meanwhile. */
     let holder: string | null = null;
     const submit = vi.fn(async (actionKey: string) => {
       holder = null;
+      if (road.answerLost) return { ok: false, reason: 'uncertain', message: 'the connection was cut' };
       const outcome = { definite: true, accepted: true, venueRef: null, order: DONE, asOf: ASOF };
       return { ok: true, data: { actionKey, outcome, readBack: null } };
     });
@@ -550,5 +583,49 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     await release();
     expect(submit).toHaveBeenCalledTimes(1);
     expect(submit.mock.calls[0]![0]).toBe((run.mock.calls[1]![0] as { clientOrderKey: string }).clientOrderKey);
+  });
+
+  // Catches: a new position that can't be halved at the first try, because of a close that went out for the one before it; and one that is
+  // halved while that close may still arrive, so that both go out of it.
+  it.each([
+    ['is known by now, so the next one in that market is halved at once', DONE, 'Close of 0.125 BTC: Filled on the venue.', 2],
+    [
+      'may still arrive, so the next one in that market waits for it',
+      null,
+      `Close of 0.125 BTC: Order unanswered|BTC-PERP|${clockTime(Date.parse(ASOF))}`,
+      1,
+    ],
+  ])('a lost close of a position that is gone %s', async (_name, order, says, sent) => {
+    const { road, submit } = ownSender();
+    road.answerLost = true;
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(seen('venue-close-unanswered') ?? seen('venue-close-outcome')).not.toBeNull();
+
+    // It is closed elsewhere, and this window hears of that when somebody asks for its review.
+    now.positions = [];
+    await click(0);
+    await pass(LONG_ENOUGH);
+    const confirm = [...document.querySelectorAll('button')].find((one) => one.textContent === 'Confirm close');
+    await act(async () => confirm?.click());
+    await pass(600);
+    expect(document.body.textContent).toContain('This position is no longer open on this side, so nothing was sent.');
+    act(() => root.unmount());
+
+    // There is a new position.
+    now.order = order;
+    now.positions = [long];
+    road.answerLost = false;
+    root = createRoot(host);
+    row();
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(seen('venue-close-outcome')?.textContent).toBe(says);
+    expect(submit).toHaveBeenCalledTimes(sent);
   });
 });

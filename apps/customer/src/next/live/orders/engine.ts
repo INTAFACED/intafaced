@@ -45,7 +45,7 @@ import { answered, closedAll, isWide, onesOf, planOf, refusal, together, type Tu
 import { blank, covered, judgeClose, judgeOpen, judgeProtect } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
-import { clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
+import { MOVE_UNFINISHED, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
 const REVIEW_MS = 30_000;
@@ -104,6 +104,7 @@ interface Press {
   readonly wide: boolean;
   sending?: Promise<Outcome>;
 }
+type First = () => Promise<Refusal | null>;
 /** The same questions, asked once for everything one press is judged on. */
 type Reads = Pick<Parameters<typeof readFacts>[0], 'venue' | 'api'>;
 
@@ -561,19 +562,20 @@ export function createOrders(deps: OrdersDeps) {
     return closes && last ? { ok: true as const, facts: last, from: last.at } : answer;
   }
 
-  function send(reviewed: Reviewed): Promise<Outcome> {
+  /** `first`: runs when nothing here stands in its way any more, before the last look at the account. What it refuses doesn't go out. */
+  function send(reviewed: Reviewed, first?: First): Promise<Outcome> {
     const press = made.get(reviewed);
     if (!press) return Promise.resolve(refused({ refused: 'next.not_reviewed', words: 'Review this first. Nothing was sent.' }));
-    press.sending ??= sendPress(reviewed, press);
+    press.sending ??= sendPress(reviewed, press, first);
     return press.sending;
   }
 
-  async function sendPress(reviewed: Reviewed, { each, wide }: Press): Promise<Outcome> {
+  async function sendPress(reviewed: Reviewed, { each, wide }: Press, first?: First): Promise<Outcome> {
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
     const answers = await Promise.all(
       each.map((mine) =>
         // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
-        sendOnce(reviewed, mine, reads).catch((): Outcome =>
+        sendOnce(reviewed, mine, reads, first).catch((): Outcome =>
           mine.left === null
             ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
             : { result: 'unanswered', words: mine.left },
@@ -602,7 +604,7 @@ export function createOrders(deps: OrdersDeps) {
   const accountTurn = <T>(mine: Made, run: () => Promise<T>): Promise<T> =>
     mine.plan.spends ? locks.request(`if.venue.account.${mine.owner.toLowerCase()}`, run) : run();
 
-  async function sendOnce(reviewed: Reviewed, mine: Made, reads?: Reads): Promise<Outcome> {
+  async function sendOnce(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const outdated = old(reviewed);
@@ -612,11 +614,11 @@ export function createOrders(deps: OrdersDeps) {
     return inMarket({ locks, owner: mine.owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free && !closesAll(mine.draft))
         return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
-      return accountTurn(mine, () => sendInTurn(reviewed, mine, reads).finally(() => plans.delete(mine.id)));
+      return accountTurn(mine, () => sendInTurn(reviewed, mine, reads, first).finally(() => plans.delete(mine.id)));
     });
   }
 
-  async function sendInTurn(reviewed: Reviewed, mine: Made, reads?: Reads): Promise<Outcome> {
+  async function sendInTurn(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const holdsHere = holdBook(mine.owner, box);
@@ -633,6 +635,8 @@ export function createOrders(deps: OrdersDeps) {
         refused: 'next.turn_passed',
         words: `Something else was sent in ${coin} after this review. Nothing was sent now. Review it again.`,
       });
+    const not = await first?.();
+    if (not) return refused(not);
     const now = await readFor(mine.plan.closes, market, reads);
     if (!now.ok) return refused(now.refusal);
     const why = (now.from === null ? mine.plan.again(now.facts) : null) ?? old(reviewed);
@@ -1047,13 +1051,10 @@ export function createOrders(deps: OrdersDeps) {
       last = sent;
       return next === 'done' ? { kind: 'done' } : { kind: 'more', placed: does === 'place' };
     });
-    if (end.kind === 'refused') return end.refusal;
-    if (end.kind === 'unfinished')
-      return {
-        is: 'refused',
-        refusal: { refused: 'next.move_unfinished', words: 'The new one stands, and the old one is still there too.' },
-      };
-    return last;
+    if (end.kind === 'done') return last;
+    if (end.kind === 'refused' && (!end.placed || end.refusal.is !== 'refused')) return end.refusal;
+    const why = end.kind === 'refused' && end.refusal.is === 'refused' ? ` ${end.refusal.refusal.words}` : '';
+    return turnedDown(refusal(MOVE_UNFINISHED, `The new one stands, and the old one is still there too.${why}`));
   }
 
   /** Asks about one hold. It ends when everything that may have gone out is answered for, never because time passed. */

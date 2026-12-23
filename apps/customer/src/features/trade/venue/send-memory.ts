@@ -1,6 +1,7 @@
 import type { ApiClient } from '../../../shared/api';
 import { clockTime, dayDate, dayIn } from '../../../shared/time';
-import type { VenueApi, VenueIntent } from '../venue-api';
+import { parseAmount } from '../../../shared/money';
+import type { AsOf, VenueApi, VenueIntent, VenuePosition } from '../venue-api';
 import { didNothing, findOutAll, type Found } from './find-out';
 import type { ActionResult } from './send-action';
 import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type HoldBook, type Proof, type SentOrder } from './unanswered';
@@ -123,7 +124,7 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
               if (found.is === 'waiting') return unanswered(held);
               const reached = found.is === 'reached' && !didNothing(found.order);
               book.settle(held, 'desk', { reached, words: '' });
-              if (reached) return arrived(held);
+              if (reached && !held.gone) return arrived(held);
             }
             return null;
           });
@@ -203,6 +204,16 @@ export const planMemory = ({ holds, wroteDown, words }: PlanInTurn): SendMemory 
   leaving: ({ action }, { key }, send) => (wroteDown(key) || wroteDown(action.key) ? send() : Promise.resolve(notAsked(words))),
   answered: () => undefined,
 });
+
+/** The venue listed every position this owner has open. A close that was sent for another one is no reason to look at these first. */
+export function closesOfGone(owner: string, { asOf, value }: AsOf<readonly VenuePosition[]>): void {
+  try {
+    const open = value.filter((one) => parseAmount(one.size) > 0n).map((one) => one.symbol);
+    holdBook(owner).onlyOpenIn(new Set(open), Date.parse(asOf));
+  } catch {
+    // Nothing is kept here, or it can't be read. Then the close is asked about before the next one, as it was.
+  }
+}
 
 /** The desk itself has shown this order: the other front still says it once. */
 export function shownOnDesk(owner: string, clientOrderId: string): void {

@@ -1,9 +1,10 @@
-import type { WaitDraft, WaitPlan } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, type WaitDraft, type WaitPlan } from '@intafaced/contracts/alert-wait';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceAlert } from '../../../features/notifications/screen/notify-api';
 import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } from '../../plug';
 import type { Wait } from '../../plug/waits';
 import { dec, str, times } from '../../../data/decimal';
+import { exchange } from '../orders/exchange.testkit';
 import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
@@ -42,6 +43,12 @@ function world() {
     asked: [] as (readonly [string, unknown])[],
     /** Which calls get no answer, and which the service turns down. */
     dead: new Set<string>(),
+    /** What the service does, and whose answer never arrives. */
+    lost: null as 'opened' | 'not_sent' | null,
+    /** The service has given an order away, and its answer is still on the way. */
+    onTheWay: null as Promise<void> | null,
+    /** After a lost answer nothing reaches the service any more. */
+    cut: false,
     turns: null as string | null,
     owner: MINE as string | null,
     user: 'u1' as string | null,
@@ -70,7 +77,7 @@ function world() {
     state.asked.push([path, input]);
     if (state.dead.has(path)) return { ok: false, reason: 'unreachable', message: 'No answer.' };
     if (state.turns) return { ok: false, reason: 'error', status: 412, message: state.turns };
-    const { id, answer } = input as { id: string; answer: 'opened' | 'passed' };
+    const { id, answer, by = null } = input as { id: string; answer: 'opened' | 'passed' | 'not_sent'; by?: string };
     switch (path) {
       case 'alerts':
         return { ok: true, data: { items: state.rows, evaluation: { markSource: 'live', canFire: true, code: null } } };
@@ -95,9 +102,23 @@ function world() {
         state.rows = [...state.rows, row];
         return { ok: true, data: { alert: row } };
       }
-      case 'answerWait':
-        change(id, ({ wait }) => ({ wait: { ...wait, answer: wait.answer === 'opened' ? 'opened' : answer } }));
-        return { ok: true, data: { alert: state.rows.find((row) => row.id === id) } };
+      // As the service: the first answer stays, only its own try may ask again, and only that one gives it back.
+      case 'answerWait': {
+        const had = state.rows.find((row) => row.id === id)?.wait;
+        if (!had) return { ok: false, reason: 'error', status: 404, message: 'alert.not_found' };
+        const its = had.answer === 'opened' && had.by === by && by !== null;
+        if (answer === 'not_sent') {
+          if (its) change(id, ({ wait: { answer: _answer, by: _by, ...wait } }) => ({ wait }));
+        } else if (!had.answer) change(id, ({ wait }) => ({ wait: { ...wait, answer, by } }));
+        else if (answer === 'opened' && !its) return { ok: false, reason: 'error', status: 409, message: WAIT_ANSWERED };
+        if (state.lost === answer) {
+          if (state.cut) state.dead.add(path);
+          return { ok: false, reason: 'unreachable', message: 'No answer.' };
+        }
+        const reply = { ok: true, data: { alert: state.rows.find((row) => row.id === id) } };
+        if (answer === 'opened' && its === false) await state.onTheWay;
+        return reply;
+      }
       default:
         state.rows = state.rows.filter((row) => row.id !== id);
         return { ok: true, data: { deleted: true } };
@@ -160,7 +181,10 @@ function world() {
         state.reviews += 1;
         return state.review(draft);
       },
-      send: async (reviewed) => {
+      // As the engine: what has to come first may still stop it.
+      send: async (reviewed, first) => {
+        const not = await first?.();
+        if (not) return { result: 'refused', code: not.refused, words: not.words };
         state.sent.push(reviewed.draft);
         return state.outcome;
       },
@@ -191,6 +215,12 @@ const typed = (page: Page, line: string) => {
   return page.waits.make(ask);
 };
 const HALF = 'if btc closes the hour below 44k, close half';
+/** The review of the one that asks. */
+async function read(page: Page): Promise<Reviewed> {
+  const made = await page.review(listed(page)[0]!.draft!);
+  if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);
+  return made;
+}
 const asks = (path: string, all: readonly (readonly [string, unknown])[]) =>
   all.filter(([name]) => name === path).map(([, input]) => input);
 
@@ -392,7 +422,7 @@ describe('what the service is asked to keep', () => {
 
 describe('when its moment comes', () => {
   // Catches: one waiting order carried out twice, from two tabs or by opening it again after it went out.
-  it('is reviewed in one tab only, and goes out once', async () => {
+  it('may be reviewed in every tab, and goes out once', async () => {
     const { state, page, happens } = world();
     const [a, b] = [page(), page()];
     await typed(a, HALF);
@@ -401,22 +431,39 @@ describe('when its moment comes', () => {
     const [ready] = listed(b);
     const half: Draft = { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', wait: 'w1' };
     expect(ready).toMatchObject({ state: 'ready', draft: half, happened: { price: '43990', late: false } });
-    const answers = await Promise.all([a.review(ready!.draft!), b.review(ready!.draft!)]);
-    expect(answers.map((one) => ('refused' in one ? one.refused : 'reviewed'))).toEqual(['reviewed', 'next.wait_over']);
-    expect(asks('answerWait', state.asked)).toEqual([{ id: 'w1', answer: 'opened' }]);
-    expect(listed(b)).toEqual([]);
-    // the page that opened it may read its review again until it went out
-    expect(listed(a)).toMatchObject([{ state: 'ready' }]);
-    const again = await a.review(ready!.draft!);
-    if ('refused' in again) throw new Error(again.words);
-    expect((await a.send(again)).result).toBe('accepted');
+    const [first, second] = [await read(a), await read(b)];
+    expect(await a.send(first)).toMatchObject({ result: 'accepted' });
+    // the other tab still shows its review, and its list may be the old one
+    expect(await b.send(second)).toMatchObject({
+      result: 'refused',
+      code: 'next.wait_over',
+      words: expect.stringMatching(/Nothing was sent now/),
+    });
     expect(state.sent).toEqual([half]);
-    expect(await a.review(ready!.draft!)).toMatchObject({ refused: 'next.wait_over' });
-    expect(listed(a)).toEqual([]);
+    for (const tab of [a, b, page()]) {
+      expect(listed(tab)).toEqual([]);
+      expect(await tab.review(ready!.draft!)).toMatchObject({ refused: 'next.wait_over' });
+    }
+  });
+
+  // Catches: a waiting order used up by a look at it, so that Back, a reload or another device leaves nothing to say yes to.
+  it('is not answered by a look: it still asks here, after a reload and on another device', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    for (const one of [tab, tab, page(), page()]) {
+      expect(await one.review(listed(one)[0]!.draft!)).toHaveProperty('preview');
+      expect(listed(one)).toMatchObject([{ state: 'ready' }]);
+    }
+    expect(asks('answerWait', state.asked)).toEqual([]);
+    const last = page();
+    expect(await last.send(await read(last))).toMatchObject({ result: 'accepted' });
+    expect(state.sent).toHaveLength(1);
   });
 
   // Catches (#16896): a waiting order lost because its review could not be read.
-  it('keeps asking when its review could not be read, and when the opening could not be written down', async () => {
+  it('keeps asking when its review could not be read', async () => {
     const { state, page, happens } = world();
     const tab = page();
     await typed(tab, HALF);
@@ -426,8 +473,6 @@ describe('when its moment comes', () => {
     state.review = () => ({ refused: 'next.exchange_away', words: 'The exchange can’t be reached right now.' });
     expect(await tab.review(waited)).toMatchObject({ refused: 'next.exchange_away' });
     state.review = works;
-    state.dead.add('answerWait');
-    expect(await tab.review(waited)).toMatchObject({ refused: 'next.wait_unread' });
     state.dead = new Set(['alerts']);
     expect(await tab.review(waited)).toMatchObject({ refused: 'next.wait_unread' });
     state.dead.clear();
@@ -435,19 +480,134 @@ describe('when its moment comes', () => {
     expect(await tab.review(waited)).toHaveProperty('draft', waited);
   });
 
-  it('may be reviewed again after the exchange refused it, for nothing went out', async () => {
+  // Catches: an order that goes out although our service never said that it may, or one that is lost because it didn't.
+  it('sends nothing without the service’s answer, says so, and still asks', async () => {
     const { state, page, happens } = world();
     const tab = page();
     await typed(tab, HALF);
     happens();
+    state.dead.add('answerWait');
+    expect(await tab.send(await read(tab))).toMatchObject({
+      result: 'refused',
+      code: 'next.wait_unread',
+      words: expect.stringMatching(/nothing was sent\. It still asks/),
+    });
+    expect(state.sent).toEqual([]);
+    state.dead.clear();
+    for (const one of [tab, page()]) expect(listed(one)).toMatchObject([{ state: 'ready' }]);
+    expect(await tab.send(await read(tab))).toMatchObject({ result: 'accepted' });
+    expect(state.sent).toHaveLength(1);
+  });
+
+  // Catches: "over already" said of an order of which nothing went out, because only the answer got lost.
+  it('is given back when the service took it and its answer got lost', async () => {
+    const { state, page, happens } = world();
+    const [tab, other] = [page(), page()];
+    await typed(tab, HALF);
+    happens();
+    state.lost = 'opened';
+    expect(await tab.send(await read(tab))).toMatchObject({ code: 'next.wait_unread' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sent).toEqual([]);
+    state.lost = null;
+    expect(listed(other)).toMatchObject([{ state: 'ready' }]);
+    expect(await other.send(await read(other))).toMatchObject({ result: 'accepted' });
+    expect(await tab.review(state.sent[0]!)).toMatchObject({ refused: 'next.wait_over' });
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it('still asks here while nobody could tell the service that nothing went out, and is told again until it hears', async () => {
+    const { state, page, happens } = world();
+    const [tab, other] = [page(), page()];
+    await typed(tab, HALF);
+    happens();
+    const waited = listed(tab)[0]!.draft!;
+    Object.assign(state, { lost: 'opened', cut: true });
+    expect(await tab.send(await read(tab))).toMatchObject({ code: 'next.wait_unread' });
+    state.lost = null;
+    expect(state.rows[0]!.wait!.answer).toBe('opened');
+    // the service counts it as taken, and only this page knows better
+    expect(await other.review(waited)).toMatchObject({ refused: 'next.wait_over' });
+    expect(listed(tab)).toMatchObject([{ state: 'ready' }]);
+    const again = await read(tab);
+    state.dead.clear();
+    expect(await tab.send(again)).toMatchObject({ result: 'accepted' });
+    expect(state.sent).toEqual([waited]);
+  });
+
+  it('is told to the service again later, so that it asks everywhere without another press', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    Object.assign(state, { lost: 'opened', cut: true });
+    await tab.send(await read(tab));
+    state.lost = null;
+    state.dead.clear();
+    expect(listed(page())).toEqual([]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(listed(page())).toMatchObject([{ state: 'ready' }]);
+  });
+
+  // Catches: a try that is still being asked for given back by the next press, so that both go out.
+  it('goes out once when two reviews are sent at the same moment, whatever gets lost', async () => {
+    for (const lost of [null, 'opened', 'not_sent'] as const) {
+      const { state, page, happens } = world();
+      const [a, b] = [page(), page()];
+      await typed(a, HALF);
+      happens();
+      state.lost = lost;
+      const all = [await read(a), await read(a), await read(b)];
+      await Promise.all([a.send(all[0]!), a.send(all[1]!), b.send(all[2]!)]);
+      state.lost = null;
+      await vi.advanceTimersByTimeAsync(20_000);
+      const left = page();
+      for (const one of listed(left)) await left.send((await left.review(one.draft!)) as Reviewed);
+      expect([lost, state.sent.length]).toEqual([lost, 1]);
+      expect(listed(page())).toEqual([]);
+    }
+  });
+
+  it.each(['sent once more', 'taken away'])('goes out once when it is %s while the service’s answer is still on its way', async (what) => {
+    const { state, page, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    const [first, second] = [await read(tab), await read(tab)];
+    let arrives = () => undefined as void;
+    state.onTheWay = new Promise((resolve) => (arrives = resolve));
+    const sending = tab.send(first);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.rows[0]!.wait!.answer).toBe('opened');
+    const other = what === 'taken away' ? tab.waits.drop('w1') : tab.send(second);
+    await vi.advanceTimersByTimeAsync(0);
+    arrives();
+    expect(await sending).toMatchObject({ result: 'accepted' });
+    expect(await other).toMatchObject(what === 'taken away' ? { refused: 'next.wait_sent' } : { code: 'next.wait_over' });
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it('asks again everywhere after the exchange refused it, and never after it may have gone out', async () => {
+    const { state, page, happens } = world();
+    const [tab, other] = [page(), page()];
+    await typed(tab, HALF);
+    happens();
     const waited = listed(tab)[0]!.draft!;
     state.outcome = { result: 'refused', code: 'x', words: 'The price moved.' };
-    await tab.send((await tab.review(waited)) as Reviewed);
-    expect(await tab.review(waited)).toHaveProperty('draft', waited);
+    await tab.send(await read(tab));
+    await vi.advanceTimersByTimeAsync(0);
+    for (const one of [tab, other, page()]) {
+      expect(listed(one)).toMatchObject([{ state: 'ready' }]);
+      expect(await one.review(waited)).toHaveProperty('draft', waited);
+    }
     // no answer: it may have gone out, so it is over
     state.outcome = { result: 'unanswered', words: 'We are asking the exchange.' };
-    await tab.send((await tab.review(waited)) as Reviewed);
-    expect(await tab.review(waited)).toMatchObject({ refused: 'next.wait_over' });
+    const rows = state.rows;
+    await tab.send(await read(tab));
+    for (const one of [tab, other, page()]) expect(await one.review(waited)).toMatchObject({ refused: 'next.wait_over' });
+    // also where the list is still the one from before
+    state.rows = rows;
+    expect(listed(tab)).toEqual([]);
   });
 
   // Catches: a trade that comes back without the stop that was agreed.
@@ -512,9 +672,8 @@ describe('when its moment comes', () => {
       expect(await tab.review(waited)).toMatchObject({ refused: 'next.wait_more' });
     }
     state.review = (draft) => ({ id: 'r', draft, words: '', until: 0, preview: { size: '0.125' } as Preview }) as Reviewed;
-    expect(asks('answerWait', state.asked)).toEqual([]);
     expect(await tab.review(waited)).toHaveProperty('draft', waited);
-    expect(asks('answerWait', state.asked)).toEqual([{ id: 'w1', answer: 'opened' }]);
+    expect(asks('answerWait', state.asked)).toEqual([]);
   });
 
   it.each<[string, readonly Held[]]>([
@@ -572,12 +731,150 @@ describe('the list', () => {
     await typed(tab, HALF);
     await typed(tab, 'if btc falls to 43k, close btc');
     happens('w1');
-    expect(await tab.waits.drop('w1')).toEqual({ id: 'w1' });
-    expect(await tab.waits.drop('w2')).toEqual({ id: 'w2' });
-    expect(state.asked.slice(-2)).toEqual([
+    expect(await tab.waits.drop('w1')).toEqual({ id: 'w1', words: 'Taken off your list. Nothing was sent.' });
+    expect(await tab.waits.drop('w2')).toEqual({ id: 'w2', words: 'It doesn’t wait any more. Nothing was sent.' });
+    expect(state.asked.filter(([path]) => path === 'answerWait' || path === 'deleteAlert')).toEqual([
       ['answerWait', { id: 'w1', answer: 'passed' }],
       ['deleteAlert', { id: 'w2' }],
     ]);
-    expect(listed(tab)).toEqual([]);
+    for (const one of [tab, page()]) expect(listed(one)).toEqual([]);
+    expect(await tab.waits.drop('w1')).toMatchObject({ refused: 'next.wait_gone' });
+  });
+
+  // Catches: "taken off your list, nothing was sent" said of an order that another tab had sent.
+  it('never says that one is taken away when it was sent, or when nobody can tell', async () => {
+    const { state, page, happens } = world();
+    const [tab, other] = [page(), page()];
+    await typed(tab, HALF);
+    happens();
+    const before = state.rows;
+    const reviewed = await read(other);
+    await other.send(reviewed);
+    const after = state.rows;
+    expect(await page({ kept: { read: () => ({ value: before, at: T0 }), watch: () => () => undefined } }).waits.drop('w1')).toMatchObject({
+      refused: 'next.wait_sent',
+      words: expect.stringMatching(/was sent, or it may have been/),
+    });
+    expect(state.rows).toEqual(after);
+    state.rows = before;
+    for (const path of ['alerts', 'answerWait']) {
+      state.dead = new Set([path]);
+      expect(await tab.waits.drop('w1')).toMatchObject({ refused: 'next.wait_kept' });
+    }
+  });
+
+  it('takes one away whose try got no answer', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    Object.assign(state, { lost: 'opened', cut: true });
+    await tab.send(await read(tab));
+    expect(state.rows[0]!.wait!.answer).toBe('opened');
+    state.lost = null;
+    state.dead.clear();
+    expect(await tab.waits.drop('w1')).toMatchObject({ id: 'w1' });
+    expect(state.rows[0]!.wait!.answer).toBe('passed');
+    expect(state.sent).toEqual([]);
+  });
+});
+
+describe('through the engine itself', () => {
+  const BTC = 'BTC-PERP';
+  /** A long of 0.25 BTC with its stop, an order that waits, and tabs and devices that share the account and our service. */
+  async function evening(line: string) {
+    const [x, { state, page, happens }] = [exchange(), world()];
+    const on = (orders: ReturnType<typeof x.tab>) =>
+      page({
+        review: orders.review,
+        send: orders.send,
+        holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
+      });
+    const first = x.tab();
+    const long = await first.review({
+      do: 'open',
+      market: BTC,
+      side: 'long',
+      size: { in: 'base', amount: '0.25' },
+      kind: 'market',
+      stop: '48000',
+      target: 'none',
+    });
+    await running(first.send(long as Reviewed));
+    const tab = on(first);
+    await typed(tab, line);
+    happens();
+    const grows = (amount: string) => void x.place({ symbol: BTC, side: 'buy', amount, price: '60000' });
+    return { x, state, tab, other: on(x.tab()), device: on(x.device()), grows, taken: () => asks('answerWait', state.asked) };
+  }
+  async function running<T>(job: Promise<T>): Promise<T> {
+    let done = false;
+    const mark = () => void (done = true);
+    job.then(mark, mark);
+    while (!done) await vi.advanceTimersByTimeAsync(100);
+    return job;
+  }
+  const stops = (x: ReturnType<typeof exchange>) => x.resting(BTC).map((o) => [o.trigger?.price, o.remaining]);
+
+  // Catches: more closed than was agreed, because the position grew after the review.
+  it('closes what was agreed and no more, also when the position grows before it leaves or on its way', async () => {
+    const { x, tab, other, grows, taken } = await evening(HALF);
+    const old = await read(tab);
+    expect(old.preview.size).toBe('0.125');
+    grows('0.75');
+    expect(await running(tab.send(old))).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(x.held(BTC)).toBe('1');
+    // nothing went out, so it asks again in the other tab, for the amount that was agreed
+    const now = await read(other);
+    expect(now.preview.size).toBe('0.125');
+    x.state.onTheWay = () => {
+      x.state.onTheWay = null;
+      grows('1');
+    };
+    expect(await running(other.send(now))).toMatchObject({ result: 'accepted', filled: '0.125' });
+    expect(x.held(BTC)).toBe('1.875');
+    expect(taken().map((one) => (one as { answer: string }).answer)).toEqual(['opened', 'not_sent', 'opened']);
+  });
+
+  it('is sent by one of two tabs and a second device that press at the same moment', async () => {
+    const { x, tab, other, device } = await evening(HALF);
+    const all = [tab, other, device];
+    const reviews = await Promise.all(all.map(read));
+    const answers = await running(Promise.all(all.map((one, i) => one.send(reviews[i]!))));
+    expect(answers.filter((one) => one.result === 'accepted')).toHaveLength(1);
+    expect(x.held(BTC)).toBe('0.125');
+    await vi.advanceTimersByTimeAsync(20_000);
+    for (const one of all) expect(listed(one)).toEqual([]);
+  });
+
+  // Catches: an order used up by a press that could not send anything.
+  it('isn’t taken for a review that is too old to be sent', async () => {
+    const { x, tab, taken } = await evening(HALF);
+    const old = await read(tab);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await running(tab.send(old))).toMatchObject({ code: 'next.review_old' });
+    expect(taken()).toEqual([]);
+    expect(await running(tab.send(await read(tab)))).toMatchObject({ result: 'accepted' });
+    expect(x.held(BTC)).toBe('0.125');
+  });
+
+  // Catches: a stop that was moved halfway told as if nothing went out, and asked for again.
+  it('doesn’t ask again about a stop whose new one stands while the old one couldn’t be cancelled', async () => {
+    const { x, tab, other } = await evening('if btc closes the hour below 44k, btc stop 49000');
+    const waited = listed(tab)[0]!.draft!;
+    x.faults.set(BTC, 'cancels');
+    expect(await running(tab.send(await read(tab)))).toMatchObject({
+      result: 'refused',
+      code: 'next.move_unfinished',
+      words: expect.stringMatching(/^The new one stands, and the old one is still there too\./),
+    });
+    expect(stops(x)).toEqual([
+      ['48000', '0.25'],
+      ['49000', '0.25'],
+    ]);
+    for (const one of [tab, other]) {
+      expect(listed(one)).toEqual([]);
+      expect(await one.review(waited)).toMatchObject({ refused: 'next.wait_over' });
+    }
   });
 });

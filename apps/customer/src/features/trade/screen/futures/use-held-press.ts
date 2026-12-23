@@ -71,6 +71,17 @@ export function useHeldPress({
   const spent = useRef(false);
   const at = useRef<Press | null>(null);
   const mounted = useMounted();
+  /** Enter pressed the button and is still down. What opened may have taken the focus, and the key goes on pressing whatever has it. */
+  const [enterDown, setEnterDown] = useState(false);
+  useEventListener<KeyboardEvent>(
+    enterDown ? window : null,
+    ['keydown', 'keyup'],
+    (event) => {
+      if (event.type === 'keydown' && event.repeat) event.preventDefault();
+      else setEnterDown(false);
+    },
+    true,
+  );
   const to = (next: 'up' | 'down' | 'held') => {
     now.current = next;
     setPress(next === 'up' ? null : (was) => was ?? {});
@@ -135,6 +146,7 @@ export function useHeldPress({
       onClick: (event) => {
         const afterHold = spent.current && event.detail !== 0;
         spent.current = false;
+        if (event.detail === 0) setEnterDown(true);
         if (!afterHold) onTap();
       },
     },

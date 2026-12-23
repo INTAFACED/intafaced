@@ -233,6 +233,7 @@ export function exchange() {
         ],
       };
     }
+    if (intent.kind === 'cancel_order') return cancel(intent.venueClientOrderId!, intent.symbol);
     if (intent.kind === 'cancel_orders')
       return { ...accepted(null), legs: intent.orders!.map((o) => cancel(o.venueClientOrderId!, o.symbol)) };
     if (intent.kind === 'move') {
@@ -379,7 +380,7 @@ export function exchange() {
       const key = `trigger-move:${id}:${one.triggerPrice}:${amount}`;
       const placed = orders.get(venueClientOrderId('sim', key));
       if (placed && live(placed)) {
-        const intent = { kind: 'cancel_orders', orders: [{ symbol: one.symbol, venueClientOrderId: id }] } as Intent;
+        const intent = { kind: 'cancel_order', symbol: one.symbol, venueClientOrderId: id } as Intent;
         return ok({ does: 'cancel', next: 'done', ...keep(`trigger-move:cancel:${id}:${one.triggerPrice}`, intent) });
       }
       const intent = {

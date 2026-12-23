@@ -78,6 +78,8 @@ import {
   lostCloseToRepeat,
   readBackLostCloses,
   endLostClosesOfGone,
+  heldCloseIsGone,
+  holdsClose,
   endOfLostClose,
   sendClose,
   useEndedCloses,
@@ -213,8 +215,9 @@ export function Blotter({
   const held = saidBy(account.positions);
   const wholeClose = useWholeClose(owner, perps);
   useWhenSet(account.positions.data, (read) => {
+    if (heldCloseIsGone(owner, read.value)) wholeClose.sayGone();
     // Their rows went with the position while the answer was still missing.
-    for (const { intent, clientOrderId } of endLostClosesOfGone(owner, read.value)) void wholeClose.findOut(intent, clientOrderId);
+    for (const { intent, clientOrderId } of endLostClosesOfGone(owner, read)) void wholeClose.findOut(intent, clientOrderId);
   });
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
@@ -886,6 +889,8 @@ function useWholeClose(owner: string, markets: readonly VenueMarket[]) {
   }
   return {
     say,
+    /** It went while its button was held, so nothing was sent from here. */
+    sayGone: () => toasts?.add({ title: t('Close gone') }),
     /** Its row is gone and its answer never came, or the venue took it without saying yet what became of it. */
     findOut: async (intent: OrderIntent, clientOrderId: string | null) => say(intent, await endOfLostClose(venue, owner, clientOrderId)),
   };
@@ -953,7 +958,14 @@ export function CloseControl({
   const desktop = useAppProduct() === 'desktop';
   const [percent, setPercent] = useState(asked ? String(asked.percent) : desktop ? '100' : '40');
   const part = closePart(percent);
-  const [result, setResult] = useState<{ key: string; amount: string; asset: string; result: ActionResult } | null>(null);
+  /** `end`: what became of one that had no answer. Kept here, so that nothing that happens to a later close makes it unknown again. */
+  const [result, setResult] = useState<{
+    key: string;
+    amount: string;
+    asset: string;
+    result: ActionResult;
+    end?: VenueOrder;
+  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const waitStop = useRef<AbortController | null>(null);
@@ -978,7 +990,7 @@ export function CloseControl({
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
     if (!now?.ok) return 'unread';
-    endLostClosesOfGone(owner, now.data.value);
+    endLostClosesOfGone(owner, now.data);
     const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
     if (!open || parseAmount(open.size) <= 0n) return 'gone';
     held.current = { position: open, asOf: now.data.asOf };
@@ -1073,6 +1085,7 @@ export function CloseControl({
     const leaves = () => {
       if (!press.holds()) return false;
       press.end();
+      holdsClose(owner, null);
       setPressedAgain(false);
       setHold('sent');
       return true;
@@ -1086,6 +1099,7 @@ export function CloseControl({
   /** The hold is over, and what opens now is the review. */
   function toReview() {
     press.end();
+    holdsClose(owner, null);
     setHold('none');
   }
 
@@ -1178,12 +1192,15 @@ export function CloseControl({
       reviewClose();
     },
     onHold: () => {
-      if (holdSends && !looksFirst) setHold('held');
-      else toReview();
+      if (holdSends && !looksFirst) {
+        setHold('held');
+        holdsClose(owner, position);
+      } else toReview();
       reviewClose();
     },
     onStop: () => {
       takeBack.current();
+      holdsClose(owner, null);
       review.close();
       setHold('stopped');
     },
@@ -1253,7 +1270,8 @@ export function CloseControl({
 
   const closeSaid = ({ intent }: LostClose, outcome: string) =>
     t('Close sent', { amount: shown(displayAmount(intent.amount)), asset: deskName(market?.baseAsset ?? position.symbol), outcome });
-  const sentEnd = result && ended.find(({ close }) => close.intent.clientOrderKey === result.key);
+  const sentEnd = result && (result.end ?? ended.find(({ close }) => close.intent.clientOrderKey === result.key)?.order ?? null);
+  useWhenSet(sentEnd, (end) => setResult((was) => (was && was.key === result?.key ? { ...was, end } : was)));
   /** What the row's own line says of a close without an answer. Once the venue has said what became of it, that stands. */
   const saidNow = result && !sentEnd && (result.result.kind === 'unknown' || result.result.kind === 'waiting') ? result.key : null;
   /** An earlier close that is known steps aside while this press says something, so that the row says one thing at a time. */
@@ -1316,7 +1334,7 @@ export function CloseControl({
           {t('Close sent', {
             amount: shown(displayAmount(result.amount)),
             asset: result.asset,
-            outcome: sentEnd ? endSaid(v, sentEnd.order) : outcomeText(v, result.result),
+            outcome: sentEnd ? endSaid(v, sentEnd) : outcomeText(v, result.result),
           })}
         </CloseSays>
       ) : null}
