@@ -1,5 +1,9 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { DECLARED, earlierFailures, failedInLog, gotGreen, judge } from './test-diff-guard.mjs';
+import { DECLARED, earlierFailures, failedInLog, gotGreen, judge, sameBlob } from './test-diff-guard.mjs';
 
 const eq = (got, want, m) => {
   if (got !== want) throw new Error(`${m}: got ${got}, want ${want}`);
@@ -127,6 +131,47 @@ test('check 7: the log reader and the match against earlier failures', () => {
     "planted: the factory's own test deleted after it failed: fails",
   );
   eq(gotGreen(['services/svc-quant/src/engine/bars.test.ts'], failures).length, 0, 'a test that did not fail: no finding');
+});
+
+test('check 7: a file that is byte for byte what failed is not a dodge; one changed word, a deletion or an unreadable commit is', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'diff-guard-'));
+  const file = 'services/svc-pay/src/a.test.ts';
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', ...args], { cwd, encoding: 'utf8' }).trim();
+  const commit = (text) => {
+    if (text === null) rmSync(join(cwd, file));
+    else {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      writeFileSync(join(cwd, file), text);
+    }
+    git('add', '-A');
+    git('commit', '-q', '--allow-empty', '-m', 'x');
+    return git('rev-parse', 'HEAD');
+  };
+  try {
+    git('init', '-q');
+    const full = commit("it('pays once', () => {\n  expect(a).toBe(1);\n  expect(b).toBe(2);\n});\n");
+    const short = commit("it('pays once', () => {\n  expect(a).toBe(1);\n});\n");
+    const codeFixed = commit("it('pays once', () => {\n  expect(a).toBe(1);\n});\n");
+    const swapped = commit("it('pays once', () => {\n  expect(a).toBe(3);\n});\n");
+    const off = commit("it('pays once', () => {\n  return;\n  expect(a).toBe(1);\n});\n");
+    const gone = commit(null);
+    const refused = (failedOn, head) =>
+      gotGreen(
+        [file],
+        failedOn.map((sha) => ({ sha, job: 'Tests (1/2)', packages: ['svc-pay'], file: 'src/a.test.ts' })),
+        (path, sha) => sameBlob(path, sha, head, { cwd }),
+      ).length;
+    eq(refused([short], codeFixed), 0, 'the checks had left before it failed and the code was repaired: passes');
+    eq(refused([full], short), 1, 'planted: a check taken out after it failed');
+    eq(refused([short, full], codeFixed), 1, 'planted: it failed whole first and shortened later: the first failure counts');
+    eq(refused([short], swapped), 1, 'planted: the expectation changed to what the code does, with as many checks');
+    eq(refused([short], off), 1, 'planted: a return in front of the check');
+    eq(refused([short], gone), 1, 'planted: the whole file deleted after it failed');
+    eq(refused(['f'.repeat(40)], codeFixed), 1, 'an earlier commit that cannot be read counts as changed');
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of this branch, and throws on a refusal', async () => {

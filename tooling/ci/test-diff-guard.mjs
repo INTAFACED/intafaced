@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A pull request that deletes, skips or loosens a test says why on a `Test-change:` line of its body, and no line clears a
-// test that failed on an earlier head of the same pull request.
+// test that failed on an earlier head of the same pull request, unless the file is still byte for byte what failed there
+// (Nino, 24 Dec 2026, project-state#5207): what left before a failure didn't leave to get green.
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
@@ -130,10 +131,10 @@ export function failedEarlier(path, failures) {
   return null;
 }
 
-export function gotGreen(loosened, failures) {
+export function gotGreen(loosened, failures, unchangedSince = () => false) {
   const out = [];
   for (const path of loosened) {
-    const f = failedEarlier(path, failures);
+    const f = failures.find((one) => failedEarlier(path, [one]) && !unchangedSince(path, one.sha));
     if (f)
       out.push({
         path,
@@ -141,6 +142,29 @@ export function gotGreen(loosened, failures) {
       });
   }
   return out;
+}
+
+// Whether `path` is the same blob on both commits; false for a file that is gone and for a commit that can't be read.
+export function sameBlob(path, sha, headSha, { cwd } = {}) {
+  const run = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const blob = (at) => {
+    try {
+      return run(['rev-parse', '--verify', '--quiet', `${at}:${path}`]);
+    } catch {
+      return null;
+    }
+  };
+  try {
+    run(['cat-file', '-e', `${sha}^{commit}`]);
+  } catch {
+    try {
+      run(['fetch', '--quiet', '--no-tags', '--filter=blob:none', 'origin', sha]);
+    } catch {
+      return false;
+    }
+  }
+  const now = blob(headSha);
+  return now !== null && now === blob(sha);
 }
 
 export async function earlierFailures({ repo, headRepo = repo, branch, headSha }, { api, text }) {
@@ -252,7 +276,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         },
         restReader(process.env.GH_TOKEN || process.env.GITHUB_TOKEN || ''),
       );
-      green = gotGreen(loosened, failures);
+      green = gotGreen(loosened, failures, (path, sha) => sameBlob(path, sha, process.env.PR_HEAD_SHA));
       console.log(
         `earlier heads read: ${new Set(failures.map((f) => f.sha)).size} with a failed test job; ${green.length} deleted or loosened test(s) failed there`,
       );
