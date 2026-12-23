@@ -289,6 +289,15 @@ export interface VenueOrderRead {
   readonly asOf: string;
 }
 
+const SENT: Record<VenueOrderRead['sent'], string> = {
+  accepted: 'The venue took the order',
+  refused: 'The venue refused the order: it never held it',
+  unknown: 'No definite answer from the venue: the send is not known',
+};
+
+export const venueSentLabel = ({ sent, reject }: Pick<VenueOrderRead, 'sent' | 'reject'>): string =>
+  reject?.source === 'never_sent' ? 'We stopped the order before it was sent: the venue never got it' : SENT[sent];
+
 export function parseVenueOrderRead(v: unknown): VenueOrderRead | null {
   if (!rec(v) || !str(v.accountId) || !str(v.venueId) || !str(v.owner) || !str(v.venueClientOrderId)) return null;
   if (!(v.subAccount === null || str(v.subAccount)) || !str(v.recordedAt) || !str(v.asOf)) return null;
