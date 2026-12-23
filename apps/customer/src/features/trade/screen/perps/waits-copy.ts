@@ -28,5 +28,6 @@ export const waitsCopy = defineCopy('trade.perps.waits', {
   'Not read': 'Your waiting orders can’t be read now. We keep trying, and the review opens when it works.',
   'Signed out': 'Sign in to review the order that waited.',
   'Other account': 'This order was written for another trading account, {address}. Switch to it to review the order.',
+  'With its stop': 'This order has its own stop or target, and this page can’t open it with them. Nothing was opened, and it still asks.',
   'A while ago': 'This happened {when}, at {price}. The review shows the prices of now.',
 });
