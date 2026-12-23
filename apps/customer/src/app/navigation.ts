@@ -123,7 +123,7 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
       (!room.alias || room.searchable === true) &&
       (room.area !== 'public' || publicSearchable.has(room.path)) &&
       !isHiddenPath(room.path) &&
-      (!room.business || mode === 'Business' || room.path === '/pay/merchant') &&
+      (!room.business || mode === 'Business') &&
       words.every((word) =>
         `${room.title} ${room.description} ${room.door ?? ''} ${roomTitle(room, locale)} ${roomDescription(room, locale)} ${room.door ? doorLabel(room.door, locale) : ''}`
           .toLowerCase()

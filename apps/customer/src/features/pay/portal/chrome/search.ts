@@ -1,4 +1,4 @@
-export type SearchPage = { href: string; label: string; group: string };
+type SearchPage = { href: string; label: string; group: string };
 
 export function pageMatches(pages: readonly SearchPage[], query: string): SearchPage[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

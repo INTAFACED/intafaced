@@ -20,22 +20,9 @@ const en = {
   stepUpDown: 'The security check could not be reached. Nothing was changed. Try again in a moment.',
   teamNotFound: 'That team could not be found.',
   teamClosed: 'These approval rules are closed, so nothing can be sent under them.',
-  notMember: 'You are not a member of this team.',
-  roleForbidden: 'Your role on this team does not allow that. Ask an administrator.',
-  payrollEmpty: 'Add at least one person to pay.',
-  payrollCurrency: 'Everyone must be paid in the same currency as the account the money comes from.',
-  payrollConflict:
-    'The bank already holds a payroll under this reference, so it may already have been paid. Check your records before sending another.',
-  requestConflict:
-    'The bank already holds a request under this reference, so it may already be done. Check your records before sending anything again.',
-  payrollOverLimit:
-    'A payroll goes out in one step with no second approver, so its total must stay below the approval limit. Split it, or send the larger amounts as payments a teammate approves.',
   directoryOff: 'People lookup is not set up on this service, so teammates and recipients cannot be named.',
   directoryDown: 'The people directory did not answer. Try again in a moment.',
-  directoryIncomplete:
-    'The team cannot be shown in full: a person on it has no public handle, or the team is larger than one page. Nothing is cut off.',
   lookupLimit: 'Too many lookups. Try again in a minute.',
-  lookupQuery: 'Enter a handle or an email, not both.',
   assetMismatch: 'That account holds a different currency from the one this request uses.',
   sameAccount: 'The money cannot go to the account it comes from, and the same account cannot be paid twice.',
   belowMinimum: 'Each amount must be more than zero.',
@@ -77,15 +64,9 @@ const en = {
   cardNotIssued: 'The bank could not confirm that this card was issued. Check your cards before ordering again.',
   rampConflict:
     'The bank already holds a cash-out under this reference, so it may already be done. Check your records before sending again.',
-  lastAdmin: 'The last administrator cannot be removed or demoted. Make someone else an administrator first.',
   labelTaken: 'You already have a saved address with that name. Choose another. Nothing was changed.',
   destinationGone: 'That address is no longer saved. Refresh the list. Nothing was changed.',
   labelInvalid: 'The name must be 1 to 64 characters, with no space at either end and no control characters. Nothing was changed.',
-  memberHasPending: 'This person still has a payment waiting. Decide or cancel it before removing them.',
-  scheduleChanged:
-    'This standing order changed since you opened it, so your edit was not applied. Nothing was changed. Refresh to see its current amount and end date, then edit again.',
-  scheduleCutoff: 'The next run is too close to change this order now. Nothing was changed. Try again after that run.',
-  scheduleEditOff: 'Changing standing orders is not set up on this service. Nothing was changed.',
   scheduleInactive: 'This standing order has ended or was cancelled, so it cannot be changed. Nothing was changed.',
   scheduleNotFound: 'That standing order could not be found. Refresh your standing orders. Nothing was changed.',
   spaceForbidden: 'You can see this shared pot, but your part in it does not let you move this money. Nothing was sent.',
@@ -102,9 +83,6 @@ const en = {
   potCardForbidden: 'You can see this shared pot, but only its owner and contributors can freeze its card. Nothing was changed.',
   potCardMissing: 'No card is linked to this pot any more. Nothing was changed.',
   potCardTaken: 'This pot already has a linked card, or that card is linked to another pot. Unlink it first. Nothing was changed.',
-  cardControlInvalid:
-    'Block a category from the list, a merchant by a name of 1 to 64 characters, or a country by its two-letter code. Nothing was changed.',
-  cardControlGone: 'That block is no longer on this card. Refresh the card. Nothing was changed.',
 } as const;
 const es = {
   cardNotFound: 'No se encontró esa tarjeta. Actualiza tus tarjetas e inténtalo de nuevo.',
@@ -127,22 +105,9 @@ const es = {
   stepUpDown: 'No se pudo contactar con la comprobación de seguridad. No se cambió nada. Inténtalo de nuevo en un momento.',
   teamNotFound: 'No se encontró ese equipo.',
   teamClosed: 'Estas reglas de aprobación están cerradas, así que no se puede enviar nada con ellas.',
-  notMember: 'No eres miembro de este equipo.',
-  roleForbidden: 'Tu rol en este equipo no lo permite. Consulta a un administrador.',
-  payrollEmpty: 'Añade al menos una persona a la que pagar.',
-  payrollCurrency: 'Todas las personas deben cobrar en la misma moneda que la cuenta de la que sale el dinero.',
-  payrollConflict:
-    'El banco ya tiene una nómina con esta referencia, así que puede que ya se haya pagado. Revisa tus registros antes de enviar otra.',
-  requestConflict:
-    'El banco ya tiene una solicitud con esta referencia, así que puede que ya esté hecha. Revisa tus registros antes de volver a enviar nada.',
-  payrollOverLimit:
-    'Una nómina sale en un solo paso y sin segundo aprobador, así que su total debe quedar por debajo del límite de aprobación. Divídela, o manda los importes mayores como pagos que apruebe un compañero.',
   directoryOff: 'La búsqueda de personas no está configurada en este servicio, así que no se puede nombrar a compañeros ni destinatarios.',
   directoryDown: 'El directorio de personas no respondió. Inténtalo de nuevo en un momento.',
-  directoryIncomplete:
-    'No se puede mostrar el equipo completo: una persona no tiene usuario público o el equipo es mayor que una página. No se recorta nada.',
   lookupLimit: 'Demasiadas búsquedas. Inténtalo de nuevo en un minuto.',
-  lookupQuery: 'Escribe un usuario o un correo, no ambos.',
   assetMismatch: 'Esa cuenta tiene una moneda distinta de la que usa esta solicitud.',
   sameAccount: 'El dinero no puede ir a la cuenta de la que sale, y no se puede pagar dos veces a la misma cuenta.',
   belowMinimum: 'Cada importe debe ser mayor que cero.',
@@ -185,17 +150,10 @@ const es = {
   cardNotIssued: 'El banco no pudo confirmar que esta tarjeta se emitió. Revisa tus tarjetas antes de volver a pedir.',
   rampConflict:
     'El banco ya tiene una retirada con esta referencia, así que puede que ya esté hecha. Revisa tus registros antes de volver a enviar.',
-  lastAdmin: 'No se puede quitar ni bajar de rol al último administrador. Nombra antes a otra persona administradora.',
   labelTaken: 'Ya tienes una dirección guardada con ese nombre. Elige otro. No se cambió nada.',
   destinationGone: 'Esa dirección ya no está guardada. Actualiza la lista. No se cambió nada.',
   labelInvalid:
     'El nombre debe tener de 1 a 64 caracteres, sin espacios al principio ni al final ni caracteres de control. No se cambió nada.',
-  memberHasPending: 'Esta persona aún tiene un pago esperando. Decide o cancela esos pagos antes de quitarla.',
-  scheduleChanged:
-    'Esta orden permanente cambió desde que la abriste, así que tu edición no se aplicó. No se cambió nada. Actualiza para ver su importe y fecha de fin actuales y edítala de nuevo.',
-  scheduleCutoff:
-    'La próxima ejecución está demasiado cerca para cambiar esta orden ahora. No se cambió nada. Inténtalo después de esa ejecución.',
-  scheduleEditOff: 'Cambiar órdenes permanentes no está configurado en este servicio. No se cambió nada.',
   scheduleInactive: 'Esta orden permanente terminó o se canceló, así que no se puede cambiar. No se cambió nada.',
   scheduleNotFound: 'No se encontró esa orden permanente. Actualiza tus órdenes permanentes. No se cambió nada.',
   spaceForbidden: 'Puedes ver esta hucha compartida, pero tu papel en ella no te deja mover este dinero. No se envió nada.',
@@ -212,9 +170,6 @@ const es = {
   potCardMissing: 'Esta hucha ya no tiene ninguna tarjeta vinculada. No se cambió nada.',
   potCardTaken:
     'Esta hucha ya tiene una tarjeta vinculada, o esa tarjeta está vinculada a otra hucha. Desvincúlala primero. No se cambió nada.',
-  cardControlInvalid:
-    'Bloquea una categoría de la lista, un comercio por un nombre de 1 a 64 caracteres o un país por su código de dos letras. No se cambió nada.',
-  cardControlGone: 'Ese bloqueo ya no está en esta tarjeta. Actualiza la tarjeta. No se cambió nada.',
 } satisfies Record<keyof typeof en, string>;
 const fr = {
   cardNotFound: 'Cette carte est introuvable. Actualisez vos cartes et réessayez.',
@@ -238,22 +193,9 @@ const fr = {
   stepUpDown: 'La vérification de sécurité est injoignable. Rien n’a été modifié. Réessayez dans un instant.',
   teamNotFound: 'Cette équipe est introuvable.',
   teamClosed: 'Ces règles d’approbation sont fermées : rien ne peut être envoyé sous leur couvert.',
-  notMember: 'Vous ne faites pas partie de cette équipe.',
-  roleForbidden: 'Votre rôle dans cette équipe ne le permet pas. Demandez à un administrateur.',
-  payrollEmpty: 'Ajoutez au moins une personne à payer.',
-  payrollCurrency: 'Chacun doit être payé dans la même devise que le compte d’où part l’argent.',
-  payrollConflict:
-    'La banque détient déjà une paie sous cette référence : elle est peut-être déjà payée. Vérifiez vos relevés avant d’en envoyer une autre.',
-  requestConflict:
-    'La banque détient déjà une demande sous cette référence : elle est peut-être déjà traitée. Vérifiez vos relevés avant de renvoyer quoi que ce soit.',
-  payrollOverLimit:
-    'Une paie part en une seule étape, sans second approbateur : son total doit rester sous le plafond d’approbation. Scindez-la, ou envoyez les montants plus élevés comme des paiements qu’un collègue approuve.',
   directoryOff: 'La recherche de personnes n’est pas configurée sur ce service : on ne peut pas nommer les collègues ni les destinataires.',
   directoryDown: 'L’annuaire des personnes n’a pas répondu. Réessayez dans un instant.',
-  directoryIncomplete:
-    'L’équipe ne peut pas être affichée en entier : une personne n’a pas d’identifiant public, ou l’équipe dépasse une page. Rien n’est tronqué.',
   lookupLimit: 'Trop de recherches. Réessayez dans une minute.',
-  lookupQuery: 'Saisissez un identifiant ou un e-mail, pas les deux.',
   assetMismatch: 'Ce compte est dans une autre devise que celle de cette demande.',
   sameAccount: 'L’argent ne peut pas aller sur le compte d’où il part, et un même compte ne peut pas être payé deux fois.',
   belowMinimum: 'Chaque montant doit être supérieur à zéro.',
@@ -296,17 +238,10 @@ const fr = {
   cardNotIssued: 'La banque n’a pas pu confirmer que cette carte a été émise. Vérifiez vos cartes avant de recommander.',
   rampConflict:
     'La banque détient déjà un retrait sous cette référence : il est peut-être déjà fait. Vérifiez vos relevés avant de renvoyer.',
-  lastAdmin: 'Le dernier administrateur ne peut être ni retiré ni rétrogradé. Nommez d’abord un autre administrateur.',
   labelTaken: 'Vous avez déjà une adresse enregistrée sous ce nom. Choisissez-en un autre. Rien n’a été modifié.',
   destinationGone: 'Cette adresse n’est plus enregistrée. Actualisez la liste. Rien n’a été modifié.',
   labelInvalid:
     'Le nom doit compter de 1 à 64 caractères, sans espace au début ou à la fin ni caractère de contrôle. Rien n’a été modifié.',
-  memberHasPending: 'Cette personne a encore un paiement en attente. Décidez-en ou annulez-le avant de la retirer.',
-  scheduleChanged:
-    'Cet ordre permanent a changé depuis son ouverture, votre modification n’a donc pas été appliquée. Rien n’a été modifié. Actualisez pour voir son montant et sa date de fin actuels, puis modifiez-le à nouveau.',
-  scheduleCutoff:
-    'La prochaine exécution est trop proche pour modifier cet ordre maintenant. Rien n’a été modifié. Réessayez après cette exécution.',
-  scheduleEditOff: 'La modification des ordres permanents n’est pas configurée sur ce service. Rien n’a été modifié.',
   scheduleInactive: 'Cet ordre permanent est terminé ou annulé, il ne peut donc pas être modifié. Rien n’a été modifié.',
   scheduleNotFound: 'Cet ordre permanent est introuvable. Actualisez vos ordres permanents. Rien n’a été modifié.',
   spaceForbidden: 'Tu vois cette cagnotte partagée, mais ton rôle ne te permet pas de déplacer cet argent. Rien n’a été envoyé.',
@@ -326,9 +261,6 @@ const fr = {
   potCardMissing: 'Aucune carte n’est plus liée à cette cagnotte. Rien n’a été modifié.',
   potCardTaken:
     'Cette cagnotte a déjà une carte liée, ou cette carte est liée à une autre cagnotte. Délie-la d’abord. Rien n’a été modifié.',
-  cardControlInvalid:
-    'Bloquez une catégorie de la liste, un commerçant par un nom de 1 à 64 caractères ou un pays par son code à deux lettres. Rien n’a été modifié.',
-  cardControlGone: 'Ce blocage n’est plus sur cette carte. Actualisez la carte. Rien n’a été modifié.',
 } satisfies Record<keyof typeof en, string>;
 
 const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
@@ -341,8 +273,6 @@ const WORDS: Readonly<Record<string, Key>> = {
   'bank.card_shipping_address_required': 'cardAddressRequired',
   'bank.card_issue_conflict': 'cardIssueConflict',
   'bank.card_command_conflict': 'cardCommandConflict',
-  'bank.card_control_invalid': 'cardControlInvalid',
-  'bank.card_control_not_found': 'cardControlGone',
   'bank.card_operator_frozen': 'cardOperatorFrozen',
   'bank.cards_disabled': 'cardsOff',
   'bank.no_card_issuer': 'noIssuer',
@@ -353,20 +283,9 @@ const WORDS: Readonly<Record<string, Key>> = {
   'bank.step_up_unavailable': 'stepUpDown',
   'bank.business_not_found': 'teamNotFound',
   'bank.business_closed': 'teamClosed',
-  'bank.business_not_member': 'notMember',
-  'bank.business_role_forbidden': 'roleForbidden',
-  'bank.business_payroll_empty': 'payrollEmpty',
-  'bank.business_payroll_rate_unset': 'payrollCurrency',
-  'bank.business_payroll_conflict': 'payrollConflict',
-  'bank.business_request_conflict': 'requestConflict',
-  'bank.business_self_approve': 'payrollOverLimit',
-  'bank.business_last_admin': 'lastAdmin',
-  'bank.business_member_has_pending': 'memberHasPending',
   'bank.business_directory_unset': 'directoryOff',
   'bank.business_directory_unavailable': 'directoryDown',
-  'bank.business_directory_incomplete': 'directoryIncomplete',
   'bank.business_directory_rate_limited': 'lookupLimit',
-  'bank.business_recipient_query': 'lookupQuery',
   'bank.asset_mismatch': 'assetMismatch',
   'bank.same_space': 'sameAccount',
   'bank.below_minimum': 'belowMinimum',
@@ -386,7 +305,6 @@ const WORDS: Readonly<Record<string, Key>> = {
   'bank.sorter_conflict': 'sorterConflict',
   'bank.sorter_not_found': 'sorterNotFound',
   'bank.recipient_cannot_receive': 'cannotReceive',
-  'bank.dest_user_missing': 'cannotReceive',
   'bank.recipient_check_unavailable': 'receiveCheckDown',
   'bank.recipient_check_unset': 'receiveCheckOff',
   'bank.security_locked': 'securityLocked',
@@ -405,9 +323,6 @@ const WORDS: Readonly<Record<string, Key>> = {
   'bank.destination_label_taken': 'labelTaken',
   'bank.withdraw_destination_missing': 'destinationGone',
   'bank.ramp_invalid_destination': 'labelInvalid',
-  'bank.schedule_revision_conflict': 'scheduleChanged',
-  'bank.schedule_cutoff': 'scheduleCutoff',
-  'bank.schedule_edit_cutoff_unset': 'scheduleEditOff',
   'bank.schedule_inactive': 'scheduleInactive',
   'bank.schedule_not_found': 'scheduleNotFound',
   'bank.space_forbidden': 'spaceForbidden',
@@ -423,27 +338,17 @@ const WORDS: Readonly<Record<string, Key>> = {
 const CONFLICTS: ReadonlySet<string> = new Set([
   'bank.card_issue_conflict',
   'bank.card_command_conflict',
-  'bank.business_payroll_conflict',
-  'bank.business_request_conflict',
   'bank.personal_transfer_conflict',
   'bank.transfer_message_conflict',
   'bank.ramp_conflict',
 ]);
 
 export const REFUSAL_CHECKED_WRITES: ReadonlySet<string> = new Set([
-  'cards.setLimits',
-  'cards.setChannels',
   'cards.issue',
   'cards.setStatus',
-  'cards.controls.block',
-  'cards.controls.lift',
-  'business.runPayroll',
-  'business.setMemberRole',
-  'business.removeMember',
   'transfers.create',
   'transfers.toUser',
   'ramps.destinations.rename',
-  'transfers.updateSchedule',
   'sharedPots.invite',
   'sharedPots.cancelInvite',
   'sharedPots.accept',
@@ -464,8 +369,6 @@ const SERVICE_WORDED_REFUSALS: Readonly<Record<string, readonly string[]>> = {
 
 function keyFor(code: string, procedure?: string): Key | undefined {
   const normal = code.trim().toLowerCase();
-  if (normal === 'bank.business_self_approve')
-    return procedure === undefined || procedure === 'business.runPayroll' ? 'payrollOverLimit' : undefined;
   if (normal === 'bank.card_not_found' && procedure === 'cards.issue') return 'cardNotIssued';
   if (normal === 'bank.space_forbidden' && procedure === 'sharedPots.freezeCard') return 'potCardForbidden';
   if (normal === 'bank.card_not_found' && procedure === 'sharedPots.freezeCard') return 'potCardMissing';
@@ -477,11 +380,6 @@ export function moneyRefusalWords(code: string | undefined | null, locale?: UiLo
   const key = code ? keyFor(code, procedure) : undefined;
   if (!key) return null;
   return locale ? moneyRefusalCopy.forLocale(locale).t(key) : moneyRefusalCopy.t(key);
-}
-
-export function withPlainRefusal<T extends { code?: string; message: string; messageCopy?: unknown }>(failure: T): T {
-  const words = moneyRefusalWords(failure.code);
-  return words ? { ...failure, message: words, messageCopy: undefined } : failure;
 }
 
 export function settleRefusal(outcome: ApiResult<unknown>, procedure: string): { outcome: ApiResult<unknown>; refusedFirst: boolean } {

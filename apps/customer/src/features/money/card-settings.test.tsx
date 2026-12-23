@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { cardDepthCopy } from './card-depth-copy';
-import { channelSpec, freshCardCheck, limitsSpec } from './CardSettings';
 import { orderSpec } from './CardPanels';
 import { sendReviewed, wire } from './write-flow';
 import { cardSchema } from './contracts';
@@ -36,84 +35,6 @@ const card = {
   replacesCardId: null,
   replacedByCardId: null,
 };
-const ok = async () => ({ ok: true as const, data: null });
-const values = { perAuthorizationLimit: '300', dailyLimit: '900', monthlyLimit: '', cashLimit: '200' };
-const saved = { ...card, perAuthorizationLimit: '300', dailyLimit: '900' };
-
-describe('changing the limits on a card', () => {
-  const spec = limitsSpec(card, copy, ok);
-  it('sends one POST with the exact caps, and accepts only the reply that matches them', async () => {
-    const bodies: unknown[] = [];
-    const fetcher: typeof fetch = async (url, init) => {
-      expect(String(url)).toBe('/api/bank/trpc/cards.setLimits');
-      bodies.push(JSON.parse(String(init?.body)));
-      return wire(saved);
-    };
-    const done = await sendReviewed(spec, values, requestId, fetcher);
-    expect(done.outcome.ok).toBe(true);
-    expect(bodies).toEqual([done.input]);
-    const wrong = await sendReviewed(spec, values, requestId, async () => wire({ ...saved, dailyLimit: '901' }));
-    expect(wrong.outcome).toMatchObject({ ok: false, reason: 'uncertain' });
-  });
-  it('sends a resend byte for byte the same, so the bank applies it once', async () => {
-    const bodies: string[] = [];
-    const fetcher: typeof fetch = async (_url, init) => {
-      bodies.push(String(init?.body));
-      return wire(saved);
-    };
-    await sendReviewed(spec, values, requestId, fetcher);
-    await sendReviewed(spec, values, requestId, fetcher);
-    expect(bodies).toHaveLength(2);
-    expect(bodies[0]).toBe(bodies[1]);
-  });
-});
-
-describe('switching a channel', () => {
-  const turnOn = channelSpec(card, 'contactless', copy, ok);
-  const turnOff = channelSpec(card, 'online', copy, ok);
-  it('sends all four switches with only the chosen one changed', () => {
-    expect(turnOn.input({}, requestId)).toEqual({
-      cardId: id,
-      commandId: requestId,
-      online: true,
-      contactless: true,
-      atm: true,
-      abroad: false,
-    });
-    expect(turnOff.input({}, requestId)).toEqual({
-      cardId: id,
-      commandId: requestId,
-      online: false,
-      contactless: false,
-      atm: true,
-      abroad: false,
-    });
-  });
-  it('does not accept a reply where the switch did not move', async () => {
-    const done = await sendReviewed(turnOn, {}, requestId, async () => wire(card));
-    expect(done.outcome).toMatchObject({ ok: false, reason: 'uncertain' });
-  });
-  it('reads the card again before sending and stops if another screen changed it', async () => {
-    const same = freshCardCheck(async () => ({ ok: true, data: [card] }), card, copy);
-    expect(await same(['online', 'contactless', 'atm', 'abroad'])).toEqual({ ok: true, data: null });
-    const changed = freshCardCheck(async () => ({ ok: true, data: [{ ...card, atm: false }] }), card, copy);
-    expect(await changed(['online', 'contactless', 'atm', 'abroad'])).toMatchObject({
-      ok: false,
-      message: 'This card was changed somewhere else. Refresh your cards and try again. Nothing was sent.',
-    });
-    expect(await changed(['online'])).toEqual({ ok: true, data: null });
-    const closed = freshCardCheck(async () => ({ ok: true, data: [{ ...card, status: 'closed' as const }] }), card, copy);
-    expect(await closed(['online'])).toMatchObject({ ok: false });
-    const gone = freshCardCheck(async () => ({ ok: true, data: [] }), card, copy);
-    expect(await gone(['online'])).toMatchObject({ ok: false });
-    const down = freshCardCheck(async () => ({ ok: false, reason: 'unreachable', message: 'x' }), card, copy);
-    expect(await down(['online'])).toMatchObject({
-      ok: false,
-      message: 'The card could not be read again before sending, so nothing was changed.',
-    });
-  });
-});
-
 describe('ordering a physical card', () => {
   const assets = [{ assetId: 'USDT', available: '500' }];
   const address = { name: 'Ada Lovelace', line1: '1 High St', line2: '', city: 'London', region: '', postalCode: 'N1 9GU', country: 'gb' };

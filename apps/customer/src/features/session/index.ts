@@ -1,4 +1,3 @@
-export { businessSchema } from './business-schema';
 export { SessionProvider, SessionReactContext, sessionSchema, useApi, useSession, type Session, type SessionContext } from './session';
 export { FallbackSessionProvider, TestSessionProvider, type TestSessionValue } from './session.testkit';
 export { findBrowserWallet, signWithBrowserWallet, walletChallengeSchema } from './browser-wallet';
