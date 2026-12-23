@@ -201,6 +201,13 @@ html:has(.finder-portal) {
 .finder-end {
   min-inline-size: var(--app-price-col);
 }
+.finder-say {
+  margin: 0;
+  padding: var(--app-sp-2) var(--app-pad);
+  color: var(--app-text-1);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
 .finder-portal[data-system='app'] .finder-dialog .finder-tall {
   align-items: start;
   min-block-size: var(--app-row-1);

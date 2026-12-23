@@ -48,9 +48,9 @@ describe('what can hurt me', () => {
     const { rows, choose } = ask('sharedStocks', 'what can hurt me');
     expect(choose).toBe(true);
     expect(rows.map(({ label, tag }) => [label, tag])).toEqual([
-      ['TSLA short is closest to liquidation', 'Stop at 392.60'],
-      ['NVDA short has no stop', 'Stop at 219.01'],
-      ['MSFT short has no stop', 'Stop at 534.30'],
+      ['TSLA short is closest to liquidation', 'Put a stop at 392.60'],
+      ['NVDA short has no stop', 'Put a stop at 219.01'],
+      ['MSFT short has no stop', 'Put a stop at 534.30'],
       ['4 more positions have no stop', 'See each one'],
       ['No outside price from 2026-12-24T18:00 to 2026-12-28T01:05', 'See each one'],
       ['If every price rises 5%', 'See each one'],
@@ -116,6 +116,15 @@ it('the weekend lists the orders that can still fill in it, each with its cancel
   expect(asked(rows.at(-1))).toEqual({ kind: 'cancel', name: 'NVDA', ids: ['c1'] });
 });
 
+it('an index and a share that close at another minute each keep their own hours, and a market without published hours is named', () => {
+  const { rows } = ask('noPrice', 'what can hurt me');
+  expect(rows.filter((row) => row.key.startsWith('weekend:')).map(({ label, hint }) => [label, /price: (.*)\.$/.exec(hint)?.[1]])).toEqual([
+    ['No outside price from 2026-12-24T18:00 to 2026-12-28T01:05', 'AMZN, GOOGL, META, MSFT and 1 more'],
+    ['No outside price from 2026-12-24T18:15 to 2026-12-27T23:00', 'XYZ100'],
+  ]);
+  expect(ask('mixed', 'what can hurt me').note).toContain('is not known for: GOLD.');
+});
+
 it('going offline: what waits at the exchange, what needs our server, and what auto-cancel would take away', () => {
   const orders = [stopOrder('xyz:CRCL-PERP', 'buy', '95', '100')];
   const protections = [followedStop({ symbol: 'ETH-PERP', side: 'buy', triggerPrice: '1900' })];
@@ -124,6 +133,7 @@ it('going offline: what waits at the exchange, what needs our server, and what a
   expect(said['Auto-cancel is on']).toContain('your stops too');
   expect(said['CRCL short: stop at 95.00']).toContain('Waits at the exchange');
   expect(said['ETH short: stop at 1,900.00']).toContain('only works while our server follows the price');
+  expect(rows.find((row) => row.label.startsWith('ETH short'))).toMatchObject({ tag: 'Put one at the exchange' });
   expect(said['GOLD short has no stop']).toContain('Nothing closes it while you are away');
 });
 

@@ -116,13 +116,13 @@ function stopPrice(world: World, position: VenuePosition): string | null {
   return isBefore(position, dec(price) ?? ZERO, priceNow(position)) ? price : null;
 }
 
-function stopFix(world: World, position: VenuePosition, price: string | null = stopPrice(world, position)): Fix {
+function stopFix(world: World, position: VenuePosition, price: string | null = stopPrice(world, position), says?: string): Fix {
   const { t } = world;
   const market = listed(world, position.symbol);
   if (!market) return { tag: t('Open'), act: openAct(world, position.symbol) };
   const { symbol, side } = position;
   return {
-    tag: price === null ? t('Put a stop') : t('Stop at', { price: num.exactPrice(price) }),
+    tag: says ?? (price === null ? t('Put a stop') : t('Stop at', { price: num.exactPrice(price) })),
     act: { do: 'desk', desk: market.desk, ask: { kind: 'stop', symbol, side, ...(price === null ? {} : { price }) } },
   };
 }
@@ -192,7 +192,7 @@ function stops(world: World): Answer {
 // The whole answer: a line for each thing that could cost the most, worst first.
 
 function everything(world: World): Answer {
-  const { t } = world;
+  const { t, own } = world;
   const bare = withoutStop(world);
   const first = firstRow(world);
   const others = bare.filter((position) => position !== first.position);
@@ -215,7 +215,7 @@ function everything(world: World): Answer {
             },
           ]
         : []),
-      ...weekendRow(world),
+      ...weekendRows(world),
       ...crashes.map((one) => one.row),
       offlineRow(world),
     ],
@@ -225,6 +225,7 @@ function everything(world: World): Answer {
       first.note,
       crashes.some((one) => one.liquidates) && t('All it holds'),
       unknownNote(world, crashes.at(-1)!.result),
+      weekendUnread(world, weekendOf(own.account).unknown),
     ),
     choose: true,
   };
@@ -278,25 +279,33 @@ function closeWords({ t, when, now }: World, { closesAt, reopensAt }: LongClose)
   return runs ? t('Weekend now', { until: when(reopensAt) }) : t('Weekend from', { from: when(closesAt), until: when(reopensAt) });
 }
 
-function weekendRow(world: World): AnswerRow[] {
+const weekendUnread = (world: World, unknown: readonly string[]) =>
+  unknown.length > 0 &&
+  world.t('Weekend unknown', {
+    names: namesOf(
+      unknown.map((symbol) => coinOf(world, symbol)),
+      world.t,
+    ),
+  });
+
+/** A line for each stretch: an index and a share don't close at the same minute. */
+function weekendRows(world: World): AnswerRow[] {
   const { t, own } = world;
   const { positions, orders } = weekendOf(own.account);
-  const [next] = [...positions, ...orders].map((one) => one.close).sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
-  if (!next) return [];
-  const names = [...positions, ...orders].map(({ close }) => coinOf(world, close.symbol));
-  return [
-    {
-      key: 'weekend',
-      label: closeWords(world, next),
-      hint: sentence(
-        t('Weekend goes on', { names: namesOf(names, t) }),
-        orders.length > 0 && t('Orders can fill', { count: orders.length }),
-      ),
+  const closes = [...positions, ...orders].map((one) => one.close).sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
+  return [...new Set(closes.map((close) => closeWords(world, close)))].map((label) => {
+    const within = ({ close }: { readonly close: LongClose }) => closeWords(world, close) === label;
+    const fills = orders.filter(within).length;
+    const names = [...positions, ...orders].filter(within).map(({ close }) => coinOf(world, close.symbol));
+    return {
+      key: `weekend:${label}`,
+      label,
+      hint: sentence(t('Weekend goes on', { names: namesOf(names, t) }), fills > 0 && t('Orders can fill', { count: fills })),
       icon: 'clock',
       tag: t('See each'),
       act: { do: 'type', text: 'weekend' },
-    },
-  ];
+    };
+  });
 }
 
 function weekend(world: World): Answer {
@@ -340,13 +349,7 @@ function weekend(world: World): Answer {
     note: sentence(
       shared,
       !positions.length && !orders.length && !unknown.length && !own.reading && t('Weekend none'),
-      unknown.length > 0 &&
-        t('Weekend unknown', {
-          names: namesOf(
-            unknown.map((symbol) => coinOf(world, symbol)),
-            t,
-          ),
-        }),
+      weekendUnread(world, unknown),
     ),
     choose: true,
   };
@@ -520,7 +523,9 @@ function offline(world: World): Answer {
       label: t('Stop of', { ...named(world, position), price: num.price(stop.price) }),
       hint: t(stop.at === 'server' ? 'Server follows' : 'Exchange keeps'),
       icon: 'shield',
-      ...(stop.at === 'server' ? stopFix(world, position, stop.price) : { tag: t('Open'), act: openAct(world, position.symbol) }),
+      ...(stop.at === 'server'
+        ? stopFix(world, position, stop.price, t('Put at exchange'))
+        : { tag: t('Open'), act: openAct(world, position.symbol) }),
     }));
   });
   const onSpot = spot.map((one): AnswerRow => ({
