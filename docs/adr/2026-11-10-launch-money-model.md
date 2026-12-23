@@ -1,6 +1,6 @@
 # ADR: the launch money model
 
-At launch INTAFACED holds no customer money (OWNER 226). The custodial layer stays built and switched off (`LEDGER_CUSTODY_LAYER`, off unless `on`); with it off, a post touching a customer account is refused (`ledger.custody_layer_off`).
+At launch INTAFACED holds no customer money (OWNER 226). The custodial layer stays built and switched off (`LEDGER_CUSTODY_LAYER`, off unless `on`); with it off, a post touching a customer account is refused (`ledger.custody_layer_off`). Our own order book has left the code (project-state decision PR #5488), so every customer order goes to an outside venue.
 
 1. The ledger records only INTAFACED's own money: income earned, amounts owed to us and by us, where our own funds sit.
 2. A customer's figure is never posted. Balances, margin, positions, fills, holds and fees belong to the chain, venue or partner holding the money; read from that source and shown with its name and as-of time. Unknown or stale is shown as such, never zero.

@@ -40,8 +40,7 @@ import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFi
 // svc-trade's user-venue door on for this file (venueForThisFile), the list is what each place holding it reports, and
 // every expected line is read from that place's own record, never from the page: the TEST chain's indexer for the wallet,
 // the stack's TEST venue simulator for the venue account, and the TEST partner bank's record (svc-bank `activity.list`,
-// the lines carrying the partner's name). #2 also runs on our own ledger's feed, and #1, #3, #4, #5, #6, #7 and #8 do
-// there as the custodial branch ("Later" in the journey's Money line), in J-portfolio-03-custodial.pw.mjs.
+// the lines carrying the partner's name).
 //
 // TEST setup (beforeAll, not a step), so every source has moved money:
 // - wallet: TEST USD minted into the TEST wallet on the TEST chain (`fund <address> venue`), then a TEST USD transfer
