@@ -32,7 +32,7 @@ function giveRoom({ chart, element }: ChartHost, room: number, showsRange: boole
 export function TagRoom({ host, lines, showsRange }: { host: ChartHost | null; lines: readonly ChartOrderLine[]; showsRange: boolean }) {
   const titles = useRef(new Map<string, number>());
   const atEdge = useRef({ lines: '', widest: 0 });
-  const given = useRef<{ host: ChartHost; room: number } | null>(null);
+  const given = useRef<{ host: ChartHost; room: number; key: string } | null>(null);
   const widthOf = (title: string, context: CanvasRenderingContext2D, element: HTMLElement): number => {
     const known = titles.current.get(title);
     if (known !== undefined) return known;
@@ -45,26 +45,41 @@ export function TagRoom({ host, lines, showsRange }: { host: ChartHost | null; l
     if (!host) return;
     const plot = host.element.clientWidth - host.main.priceScale().width();
     if (plot <= 0) return;
-    const key = lines.map(({ side, price }) => `${side}${price}`).join();
+    const key = lines.length === 0 ? '' : lines.map(({ side, price }) => `${side}${price}`).join();
     if (key !== atEdge.current.lines) atEdge.current = { lines: key, widest: 0 };
-    const end = host.element.getBoundingClientRect().left + plot;
-    const beyond = [...(host.element.closest('.chart-body')?.querySelectorAll<HTMLElement>('.off-range-line') ?? [])];
-    if (beyond.length === 0) atEdge.current.widest = 0;
-    for (const tag of beyond.filter((one) => !one.hidden))
-      atEdge.current.widest = Math.max(atEdge.current.widest, end - tag.getBoundingClientRect().left);
-    const drawn = host.main
-      .getPane()
-      .getSeries()
-      .flatMap((series) => {
-        const { lastValueVisible, title } = series.options();
-        const own = lastValueVisible === true && typeof title === 'string' ? title : '';
-        return [own, ...series.priceLines().map((line) => line.options().title ?? '')];
-      })
-      .filter((title) => title !== '');
+    if (lines.length === 0) {
+      atEdge.current.widest = 0;
+    } else {
+      const beyond = host.element.closest('.chart-body')?.querySelectorAll<HTMLElement>('.off-range-line');
+      if (!beyond || beyond.length === 0) {
+        atEdge.current.widest = 0;
+      } else {
+        let end: number | null = null;
+        for (const tag of beyond) {
+          if (tag.hidden) continue;
+          end ??= host.element.getBoundingClientRect().left + plot;
+          atEdge.current.widest = Math.max(atEdge.current.widest, end - tag.getBoundingClientRect().left);
+        }
+      }
+    }
+    const drawn: string[] = [];
+    for (const series of host.main.getPane().getSeries()) {
+      const { lastValueVisible, title } = series.options();
+      if (lastValueVisible === true && typeof title === 'string' && title !== '') drawn.push(title);
+      for (const line of series.priceLines()) {
+        const lineTitle = line.options().title ?? '';
+        if (lineTitle !== '') drawn.push(lineTitle);
+      }
+    }
+    const sig = `${plot}|${atEdge.current.widest}|${drawn.join('\u0000')}`;
+    if (given.current?.host === host && given.current.key === sig) return;
     target.useMediaCoordinateSpace(({ context }) => {
       const room = roomFor([atEdge.current.widest, ...drawn.map((title) => widthOf(title, context, host.element))], plot);
-      if (given.current?.host === host && given.current.room === room) return;
-      given.current = { host, room };
+      if (given.current?.host === host && given.current.room === room) {
+        given.current.key = sig;
+        return;
+      }
+      given.current = { host, room, key: sig };
       giveRoom(host, room, showsRange);
     });
   };

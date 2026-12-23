@@ -4,6 +4,7 @@ import { boxColours, boxStyle } from '../../../../shared/box-colours';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
+import { observeResize } from '../../../../shared/outside';
 import { PRICE_AXIS_TYPE, pricePane, type ChartHost } from '../../../charts';
 import { perpsChartCopy } from './chart-copy';
 import { whenOrderTagsMove } from './OffRangeLines';
@@ -35,6 +36,7 @@ const seconds = (bar: Candle) => Math.floor(bar.t / 1000);
 export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: readonly Candle[] }) {
   const { t } = perpsChartCopy.useCopy();
   const found = useRef<{ bars: readonly Candle[]; first: number; last: number; at: Found } | null>(null);
+  const tagsCache = useRef<{ host: ChartHost; paneTop: number; dirty: boolean; boxes: Box[] } | null>(null);
   const read = (): Found => {
     const scale = host?.chart.timeScale();
     const range = scale?.getVisibleLogicalRange();
@@ -50,10 +52,22 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
     if (!host) return;
     const at = read();
     const marks = at ? [at.high, at.low] : [];
-    const tags = marks.length > 0 ? tagsOver(host) : [];
+    let tags: Box[] = [];
+    if (marks.length > 0) {
+      const paneTop = pricePane(host).top;
+      const cached = tagsCache.current;
+      if (cached && cached.host === host && cached.paneTop === paneTop && !cached.dirty) {
+        tags = cached.boxes;
+      } else {
+        tags = tagsOver(host);
+        tagsCache.current = { host, paneTop, dirty: false, boxes: tags };
+      }
+    }
     const written: string[] = [];
-    host.element.dataset.viewHigh = at?.high.price ?? '';
-    host.element.dataset.viewLow = at?.low.price ?? '';
+    const nextHigh = at?.high.price ?? '';
+    const nextLow = at?.low.price ?? '';
+    if (host.element.dataset.viewHigh !== nextHigh) host.element.dataset.viewHigh = nextHigh;
+    if (host.element.dataset.viewLow !== nextLow) host.element.dataset.viewLow = nextLow;
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const colour = boxColours(host.element)('--lit-text-2') || 'currentColor';
       context.font = `${PRICE_AXIS_TYPE}px ${boxStyle(host.element)('font-family')}`;
@@ -78,7 +92,8 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
         context.fillText(words, place.text, y);
       });
     });
-    host.element.dataset.viewWords = written.join(',');
+    const nextWords = written.join(',');
+    if (host.element.dataset.viewWords !== nextWords) host.element.dataset.viewWords = nextWords;
   };
   const latest = useRef(draw);
   latest.current = draw;
@@ -100,7 +115,37 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
     paint: primitive.paint,
     scene: bars,
     onAttach: (element) => {
-      unwatch.current = whenOrderTagsMove(element, primitive.paint);
+      const invalidate = () => {
+        if (tagsCache.current) tagsCache.current.dirty = true;
+      };
+      const stopTags = whenOrderTagsMove(element, () => {
+        invalidate();
+        primitive.paint();
+      });
+      const stopResize = observeResize(element, invalidate);
+      const body = element.closest('.chart-body');
+      let bodyWatch: MutationObserver | null = null;
+      if (body && typeof MutationObserver !== 'undefined') {
+        bodyWatch = new MutationObserver((changes) => {
+          for (const c of changes) {
+            if (c.type === 'childList') {
+              invalidate();
+              return;
+            }
+            if (c.target instanceof Element && c.target.matches(TAGS_OVER_THE_WORDS)) {
+              invalidate();
+              return;
+            }
+          }
+        });
+        bodyWatch.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+      }
+      unwatch.current = () => {
+        stopTags?.();
+        stopResize();
+        bodyWatch?.disconnect();
+        tagsCache.current = null;
+      };
     },
     onDetach: (element) => {
       unwatch.current?.();

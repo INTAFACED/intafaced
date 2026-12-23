@@ -113,8 +113,7 @@ export function tickedPrice(shown: string, before: string, way: TickedPrice['way
   return { same: shown.slice(0, at), moved: shown.slice(at), way };
 }
 
-export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}, quote?: QuoteRow): DeskRow {
-  const market = listing.find((m) => m.symbol === symbol) ?? null;
+function rowFromMarket(symbol: string, market: VenueMarket | null, tickers: Tickers, quote?: QuoteRow): DeskRow {
   const fundingPct = market?.funding.known ? percentOf(market.funding.value.rate) : null;
   const openInterest = market ? openInterestValue(market) : null;
   const ticker = market ? tickers[symbol] : undefined;
@@ -143,6 +142,10 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
   };
 }
 
+export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}, quote?: QuoteRow): DeskRow {
+  return rowFromMarket(symbol, listing.find((m) => m.symbol === symbol) ?? null, tickers, quote);
+}
+
 const HOUR_SECONDS = 3600n;
 export function hourlyFunding(market: VenueMarket): string | null {
   if (!market.funding.known) return null;
@@ -156,8 +159,9 @@ export function rowsOf(
   tickers: Tickers = {},
   quotes: readonly QuoteRow[] = [],
 ): DeskRow[] {
+  const byMarket = new Map(listing.map((m) => [m.symbol, m]));
   const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
-  return symbols.map((symbol) => rowOf(symbol, listing, tickers, bySymbol.get(symbol)));
+  return symbols.map((symbol) => rowFromMarket(symbol, byMarket.get(symbol) ?? null, tickers, bySymbol.get(symbol)));
 }
 
 export const DESK_ROW_KEYS: DeskColumnKeys<DeskRow> = {

@@ -2,14 +2,22 @@ import type { MarketDataFrame } from '@intafaced/contracts/desk-api-streams.gene
 import { dec, ratio, roundScaled, str, sub, times, toFixedString } from '../../../../../data/decimal';
 import type { DeskQuotes } from './desk-quotes-adapter';
 
+interface FreshStamp {
+  value: number;
+  snapshotAt: number;
+  dropped: boolean;
+}
+
 interface LiveQuote {
   readonly bid: string | null;
   readonly bidSize: string | null;
   readonly ask: string | null;
   readonly askSize: string | null;
   readonly quoteAt: number | null;
+  readonly quoteSeen?: FreshStamp;
   readonly last: string | null;
   readonly lastAt: number | null;
+  readonly lastSeen?: FreshStamp;
   readonly live: boolean;
 }
 export type LiveQuotes = Readonly<Record<string, LiveQuote>>;
@@ -17,21 +25,79 @@ export type LiveAction = { readonly kind: 'frame'; readonly frame: MarketDataFra
 
 const NONE: LiveQuote = { bid: null, bidSize: null, ask: null, askSize: null, quoteAt: null, last: null, lastAt: null, live: false };
 
+const latestOf = (at: number | null, seen: FreshStamp | undefined): number | null => {
+  if (at === null) return seen ? seen.value : null;
+  return seen ? Math.max(at, seen.value) : at;
+};
+
 export function liveReducer(state: LiveQuotes, action: LiveAction): LiveQuotes {
   if (action.kind === 'down') {
     const had = state[action.symbol];
-    return had ? { ...state, [action.symbol]: { ...had, live: false } } : state;
+    return had && had.live ? { ...state, [action.symbol]: { ...had, live: false } } : state;
   }
   const f = action.frame;
   const had = state[f.symbol] ?? NONE;
-  if (f.kind === 'quote')
+  if (f.kind === 'quote') {
+    if (had.live && had.bid === f.bid && had.bidSize === f.bidSize && had.ask === f.ask && had.askSize === f.askSize) {
+      if (had.quoteSeen) {
+        if (f.time > had.quoteSeen.value) had.quoteSeen.value = f.time;
+        // Only allocate a new state object if a newer polled snapshot had overtaken us and this frame restores live freshness.
+        if (had.quoteSeen.dropped && f.time >= had.quoteSeen.snapshotAt) {
+          return {
+            ...state,
+            [f.symbol]: {
+              ...had,
+              quoteAt: f.time,
+              quoteSeen: { value: f.time, snapshotAt: had.quoteSeen.snapshotAt, dropped: false },
+            },
+          };
+        }
+      }
+      return state;
+    }
     return {
       ...state,
-      [f.symbol]: { ...had, bid: f.bid, bidSize: f.bidSize, ask: f.ask, askSize: f.askSize, quoteAt: f.time, live: true },
+      [f.symbol]: {
+        ...had,
+        bid: f.bid,
+        bidSize: f.bidSize,
+        ask: f.ask,
+        askSize: f.askSize,
+        quoteAt: f.time,
+        quoteSeen: { value: Math.max(f.time, had.quoteSeen?.value ?? -Infinity), snapshotAt: -Infinity, dropped: false },
+        live: true,
+      },
     };
+  }
   if (f.kind === 'trade') {
-    if (had.lastAt !== null && f.time < had.lastAt) return state;
-    return { ...state, [f.symbol]: { ...had, last: f.price, lastAt: f.time, live: true } };
+    const prevLastAt = latestOf(had.lastAt, had.lastSeen);
+    if (prevLastAt !== null && f.time < prevLastAt) return state;
+    if (had.live && had.last === f.price) {
+      if (had.lastSeen) {
+        if (f.time > had.lastSeen.value) had.lastSeen.value = f.time;
+        if (had.lastSeen.dropped && f.time >= had.lastSeen.snapshotAt) {
+          return {
+            ...state,
+            [f.symbol]: {
+              ...had,
+              lastAt: f.time,
+              lastSeen: { value: f.time, snapshotAt: had.lastSeen.snapshotAt, dropped: false },
+            },
+          };
+        }
+      }
+      return state;
+    }
+    return {
+      ...state,
+      [f.symbol]: {
+        ...had,
+        last: f.price,
+        lastAt: f.time,
+        lastSeen: { value: Math.max(f.time, had.lastSeen?.value ?? -Infinity), snapshotAt: -Infinity, dropped: false },
+        live: true,
+      },
+    };
   }
   return state;
 }
@@ -54,8 +120,18 @@ export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | nul
     const q = bySymbol.get(symbol);
     const l = live[symbol] ?? NONE;
     const at = q ? Date.parse(q.asOf) : -Infinity;
-    const book = l.quoteAt !== null && l.quoteAt >= at;
-    const print = l.lastAt !== null && l.lastAt >= at;
+    const quoteAt = latestOf(l.quoteAt, l.quoteSeen);
+    const lastAt = latestOf(l.lastAt, l.lastSeen);
+    const book = quoteAt !== null && quoteAt >= at;
+    const print = lastAt !== null && lastAt >= at;
+    if (l.quoteSeen) {
+      l.quoteSeen.snapshotAt = at;
+      l.quoteSeen.dropped = !book;
+    }
+    if (l.lastSeen) {
+      l.lastSeen.snapshotAt = at;
+      l.lastSeen.dropped = !print;
+    }
     return {
       symbol,
       last: print ? l.last : (q?.last ?? null),

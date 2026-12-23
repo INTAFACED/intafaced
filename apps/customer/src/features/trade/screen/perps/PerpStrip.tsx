@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Menu } from '@intafaced/ui/lit';
 import {
@@ -16,7 +16,7 @@ import {
   useVenueTickers,
   venueTickerRow,
 } from '../../../../data';
-import { useNow } from '../../../../shared/outside';
+import { useRunning } from '../../../../shared/running';
 import type { VenueMarket } from '../../venue-api';
 import { usePublicState } from '../../venue/public-figures';
 import { countdown } from '../futures/ContractStrip';
@@ -44,7 +44,7 @@ export function PerpStrip(props: StripProps) {
   return useSummit() ? <FiguresStrip {...props} /> : <PhoneStrip {...props} />;
 }
 
-function MarketMenu({ market, perps, choose, layer }: StripProps) {
+const MarketMenu = memo(function MarketMenu({ market, perps, choose, layer }: StripProps) {
   const { t } = perpStripCopy.useCopy();
   return (
     <Menu
@@ -62,20 +62,64 @@ function MarketMenu({ market, perps, choose, layer }: StripProps) {
           <ChevronDown aria-hidden="true" />
         </>
       }
-      items={majorsFirst(perps).map((one) => ({
-        key: one.symbol,
-        label: deskName(one.symbol),
-        hint: (
-          <LiveMark symbol={one.symbol} read={one.mark.known ? one.mark.value : null}>
-            {(price) => (price === null ? UNKNOWN : fmtPrice(price, one.tickSize))}
-          </LiveMark>
-        ),
-        chosen: one.symbol === market.symbol,
-        onSelect: () => choose(one.symbol),
-      }))}
+      items={() =>
+        majorsFirst(perps).map((one) => ({
+          key: one.symbol,
+          label: deskName(one.symbol),
+          hint: (
+            <LiveMark symbol={one.symbol} read={one.mark.known ? one.mark.value : null}>
+              {(price) => (price === null ? UNKNOWN : fmtPrice(price, one.tickSize))}
+            </LiveMark>
+          ),
+          chosen: one.symbol === market.symbol,
+          onSelect: () => choose(one.symbol),
+        }))
+      }
     />
   );
-}
+});
+
+const FundingCountdown = memo(function FundingCountdown({
+  at,
+  timeZone,
+  copyKey,
+}: {
+  at: string;
+  timeZone: Parameters<typeof clockTime>[1];
+  copyKey: 'Remaining' | 'Next in';
+}) {
+  const { t } = perpStripCopy.useCopy();
+  const ref = useRef<HTMLTimeElement>(null);
+  const format = (now: number) => {
+    const left = countdown(at, now);
+    return left === null ? clockTime(at, timeZone) : t(copyKey, { time: left });
+  };
+  const latest = useRef(format);
+  latest.current = format;
+  const runner = useMemo(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    return {
+      start: () => {
+        timer = setInterval(() => {
+          const el = ref.current;
+          if (!el) return;
+          const next = latest.current(Date.now());
+          if (el.textContent !== next) el.textContent = next;
+        }, 1_000);
+      },
+      stop: () => {
+        clearInterval(timer);
+        timer = undefined;
+      },
+    };
+  }, []);
+  useRunning(runner);
+  return (
+    <time ref={ref} dateTime={at}>
+      {format(Date.now())}
+    </time>
+  );
+});
 
 interface StripFigure {
   key: string;
@@ -90,18 +134,16 @@ function FiguresStrip(props: StripProps) {
   const [had, setHad] = useState(false);
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
-  const read = useVenueTickers();
+  const read = useVenueTickers({ withMarks: false });
   const row = read.status === 'ready' ? read.data.value[market.symbol] : undefined;
   const day = row && onDesk(venueTickerRow(row));
   const since = useSinceClose()(day?.sinceClose?.at);
   const funding = market.funding.known ? market.funding.value : null;
   const told = usePublicState(market.symbol);
-  const now = useNow(funding ? 1_000 : null);
   const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : (day?.mark ?? null));
   const oldSince = useMarksOldSince();
   const change = moveSince(day?.open24h, mark)?.changePct ?? day?.changePct24h ?? null;
   const interest = market.openInterest?.known ? market.openInterest.value.size : null;
-  const left = funding ? countdown(funding.nextFundingAt, now) : null;
   const price = (value: string) => fmtPrice(value, market.tickSize);
   const compact = (value: string, asset: string) => `${fmtAmount(value, { places: 2, compact: true })} ${asset}`;
   const figures: StripFigure[] = [];
@@ -121,7 +163,7 @@ function FiguresStrip(props: StripProps) {
       t('Rate', { percent: percentOf(rate), every: intervalText(funding.intervalSeconds) }),
     );
     add('next-funding', t('Next funding'), funding.nextFundingAt, (at) => (
-      <time dateTime={at}>{left === null ? clockTime(at, timeZone) : t('Remaining', { time: left })}</time>
+      <FundingCountdown at={at} timeZone={timeZone} copyKey="Remaining" />
     ));
   }
   if (figures.length > 0 && !had) setHad(true);
@@ -146,7 +188,7 @@ function FiguresStrip(props: StripProps) {
 function PhoneStrip({ market, perps, choose, layer }: StripProps) {
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
-  const read = useVenueTickers();
+  const read = useVenueTickers({ withMarks: false });
   const tickers = useMemo(() => deskPrices(read), [read]);
   const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[market.symbol] : undefined);
   const change = ticker?.changePct24h ?? null;
@@ -154,8 +196,6 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
   const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
   const funding = market.funding.known ? market.funding.value : null;
   const told = usePublicState(market.symbol);
-  const now = useNow(1_000);
-  const left = funding ? countdown(funding.nextFundingAt, now) : null;
   return (
     <section
       className="lt-stack-tight lt-tight"
@@ -189,9 +229,7 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
           {funding ? (
             <>
               {t('Rate', { percent: percentOf(funding.rate), every: intervalText(funding.intervalSeconds) })}{' '}
-              <time dateTime={funding.nextFundingAt}>
-                {left === null ? clockTime(funding.nextFundingAt, timeZone) : t('Next in', { time: left })}
-              </time>
+              <FundingCountdown at={funding.nextFundingAt} timeZone={timeZone} copyKey="Next in" />
             </>
           ) : told?.funding1h ? (
             t('Rate', { percent: percentOf(told.funding1h), every: '1h' })
