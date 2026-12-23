@@ -113,6 +113,7 @@ import {
   NO_EXIT,
   TYPED_AS,
   blankDraft,
+  handTyped,
   standingSize,
   useHeldWhile,
   useTicketDraft,
@@ -129,7 +130,8 @@ import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './
 import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
 import { PointedRefusal, PointedRisk } from './PointedRisk';
-import { isRiskAmount, useRiskAmount } from './risk-amount';
+import { useAccountSummary } from '../perps/account-summary';
+import { isRiskAmount, riskedIn, useRiskAmount } from './risk-amount';
 import { lossAtStop, lossInCents, riskFees, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -492,10 +494,15 @@ export function Ticket({
   const quotes = waiting ? bookAtTrigger(waiting.price) : bookNow;
   const builderFeeBps = status.builder?.feeBps ?? null;
   const feesAtRisk: RiskFees = { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null };
-  const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes) => {
+  /** A risk typed as a percentage is a part of what the account is worth. */
+  const accountWorth = useAccountSummary(fromRisk ? owner : null);
+  const risked = riskedIn(risk, accountWorth.data?.value ?? null, market.quoteAsset);
+  const worthStillRead = fromRisk && !risked.ok && risked.reason === 'share_unread' && accountWorth.failure === null;
+  const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes): RiskSize => {
+    if (!risked.ok) return risked;
     const stop = exitPriceOf('stop_loss', draft.stopLoss, exitBasis(on, fillEstimate(on, at, book), ''));
     return sizeFromRisk({
-      risk,
+      risk: risked.amount,
       entry: at,
       stop: stop.ok ? stop.price : '',
       mark: market.mark.known ? market.mark.value : null,
@@ -512,7 +519,7 @@ export function Ticket({
       : feeWait?.detail
         ? t('risk_size_fee_held', { venue: status.venue.displayName, detail: feeWait.detail })
         : t('risk_size_fee_unread', { venue: status.venue.displayName });
-  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
+  const lossShown = sized?.ok && risked.ok ? lossInCents(sized.lossAtStop, risked.amount) : undefined;
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const value = typedIn === 'quote' && !fromRisk && !ladder ? draft.value : null;
   const share = typedIn === 'share' && !fromRisk && !ladder ? draft.share : null;
@@ -673,6 +680,17 @@ export function Ticket({
     noExitTyped();
     setResult(null);
     setLast(null);
+    clearChecks();
+  }
+
+  function clearTicket() {
+    clearTicketKeepingSideAndType();
+    edit({ fromRisk: false });
+  }
+
+  /** The size worked out from the risk becomes one that can be typed over. */
+  function ownSize() {
+    edit({ fromRisk: false, unit: 'base', typedIn: 'base', size });
     clearChecks();
   }
 
@@ -845,12 +863,26 @@ export function Ticket({
   const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true; plan?: true; byKey?: boolean } | null>(null);
   const feesStillRead = feeWait !== null && feeWait.detail === null;
   useWhenSet(
-    wholeOrder?.byRisk && feesStillRead ? null : wholeOrder,
+    wholeOrder?.byRisk && (feesStillRead || worthStillRead) ? null : wholeOrder,
     (whole) => void openReview({ ...onTicket, plan: whole.plan === true, byKey: whole.byKey === true }),
   );
-  useWhenSet(resized, () => void resizeReview());
+  useWhenSet(worthStillRead ? null : resized, () => void resizeReview());
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole, take }) {
+      const mine = take?.pointed ? handTyped(ownDraft, side) : null;
+      if (take && mine) {
+        if (mine.side !== on) return setSide(mine.side);
+        if (mine.noStop !== null) return;
+        const bySize = mine.size !== null;
+        setPointed(bySize ? null : { stop: take.stop, typed: null, changed: false, refused: null });
+        exitTyped.current = { ...exitTyped.current, stop_loss: '' };
+        edit({
+          stopLoss: { unit: 'price', text: take.stop },
+          ...(bySize ? {} : { fromRisk: true, risk: take.risk, exitUnit: exitUnit === 'money' ? 'price' : exitUnit }),
+        });
+        clearChecks();
+        return setWholeOrder(bySize ? {} : { byRisk: true });
+      }
       setPointed(take?.pointed ? { stop: take.stop, typed: null, changed: false, refused: null } : null);
       if (take) {
         clearTicketKeepingSideAndType();
@@ -1448,7 +1480,7 @@ export function Ticket({
       plan:
         sized?.ok && plannedStop !== null
           ? {
-              risk: canonicalDecimal(risk),
+              risk: risked.ok ? risked.amount : canonicalDecimal(risk),
               stop: plannedStop,
               loss: sized.lossAtStop,
               now: meets === null ? null : lossAtStop({ size: askedSize, entry: meets, stop: plannedStop, side, fees: feesAtRisk }),
@@ -2065,6 +2097,15 @@ export function Ticket({
     event.preventDefault();
     if (!noMargin && away === null && !orderStopped && !addFunds) pressKey();
   };
+  const riskShareSays =
+    risked.ok && risked.share !== null && risked.of !== null
+      ? t('Risk share says', {
+          share: risked.share,
+          equity: balance(displayAmount(risked.of)),
+          amount: balance(displayAmount(risked.amount)),
+          asset: market.quoteAsset,
+        })
+      : null;
   const riskFields = (
     <>
       <div className="xd-switch-row">
@@ -2082,6 +2123,7 @@ export function Ticket({
       {fromRisk ? (
         <Field
           label={t('Risk amount', { asset: market.quoteAsset })}
+          hint={riskShareSays ?? undefined}
           inputMode="decimal"
           value={risk}
           onChange={(event) => {
@@ -2100,6 +2142,7 @@ export function Ticket({
       value={pointed.typed ?? risk}
       reviewed={risk}
       fresh={!pointed.changed}
+      says={riskShareSays}
       onType={(typed) => setPointed({ ...pointed, typed, changed: true })}
       onAsk={askRisk}
     />
@@ -2519,7 +2562,7 @@ export function Ticket({
                   ? t('Sized from risk', {
                       size: sized.size,
                       base: deskName(market.baseAsset),
-                      risk: displayAmount(canonicalDecimal(risk)),
+                      risk: displayAmount(risked.ok ? risked.amount : risk),
                       asset: market.quoteAsset,
                       stop: displayAmount(canonicalDecimal(stopLoss)),
                       lot: market.lotSize,
@@ -2527,6 +2570,13 @@ export function Ticket({
                     })
                   : riskRefusal(sized, side)}
               </p>
+            ) : null}
+            {fromRisk && !ladder ? (
+              <div className="lt-row">
+                <Button tone="secondary" size="sm" onClick={ownSize} data-testid="venue-risk-own-size">
+                  {t('Own size key')}
+                </Button>
+              </div>
             ) : null}
             {waiting ? (
               <WaitingEntryFields
@@ -2779,7 +2829,7 @@ export function Ticket({
         <PricesAway away={away} id={awayId} />
         {desktop && oneClick.on ? <OneClickSays waits={oneClickWaits} /> : null}
         <div className="pdt-keys">
-          <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
+          <Button tone="secondary" onClick={clearTicket} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
           </Button>
           {reviewKey}
@@ -3361,6 +3411,8 @@ export function riskSizeText(
             minLoss: displayCents(centsUp(sized.minLoss)),
             asset,
           });
+    case 'share_asset':
+      return t('risk_size_share_asset', { asset });
     default:
       return t(`risk_size_${sized.reason}`);
   }
