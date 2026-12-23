@@ -143,7 +143,8 @@ it('asks a person who is signed out to sign in, and keeps the order for then', a
   expect(deskAskWaiting()).toBeNull();
 });
 
-// Catches: a plan for one trading account prepared on another, or one prepared before anything happened.
+// Catches: a plan for one trading account prepared on another, one prepared before anything happened, or a trade without the stop it was
+// agreed with.
 it.each([
   [
     'another trading account',
@@ -152,6 +153,16 @@ it.each([
     'another trading account',
   ],
   ['nothing happened yet', row('w1'), OWNER, 'its moment has not come'],
+  [
+    'its own stop, which this ticket would lose',
+    row(
+      'w1',
+      { status: 'fired' },
+      { fired, held: null, plan: { do: 'order', symbol: 'BTC-PERP', side: 'buy', value: '500', stop: '43120' } },
+    ),
+    OWNER,
+    'has its own stop',
+  ],
 ])('%s: prepares nothing and says why', async (_, item, owner, words) => {
   window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
   await show([item], owner);

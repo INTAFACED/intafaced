@@ -50,9 +50,11 @@ export function behindSince({ wait, checkedAt, updatedAt, createdAt }: WaitRow, 
   return Date.parse(looked) < due && now - Math.max(Date.parse(looked), wait.frame === null ? 0 : due) > LATE_MS ? looked : null;
 }
 
-export function askOf(plan: WaitPlan): DeskAsk {
+/** Null: this desk's ticket can't take over its stop or its target, and without them it is another order. */
+export function askOf(plan: WaitPlan): DeskAsk | null {
   if (plan.do === 'close') return { kind: 'close', symbol: plan.symbol, side: plan.side, percent: plan.percent };
   if (plan.do === 'stop') return { kind: 'stop', symbol: plan.symbol, side: plan.side, price: plan.price };
+  if (plan.stop || plan.target || 'risk' in plan) return null;
   const { do: _, ...order } = plan;
   return { kind: 'order', ...order };
 }
@@ -74,9 +76,11 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
     if (!fired) return say(t(row.status === 'active' ? 'Still waiting' : 'Not found'));
     if (writtenFor && owner?.toLowerCase() !== writtenFor)
       return say(t('Other account', { address: `${writtenFor.slice(0, 6)}…${writtenFor.slice(-4)}` }));
+    const ask = askOf(plan);
+    if (!ask) return say(t('With its stop'));
     if (Date.now() - Date.parse(fired.at) > OLD_NEWS_MS)
       say(t('A while ago', { when: stamp(fired.at, timeZone), price: num.price(fired.price) }));
-    askDesk({ ...askOf(plan), wait: row.id });
+    askDesk({ ...ask, wait: row.id });
   };
 }
 
