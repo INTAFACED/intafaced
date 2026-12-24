@@ -1,0 +1,28 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/account-reader, @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/exchange-contract, @intafaced/i18n, @intafaced/ledger-client, @intafaced/money-math, @intafaced/safe-regex, @intafaced/ui, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 13 packages
+   • Remote caching disabled
+
+
+ Tasks:    13 successful, 13 total
+Cached:    13 cached, 13 total
+  Time:    64ms >>> FULL TURBO
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./src/app/boot" without a file extension (vite.config.ts:7:39). Add the file extension
+  - import "./desk-outline" without a file extension (src/app/boot.ts:3:34). Add the file extension
+  - import "./desk-paths" without a file extension (src/app/boot.ts:4:28). Add the file extension
+  - import "./front" without a file extension (src/app/boot.ts:5:38). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic' }`
+
+ RUN  v4.1.12 /home/user/intafaced/apps/customer
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  04:28:43
+   Duration  184ms (transform 25ms, setup 17ms, import 21ms, tests 7ms, environment 0ms)
+
+hidden tests exit 0
