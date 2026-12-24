@@ -2,8 +2,9 @@
 import { add, dec, str, ZERO } from '../../../data/decimal';
 import { createTradingSessionApi } from '../../../features/protocol/plain';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
+import type { VenueAccountSummary, VenueBalance } from '../../../features/trade/venue-api';
 import type { Quote, Known, MarketId } from '../../plug';
-import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary } from '../account';
+import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
 import { quotes } from '../market';
 import { answered, api, read, venue, venueStatus } from '../services';
 import { has, perKey, type Answer, type Get } from '../store';
@@ -62,6 +63,20 @@ const heldBook = perKey((market) =>
 const loading = (one: Answer<unknown>): boolean => !has(one) && one.missing === 'loading';
 const quotesOf = (one: Known<Readonly<Record<MarketId, Quote>>>) => (one.is === 'known' || one.is === 'old' ? one.value : {});
 
+/**
+ * What an account that shares its money is worth. The balance beside it holds the open results at some exchanges and not at others, so it
+ * counts only where the exchange names no such figure.
+ */
+export function sharedDollars(
+  now: Answer<VenueAccountSummary>,
+  rows: Answer<readonly Pick<VenueBalance, 'asset' | 'total'>[]>,
+): Own['dollars'] {
+  if (!has(now)) return null;
+  const worth = worthNow(now.value);
+  if (worth !== null) return { total: worth, at: now.at };
+  return has(rows) ? { total: rows.value.find(({ asset }) => asset === 'USDC')?.total ?? '0', at: rows.at } : null;
+}
+
 /** Null while a part of it is on its way for the first time. */
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
@@ -71,10 +86,10 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
   const books = new Map((has(positions) ? positions.value : []).map(({ symbol }) => [symbol, answered(get(heldBook(symbol)))]));
   if ([positions, orders, listed, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders)) return null;
   const shares = has(how) && how.value.mode === 'unified';
-  if (loading(shares ? money : sums) || [...books.values()].some(loading)) return null;
+  if (loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
   const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
-  const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(!shares && has(sums) ? [sums] : [])];
+  const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(has(sums) ? [sums] : [])];
   const index = quotesOf(get(quotes));
   return {
     now,
@@ -93,7 +108,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     },
     how: has(how) ? { mode: how.value.mode } : null,
     crossEquity: cross === null || needs === null ? null : str(add(cross, needs)),
-    dollars: shares && has(money) ? { total: money.value.find(({ asset }) => asset === 'USDC')?.total ?? '0', at: money.at } : null,
+    dollars: shares ? sharedDollars(sums, money) : null,
     programs: orNull(keys),
     ours: new Set(orNull(ours) ?? []),
     subAccountsInUse: orNull(subs),

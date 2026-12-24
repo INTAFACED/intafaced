@@ -4,16 +4,17 @@
  */
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
-import { dateWords } from './locale.ts';
+import { dateWords, timeWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
-import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
+import { laterOf, type Later } from '../../base/later.ts';
+import type { Dec, Draft, Known, MarketId, Outcome, Plug, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling';
   id?: string;
 }
 export type Page =
@@ -52,15 +53,19 @@ export type Page =
   | { k: 'share'; market: MarketId }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
-  | { k: 'told'; words: string; good: boolean }
+  /** `title`: what it is about, where nothing was done. */
+  | { k: 'told'; words: string; good: boolean; title?: string }
   /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
   | { k: 'lost'; market: MarketId; since: number; words: string }
+  /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
+  | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
-  | { k: 'sure'; draft: Draft }
+  /** `said`: what was typed for it, where it came from a typed line. */
+  | { k: 'sure'; draft: Draft; said?: string }
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
@@ -153,11 +158,17 @@ const ACTS: Readonly<Record<string, Act>> = {
   passkey: { do: 'add passkey' },
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
+  telling: { do: 'telling' },
   compromised: { do: 'someone got in' },
 };
+/** The sentence for what isn't here yet. */
+export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
 export function pageAt(at: Visit | undefined): Page | null {
+  const later = at?.room === 'home' ? laterOf(at.part) : null;
+  if (later) return laterPage(later);
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
+  if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;
   return at.part === 'add'
     ? { k: 'add' }
@@ -190,34 +201,51 @@ export interface Need {
 }
 /** For this long Home says what became of an order, unless somebody read it before. */
 const TOLD_FOR = 86_400_000;
-/** An order without an answer, and what became of one, also after a reload and when it never left. Home only says that there is an answer: its page tells it. */
-export function sent(plug: Plug): Need[] {
-  const one = (id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
-    id: `need:${id}`,
-    market,
-    words: `${baseOf(plug, market)}: ${words}`,
-    cost: null,
-    says,
-    act: 'Look at it',
-    page: { k: 'lost', market, since, words: waits },
-  });
+const answered = (plug: Plug, whole: boolean): readonly Told[] =>
+  (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
+const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
+  id: `need:${id}`,
+  market,
+  words: `${baseOf(plug, market)}: ${words}`,
+  cost: null,
+  says,
+  act: 'Look at it',
+  page: { k: 'lost', market, since, words: waits },
+});
+/** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
+function sent(plug: Plug): Need[] {
   return [
     ...(known(plug.holds.read()) ?? []).map((x) =>
-      one(`held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
+      about(plug, `held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
     ),
-    ...(known(plug.became?.read() ?? NEVER) ?? [])
-      .filter((x) => x.at > Date.now() - TOLD_FOR && !isHeard(x))
-      .map((x) =>
-        one(
-          `told:${x.market}:${x.at}`,
-          x.market,
-          x.reached ? 'your order did arrive' : 'it didn’t go through',
-          'See what became of it',
-          x.at,
-        ),
+    ...answered(plug, false).map((x) =>
+      about(
+        plug,
+        `told:${x.market}:${x.at}`,
+        x.market,
+        x.reached ? `an answer came at ${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}` : 'it didn’t go through',
+        'See what became of it',
+        x.at,
       ),
+    ),
   ];
 }
+/** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
+export const received = (plug: Plug): Need[] =>
+  answered(plug, true).map((x) => {
+    const did = x.words.replace(/^Your order did reach the exchange(?: and|:)? ?/, '').replace(/\.$/, '');
+    return {
+      ...about(
+        plug,
+        `told:${x.market}:${x.at}`,
+        x.market,
+        'order received',
+        `${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}, ${did}`,
+        x.at,
+      ),
+      act: 'See',
+    };
+  });
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug): Need[] => [...sent(plug), ...repairs(plug)];

@@ -11,6 +11,7 @@ import { Times } from '../columns/times.tsx';
 import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
+import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Any, type Keyboard } from './opens.ts';
@@ -29,7 +30,21 @@ export interface Sheet {
   /** The line it was opened from. */ line: From | null;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
-const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+/** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
+const FORMS: ReadonlySet<string> = new Set([
+  'sure',
+  'suremoney',
+  'suresell',
+  'sell',
+  'trade',
+  'swap',
+  'exit',
+  'close',
+  'shift',
+  'send',
+  'add',
+]);
+const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
 const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */
@@ -447,7 +462,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           </button>
         </div>
         <ColIs.Provider value={col}>
-          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`}>
+          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined}>
             <Guard close={close}>{body(p, at)}</Guard>
           </div>
         </ColIs.Provider>
@@ -481,10 +496,12 @@ function body(p: Any, at: number): JSX.Element {
   switch (p.k) {
     case 'coin':
       return <PhoneCoin id={p.id} at={at} />;
+    case 'deal':
+      return <PhoneDeal {...p} at={at} />;
     case 'sure':
       return (
         <div className="sh-body">
-          <PhoneSure draft={p.draft} at={at} />
+          <PhoneSure draft={p.draft} said={p.said} at={at} />
         </div>
       );
     case 'suremoney':

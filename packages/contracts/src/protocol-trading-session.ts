@@ -41,10 +41,21 @@ export const tradingSessionReplacedSchema = z.object({
   startedIn: z.enum(['this_sign_in', 'another_sign_in']),
 });
 export type TradingSessionReplaced = z.infer<typeof tradingSessionReplacedSchema>;
+/** Another device of the same person that may still trade from this wallet. The part of `sessionId` before its last dot is that sign-in's id. */
+export const tradingSessionElsewhereSchema = z.object({
+  sessionId: z.string(),
+  startedAt: z.string(),
+  validUntil: z.string().nullable(),
+  /** False: that sign-in has ended, so we take no order from its key any more. Null: nobody could say. */
+  signedIn: z.boolean().nullable(),
+});
+export type TradingSessionElsewhere = z.infer<typeof tradingSessionElsewhereSchema>;
 export const tradingSessionStatusSchema = z.object({
   venueId: z.string(),
   owner: z.string(),
   current: tradingSessionViewSchema.nullable(),
+  /** Absent: nobody looked, because this wallet isn't connected yet. */
+  elsewhere: z.array(tradingSessionElsewhereSchema).optional(),
   next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
   places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
   /** How long a new session lasts, and whether this browser may keep its key between visits. Only the beta says true. */

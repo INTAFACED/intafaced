@@ -6,6 +6,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
+import { booked } from '../columns/cents.ts';
 import { Made, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -44,6 +45,7 @@ import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { OrderSlip, Slip } from './stage-sure.tsx';
+import { trades } from '../columns/landed.ts';
 import { useRecordOf } from '../columns/made.ts';
 import { useKept } from '../columns/kept.ts';
 
@@ -337,7 +339,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               {...(usd ? {} : { to: { k: 'coin' as const, id: h.asset } })}
               face={<Face of={h.asset} />}
               name={usd ? 'Dollars' : (h.name ?? h.asset)}
-              more={usd ? '' : many(h.amount)}
+              more={usd ? '' : <span data-own>{many(h.amount)}</span>}
               a={cash(h.value)}
               {...(coins ? { b: usd ? '' : <OwnDay h={h} /> } : {})}
             />
@@ -355,7 +357,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           {done.slice(0, 14).map((t) => (
             <Line
               key={t.id}
-              to={coinOf(plug, t.market)}
+              to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
               more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
@@ -438,9 +440,19 @@ export function NextIs(): JSX.Element {
     </div>
   );
 }
-export function ToldIs({ words, good }: { words: string; good: boolean }): JSX.Element {
+export function ToldIs({ words, good, title }: { words: string; good: boolean; title?: string }): JSX.Element {
   const [at] = useState(() => Date.now()),
     all = useSoon().slice(0, 10);
+  if (title)
+    return (
+      <div className="form receipt">
+        <div className="slip">
+          <h2>{title}</h2>
+          <hr />
+          <Say>{words}</Say>
+        </div>
+      </div>
+    );
   return (
     <div className="form receipt">
       {good ? (
@@ -514,7 +526,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               {l.fee === null ? (
                 <Tell name="Fee inside it">not known</Tell>
               ) : !isZero(l.fee) ? (
-                <Tell name="Fee inside it">{cash(l.fee)}</Tell>
+                <Tell name="Fee inside it">{booked(l.fee)}</Tell>
               ) : null}
             </>
           ) : null}
@@ -548,6 +560,13 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         </Group>
       ) : null}
       <div className="from-here">
+        {plug.deal && made && trades(x.market) ? (
+          <Line
+            to={{ k: 'deal', market: x.market, id: made.record!.id }}
+            face={<Sign of="chart" />}
+            name="This trade, from its first order on"
+          />
+        ) : null}
         {x.market ? (
           <Line to={coinOf(plug, x.market)} face={<Face of={b!} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} />
         ) : (

@@ -15,7 +15,7 @@ const PAID_OUT_TOKEN = '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d';
 const LEAVES_TO = '0x2000000000000000000000000000000000000000';
 
 /** One question to the exchange. Asked again only while it says it is busy (429), never when it answers something unwanted. */
-async function info(body) {
+export async function info(body) {
   let answer;
   const ask = async () => {
     const res = await fetch(HL_INFO, {
@@ -40,6 +40,7 @@ const coinOf = (symbol) => symbol.replace(/-PERP$/, '');
 const side = (s) => (s === 'B' ? 'buy' : 'sell');
 
 const hyperliquid = {
+  live: true,
   async order(owner, cloid) {
     const said = await info({ type: 'orderStatus', user: user(owner), oid: cloid });
     if (said.status !== 'order') return null;
@@ -87,6 +88,7 @@ const hyperliquid = {
 };
 
 const simulator = {
+  live: false,
   async order(owner, cloid) {
     const o = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: cloid })).value;
     return o && { status: o.status, side: o.side, price: o.price, size: o.amount };

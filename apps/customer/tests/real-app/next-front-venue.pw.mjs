@@ -245,9 +245,10 @@ test('with the new front open to everybody, a new browser gets in, and a browser
   try {
     await page.goto('/');
     await expectFront(page, 'next');
-    // From a page that only today's app has, the way in is the new one too.
+    // An address that only today's app had opens the new front too, which says that it isn't there yet.
     await page.goto('/help');
-    await expectFront(page, 'today');
+    await expectFront(page, 'next');
+    await expect(page.getByText('Help has no page in this app yet.')).toBeVisible({ timeout: 30_000 });
     await page.goto('/login?redirect=/home');
     await expectFront(page, 'next');
     await signInThere(page, other);
@@ -270,11 +271,11 @@ test('with the new front open to everybody, a new browser gets in, and a browser
     await page.goto('/login?redirect=/verification');
     await expectFront(page, 'next');
     await signInThere(page, other);
-    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // A link from Support opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
     // has said who they are. It never says so there (#17275).
-    const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';
+    const onTheLink = () => new URL(page.url()).pathname === '/support/guest/verify';
     await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
-    await page.goto('/confirm-email');
+    await page.goto('/support/guest/verify');
     await expectFront(page, 'today');
     await page.goto('/home');
     await expectFront(page, 'next');
@@ -413,7 +414,8 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   test.setTimeout(300_000);
   const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
   const { privateKey, owner } = await wallet(trade.market);
-  await openToTrade(page, run.read().listed, privateKey);
+  // It opens the desk three times and changes the exits three times: 10,360 of the exchange's minute before the close, measured (#17694).
+  await openToTrade(page, run.read().listed, privateKey, 15_000);
   await fillTicket(page, trade);
   await reviewed(page, theTrade(page), [trade.size, trade.stop, trade.target]);
   let sent = 0;
@@ -466,6 +468,16 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     await second.close();
   }
   await page.unroute(submitted);
+  // Opening the second tab renews the sign-in. The first can still show its old ticket while it catches up (#17651).
+  // Require a successful read begun here, in this tab, before the one press that asks the wallet.
+  await page.waitForRequest(
+    async (request) => {
+      const url = new URL(request.url());
+      if (request.method() !== 'GET' || url.pathname !== '/api/v1/venue/session' || url.searchParams.get('owner') !== owner) return false;
+      return (await request.response())?.ok() === true;
+    },
+    { timeout: 30_000 },
+  );
   // Reload discarded this document’s signing key. The wallet must authorise its replacement.
   await readyToTrade(page);
 

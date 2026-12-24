@@ -234,16 +234,21 @@ describe('the door', () => {
     } as const;
     const signedUp = () => yes({ ...session(), accountType: 'individual', trading: { state: 'open' } });
     /** Somebody whose address is new, with the code already right. */
-    async function fresh(finish: Said, invite?: string) {
+    async function proved(finish: Said, short: Said, invite?: string) {
       const one = door({
         loginCodeRequest: CODE_SENT,
-        loginWithCode: () => yes({ next: 'sign_up', flowId: FLOW, ticket: TICKET }),
+        loginWithCode: () => yes({ next: 'about_you', flowId: FLOW, ticket: TICKET }),
         signUpPasswordScreening: () => yes({ breachedList: 'on' }),
         signUpFinish: finish,
+        signUpShort: short,
       });
       await one.enter({ do: 'open', back: '/money', ...(invite ? { invite } : {}) });
       await one.enter({ do: 'send a code', to: 'new@example.com' });
       await one.enter({ do: 'enter the code', code: '123456' });
+      return one;
+    }
+    async function fresh(finish: Said, invite?: string) {
+      const one = await proved(finish, () => yes({ next: 'about_you' }), invite);
       expect(one.at()).toMatchObject({ at: 'about you', email: 'new@example.com' });
       return { ...one, finished: () => one.sent.filter(({ path }) => path === 'signUpFinish') };
     }
@@ -264,6 +269,27 @@ describe('the door', () => {
       });
       expect(one.at()).toEqual({ at: 'in', new: true, back: '/money' });
       expect(one.wallet).toHaveBeenCalledTimes(1);
+    });
+
+    it('is in with the code alone where the login in front of the beta answers for them', async () => {
+      const one = await proved(signedUp, () => yes(session()), FLOW);
+      expect(one.at()).toEqual({ at: 'in', new: true, back: '/money' });
+      expect(one.sent.at(-1)).not.toMatchObject({ path: 'signUpFinish' });
+      expect(one.sent.find(({ path }) => path === 'signUpShort')?.input).toEqual({
+        email: 'new@example.com',
+        flowId: FLOW,
+        ticket: TICKET,
+        inviteToken: FLOW,
+      });
+      expect(one.wallet).toHaveBeenCalledTimes(1);
+    });
+    // Catches: somebody asked about themselves for an account that is open already, or locked out by a service that can't do it.
+    it('looks who this is when that answer was lost, and asks about them when it was a no', async () => {
+      const lost = await proved(signedUp, () => LOST);
+      expect(lost.look).toHaveBeenCalled();
+      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      const refused = await proved(signedUp, () => no('identity.age_rule_unset'));
+      expect(refused.at()).toMatchObject({ at: 'about you', email: 'new@example.com' });
     });
 
     // Catches: an answer that nobody gave sent as one, above all "not a US person".
@@ -398,6 +424,22 @@ describe('the door', () => {
       await one.enter({ do: 'enter the code', code: '123 456' });
       expect(one.at()).toMatchObject({ at: 'second step waits', told: ['m***@example.com', 'x***@example.com'] });
       expect(one.who()).toBeNull();
+    });
+
+    // Catches: a card about losing a safeguard that makes up how long the wait is, or says nothing when our service has set none.
+    it('says how long the wait is before anybody begins it', async () => {
+      const limits = { requestMax: 3, windowSeconds: 3600, codeSeconds: 600 };
+      for (const [says, stands] of [
+        [() => yes({ ...limits, secondStepWaitSeconds: 259_200 }), { is: 'known', value: '3 days' }],
+        [() => yes({ ...limits, secondStepWaitSeconds: null }), { is: 'known', value: null }],
+        [() => LOST, { is: 'unknown' }],
+      ] as const) {
+        const one = door({ passwordResetLimits: says });
+        expect(one.removal.read()).toEqual({ is: 'loading' });
+        const over = one.removal.watch(() => undefined);
+        await vi.waitFor(() => expect(one.removal.read()).toMatchObject(stands));
+        over();
+      }
     });
 
     // Catches: two letters to our support after an answer that was lost on the way.

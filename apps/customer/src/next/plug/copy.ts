@@ -9,7 +9,7 @@
  * It is a copy of one moment. From then on it is theirs, nothing they do reaches the real account, and nothing that happens there comes here. Our
  * server reads the address and keeps it with the copy, for this person alone: a screen with the field says so.
  */
-import type { Dec, Live, MarketId, Side, Time } from '../plug.ts';
+import type { Dec, Live, MarketId, Plug, Point, Side, Time } from '../plug.ts';
 
 /** `book`: one the app picked itself (`books`). Whose it is, nobody is told. */
 export type CopyFrom = { readonly address: string } | { readonly book: string };
@@ -74,6 +74,11 @@ export interface Found {
   readonly here: Dec;
   /** About what the address holds in vaults and staking, which is never copied. Null: not known, or not yet. */
   readonly elsewhere: Dec | null;
+  /**
+   * What it was worth from its first day until it was read, and what is in that. `gap` on a point: nobody knows the way there. Null: not known, or
+   * not yet, or a borrowed book. `worthOf` in `live/copy/line.ts` makes of it what `Plug.worth` gives Home's own line.
+   */
+  readonly history: { readonly points: readonly Point[]; readonly words: string } | null;
   /** Without the open results. */
   readonly dollars: Dec;
   /** The largest first, like the coins. */
@@ -129,6 +134,8 @@ export type CopyFailed =
   | 'no answer'
   | 'unreadable'
   | 'too many people'
+  /** Only for somebody without an account here, who had many read one after the other. */
+  | 'too often'
   /** Their yes came too late: what was read is forgotten by then. */
   | 'too long ago'
   /** We couldn't ask our own server. */
@@ -149,7 +156,7 @@ export interface CopiedPast {
   readonly words: string;
 }
 
-export type Copied = Omit<Found, 'dollars' | 'trades' | 'orders' | 'coins'> & {
+export type Copied = Omit<Found, 'history' | 'dollars' | 'trades' | 'orders' | 'coins'> & {
   readonly copied: Time;
   readonly trades: number;
   readonly orders: number;
@@ -174,6 +181,8 @@ export interface Book {
  * `now` says the same, and what happens on the way.
  */
 export interface CopyPart {
+  /** A read-only view at the prices of the read. The active account keeps its own balances and orders. */
+  view(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
   /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */

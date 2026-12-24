@@ -375,6 +375,27 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
   });
+  // Catches: "since you began" over a line that only starts where the exchange's record does, long after their first deposit.
+  it.each([
+    ['nothing was there before it', [5, 6], false],
+    ['something was there before it', [5, 200], true],
+  ])('says of a line that starts late whether %s', async (_what, days, before) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const came = days.map((ago, i) => ({
+      arrivalId: `1:${ago}`,
+      kind: 'deposit',
+      asset: 'USDC',
+      amount: i === 0 ? '999.6' : '0.4',
+      arrivedAt: new Date(Date.now() - ago * 86_400_000).toISOString(),
+    }));
+    w.answers.set('next-arrived:0xann', ok(came));
+    const { began, worth } = await import('./then');
+    const [line, first] = [worth('1Y', 'everything').read(), began.read()];
+    if (!('value' in line) || !('value' in first)) throw new Error('nothing is known');
+    expect(line.value[0]?.gap ?? false).toBe(before);
+    expect(Math.round((Date.now() - first.value!) / 86_400_000)).toBe(before ? 7 : 6);
+  });
   // Catches: months of trades worked out again at every answer that says nothing new, which kept an open page busy with nothing.
   it('works out a trade once, and again only when the exchange says something else about it', async () => {
     account('0xann', 'ann', '1020.5');
@@ -470,6 +491,33 @@ describe('whose money it is', () => {
       ['USDC', '0'],
       ['BTC', '14.16'],
     ]);
+
+    // Catches: "+$4 in 24h" where it was +$303, for the minute in which the past of a copied account is still being read.
+    const { pastComes, standsAnew } = await import('./settled');
+    const day = () => then.change('1D', 'everything').read().is;
+    const coins = () => {
+      const now = then.holdings.read();
+      return 'value' in now ? now.value.map((one) => one.day) : null;
+    };
+    pastComes(true);
+    expect([day(), then.changeSince(Date.now() - 86_400_000).read().is, coins()]).toEqual(['loading', 'loading', [null, null]]);
+    pastComes(false);
+    standsAnew();
+    // it is there, and these lists were still read before that
+    expect(day()).toBe('loading');
+    for (const [key, one] of w.readings) {
+      const now = one.read() as { data?: unknown };
+      // the exchange's clock, seconds behind this one
+      if (/0xann/.test(key) && now.data) one.set({ ...now, at: Date.now() - 5_000 });
+    }
+    expect([day(), coins()]).toEqual(['known', ['0', '14.16']]);
+
+    // somebody else, or another wallet, waits for nobody's past
+    pastComes(true);
+    expect(day()).toBe('loading');
+    w.owner.set({ address: '0xben', unknown: false });
+    const { settled } = await import('./settled');
+    expect(settled.read()).toBe(true);
   });
   // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
   it('asks for the prices of every coin at once', async () => {

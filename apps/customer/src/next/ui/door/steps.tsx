@@ -5,7 +5,7 @@ import { hour } from '../columns/kit.tsx';
 import { About } from './about.tsx';
 import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
-import type { DoorPart, In } from './index.tsx';
+import type { AtDoor, DoorPart, In } from './index.tsx';
 import { Again, Head, Icon, Main, Refusal, Secret, submit, SAFE, useOrder, type Enter } from './parts.tsx';
 
 /** An address, a phone number or a handle, in one field. */
@@ -151,7 +151,7 @@ function Fresh({ at, enter, turn }: AtName): JSX.Element {
     busy = waits !== null;
   return (
     <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email })))}>
-      <Head title="Create your account">{at.invite ? at.invite.words : 'Three short steps, and you are in.'}</Head>
+      <Head title="Create your account">{at.invite ? at.invite.words : 'A minute, and you are in.'}</Head>
       <NameField
         label="Email"
         value={email}
@@ -172,7 +172,7 @@ function Fresh({ at, enter, turn }: AtName): JSX.Element {
         </li>
         <li>
           <Icon of="person" />
-          <b>About you</b> name, birth date and country
+          <b>About you</b> only what we need to know
         </li>
         <li>
           <Icon of="wallet" />
@@ -370,7 +370,7 @@ function Stopped({ at, enter, help }: { at: Extract<Door, { at: 'stopped' }>; en
       <Head title="This account can’t open" back={() => void enter({ do: 'step back' })}>
         {at.words}
       </Head>
-      <Main>Ask us to look again</Main>
+      <Main>Ask for a review</Main>
       <footer>
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
           Another account
@@ -406,20 +406,21 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
 
 export function Step({
   at,
-  enter,
+  door,
   part,
   turn,
   gotIn,
   goOn,
 }: {
   at: Door;
-  enter: Enter;
+  door: AtDoor;
   part: DoorPart | undefined;
   turn: Turn;
   gotIn: boolean;
   goOn(at: In): void;
 }): JSX.Element | null {
-  const back = backIn(at, part, enter, turn);
+  const { enter } = door,
+    back = backIn(at, part, door, turn);
   if (back) return back;
   /** From the middle of signing in to a page that helps. */
   const help = (to: DoorPart): void => {

@@ -13,6 +13,23 @@ export const soundsLikeATrade = (text: string): boolean => {
   return w.slice(0, 3).some((x) => DOING.has(x) || /^\d+x$/.test(x));
 };
 
+const LONG_SPAN = '(?:\\d+(?:\\.\\d+)? ?)?(?:secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?)',
+  SPAN = `(?:(?:the|next|an?|few|couple|of|several|half) )*(?:\\d+(?:\\.\\d+)?[smhd]|${LONG_SPAN})`;
+const LATER = new RegExp(
+  // "For 1m" is a million: after "for" only a unit that is written out is a time.
+  `\\b(?:(?:over|in|within|during|across|every|each) ${SPAN}|for (?:(?:the|next|an?|few) )*${LONG_SPAN}|(?:${SPAN} )?[tv]wap(?: ${SPAN})?|over time|tomorrow|tonight|later|at (?:\\d{1,2}(?::\\d\\d)? ?[ap]m|\\d{1,2}:\\d\\d))(?![\\w%])`,
+  'gi',
+);
+/** "Over 30 minutes", "twap", "tomorrow": where a sentence asks for an order in parts or for a later one. A number in there is a time, never a price or a size. */
+export const laterIn = (text: string): readonly { at: number; text: string }[] =>
+  [...text.matchAll(LATER)].map((one) => ({ at: one.index, text: one[0] }));
+/** Said wherever such a sentence is typed, so that no order is ever made up out of its numbers. */
+export const AT_ONCE = {
+  title: 'An order goes in at once here',
+  note: (said: readonly { text: string }[]): string =>
+    `It can’t be spread over time or wait for one. Leave out “${said.map((one) => one.text).join(' ')}”.`,
+};
+
 const EXIT = '(?:stop(?: ?loss)?|sl|target|tp|take ?profit)',
   AIM = '(\\$?\\d\\S*(?: ?%)?|(?:my )?entry|break ?-?even|be)',
   VERB = '(?:move|set|put|change|raise|lower|bring|trail)\\s+(?:my\\s+|the\\s+)?';
@@ -113,6 +130,11 @@ export function wordProblem(word: string, taken: (w: string) => boolean): string
 }
 
 export const ADDRESS = /^0x[0-9a-f]{40}$/i;
+/** The line that waits for an address, on a page without a window that could ask for it. */
+export const USING = 'use the trades of ';
+/** "Use the trades of 0x…", "copy my account 0x…": the address in it. */
+export const usedIn = (text: string): string | null =>
+  /^(?:use|copy|import|bring)\b(?:.*\s)?\s*(0x[0-9a-f]{40})$/i.exec(text.trim())?.[1] ?? null;
 /**
  * An idea as people post it, "🚀 LONG $BTC/USDT entry: 88,000 SL 86,500 TP1 92,000 TP2 95,000 (10x)", as one line that can be read and
  * corrected. It comes from outside, so it only ever fills the line. What it leaves out it says.

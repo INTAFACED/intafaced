@@ -168,7 +168,9 @@ export class Times {
   }
   whole(): number | null {
     const m = this.at;
-    return m.is === 'then' ? this.engine.worthAtTime(m.t) : this.engine.now.all + (this.ahead?.change ?? 0);
+    if (m.is === 'then') return this.engine.worthAtTime(m.t);
+    if (m.is === 'if') return this.ahead ? this.engine.now.all + this.ahead.change : null;
+    return this.engine.now.all;
   }
   /** The price of then against the price of now. */
   private back(id: string): number | null {

@@ -31,7 +31,8 @@ export type Risked =
 type Account = Pick<VenueAccountSummary, 'equity' | 'whole'> & { readonly asset: string };
 
 /** Null: the venue names no figure for the whole of this kind of account. */
-const worthOf = ({ equity, whole }: Account): string | null => (whole === undefined ? equity : whole.known ? whole.value : null);
+export const worthOf = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' | 'whole'>): string | null =>
+  whole === undefined ? equity : whole.known ? whole.value : null;
 
 /** What a typed risk is in money. A percentage is of the whole account's value, down to the cent, not of what is free to trade. */
 export function riskedIn(text: string, account: Account | null, quote: string): Risked {

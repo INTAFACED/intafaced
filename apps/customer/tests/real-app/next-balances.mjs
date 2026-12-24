@@ -57,7 +57,7 @@ export async function afterClosing(page, owner, deposit, phone = false) {
     const activity = region('What trading made');
     await visible(activity.locator('strong'), dollars(net, true));
     for (const [name, n] of [
-      ['Trades that ended', closed],
+      ['Trades closed', closed],
       ['Fees', fees],
       ['Funding', 0n],
     ]) {

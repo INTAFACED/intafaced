@@ -3,9 +3,11 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
 import { Did, summed } from '../columns/state.tsx';
 import {
   Face,
+  Sign,
   cash,
   day,
   everyTrade,
@@ -290,6 +292,7 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
       {children}
       <Foot
         market={t.market}
+        id={t.id}
         more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
       />
     </>
@@ -306,17 +309,35 @@ function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Elem
       />
       <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
       {children}
-      <Foot market={p.market} more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`} />
+      <Foot
+        market={p.market}
+        id={null}
+        more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`}
+      />
     </>
   );
 }
-function Foot({ market, more }: { market: MarketId; more: string }): JSX.Element {
+function Foot({
+  market,
+  more,
+  id,
+}: {
+  market: MarketId;
+  more: string;
+  /** A trade by its own id. Null: the one that is open. */ id: string | null;
+}): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     b = baseOf(plug, market);
   return (
     <footer>
       <span>{more}</span>
+      {plug.deal ? (
+        <button type="button" onClick={() => open('', { k: 'deal', market, id })}>
+          <Sign of="chart" />
+          The whole trade
+        </button>
+      ) : null}
       <button type="button" onClick={() => open('', coinOf(plug, market))}>
         <Face of={b} share={market.includes(':')} />
         Go to {b}
@@ -391,9 +412,9 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
         {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
-        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? cash(neg(l.fee), true) : 'Nothing'} />
+        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
         <Fact
-          n="What it changed in all you have"
+          n={l.words.endsWith(' sold') ? 'What it made you since you bought it' : 'What it changed in all you have'}
           v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
         />
         {l.proof ? (

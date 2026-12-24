@@ -204,9 +204,12 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     lines: list.map((x) => ({ words: name(x.a), text: pct(String(x.v), 2), good: x.v > 0 })),
   };
 }
+/** "Use my trades" brings an account here, and asks nothing about the trades that are open. */
+const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
   const t = text.trim();
-  if (whatIf(t) !== null) return null;
+  // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
+  if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
   if (plug.reading && readsTrading(t))
     return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };
   const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);

@@ -4,7 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -83,8 +83,11 @@ export function Scrub(): JSX.Element {
   const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
-    moves_ = coins !== false || trades !== false || asked,
-    H = moves_ && !lost ? HIGH : LOW;
+    some = coins !== false || trades !== false || asked,
+    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile.
+    counted = useCounted(),
+    moves_ = some && counted === 'all',
+    H = some && !lost ? HIGH : LOW;
   const box = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
     [w, setW] = useState(0),
@@ -257,6 +260,8 @@ export function Scrub(): JSX.Element {
       g.fillText(noLine, 16, mid - 10);
       g.fillRect(16, mid, here - 16, 1 / s);
     }
+    // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
+    if (!ahead) return;
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
@@ -429,7 +434,7 @@ export function Scrub(): JSX.Element {
     };
   }, []);
   const x = xOf(m);
-  const cur = m.is === 'if' && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
+  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
   /** The height of the drawn line there, also between two of its points. */
   const onLine = (move: number): number => {
     const at = ((move + REACH) / (2 * REACH)) * 40,
@@ -455,7 +460,7 @@ export function Scrub(): JSX.Element {
         aria-valuenow={0}
       >
         <canvas ref={ink} style={{ width: '100%', height: H }} />
-        {w && total !== null ? (
+        {w && total !== null && (ahead || m.is !== 'if') ? (
           <>
             <i className="s-rule" style={{ transform: `translateX(${x}px)` }} />
             <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
@@ -511,7 +516,9 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     bent = useWould((t) => t.bend);
   // Worked out from the prices of this very moment, as the answer under a typed "what if" is: one sum, and the two never differ.
   useKnown(m.is === 'if' ? plug.account : undefined);
-  const change = m.is === 'if' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
+  const counted = useCounted();
+  const change =
+    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
   const [was = null, made = null, added = null] =
     useAt((t) => {
       const v = t.whole(),
@@ -533,7 +540,9 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
             ? 'Not known'
             : dollars(was, 0)
           : total === null || change === null
-            ? gap
+            ? counted === 'unread'
+              ? 'Not known'
+              : gap
             : dollars(total + change, 0),
     up = (v: number): string => (v >= 0 ? 'up' : 'down');
   const more = soon ? (
@@ -609,8 +618,10 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
     of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
-  const stops = of('stop'),
-    targets = of('target'),
+  const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
+  const stops = [...of('stop'), ...met('stop')],
+    targets = [...of('target'), ...met('sell')],
+    buys = met('buy'),
     gone = of('liquidation'),
     bare = [...n.positions.values()]
       .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === move < 0)
@@ -618,12 +629,14 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !i.unsure && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
+    return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
     i.unsure ? 'a forced close can’t be ruled out' : '',
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
+    buys.length ? `${count(buys.length, 'buy')} filled` : '',
     bare.length ? `${list(bare)} without a stop` : '',
   ]
     .filter(Boolean)

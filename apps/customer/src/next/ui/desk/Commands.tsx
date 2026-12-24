@@ -1,9 +1,9 @@
 import { useChange } from './change';
-import { stopOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
-import { PLACES } from '../../base/house';
+import { laterPlaces } from '../../base/later';
 import { pageSize } from '../../base/size';
 import {
   base,
@@ -116,20 +116,25 @@ function Effect({ draft }: { draft: Draft }) {
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
     stop = stopOf(v);
   return (
-    <div className="effect">
+    <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (
         <Pair name="Size">
           {units(v.size)} {base(draft.market)}
         </Pair>
       )}
-      {stop.most != null && (
-        <Pair name={stop.near ? 'At stop, at most' : v.ownIfStop != null ? 'At stop' : 'If stop fills'}>
-          <span className={tone(stop.most)}>{cash(stop.most, true)}</span>
+      {stop.makes != null && (
+        <Pair name={stop.at ? STOP_SAYS.at(price(stop.at)) : 'At the stop, about'}>
+          <span className={tone(stop.makes)}>{cash(stop.makes, true)}</span>
         </Pair>
       )}
       {stop.near && (
-        <Pair name={'Filled at ' + price(v.price)}>
+        <Pair name={STOP_SAYS.opened(price(v.price))}>
           <span className={tone(stop.near)}>{cash(stop.near, true)}</span>
+        </Pair>
+      )}
+      {stop.reach && (
+        <Pair name={STOP_SAYS.reach(price(stop.reach.price))}>
+          <span className={tone(stop.reach.makes)}>{cash(stop.reach.makes, true)}</span>
         </Pair>
       )}
       {stop.whole && (
@@ -313,6 +318,14 @@ export function useDeskReader() {
     return { reader, pasted };
   }, [p]);
 }
+/** The rooms beside the desk, with the words that lead to them. */
+const ROOMS = [
+  ['home', 'Home', 'everything total worth'],
+  ['markets', 'Markets', 'prices coins shares'],
+  ['money', 'Money', 'deposit withdraw send wallet tax statement'],
+  ['activity', 'Activity', 'history trades orders results journal pnl what happened'],
+  ['account', 'Account', 'security devices password notices notifications settings profile'],
+] as const;
 export function Commands({ initial, reader, pasted }: { initial: string } & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
     { market, popup, go, out, review } = shell,
@@ -416,11 +429,8 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     }
   if (now.undo) places.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
   if (now.redo) places.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
-  if (shell.connected)
-    for (const room of PLACES)
-      if (room !== 'desk' && room !== 'coin' && room !== 'door') {
-        places.push({ id: room, title: room[0]!.toUpperCase() + room.slice(1), kind: 'room', go: () => go(room) });
-      }
+  if (shell.connected) for (const [room, title, also] of ROOMS) places.push({ id: room, title, also, kind: 'room', go: () => go(room) });
+  places.push(...laterPlaces((it) => shell.tell(it.words)));
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),

@@ -4,6 +4,7 @@
  * No tone reaches yellow or orange: they all lie between green and violet, and loss is a cool rose.
  */
 import { useSyncExternalStore } from 'react';
+import { veil } from '../../base/veil.ts';
 
 export type Rgb = readonly [r: number, g: number, b: number];
 /** One stream of the liquid: how light, how strong, which way (in degrees: 155 is green, 200 sea, 255 blue, 290 violet), and its share. */
@@ -372,6 +373,8 @@ export const look = {
 };
 if (typeof document !== 'undefined') {
   paint();
+  // Whatever is drawn is drawn once more when amounts are covered or shown again.
+  veil.watch(() => put(plain(now), false));
   window.addEventListener('storage', (e) => {
     if (e.key === KEY) put(clean(kept()), false);
   });

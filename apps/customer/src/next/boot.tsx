@@ -2,9 +2,14 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
+import { createApiClient } from '../shared/api';
+import { FromMail } from './enter/from-mail';
 import { Waiting } from './enter/waiting';
-import { begin, Front, takeDown } from './front';
+import { Whole } from './enter/whole';
+import { openVeil } from './base/veil';
+import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
+import { takeMailLink } from './live/door/mail-links';
 import { visitAt } from './places';
 
 /**
@@ -23,6 +28,9 @@ function emptyPage() {
   return createRoot(element);
 }
 
+/** The door calls it while it still asks who this is, so that the page this address opens is there when the answer is. It draws nothing. */
+export { comeAlong };
+
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
 export function standBy(askNow: () => void): () => void {
   const root = emptyPage();
@@ -33,19 +41,35 @@ export function standBy(askNow: () => void): () => void {
 /** Draws the new front in the page and starts its reads. What it returns takes both away again. */
 export function open(): () => void {
   const root = emptyPage();
+  const link = takeMailLink(location, (to) => history.replaceState(null, '', to), createApiClient);
+  if (link) {
+    root.render(<FromMail link={link} />);
+    return () => root.unmount();
+  }
   begin();
   const { plug, door, stop } = openPlug(visitAt(location).room !== 'desk');
+  const wants = plug.person?.settings;
+  const unveil = openVeil({
+    read: () => {
+      const now = wants?.read();
+      return !!now && 'value' in now && now.value.hideAmounts === true;
+    },
+    watch: (tell) => wants?.watch(tell) ?? (() => undefined),
+  });
   root.render(
     plain() ? (
       <Suspense>
         <Plain plug={plug} />
       </Suspense>
     ) : (
-      <Front plug={plug} door={door} />
+      <Whole>
+        <Front plug={plug} door={door} />
+      </Whole>
     ),
   );
   return () => {
     root.unmount();
+    unveil();
     takeDown();
     stop();
   };

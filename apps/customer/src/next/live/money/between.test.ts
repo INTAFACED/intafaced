@@ -55,6 +55,17 @@ describe('the time between two records of the exchange', () => {
     expect(beside.has(8)).toBe(true);
   });
 
+  // Catches: a line that stays empty for weeks because one trade began before the exchange's list does, or one drawn over a trade that is missing.
+  it('counts a trade that began before the list, once the way back ends at what its oldest fill found', () => {
+    const found = (before: string) =>
+      moved
+        .filter((one) => one.id !== 'BTC-PERP-15')
+        .map((one) => (one.id === 'BTC-PERP-10' ? { ...one, traded: { ...one.traded!, before: d(before) } } : one));
+    const made = days({ moved: found('0.01') });
+    expect([14, 13, 12, 11, 10].map((left) => made.get(left))).toEqual(['4.59', '5.59', '6.22', '7.22', '18.8']);
+    expect(between({ ...month, moved: found('0.02') })).toEqual(month.made);
+  });
+
   // Catches: what they made since their last visit counted from another moment than the one that is named beside it.
   it('counts from the moment they last looked, at the prices they saw', () => {
     const at = ago(12.3);

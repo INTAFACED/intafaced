@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CopyNow } from '../../plug/copy';
 import { createCopy } from './index';
-import type { Reading, View } from './words';
+import { worthOf } from './line';
+import { historyOf, type Reading, type View } from './words';
 
 /** Made up, like every account here. */
 const ME = `0x${'a1'.repeat(20)}`;
@@ -24,7 +25,7 @@ const source = {
     { coin: 'BTC', amount: '-0.5', dollars: '-50000', why: 'loan' },
   ],
 } satisfies Partial<NonNullable<View['copy']>>;
-const found: Reading['found'] = { ...source, dollars: '7000', positions: [], orders: [], coins: [] };
+const found: Reading['found'] = { ...source, history: null, dollars: '7000', positions: [], orders: [], coins: [] };
 const reading: Reading = { id: '1-1', state: 'reading', ahead: 0, failure: null, byKey: false, others: [], found: null };
 const done: Reading = { ...reading, state: 'done', found };
 const none: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
@@ -37,6 +38,7 @@ afterEach(() => vi.useRealTimers());
 function page(says: (View | null)[], address: string | null = ME) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const changed = vi.fn();
+  const waits: boolean[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const data = says.length > 1 ? says.shift() : says[0];
@@ -46,13 +48,14 @@ function page(says: (View | null)[], address: string | null = ME) {
     api: () => ({ call }) as never,
     owner: { read: () => ({ address, unknown: false }), watch: () => () => undefined },
     changed,
+    coming: (yes) => void (waits.at(-1) !== yes && waits.push(yes)),
   });
   const seen: CopyNow[] = [];
   part.now.watch(() => {
     const one = part.now.read();
     if ('value' in one) seen.push(one.value);
   });
-  return { part, sent, seen, changed, at: () => seen.map(({ at }) => at) };
+  return { part, sent, seen, changed, waits, at: () => seen.map(({ at }) => at) };
 }
 const pass = (ms = 3_000) => vi.advanceTimersByTimeAsync(ms);
 
@@ -174,7 +177,7 @@ it('the past comes behind the copy, and once it is there everything is read agai
   const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
   const here = { ...coming, state: 'here' as const, trades: 1612, tradesFrom: '2026-10-29T12:00:00.000Z', left: 3 };
   const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
-  const { part, sent, seen, changed } = page([none, made(coming), made(coming), made(here)]);
+  const { part, sent, seen, changed, waits } = page([none, made(coming), made(coming), made(here)]);
   await pass();
   expect(await part.read({ address: THERE })).toMatchObject({ made: { past: { state: 'coming' } } });
   await pass(30_000);
@@ -183,4 +186,60 @@ it('the past comes behind the copy, and once it is there everything is read agai
   });
   expect(changed).toHaveBeenCalledTimes(2);
   expect(sent).toHaveLength(4);
+  // meanwhile nobody can say what the last 24 hours brought
+  expect(waits).toEqual([false, true, false]);
+});
+
+// Catches: a line drawn across a time nobody knows, or an account's whole life called its last week.
+it('an account that was only read has its own line, with what is in it', () => {
+  const day = (ago: number, worth: string) => ({ at: new Date(Date.parse(source.at) - ago * 86_400_000).toISOString(), worth });
+  const history = [day(60, '0'), day(40, '900.5'), day(8, '7000'), day(3, '7100'), day(0, '7050')];
+  const others = [{ name: 'second', address: ME }];
+  const read = historyOf({ found: { ...found!, elsewhere: '120', history }, others })!;
+  expect(read.words).toBe('Deposits and withdrawals move it too, vaults and staking are in it, your other accounts aren’t.');
+  expect(read.points.map(({ v, gap }) => [v, gap ?? false])).toEqual([
+    [0, false],
+    [900.5, true],
+    [7000, true],
+    [7100, false],
+    [7050, false],
+  ]);
+  const worth = worthOf({ history: read, at: Date.parse(source.at) });
+  expect(worth('1W', 'everything').read()).toMatchObject({ is: 'known', value: [{ v: 7000 }, { v: 7100 }, { v: 7050 }] });
+  expect(worth('ALL', 'everything')).toBe(worth('ALL', 'everything'));
+  expect(worthOf({ history: null, at: 0 })('ALL', 'everything').read()).toMatchObject({ is: 'unknown' });
+});
+
+// A null price from the copy means the position cannot liquidate on its own. Unknown margin must not stand in for it.
+it('keeps a known absence of a liquidation price distinct from missing margin data on a read', async () => {
+  const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const state = seen.find((s) => s.at === 'read');
+  if (!state || state.at !== 'read') throw new Error('no account read');
+  const view = part.view({} as never, {
+    ...state.found,
+    left: [],
+    leftInAll: 0,
+    turned: [],
+    trades: [
+      {
+        market: 'SOL-PERP',
+        side: 'long',
+        entry: '100',
+        size: '10',
+        value: '1000',
+        leverage: '2',
+        isolated: false,
+        margin: '500',
+        result: '0',
+        liquidation: null,
+      },
+    ],
+  });
+  const move = view.whatIf({ 'SOL-PERP': '98' });
+  expect(move.change).toBe('-20');
+  expect(move.unsure).toBeUndefined();
+  expect(move.positions[0]?.ends).toBeNull();
 });

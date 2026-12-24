@@ -208,6 +208,8 @@ export function outerLoginReader({ app, certs = fetchCerts, now = () => Date.now
 }
 
 const OUTER_LOGIN_CALL = 'auth.outerLogin';
+/** A new address behind the same login: the front adds the ticket, and nothing about the person is asked. */
+const SHORT_SIGN_UP_CALL = 'auth.signUpShort';
 const TICKET_SECONDS = 30;
 
 /** What svc-identity's outer-login.ts reads. */
@@ -220,6 +222,7 @@ const TEST_DOMAIN = 'local-test.invalid';
 const IDENTITY_TRPC = '/api/identity/trpc/';
 export const ADDRESS_CALLS = Object.freeze({
   'auth.signUpFinish': 'sign-up',
+  [SHORT_SIGN_UP_CALL]: 'sign-up',
   'auth.register': 'sign-up',
   'auth.registerFounder': 'sign-up',
   'auth.loginCodeRequest': 'code',
@@ -974,13 +977,23 @@ export function frontApp({
   const secrets = statusReader(secretsFile, cacheMs);
   const accessApp = accessAppReader(tunnelFile);
   const outerLogin = outerLoginReader({ app: accessApp, certs });
+  const passedBy = async (req) => {
+    const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
+    return email && secrets()?.internal ? { email, ticket: outerLoginTicket(outerLoginKey(secrets()), email) } : null;
+  };
   /** The body `auth.outerLogin` is asked with. Whatever the visitor wrote there is dropped. */
   const outerLoginBody = async (req) => {
-    const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
-    if (!email || !secrets()?.internal) return Buffer.from('{}');
+    const passed = await passedBy(req);
+    if (!passed) return Buffer.from('{}');
     const { recordInvited } = await import('./beta-invited.mjs');
-    recordInvited(invitedFile, viewerToken(email), new Date(), email);
-    return Buffer.from(JSON.stringify({ ticket: outerLoginTicket(outerLoginKey(secrets()), email) }));
+    recordInvited(invitedFile, viewerToken(passed.email), new Date(), passed.email);
+    return Buffer.from(JSON.stringify({ ticket: passed.ticket }));
+  };
+  /** The body `auth.signUpShort` is asked with: the visitor's own, and the ticket in place of whatever they wrote there. */
+  const shortSignUpBody = async (req, body) => {
+    const { passed: _dropped, ...asked } = Object(JSON.parse(body.toString('utf8').replace(/^\uFEFF/, '')));
+    const passed = await passedBy(req);
+    return Buffer.from(JSON.stringify({ ...asked, ...(passed ? { passed: passed.ticket } : {}) }));
   };
   const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
@@ -1206,6 +1219,11 @@ export function frontApp({
       }
       const body = Buffer.concat(chunks);
       const refusal = addressRefusal(calls, body.toString('utf8'), viewer, viewerEmailFromAccess(req.headers));
+      if (!refusal && calls.length === 1 && calls[0] === SHORT_SIGN_UP_CALL)
+        return void shortSignUpBody(req, body).then((asked) => {
+          headers['content-length'] = String(asked.length);
+          forward().end(asked);
+        });
       if (!refusal) return void forward().end(body);
       failed(400, errorCodeOf(refusal));
       send(res, 400, 'application/json; charset=utf-8', refusal);

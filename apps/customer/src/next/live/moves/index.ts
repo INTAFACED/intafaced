@@ -2,20 +2,22 @@
 import { slippageLimit, venueApi } from '../../../features/trade/plain';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
-import type { Draft, Preview, Problem } from '../../plug';
-import type { Allow, createAccess } from '../access';
+import type { Draft, Holding, Live, Preview, Problem } from '../../plug';
+import { ALLOW, type Allow, type createAccess } from '../access';
 import * as account from '../account';
 import { standing } from '../act';
 import * as market from '../market';
+import { PRICE_LIVES_MS } from '../orders/facts';
 import { refusedAs, type Refusal } from '../orders/words';
 import { api, listing, read, userId, type Reading } from '../services';
-import { derive, has, type Answer, type Store } from '../store';
+import { derive, has, type Answer, type Get, type Store } from '../store';
+import { createCoinStops, type CoinNow } from './coin-stops';
 import { createCoins } from './coins';
-import { ownRate, sidesOf, type Around, type CoinSide, type Have } from './coin-figures';
+import { sidesOf, type Around, type CoinSide, type Have } from './coin-figures';
+import { coinFee, coinRead, costOf, createOwned, nowOf, tier, totalOf } from './owned';
 import { joinSending } from './sending';
 
 const PAIRS_MS = 30_000;
-const TIER_MS = 300_000;
 const ASKED_MS = 30_000;
 
 /**
@@ -57,13 +59,6 @@ const mode = account.own(
   (one) => `next-account-mode:${one}`,
   (from, one, signal) => from.accountMode(one, signal),
 );
-/** The same read, under the same name, as the one the account's own figures use. */
-const tier = account.own(
-  (one) => `next-fee-tier:${one}`,
-  (from, one, signal) => from.feeTier(one, signal),
-  TIER_MS,
-);
-const UNKNOWN = { known: false } as const;
 const own = whileAsked(derive((get) => ({ balances: account.balances(get), mode: mode(get), tier: tier(get) })));
 const bests = new Map<string, () => Reading<{ value: { bid: string | null; ask: string | null } }>>();
 const bestNow = (symbol: string) => {
@@ -80,16 +75,13 @@ function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Aroun
     slippageCapBps?: { known: boolean; value?: string };
   };
   const row = listing.read().data?.value.find((one) => one.symbol === pair.symbol);
-  const mine = own().tier;
-  const spot = has(mine) ? mine.value.account?.spot.takerFeeBps : undefined;
-  const rate = ownRate(row?.takerFeeBps ?? UNKNOWN, row?.feeTerms, spot ?? UNKNOWN);
   const cap = best?.slippageCapBps;
   return {
     bid: best?.value.bid ?? null,
     ask: best?.value.ask ?? null,
     limit: best && cap?.known && cap.value ? slippageLimit(side, best.value, cap.value, pair.tickSize) : null,
     depth: market.depth(pair.symbol),
-    venueBps: rate.known ? rate.value : null,
+    venueBps: coinFee(row, own().tier),
     ownBps,
   };
 }
@@ -97,15 +89,25 @@ function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Aroun
 export function createMoves({
   access,
   offer,
+  turnedDown,
   changed,
   waiting,
+  holdings,
 }: {
   readonly access: ReturnType<typeof createAccess>;
   readonly offer: (what: Allow) => NonNullable<Problem['next']>;
+  /** Why the last permission that was asked for didn't come. */
+  readonly turnedDown: () => string | null;
   /** Something may have been written into the memory of what was sent: whoever shows it looks again. */
   readonly changed: () => void;
   readonly waiting: (draft: Draft) => Preview;
+  /** What each coin cost is told there. */
+  readonly holdings: Live<readonly Holding[]>;
 }) {
+  const isCoin = (symbol: string): boolean => {
+    const listed = listing.read().data?.value;
+    return listed ? listed.some((one) => one.symbol === symbol && one.kind === 'spot') : !symbol.endsWith('-PERP');
+  };
   const coins = createCoins({
     convert: () => venueConvertApi(api.read()),
     venue: () => venueApi(api.read()),
@@ -140,11 +142,61 @@ export function createMoves({
         return has(now.mode) ? sidesOf(now.balances.value, now.mode.value, pair) : { why: why(now.mode) };
       },
       around: (pair, side) => around(pair, side, access.status() ? (access.status()?.builder?.feeBps ?? '0') : null),
-      isCoin(symbol) {
-        const listed = listing.read().data?.value;
-        return listed ? listed.some((one) => one.symbol === symbol && one.kind === 'spot') : !symbol.endsWith('-PERP');
-      },
+      isCoin,
     },
   });
-  return { coins, sending: joinSending({ acting: access.acting, status: access.status, whileAsked }) };
+  /** Whether our service may sell for this person when a stop is reached: the permission for stops. */
+  const mayStop = (get: Get): boolean | null => {
+    const now = get(access.now);
+    if (!('value' in now) || now.value.wallet !== access.acting().owner) return null;
+    if (now.value.missing.some((one) => one.what === 'stops')) return false;
+    return now.value.unsure ? null : true;
+  };
+  const readOf = coinRead(holdings, mayStop);
+  const reads = new Map<string, () => ReturnType<typeof readOf>>();
+  const readNow = (symbol: string) => {
+    let one = reads.get(symbol);
+    if (!one) reads.set(symbol, (one = whileAsked(derive((get) => readOf(get, symbol)))));
+    return one();
+  };
+  const stops = createCoinStops({
+    venue: () => venueApi(api.read()),
+    acting: access.acting,
+    isCoin,
+    standing,
+    allow: () => ({ words: turnedDown() ?? ALLOW.stops, next: offer('stops') }),
+    moved: reloadAllVenueReads,
+    glance(symbol) {
+      const now = readNow(symbol);
+      return 'why' in now ? now : nowOf(now.row, now.up, { ...now.read, bid: bestNow(symbol).data?.value.bid ?? null });
+    },
+    async fresh(owner, symbol): Promise<CoinNow | Refusal> {
+      const row = listing.read().data?.value.find((one) => one.symbol === symbol);
+      if (!row) return { refused: 'next.no_coin', words: 'This coin can’t be sold here right now.' };
+      const from = venueApi(api.read());
+      const [balances, how, rows, agent, best, open] = await Promise.all([
+        from.balances(owner),
+        from.accountMode(owner),
+        from.spotOrders(owner),
+        from.spotAgent(owner),
+        from.bestPrices(symbol),
+        from.openOrders(owner),
+      ]);
+      for (const one of [balances, how, rows, agent, best]) if (!one.ok) return refusedAs(one);
+      if (!balances.ok || !how.ok || !rows.ok || !agent.ok || !best.ok)
+        return { refused: 'next.unread', words: 'It can’t be read right now.' };
+      const held = holdings.read();
+      const mine = 'value' in held ? held.value.find((one) => one.where === 'trading' && one.asset === row.baseAsset) : undefined;
+      return nowOf(row, access.status(), {
+        has: totalOf(balances.data.value, how.data.value, row.baseAsset),
+        bid: Date.now() - Date.parse(best.data.asOf) > PRICE_LIVES_MS ? null : best.data.value.bid,
+        cost: costOf(mine),
+        stops: rows.data.orders,
+        orders: open.ok ? open.data.value : null,
+        allowed: agent.data.approved,
+        fee: coinFee(row, own().tier),
+      });
+    },
+  });
+  return { coins, stops, owned: createOwned(holdings), sending: joinSending({ acting: access.acting, status: access.status, whileAsked }) };
 }

@@ -7,6 +7,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Market } from '../../plug.ts';
 import type { Asset, Figures } from '../../plug/markets.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { booked } from './cents.ts';
 import { Spark } from './chart.tsx';
 import {
   Away as Far,
@@ -98,7 +99,7 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
               ? `${moved.rose} rose and ${moved.fell} fell in 24 hours`
               : `${all.length} to choose from`
         }
-        figure={buy ? '' : moved?.traded ? `$${short(moved.traded)}` : ''}
+        figure={buy ? '' : moved?.traded ? <span data-open>${short(moved.traded)}</span> : ''}
         more={buy ? '' : 'traded in a day'}
       />
       <Tabs<Sort>
@@ -376,7 +377,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
                 <Fact name="Changed what you have by">
                   <Did of={l.effect} />
                 </Fact>
-                <Fact name="Fee inside it">{l.fee === null ? 'not known' : cash(l.fee)}</Fact>
+                <Fact name="Fee inside it">{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
               </>
             ) : null}
           </>
@@ -588,7 +589,9 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         />
         <Fact name="The price has to go">{at ? <Far id={o.market} to={at} /> : '–'}</Fact>
         <Fact name="Filled">
-          {many(o.filled)} of {many(o.size)}
+          <span data-own>
+            {many(o.filled)} of {many(o.size)}
+          </span>
         </Fact>
         <Fact name="Placed">{o.undated ? 'Not known' : `${day(o.at)}, ${hour(o.at)}`}</Fact>
         <Part name="Do" />
@@ -616,13 +619,17 @@ const SAY = [
   ['withdraw 500', 'to your wallet'],
 ] as const;
 /** What became of something that needs no review. */
-export function Told({ words, good }: { words: string; good: boolean }): JSX.Element {
+export function Told({ words, good, title }: { words: string; good: boolean; title?: string }): JSX.Element {
   return (
     <>
-      <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
+      {title ? (
+        <Head face={<Sign of="line" />} name={title} />
+      ) : (
+        <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
+      )}
       <div className="body">
         {good ? <p className="lead">{words}</p> : <Words warn>{words}</Words>}
-        <Soonest most={12} />
+        {title ? null : <Soonest most={12} />}
       </div>
     </>
   );

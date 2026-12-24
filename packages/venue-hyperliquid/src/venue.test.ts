@@ -1984,6 +1984,16 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
     ]);
     expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
+
+    // The order is off the venue's list by then, and the fill still says that the venue closed the trade.
+    const told = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect(Object.fromEntries(told.map((one) => [one.fillId.split(':')[2], one.origin]))).toEqual({
+      501: 'liquidation',
+      502: 'liquidation',
+      503: undefined,
+      504: undefined,
+      505: 'liquidation',
+    });
   });
 
   it("liquidation status: the venue's latest liquidation on the market, its price and fee rules in its own words (#14493)", async () => {

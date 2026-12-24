@@ -254,11 +254,14 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
   }, [walk]);
+  const [said, tell] = useState('');
   const first = lists?.[0]?.id,
     star = useCallback(
       (a: Asset, yes: boolean): void => {
         const id = first;
-        if (id) void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
+        if (!id) return;
+        void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
+        tell(`${yes ? 'You follow' : 'You no longer follow'} ${a.name ?? a.symbol}`);
       },
       [plug, first],
     );
@@ -293,8 +296,8 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             <p>
               {whole ? (
                 <>
-                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. The middle one{' '}
-                  {(middle ?? 0) < 0 ? 'lost' : 'gained'} <b>{pct(String(Math.abs(middle ?? 0)), 1, false)}</b>
+                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. Median move{' '}
+                  <b>{pct(String(middle ?? 0), 1)}</b>
                 </>
               ) : (
                 (why ??
@@ -305,7 +308,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             </p>
           </div>
           <div className="w-sum">
-            <strong>{whole ? `$${brief(traded)}` : ''}</strong>
+            <strong data-open>{whole ? `$${brief(traded)}` : ''}</strong>
             <p>{whole ? 'traded in 24 hours' : ''}</p>
           </div>
         </header>
@@ -317,11 +320,11 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           <span>
             {far && sort.k !== 'times' ? (
               <button type="button" onClick={() => by({ k: 'times', up: false })}>
-                Most unusual first
+                Sort by unusual
               </button>
             ) : sort.k !== 'volume' ? (
               <button type="button" onClick={() => by({ k: 'volume', up: false })}>
-                Most traded first
+                Sort by traded
               </button>
             ) : null}
           </span>
@@ -340,6 +343,9 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           mine={mine}
           empty={!!all && !walkable.length}
         />
+        <p className="unseen" role="status">
+          {said}
+        </p>
       </Pane>
     </div>
   );
@@ -499,9 +505,21 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
       case 'carry':
         return f?.carry ? <span className={tone(String(-Number(f.carry)))}>{cash(String(-Number(f.carry)), true)}</span> : '–';
       case 'interest':
-        return f?.interest ? <span className="soft">${brief(f.interest)}</span> : '–';
+        return f?.interest ? (
+          <span className="soft" data-open>
+            ${brief(f.interest)}
+          </span>
+        ) : (
+          '–'
+        );
       case 'volume':
-        return f?.volume ? <span className="soft">${brief(f.volume)}</span> : '–';
+        return f?.volume ? (
+          <span className="soft" data-open>
+            ${brief(f.volume)}
+          </span>
+        ) : (
+          '–'
+        );
       case 'listed':
         return f?.listed ? (
           <span className="soft">{Date.now() - f.listed > 300 * 86_400_000 ? new Date(f.listed).getFullYear() : date(f.listed)}</span>
@@ -520,7 +538,8 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
     >
       <button
         type="button"
-        tabIndex={-1}
+        /* The chosen line's own star is reached with Tab; two hundred of them would be a wall. */
+        tabIndex={on ? 0 : -1}
         className="m-star"
         aria-pressed={follows}
         aria-label={follows ? `Stop following ${a.symbol}` : `Follow ${a.symbol}`}
@@ -536,7 +555,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
       </button>
       <Face of={a.symbol} share={a.group === 'stock'} />
       <span className="m-name">
-        {a.name ?? a.symbol}
+        <span>{a.name ?? a.symbol}</span>
         {a.name && a.name !== a.symbol ? <small>{a.symbol}</small> : null}
         {mine ? <i title="You have some" /> : null}
       </span>

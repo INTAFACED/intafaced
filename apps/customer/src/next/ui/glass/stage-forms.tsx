@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
@@ -26,6 +27,7 @@ import {
   tone,
   typedNumber,
   useAsset,
+  useHeld,
   useKnown,
   useMarket,
   usePlug,
@@ -878,7 +880,7 @@ function One({
   const plug = usePlug(),
     a = useAsset(id),
     m = useMarket(market),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    p = useHeld(market),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
@@ -893,16 +895,18 @@ function One({
     [text, set] = useState<string | null>(null),
     value = text ?? from,
     price = good(value);
-  const draft: Draft | null = price ? { do: 'protect', market, stop: stops ? price : 'keep', target: stops ? 'keep' : price } : null,
-    v = draft && p ? plug.preview(draft) : null,
+  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
     changed = !!price && (!now || cmp(price, now) !== 0),
-    ready = !!draft && !!p && changed && trouble?.weight !== 'stops',
+    ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
     };
   const share = price && mark && isDec(mark) ? abs(sub(div(price, mark, 'half-up'), '1')) : null,
-    brings = stops ? atStop(v) : atTarget(v),
+    brings = p ? endMakes(p, what, v) : null,
+    spot = m?.kind === 'spot',
+    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   useShown({
@@ -928,9 +932,13 @@ function One({
     return (
       <>
         <Head>
-          <b>{known(plug.positions.read()) ? 'This trade is closed' : (a?.name ?? id)}</b>
+          <b>{spot || !known(plug.positions.read()) ? (a?.name ?? id) : 'This trade is closed'}</b>
         </Head>
-        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+        {spot ? (
+          <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={`You have no ${a?.symbol ?? id} in trading any more.`} />
+        ) : (
+          <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+        )}
       </>
     );
   return (
@@ -938,7 +946,13 @@ function One({
       <Head
         more={
           <small>
-            {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+            {p.coin ? (
+              `${many(p.size)} ${a?.symbol ?? id} you own`
+            ) : (
+              <>
+                {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+              </>
+            )}
           </small>
         }
       >
@@ -974,14 +988,17 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{stops ? 'If it fires, this trade makes' : 'If it gets there, this trade makes'}</span>
+        <span>{stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
         <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+        {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && price && mark ? (
           <>
             <small>
               From now it is {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.
             </small>
-            <small>The first counts from where you got in, {priced(m, p.entry)}.</small>
+            <small>
+              {p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first counts from where you got in, ${priced(m, p.entry)}.`}
+            </small>
           </>
         ) : null}
         {days ? (
@@ -995,16 +1012,16 @@ function One({
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
       {stops && !p.stop ? (
         <Say>
-          {p.guardsRead === 'known'
-            ? `Without a stop you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
-            : 'Its stop can’t be read right now, so it may have one already.'}
+          {p.read !== 'known'
+            ? 'Its stop can’t be read right now, so it may have one already.'
+            : `Without a stop you can lose all of it: ${cash(p.value)}. ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`}
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {changed ? 'Review' : `Your ${what} stands here`}
       </Press>
       {a && p.value ? <Could a={a} worth={p.value} short={!up} /> : null}
-      <TradeCard market={market} a={a} quiet />
+      {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
     </>
   );

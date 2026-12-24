@@ -39,8 +39,8 @@
   & .pictureWord:hover{color:var(--fg)}
   & .window.picture{width:min(720px,calc(calc(100*var(--vw,1vw)) - 24px));margin-top:calc(7*var(--vh,1vh));max-height:calc(92*var(--vh,1vh));white-space:normal}
   & .window.picture{visibility:visible}
-  & .window:has(.window.picture){background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
-  & .window:has(.window.picture)>*{visibility:hidden}
+  & .window.beneath:not(.picture){background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
+  & .window.beneath:not(.picture)>*{visibility:hidden}
   & .pictureBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:var(--body)}
   & .pictureBar .minor{margin:0;height:28px;display:inline-flex;align-items:center;border-radius:var(--corner);color:var(--text);text-decoration:none}
   & .pictureBar .minor[aria-disabled=true]{opacity:.45}

@@ -2,15 +2,16 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
+import type { Dec, Draft, Plug } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
+import { useCounted } from '../columns/state.tsx';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
@@ -33,8 +34,6 @@ export const Pair = ({ name, children, t }: { name: string; children: ReactNode;
 export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefined }): JSX.Element => (
   <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
 );
-/** A market order is reckoned from the worst price it takes, also while its fee isn't known. */
-export const atMost = (v: Preview): boolean => stopOf(v).near !== null || Boolean(v.worst && v.bare?.stop);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -67,13 +66,18 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.at ? (
-          <Pair name={`Stop ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
-            <Makes of={stop.most} bare={v.bare?.stop} />
+          <Pair name={STOP_SAYS.at(priced(m, stop.at))} t={tone(stop.makes ?? v.bare?.stop)}>
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
-          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
             {cash(stop.near, true)}
+          </Pair>
+        ) : null}
+        {stop.reach ? (
+          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+            {cash(stop.reach.makes, true)}
           </Pair>
         ) : null}
         {stop.whole ? (
@@ -143,17 +147,20 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
-    unread = !owns || (bare.length > 0 && bare.length === owns.length),
-    x = ifAll(plug, readNow(plug), move),
+    counted = useCounted(),
+    unread = counted !== 'all' || !owns || (bare.length > 0 && bare.length === owns.length),
+    wait = counted === 'unread' ? 'Can’t be read now' : 'Reading…',
+    // What ends or fills on the way is said with the sum it belongs to, and not alone.
+    x: If = counted === 'all' ? ifAll(plug, readNow(plug), move) : { move, change: 0, trades: 0, ends: [], own: [], unsure: false },
     of = (e: string): string =>
       x.ends
         .filter((q) => q.ends === e)
         .map((q) => baseOf(plug, q.market))
         .join(', '),
-    stops = of('stop'),
-    targets = of('target'),
+    stops = [of('stop'), ...ownAt(x.own, 'stop')].filter(Boolean).join(', '),
+    targets = [of('target'), ...ownAt(x.own, 'target')].filter(Boolean).join(', '),
     gone = forced(of('liquidation') ? [of('liquidation')] : [], x.unsure),
-    fills = onTheWay(plug, x.ends),
+    fills = onTheWay(plug, x.ends, x.own),
     // In whole dollars, as the big line says it. The third is what is left between the other two, so that they add up.
     [all, trades] = [Math.round(x.change), Math.round(x.trades)],
     sum = (v: number): string => dollars(v, 0, true);
@@ -162,13 +169,13 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={unread ? '' : tone(String(all))}>
-        {unread ? 'Reading…' : sum(all)}
+        {unread ? wait : sum(all)}
       </Pair>
-      <Pair name="Your trades" t={tone(String(trades))}>
-        {sum(trades)}
+      <Pair name="Your trades" t={counted === 'all' ? tone(String(trades)) : ''}>
+        {counted === 'all' ? sum(trades) : wait}
       </Pair>
       <Pair name="Your coins" t={unread ? '' : tone(String(all - trades))}>
-        {unread ? 'Reading…' : sum(all - trades)}
+        {unread ? wait : sum(all - trades)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
@@ -188,14 +195,19 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   );
 }
 /** What fills before the prices are there: "BTC buy at 46,860". A stop or a target that closes only a part stands here too, because the trade doesn’t end at it. */
-export const onTheWay = (plug: Plug, ends: If['ends']): string =>
-  ends
-    .flatMap((e) =>
-      (e.met ?? []).flatMap((x) =>
-        x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${priced(marketsBy(plug).get(e.market) ?? null, x.price)}`] : [],
-      ),
-    )
-    .join(', ');
+export const onTheWay = (plug: Plug, ends: If['ends'], own: If['own']): string => {
+  const at = (market: string | null, price: Dec): string => priced(market ? (marketsBy(plug).get(market) ?? null) : null, price);
+  return [
+    ...ends.flatMap((e) =>
+      (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${at(e.market, x.price)}`] : [])),
+    ),
+    ...own.flatMap((c) =>
+      c.met.flatMap((x) => (x.what === 'buy' || !c.ends ? [`${c.asset} coin, ${x.what} at ${at(c.market, x.price)}`] : [])),
+    ),
+  ].join(', ');
+};
+/** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
+export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
   const m =

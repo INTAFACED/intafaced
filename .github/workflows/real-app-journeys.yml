@@ -482,7 +482,7 @@ jobs:
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           echo "stack $stack"
-          if [[ " $files " == *" next-phone-venue.pw.mjs "* || " $files " == *" next-phone-shared-venue.pw.mjs "* || " $files " == *" next-phone-send-venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
+          if [[ " $files " == *" next-phone-"*"venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
           { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 

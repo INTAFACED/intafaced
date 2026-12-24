@@ -36,7 +36,7 @@ import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, received, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
@@ -47,6 +47,7 @@ import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
+import { Today, useVisits } from '../columns/today.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -146,6 +147,8 @@ export function Swipe({ acts, children }: { acts: readonly (readonly [string, An
       taking = false,
       may = false;
     const start = (e: TouchEvent): void => {
+      // Two fingers enlarge the page.
+      if (e.touches.length > 1) return void (may = false);
       const t = e.touches[0]!;
       x0 = t.clientX;
       y0 = t.clientY;
@@ -284,7 +287,7 @@ const wideOf = (plug: Plug, all: readonly { market: MarketId; value: Dec; levera
 const worthOf = (all: readonly { asset: string; value: Dec | null }[], asset: string): number =>
   all.reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
 
-export function PhoneHome(): JSX.Element {
+export function PhoneHome({ under }: { under: boolean }): JSX.Element {
   const plug = usePlug(),
     [all, show] = useState(false),
     fresh = useFresh();
@@ -295,7 +298,8 @@ export function PhoneHome(): JSX.Element {
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
     next = soon(plug),
-    /** Before the wallet is open nothing is lost: its one button stands above. */ shut = !!who?.next?.wallet,
+    visits = useVisits(under),
+    /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
     [every, showEvery] = useState(false);
@@ -310,18 +314,33 @@ export function PhoneHome(): JSX.Element {
   );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
-    holdings && !coins.length && !trades.length
+    visits || (holdings && !coins.length && !trades.length)
       ? biggest(known(plug.daily?.assets.read()) ?? [], (a) => toPixel(known(plug.daily?.board?.read())?.rows[a.id]?.volume ?? '0')).slice(
           0,
           6,
         )
       : [];
+  const first = start.length ? (
+    <Pane className="first" label={visits ? 'Traded most' : 'Buy your first coin'}>
+      <Title more={<span className="dim">24h</span>}>{visits ? 'Traded most' : 'Buy your first coin'}</Title>
+      {start.map((a) => (
+        <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
+      ))}
+    </Pane>
+  ) : null;
   return (
     <div className="home">
-      <Top plug={plug} visitor={who?.as === 'visitor'} />
-      <Scrub />
-      <Presses />
-      <Needs all={need} trades={trades.length > 0} />
+      <Top plug={plug} visitor={visits} />
+      {visits ? (
+        <Today />
+      ) : (
+        <>
+          <Scrub />
+          <Presses />
+          <Needs all={need} trades={trades.length > 0} />
+          <Received />
+        </>
+      )}
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
@@ -341,14 +360,7 @@ export function PhoneHome(): JSX.Element {
         </Pane>
       ) : null}
       {holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
-      {start.length ? (
-        <Pane className="first" label="Buy your first coin">
-          <Title more={<span className="dim">24h</span>}>Buy your first coin</Title>
-          {start.map((a) => (
-            <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
-          ))}
-        </Pane>
-      ) : null}
+      {visits ? null : first}
       {noCoins ? (
         <Pane label="What you own">
           <Title>What you own</Title>
@@ -380,6 +392,7 @@ export function PhoneHome(): JSX.Element {
         </Pane>
       ) : null}
       <Watch mine={mine} />
+      {visits ? first : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
           <Title to={{ k: 'next' }} more={<span className="dim">by itself</span>}>
@@ -426,6 +439,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
       {visitor ? (
         <button
           type="button"
+          className="to-door"
           onClick={() =>
             who?.next
               ? void who.next.start()
@@ -471,30 +485,46 @@ export function Presses(): JSX.Element {
   );
 }
 
+const NeedLine = ({ n }: { n: Need }): JSX.Element => {
+  const plug = usePlug();
+  return (
+    <Line
+      className="need"
+      to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
+      face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
+      name={n.words}
+      sub={<Cost need={n} />}
+      mid={<em className="press">{n.act}</em>}
+    />
+  );
+};
+/** Late answers that ask for nothing: quiet, and apart from what does. */
+function Received(): JSX.Element | null {
+  const all = received(usePlug());
+  return all.length ? (
+    <Pane className="needs calm" label="Orders received">
+      <Title>{all.length === 1 ? 'An order was received' : `${all.length} orders were received`}</Title>
+      {all.map((n) => (
+        <NeedLine key={n.id} n={n} />
+      ))}
+    </Pane>
+  ) : null;
+}
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
 function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
-    act = (n: Need): string => n.act;
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
-        <Title more={<span className="dim">could cost</span>}>
+        <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
           {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
         </Title>
         {all.map((n) => (
-          <Line
-            key={n.id}
-            className="need"
-            to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
-            face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
-            name={n.words}
-            sub={<Cost need={n} />}
-            mid={<em className="press">{act(n)}</em>}
-          />
+          <NeedLine key={n.id} n={n} />
         ))}
       </Pane>
     );
@@ -903,7 +933,15 @@ export const Tile = memo(function Tile({
     <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
       <span className="t-top">
         <Face of={a.symbol} share={a.group === 'stock'} />
-        <b>{a.name ?? a.symbol}</b>
+        {/* In a tile a long name would lose its end, and what is left names nothing. */}
+        {a.name && a.name.length > 10 ? (
+          <b>
+            <span aria-hidden>{a.symbol}</span>
+            <span className="unseen">{a.name}</span>
+          </b>
+        ) : (
+          <b>{a.name ?? a.symbol}</b>
+        )}
       </span>
       <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
       <span className="t-foot">

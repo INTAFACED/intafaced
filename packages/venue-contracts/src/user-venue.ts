@@ -6,6 +6,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
 import type {
   AccountCopyForget,
   AccountCopyFrom,
+  AccountReading,
   AccountCopyUndo,
   AccountCopyWanted,
   BorrowedBook,
@@ -597,6 +598,8 @@ export interface UserVenueFill {
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
+  /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
+  readonly origin?: 'liquidation';
 }
 
 export interface UserVenueOrder {
@@ -1737,10 +1740,11 @@ export interface UserVenue {
    */
   orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
-  arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
-  departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
+  /** `past`: as for `fills`, with what came and left there before the account was copied. So for the next two. */
+  arrivals?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueArrival[]>>;
+  departures?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueDeparture[]>>;
   /** What `arrivals` and `departures` leave out: moves to and from sub-accounts and vaults. */
-  ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
+  ownMoves?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
   /** `past`: as with `fills`. */
@@ -1784,6 +1788,11 @@ export interface UserVenue {
   accountCopy?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>>;
   /** Starts to read a public account and answers at once. Somebody who has never traded here gets the copy by itself, right behind it. */
   readForCopy?(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>>;
+  /**
+   * Reads a public account for somebody without an account here, and says how far it is when `from` is null. `visitor` is a name nobody can guess, and
+   * whoever has it sees this reading. It waits behind everybody with an account, is never copied, and is forgotten after a quarter of an hour.
+   */
+  visitorReading?(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>>;
   /** Books anybody may borrow. Empty: they are being picked, or none was found. */
   borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;
   /** Puts what was read in the place of this account. The same reading is never copied twice. */
