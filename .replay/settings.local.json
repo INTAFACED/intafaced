@@ -1,0 +1,1 @@
+{"effortLevel":"xhigh","hooks":{"Stop":[{"hooks":[{"type":"command","command":"[ -f /opt/replay/stop.sh ] && bash /opt/replay/stop.sh || true","timeout":900}]}]}}
